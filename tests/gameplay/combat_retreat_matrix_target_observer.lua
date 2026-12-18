@@ -15,7 +15,7 @@ local function observeScore(anchor, name)
 end
 
 local function observeThreshold(anchor, name)
-    after(anchor, ("SC_TEST_RETREAT_TARGET_SPY.threshold(%q, threshold)"):format(name))
+    after(anchor, ("SC_TEST_RETREAT_TARGET_SPY.threshold(%q, context.threshold)"):format(name))
 end
 
 observeScore("local score = TargetScoring.distance(context, record)", "distance")
@@ -40,20 +40,20 @@ after("if applyClaim then score = score - claim",
 after('local limit = math.max(1, math.floor(context.utility.config("combatLiveLosChecksPerPulse")))',
     "SC_TEST_RETREAT_TARGET_SPY.rank(context, limit)")
 
-after("contributors[#contributors + 1] = { cause = cause, value = math.max(0, value) }",
+after("local value = tonumber(raw) or 0",
     "SC_TEST_RETREAT_TARGET_SPY.risk(cause, value)")
-after('local threshold = U().config("combatOverrunRisk")',
-    "SC_TEST_RETREAT_TARGET_SPY.beginThreshold(threshold, support)")
-observeThreshold([[elseif commands.combatMode == "passive" then threshold = threshold - 6 end]], "mode")
-observeThreshold([[threshold = threshold + SC.Personality.overrunThresholdDelta(commands.personalityProfile, {
+after('context.threshold = U().config("combatOverrunRisk")',
+    "SC_TEST_RETREAT_TARGET_SPY.beginThreshold(context.threshold, context.support)")
+observeThreshold("    Overrun.modeThreshold(context)", "mode")
+observeThreshold([[context.threshold = context.threshold + SC.Personality.overrunThresholdDelta(commands.personalityProfile, {
             escapeCount = #(snapshot.escapeSquares or {}),
-            support = support,
+            support = context.support,
             indoors = actorIsIndoor(actor),
         })]], "personality")
-observeThreshold("threshold = threshold + relationshipDelta", "relationship")
-observeThreshold("threshold = threshold + pushDelta", "push")
-observeThreshold("threshold = threshold + 10", "supported_front")
-observeThreshold("threshold = threshold + 16", "guarded_kite")
+observeThreshold("context.threshold = context.threshold + relationshipDelta", "relationship")
+observeThreshold("context.threshold = context.threshold + pushDelta", "push")
+observeThreshold("context.threshold = context.threshold + 10", "supported_front")
+observeThreshold("context.threshold = context.threshold + 16", "guarded_kite")
 after("context.targets, context.committedTarget, context.desired = targets, committedTarget, desired",
     "SC_TEST_RETREAT_TARGET_SPY.pairPlan(targets, hardCap, desired)")
 after("context.pairs = pairs", "SC_TEST_RETREAT_TARGET_SPY.pairOffers(viableTargets, committedEvaluated, retreatPair)")

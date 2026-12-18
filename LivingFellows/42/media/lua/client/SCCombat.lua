@@ -3314,16 +3314,21 @@ end
 -- come around the flank. Use the equipped weapon's actual band; a pen cannot
 -- make the same opening as a crowbar or shovel. This is a bounded geometry
 -- check over the perception snapshot, not another world scan.
-local function guardedKiteOpening(actor, snapshot, target, weapon, readiness,
-        immediate, close, occupied)
-    if not target or not target.actor or target.visible == false
+local Overrun = {}
+
+function Overrun.hasGuardedOpening(snapshot, target, weapon, readiness, immediate, close, occupied)
+    return not (not target or not target.actor or target.visible == false
         or target.obstructed == true or target.attacking == true
         or target.bearing ~= "front" or not weapon or weapon.ranged
         or weapon.equipped == false or (tonumber(weapon.condition) or 0) <= 0
         or immediate > 1 or close < 2 or close > 3 or occupied > 2
         or readiness.health < 90 or readiness.staminaCritical == true
         or snapshot.encircled == true or #(snapshot.escapeSquares or {}) == 0
-        or snapshot.squadPlan and snapshot.squadPlan.mode == "disengage" then
+        or snapshot.squadPlan and snapshot.squadPlan.mode == "disengage")
+end
+
+function Overrun.guardedKiteOpening(actor, snapshot, target, weapon, readiness, immediate, close, occupied)
+    if not Overrun.hasGuardedOpening(snapshot, target, weapon, readiness, immediate, close, occupied) then
         return false
     end
     local _, maximum = Combat.meleeRange(actor, weapon.item)
@@ -3361,7 +3366,7 @@ local function guardedKiteOpening(actor, snapshot, target, weapon, readiness,
     return true
 end
 
-Combat._guardedKiteOpeningForTests = guardedKiteOpening
+Combat._guardedKiteOpeningForTests = Overrun.guardedKiteOpening
 
 local function meleeKitingContext(memo, actor, snapshot, target, weapon, readiness)
     local kiting = SC.MeleeKiting
@@ -3372,12 +3377,30 @@ local function meleeKitingContext(memo, actor, snapshot, target, weapon, readine
     return kiting.context(actor, snapshot, target, weapon, readiness)
 end
 
-function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
+function Overrun.coveredPosition(context)
+    local actor, snapshot, weapon = context.actor, context.snapshot, context.weapon
+    local readiness = context.readiness
+    local immediate, close, occupied = context.immediate, context.close, context.occupied
+    -- A covered entrance omits only the general indoor penalty within its
+    -- two-contact capacity. Keep the contact, flank, injury and stamina terms.
+    return context.indoors and weapon and not weapon.ranged and weapon.equipped ~= false
+        and (tonumber(weapon.conditionRatio) or 1) >= 0.2
+        and (tonumber(weapon.range) or 0) >= 1 and context.health >= 85
+        and not readiness.staminaCritical
+        and snapshot.squadPlan and (tonumber(snapshot.squadPlan.holds) or 1) >= 2
+        and immediate <= 2 and close <= 2
+        and occupied <= 2 and not snapshot.encircled
+        and not (snapshot.squadPlan and snapshot.squadPlan.mode == "disengage")
+        and SC.GuardPost and (SC.GuardPost.coveredStair(actor, context.guard, snapshot)
+            or SC.GuardPost.coveredDoor ~= nil and SC.GuardPost.coveredDoor(actor, context.guard, snapshot))
+end
+
+function Overrun.prepare(actor, snapshot, weapon, commands, options)
     snapshot = type(snapshot) == "table" and snapshot or {}
     commands = type(commands) == "table" and commands or commandState(actor)
     options = type(options) == "table" and options or {}
     local readiness = Combat.readiness(actor, snapshot, weapon, commands)
-    local assessment = { health = readiness.health }
+    local health = readiness.health
     local reportedImmediate = tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})
     local close = tonumber(snapshot.reachableCloseCount)
         or tonumber(snapshot.closeThreatCount) or reportedImmediate
@@ -3385,130 +3408,206 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         or tonumber(snapshot.closeImmediateCount) or math.min(reportedImmediate, close)
     local occupied = tonumber(snapshot.reachableThreatSectors)
         or tonumber(snapshot.occupiedThreatSectors) or 0
-    local support = readiness.support
-    local capacity = readiness.capacity
+    local support, capacity = readiness.support, readiness.capacity
     local noEscape = #(snapshot.escapeSquares or {}) == 0
     local indoors = actorIsIndoor(actor)
     local guard = states[actor] and states[actor].guardPost
-    -- A deliberately held, covered stair entrance is not an open indoor brawl.
-    -- Keep all contact, flank, injury and stamina penalties; omit only the
-    -- generic indoor penalty within the guard's own two-contact capacity.
-    -- A partner assigned elsewhere is not backup, but does not halve that capacity.
-    local coveredStair = indoors and weapon and not weapon.ranged and weapon.equipped ~= false
-        and (tonumber(weapon.conditionRatio) or 1) >= 0.2
-        and (tonumber(weapon.range) or 0) >= 1 and assessment.health >= 85
-        and not readiness.staminaCritical
-        and snapshot.squadPlan and (tonumber(snapshot.squadPlan.holds) or 1) >= 2
-        and immediate <= 2 and close <= 2
-        and occupied <= 2 and not snapshot.encircled
-        and not (snapshot.squadPlan and snapshot.squadPlan.mode == "disengage")
-        and SC.GuardPost and (SC.GuardPost.coveredStair(actor, guard, snapshot)
-            or SC.GuardPost.coveredDoor ~= nil and SC.GuardPost.coveredDoor(actor, guard, snapshot))
-    local contributors = {}
-    local function contribution(cause, value)
-        value = tonumber(value) or 0
-        -- Ranking ignores negative terms, while the risk sum preserves the
-        -- original arithmetic exactly even for a malformed negative snapshot.
-        contributors[#contributors + 1] = { cause = cause, value = math.max(0, value) }
-        return value
-    end
-    -- This fixed order is also the deterministic tie-break order. Keep it in
-    -- the same order as the arithmetic below so a spoken refusal reports the
-    -- actual largest positive term rather than a flavour-selected excuse.
-    -- directionalPressure already includes 1.8 per immediate zombie. The next
-    -- term counts those same zombies at 12 each; charging both made a healthy
-    -- armed squad repeatedly retreat from one attacker. Keep the residual
-    -- pressure from other close contacts and occupied bearings.
+    local context = {
+        actor = actor, snapshot = snapshot, weapon = weapon, commands = commands, options = options,
+        readiness = readiness, health = health, immediate = immediate, close = close,
+        occupied = occupied, support = support, capacity = capacity, noEscape = noEscape,
+        indoors = indoors, guard = guard,
+    }
+    context.coveredStair = Overrun.coveredPosition(context)
+    return context
+end
+
+function Overrun.directionalRisk(context)
+    local snapshot, immediate, close, occupied = context.snapshot, context.immediate, context.close, context.occupied
+    -- The separate immediate term already counts these zombies at 12 each.
     local directional = snapshot.reachableCloseCount ~= nil
         and (immediate * 1.8 + math.max(0, close - immediate) * 0.55
             + math.max(0, occupied - 1) * 0.6)
         or tonumber(snapshot.directionalPressure)
         or tonumber(snapshot.pressure) or 0
-    local risk = contribution("directional_pressure",
-            math.max(0, directional - immediate * 1.8) * 10)
-        + contribution("immediate_count", immediate * 12)
-        + contribution("close_pressure", math.max(0, close - capacity) * 8)
-        + contribution("occupied_sectors", math.max(0, occupied - 1) * 12)
-        + contribution("internal_risk", readiness.internalRisk)
-        -- With no escape square, readiness.escapeDanger is the model's default
-        -- penalty for that same fact. Attribute both terms to no_escape so the
-        -- otherwise-unreachable +8 clause can be explained honestly.
-        + contribution(noEscape and "no_escape" or "escape_danger",
-            readiness.escapeDanger * 3)
-        + contribution("footing", readiness.footing and
-            ((readiness.footing.tree and 6 or 0)
-                + math.max(0, readiness.footing.crowd - 1) * 3) or 0)
-        + contribution("encircled", snapshot.encircled and 22 or 0)
-        + contribution("no_escape", noEscape and 8 or 0)
-        + contribution("indoors", indoors and not coveredStair and 8 or 0)
-        + contribution("health", assessment.health < 45
-            and (45 - assessment.health) * 0.8 or 0)
-        + contribution("unarmed", not weapon and 8 or 0)
-        + contribution("weapon_condition", weapon
-            and (tonumber(weapon.conditionRatio) or 1) < 0.2 and 8 or 0)
-        + contribution("ammo_dry", weapon and weapon.ranged
-            and (tonumber(weapon.conditionRatio) or 1) >= 0.2
-            and (tonumber(weapon.ammo) or 0) <= 0 and 10 or 0)
-        - support * 5
-    local threshold = U().config("combatOverrunRisk")
-    if commands.combatMode == "aggressive" then threshold = threshold + 8
-    elseif commands.combatMode == "passive" then threshold = threshold - 6 end
+    return math.max(0, directional - immediate * 1.8) * 10, "directional_pressure"
+end
+
+function Overrun.immediateRisk(context)
+    return context.immediate * 12, "immediate_count"
+end
+
+function Overrun.excessContactRisk(context)
+    return math.max(0, context.close - context.capacity) * 8, "close_pressure"
+end
+
+function Overrun.occupiedSectorsRisk(context)
+    return math.max(0, context.occupied - 1) * 12, "occupied_sectors"
+end
+
+function Overrun.internalRisk(context)
+    return context.readiness.internalRisk, "internal_risk"
+end
+
+function Overrun.escapeDangerRisk(context)
+    -- The model's default escape danger also belongs to the no-escape cause.
+    return context.readiness.escapeDanger * 3, context.noEscape and "no_escape" or "escape_danger"
+end
+
+function Overrun.footingRisk(context)
+    local footing = context.readiness.footing
+    return footing and ((footing.tree and 6 or 0) + math.max(0, footing.crowd - 1) * 3) or 0, "footing"
+end
+
+function Overrun.encircledRisk(context)
+    return context.snapshot.encircled and 22 or 0, "encircled"
+end
+
+function Overrun.noEscapeRisk(context)
+    return context.noEscape and 8 or 0, "no_escape"
+end
+
+function Overrun.indoorsRisk(context)
+    return context.indoors and not context.coveredStair and 8 or 0, "indoors"
+end
+
+function Overrun.woundRisk(context)
+    local health = context.health
+    return health < 45 and (45 - health) * 0.8 or 0, "health"
+end
+
+function Overrun.unarmedRisk(context)
+    return not context.weapon and 8 or 0, "unarmed"
+end
+
+function Overrun.weaponConditionRisk(context)
+    local weapon = context.weapon
+    return weapon and (tonumber(weapon.conditionRatio) or 1) < 0.2 and 8 or 0, "weapon_condition"
+end
+
+function Overrun.emptyGunRisk(context)
+    local weapon = context.weapon
+    return weapon and weapon.ranged and (tonumber(weapon.conditionRatio) or 1) >= 0.2
+        and (tonumber(weapon.ammo) or 0) <= 0 and 10 or 0, "ammo_dry"
+end
+
+-- The sum and the first-largest cause both use this order. Equal or negative
+-- contributions do not replace a positive term that was already selected.
+Overrun.riskTerms = {
+    Overrun.directionalRisk,
+    Overrun.immediateRisk,
+    Overrun.excessContactRisk,
+    Overrun.occupiedSectorsRisk,
+    Overrun.internalRisk,
+    Overrun.escapeDangerRisk,
+    Overrun.footingRisk,
+    Overrun.encircledRisk,
+    Overrun.noEscapeRisk,
+    Overrun.indoorsRisk,
+    Overrun.woundRisk,
+    Overrun.unarmedRisk,
+    Overrun.weaponConditionRisk,
+    Overrun.emptyGunRisk,
+}
+
+function Overrun.measureRisk(context)
+    local risk, strongest, magnitude = nil, nil, 0
+    local terms = Overrun.riskTerms
+    for index = 1, #terms do
+        local raw, cause = terms[index](context)
+        local value = tonumber(raw) or 0
+        risk = risk ~= nil and risk + value or value
+        if value > magnitude then strongest, magnitude = cause, value end
+    end
+    context.risk = risk - context.support * 5
+    context.riskCause = strongest or "risk_score"
+end
+
+function Overrun.modeThreshold(context)
+    local commands = context.commands
+    if commands.combatMode == "aggressive" then context.threshold = context.threshold + 8
+    elseif commands.combatMode == "passive" then context.threshold = context.threshold - 6 end
+end
+
+function Overrun.personalityThreshold(context)
+    local commands, snapshot, actor = context.commands, context.snapshot, context.actor
     if SC.Personality and type(SC.Personality.overrunThresholdDelta) == "function" then
-        threshold = threshold + SC.Personality.overrunThresholdDelta(commands.personalityProfile, {
+        context.threshold = context.threshold + SC.Personality.overrunThresholdDelta(commands.personalityProfile, {
             escapeCount = #(snapshot.escapeSquares or {}),
-            support = support,
+            support = context.support,
             indoors = actorIsIndoor(actor),
         })
     end
+end
+
+function Overrun.relationshipThresholds(context)
+    local commands, snapshot, options = context.commands, context.snapshot, context.options
     local relationshipDelta, pushDelta = 0, 0
     local socialContext = {
         playerRequested = options.playerRequested == true,
         pushed = options.pushed == true,
         escapeCount = #(snapshot.escapeSquares or {}),
-        support = support,
-        indoors = actorIsIndoor(actor),
+        support = context.support,
+        indoors = actorIsIndoor(context.actor),
     }
     if SC.Relationship and type(SC.Relationship.overrunThresholdDelta) == "function" then
         relationshipDelta = SC.Relationship.overrunThresholdDelta(commands, socialContext)
-        threshold = threshold + relationshipDelta
+        context.threshold = context.threshold + relationshipDelta
     end
     if SC.Relationship and type(SC.Relationship.pushThresholdDelta) == "function" then
         pushDelta = SC.Relationship.pushThresholdDelta(commands, socialContext)
-        threshold = threshold + pushDelta
+        context.threshold = context.threshold + pushDelta
     end
-    -- A wounded companion cannot afford another exchange in close contact.
-    -- Give retreat an explicit trigger before a bite drains the last health;
-    -- nearby allies and an aggressive doctrine do not cancel this limit.
-    local woundedWithdrawal = assessment.health <= 55
-        and (immediate >= 1 or close >= 2)
-    local squadMode = snapshot.squadPlan and snapshot.squadPlan.mode
-    -- With allies beside them and every contact still outside grab range,
-    -- front-line fighters can hold the outer weapon edge for one exchange.
-    -- The allowance disappears as soon as any zombie reaches contact, the
-    -- group spreads around them, or the only escape lane closes.
+    context.socialContext = socialContext
+    context.relationshipDelta, context.pushDelta = relationshipDelta, pushDelta
+end
+
+function Overrun.supportedThreshold(context)
+    local immediate, close, occupied = context.immediate, context.close, context.occupied
+    -- Allies at the outer weapon edge buy one exchange while escape stays open.
     if immediate == 0 and close >= 2 and close <= 4
-        and occupied <= 2 and support >= 1 and not noEscape
-        and snapshot.encircled ~= true and squadMode ~= "disengage"
-        and assessment.health >= 85 and readiness.staminaCritical ~= true then
-        threshold = threshold + 10
+        and occupied <= 2 and context.support >= 1 and not context.noEscape
+        and context.snapshot.encircled ~= true and context.squadMode ~= "disengage"
+        and context.health >= 85 and context.readiness.staminaCritical ~= true then
+        context.threshold = context.threshold + 10
     end
-    if guardedKiteOpening(actor, snapshot, options.target, weapon,
-        readiness, immediate, close, occupied) then
-        threshold = threshold + 16
+end
+
+function Overrun.guardedThreshold(context)
+    if Overrun.guardedKiteOpening(context.actor, context.snapshot, context.options.target, context.weapon,
+        context.readiness, context.immediate, context.close, context.occupied) then
+        context.threshold = context.threshold + 16
     end
-    -- Giving ground is a stance, not a compulsory retreat by every member.
-    -- Let local bite risk choose which fighter must move on this pulse.
-    local squadWithdrawal = squadMode == "disengage"
+end
+
+function Overrun.adjustThreshold(context)
+    context.threshold = U().config("combatOverrunRisk")
+    Overrun.modeThreshold(context)
+    Overrun.personalityThreshold(context)
+    Overrun.relationshipThresholds(context)
+
+    local snapshot = context.snapshot
+    context.squadMode = snapshot.squadPlan and snapshot.squadPlan.mode
+    Overrun.supportedThreshold(context)
+    Overrun.guardedThreshold(context)
+end
+
+function Overrun.resolve(context)
+    local immediate, close, snapshot = context.immediate, context.close, context.snapshot
+    local readiness, options = context.readiness, context.options
+    local contact = immediate >= 1 or close >= 2
+    local woundedWithdrawal = context.health <= 55 and contact
+    local squadWithdrawal = context.squadMode == "disengage"
         and (close >= 1 or (tonumber(snapshot.incomingCount) or 0) >= 2)
+
     local localKite, localKiteReason
-    if not guard then
+    if not context.guard then
         localKite, localKiteReason = meleeKitingContext(
-            options.kitingMemo, actor, snapshot, options.target, weapon, readiness)
+            options.kitingMemo, context.actor, snapshot, options.target, context.weapon, readiness)
     end
     local overrun = woundedWithdrawal or immediate >= 3 or snapshot.encircled == true
-        or squadWithdrawal
-        or readiness.staminaCritical and (immediate >= 1 or close >= 2)
-        or risk >= threshold
+        or squadWithdrawal or readiness.staminaCritical and contact
+        or context.risk >= context.threshold
     if localKite then overrun = false end
     local cause
     if overrun then
@@ -3516,37 +3615,47 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         elseif immediate >= 3 then cause = "immediate_count"
         elseif snapshot.encircled == true then cause = "encircled"
         elseif squadWithdrawal then cause = "squad_pressure"
-        elseif readiness.staminaCritical and (immediate >= 1 or close >= 2) then
-            cause = "stamina"
-        else
-            local magnitude = 0
-            for _, row in ipairs(contributors) do
-                if row.value > magnitude then cause, magnitude = row.cause, row.value end
-            end
-            cause = cause or "risk_score"
-        end
+        elseif readiness.staminaCritical and contact then cause = "stamina"
+        else cause = context.riskCause end
     end
+    context.overrun, context.cause = overrun, cause
+    context.localKite, context.localKiteReason = localKite, localKiteReason
+end
+
+function Overrun.record(context)
+    local readiness, socialContext = context.readiness, context.socialContext
     return {
-        risk = risk,
-        threshold = threshold,
-        overrun = overrun,
-        immediate = immediate,
-        close = close,
-        occupiedSectors = occupied,
-        support = support,
-        coveredStair = coveredStair == true,
-        indoors = actorIsIndoor(actor),
+        risk = context.risk,
+        threshold = context.threshold,
+        overrun = context.overrun,
+        immediate = context.immediate,
+        close = context.close,
+        occupiedSectors = context.occupied,
+        support = context.support,
+        coveredStair = context.coveredStair == true,
+        indoors = actorIsIndoor(context.actor),
         readiness = readiness,
         staminaCritical = readiness.staminaCritical,
         confidence = readiness.confidence,
-        cause = cause,
-        relationshipDelta = relationshipDelta,
-        pushDelta = pushDelta,
+        cause = context.cause,
+        relationshipDelta = context.relationshipDelta,
+        pushDelta = context.pushDelta,
         playerRequested = socialContext.playerRequested,
         pushed = socialContext.pushed,
-        localKite = localKite,
-        localKiteReason = localKiteReason,
+        localKite = context.localKite,
+        localKiteReason = context.localKiteReason,
     }
+end
+
+Overrun.steps = { Overrun.measureRisk, Overrun.adjustThreshold, Overrun.resolve, Overrun.record }
+
+function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
+    local context = Overrun.prepare(actor, snapshot, weapon, commands, options)
+    local steps = Overrun.steps
+    for index = 1, #steps do
+        local result = steps[index](context)
+        if result ~= nil then return result end
+    end
 end
 
 -- The fight in front of this actor plus what is credibly about to join it.

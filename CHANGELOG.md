@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.357 - Run overrun assessment through ordered risk terms
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Preserve the original risk sum, threshold adjustments, kiting exceptions and returned assessment through named steps.
+
 ## 0.27.356 - Use a leased context for combat pairs
 
 Bridge protocol 42.22-isocompanion-41.

@@ -1199,7 +1199,8 @@ def main() -> int:
             and "Squad.covering(actor, plan, snapshot, now)" in squad_source
             and "SC.GuardPost.autoForActor(actor, state.squadPlan, commands)" in sources["SCCombat.lua"]
             and "SC.GuardPost.realign(actor, guard, snapshot, target)" in sources["SCCombat.lua"]
-            and "SC.GuardPost.coveredDoor(actor, guard, snapshot)" in sources["SCCombat.lua"]
+            and "context.coveredStair = Overrun.coveredPosition(context)" in sources["SCCombat.lua"]
+            and "SC.GuardPost.coveredDoor(actor, context.guard, snapshot)" in sources["SCCombat.lua"]
             and "function Post.autoPick" in guard_post,
             "safe ground, doorway holds and the covering rear guard must stay wired into the squad plan and combat")
 
