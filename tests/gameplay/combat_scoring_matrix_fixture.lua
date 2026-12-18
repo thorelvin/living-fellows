@@ -65,8 +65,9 @@ function trace.selectDoctrine(original)
 end
 
 function trace.selectPair(original)
-    return function(actor, ...)
-        local pair = original(actor, ...)
+    return function(context)
+        local actor = context.actor
+        local pair = original(context)
         trace.action("pair", actor, pair and pair.target.actor, pair and pair.action,
             pair and pair.score)
         return pair

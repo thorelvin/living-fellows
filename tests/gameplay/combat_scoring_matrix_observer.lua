@@ -67,7 +67,6 @@ Squad.forActor = function(actor, ...)
 end
 
 Combat._selectDoctrineTargetForTests = trace.selectDoctrine(Combat._selectDoctrineTargetForTests)
-Combat._selectViablePairForTests = trace.selectPair(Combat._selectViablePairForTests)
 Combat._executeForTests = trace.execute(Combat._executeForTests)
 Combat._executeRetreatForTests = trace.retreat(Combat._executeRetreatForTests)
 

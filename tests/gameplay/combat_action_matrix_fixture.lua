@@ -62,8 +62,12 @@ function wrappers.selectDoctrineTarget(original)
     end
 end
 function wrappers.selectViablePair(original)
-    return function(...)
-        local pair = original(...)
+    return function(context, ...)
+        -- The capture is also used by the direct doctrine probes with the old hook signature.
+        if select("#", ...) > 0 then
+            return LivingFellows.Combat._selectViablePairForTests(context, ...)
+        end
+        local pair = original(context)
         if matrix.trace then matrix.trace.picked = pair and pair.action end
         matrix.observe("pair", pair and matrix.action(pair.action) or false)
         return pair

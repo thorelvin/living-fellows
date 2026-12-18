@@ -4830,10 +4830,12 @@ end
 -- zombie with no safe stomp from suppressing a viable swing at a standing one.
 Combat._selectDoctrineTargetForTests = selectDoctrineTarget
 
+local PairSelection = {}
+
 -- A gunner may move away from a different, closer zombie without abandoning
 -- an unobstructed shot at its current target. Contact/rescue/player overrides
 -- are checked by the caller before this ordinary firing preference applies.
-local function keepRangedFocus(actor, previous, best)
+function PairSelection.keepRangedFocus(actor, previous, best)
     local gun = previous and previous.weapon
     local types = SC.CombatActionTypes
     local previousType = types.byId(previous and previous.action.kind)
@@ -4855,18 +4857,11 @@ local function keepRangedFocus(actor, previous, best)
         and previous.distance <= reach
 end
 
-Combat._keepRangedFocusForTests = keepRangedFocus
+Combat._keepRangedFocusForTests = PairSelection.keepRangedFocus
 
-local function selectViablePair(actor, player, snapshot, scored, commands, state,
-        now, preference, preferredTarget, kitingMemo)
-    local performance, types = SC.Performance, SC.CombatActionTypes
-    local weaponMs, readinessMs, actionsMs = 0, 0, 0
-    local function recordPairPhases()
-        if not performance then return end
-        performance.record("combat.pair-weapon", nil, weaponMs)
-        performance.record("combat.pair-readiness", nil, readinessMs)
-        performance.record("combat.pair-actions", nil, actionsMs)
-    end
+function PairSelection.collectTargets(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local scored, commands, state = context.scored, context.commands, context.state
     local targets, seen = {}, setmetatable({}, { __mode = "k" })
     local hardCap = math.max(1,
         math.floor(U().config("combatTargetActionHardCap")))
@@ -4892,12 +4887,35 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
         end
     end
 
+    context.targets, context.committedTarget, context.desired = targets, committedTarget, desired
+end
+
+-- Melee's short finish radius must not hide a wounded zombie inside a gun's
+-- firing range. Only bounded viable firearm candidates sample this evidence.
+function PairSelection.rangedFinish(target, distance, now, weapon, snapshot)
+    if not groundedTarget(target.actor)
+        and (tonumber(target.woundedScore) or 0) == 0
+        and snapshot.encircled ~= true
+        and (tonumber(snapshot.reachableImmediateCount)
+            or tonumber(snapshot.closeImmediateCount) or 0) == 0 then
+        return woundedTargetScore(target.actor, distance * distance, now, math.min(12, weapon.range)) * 0.375
+    end
+    return 0
+end
+
+function PairSelection.scoreOffers(context, performance, types)
+    local actor, player, snapshot, state = context.actor, context.player, context.snapshot, context.state
+    local commands, now, preference = context.commands, context.now, context.preference
+    local preferredTarget, kitingMemo = context.preferredTarget, context.kitingMemo
+    local targets, committedTarget, desired = context.targets, context.committedTarget, context.desired
+    local weaponMs, readinessMs, actionsMs = 0, 0, 0
     local pairs, retreatPair = {}, nil
     local viableTargets, committedEvaluated = 0, committedTarget == nil
     -- Inventory choice depends on coarse tactical bands, not target identity.
     -- Reuse it within this pulse so widening the bounded candidate scan does not
     -- multiply inventory and body-state work.
-    local weaponByBand, readinessByWeapon = {}, {}
+    -- The context's three numeric slots hold this pulse's distance-band loadouts.
+    local readinessByWeapon = {}
     local floorWeapon, floorInventory, floorLoadoutChecked
     for _, target in ipairs(targets) do
         local distance = math.sqrt(target.distanceSq or U().distanceSq(actor, target.actor))
@@ -4915,7 +4933,7 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
             weapon, inventory = floorWeapon, floorInventory
         else
             local band = weaponDistanceBand(distance)
-            local selection = weaponByBand[band]
+            local selection = context[band]
             if selection == nil then
                 local phaseStarted = performance and performance.preciseNowMs()
                 local selected, items = responsiveWeapon(actor, state, preference, distance,
@@ -4923,7 +4941,7 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
                 if phaseStarted then weaponMs = weaponMs
                     + performance.preciseNowMs() - phaseStarted end
                 selection = { weapon = selected, inventory = items }
-                weaponByBand[band] = selection
+                context[band] = selection
             end
             weapon, inventory = selection.weapon, selection.inventory
         end
@@ -4942,17 +4960,9 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
         if phaseStarted then actionsMs = actionsMs
             + performance.preciseNowMs() - phaseStarted end
         local useful = false
-        -- Reuse the existing shared, throttled health observations, but sample
-        -- only these bounded viable firearm candidates. Melee's short finish
-        -- radius must not hide a wounded zombie inside a gun's firing range.
         local rangedFinish = 0
-        if weapon and weapon.ranged and weapon.ammo > 0 and not groundedTarget(target.actor)
-            and (tonumber(target.woundedScore) or 0) == 0
-            and snapshot.encircled ~= true
-            and (tonumber(snapshot.reachableImmediateCount)
-                or tonumber(snapshot.closeImmediateCount) or 0) == 0 then
-            rangedFinish = woundedTargetScore(target.actor,
-                distance * distance, now, math.min(12, weapon.range)) * 0.375
+        if weapon and weapon.ranged and weapon.ammo > 0 then
+            rangedFinish = PairSelection.rangedFinish(target, distance, now, weapon, snapshot)
         end
         for _, action in ipairs(actions) do
             local row = types.of(action)
@@ -4981,14 +4991,23 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
         if viableTargets >= desired and committedEvaluated then break end
     end
     if retreatPair then pairs[#pairs + 1] = retreatPair end
-    table.sort(pairs, function(a, b)
-        if a.score == b.score then
-            return (a.target.distanceSq or math.huge) < (b.target.distanceSq or math.huge)
-        end
-        return a.score > b.score
-    end)
+    context.pairs = pairs
+    return weaponMs, readinessMs, actionsMs
+end
+
+function PairSelection.higherScore(a, b)
+    if a.score == b.score then
+        return (a.target.distanceSq or math.huge) < (b.target.distanceSq or math.huge)
+    end
+    return a.score > b.score
+end
+
+function PairSelection.choose(context)
+    local actor, state, now = context.actor, context.state, context.now
+    local pairs = context.pairs
+    table.sort(pairs, PairSelection.higherScore)
     local best = pairs[1]
-    if best == nil then recordPairPhases() return nil end
+    if best == nil then return nil end
 
     -- Target commitment applies only among viable pairs. It may stabilize a
     -- close contest, but it cannot preserve a target whose only action vanished.
@@ -5009,11 +5028,16 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
         local bestStable = best.score - (tonumber(best.target.bearingScore) or 0) * 0.35
         local previousStable = previous and previous.score
             - (tonumber(previous.target.bearingScore) or 0) * 0.35 or nil
-        if previous and not emergency and (keepRangedFocus(actor, previous, best)
+        if previous and not emergency and (PairSelection.keepRangedFocus(actor, previous, best)
             or committed or bestStable < previousStable + margin) then
             best = previous
         end
     end
+    return best
+end
+
+function PairSelection.commit(context, best)
+    local state, now, commands = context.state, context.now, context.commands
     if state.target ~= best.target.actor then
         local commitMs = best.target.playerDesignation == "focus"
             and (U().config("combatDesignationCommitMs"))
@@ -5022,11 +5046,42 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
                 or (U().config("combatMeleeCommitMs")))
         state.targetCommitUntil = now + commitMs
     end
-    recordPairPhases()
+end
+
+function PairSelection.recycleContext(context)
+    local state = context.state
+    context.actor, context.player, context.snapshot, context.scored = nil, nil, nil, nil
+    context.commands, context.state, context.now, context.preference = nil, nil, nil, nil
+    context.preferredTarget, context.kitingMemo = nil, nil
+    context.targets, context.committedTarget, context.desired, context.pairs = nil, nil, nil, nil
+    context[1], context[2], context[3] = nil, nil, nil
+    state.pairContext = context
+end
+
+local function selectViablePair(context)
+    local performance, types = SC.Performance, SC.CombatActionTypes
+    PairSelection.collectTargets(context)
+    local weaponMs, readinessMs, actionsMs = PairSelection.scoreOffers(context, performance, types)
+    local best = PairSelection.choose(context)
+    if best then PairSelection.commit(context, best) end
+    if performance then
+        performance.record("combat.pair-weapon", nil, weaponMs)
+        performance.record("combat.pair-readiness", nil, readinessMs)
+        performance.record("combat.pair-actions", nil, actionsMs)
+    end
+    PairSelection.recycleContext(context)
     return best
 end
 
-Combat._selectViablePairForTests = selectViablePair
+function Combat._selectViablePairForTests(...)
+    local actor, player, snapshot, scored, commands, state, now, preference, preferredTarget, kitingMemo = ...
+    local context = state.pairContext or {}
+    state.pairContext = nil
+    context.actor, context.player, context.snapshot, context.scored = actor, player, snapshot, scored
+    context.commands, context.state, context.now, context.preference = commands, state, now, preference
+    context.preferredTarget, context.kitingMemo = preferredTarget, kitingMemo
+    return selectViablePair(context)
+end
 
 local function roleMayAttack(actor, role, claim, chosen, target, snapshot, row)
     if role == "primary" or not chosen then return true end
@@ -7163,8 +7218,13 @@ function UpdateStages.chooseAction(ctx)
     local commands, scored, target = ctx.commands, ctx.scored, ctx.target
     local performance = ctx.performance
     local phaseStarted = performance and performance.preciseNowMs()
-    local pair = ctx.readCombat(selectViablePair, actor, player, snapshot, scored, commands, state,
-        now, ctx.preference, target, ctx.kitingMemo)
+    -- Lease the pair evidence away from this actor while selection is active.
+    local pairContext = state.pairContext or {}
+    state.pairContext = nil
+    pairContext.actor, pairContext.player, pairContext.snapshot, pairContext.scored = actor, player, snapshot, scored
+    pairContext.commands, pairContext.state, pairContext.now = commands, state, now
+    pairContext.preference, pairContext.preferredTarget, pairContext.kitingMemo = ctx.preference, target, ctx.kitingMemo
+    local pair = ctx.readCombat(selectViablePair, pairContext)
     if phaseStarted then performance.record("combat.select-pair", nil,
         performance.preciseNowMs() - phaseStarted) end
     if not pair then

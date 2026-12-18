@@ -54,8 +54,11 @@ observeThreshold("threshold = threshold + relationshipDelta", "relationship")
 observeThreshold("threshold = threshold + pushDelta", "push")
 observeThreshold("threshold = threshold + 10", "supported_front")
 observeThreshold("threshold = threshold + 16", "guarded_kite")
-after("local best = pairs[1]",
-    "SC_TEST_RETREAT_TARGET_SPY.pairs(targets, hardCap, desired, viableTargets, committedEvaluated, pairs, retreatPair)")
+after("context.targets, context.committedTarget, context.desired = targets, committedTarget, desired",
+    "SC_TEST_RETREAT_TARGET_SPY.pairPlan(targets, hardCap, desired)")
+after("context.pairs = pairs", "SC_TEST_RETREAT_TARGET_SPY.pairOffers(viableTargets, committedEvaluated, retreatPair)")
+after("local best = pairs[1]", "SC_TEST_RETREAT_TARGET_SPY.rankedPairs(pairs)")
+after("state.pairContext = context", "SC_TEST_RETREAT_TARGET_SPY.recycledPair(context)")
 after("        if not committed then margin = margin * 0.5 end",
     "SC_TEST_RETREAT_TARGET_SPY.commit(previous, committed, emergency, margin)")
 
@@ -111,19 +114,37 @@ local function pairFacts(pair)
 end
 spy.pairFacts = pairFacts
 
-function spy.pairs(targets, hardCap, desired, viable, committedEvaluated, pairs, retreat)
+function spy.pairPlan(targets, hardCap, desired)
     local active = spy.active
     if not active or active.kind ~= "pair" then return end
     active.hardCap, active.desired = hardCap, desired
-    active.viable, active.committedEvaluated = viable, committedEvaluated
-    active.targets, active.pairs = {}, {}
+    active.targets = {}
     for _, target in ipairs(targets) do
         active.targets[#active.targets + 1] = identity(target.actor)
     end
+end
+
+function spy.pairOffers(viable, committedEvaluated, retreat)
+    local active = spy.active
+    if not active or active.kind ~= "pair" then return end
+    active.viable, active.committedEvaluated = viable, committedEvaluated
+    active.withdrawal = pairFacts(retreat)
+end
+
+function spy.rankedPairs(pairs)
+    local active = spy.active
+    if not active or active.kind ~= "pair" then return end
+    active.pairs = {}
     for _, pair in ipairs(pairs) do
         active.pairs[#active.pairs + 1] = pairFacts(pair)
     end
-    active.withdrawal = pairFacts(retreat)
+end
+
+function spy.recycledPair(context)
+    local active = spy.active
+    if active and active.kind == "pair" then
+        for key in pairs(context) do error("pair context retained decision field " .. tostring(key)) end
+    end
 end
 
 function spy.commit(previous, committed, emergency, margin)

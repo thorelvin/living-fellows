@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.356 - Use a leased context for combat pairs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Collect and score the same target and action pairs through named steps while retaining withdrawal selection and target commitment.
+
 ## 0.27.355 - Run target scoring through ordered terms
 
 Bridge protocol 42.22-isocompanion-41.
