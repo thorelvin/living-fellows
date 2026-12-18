@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.355 - Run target scoring through ordered terms
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Split candidate filtering, score terms, ranking and bounded live validation into named steps with a reused scoring context.
+
 ## 0.27.354 - Continue withdrawing past downed contacts
 
 Bridge protocol 42.22-isocompanion-41.

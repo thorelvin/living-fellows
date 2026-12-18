@@ -1999,40 +1999,115 @@ local function threatBearing(actor, threat)
     return "front", dot
 end
 
-local function threatScore(threat, actor, player, snapshot)
-    local utility = U()
-    local distance = math.sqrt(threat.distanceSq or utility.distanceSq(actor, threat.actor))
-    local score = 45 / (0.75 + distance)
-    if threat.attacking then score = score + 32 end
-    if threat.visible then score = score + 10 else score = score - 8 end
-    if threat.obstructed then score = score - 12 end
-    if threat.fenced then score = score - 7 end
-    -- A live knockdown is the same opening whether a shove, fence, or window
-    -- caused it. Keep the bonus local: do not chase a prone zombie across the
-    -- street while an upright attacker is closing in.
-    if threat.fallen and distance <= (utility.config("combatStompPursuitDistance")) then
-        score = score + (utility.config("combatGroundedPriority"))
+local TargetScoring = {}
+
+function TargetScoring.acquire(state, actor, player, snapshot, utility)
+    local context = state and state.targetScoringContext
+    if state then state.targetScoringContext = nil end
+    context = context or {}
+    context.actor, context.player, context.snapshot, context.utility = actor, player, snapshot, utility
+    return context
+end
+
+function TargetScoring.recycle(state, context)
+    context.actor, context.player, context.snapshot, context.utility = nil, nil, nil, nil
+    context.now, context.state, context.cohort, context.previousTarget = nil, nil, nil, nil
+    context.pinnedAllies, context.designation = nil, nil
+    context.liveSightRadius, context.actorX, context.actorY, context.actorZ = nil, nil, nil, nil
+    context.woundFocusRadius = nil
+    if state then state.targetScoringContext = context end
+end
+
+function TargetScoring.distance(context, threat)
+    local distance = threat.distance or math.sqrt(threat.distanceSq
+        or context.utility.distanceSq(context.actor, threat.actor))
+    return 45 / (0.75 + distance)
+end
+
+function TargetScoring.attacking(_, threat)
+    if threat.attacking then return 32 end
+end
+
+function TargetScoring.sight(_, threat)
+    return threat.visible and 10 or -8
+end
+
+function TargetScoring.obstruction(_, threat)
+    if threat.obstructed then return 12 end
+end
+
+function TargetScoring.fence(_, threat)
+    if threat.fenced then return 7 end
+end
+
+-- Keep the knockdown bonus local, regardless of what caused the opening.
+function TargetScoring.grounded(context, threat)
+    if not threat.fallen then return nil end
+    local utility = context.utility
+    local distance = threat.distance or math.sqrt(threat.distanceSq
+        or utility.distanceSq(context.actor, threat.actor))
+    if distance <= utility.config("combatStompPursuitDistance") then
+        return utility.config("combatGroundedPriority"), true
     end
-    -- A zombie mid-climb or just fallen in, and one holding an ally down, go
-    -- first: both are helpless or deadly for only a few seconds.
-    if threat.breaching then score = score + (utility.config("combatBreachPriority")) end
-    if threat.rescue then score = score + (utility.config("combatRescuePriority")) end
-    local bearing, facingDot = threatBearing(actor, threat.actor)
+end
+
+function TargetScoring.breach(context, threat)
+    if threat.breaching then return context.utility.config("combatBreachPriority"), true end
+end
+
+function TargetScoring.rescue(context, threat)
+    if threat.rescue then return context.utility.config("combatRescuePriority"), true end
+end
+
+function TargetScoring.bearing(context, threat)
+    local bearing, facingDot = threatBearing(context.actor, threat.actor)
     local bearingScore = 0
     if bearing == "rear" then
-        bearingScore = utility.config("combatRearThreatPriority")
+        bearingScore = context.utility.config("combatRearThreatPriority")
     elseif bearing == "flank" then
-        bearingScore = utility.config("combatFlankThreatPriority")
+        bearingScore = context.utility.config("combatFlankThreatPriority")
     end
-    score = score + bearingScore
+    return bearingScore, bearing, facingDot
+end
+
+function TargetScoring.playerNear(context, threat)
+    local player, utility = context.player, context.utility
     if player and utility.sameFloor(player, threat.actor)
-        and utility.distanceSq(player, threat.actor) <= 5.75 then score = score + 24 end
+        and utility.distanceSq(player, threat.actor) <= 5.75 then return 24 end
+end
+
+function TargetScoring.allyNear(context, threat)
+    local snapshot, utility = context.snapshot, context.utility
     if snapshot and type(snapshot.allies) == "table" then
         for _, ally in ipairs(snapshot.allies) do
             if utility.sameFloor(ally.actor, threat.actor)
-                and utility.distanceSq(ally.actor, threat.actor) <= 4 then score = score + 15 break end
+                and utility.distanceSq(ally.actor, threat.actor) <= 4 then return 15 end
         end
     end
+end
+
+-- Add only the applicable terms, in order, to preserve the original ties.
+function TargetScoring.base(context, record)
+    local score = TargetScoring.distance(context, record)
+    local attacking = TargetScoring.attacking(context, record)
+    if attacking then score = score + attacking end
+    score = score + TargetScoring.sight(context, record)
+    local obstruction = TargetScoring.obstruction(context, record)
+    if obstruction then score = score - obstruction end
+    local fence = TargetScoring.fence(context, record)
+    if fence then score = score - fence end
+    local grounded, applyGrounded = TargetScoring.grounded(context, record)
+    if applyGrounded then score = score + grounded end
+    local breach, applyBreach = TargetScoring.breach(context, record)
+    if applyBreach then score = score + breach end
+    local rescue, applyRescue = TargetScoring.rescue(context, record)
+    if applyRescue then score = score + rescue end
+    local bearingScore, bearing, facingDot = TargetScoring.bearing(context, record)
+    score = score + bearingScore
+    local playerNear = TargetScoring.playerNear(context, record)
+    if playerNear then score = score + playerNear end
+    local allyNear = TargetScoring.allyNear(context, record)
+    if allyNear then score = score + allyNear end
     return score, bearing, facingDot, bearingScore
 end
 
@@ -2136,212 +2211,262 @@ function Combat._rescuing(actor, zombie, pinnedAllies)
     return false
 end
 
-function Combat.scoreTargets(actor, player, snapshot, previousTarget)
-    local scored = {}
-    local utility = U()
-    local now = utility.nowMs()
-    local state = stateFor(actor)
-    local cohort = state.cohortKey or combatCohortKey(actor, player)
-    if type(snapshot) ~= "table" or type(snapshot.threats) ~= "table" then return scored end
-    local pinnedAllies = Combat._pinnedAllies(actor, snapshot)
+function TargetScoring.prepare(context)
+    local actor, snapshot, state = context.actor, context.snapshot, context.state
+    local utility = context.utility
+    context.pinnedAllies = Combat._pinnedAllies(actor, snapshot)
     local commands = commandState(actor)
     local designation = type(commands.targetDesignation) == "table"
         and commands.targetDesignation or nil
-    if designation and (now >= (tonumber(designation.untilAt) or 0)
+    if designation and (context.now >= (tonumber(designation.untilAt) or 0)
         or utility.isGoneTarget(designation.actor)) then
         commands.targetDesignation = nil
         designation = nil
     end
-    local liveSightRadius = utility.config("combatLiveSightRadius")
-    local actorX, actorY, actorZ = utility.position(actor)
+    context.designation = designation
+    context.liveSightRadius = utility.config("combatLiveSightRadius")
+    context.actorX, context.actorY, context.actorZ = utility.position(actor)
     local heldForFocus = type(state.weaponCache) == "table"
         and state.weaponCache.item
         or select(1, utility.call(actor, "getPrimaryHandItem"))
     local heldReach = heldForFocus
         and select(2, Combat.meleeRange(actor, heldForFocus)) or nil
-    local woundFocusRadius = math.min(2.35,
-        math.max(1.55, (heldReach or 0.95) + 0.6))
-    for index = 1, math.min(#snapshot.threats, utility.config("perceptionThreatLimit")) do
-        local threat = snapshot.threats[index]
-        -- Treat the snapshot as a bounded candidate list. Native LOS is checked
-        -- after cheap scoring, so a horde cannot force 32 expensive CanSee calls
-        -- on every combat pulse. A contact the last scan could not see still
-        -- reaches that live check when it is close, attacking or breaching: the
-        -- scan can be a pass old, and a zombie that just came through a window
-        -- must not bite a companion that ignores it.
-        local sightCandidate = (threat.visible ~= false and threat.obstructed ~= true)
-            or threat.attacking == true or threat.breaching == true
-            or (tonumber(threat.distanceSq) or math.huge) <= liveSightRadius * liveSightRadius
-            or (threat.actor and (tonumber(threat.distanceSq) or math.huge)
-                    <= (utility.config("combatStompPursuitDistance")) ^ 2
-                and groundedTarget(threat.actor))
-        local facts, nativeZombie, gone, sameFloor = nil, false, true, false
-        if sightCandidate and threat.actor then
-            facts = SC.ZombieFacts and SC.ZombieFacts.get(threat.actor) or nil
-            nativeZombie = facts and facts.zombie == true
-            if nativeZombie then
-                gone = facts.gone
-                sameFloor = actorZ ~= nil and facts.z ~= nil
-                    and math.floor(actorZ) == math.floor(facts.z)
-            else
-                gone = utility.isGoneTarget(threat.actor)
-                sameFloor = utility.sameFloor(actor, threat.actor)
-            end
+    context.woundFocusRadius = math.min(2.35, math.max(1.55, (heldReach or 0.95) + 0.6))
+end
+
+function TargetScoring.filter(context, threat)
+    local utility, actor, actorZ = context.utility, context.actor, context.actorZ
+    local liveSightRadius = context.liveSightRadius
+    -- Let close, attacking and breaching contacts reach live LOS even when
+    -- the perception scan could not see them. That scan can be a pass old.
+    local sightCandidate = (threat.visible ~= false and threat.obstructed ~= true)
+        or threat.attacking == true or threat.breaching == true
+        or (tonumber(threat.distanceSq) or math.huge) <= liveSightRadius * liveSightRadius
+        or (threat.actor and (tonumber(threat.distanceSq) or math.huge)
+                <= (utility.config("combatStompPursuitDistance")) ^ 2
+            and groundedTarget(threat.actor))
+    if not (sightCandidate and threat.actor) then return nil end
+    local facts = SC.ZombieFacts and SC.ZombieFacts.get(threat.actor) or nil
+    local nativeZombie = facts and facts.zombie == true
+    local gone, sameFloor
+    if nativeZombie then
+        gone = facts.gone
+        sameFloor = actorZ ~= nil and facts.z ~= nil and math.floor(actorZ) == math.floor(facts.z)
+    else
+        gone = utility.isGoneTarget(threat.actor)
+        sameFloor = utility.sameFloor(actor, threat.actor)
+    end
+    if not gone and sameFloor and not utility.isExternalHuman(threat.actor) then
+        return true, facts, nativeZombie
+    end
+end
+
+function TargetScoring.record(context, threat, facts, nativeZombie)
+    local actor, utility, snapshot = context.actor, context.utility, context.snapshot
+    local actorX, actorY, actorZ = context.actorX, context.actorY, context.actorZ
+    local record = utility.copyShallow(threat)
+    record.square = nativeZombie and facts.square or utility.squareOf(threat.actor)
+    -- Timestamped perception supplies candidates only; spacing uses the
+    -- live geometry. Untimestamped synthetic callers keep their distances.
+    local currentDistanceSq
+    if nativeZombie and actorX ~= nil and facts.x ~= nil then
+        local dx, dy = actorX - facts.x, actorY - facts.y
+        local dz = (actorZ or 0) - (facts.z or 0)
+        currentDistanceSq = dx * dx + dy * dy + dz * dz * 9
+    else
+        currentDistanceSq = utility.distanceSq(actor, threat.actor)
+    end
+    record.distanceSq = tonumber(snapshot.time) ~= nil
+        and currentDistanceSq or tonumber(threat.distanceSq) or currentDistanceSq
+    record.distance = math.sqrt(record.distanceSq)
+    local posture = nativeZombie and facts.posture or nil
+    record.fallen = posture == "downed"
+        or (posture == nil and (boolCall(threat.actor, "isOnFloor") or boolCall(threat.actor, "isProne")))
+    record.grounded = record.fallen or posture == "crawler"
+        or (posture == nil and boolCall(threat.actor, "isCrawling"))
+    -- Keep the scan's landing priority only while the live contact is
+    -- climbing or still on the floor.
+    record.breaching = threat.breaching == true
+        and ((nativeZombie and facts.climbing == true) or record.grounded)
+    record.visible, record.obstructed = true, false
+    record.rescue = Combat._rescuing(actor, threat.actor, context.pinnedAllies)
+    return record
+end
+
+function TargetScoring.wound(context, record)
+    local snapshot, radius = context.snapshot, context.woundFocusRadius
+    local immediate = tonumber(snapshot.reachableImmediateCount)
+        or tonumber(snapshot.closeImmediateCount) or 0
+    if snapshot.encircled ~= true and immediate <= 2
+        and (immediate == 0 or record.distanceSq <= radius * radius)
+        and not (type(snapshot.squadPlan) == "table" and snapshot.squadPlan.mode == "disengage") then
+        record.woundedScore = woundedTargetScore(record.actor, record.distanceSq, context.now)
+        -- At the outer weapon edge, wounds are only a bounded tie-break.
+        if immediate > 0 and record.distanceSq > 1.55 ^ 2 then
+            record.woundedScore = math.min(20, record.woundedScore * 0.4)
         end
-        if threat.actor and not gone and sightCandidate and sameFloor
-            and not utility.isExternalHuman(threat.actor) then
-            local record = utility.copyShallow(threat)
-            record.square = nativeZombie and facts.square
-                or utility.squareOf(threat.actor)
-            -- Perception snapshots are timestamped and may be up to one scan old.
-            -- Use them only as the bounded candidate list: close-combat spacing must
-            -- use current geometry or a moving zombie makes the motor alternate
-            -- between approach and backstep. Untimestamped synthetic snapshots keep
-            -- their explicit distance so external/unit callers retain that contract.
-            local currentDistanceSq
-            if nativeZombie and actorX ~= nil and facts.x ~= nil then
-                local dx, dy = actorX - facts.x, actorY - facts.y
-                local dz = (actorZ or 0) - (facts.z or 0)
-                currentDistanceSq = dx * dx + dy * dy + dz * dz * 9
-            else
-                currentDistanceSq = utility.distanceSq(actor, threat.actor)
-            end
-            record.distanceSq = tonumber(snapshot.time) ~= nil
-                and currentDistanceSq or tonumber(threat.distanceSq)
-                or currentDistanceSq
-            record.distance = math.sqrt(record.distanceSq)
-            local posture = nativeZombie and facts.posture or nil
-            record.fallen = posture == "downed"
-                or (posture == nil and (boolCall(threat.actor, "isOnFloor")
-                    or boolCall(threat.actor, "isProne")))
-            record.grounded = record.fallen or posture == "crawler"
-                or (posture == nil and boolCall(threat.actor, "isCrawling"))
-            -- The scan can describe yesterday's climb. Keep its short landing
-            -- priority only while the live zombie is climbing or still down.
-            record.breaching = threat.breaching == true
-                and ((nativeZombie and facts.climbing == true) or record.grounded)
-            record.visible = true
-            record.obstructed = false
-            record.rescue = Combat._rescuing(actor, threat.actor, pinnedAllies)
-            local score, bearing, facingDot, bearingScore = threatScore(record, actor, player, snapshot)
-            local immediate = tonumber(snapshot.reachableImmediateCount)
-                or tonumber(snapshot.closeImmediateCount) or 0
-            if snapshot.encircled ~= true and immediate <= 2
-                and (immediate == 0
-                    or record.distanceSq <= woundFocusRadius * woundFocusRadius)
-                and not (type(snapshot.squadPlan) == "table"
-                    and snapshot.squadPlan.mode == "disengage") then
-                record.woundedScore = woundedTargetScore(threat.actor,
-                    record.distanceSq, now)
-                -- An injured zombie at the edge of this weapon's reach is
-                -- worth finishing, but not worth ignoring a fresh attacker
-                -- already at body contact. Near misses keep the full bonus;
-                -- the added outer ring gets only a bounded tie-break.
-                if immediate > 0 and record.distanceSq > 1.55 ^ 2 then
-                    record.woundedScore = math.min(20,
-                        record.woundedScore * 0.4)
-                end
-                score = score + record.woundedScore
-            end
-            if designation and designation.actor == threat.actor then
-                if designation.mode == "focus" then
-                    record.playerDesignation = "focus"
-                    record.designationScore = math.max(0,
-                        utility.config("combatDesignationScoreBonus"))
-                    score = score + record.designationScore
-                elseif designation.mode == "avoid" then
-                    record.playerDesignation = "avoid"
-                    local attacking = record.attacking == true
-                    if nativeZombie and type(facts.attacking) == "boolean" then
-                        attacking = facts.attacking
-                    end
-                    local emergency = record.rescue == true or attacking
-                        or record.distanceSq <= (utility.config(
-                            "combatStealthEmergencyRadius")) ^ 2
-                    record.designationOverridden = emergency
-                    record.designationScore = emergency and 0 or -math.max(0,
-                        utility.config("combatDesignationAvoidPenalty"))
-                    score = score + record.designationScore
-                end
-            end
-            local closing, tti = sampleTargetMotion(
-                state, actor, threat.actor, record.distance, now)
-            local window = utility.config("combatTimeToImpactWindowMs")
-            if tti and tti <= window then
-                local maximum = utility.config("combatTimeToImpactScore")
-                record.impactScore = maximum * math.max(0, 1 - tti / window)
-                score = score + record.impactScore
-            end
-            -- Perception now measures this for every contact before the threat
-            -- model runs, so prefer its figures; sampleTargetMotion remains for
-            -- synthetic snapshots that carry no observation history.
-            if threat.closingSpeed ~= nil then
-                closing = tonumber(threat.closingSpeed) or closing
-                tti = tonumber(threat.timeToImpactMs) or tti
-            end
-            record.closingSpeed, record.timeToImpactMs = closing, tti
-            local squad = snapshot.squadPlan
-            if type(squad) == "table" and squad.target == threat.actor
-                and (tonumber(snapshot.reachableImmediateCount) or 0) == 0 then
-                score = score + 24
-            end
-            if threat.actor == previousTarget then score = score + 8 end
-            local claim = cohortClaim(threat.actor, cohort, now)
-            local ownPrimary = claim and claim.primary and claim.primary.actor == actor
-            local ownSupport = claim and claim.support and claim.support.actor == actor
-            local claimed = activeClaim(threat.actor, actor, now, cohort) ~= nil
-            if claim and not ownPrimary and not ownSupport and record.rescue ~= true then
-                if claim.primary and claim.support then
-                    score = score - (utility.config("combatTargetClaimPenalty"))
-                elseif claim.primary then
-                    -- Two companions on one zombie means the zombie always has
-                    -- somebody to bite and the next zombie has nobody in its
-                    -- way. Prefer one that nobody has yet, when there is one;
-                    -- with a single zombie in front of them the penalty changes
-                    -- nothing, because there is nothing else to choose.
-                    score = score - (utility.config("combatTargetPrimaryClaimPenalty"))
-                end
-            end
-            record.score = score
-            record.bearing = bearing
-            record.facingDot = facingDot
-            record.bearingScore = bearingScore
-            record.claimedByAlly = claimed
-            record.cohortClaim = claim
-            scored[#scored + 1] = record
+        return record.woundedScore
+    end
+end
+
+function TargetScoring.designate(context, record, facts, nativeZombie)
+    local designation, utility = context.designation, context.utility
+    if not designation or designation.actor ~= record.actor then return nil end
+    if designation.mode == "focus" then
+        record.playerDesignation = "focus"
+        record.designationScore = math.max(0, utility.config("combatDesignationScoreBonus"))
+    elseif designation.mode == "avoid" then
+        record.playerDesignation = "avoid"
+        local attacking = record.attacking == true
+        if nativeZombie and type(facts.attacking) == "boolean" then
+            attacking = facts.attacking
+        end
+        local emergency = record.rescue == true or attacking
+            or record.distanceSq <= (utility.config("combatStealthEmergencyRadius")) ^ 2
+        record.designationOverridden = emergency
+        record.designationScore = emergency and 0 or -math.max(0,
+            utility.config("combatDesignationAvoidPenalty"))
+    else
+        return nil
+    end
+    return record.designationScore
+end
+
+function TargetScoring.motion(context, record, threat)
+    local utility = context.utility
+    local closing, tti = sampleTargetMotion(
+        context.state, context.actor, record.actor, record.distance, context.now)
+    local window = utility.config("combatTimeToImpactWindowMs")
+    local impact
+    if tti and tti <= window then
+        local maximum = utility.config("combatTimeToImpactScore")
+        impact = maximum * math.max(0, 1 - tti / window)
+        record.impactScore = impact
+    end
+    -- Prefer observed perception figures on the returned record. The score
+    -- still uses the local sample it computed above.
+    if threat.closingSpeed ~= nil then
+        closing = tonumber(threat.closingSpeed) or closing
+        tti = tonumber(threat.timeToImpactMs) or tti
+    end
+    record.closingSpeed, record.timeToImpactMs = closing, tti
+    return impact
+end
+
+function TargetScoring.squad(context, record)
+    local snapshot = context.snapshot
+    local squad = snapshot.squadPlan
+    if type(squad) == "table" and squad.target == record.actor
+        and (tonumber(snapshot.reachableImmediateCount) or 0) == 0 then return 24 end
+end
+
+function TargetScoring.incumbent(context, record)
+    if record.actor == context.previousTarget then return 8 end
+end
+
+function TargetScoring.claim(context, record)
+    local actor, cohort, now = context.actor, context.cohort, context.now
+    local claim = cohortClaim(record.actor, cohort, now)
+    local ownPrimary = claim and claim.primary and claim.primary.actor == actor
+    local ownSupport = claim and claim.support and claim.support.actor == actor
+    record.claimedByAlly = activeClaim(record.actor, actor, now, cohort) ~= nil
+    record.cohortClaim = claim
+    -- Prefer an unclaimed contact. Sharing a target is still allowed when
+    -- it is the only threat available or someone needs immediate help.
+    if claim and claim.primary and not ownPrimary and not ownSupport and record.rescue ~= true then
+        if claim.support then return context.utility.config("combatTargetClaimPenalty"), true end
+        return context.utility.config("combatTargetPrimaryClaimPenalty"), true
+    end
+end
+
+function TargetScoring.scoreCandidate(context, record, threat, facts, nativeZombie)
+    local score, bearing, facingDot, bearingScore = TargetScoring.base(context, record)
+    local wounded = TargetScoring.wound(context, record)
+    if wounded then score = score + wounded end
+    local designated = TargetScoring.designate(context, record, facts, nativeZombie)
+    if designated then score = score + designated end
+    local impact = TargetScoring.motion(context, record, threat)
+    if impact then score = score + impact end
+    local squad = TargetScoring.squad(context, record)
+    if squad then score = score + squad end
+    local incumbent = TargetScoring.incumbent(context, record)
+    if incumbent then score = score + incumbent end
+    local claim, applyClaim = TargetScoring.claim(context, record)
+    if applyClaim then score = score - claim end
+    record.score, record.bearing, record.facingDot, record.bearingScore = score, bearing, facingDot, bearingScore
+end
+
+function TargetScoring.collect(context)
+    local threats = context.snapshot.threats
+    local limit = context.utility.config("perceptionThreatLimit")
+    local filter, recordCandidate = TargetScoring.filter, TargetScoring.record
+    local scoreCandidate = TargetScoring.scoreCandidate
+    for index = 1, math.min(#threats, limit) do
+        local threat = threats[index]
+        local allowed, facts, nativeZombie = filter(context, threat)
+        if allowed then
+            local record = recordCandidate(context, threat, facts, nativeZombie)
+            scoreCandidate(context, record, threat, facts, nativeZombie)
+            context[#context + 1] = record
         end
     end
-    table.sort(scored, function(a, b)
-        if a.score == b.score then return (a.distanceSq or math.huge) < (b.distanceSq or math.huge) end
-        return a.score > b.score
-    end)
-    -- Validate the incumbent first, then only the best few alternatives. This
-    -- preserves immediate wall/door correctness while putting a hard ceiling on
-    -- native LOS work under dense pressure. Only validated records may proceed
-    -- to doctrine selection or action dispatch.
-    local limit = math.max(1, math.floor(utility.config("combatLiveLosChecksPerPulse")))
+end
+
+function TargetScoring.higherScore(a, b)
+    if a.score == b.score then return (a.distanceSq or math.huge) < (b.distanceSq or math.huge) end
+    return a.score > b.score
+end
+
+function TargetScoring.checkSight(actor, record, checked)
+    if checked[record.actor] then return 0 end
+    checked[record.actor] = true
+    if canSeeCombatTarget(actor, record.actor, record.square, record.distanceSq) then
+        record.liveLosValidated = true
+    end
+    return 1
+end
+
+-- Check the incumbent first, then validate the best few alternatives under
+-- the same cap. Return visible records in score order rather than LOS order.
+function TargetScoring.validate(context)
+    local actor, previousTarget = context.actor, context.previousTarget
+    local limit = math.max(1, math.floor(context.utility.config("combatLiveLosChecksPerPulse")))
     local checked, checkedCount, visible = setmetatable({}, { __mode = "k" }), 0, {}
-    local function validate(record)
-        if not record or checked[record.actor] or checkedCount >= limit then return end
-        checked[record.actor] = true
-        checkedCount = checkedCount + 1
-        if canSeeCombatTarget(actor, record.actor, record.square,
-            record.distanceSq) then
-            record.liveLosValidated = true
-        end
-    end
     if previousTarget ~= nil then
-        for _, record in ipairs(scored) do
-            if record.actor == previousTarget then validate(record) break end
+        for _, record in ipairs(context) do
+            if record.actor == previousTarget then
+                checkedCount = TargetScoring.checkSight(actor, record, checked)
+                break
+            end
         end
     end
-    for _, record in ipairs(scored) do
+    for _, record in ipairs(context) do
         if checkedCount >= limit then break end
-        validate(record)
+        checkedCount = checkedCount + TargetScoring.checkSight(actor, record, checked)
     end
-    for _, record in ipairs(scored) do
+    -- The private candidate list also owns the scoring context. Clear its
+    -- numeric entries during this existing output pass before recycling it.
+    for index = 1, #context do
+        local record = context[index]
         if record.liveLosValidated == true then visible[#visible + 1] = record end
+        context[index] = nil
     end
+    return visible
+end
+
+function Combat.scoreTargets(actor, player, snapshot, previousTarget)
+    local utility = U()
+    local now = utility.nowMs()
+    local state = stateFor(actor)
+    local cohort = state.cohortKey or combatCohortKey(actor, player)
+    if type(snapshot) ~= "table" or type(snapshot.threats) ~= "table" then return {} end
+    local context = TargetScoring.acquire(state, actor, player, snapshot, utility)
+    context.now, context.state, context.cohort, context.previousTarget = now, state, cohort, previousTarget
+    TargetScoring.prepare(context)
+    TargetScoring.collect(context)
+    table.sort(context, TargetScoring.higherScore)
+    local visible = TargetScoring.validate(context)
+    TargetScoring.recycle(state, context)
     return visible
 end
 
@@ -2349,6 +2474,7 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
     local utility = U()
     local x, y, z = utility.position(actor)
     if not x then return end
+    local state, context = states[actor], nil
     local seen = setmetatable({}, { __mode = "k" })
     for _, threat in ipairs(scored) do seen[threat.actor] = true end
     for dx = -1, 1 do
@@ -2372,17 +2498,16 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
                         grounded = true,
                         fallen = true,
                     }
+                    if not context then context = TargetScoring.acquire(state, actor, player, snapshot, utility) end
                     record.score, record.bearing, record.facingDot, record.bearingScore =
-                        threatScore(record, actor, player, snapshot)
+                        TargetScoring.base(context, record)
                     scored[#scored + 1] = record
                 end
             end, 10)
         end
     end
-    table.sort(scored, function(a, b)
-        if a.score == b.score then return (a.distanceSq or math.huge) < (b.distanceSq or math.huge) end
-        return a.score > b.score
-    end)
+    table.sort(scored, TargetScoring.higherScore)
+    if context then TargetScoring.recycle(state, context) end
 end
 
 -- A friend on the move can walk into a blow that was clear when it began: a

@@ -41,6 +41,11 @@ local function holdItem(f, actor, ranged)
     return item
 end
 
+local function emptyLease(context)
+    for _ in pairs(context) do return false end
+    return true
+end
+
 local function score(actor, player, scene, incumbent, limits)
     local config, canSee = U.config, U.canSee
     if limits then
@@ -54,10 +59,15 @@ local function score(actor, player, scene, incumbent, limits)
         actualSightCalls = actualSightCalls + 1
         return canSee(...)
     end
+    local state = Combat.peek(actor)
+    local before = state and state.targetScoringContext
     local active = { kind = "score", terms = {}, sight = {} }
     spy.active = active
     local validated = Combat.scoreTargets(actor, player, scene, incumbent)
     U.config, U.canSee, spy.active = config, canSee, nil
+    local context = Combat.peek(actor).targetScoringContext
+    assert(type(context) == "table" and emptyLease(context), "scoring context was not emptied")
+    assert(not before or context == before, "scoring context was replaced")
     local ranked = {}
     for _, row in ipairs(assert(active.ranked, "ranking observation missing")) do
         local terms = assert(active.terms[row.actor], "terms missing for " .. row.actor.id)
@@ -329,7 +339,39 @@ local function firearmPair(f, emit)
     observePair(f, emit, "production_firearm_offers", actor, scene, {}, a, nil, settings)
 end
 
+local function scoringLease(f)
+    local actor = f.actor("score-lease", 30, -18, { forwardX = 1, forwardY = 0 })
+    local enemy = zombie(f, "score-lease-target", 31, -18)
+    local scene = snapshot({ target(enemy, 1) })
+    local blank = snapshot({})
+    Combat.scoreTargets(actor, nil, blank)
+    local state = Combat.peek(actor)
+    local original = assert(state.targetScoringContext)
+    local canSee = U.canSee
+    U.canSee = function(observer, candidate)
+        assert(state.targetScoringContext == nil, "running scorer left a leased context on state")
+        assert(#Combat.scoreTargets(actor, nil, blank) == 0, "nested score received outer candidates")
+        assert(state.targetScoringContext ~= original, "nested score reused the outer lease")
+        return canSee(observer, candidate)
+    end
+    local rows = Combat.scoreTargets(actor, nil, scene)
+    U.canSee = canSee
+    assert(#rows == 1 and rows[1].actor == enemy and state.targetScoringContext == original
+        and emptyLease(original), "outer score did not restore its empty lease")
+
+    U.canSee = function() error("fixture_scoring_throws") end
+    local called, reason = pcall(Combat.scoreTargets, actor, nil, scene)
+    U.canSee = canSee
+    assert(not called and tostring(reason):find("fixture_scoring_throws") and state.targetScoringContext == nil,
+        "a thrown score must not recycle partial candidates")
+    local recovered = Combat.scoreTargets(actor, nil, scene)
+    local reused = state.targetScoringContext
+    assert(#recovered == 1 and recovered[1].actor == enemy and reused ~= original
+        and emptyLease(reused), "next score must recover with an empty candidate lease")
+end
+
 function matrix.targets(f, emit)
+    scoringLease(f)
     mixedScoring(f, emit)
     woundAndMotion(f, emit)
     avoidance(f, emit)

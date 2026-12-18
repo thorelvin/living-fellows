@@ -11,40 +11,34 @@ local function after(anchor, code)
 end
 
 local function observeScore(anchor, name)
-    after(anchor, ("SC_TEST_RETREAT_TARGET_SPY.score(threat.actor, %q, score)"):format(name))
+    after(anchor, ("SC_TEST_RETREAT_TARGET_SPY.score(record.actor, %q, score)"):format(name))
 end
 
 local function observeThreshold(anchor, name)
     after(anchor, ("SC_TEST_RETREAT_TARGET_SPY.threshold(%q, threshold)"):format(name))
 end
 
-observeScore("local score = 45 / (0.75 + distance)", "distance")
-observeScore("if threat.attacking then score = score + 32", "attacking")
-observeScore("if threat.visible then score = score + 10 else score = score - 8 end", "visible")
-observeScore("if threat.obstructed then score = score - 12", "obstructed")
-observeScore("if threat.fenced then score = score - 7", "fenced")
-observeScore('score = score + (utility.config("combatGroundedPriority"))', "grounded")
-observeScore('if threat.breaching then score = score + (utility.config("combatBreachPriority"))', "breach")
-observeScore('if threat.rescue then score = score + (utility.config("combatRescuePriority"))', "rescue")
+observeScore("local score = TargetScoring.distance(context, record)", "distance")
+observeScore("if attacking then score = score + attacking", "attacking")
+observeScore("score = score + TargetScoring.sight(context, record)", "visible")
+observeScore("if obstruction then score = score - obstruction", "obstructed")
+observeScore("if fence then score = score - fence", "fenced")
+observeScore("if applyGrounded then score = score + grounded", "grounded")
+observeScore("if applyBreach then score = score + breach", "breach")
+observeScore("if applyRescue then score = score + rescue", "rescue")
 observeScore("score = score + bearingScore", "bearing")
-observeScore("and utility.distanceSq(player, threat.actor) <= 5.75 then score = score + 24", "player_near")
-observeScore("and utility.distanceSq(ally.actor, threat.actor) <= 4 then score = score + 15", "ally_near")
-
-observeScore("score = score + record.woundedScore", "wounded")
-observeScore([[record.designationScore = math.max(0,
-                        utility.config("combatDesignationScoreBonus"))
-                    score = score + record.designationScore]], "focus")
-observeScore([[record.designationScore = emergency and 0 or -math.max(0,
-                        utility.config("combatDesignationAvoidPenalty"))
-                    score = score + record.designationScore]], "avoid")
-observeScore("score = score + record.impactScore", "impact")
-observeScore([[and (tonumber(snapshot.reachableImmediateCount) or 0) == 0 then
-                score = score + 24]], "squad_target")
-observeScore("if threat.actor == previousTarget then score = score + 8", "incumbent")
-observeScore('score = score - (utility.config("combatTargetClaimPenalty"))', "two_claims")
-observeScore('score = score - (utility.config("combatTargetPrimaryClaimPenalty"))', "primary_claim")
-after('local limit = math.max(1, math.floor(utility.config("combatLiveLosChecksPerPulse")))',
-    "SC_TEST_RETREAT_TARGET_SPY.rank(scored, limit)")
+observeScore("if playerNear then score = score + playerNear", "player_near")
+observeScore("if allyNear then score = score + allyNear", "ally_near")
+observeScore("if wounded then score = score + wounded", "wounded")
+after("if designated then score = score + designated",
+    "SC_TEST_RETREAT_TARGET_SPY.score(record.actor, record.playerDesignation, score)")
+observeScore("if impact then score = score + impact", "impact")
+observeScore("if squad then score = score + squad", "squad_target")
+observeScore("if incumbent then score = score + incumbent", "incumbent")
+after("if applyClaim then score = score - claim",
+    'SC_TEST_RETREAT_TARGET_SPY.score(record.actor, record.cohortClaim.support and "two_claims" or "primary_claim", score)')
+after('local limit = math.max(1, math.floor(context.utility.config("combatLiveLosChecksPerPulse")))',
+    "SC_TEST_RETREAT_TARGET_SPY.rank(context, limit)")
 
 after("contributors[#contributors + 1] = { cause = cause, value = math.max(0, value) }",
     "SC_TEST_RETREAT_TARGET_SPY.risk(cause, value)")
@@ -88,7 +82,9 @@ end
 function spy.rank(scored, limit)
     local active = spy.active
     if not active or active.kind ~= "score" then return end
-    active.ranked, active.limit = scored, limit
+    local ranked = {}
+    for index, record in ipairs(scored) do ranked[index] = record end
+    active.ranked, active.limit = ranked, limit
 end
 
 function spy.risk(label, value)
