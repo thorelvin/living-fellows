@@ -41,7 +41,13 @@ RESULT_ALIASES = {
 }
 # Record exact ownership moves when C2–C5 relocate a legacy site before removing
 # it. The source expression and its count are still capped by the original site.
-ORIGINS: dict[tuple[str, str], tuple[str, str]] = {}
+ORIGINS: dict[tuple[str, str], tuple[str, str]] = {
+    ("SCCombat.lua", f"Offer.{provider}"): ("SCCombat.lua", "actionUtilities")
+    for provider in (
+        "retreat", "unarmedContact", "floorFinisher", "firearm", "melee", "standing",
+        "drawSpace", "strikeBarriers", "recovery", "steerFootwork",
+    )
+}
 
 
 @dataclass(frozen=True)

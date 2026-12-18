@@ -3879,7 +3879,9 @@ end
 
 Combat._tryShoveFollowUpForTests = tryShoveFollowUp
 
-local function groundedStrikeBarrier(actor, target, allowWindowStrike)
+local Offer = {}
+
+function Offer.groundedStrikeBarrier(actor, target, allowWindowStrike)
     local topology = SC.Topology
     if not topology or type(topology.barrierBetween) ~= "function" then return nil end
     local fromSquare, toSquare = U().squareOf(actor), U().squareOf(target)
@@ -3935,23 +3937,10 @@ local function isolatedUnarmedFight(actor, snapshot, target, readiness)
     return utility.sameFloor(actor, target.actor)
 end
 
-local function actionUtilities(actor, player, snapshot, target, weapon, inventory, commands,
-        readiness, kitingMemo)
-    local utility = U()
-    local distance = math.sqrt(target.distanceSq or utility.distanceSq(actor, target.actor))
-    if target.safeBarrier == true
-        and (commands.order == "follow" or commands.order == "regroup") then
-        local canStrike = weapon and not weapon.ranged and weapon.item
-            and SC.Topology and type(SC.Topology.strikeBarrier) == "function"
-            and not SC.Topology.strikeBarrier(actor, target.actor,
-                "melee", weapon.item)
-        if not canStrike then return {}, distance end
-    end
-    local pressure = Combat._engagementPressure(snapshot)
-    readiness = readiness or Combat.readiness(actor, snapshot, weapon, commands)
-    local isolatedFront = Combat.openFront(snapshot, target, readiness)
-    local fatiguePenalty = (1 - readiness.endurance) * 24
-    local actions = {}
+function Offer.retreat(context)
+    local actor, snapshot, target = context.actor, context.snapshot, context.target
+    local weapon, commands, readiness = context.weapon, context.commands, context.readiness
+    local pressure, actions = context.pressure, context.actions
     local retreat = retreatUtility(actor, snapshot, weapon, readiness)
     local soloUnarmed = weapon == nil
         and isolatedUnarmedFight(actor, snapshot, target, readiness)
@@ -3967,6 +3956,18 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
     elseif squadMode == "disengage" then retreat = retreat + 65 end
     actions[#actions + 1] = { kind = "retreat", score = retreat }
     local grounded = groundedTarget(target.actor)
+    context.soloUnarmed = soloUnarmed
+    context.unarmedWithdraw = unarmedWithdraw
+    context.squadMode = squadMode
+    context.grounded = grounded
+end
+
+function Offer.unarmedContact(context)
+    local utility, weapon, target = context.utility, context.weapon, context.target
+    local grounded, distance, readiness = context.grounded, context.distance, context.readiness
+    local unarmedWithdraw, soloUnarmed = context.unarmedWithdraw, context.soloUnarmed
+    local isolatedFront, pressure, fatiguePenalty = context.isolatedFront, context.pressure, context.fatiguePenalty
+    local actions = context.actions
     -- A carried melee weapon is the normal close-range answer. Offering the
     -- generic shove beside it made shove's higher base score beat axes/cleavers.
     -- Firearms may still shove at contact, and unarmed combat still relies on it.
@@ -3981,6 +3982,13 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
                 + (isolatedFront and 10 or -8),
         }
     end
+end
+
+function Offer.floorFinisher(context)
+    local actor, snapshot, target = context.actor, context.snapshot, context.target
+    local weapon, readiness, commands = context.weapon, context.readiness, context.commands
+    local grounded, isolatedFront = context.grounded, context.isolatedFront
+    local pressure, fatiguePenalty, actions = context.pressure, context.fatiguePenalty, context.actions
     -- Aggregate immediate pressure also counts prone zombies. Use the bounded
     -- posture-aware check for a floor finisher, so two knocked-down walkers do
     -- not prevent the fighter finishing either before they stand back up.
@@ -3995,7 +4003,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
     if grounded and floorClear then
         local finisher = Combat.groundedFinisher(actor, target.actor, weapon, readiness, commands)
         local barrier = finisher.kind ~= "hold_range"
-            and groundedStrikeBarrier(actor, target.actor,
+            and Offer.groundedStrikeBarrier(actor, target.actor,
                 finisher.kind == "melee"
                 and commands.combatDoctrine == "weapons_free") or nil
         if barrier then
@@ -4013,6 +4021,13 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             + readiness.strength * 0.6 - pressure * 2 - fatiguePenalty * 0.45
         actions[#actions + 1] = finisher
     end
+end
+
+function Offer.traceRanged(context)
+    local actor, player, target = context.actor, context.player, context.target
+    local snapshot, weapon, commands = context.snapshot, context.weapon, context.commands
+    local inventory, utility, grounded = context.inventory, context.utility, context.grounded
+    local distance = context.distance
     -- Companions have never once attempted a ranged attack in any playtest log,
     -- and the chain that could stop them is long: the weapon they selected, its
     -- ammunition, the doctrine, line of sight, the floor, a friendly in the
@@ -4038,130 +4053,150 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             tostring(weapon.maxAmmo), tonumber(weapon.range) or -1, distance,
             tostring(readiness or "readiness_unavailable")))
     end
-    if weapon and not grounded then
-        if weapon.ranged then
-            if weapon.jammed or weapon.needsRack then
-                -- A jammed firearm must be racked clear before it can fire or
-                -- reload; prioritise it above every other ranged action.
-                actions[#actions + 1] = { kind = "unjam", score = 112 }
-            elseif weapon.ammo <= 0 and hasReloadAmmo(inventory, weapon) then
-                actions[#actions + 1] = { kind = "reload", score = distance > 3 and 62 or 24 }
-            elseif weapon.ammo > 0 and not commands.holdFire and target.visible
-                and utility.sameFloor(actor, target.actor)
-                and not target.obstructed and not lineBlockedByFriendly(actor, target.actor, player, snapshot) then
-                actions[#actions + 1] = {
-                    kind = "shoot",
-                    -- Range is a limit, not a reason to ignore a nearer shot.
-                    -- The former distance bonus made a gunner shoot past the
-                    -- zombies driving its retreat and keep kiting indefinitely.
-                    score = 54 + math.max(0, math.min(weapon.range, 12) - distance) * 2
-                        + readiness.combatSkill * 2.2 + readiness.weaponQuality * 8
-                        - pressure * 4 - readiness.panic * 5
-                        - readiness.stress * 0.08,
-                }
-            end
-            if distance < (utility.config("combatFirearmMinDistance")) then
-                actions[#actions + 1] = {
-                    kind = "backstep",
-                    score = 58 + pressure * 8 + readiness.nimble * 1.5
-                        + readiness.fitness - readiness.footing.crowd * 4,
-                }
-            end
-        else
-            -- Keep permissive hit acceptance separate from the preferred stance
-            -- and early defensive threshold; a short cleaver still needs a
-            -- usable swing band rather than a universal long-weapon distance.
-            local spacing = Combat.meleeSpacing(actor, weapon.item, target)
-            local swingMin = spacing and spacing.minimum or 0.15
-            local swingMax = spacing and spacing.maximum or (utility.config("combatMeleeDistance"))
-            local defend = spacing and spacing.defend or swingMin
-            local anticipatoryLead, anticipatoryWait
-            if distance > swingMax and squadMode ~= "disengage" then
-                anticipatoryLead, anticipatoryWait =
-                    Combat.anticipatoryMeleeWindow(actor, player, snapshot,
-                        target, weapon, readiness, true)
-            end
-            if distance < defend then
-                -- Defend before contact crosses native minimum reach. A shove
-                -- creates space when a zombie already attacks or is too close;
-                -- otherwise a safe early backstep preserves the stance. It feeds
-                -- the existing stomp follow-up even when a wall makes backstep
-                -- impossible. Backstep remains an option when clearance exists.
-                -- Inside the defensive band is not necessarily inside native
-                -- minimum reach. Swing while the weapon can still hit; reserve
-                -- the shove for a zombie that has crowded the weapon or is
-                -- already landing an attack at contact distance.
-                local weaponStillReaches = distance >=
-                    (spacing and spacing.nativeMinimum or swingMin) + 0.05
-                local contactAttack = target.attacking == true
-                    and distance < (spacing and spacing.nativeMinimum or swingMin) + 0.1
-                local closingFast = (tonumber(target.closingSpeed) or 0) >= 0.8
-                if weaponStillReaches and not contactAttack and not closingFast
-                    and distance <= swingMax then
-                    actions[#actions + 1] = {
-                        kind = "melee",
-                        score = 108 + weapon.damage * 5 + readiness.combatSkill * 1.8
-                            + readiness.weaponQuality * 8 - pressure * 3 - fatiguePenalty,
-                    }
-                elseif distance <= (utility.config("combatShoveDistance")) then
-                    actions[#actions + 1] = {
-                        kind = "shove",
-                        score = 96 + pressure * 7 + readiness.strength
-                            - fatiguePenalty * 0.35,
-                    }
-                end
-                actions[#actions + 1] = {
-                    kind = "backstep",
-                    score = (distance >= (spacing and spacing.nativeMinimum or swingMin)
-                        and target.attacking ~= true and 108 or 60)
-                        + pressure * 6 + readiness.nimble * 1.5
-                        + readiness.fitness - readiness.footing.crowd * 4,
-                }
-            elseif distance <= swingMax then
-                actions[#actions + 1] = {
-                    kind = "melee",
-                    score = 58 + weapon.damage * 5 + readiness.combatSkill * 1.8
-                        + readiness.strength * 0.6 + readiness.weaponQuality * 8
-                        - pressure * 3 - fatiguePenalty
-                        - math.max(0, readiness.weaponCost - 1.5) * 3 * (1 - readiness.endurance),
-                }
-            elseif anticipatoryLead then
-                actions[#actions + 1] = {
-                    kind = "melee", anticipatorySwing = true,
-                    anticipatoryLead = anticipatoryLead,
-                    closingSpeed = target.closingSpeed,
-                    score = 98 + weapon.damage * 5
-                        + readiness.combatSkill * 1.8
-                        + readiness.weaponQuality * 8
-                        - pressure * 2 - fatiguePenalty,
-                }
-            elseif anticipatoryWait then
-                -- Let the closing zombie come to the weapon instead of
-                -- walking into its grab. Keep facing it for the early swing.
-                actions[#actions + 1] = {
-                    kind = "hold_range", closingWait = true,
-                    score = 92 + readiness.combatSkill * 1.2
-                        - pressure * 2 - fatiguePenalty,
-                }
-            elseif isolatedFront and readiness.staminaCritical ~= true then
-                -- Beyond swing reach: advance to the outer swing edge under guard;
-                -- the next tick resumes the swing/kite exchange from there.
-                actions[#actions + 1] = {
-                    kind = "approach",
-                    minimumDistance = spacing and spacing.desired,
-                    score = 61 + weapon.damage * 3 + readiness.combatSkill * 1.2
-                        + readiness.nimble * 0.7 + readiness.confidence * 0.08
-                        - math.max(0, distance - swingMax - 1) * 2 - pressure * 3,
-                }
-            else
-                actions[#actions + 1] = {
-                    kind = "kite",
-                    score = 42 + target.score * 0.2 + readiness.nimble * 1.4
-                        + readiness.fitness * 0.7 + math.min(10, readiness.escapeClearance)
-                        - readiness.footing.crowd * 4 - (readiness.footing.tree and 8 or 0),
-                }
-            end
+end
+
+function Offer.firearm(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local target, weapon, inventory = context.target, context.weapon, context.inventory
+    local utility, commands, readiness = context.utility, context.commands, context.readiness
+    local distance, pressure, actions = context.distance, context.pressure, context.actions
+    if weapon.jammed or weapon.needsRack then
+        -- A jammed firearm must be racked clear before it can fire or
+        -- reload; prioritise it above every other ranged action.
+        actions[#actions + 1] = { kind = "unjam", score = 112 }
+    elseif weapon.ammo <= 0 and hasReloadAmmo(inventory, weapon) then
+        actions[#actions + 1] = { kind = "reload", score = distance > 3 and 62 or 24 }
+    elseif weapon.ammo > 0 and not commands.holdFire and target.visible
+        and utility.sameFloor(actor, target.actor)
+        and not target.obstructed and not lineBlockedByFriendly(actor, target.actor, player, snapshot) then
+        actions[#actions + 1] = {
+            kind = "shoot",
+            -- Range is a limit, not a reason to ignore a nearer shot.
+            -- The former distance bonus made a gunner shoot past the
+            -- zombies driving its retreat and keep kiting indefinitely.
+            score = 54 + math.max(0, math.min(weapon.range, 12) - distance) * 2
+                + readiness.combatSkill * 2.2 + readiness.weaponQuality * 8
+                - pressure * 4 - readiness.panic * 5
+                - readiness.stress * 0.08,
+        }
+    end
+    if distance < (utility.config("combatFirearmMinDistance")) then
+        actions[#actions + 1] = {
+            kind = "backstep",
+            score = 58 + pressure * 8 + readiness.nimble * 1.5
+                + readiness.fitness - readiness.footing.crowd * 4,
+        }
+    end
+end
+
+function Offer.melee(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local target, weapon, readiness = context.target, context.weapon, context.readiness
+    local utility, distance, squadMode = context.utility, context.distance, context.squadMode
+    local isolatedFront, pressure, fatiguePenalty = context.isolatedFront, context.pressure, context.fatiguePenalty
+    local actions = context.actions
+    -- Keep permissive hit acceptance separate from the preferred stance
+    -- and early defensive threshold; a short cleaver still needs a
+    -- usable swing band rather than a universal long-weapon distance.
+    local spacing = Combat.meleeSpacing(actor, weapon.item, target)
+    local swingMin = spacing and spacing.minimum or 0.15
+    local swingMax = spacing and spacing.maximum or (utility.config("combatMeleeDistance"))
+    local defend = spacing and spacing.defend or swingMin
+    local anticipatoryLead, anticipatoryWait
+    if distance > swingMax and squadMode ~= "disengage" then
+        anticipatoryLead, anticipatoryWait =
+            Combat.anticipatoryMeleeWindow(actor, player, snapshot,
+                target, weapon, readiness, true)
+    end
+    if distance < defend then
+        -- Defend before contact crosses native minimum reach. A shove
+        -- creates space when a zombie already attacks or is too close;
+        -- otherwise a safe early backstep preserves the stance. It feeds
+        -- the existing stomp follow-up even when a wall makes backstep
+        -- impossible. Backstep remains an option when clearance exists.
+        -- Inside the defensive band is not necessarily inside native
+        -- minimum reach. Swing while the weapon can still hit; reserve
+        -- the shove for a zombie that has crowded the weapon or is
+        -- already landing an attack at contact distance.
+        local weaponStillReaches = distance >=
+            (spacing and spacing.nativeMinimum or swingMin) + 0.05
+        local contactAttack = target.attacking == true
+            and distance < (spacing and spacing.nativeMinimum or swingMin) + 0.1
+        local closingFast = (tonumber(target.closingSpeed) or 0) >= 0.8
+        if weaponStillReaches and not contactAttack and not closingFast
+            and distance <= swingMax then
+            actions[#actions + 1] = {
+                kind = "melee",
+                score = 108 + weapon.damage * 5 + readiness.combatSkill * 1.8
+                    + readiness.weaponQuality * 8 - pressure * 3 - fatiguePenalty,
+            }
+        elseif distance <= (utility.config("combatShoveDistance")) then
+            actions[#actions + 1] = {
+                kind = "shove",
+                score = 96 + pressure * 7 + readiness.strength
+                    - fatiguePenalty * 0.35,
+            }
         end
+        actions[#actions + 1] = {
+            kind = "backstep",
+            score = (distance >= (spacing and spacing.nativeMinimum or swingMin)
+                and target.attacking ~= true and 108 or 60)
+                + pressure * 6 + readiness.nimble * 1.5
+                + readiness.fitness - readiness.footing.crowd * 4,
+        }
+    elseif distance <= swingMax then
+        actions[#actions + 1] = {
+            kind = "melee",
+            score = 58 + weapon.damage * 5 + readiness.combatSkill * 1.8
+                + readiness.strength * 0.6 + readiness.weaponQuality * 8
+                - pressure * 3 - fatiguePenalty
+                - math.max(0, readiness.weaponCost - 1.5) * 3 * (1 - readiness.endurance),
+        }
+    elseif anticipatoryLead then
+        actions[#actions + 1] = {
+            kind = "melee", anticipatorySwing = true,
+            anticipatoryLead = anticipatoryLead,
+            closingSpeed = target.closingSpeed,
+            score = 98 + weapon.damage * 5
+                + readiness.combatSkill * 1.8
+                + readiness.weaponQuality * 8
+                - pressure * 2 - fatiguePenalty,
+        }
+    elseif anticipatoryWait then
+        -- Let the closing zombie come to the weapon instead of
+        -- walking into its grab. Keep facing it for the early swing.
+        actions[#actions + 1] = {
+            kind = "hold_range", closingWait = true,
+            score = 92 + readiness.combatSkill * 1.2
+                - pressure * 2 - fatiguePenalty,
+        }
+    elseif isolatedFront and readiness.staminaCritical ~= true then
+        -- Beyond swing reach: advance to the outer swing edge under guard;
+        -- the next tick resumes the swing/kite exchange from there.
+        actions[#actions + 1] = {
+            kind = "approach",
+            minimumDistance = spacing and spacing.desired,
+            score = 61 + weapon.damage * 3 + readiness.combatSkill * 1.2
+                + readiness.nimble * 0.7 + readiness.confidence * 0.08
+                - math.max(0, distance - swingMax - 1) * 2 - pressure * 3,
+        }
+    else
+        actions[#actions + 1] = {
+            kind = "kite",
+            score = 42 + target.score * 0.2 + readiness.nimble * 1.4
+                + readiness.fitness * 0.7 + math.min(10, readiness.escapeClearance)
+                - readiness.footing.crowd * 4 - (readiness.footing.tree and 8 or 0),
+        }
+    end
+end
+
+function Offer.standing(context)
+    local weapon, grounded, utility = context.weapon, context.grounded, context.utility
+    local soloUnarmed, unarmedWithdraw = context.soloUnarmed, context.unarmedWithdraw
+    local distance, readiness, pressure = context.distance, context.readiness, context.pressure
+    local fatiguePenalty, actions = context.fatiguePenalty, context.actions
+    if weapon and not grounded then
+        if weapon.ranged then Offer.firearm(context) else Offer.melee(context) end
     elseif not weapon and not grounded and soloUnarmed
         and distance > (utility.config("combatShoveDistance"))
         and distance <= 6 then
@@ -4179,6 +4214,12 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             score = 58 + pressure * 8,
         }
     end
+end
+
+function Offer.drawSpace(context)
+    local actor, target, weapon = context.actor, context.target, context.weapon
+    local grounded, distance, utility = context.grounded, context.distance, context.utility
+    local pressure, actions = context.pressure, context.actions
     if weapon and not weapon.equipped and not grounded
         and target.visible ~= false and target.obstructed ~= true
         and utility.sameFloor(actor, target.actor) then
@@ -4200,12 +4241,24 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             }
         end
     end
+end
+
+function Offer.localKiting(context)
+    local actor, snapshot, target = context.actor, context.snapshot, context.target
+    local weapon, readiness, kitingMemo = context.weapon, context.readiness, context.kitingMemo
+    local utility = context.utility
     local localKite = meleeKitingContext(kitingMemo, actor, snapshot, target, weapon, readiness)
     if localKite and not (states[actor] and states[actor].guardPost) then
         local planned = SC.MeleeKiting.action(actor, target, weapon, readiness,
             localKite, states[actor] or {}, utility.nowMs())
-        if planned then actions = { planned } end
+        if planned then context.actions = { planned } end
     end
+end
+
+function Offer.strikeBarriers(context)
+    local actor, target, weapon = context.actor, context.target, context.weapon
+    local utility, commands, pressure = context.utility, context.commands, context.pressure
+    local actions = context.actions
     if SC.Topology and type(SC.Topology.strikeBarrier) == "function" then
         local barrier
         -- Visibility is not strike clearance. Remove each blocked physical
@@ -4232,6 +4285,12 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             }
         end
     end
+end
+
+function Offer.recovery(context)
+    local actor, target, weapon = context.actor, context.target, context.weapon
+    local distance, grounded, pressure = context.distance, context.grounded, context.pressure
+    local actions = context.actions
     local recoveryAction = weapon and (weapon.ranged and "attack_firearm" or "attack_melee") or "shove"
     local recovered, recoveryReason = nativeCombatReadiness(actor, recoveryAction)
     if not recovered then
@@ -4256,6 +4315,11 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             kind = "hold_range", score = 56, recoveryReason = recoveryReason,
         }
     end
+end
+
+function Offer.steerFootwork(context)
+    local actor, snapshot, target = context.actor, context.snapshot, context.target
+    local actions = context.actions
     if SC.Navigation and type(SC.Navigation.combatVector) == "function" then
         for index = #actions, 1, -1 do
             local action = actions[index]
@@ -4296,6 +4360,53 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             end
         end
     end
+end
+
+local function actionUtilities(actor, player, snapshot, target, weapon, inventory, commands, ...)
+    local readiness, kitingMemo = ...
+    local utility = U()
+    local distance = math.sqrt(target.distanceSq or utility.distanceSq(actor, target.actor))
+    if target.safeBarrier == true
+        and (commands.order == "follow" or commands.order == "regroup") then
+        local canStrike = weapon and not weapon.ranged and weapon.item
+            and SC.Topology and type(SC.Topology.strikeBarrier) == "function"
+            and not SC.Topology.strikeBarrier(actor, target.actor,
+                "melee", weapon.item)
+        if not canStrike then return {}, distance end
+    end
+    local owner = states[actor]
+    local context = owner and owner.offerContext
+    if not context then
+        context = {}
+        if owner then owner.offerContext = context end
+    end
+    context.utility, context.distance = utility, distance
+    context.actor, context.player, context.snapshot = actor, player, snapshot
+    context.target, context.weapon, context.inventory = target, weapon, inventory
+    context.commands, context.kitingMemo = commands, kitingMemo
+    context.pressure = Combat._engagementPressure(snapshot)
+    readiness = readiness or Combat.readiness(actor, snapshot, weapon, commands)
+    context.readiness = readiness
+    context.isolatedFront = Combat.openFront(snapshot, target, readiness)
+    context.fatiguePenalty = (1 - readiness.endurance) * 24
+    context.actions = {}
+
+    -- These gates retain the original append, override and filtering order.
+    Offer.retreat(context)
+    Offer.unarmedContact(context)
+    Offer.floorFinisher(context)
+    Offer.traceRanged(context)
+    Offer.standing(context)
+    Offer.drawSpace(context)
+    Offer.localKiting(context)
+    Offer.strikeBarriers(context)
+    Offer.recovery(context)
+    Offer.steerFootwork(context)
+
+    local actions = context.actions
+    context.actor, context.player, context.snapshot = nil, nil, nil
+    context.target, context.weapon, context.inventory = nil, nil, nil
+    context.commands, context.kitingMemo, context.readiness, context.actions = nil, nil, nil, nil
     return utility.sortByScoreDescending(actions), distance
 end
 
