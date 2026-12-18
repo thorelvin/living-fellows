@@ -97,6 +97,32 @@ for _, field in ipairs({ "id", "family", "module", "visual", "restPosture", "sle
     assert(type(Activities.contract[field]) == "string", "missing required contract field " .. field)
 end
 
+local effectHooks = {
+    beforeFollowExit = true, keepSeat = true, beforeDiary = true, diaryMemento = true,
+    beforeFactTime = true, afterFactTime = true, afterFact = true, result = true, afterResult = true,
+}
+local function checkLifecycle(row)
+    for _, name in ipairs({ "prepare", "timing", "begin", "complete" }) do
+        local callback = row[name]
+        assert(callback == false or type(callback) == "function", row.id .. " has an unbound " .. name)
+    end
+    assert(type(row.prepareOnly) == "boolean" and (not row.prepareOnly or row.prepare), row.id .. " has invalid preparation")
+    assert(row.complete and type(row.completeFailure) == "string" or not row.complete and row.completeFailure == false,
+        row.id .. " has an invalid completion failure reason")
+    if row.completionEffects then
+        assert(type(row.completionEffects) == "table", row.id .. " has malformed completion effects")
+        for name, effect in pairs(row.completionEffects) do
+            if name == "seatPendingField" then
+                assert(type(effect) == "table", row.id .. " has malformed pending-seat effects")
+            elseif name == "customCooldown" then
+                assert(type(effect) == "boolean", row.id .. " has malformed cooldown handling")
+            else
+                assert(effectHooks[name] and type(effect) == "function", row.id .. " has an unbound completion effect " .. name)
+            end
+        end
+    end
+end
+
 local index, seen = 0, {}
 for _, group in ipairs(expected) do
     for _, id in ipairs(group.kinds) do
@@ -131,6 +157,7 @@ for _, group in ipairs(expected) do
             end
         end
         checkProbe(row, probes[id])
+        checkLifecycle(row)
     end
 end
 assert(#Activities.rows == index, "every downtime activity needs an expected definition")

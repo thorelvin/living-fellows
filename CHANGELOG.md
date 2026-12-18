@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.336 - 0.27.336 Bind downtime preparation, entry and completion hooks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Bind preparation, entry and completion through the activity definitions.
+
 ## 0.27.335 - 0.27.335 Route downtime offers through ordered providers
 
 Bridge protocol 42.22-isocompanion-41.

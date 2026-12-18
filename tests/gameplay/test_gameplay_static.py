@@ -1078,9 +1078,10 @@ def main() -> int:
         require("ZombRand" not in source and "math.random" not in source,
                 "diary selection must be deterministic and never consume gameplay RNG")
         require("Events." not in source, "diary gameplay modules own no global event hook")
+    activity_definitions = (CLIENT / "SCDowntimeActivities.lua").read_text(encoding="utf-8")
     require("SC.Diary.commitWrite(actor, activity.diary)" in downtime_source
             and "SC.Diary.abandonWrite" in downtime_source
-            and "write_diary = true" in downtime_source,
+            and re.search(r'\{ id = "write_diary"[^}]*?visual = true,', activity_definitions) is not None,
             "a diary page must commit only from a completed supervised downtime action")
     require(re.search(r"\bwrite_diary\s*=\s*\{\s*animation", native_source) is not None,
             "diary writing lacks its verified human visual action")
@@ -1153,9 +1154,15 @@ def main() -> int:
     require("SC.Diary.observeLifeEvent" in life_events
             and "table.remove(queue, 1)" in life_events.split("SC.Diary.observeLifeEvent")[0],
             "diaries must observe life events without draining SCCommunity's queue")
-    require('SC.Diary.noteDowntime' in downtime_source
-            and downtime_source.index("SC.Diary.noteDowntime")
-            > downtime_source.index('failureReasons[activity.kind] or "downtime_commit_failed"'),
+    finish_downtime = downtime_source.split("local function finishActivity(", 1)[1].split(
+        "\nfunction SkillReading.update(", 1)[0]
+    record_downtime = downtime_source.split("function Completion.record(", 1)[1].split(
+        "\nfunction Completion.release(", 1)[0]
+    proof = finish_downtime.find("if complete and not complete(actor, activity) then")
+    verified = finish_downtime.find('if verifying ~= true then return failActivity')
+    record = finish_downtime.find("Completion.record(actor, state, activity, now, definition, effects)")
+    require(0 <= proof < verified < record
+            and "pcall(SC.Diary.noteDowntime, actor, activity," in record_downtime,
             "only a completed, verified downtime activity may reach a diary")
 
     dialogue_pools_reachable()

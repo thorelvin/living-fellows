@@ -40,6 +40,7 @@ KIND_ARGUMENTS = {
 class Registry:
     kinds: frozenset[str]
     owners: dict[str, set[str]]
+    hook_symbols: dict[str, set[str]]
     opening: int
     closing: int
 
@@ -55,7 +56,7 @@ def activity_registry(source):
     opening = anchors[0]
     closing = pairs[opening]
     kinds = set()
-    owners = defaultdict(set)
+    owners, hook_symbols = defaultdict(set), defaultdict(set)
     row = opening + 1
     while row < closing:
         if words[row] != "{":
@@ -64,8 +65,13 @@ def activity_registry(source):
         fields = {}
         index = row + 1
         while index < end:
-            if words[index + 1] == "=" and words[index] in {"id", "module"}:
-                fields.setdefault(words[index], lua_string(raw[index + 2]))
+            if words[index + 1] == "=":
+                field = words[index]
+                value = lua_string(raw[index + 2])
+                if field in {"id", "module"}:
+                    fields.setdefault(field, value)
+                elif value is not None:
+                    hook_symbols[field].add(value)
             index = pairs.get(index, index) + 1
         kind = fields.get("id")
         if not kind or kind in kinds:
@@ -79,7 +85,7 @@ def activity_registry(source):
             row += 1
     if not kinds:
         raise ValueError(f"{REGISTRY} has no activities")
-    return Registry(frozenset(kinds), dict(owners), opening, closing)
+    return Registry(frozenset(kinds), dict(owners), dict(hook_symbols), opening, closing)
 
 
 class DowntimeKinds(LuaBindings):
@@ -89,6 +95,13 @@ class DowntimeKinds(LuaBindings):
         super().__init__(source, filename)
         self.registry = registry
         self.keys = []
+        self.declared_hooks = defaultdict(set)
+        for index in range(len(self.words) - 7):
+            if (self.words[index:index + 4] == ["Activities", ".", "bindHooks", "("]
+                    and self.words[index + 5] == "," and self.raw[index + 6].kind == "name"
+                    and self.words[index + 7] == ")"):
+                field = lua_string(self.raw[index + 4])
+                self.declared_hooks[self.words[index + 6]].update(registry.hook_symbols.get(field, ()))
 
     def bind_values(self, names):
         without_initializers = self.peek() != "="
@@ -115,6 +128,10 @@ class DowntimeKinds(LuaBindings):
             super().statement()
 
     def constructor(self):
+        opening = self.index
+        provider = None
+        if opening >= 3 and self.words[opening - 3] == "local" and self.words[opening - 1] == "=":
+            provider = self.words[opening - 2]
         self.expect("{")
         while self.peek() != "}":
             name = None
@@ -125,7 +142,7 @@ class DowntimeKinds(LuaBindings):
             elif self.peek(1) == "=":
                 index = self.index
                 name = self.name()
-                if name in self.registry.kinds:
+                if name in self.registry.kinds and name not in self.declared_hooks.get(provider, ()):
                     self.keys.append((index, Reference(name, "selector")))
                 self.expect("=")
             self.expression(name)
@@ -228,7 +245,13 @@ class DowntimeKinds(LuaBindings):
                 if isinstance(ref, Reference) and ref.form == "literal":
                     yield index, Reference(ref.kind, "selector")
         elif self.words[index] == "." and self.words[index + 1] in self.registry.kinds:
-            yield index + 1, Reference(self.words[index + 1], "selector")
+            name = self.words[index + 1]
+            # An explicitly bound implementation declaration is not a selection.
+            # References to that same name in executable code are still checked.
+            if (index >= 2 and self.words[index - 2] == "function"
+                    and name in self.declared_hooks.get(self.words[index - 1], ())):
+                return
+            yield index + 1, Reference(name, "selector")
 
     def calls_and_rows_at(self, index):
         if index > 0 and self.words[index - 1] in {".", ":", "function"}:

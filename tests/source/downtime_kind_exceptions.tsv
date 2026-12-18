@@ -16,12 +16,10 @@ SCDowntime.lua	Study.duration	1	0	0	0	The Study owner retains the distinct visua
 SCDowntime.lua	approachFurniture	1	0	0	0	Bed approach may include a visit to the room light switch.
 SCDowntime.lua	approachWashSource	1	0	0	0	The shower requires entry to the fixture square.
 SCDowntime.lua	bedSleepEligible	2	0	0	0	Old saved bed facts still provide the previous wake time.
-SCDowntime.lua	beginActivity	35	0	0	0	Preparation, native ownership, deadlines and start actions still dispatch by activity.
 SCDowntime.lua	beginSupervisedActivity	7	0	0	0	Named resource, seating and pose policies feed the supervisor.
 SCDowntime.lua	campBedActivity/inspect/<anonymous>#1	1	0	0	0	The camp furniture scan recognizes the bed descriptor among ranked alternatives.
 SCDowntime.lua	dangerPresent	1	0	0	0	Native bed sleepers wake to a narrower set of nearby threats.
 SCDowntime.lua	failActivity	5	0	0	0	Failure backoff varies for companions, computers, stains and furniture.
-SCDowntime.lua	finishActivity	58	28	0	0	Named completion proofs, finish effects, refusal reasons and ambient cooling remain in the dispatcher.
 SCDowntime.lua	freeFurnitureAccess	1	0	0	0	Bed segments require a different native access check.
 SCDowntime.lua	leaderCheckInActivity	0	1	0	0	The check-in provider consults its existing ambient cooldown.
 SCDowntime.lua	leaderCheckInTargetValid	3	0	0	0	Sleeping companions and active washes are unavailable for a camp visit.
