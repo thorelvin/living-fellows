@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.331 - 0.27.331 Release reservations when care cannot start
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Release exact care reservations when a dry shower or unavailable native wash refuses to start.
+
 ## 0.27.330 - 0.27.330 Keep habit capability checks read-only
 
 Bridge protocol 42.22-isocompanion-41.

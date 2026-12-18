@@ -454,6 +454,13 @@ local function captureBegin(actor, state, activity, captures)
     return accepted, reason, observations
 end
 
+local earlyRefusals = {
+    ["shower/dry_source"] = "shower_source_unavailable",
+    ["wash_equipment/normal"] = "native_care_unavailable",
+    ["wash_self/native_unavailable"] = "native_care_unavailable",
+}
+local earlyRefusalReleased = {}
+
 local function beginRow(kind, mode)
     local options = {
         world = mode.world or "home", now = 315000, probeDue = true,
@@ -489,7 +496,9 @@ local function beginRow(kind, mode)
     native.startDowntimeAction = startCare
     if restoreWorkout then restoreWorkout() end
     local owner = SC.ActionSupervisor.current(actor)
-    M.row("begin", kind .. "/" .. mode.key, {
+    local reservations = reservationState(activity, captures)
+    local key = kind .. "/" .. mode.key
+    M.row("begin", key, {
         accepted = started, reason = reason, ownerPhases = ownerPhases,
         owner = owner and { action = owner.action, phase = owner.phase, domain = owner.owner },
 
@@ -499,8 +508,21 @@ local function beginRow(kind, mode)
         deadlines = activity.deadlines, startedAt = activity.startedAt, entryStartedAt = activity.entryStartedAt,
         commandSerial = activity.commandSerial, approaching = activity.approaching,
         followPause = activity.followPause, recoveryRest = activity.recoveryRest,
-        reservations = reservationState(activity, captures),
+        reservations = reservations,
     })
+    local expected = earlyRefusals[key]
+    if not expected then return end
+    for _, held in pairs(reservations) do
+        if held then return end
+    end
+    for _, input in ipairs(activity.nativeInputs or {}) do
+        if captures.reservationHeldByOther(input, {}, U.nowMs()) then return end
+    end
+    local service = SC.ActionSupervisor
+    local terminal = service.history(actor, 1)[1]
+    earlyRefusalReleased[key] = started == false and reason == expected and state.active == nil
+        and owner == nil and service.reservationCount(actor) == 0
+        and terminal and terminal.phase == "failed" and terminal.reason == reason
 end
 
 local starts = {
@@ -512,6 +534,12 @@ for _, kind in ipairs(M.kinds) do
 end
 beginRow("shower", { key = "dry_source", begin = "normal", dryShower = true, nativeCare = "available" })
 beginRow("wash_self", { key = "native_unavailable", begin = "normal", nativeCare = "missing" })
+local unresolved = {}
+for key in pairs(earlyRefusals) do
+    if not earlyRefusalReleased[key] then unresolved[#unresolved + 1] = key end
+end
+table.sort(unresolved)
+assert(#unresolved == 0, "early care refusal kept a reservation or owner: " .. table.concat(unresolved, ", "))
 beginRow("wash_self", { key = "native_available", begin = "normal", nativeCare = "available" })
 beginRow("wash_self", { key = "native_rejected", begin = "normal", nativeCare = "rejected" })
 for _, kind in ipairs({ "sit", "rest_floor" }) do

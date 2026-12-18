@@ -4530,8 +4530,8 @@ local function releaseDowntimeResources(actor, state, activity, reason)
     return true, reason or "cancelled"
 end
 
-local function failActivity(actor, state, reason, detail)
-    local activity = state and state.active
+local function failActivity(actor, state, reason, detail, unstarted)
+    local activity = unstarted or state and state.active
     if not activity then return false, reason or "no_activity" end
     debugTrace(actor, "finish_blocked", activity, reason)
     if activity.kind == "leader_check_in" then
@@ -4563,8 +4563,13 @@ local function failActivity(actor, state, reason, detail)
                 + (U().config("downtimeFurnitureFailureCooldownMs"))
         end
     end
-    local released, releaseReason = releaseDowntimeResources(actor, state, activity, reason)
-    if released ~= true then return true, releaseReason or "native_care_release_pending" end
+    if unstarted then
+        -- Early care refusals own reservations but have no native work to undo.
+        releaseActivity(actor, activity, reason)
+    else
+        local released, releaseReason = releaseDowntimeResources(actor, state, activity, reason)
+        if released ~= true then return true, releaseReason or "native_care_release_pending" end
+    end
     state.nextEvaluationAt = U().nowMs() + (U().config("downtimeIntervalMs"))
     local service = supervisor()
     if service and activity.supervisorToken
@@ -4662,7 +4667,7 @@ end
 
 local function startNativeCare(actor, state, activity, current)
     if not SC.NativeActions or not SC.NativeActions.startDowntimeAction then
-        return false, "native_care_unavailable"
+        return false, "native_care_unavailable", state.active ~= activity and activity or nil
     end
     state.active = activity
     local accepted, reason = SC.NativeActions.startDowntimeAction(actor, activity, function()
@@ -4692,7 +4697,9 @@ end
 
 local function startCareActivity(actor, state, activity, current)
     if activity.kind == "shower" then
-        if not showerSourceValid(activity.object) then return false, "shower_source_unavailable" end
+        if not showerSourceValid(activity.object) then
+            return false, "shower_source_unavailable", state.active ~= activity and activity or nil
+        end
         state.active, activity.startedAt, activity.actionAccepted = activity, current, true
         local ready, why = undressForShower(actor, activity)
         if ready == false then return false, why end
@@ -5537,8 +5544,8 @@ local function beginActivity(actor, state, activity, commands, now)
         local advanced, why = transitionActivity(activity, "animating", { action = "workout", native = true })
         if not advanced then return failActivity(actor, state, why) end
     elseif SC.NativeCareActions and SC.NativeCareActions.handles(activity.kind, activity) then
-        local started, reason = startCareActivity(actor, state, activity, now)
-        if not started then return failActivity(actor, state, reason) end
+        local started, reason, unstarted = startCareActivity(actor, state, activity, now)
+        if not started then return failActivity(actor, state, reason, nil, wash and unstarted or nil) end
     else
         if visualActivities[activity.kind] then
             local expected, expectedReason = startSupervisedVisual(actor, activity, {
