@@ -406,16 +406,31 @@ local function startRows(f)
             { companions = { [f.actor.id] = { position = point(101, 100) } } })
         M.emit("starting", "return/" .. kind .. "/full_queue_after_launch", okay, reason)
     end
-    f.reset()
-    local invalidFuel = planFor(f, "fuel")
-    invalidFuel.fuel, invalidFuel.mapTarget = nil, copy(map.fuel)
-    local called, result, reason = pcall(E.start, f.records, invalidFuel)
-    if called then
-        M.emit("starting", "direct/fuel/map_target_missing_data", true, result, reason)
-    else
-        local message = tostring(result):match("attempted index: %S+ of non%-table: %S+") or "unexpected_failure"
-        M.emit("starting", "direct/fuel/map_target_missing_data", false, message)
+    local function checkMalformedFuelMap(fuel)
+        f.reset()
+        local plan = planFor(f, "fuel")
+        plan.fuel, plan.mapTarget = fuel, copy(map.fuel)
+        local called, accepted, reason = pcall(E.start, f.records, plan)
+        assert(called and accepted == false and reason == "invalid_scout_plan",
+            "malformed Fuel map plan must be refused as invalid_scout_plan")
+        assert(E.current() == nil and f.slot == nil, "invalid Fuel map plan must not claim a view or start a trip")
+        return called, accepted, reason
     end
+    M.emit("starting", "direct/fuel/map_target_missing_data", checkMalformedFuelMap(nil))
+    checkMalformedFuelMap(false)
+    checkMalformedFuelMap({})
+    checkMalformedFuelMap({ sites = false })
+    checkMalformedFuelMap({ sites = {} })
+    checkMalformedFuelMap({ sites = { false } })
+    f.reset()
+    local fuelMapPlan = planFor(f, "fuel")
+    fuelMapPlan.mapTarget = copy(map.fuel)
+    fuelMapPlan.fuel.sites[1].id = "different-station"
+    local started, reason = E.start(f.records, fuelMapPlan)
+    assert(started == false and reason == "map_target_changed", "changed Fuel map target must still be refused")
+    assert(E.current() == nil and f.slot == nil, "changed Fuel map target must not start a trip")
+    fuelMapPlan.fuel.sites[1].id = map.fuel.id
+    assert(E.start(f.records, fuelMapPlan), "valid matching Fuel map plan must still start")
     direct(f, "forage", "focus_mismatch", function(plan) plan.request.focus = "medicinal" end)
     direct(f, "trap_line", "quantity_mismatch", function(plan) plan.request.quantity = 3 end)
     direct(f, "trap_line", "phase_mismatch", function(plan) plan.trapLine.phase = "working" end)

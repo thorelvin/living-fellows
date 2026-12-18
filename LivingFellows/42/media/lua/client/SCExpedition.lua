@@ -1620,7 +1620,11 @@ function Expedition.start(records, plan)
                     return false, "map_target_changed"
                 end
             elseif fuelPlan then
-                if plan.fuel.sites[1].id~=mapTarget.id then return false,"map_target_changed" end
+                local fuel = plan.fuel
+                local sites = type(fuel) == "table" and fuel.sites
+                local firstSite = type(sites) == "table" and sites[1]
+                if type(firstSite) ~= "table" then return false, "invalid_scout_plan" end
+                if firstSite.id ~= mapTarget.id then return false, "map_target_changed" end
             elseif not plan.site or plan.site.id ~= mapTarget.id then return false, "map_target_changed" end
         end
         local destinationRadius = mapTarget and SC.ExpeditionTargets.limit(travelMode)

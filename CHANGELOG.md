@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.312 - Validate fuel data before dispatching a map expedition
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Reject a Fuel map launch with missing or malformed fuel details through ordinary plan validation, before assigning a companion or claiming the expedition view.
+
 ## 0.27.311 - Resume abandoned expedition car trips on foot
 
 Bridge protocol 42.22-isocompanion-41.
