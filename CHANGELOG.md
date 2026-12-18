@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.329 - 0.27.329 Enforce the radio setup cooldown
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Enforce the two-minute cooldown before companions offer radio setup again.
+
 ## 0.27.328 - 0.27.328 Pin the downtime activity baseline
 
 Bridge protocol 42.22-isocompanion-41.

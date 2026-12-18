@@ -4289,6 +4289,7 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
             seatingStatus = seatingStatus, furnitureKind = furnitureKind,
             reserved = reservationHeldByOther, cooling = furnitureCooling,
             freeAccess = freeFurnitureAccess,
+            allowSetup = not ambientCooling(state, "radio_setup", current),
         }, desiredKind)
         if radio and (radio.kind ~= "sit" or radio.powerNight) then
             if radio.kind == "radio_listen"

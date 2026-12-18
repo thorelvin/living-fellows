@@ -357,6 +357,34 @@ for _, kind in ipairs(coolingKeys) do
     end
 end
 
+-- A recently operated receiver can be off again. The setup cooldown applies
+-- to direct capability and ambient offers, while listening keeps its own gate.
+do
+    local options = { world = "media", now = 315000, probeDue = true, audible = false }
+    local actor, _, runtime, state, _, captures = M.reset("radio_setup", options)
+    local _, receiver = M.installMedia(actor, options)
+    state.ambientLastAt = { radio_setup = U.nowMs() - 119999 }
+    assert(D.canPerform(actor, "radio_setup") == false, "radio setup offered before its two-minute cooldown expired")
+    local rows = captureCandidates(actor, runtime, state, captures, nil, nil, false)
+    for _, candidate in ipairs(rows) do
+        assert(candidate.kind ~= "radio_setup", "ambient radio setup ignored its cooldown")
+    end
+
+    state.ambientLastAt.radio_setup = U.nowMs() - 120000
+    assert(D.canPerform(actor, "radio_setup") == true, "radio setup should resume at its cooldown boundary")
+
+    state.ambientLastAt.radio_setup = U.nowMs()
+    receiver.on, receiver.volume = true, 0.35
+    options.seated, actor.seatState = true, "furniture"
+    assert(D.canPerform(actor, "radio_listen") == true, "setup cooldown also prevented listening")
+    state.ambientLastAt.radio_listen = U.nowMs()
+    assert(D.canPerform(actor, "radio_listen") == false, "listening lost its own cooldown")
+    options.seated, actor.seatState = false, "standing"
+    receiver.on = false
+    state.ambientLastAt.radio_setup = nil
+    assert(D.canPerform(actor, "radio_setup") == false, "the shared radio listening guard was bypassed")
+end
+
 local function reservationState(activity, captures)
     local result, witness = {}, {}
     for _, name in ipairs({ "object", "craftSurface", "watchSquare", "item", "material" }) do

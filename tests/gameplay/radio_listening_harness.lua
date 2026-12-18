@@ -121,8 +121,10 @@ check(Radio.setup(actor, setup) and Radio.audible(receiver)
     "using the radio powers it, chooses a non-team preset, unmutes and faces it")
 check(spoken[1] == "downtime.radio.tune" and #receiver.sounds == 2,
     "radio setup speaks and makes native button and tuning sounds")
+hooks.allowSetup = false
 check(Radio.candidate(actor, {}, clock, hooks).kind == "sit",
-    "a working radio makes the companion choose a nearby chair")
+    "a working same-floor receiver can offer a chair while setup is cooling")
+hooks.allowSetup = nil
 actor.square, actor.seated = chair.square, true
 local listen = Radio.candidate(actor, {}, clock, hooks)
 check(listen and listen.kind == "radio_listen" and listen.object == receiver,
@@ -166,6 +168,12 @@ SC.BaseLife = {
 local upstairs = Radio.candidate(actor, {}, clock, hooks)
 check(upstairs and upstairs.kind == "radio_setup" and upstairs.crossFloor,
     "an upstairs receiver first routes through the camp stairs")
+hooks.allowSetup = false
+check(Radio.candidate(actor, {}, clock, hooks) == nil,
+    "a cooled upstairs setup does not turn into a new ambient seat offer")
+check(Radio.candidate(actor, {}, clock, hooks, "sit").kind == "sit",
+    "an explicit request for a seat still permits an audible upstairs radio")
+hooks.allowSetup = nil
 check(Radio.valid(actor, upstairs, false)
         and not Radio.valid(actor, upstairs, true),
     "the upstairs receiver cannot be operated from the lower floor")

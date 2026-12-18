@@ -153,6 +153,7 @@ function Radio.candidate(actor, state, now, hooks, desiredKind)
                             elseif not seated and (not audible or crossFloor and not archive)
                                 and desiredKind ~= "sit"
                                 and desiredKind ~= "radio_listen" then
+                                if hooks.allowSetup == false then return true end
                                 candidate = { kind = "radio_setup", score = 26,
                                     object = object, square = square,
                                     crossFloor = crossFloor,
