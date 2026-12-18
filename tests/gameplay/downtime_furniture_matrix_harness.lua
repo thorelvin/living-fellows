@@ -137,6 +137,15 @@ local function fixture(id, fatigue)
     return actor
 end
 
+local matrix = SC_DOWNTIME_MATRIX
+if matrix then
+    matrix.furniture = {
+        reset = function() tiles = {} end,
+        square = squareAt, object = objectAt, chair = chairAt, mattress = mattressAt,
+    }
+    return
+end
+
 local function observe(id, actor, expected, desired)
     local accepted, status = D.update(actor, nil, quiet, desired)
     assert(not accepted and status == "settling", id .. ": " .. tostring(status))

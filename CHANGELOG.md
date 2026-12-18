@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.328 - 0.27.328 Pin the downtime activity baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pin the downtime activity baseline.
+
 ## 0.27.327 - 0.27.327 Route expedition radio, travel and status through trip policies
 
 Bridge protocol 42.22-isocompanion-41.
