@@ -6892,7 +6892,8 @@ function Combat.update(actor, player, runtime)
     else
         state.retreating = false
     end
-    if reason == "shoot" or reason == "melee" or reason == "shove" or reason == "stomp" then
+    if reason == "shoot" or reason == "melee" or reason == "anticipatory_melee"
+        or reason == "shove" or reason == "stomp" then
         recordOffensiveAction(actor, state, commands, target.actor, now, true, snapshot)
     end
     state.active = true

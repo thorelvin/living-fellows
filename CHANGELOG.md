@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.340 - Count accepted early melee swings
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Give an accepted early melee swing the same offense credit as other accepted strikes.
+
 ## 0.27.339 - Capture combat action baseline
 
 Bridge protocol 42.22-isocompanion-41.
