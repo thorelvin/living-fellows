@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.335 - 0.27.335 Route downtime offers through ordered providers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Route downtime offers through ordered providers and reuse the existing cooling rules.
+
 ## 0.27.334 - 0.27.334 Give Study and Respect their own activity owners
 
 Bridge protocol 42.22-isocompanion-41.

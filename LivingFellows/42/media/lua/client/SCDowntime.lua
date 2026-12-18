@@ -21,7 +21,6 @@ local Study, Respect = SC.DowntimeStudy, SC.DowntimeRespect
 local states = setmetatable({}, { __mode = "k" })
 local reservations = setmetatable({}, { __mode = "k" })
 local lastSquadRadioCheckAt = -math.huge
-local LEADER_CHECK_IN_COOLDOWN_MS = 720000
 local LEADER_CHECK_IN_PAIR_COOLDOWN_MS = 1800000
 local LEADER_CHECK_IN_OPEN = {
     common = {
@@ -2713,12 +2712,7 @@ local function ambientCooling(state, kind, current)
         and lastFact.activity == kind then
         lastAt = tonumber(lastFact.completedAt)
     end
-    local intervals = { radio_check = 600000, tidy_camp = 600000,
-        leader_check_in = LEADER_CHECK_IN_COOLDOWN_MS,
-        tv_watch = 240000,
-        radio_listen = 360000, radio_setup = 120000,
-        weather_recovery = 120000, clean_base = 45000, computer_use = 600000 }
-    return lastAt ~= nil and current - lastAt < (intervals[kind] or 180000)
+    return lastAt ~= nil and current - lastAt < (Activities.coolingIntervals[kind] or 180000)
 end
 
 local function leaderCheckInTargetValid(actor, target, id)
@@ -2845,230 +2839,264 @@ local function speakLeaderCheckIn(actor, activity, current)
     return true, "leader_check_in"
 end
 
-local function candidates(actor, commands, state, current, desiredKind, requestedSquare, assessment, readOnly)
-    local utility = U()
-    commands = type(commands) == "table" and commands or {}
-    -- Base workers probe sleep before claiming another job. A bed-only query
-    -- must not survey washing, showers, repairs and inventory chores first,
-    -- then discard every one of those results in the kind filter below.
-    if desiredKind == "rest_bed" then
-        local bed, status = seatActivity(actor, state, current, "rest_bed")
-        return bed and { SC.DowntimeActivities.bindActivity(bed) } or {}, status
+local CandidateOffers = {}
+
+function CandidateOffers.bed(actor, commands, state, current, desiredKind)
+    local bed, status = seatActivity(actor, state, current, desiredKind)
+    return bed and { SC.DowntimeActivities.bindActivity(bed) } or {}, status
+end
+
+function CandidateOffers.leader(actor, commands, state, current)
+    return leaderCheckInActivity(actor, commands, state, current)
+end
+
+function CandidateOffers.requestedLeader(actor, commands, state, current)
+    local visit = CandidateOffers.leader(actor, commands, state, current)
+    return visit and { SC.DowntimeActivities.bindActivity(visit) } or {}
+end
+
+function CandidateOffers.requestedHabit(actor, commands, state, current, desiredKind, readOnly)
+    local activity = SC.Habits and SC.Habits.candidate(actor, commands,
+        state.washSnapshot, current, desiredKind, readOnly)
+    return activity and activity.kind == desiredKind
+        and { SC.DowntimeActivities.bindActivity(activity) } or {}
+end
+
+function CandidateOffers.habit(actor, commands, state, current)
+    return SC.Habits.candidate(actor, commands, state.washSnapshot, current)
+end
+
+function CandidateOffers.bandage(actor, _, state, current, desiredKind, requestedSquare, assessment)
+    return dirtyBandageActivity(actor, assessment)
+end
+
+function CandidateOffers.wash(actor, _, state, current, desiredKind, requestedSquare, assessment, readOnly, items)
+    return washActivity(actor, items, state, current)
+end
+
+function CandidateOffers.showerActivity(actor, _, state, current)
+    return showerActivity(actor, state, current)
+end
+
+function CandidateOffers.repairActivity(actor, _, state, current, desiredKind, requestedSquare, assessment, readOnly, items)
+    return repairActivity(actor, items)
+end
+
+function CandidateOffers.tailoring(actor, commands, state, current)
+    SC.Tailoring.repayDeferred(actor, state, current)
+    return SC.Tailoring.candidate(actor, commands, state, current)
+end
+
+function CandidateOffers.reading(actor, _, state, current, desiredKind, requestedSquare, assessment, readOnly, items)
+    -- A carried book can follow seating. A shelf loan needs its own approach.
+    if Activities.chairOffer[desiredKind] then return readActivity(actor, items) end
+    return availableReadActivity(actor, items, not readOnly)
+end
+
+function CandidateOffers.craft(actor, _, state, current, desiredKind, requestedSquare, assessment, readOnly, items)
+    return craftActivity(actor, items)
+end
+
+function CandidateOffers.probe(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility)
+    local cadence = policy.row.probe
+    return desiredKind ~= nil or utility.isDue(actor, cadence.key, cadence.intervalMs, current)
+end
+
+function CandidateOffers.computerGate(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility)
+    return SC.ComputerUse
+        and CandidateOffers.probe(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility)
+end
+
+function CandidateOffers.computer(actor, _, state, current)
+    return SC.ComputerUse.candidate(actor, state, current, {
+        seatingStatus = seatingStatus, reserved = reservationHeldByOther,
+    })
+end
+
+function CandidateOffers.radioCheckGate(policy, actor, state, current)
+    return current - lastSquadRadioCheckAt >= 300000
+        and not ambientCooling(state, policy.row.coolingKey, current)
+end
+
+function CandidateOffers.cleanGate(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility)
+    return ((desiredKind ~= nil and requestedSquare ~= nil)
+            or not ambientCooling(state, policy.row.coolingKey, current))
+        and CandidateOffers.probe(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility)
+end
+
+function CandidateOffers.clean(actor, _, state, current, desiredKind, requestedSquare)
+    return cleanBaseActivity(actor, state, requestedSquare)
+end
+
+function CandidateOffers.mediaGate(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility)
+    local module = SC[policy.row.module]
+    return module and type(module.candidate) == "function"
+        and (desiredKind ~= nil
+            or current < (tonumber(state[policy.pending]) or 0)
+            or SC.PowerNight and SC.PowerNight.surveyDue(actor, policy.hint, current)
+            or CandidateOffers.probe(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing, utility))
+end
+
+function CandidateOffers.tv(actor, _, state, current, desiredKind, requestedSquare, assessment, readOnly, items, policy)
+    local television = SC.TVWatching.candidate(actor, state, current, {
+        seatingStatus = seatingStatus, furnitureKind = furnitureKind,
+        reserved = reservationHeldByOther, cooling = furnitureCooling,
+        freeAccess = freeFurnitureAccess,
+    }, desiredKind)
+    if television and (television.kind == policy.row.id or television.powerNight) then
+        if current < (tonumber(state[policy.pending]) or 0) then
+            television.score = math.max(television.score, 45)
+        end
+        return television, television
     end
-    if desiredKind == "leader_check_in" then
-        local visit = leaderCheckInActivity(actor, commands, state, current)
-        return visit and { SC.DowntimeActivities.bindActivity(visit) } or {}
+    return nil, television
+end
+
+function CandidateOffers.radio(actor, _, state, current, desiredKind, requestedSquare, assessment, readOnly, items, policy)
+    local radio = SC.RadioListening.candidate(actor, state, current, {
+        seatingStatus = seatingStatus, furnitureKind = furnitureKind,
+        reserved = reservationHeldByOther, cooling = furnitureCooling,
+        freeAccess = freeFurnitureAccess,
+        allowSetup = not ambientCooling(state, policy.setupCooling, current),
+    }, desiredKind)
+    if radio and (not Activities.chairOffer[radio.kind] or radio.powerNight) then
+        if radio.kind == policy.row.id and current < (tonumber(state[policy.pending]) or 0) then
+            radio.score = math.max(radio.score, 46)
+        end
+        return radio, radio
     end
-    if desiredKind == "smoke_break" or desiredKind == "drink_break" then
-        local activity = SC.Habits and SC.Habits.candidate(actor, commands,
-            state.washSnapshot, current, desiredKind, readOnly)
-        return activity and activity.kind == desiredKind
-            and { SC.DowntimeActivities.bindActivity(activity) } or {}
-    end
-    local ambient = desiredKind == nil
-    local washing = desiredKind == "wash_bandage" or desiredKind == "wash_self"
-        or desiredKind == "wash_equipment"
-    local repairing = (ambient or desiredKind == "repair")
-        and not ambientCooling(state, "repair", current)
-    local reading = ambient or desiredKind == "read" or desiredKind == "sit"
-    local crafting = ambient or desiredKind == "craft_supply"
-    -- A specific chore only needs the probes that can produce its candidate.
-    local items = (ambient or washing or repairing or reading or crafting) and carriedItems(actor)
+    return nil, radio
+end
+
+function CandidateOffers.study(actor, commands, state, current)
+    return Study.activity(actor, commands, state or {}, current)
+end
+
+function CandidateOffers.respects(actor, commands, state, current)
+    return Respect.activity(actor, commands, state or {}, current)
+end
+
+function CandidateOffers.workoutGate()
+    return SC.Gestures and type(SC.Gestures.workoutActivity) == "function"
+end
+
+function CandidateOffers.workoutActivity(actor, commands, state, current)
+    local ok, activity = pcall(SC.Gestures.workoutActivity, actor, commands, state or {}, current)
+    if ok and type(activity) == "table" then return activity end
+end
+
+function CandidateOffers.diaryGate()
+    return SC.Diary and type(SC.Diary.writeActivity) == "function"
+end
+
+function CandidateOffers.diary(actor, commands, state, current)
+    local ok, activity = pcall(SC.Diary.writeActivity, actor, current)
+    if ok and type(activity) == "table" then return activity end
+end
+
+function CandidateOffers.habitGate(policy, actor, state, current, desiredKind, requestedSquare, readOnly)
+    return not readOnly and SC.Habits
+end
+
+function CandidateOffers.tailoringGate(policy, actor, state, current, desiredKind, requestedSquare, readOnly)
+    return not readOnly and SC.Tailoring
+end
+
+function CandidateOffers.repairGate(policy, actor, state, current, desiredKind, requestedSquare, readOnly, repairing)
+    return repairing
+end
+
+CandidateOffers.gear = gearCheckActivity
+CandidateOffers.radioCheck = radioCheckActivity
+CandidateOffers.tidy = tidyCampActivity
+CandidateOffers.weather = weatherRecoveryActivity
+CandidateOffers.window = windowWatchActivity
+
+for order, policy in ipairs(Activities.candidateProviders) do
+    CandidateOffers[order] = {
+        policy = policy,
+        gate = policy.gate and assert(CandidateOffers[policy.gate], policy.gate) or false,
+        produce = assert(CandidateOffers[policy.factory], policy.factory),
+    }
+end
+
+function CandidateOffers.items(actor, state, current, desiredKind)
+    -- Cooldown is checked before inventory discovery and before any provider runs.
+    local repair = Activities.inventoryWithCooldown
+    local repairing = (desiredKind == nil or repair.requests[desiredKind])
+        and not ambientCooling(state, repair.row.coolingKey, current)
+    return (desiredKind == nil or repairing or Activities.inventoryRequests[desiredKind])
+        and carriedItems(actor), repairing
+end
+
+function CandidateOffers.collect(actor, commands, state, current, desiredKind, requestedSquare, assessment, readOnly, utility)
+    local items, repairing = CandidateOffers.items(actor, state, current, desiredKind)
     local filtered = {}
-    if ambient then
-        local visit = leaderCheckInActivity(actor, commands, state, current)
-        if visit then filtered[#filtered + 1] = visit end
-    end
-    local activity
-    if ambient and not readOnly and SC.Habits then
-        activity = SC.Habits.candidate(actor, commands, state.washSnapshot, current)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if ambient or desiredKind == "replace_bandage" then
-        activity = dirtyBandageActivity(actor, assessment)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if ambient or washing then
-        activity = washActivity(actor, items, state, current)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if ambient or desiredKind == "shower" then
-        activity = showerActivity(actor, state, current)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    -- Older saves may retain a manual idle/craft setting. Quiet activity is
-    -- now chosen by the companion's scored candidates, not that old setting.
-    if repairing then
-        activity = repairActivity(actor, items)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if ambient and not readOnly and SC.Tailoring then
-        SC.Tailoring.repayDeferred(actor, state, current)
-        activity = SC.Tailoring.candidate(actor, commands, state, current)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if reading then
-        -- Sitting can prepare for a carried book. A shelf loan needs an approach.
-        if desiredKind == "sit" then
-            activity = readActivity(actor, items)
-        else
-            activity = availableReadActivity(actor, items, not readOnly and (ambient or desiredKind == "read"))
-        end
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if crafting then
-        activity = craftActivity(actor, items)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "computer_use")
-        and not ambientCooling(state, "computer_use", current)
-        and SC.ComputerUse and (desiredKind ~= nil
-            or utility.isDue(actor, "downtime_computer_probe", 15000, current)) then
-        activity = SC.ComputerUse.candidate(actor, state, current, {
-            seatingStatus=seatingStatus, reserved=reservationHeldByOther,
-        })
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "gear_check")
-        and not ambientCooling(state, "gear_check", current) then
-        activity = gearCheckActivity(actor)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "radio_check")
-        and current - lastSquadRadioCheckAt >= 300000
-        and not ambientCooling(state, "radio_check", current) then
-        activity = radioCheckActivity(actor)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "tidy_camp")
-        and not ambientCooling(state, "tidy_camp", current)
-        and (desiredKind == "tidy_camp"
-            or utility.isDue(actor, "downtime_tidy_probe", 15000, current)) then
-        activity = tidyCampActivity(actor)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "clean_base")
-        and ((desiredKind == "clean_base" and requestedSquare ~= nil)
-            or not ambientCooling(state, "clean_base", current))
-        and (desiredKind == "clean_base"
-            or utility.isDue(actor, "downtime_clean_probe", 15000, current)) then
-        activity = cleanBaseActivity(actor, state, requestedSquare)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "weather_recovery")
-        and not ambientCooling(state, "weather_recovery", current) then
-        activity = weatherRecoveryActivity(actor)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "window_watch")
-        and not ambientCooling(state, "window_watch", current)
-        and (desiredKind == "window_watch"
-            or utility.isDue(actor, "downtime_window_probe", 12000, current)) then
-        activity = windowWatchActivity(actor)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    local television
-    if (desiredKind == nil or desiredKind == "tv_watch"
-        or desiredKind == "sit")
-        and not ambientCooling(state, "tv_watch", current)
-        and SC.TVWatching and type(SC.TVWatching.candidate) == "function"
-        and (desiredKind ~= nil
-            or current < (tonumber(state.tvSeatPendingUntil) or 0)
-            or SC.PowerNight and SC.PowerNight.surveyDue(actor,"tv",current)
-            or utility.isDue(actor, "downtime_tv_probe", 12000, current)) then
-        television = SC.TVWatching.candidate(actor, state, current, {
-            seatingStatus = seatingStatus, furnitureKind = furnitureKind,
-            reserved = reservationHeldByOther, cooling = furnitureCooling,
-            freeAccess = freeFurnitureAccess,
-        }, desiredKind)
-        if television and (television.kind == "tv_watch" or television.powerNight) then
-            if current < (tonumber(state.tvSeatPendingUntil) or 0) then
-                television.score = math.max(television.score, 45)
+    local television, radio
+    for _, provider in ipairs(CandidateOffers) do
+        local policy = provider.policy
+        if (desiredKind == nil or policy.requests[desiredKind])
+            and (not policy.cool or not ambientCooling(state, policy.row.coolingKey, current))
+            and (not provider.gate or provider.gate(policy, actor, state, current, desiredKind,
+                requestedSquare, readOnly, repairing, utility)) then
+            local activity, hint = provider.produce(actor, commands, state, current, desiredKind,
+                requestedSquare, assessment, readOnly, items, policy)
+            if activity then filtered[#filtered + 1] = activity end
+            if policy.hint == "tv" then
+                television = hint
+            elseif policy.hint == "radio" then
+                radio = hint
             end
-            filtered[#filtered + 1] = television
         end
     end
-    local radio
-    if (desiredKind == nil or desiredKind == "sit"
-        or desiredKind == "radio_listen" or desiredKind == "radio_setup")
-        and not ambientCooling(state, "radio_listen", current)
-        and SC.RadioListening and type(SC.RadioListening.candidate) == "function"
-        and (desiredKind ~= nil
-            or current < (tonumber(state.radioSeatPendingUntil) or 0)
-            or SC.PowerNight and SC.PowerNight.surveyDue(actor,"radio",current)
-            or utility.isDue(actor, "downtime_radio_listen_probe", 12000, current)) then
-        radio = SC.RadioListening.candidate(actor, state, current, {
-            seatingStatus = seatingStatus, furnitureKind = furnitureKind,
-            reserved = reservationHeldByOther, cooling = furnitureCooling,
-            freeAccess = freeFurnitureAccess,
-            allowSetup = not ambientCooling(state, "radio_setup", current),
-        }, desiredKind)
-        if radio and (radio.kind ~= "sit" or radio.powerNight) then
-            if radio.kind == "radio_listen"
-                and current < (tonumber(state.radioSeatPendingUntil) or 0) then
-                radio.score = math.max(radio.score, 46)
+    return filtered, television, radio
+end
+
+function CandidateOffers.seatedTask(filtered)
+    local selected, bestScore
+    for _, candidate in ipairs(filtered) do
+        if Activities.seatedTasks[candidate.kind] then
+            local score = tonumber(candidate.score) or 0
+            if selected == nil or score > bestScore then
+                selected, bestScore = candidate, score
             end
-            filtered[#filtered + 1] = radio
         end
     end
-    if desiredKind == nil or desiredKind == "study_corpse" then
-        activity = Study.activity(actor, commands, state or {}, current)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if desiredKind == nil or desiredKind == "pay_respects" then
-        activity = Respect.activity(actor, commands, state or {}, current)
-        if activity then filtered[#filtered + 1] = activity end
-    end
-    if (desiredKind == nil or desiredKind == "workout")
-        and SC.Gestures and type(SC.Gestures.workoutActivity) == "function" then
-        local ok, workout = pcall(SC.Gestures.workoutActivity, actor, commands, state or {}, current)
-        if ok and type(workout) == "table" then filtered[#filtered + 1] = workout end
-    end
-    -- A private diary entry: SCDiary offers one only when a truthful page is
-    -- prepared and the exact book and a pen are carried.
-    if (desiredKind == nil or desiredKind == "write_diary")
-        and SC.Diary and type(SC.Diary.writeActivity) == "function" then
-        local ok, writing = pcall(SC.Diary.writeActivity, actor, current)
-        if ok and type(writing) == "table" then filtered[#filtered + 1] = writing end
-    end
+    return selected, bestScore
+end
+
+function CandidateOffers.mergeSeats(filtered, actor, commands, state, current, desiredKind, television, radio)
+    local ambient = desiredKind == nil
     local furniture
-    if ambient or desiredKind == "sit" then
+    if ambient or Activities.chairOffer[desiredKind] then
         local furnitureStatus
         furniture, furnitureStatus = seatActivity(actor, state, current)
-        local seatedTask, seatedTaskScore
-        for _, candidate in ipairs(filtered) do
-            if candidate.kind == "read" or candidate.kind == "write_diary" then
-                local score = tonumber(candidate.score) or 0
-                if seatedTask == nil or score > seatedTaskScore then
-                    seatedTask, seatedTaskScore = candidate, score
-                end
-            end
-        end
-        local rest = furniture and furniture.kind == "rest_bed" and furniture
-            or radio and radio.kind == "sit" and radio
-            or television and television.kind == "sit" and television or furniture
+        local seatedTask, seatedTaskScore = CandidateOffers.seatedTask(filtered)
+        local rest = furniture and Activities.bedOffer[furniture.kind] and furniture
+            or radio and Activities.chairOffer[radio.kind] and radio
+            or television and Activities.chairOffer[television.kind] and television or furniture
         if seatedTask ~= nil and seatedTask.borrowedFrom == nil
             and seatingStatus(actor) == "standing"
-            and (rest == nil or rest.kind ~= "rest_bed") then
-            -- Sit first, then the normal next downtime pass starts Read/Write
-            -- without getting up. A selected bed keeps priority for sleep;
-            -- a book must not erase it from an explicit rest_bed probe either.
-            -- Only a pending bed survey might have skipped the chair scan.
-            local readingSeat = furniture and furniture.kind == "sit" and furniture
+            and (rest == nil or not Activities.bedOffer[rest.kind]) then
+            -- Take the seat first so the next pass can read or write there.
+            -- Only a pending bed survey may have skipped the chair scan.
+            local readingSeat = furniture and Activities.chairOffer[furniture.kind] and furniture
                 or furnitureStatus == "searching" and seatActivity(actor, state, current, true)
             if readingSeat then
-                readingSeat.score = math.max(tonumber(readingSeat.score) or 0,
-                    (seatedTaskScore or 0) + 1)
+                readingSeat.score = math.max(tonumber(readingSeat.score) or 0, (seatedTaskScore or 0) + 1)
                 readingSeat.fact.seatingFor = seatedTask.kind
                 rest = readingSeat
             end
         end
         if rest and not rest.powerNight then filtered[#filtered + 1] = rest end
     end
-    if ambient or desiredKind == "rest_floor" then
+    if ambient or Activities.floorOffer[desiredKind] then
         local floorRest = floorRestActivity(actor, furniture ~= nil, commands.order == "follow")
         if floorRest then filtered[#filtered + 1] = floorRest end
     end
+end
+
+function CandidateOffers.rank(filtered, actor, commands, state, current, desiredKind, utility)
     if desiredKind ~= nil then
         for index = #filtered, 1, -1 do
             if filtered[index].kind ~= desiredKind then table.remove(filtered, index) end
@@ -3088,8 +3116,8 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
     local lastFact = state and state.lastFact or nil
     if type(lastFact) == "table" and tonumber(lastFact.completedAt) then
         local age = current - tonumber(lastFact.completedAt)
-        if age >= 0 and age < (utility.config("ambientRepeatCooldownMs"))
-            and (lastFact.activity == "read" or lastFact.activity == "sit") then
+        if age >= 0 and age < utility.config("ambientRepeatCooldownMs")
+            and Activities.repeatOfferCooldown[lastFact.activity] then
             for index = #filtered, 1, -1 do
                 if filtered[index].kind == lastFact.activity then table.remove(filtered, index) end
             end
@@ -3099,12 +3127,26 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         and utility.characterStatValue(actor, "ENDURANCE", 1) >= 0.65 then
         for index = #filtered, 1, -1 do
             local candidate = filtered[index]
-            if candidate.kind == "sit" and not (candidate.fact and candidate.fact.seatingFor) then
+            if Activities.followOfferCooldown[candidate.kind] and not (candidate.fact and candidate.fact.seatingFor) then
                 table.remove(filtered, index)
             end
         end
     end
     utility.sortByScoreDescending(filtered)
+end
+
+local function candidates(actor, commands, state, current, desiredKind, requestedSquare, assessment, readOnly)
+    local utility = U()
+    commands = type(commands) == "table" and commands or {}
+    -- A requested bed, check-in or habit bypasses the ambient providers.
+    local early = Activities.earlyCandidate[desiredKind]
+    if early then
+        return CandidateOffers[early](actor, commands, state, current, desiredKind, readOnly)
+    end
+    local filtered, television, radio = CandidateOffers.collect(actor, commands, state, current,
+        desiredKind, requestedSquare, assessment, readOnly, utility)
+    CandidateOffers.mergeSeats(filtered, actor, commands, state, current, desiredKind, television, radio)
+    CandidateOffers.rank(filtered, actor, commands, state, current, desiredKind, utility)
     return filtered
 end
 

@@ -13,14 +13,12 @@ SCDowntime.lua	Downtime.sleepPriority	1	0	0	0	Furniture sleep priority checks th
 SCDowntime.lua	Downtime.update	6	1	0	0	The downtime decision still names special wash cleanup, field breaks, recovery and sleep intervention.
 SCDowntime.lua	Downtime.wakeForAlarm	1	0	0	0	Alarm dispatch still identifies sleepers with the native bed-rest kind.
 SCDowntime.lua	Study.duration	1	0	0	0	The Study owner retains the distinct visual duration for paying respects.
-SCDowntime.lua	ambientCooling	0	9	0	0	The existing cooldown table still assigns intervals per ambient activity.
 SCDowntime.lua	approachFurniture	1	0	0	0	Bed approach may include a visit to the room light switch.
 SCDowntime.lua	approachWashSource	1	0	0	0	The shower requires entry to the fixture square.
 SCDowntime.lua	bedSleepEligible	2	0	0	0	Old saved bed facts still provide the previous wake time.
 SCDowntime.lua	beginActivity	35	0	0	0	Preparation, native ownership, deadlines and start actions still dispatch by activity.
 SCDowntime.lua	beginSupervisedActivity	7	0	0	0	Named resource, seating and pose policies feed the supervisor.
 SCDowntime.lua	campBedActivity/inspect/<anonymous>#1	1	0	0	0	The camp furniture scan recognizes the bed descriptor among ranked alternatives.
-SCDowntime.lua	candidates	50	12	0	0	Ordered providers still gate desired kinds, cadence, cooling and seating preferences.
 SCDowntime.lua	dangerPresent	1	0	0	0	Native bed sleepers wake to a narrower set of nearby threats.
 SCDowntime.lua	failActivity	5	0	0	0	Failure backoff varies for companions, computers, stains and furniture.
 SCDowntime.lua	finishActivity	58	28	0	0	Named completion proofs, finish effects, refusal reasons and ambient cooling remain in the dispatcher.

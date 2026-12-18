@@ -46,6 +46,29 @@ local cooling = {
     clean_base = true, weather_recovery = true, window_watch = true, tv_watch = true,
     radio_listen = true, radio_setup = true, leader_check_in = true,
 }
+local coolingMs = {
+    repair = 180000, computer_use = 600000, gear_check = 180000, radio_check = 600000,
+    tidy_camp = 600000, clean_base = 45000, weather_recovery = 120000, window_watch = 180000,
+    tv_watch = 240000, radio_listen = 360000, radio_setup = 120000, leader_check_in = 720000,
+}
+local providerOrder = {
+    "leader_check_in", "smoke_break", "replace_bandage", "wash_self", "shower",
+    "repair", "patch", "read", "craft_supply", "computer_use", "gear_check",
+    "radio_check", "tidy_camp", "clean_base", "weather_recovery", "window_watch",
+    "tv_watch", "radio_listen", "study_corpse", "pay_respects", "workout", "write_diary",
+}
+local earlyKinds = {
+    rest_bed = "bed", leader_check_in = "requestedLeader",
+    smoke_break = "requestedHabit", drink_break = "requestedHabit",
+}
+local candidateFields = {
+    "order", "factory", "gate", "early", "alternatives", "ambientOnly",
+    "items", "inventoryCooldown", "cool", "hint", "pending", "setupCooling",
+    "seat", "repeatCooldown", "followCooldown",
+}
+local candidateFieldSet = {}
+for _, field in ipairs(candidateFields) do candidateFieldSet[field] = true end
+
 local probes = {
     computer_use = { "downtime_computer_probe", 15000 },
     tidy_camp = { "downtime_tidy_probe", 15000 },
@@ -70,7 +93,7 @@ local function checkProbe(row, expectedProbe)
 end
 
 for _, field in ipairs({ "id", "family", "module", "visual", "restPosture", "sleepInterruptible",
-        "seatedTask", "coolingKey", "probe" }) do
+        "seatedTask", "coolingKey", "coolingMs", "probe", "candidate" }) do
     assert(type(Activities.contract[field]) == "string", "missing required contract field " .. field)
 end
 
@@ -95,6 +118,18 @@ for _, group in ipairs(expected) do
             assert(row[field] == (membership[id] == true), id .. " changed " .. field)
         end
         assert(row.coolingKey == (cooling[id] and id or false), id .. " changed ambient cooling key")
+        assert(row.coolingMs == (coolingMs[id] or false), id .. " changed ambient cooling")
+        assert(Activities.coolingIntervals[id] == coolingMs[id], id .. " changed its cooldown projection")
+        assert(Activities.earlyCandidate[id] == earlyKinds[id], id .. " changed explicit request handling")
+        if row.candidate then
+            assert(type(row.candidate) == "table", id .. " has an invalid candidate policy")
+            for _, field in ipairs(candidateFields) do
+                assert(row.candidate[field] ~= nil, id .. " is missing its candidate " .. field)
+            end
+            for field in pairs(row.candidate) do
+                assert(candidateFieldSet[field], id .. " has an undeclared candidate field " .. field)
+            end
+        end
         checkProbe(row, probes[id])
     end
 end
@@ -108,4 +143,15 @@ for field, projection in pairs(projections) do
         assert(seen[id] and value == true, "unexpected " .. field .. " projection for " .. tostring(id))
     end
 end
-SC_TEST_REPORT = "DOWNTIME_ACTIVITIES_CONTRACT_PASS rows=" .. index
+assert(#Activities.candidateProviders == #providerOrder, "every ordered provider needs a stage")
+for order, id in ipairs(providerOrder) do
+    local provider = Activities.candidateProviders[order]
+    assert(provider and provider.row.id == id and provider.row.candidate.order == order,
+        "candidate provider order changed for " .. id)
+    assert(type(provider.factory) == "string" and provider.factory ~= "", id .. " has no producer")
+    assert(provider.gate == false or type(provider.gate) == "string", id .. " has an invalid gate")
+end
+assert(Activities.inventoryWithCooldown.row.id == "repair", "repair cooldown must precede inventory discovery")
+assert(Activities.chairOffer.sit and Activities.bedOffer.rest_bed and Activities.floorOffer.rest_floor,
+    "shared rest offers must distinguish chairs, beds and floor rest")
+SC_TEST_REPORT = "DOWNTIME_ACTIVITIES_CONTRACT_PASS rows=" .. index .. " providers=" .. #providerOrder
