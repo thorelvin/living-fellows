@@ -2640,6 +2640,8 @@ local function returnExpeditionFromRadio(_target, player)
         player, "return_now", "now")
     local feedback = ok and accepted == true
         and text("UI_SC_Expedition_ReturnSent")
+        or ok and reason == "expedition_already_returning"
+            and text("UI_SC_Expedition_CancelAlreadyReturning")
         or ok and reason == "radio_no_ack"
             and text("UI_SC_Expedition_NoReceipt")
         or text("UI_SC_Expedition_Failed", tostring(ok and reason or accepted))

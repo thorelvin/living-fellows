@@ -54,6 +54,7 @@ local reasons = {
     pickup_radio_busy = "UI_SC_RadioOrders_Calling",
     home_radio_stale = "UI_SC_RadioOrders_ContactChanged",
     radio_session_changed = "UI_SC_RadioOrders_ContactChanged",
+    expedition_already_returning = "UI_SC_Expedition_CancelAlreadyReturning",
     radio_no_ack = "UI_SC_RadioOrders_CheckLink",
     radio_no_return_ack = "UI_SC_RadioOrders_CheckLink",
     home_radio_no_ack = "UI_SC_RadioOrders_CheckLink",

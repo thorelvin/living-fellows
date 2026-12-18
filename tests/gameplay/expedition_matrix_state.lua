@@ -506,7 +506,19 @@ local function observeRadio(env, case, spec, reported)
     local command = home and spec.home or spec.command
     local endpoint
     if not home then endpoint = env.endpoint end
+    local scout = active.scout
+    local walkingRendezvous = not home and spec.verb == "return" and scout.phase == "awaiting_player"
+        and (not scout.vehicle or scout.vehicle.state == "abandoned")
+    local rendezvous, road, sequence = scout.returnPoint, scout.road, active.radioSequence
     local accepted, reason, message = E.sendRadioOrder(env.player, command, spec.payload, endpoint)
+    if walkingRendezvous then
+        assert(accepted == false and reason == "expedition_already_returning",
+            "repeated Return must preserve the waiting walking expedition")
+        assert(scout.phase == "awaiting_player" and scout.returnPoint == rendezvous and scout.road == road,
+            "repeated Return must leave the rendezvous and route intact")
+        assert(active.radioSequence == sequence and #env.packets == 0,
+            "an already-returning refusal must not send radio packets")
+    end
     if home and accepted then SC.HomeTrip.serviceRadio(active) end
     local rowKey = case.key .. "/" .. spec.verb .. (reported and "-reported" or "")
     local saved = E.export()
@@ -706,6 +718,13 @@ function M.state()
             end)
             assert(okay, case.key .. ": " .. tostring(issue))
         end
+        local abandoned = M.mountState(makeCase("scout", "straight", "awaiting_player", "abandoned", "home"), env)
+        local returnPoint = abandoned.scout.returnPoint
+        local recalled, reason = LivingFellows.Expedition.sendRadioOrder(env.player, "return_now", "now", env.endpoint)
+        assert(not recalled and reason == "expedition_already_returning"
+            and abandoned.scout.phase == "awaiting_player" and abandoned.scout.returnPoint == returnPoint
+            and abandoned.scout.vehicle.state == "abandoned" and #env.packets == 0,
+            "a squad waiting on foot with an abandoned car must keep its rendezvous")
         for _, entry in ipairs(M.stateKinds) do
             if entry.kind ~= "home" then
                 local drive = entry.kind == "fuel"

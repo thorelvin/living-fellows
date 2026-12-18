@@ -4327,9 +4327,12 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
         or mission.scout.pause.reported ~= true) then
         return false, "no_blocked_route_request"
     end
-    if returnNow and (mission.scout == nil or mission.scout.phase == "inbound"
-        or mission.scout.trapLine and (mission.scout.phase == "awaiting_player"
-            or mission.scout.trapLine.pendingReturn)) then
+    local scout = active.scout
+    -- An owned vehicle can still need return work after reaching camp.
+    if returnNow and (scout == nil or scout.phase == "inbound"
+        or scout.phase == "awaiting_player"
+            and (not scout.vehicle or scout.vehicle.state == "abandoned" or scout.trapLine)
+        or scout.trapLine and scout.trapLine.pendingReturn) then
         return false, "expedition_already_returning"
     end
     if not mission.radioTextHooked then return false, "radio_receive_hook_unavailable" end

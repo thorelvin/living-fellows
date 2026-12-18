@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.314 - Keep walking squads at the rendezvous on repeat Return
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Repeat radio Return orders keep a waiting walking squad at its existing rendezvous and display the existing already-returning message. Vehicle return work can continue through its normal controller.
+
 ## 0.27.313 - Restore fuel expeditions walking after car abandonment
 
 Bridge protocol 42.22-isocompanion-41.
