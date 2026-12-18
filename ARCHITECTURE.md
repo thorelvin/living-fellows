@@ -130,9 +130,15 @@ To add an activity:
 
 `SCCombatActionTypes.lua` defines the 12 combat actions. Each row declares its movement, strike, withdrawal, weapon draw and scoring policies. The contract names the supported fields and the registry binds the named execution and offer hooks when combat loads. `SCNativeCombatActions.lua` owns the native animation and hit input.
 
-`SCCombat.lua` runs the offer providers in append order. The local kiting decision can replace the candidate list before the physical barrier, recovery and steering checks. The ordered update stages handle leases, target choice, rescue and retreat before selecting an offer, adjusting its lane, executing it and recording the result. The update and offer code reuse per-companion context. The selected action keeps its row for lane checks and bookkeeping, and the executor resolves its own row at entry.
-
 Add a row with a value for every contract field and bind its named hooks. Extend the contract and action matrix to cover offer order, native call receipts, rejection and any state the action changes. Run the strict source check and a native probe that reaches the action. The source check pins the original offer-constructor ceilings and the documented geometry label used by the friendly-fire check.
+
+## Combat pipeline
+
+`SCCombat.lua` runs combat update stages in order, from lease and threat checks through target choice, rescue, retreat and action execution. Each stage can end the update with its own result. The update reuses an actor-owned context and clears its fields before returning it.
+
+Target scoring applies ordered terms to eligible contacts, sorts them and validates the incumbent and a bounded set of candidates with live sight. Pair selection reuses the actor's context to compare viable offers under its target cap, preserve a viable withdrawal and commit or switch targets. Offer providers run in append order. Local kiting can replace their candidates before physical barrier, recovery and steering checks. The selected action carries its type through the lane, role and bookkeeping checks.
+
+Overrun assessment combines ordered risk terms, threshold adjustments and exceptions into the assessment record. The retreat runner tries its sources in order, from safe ground and ladders through shared or remembered destinations, direct or routed movement, engine escape, tether, breakout and a corner fallback. Doctrine checks apply the travel leash before urgent exceptions, and the claim and rescue gates retain their existing role assignments, helper caps and physical clearance checks.
 
 ## Item custody
 

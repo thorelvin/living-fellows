@@ -1005,70 +1005,75 @@ function Combat.engagementPlan(actor, targetActor, spacing, now, snapshot)
     return x, y, x == nil and crowdedEngagementLane(actor, targetActor, spacing, now)
 end
 
-local claimTarget
-Combat._claimTargetForTests = function(...) return claimTarget(...) end
-
-claimTarget = function(target, actor, now, cohort, requestedRole, phase, distance)
-    if target == nil then return nil end
-    cohort = cohort or (stateFor(actor).cohortKey) or combatCohortKey(actor)
-    local container = targetClaims[target]
-    if type(container) ~= "table" or type(container.cohorts) ~= "table" then
-        container = { cohorts = {} }
-        targetClaims[target] = container
-    end
-    local claim = cohortClaim(target, cohort, now)
-    if not claim then
-        claim = {}
-        container.cohorts[cohort] = claim
-    end
-    local current = actorClaims[actor]
-    if current and (current.target ~= target or current.cohort ~= cohort) then
-        releaseClaim(current.target, actor)
-    end
-    local reverse = actorClaims[actor]
-    local role = requestedRole or (reverse and reverse.target == target
-        and reverse.cohort == cohort and reverse.role or nil)
-    if role ~= "primary" and role ~= "support" then
-        if claim.primary == nil or claim.primary.actor == actor then role = "primary"
-        elseif claim.support == nil or claim.support.actor == actor then role = "support"
-        else role = "reserve" end
-    end
-    if role == "primary" and claim.primary and claim.primary.actor ~= actor then
-        local old = claim.primary
-        local advantage = (tonumber(old.distance) or math.huge) - (tonumber(distance) or math.huge)
-        local committed = old.phase == "attack" or old.phase == "committed"
-            or old.phase == "aim" or old.phase == "aiming"
-        if committed or advantage < (U().config("combatTargetPrimaryChallengeDistance")) then
-            role = claim.support == nil and "support" or "reserve"
-        else
-            actorClaims[old.actor] = nil
+local claimTarget = (function()
+    local function chooseRole(target, actor, cohort, claim, requestedRole, distance)
+        local reverse = actorClaims[actor]
+        local role = requestedRole or (reverse and reverse.target == target
+            and reverse.cohort == cohort and reverse.role or nil)
+        if role ~= "primary" and role ~= "support" then
+            if claim.primary == nil or claim.primary.actor == actor then role = "primary"
+            elseif claim.support == nil or claim.support.actor == actor then role = "support"
+            else role = "reserve" end
         end
+        if role == "primary" and claim.primary and claim.primary.actor ~= actor then
+            local old = claim.primary
+            local advantage = (tonumber(old.distance) or math.huge) - (tonumber(distance) or math.huge)
+            local committed = old.phase == "attack" or old.phase == "committed"
+                or old.phase == "aim" or old.phase == "aiming"
+            if committed or advantage < (U().config("combatTargetPrimaryChallengeDistance")) then
+                role = claim.support == nil and "support" or "reserve"
+            else
+                actorClaims[old.actor] = nil
+            end
+        end
+        return role
     end
-    if role == "reserve" then
+
+    local function assignSlot(claim, actor, role, now, phase, distance)
+        -- A promoted support may still request its old slot. Clear its other
+        -- slot before renewing so one actor never holds both.
+        for _, other in ipairs({ "primary", "support" }) do
+            if other ~= role and claim[other] ~= nil and claim[other].actor == actor then
+                claim[other] = nil
+            end
+        end
+        local previous = claim[role]
+        if previous and previous.actor ~= actor then actorClaims[previous.actor] = nil end
+        claim[role] = {
+            actor = actor,
+            untilAt = now + (U().config("combatEngagementLeaseMs")),
+            phase = phase or "tracking",
+            distance = distance,
+        }
+    end
+
+    local function claimTarget(target, actor, now, cohort, requestedRole, phase, distance)
+        if target == nil then return nil end
+        cohort = cohort or (stateFor(actor).cohortKey) or combatCohortKey(actor)
+        local container = targetClaims[target]
+        if type(container) ~= "table" or type(container.cohorts) ~= "table" then
+            container = { cohorts = {} }
+            targetClaims[target] = container
+        end
+        local claim = cohortClaim(target, cohort, now)
+        if not claim then
+            claim = {}
+            container.cohorts[cohort] = claim
+        end
+
+        local current = actorClaims[actor]
+        if current and (current.target ~= target or current.cohort ~= cohort) then
+            releaseClaim(current.target, actor)
+        end
+        local role = chooseRole(target, actor, cohort, claim, requestedRole, distance)
+        if role ~= "reserve" then assignSlot(claim, actor, role, now, phase, distance) end
         actorClaims[actor] = { target = target, cohort = cohort, role = role }
         return role, claim
     end
-    -- An explicit role is a request, not permission to hold two slots. A
-    -- support promoted to primary keeps a stale "support" in its combat state,
-    -- and renewing with that stale role used to write the same actor into both
-    -- slots -- leaving a phantom holder that blocked a third companion from a
-    -- support slot nobody was actually in.
-    for _, other in ipairs({ "primary", "support" }) do
-        if other ~= role and claim[other] ~= nil and claim[other].actor == actor then
-            claim[other] = nil
-        end
-    end
-    local previous = claim[role]
-    if previous and previous.actor ~= actor then actorClaims[previous.actor] = nil end
-    claim[role] = {
-        actor = actor,
-        untilAt = now + (U().config("combatEngagementLeaseMs")),
-        phase = phase or "tracking",
-        distance = distance,
-    }
-    actorClaims[actor] = { target = target, cohort = cohort, role = role }
-    return role, claim
-end
+    return claimTarget
+end)()
+
+Combat._claimTargetForTests = function(...) return claimTarget(...) end
 
 local function boolCall(value, methodName, ...)
     local result, ok = U().call(value, methodName, ...)
@@ -4787,62 +4792,52 @@ local function outsideTravelRoad(target, policy)
     return offset > policy.width * 0.5 + 1
 end
 
-local function doctrineMayFight(actor, target, player, snapshot, commands)
-    local doctrine = commands.combatDoctrine
-    if doctrine == nil then
-        doctrine = commands.combatMode == "passive" and "stealth"
+local doctrineMayFight = (function()
+    local function defaultDoctrine(commands)
+        return commands.combatMode == "passive" and "stealth"
             or commands.combatMode == "aggressive" and "weapons_free"
             or commands.weaponPriority == "firearm" and "ranged_support"
             or "close_defense"
     end
-    local travel = type(commands.expeditionTravelCombat) == "table"
-        and commands.expeditionTravelCombat or nil
-    if travel then
+
+    local function permitsTravelContact(actor, target, travel)
         local radius = tonumber(travel.radius) or 2.5
-        local distanceSq = target.distanceSq
-            or U().distanceSq(actor, target.actor)
-        -- The temporary travel leash applies before doctrine-specific early
-        -- returns. A zombie chasing another member cannot pull this actor off
-        -- the road; an adjacent rescue remains an immediate squad defense.
+        local distanceSq = target.distanceSq or U().distanceSq(actor, target.actor)
+        -- An adjacent rescue may cross the radius. The road still bounds pursuit.
         if distanceSq > radius * radius
-            and not (target.rescue == true and distanceSq <= 9) then
-            return false
-        end
-        if distanceSq > 9 and outsideTravelRoad(target, travel) then
-            return false
-        end
+            and not (target.rescue == true and distanceSq <= 9) then return false end
+        return not (distanceSq > 9 and outsideTravelRoad(target, travel))
     end
-    -- A zombie holding an ally down is always fought. One coming through a
-    -- window or over a fence (or lying where it fell in) is fought within the
-    -- breach radius under every doctrine; stealth only answers it close by.
-    if target.rescue == true then return true end
-    if target.breaching == true then
+
+    local function breachOpening(actor, target, doctrine)
         local reach = doctrine == "stealth"
             and (U().config("combatBreachStealthRadius"))
             or (U().config("combatBreachRadius"))
-        if (target.distanceSq or U().distanceSq(actor, target.actor)) <= reach * reach then
-            return true
+        return (target.distanceSq or U().distanceSq(actor, target.actor)) <= reach * reach
+    end
+
+    local function doctrineMayFight(actor, target, player, snapshot, commands)
+        local doctrine = commands.combatDoctrine
+        if doctrine == nil then doctrine = defaultDoctrine(commands) end
+        local travel = type(commands.expeditionTravelCombat) == "table"
+            and commands.expeditionTravelCombat or nil
+        if travel and not permitsTravelContact(actor, target, travel) then return false end
+        if target.rescue == true then return true end
+        if target.breaching == true and breachOpening(actor, target, doctrine) then return true end
+        if target.fallen == true and (target.distanceSq or U().distanceSq(actor, target.actor))
+            <= (U().config("combatStompPursuitDistance")) ^ 2 then return true end
+        if doctrine == "stealth" then return passiveMayFight(target, player, snapshot) end
+        if doctrine == "close_defense" then
+            return closeDefenseMayFight(actor, target, player, snapshot)
         end
+        if doctrine == "ranged_support" then return target.visible == true and target.obstructed ~= true end
+        local radius = U().config("combatWeaponsFreeRadius")
+        if travel then radius = math.min(radius, tonumber(travel.radius) or 2.5) end
+        return target.attacking == true
+            or (target.distanceSq or U().distanceSq(actor, target.actor)) <= radius * radius
     end
-    -- The landing opening is independent of its cause. A quiet squad may
-    -- finish a nearby downed zombie, but expedition travel still keeps its
-    -- leash because that check ran above.
-    if target.fallen == true and (target.distanceSq or U().distanceSq(actor, target.actor))
-        <= (U().config("combatStompPursuitDistance")) ^ 2 then
-        return true
-    end
-    if doctrine == "stealth" then return passiveMayFight(target, player, snapshot) end
-    if doctrine == "close_defense" then
-        return closeDefenseMayFight(actor, target, player, snapshot)
-    end
-    if doctrine == "ranged_support" then
-        return target.visible == true and target.obstructed ~= true
-    end
-    local radius = U().config("combatWeaponsFreeRadius")
-    if travel then radius = math.min(radius, tonumber(travel.radius) or 2.5) end
-    return target.attacking == true
-        or (target.distanceSq or U().distanceSq(actor, target.actor)) <= radius * radius
-end
+    return doctrineMayFight
+end)()
 
 Combat._doctrineMayFightForTests = doctrineMayFight
 
@@ -5192,35 +5187,37 @@ function Combat._selectViablePairForTests(...)
     return selectViablePair(context)
 end
 
-local function roleMayAttack(actor, role, claim, chosen, target, snapshot, row)
-    if role == "primary" or not chosen then return true end
-    row = row or SC.CombatActionTypes.of(chosen)
-    local distanceSq = target.distanceSq or U().distanceSq(actor, target.actor)
-    local emergency = target.attacking == true
-        or distanceSq <= (U().config("combatShoveDistance")) ^ 2
-        or snapshot.encircled == true
-        or (tonumber(snapshot.closeImmediateCount) or tonumber(snapshot.immediateCount) or 0) > 1
-    -- Claims choose who leads; they must not prevent a third fighter already in
-    -- a clear physical attack lane from striking. The friendly-fire corridor
-    -- and native hit geometry remain authoritative after this check.
-    if role == "reserve" then
-        return emergency or row ~= nil and row.strike
+local roleMayAttack = (function()
+    local function primaryNeedsHelp(claim, target)
+        local primary = claim and claim.primary and claim.primary.actor or nil
+        local primaryState = primary and states[primary] or nil
+        if primaryState and primaryState.noEffectTarget == target.actor
+            and (tonumber(primaryState.noEffectCollisions) or 0)
+            >= (U().config("combatNoEffectReapproachCount")) then return true end
+        local actionState = primary and select(1, U().call(primary, "getCompanionActionStateName")) or nil
+        local lower = string.lower(tostring(actionState or ""))
+        return string.find(lower, "grapple", 1, true) ~= nil
+            or string.find(lower, "grab", 1, true) ~= nil
     end
-    -- The claim chooses approach order; the physical lane check below decides
-    -- whether a second fighter can safely begin a native attack.
-    local access = row and row.claimAccess
-    if access and (access.unrestricted or access[role]) then return true end
-    if emergency then return true end
-    local primary = claim and claim.primary and claim.primary.actor or nil
-    local primaryState = primary and states[primary] or nil
-    if primaryState and primaryState.noEffectTarget == target.actor
-        and (tonumber(primaryState.noEffectCollisions) or 0)
-        >= (U().config("combatNoEffectReapproachCount")) then return true end
-    local actionState = primary and select(1, U().call(primary, "getCompanionActionStateName")) or nil
-    local lower = string.lower(tostring(actionState or ""))
-    return string.find(lower, "grapple", 1, true) ~= nil
-        or string.find(lower, "grab", 1, true) ~= nil
-end
+
+    local function roleMayAttack(actor, role, claim, chosen, target, snapshot, row)
+        if role == "primary" or not chosen then return true end
+        row = row or SC.CombatActionTypes.of(chosen)
+        local distanceSq = target.distanceSq or U().distanceSq(actor, target.actor)
+        local emergency = target.attacking == true
+            or distanceSq <= (U().config("combatShoveDistance")) ^ 2
+            or snapshot.encircled == true
+            or (tonumber(snapshot.closeImmediateCount) or tonumber(snapshot.immediateCount) or 0) > 1
+        -- Claims set approach order. The friendly-fire corridor and native
+        -- hit geometry still decide whether the attack lane is clear.
+        if role == "reserve" then return emergency or row ~= nil and row.strike end
+        local access = row and row.claimAccess
+        if access and (access.unrestricted or access[role]) then return true end
+        if emergency then return true end
+        return primaryNeedsHelp(claim, target)
+    end
+    return roleMayAttack
+end)()
 
 Combat._roleMayAttackForTests = roleMayAttack
 
@@ -6276,138 +6273,157 @@ function Combat.busyWithFriend(actor, zombie, player, facts)
     return victim, onVictim, toActor
 end
 
--- Where to stand to strike a zombie biting a friend: within the weapon's
--- reach of the zombie, with the friend beyond it, nearest the helper first.
-function Combat.rescueStrikePoint(actor, zombie, victim, maximum, minimum, busy, free)
-    local utility = U()
-    local ax, ay, az = utility.position(actor)
-    local zx, zy = utility.position(zombie)
-    local vx, vy = utility.position(victim)
-    if ax == nil or zx == nil or vx == nil then return nil, nil, "no_position" end
-    -- Stand at the usual striking distance, near the edge of reach: the
-    -- friend just behind the zombie is in the swing's cone, so only distance
-    -- keeps it out of the hit.
-    local reach = maximum - (utility.config("combatMeleeOuterTolerance"))
-    local radius = math.max(minimum + 0.1, reach - 0.12)
-    local clear = reach + (utility.config("combatRescueVictimClearance"))
-    local base = math.atan2(ay - zy, ax - zx)
-    local why = "victim_in_reach"
-    for _, step in ipairs({ 0, 1, -1, 2, -2, 3, -3, 4 }) do
-        local angle = base + step * math.pi / 4
-        local px, py = zx + math.cos(angle) * radius, zy + math.sin(angle) * radius
-        local ok = (px - vx) ^ 2 + (py - vy) ^ 2 >= clear * clear
-        local victimClear = ok
+Combat.rescueStrikePoint, Combat.friendRescue = (function()
+    local function avoidsOtherBusyZombies(utility, zombie, busy, px, py, clear)
         for _, other in ipairs(busy) do
-            if ok and other.actor ~= zombie then
+            if clear and other.actor ~= zombie then
                 local ox, oy = utility.position(other.actor)
                 local keep = other.onVictim - (utility.config("zombieTargetSwitchAdvantage"))
                     + (utility.config("combatRescueSwitchMargin"))
-                if ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then ok = false end
+                if ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then clear = false end
             end
         end
-        if victimClear and not ok and why == "victim_in_reach" then why = "other_busy_zombie" end
-        local beforeFree = ok
+        return clear
+    end
+
+    local function avoidsFreeZombies(utility, free, px, py, clear)
         local freeClear = utility.config("combatRescueFreeClearance")
         local looseClear = utility.config("combatRescueLooseClearance")
         for _, other in ipairs(free) do
             local ox, oy = utility.position(other.actor)
             local keep = other.prone and looseClear or freeClear
-            if ok and ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then ok = false end
+            if clear and ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then clear = false end
         end
-        if beforeFree and not ok then why = "free_zombie_near_point" end
-        if ok and (step == 0 and (ax - px) ^ 2 + (ay - py) ^ 2 < 0.04
-            or not SC.Navigation or type(SC.Navigation.openSegment) ~= "function"
-            or SC.Navigation.openSegment(actor, px, py, az)) then
-            return px, py
-        end
-        if ok then why = "blocked_path" end
+        return clear
     end
-    return nil, nil, why
-end
 
--- A fit fellow with no zombie of its own helps a friend in contact: it
--- strikes a zombie biting that friend from the far side, where the friend is
--- beyond the swing. At most two helpers go to one zombie. Any zombie that
--- turns on the helper, or comes free near it, ends the help at once.
-function Combat.friendRescue(actor, player, snapshot, weapon, readiness, now)
-    local utility = U()
-    if type(snapshot) ~= "table" or type(snapshot.threats) ~= "table"
-        or not weapon or weapon.ranged or weapon.equipped == false
-        or (tonumber(weapon.condition) or 0) <= 0
-        or (tonumber(weapon.conditionRatio) or 1) < 0.2 then return nil, "no_melee" end
-    readiness = type(readiness) == "table" and readiness or {}
-    if (tonumber(readiness.health) or 0) < (utility.config("combatRescueMinHealth"))
-        or readiness.staminaCritical == true then return nil, "unfit" end
-    local minimum, maximum = Combat.meleeRange(actor, weapon.item)
-    if not minimum or not maximum then return nil, "no_reach" end
-    local selfRadius = utility.config("combatRescueSelfClearance")
-    local freeClear = utility.config("combatRescueFreeClearance")
-    -- A loose zombie that would rather have this fellow than its own target
-    -- turns on it as soon as it comes near; keep well clear of those.
-    local looseRadius = utility.config("combatRescueLooseClearance")
-    local advantage = utility.config("zombieTargetSwitchAdvantage")
-    local radius = utility.config("combatRescueHelpRadius")
-    local busy, free = {}, {}
-    for index, threat in ipairs(snapshot.threats) do
-        if index > 32 then break end
-        local zombie = type(threat) == "table" and threat.actor or nil
-        if zombie and not utility.isGoneTarget(zombie) and utility.sameFloor(actor, zombie) then
-            local facts = SC.ZombieFacts and SC.ZombieFacts.get(zombie) or nil
-            local distance = utility.distance(actor, zombie)
-            if type(facts) == "table" and facts.target == actor and distance <= selfRadius then
-                return nil, "targeted"
+    -- Start on the helper's side of the target and try the remaining angles
+    -- in order. Near the edge of reach, distance keeps the victim out of the swing.
+    local function rescueStrikePoint(actor, zombie, victim, maximum, minimum, busy, free)
+        local utility = U()
+        local ax, ay, az = utility.position(actor)
+        local zx, zy = utility.position(zombie)
+        local vx, vy = utility.position(victim)
+        if ax == nil or zx == nil or vx == nil then return nil, nil, "no_position" end
+        local reach = maximum - (utility.config("combatMeleeOuterTolerance"))
+        local radius = math.max(minimum + 0.1, reach - 0.12)
+        local clearance = reach + (utility.config("combatRescueVictimClearance"))
+        local base = math.atan2(ay - zy, ax - zx)
+        local why = "victim_in_reach"
+        for _, step in ipairs({ 0, 1, -1, 2, -2, 3, -3, 4 }) do
+            local angle = base + step * math.pi / 4
+            local px, py = zx + math.cos(angle) * radius, zy + math.sin(angle) * radius
+            local victimClear = (px - vx) ^ 2 + (py - vy) ^ 2 >= clearance * clearance
+            local busyClear = avoidsOtherBusyZombies(utility, zombie, busy, px, py, victimClear)
+            if victimClear and not busyClear and why == "victim_in_reach" then why = "other_busy_zombie" end
+            local clear = avoidsFreeZombies(utility, free, px, py, busyClear)
+            if busyClear and not clear then why = "free_zombie_near_point" end
+            if clear and (step == 0 and (ax - px) ^ 2 + (ay - py) ^ 2 < 0.04
+                or not SC.Navigation or type(SC.Navigation.openSegment) ~= "function"
+                or SC.Navigation.openSegment(actor, px, py, az)) then
+                return px, py
             end
-            local victim, onVictim = Combat.busyWithFriend(actor, zombie, player, facts)
-            if victim then
-                if distance <= radius and threat.obstructed ~= true then
-                    busy[#busy + 1] = { actor = zombie, victim = victim,
-                        onVictim = onVictim, distance = distance }
+            if clear then why = "blocked_path" end
+        end
+        return nil, nil, why
+    end
+
+    local function collectRescueContacts(utility, actor, player, threats, busy, free)
+        local selfRadius = utility.config("combatRescueSelfClearance")
+        local freeClear = utility.config("combatRescueFreeClearance")
+        local looseRadius = utility.config("combatRescueLooseClearance")
+        local advantage = utility.config("zombieTargetSwitchAdvantage")
+        local radius = utility.config("combatRescueHelpRadius")
+        for index, threat in ipairs(threats) do
+            if index > 32 then break end
+            local zombie = type(threat) == "table" and threat.actor or nil
+            if zombie and not utility.isGoneTarget(zombie) and utility.sameFloor(actor, zombie) then
+                local facts = SC.ZombieFacts and SC.ZombieFacts.get(zombie) or nil
+                local distance = utility.distance(actor, zombie)
+                if type(facts) == "table" and facts.target == actor and distance <= selfRadius then
+                    return "targeted"
                 end
-            elseif not groundedTarget(zombie) then
-                if distance <= freeClear then return nil, "free_zombie_close" end
-                local own = type(facts) == "table" and facts.target or nil
-                local prone = own == nil or utility.isDead(own)
-                    or utility.distance(zombie, own) > distance + advantage
-                if prone and distance <= looseRadius then return nil, "loose_zombie_near" end
-                free[#free + 1] = { actor = zombie, prone = prone }
+                local victim, onVictim = Combat.busyWithFriend(actor, zombie, player, facts)
+                if victim then
+                    if distance <= radius and threat.obstructed ~= true then
+                        busy[#busy + 1] = { actor = zombie, victim = victim,
+                            onVictim = onVictim, distance = distance }
+                    end
+                elseif not groundedTarget(zombie) then
+                    if distance <= freeClear then return "free_zombie_close" end
+                    local own = type(facts) == "table" and facts.target or nil
+                    local prone = own == nil or utility.isDead(own)
+                        or utility.distance(zombie, own) > distance + advantage
+                    if prone and distance <= looseRadius then return "loose_zombie_near" end
+                    free[#free + 1] = { actor = zombie, prone = prone }
+                end
             end
         end
     end
-    if #busy == 0 then return nil, "no_busy_zombie" end
-    table.sort(busy, function(a, b) return a.distance < b.distance end)
-    local pointWhy
-    local claims = Combat._rescueClaims
-    local hold = utility.config("combatRescueClaimMs")
-    local cap = utility.config("combatRescueHelpersPerZombie")
-    for _, candidate in ipairs(busy) do
+
+    local function countOtherRescuers(utility, held, actor, now, hold)
         local helpers = 0
-        local held = claims[candidate.actor]
         if type(held) == "table" then
             for helper, at in pairs(held) do
                 if helper ~= actor and now - (tonumber(at) or 0) <= hold
                     and not utility.isDead(helper) then helpers = helpers + 1 end
             end
         end
-        if helpers < cap then
-            local clear = maximum - (utility.config("combatMeleeOuterTolerance"))
-                + (utility.config("combatRescueVictimClearance"))
-            local inReach = candidate.distance >= minimum and candidate.distance <= maximum
-                and utility.distance(actor, candidate.victim) >= clear
-            local px, py, why
-            if not inReach then
-                px, py, why = Combat.rescueStrikePoint(actor, candidate.actor,
-                    candidate.victim, maximum, minimum, busy, free)
-                pointWhy = pointWhy or why
-            end
-            if inReach or px then
-                return { zombie = candidate.actor, victim = candidate.victim,
-                    distance = candidate.distance, inReach = inReach,
-                    x = px, y = py, maximum = maximum }
+        return helpers
+    end
+
+    local function chooseRescue(utility, actor, busy, free, minimum, maximum, now)
+        local pointWhy
+        local claims = Combat._rescueClaims
+        local hold = utility.config("combatRescueClaimMs")
+        local cap = utility.config("combatRescueHelpersPerZombie")
+        for _, candidate in ipairs(busy) do
+            if countOtherRescuers(utility, claims[candidate.actor], actor, now, hold) < cap then
+                local clear = maximum - (utility.config("combatMeleeOuterTolerance"))
+                    + (utility.config("combatRescueVictimClearance"))
+                local inReach = candidate.distance >= minimum and candidate.distance <= maximum
+                    and utility.distance(actor, candidate.victim) >= clear
+                local px, py, why
+                if not inReach then
+                    px, py, why = Combat.rescueStrikePoint(actor, candidate.actor,
+                        candidate.victim, maximum, minimum, busy, free)
+                    pointWhy = pointWhy or why
+                end
+                if inReach or px then
+                    return { zombie = candidate.actor, victim = candidate.victim,
+                        distance = candidate.distance, inReach = inReach,
+                        x = px, y = py, maximum = maximum }
+                end
             end
         end
+        return nil, "no_strike_point:" .. tostring(pointWhy or "claimed")
     end
-    return nil, "no_strike_point:" .. tostring(pointWhy or "claimed")
-end
+
+    local function rescueWeaponReady(snapshot, weapon)
+        return not (type(snapshot) ~= "table" or type(snapshot.threats) ~= "table"
+            or not weapon or weapon.ranged or weapon.equipped == false
+            or (tonumber(weapon.condition) or 0) <= 0
+            or (tonumber(weapon.conditionRatio) or 1) < 0.2)
+    end
+
+    local function friendRescue(actor, player, snapshot, weapon, readiness, now)
+        local utility = U()
+        if not rescueWeaponReady(snapshot, weapon) then return nil, "no_melee" end
+        readiness = type(readiness) == "table" and readiness or {}
+        if (tonumber(readiness.health) or 0) < (utility.config("combatRescueMinHealth"))
+            or readiness.staminaCritical == true then return nil, "unfit" end
+        local minimum, maximum = Combat.meleeRange(actor, weapon.item)
+        if not minimum or not maximum then return nil, "no_reach" end
+        local busy, free = {}, {}
+        local refusal = collectRescueContacts(utility, actor, player, snapshot.threats, busy, free)
+        if refusal then return nil, refusal end
+        if #busy == 0 then return nil, "no_busy_zombie" end
+        table.sort(busy, function(a, b) return a.distance < b.distance end)
+        return chooseRescue(utility, actor, busy, free, minimum, maximum, now)
+    end
+
+    return rescueStrikePoint, friendRescue
+end)()
 
 Combat._rescueClaims = Combat._rescueClaims or setmetatable({}, { __mode = "k" })
 

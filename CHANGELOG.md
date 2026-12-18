@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.359 - Clarify combat rescue and claim gates
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Extract rescue, strike point, target claim, doctrine and role gates and document how the combat pipeline fits together.
+
 ## 0.27.358 - Run retreat through ordered movement steps
 
 Bridge protocol 42.22-isocompanion-41.
