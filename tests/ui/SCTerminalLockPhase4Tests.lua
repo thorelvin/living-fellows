@@ -112,7 +112,7 @@ local party=G.party(w,SC.TerminalSystem.random(55))
 check(#party==2 and party[1].id~=party[2].id and party[1].id~="far" and party[2].id~="dead","fictional party uses two distinct nearby living recruits")
 local canSpeak,spoken,spent=true,nil,0
 SC.Banter={availableSpeaker=function() return canSpeak end,budgetAllows=function() return true end,spendBudget=function() spent=spent+1 end}
-SC.Dialogue={has=function() return false end,register=function() end,say=function(actor,topic) spoken={actor=actor,topic=topic} return true end}
+SC.Dialogue={has=function() return false end,define=function() end,say=function(actor,topic) spoken={actor=actor,topic=topic} return true end}
 SC.Community.recentDeaths=function() return {} end
 w,s=open(1700) send(w,1) send(w,1) g=s.lock.story
 local scene=G.scene(g.scenes[g.step]) local bad

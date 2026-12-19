@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.385 - Owned voice registration
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare voice-pool owners and validate staged extensions with unchanged built-in dialogue, choices and registration timing.
+
 ## 0.27.384 - Native movement and boarding fixes
 
 Bridge protocol 42.22-isocompanion-41.

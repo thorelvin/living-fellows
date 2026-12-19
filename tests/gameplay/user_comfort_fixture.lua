@@ -31,7 +31,7 @@ SC.GameplayUtil = {
 }
 
 SC.Dialogue = {
-    register = function() end,
+    define = function() end,
     lastSpokenTopic = function(actor) return actor.lastTopic end,
     say = function(actor, topic)
         actor.lastTopic = topic

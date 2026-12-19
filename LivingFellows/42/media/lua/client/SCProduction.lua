@@ -788,8 +788,8 @@ local POOLS = {
 }
 
 local function registerDialogue()
-    if not SC.Dialogue or type(SC.Dialogue.register) ~= "function" then return false end
-    for topic, pool in pairs(POOLS) do SC.Dialogue.register(topic, pool) end
+    if not SC.Dialogue or type(SC.Dialogue.define) ~= "function" then return false end
+    for topic, pool in pairs(POOLS) do SC.Dialogue.define(topic, pool, "Production") end
     return true
 end
 

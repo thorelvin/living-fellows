@@ -423,9 +423,9 @@ function N.install()
     if not Events or not Events.OnDeviceText then return false,"device_text_event_unavailable" end
     N._hook=function(...) N.onDeviceText(...) end
     Events.OnDeviceText.Add(N._hook)
-    if SC.Dialogue then SC.Dialogue.register("power_night.comment",{common={"I remember this one. %1.","For a minute, that almost felt normal."},
+    if SC.Dialogue then SC.Dialogue.define("power_night.comment",{common={"I remember this one. %1.","For a minute, that almost felt normal."},
         brave={"Still got an evening left in us."},cautious={"Keep the volume sensible. I want to hear the door."},
-        caring={"It's good to hear people laughing again."},practical={"A break won't hurt. We've earned one."}}) end
+        caring={"It's good to hear people laughing again."},practical={"A break won't hurt. We've earned one."}}, "PowerNight") end
     return true
 end
 function N.reset()

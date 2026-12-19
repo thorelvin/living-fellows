@@ -753,8 +753,8 @@ def main() -> int:
             and 'status == "pending"' in quirks_source
             and 'return "absent"' in quirks_source,
             "bounded rubber-duck recovery does not distinguish pending from proven absence")
-    require('SC.Dialogue.register("recognition.local"' in quirks_source
-            and 'SC.Dialogue.register("recognition.grief"' in quirks_source
+    require('SC.Dialogue.define("recognition.local"' in quirks_source
+            and 'SC.Dialogue.define("recognition.grief"' in quirks_source
             and "subjectGender" in sources["SCCommunity.lua"]
             and "SC.Quirks.recognitionCandidate" in sources["SCDecision.lua"],
             "gendered Kentucky zombie-recognition dialogue is not wired to grief and threat warnings")

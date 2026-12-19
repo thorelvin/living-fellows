@@ -80,7 +80,7 @@ SC.Registry={records=function() return {{recruited=true,actor=actor}} end}
 SC.Banter={availableSpeaker=function() return available end,budgetAllows=function() return budget end,
     spendBudget=function() spent=spent+1 end}
 SC.Dialogue={has=function(topic) return registered[topic]~=nil end,
-    register=function(topic,rows) registered[topic]=rows end,
+    define=function(topic,rows) registered[topic]=rows end,
     say=function(actual,topic) check(actual==actor and registered[topic]~=nil,"speech uses selected companion/topic") said=said+1 return true end}
 for _,id in ipairs(P.ORDER) do
     persona(id)

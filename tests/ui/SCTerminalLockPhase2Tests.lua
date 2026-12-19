@@ -274,7 +274,7 @@ do
         idOf=function() return record.id end,byId=function() return record end}
     local topics,spoken={},{}
     SC.Banter={availableSpeaker=function() return true end,budgetAllows=function() return true end,spendBudget=function() end}
-    SC.Dialogue={has=function(topic) return topics[topic]~=nil end,register=function(topic,lines) topics[topic]=lines end,
+    SC.Dialogue={has=function(topic) return topics[topic]~=nil end,define=function(topic,lines) topics[topic]=lines end,
         say=function(actor,topic,_,args) spoken[#spoken+1]={actor=actor,topic=topic,value=args[1]} return true end}
     for _,kind in ipairs({"wheel","search","emma"}) do
         w,pc=open(kind,601)

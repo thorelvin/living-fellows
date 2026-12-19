@@ -5400,11 +5400,11 @@ end
 
 local function interpolate(value, arguments)
     local result = tostring(value or "")
+    local at, after, marker = string.find(result, "%%(%d+)", 1)
+    if at == nil then return result end
     local supplied = type(arguments) == "table" and arguments or {}
     local parts, cursor = {}, 1
-    while true do
-        local at, after, marker = string.find(result, "%%(%d+)", cursor)
-        if at == nil then break end
+    while at do
         parts[#parts + 1] = string.sub(result, cursor, at - 1)
         local argument = supplied[tonumber(marker)]
         if argument == nil or (type(argument) == "string"
@@ -5423,6 +5423,7 @@ local function interpolate(value, arguments)
         end
         parts[#parts + 1] = fill
         cursor = after + 1
+        at, after, marker = string.find(result, "%%(%d+)", cursor)
     end
     parts[#parts + 1] = string.sub(result, cursor)
     return table.concat(parts)
@@ -5445,12 +5446,271 @@ function Dialogue._candidatesForTests(specification, voice, mood, includeRegiste
     return candidatesFor(specification, voice, mood, includeRegisters)
 end
 
-function Dialogue.register(topic, specification)
-    if type(topic) ~= "string" or topic == "" or type(specification) ~= "table" then
-        return false, "invalid_dialogue_pool"
+-- Registered specifications and add-on lines have separate lifetimes. The
+-- authored source can register late or be rebuilt without replacing extensions.
+local extensions
+local registry = {
+    owners = {}, conflicts = {},
+    keys = {
+        common = true, brave = true, cautious = true, caring = true, practical = true,
+        hopeful = true, low = true, steady = true, stressed = true,
+        bond_cautious = true, bond_ally = true, bond_trusted = true, bond_close = true, bond_family = true,
+    },
+    longestLine = 189,
+}
+function registry.ownBuiltIns()
+    for topic in pairs(pools) do registry.owners[topic] = "Dialogue" end
+end
+registry.ownBuiltIns()
+
+function registry.isEmpty(map)
+    for _ in pairs(map) do return false end
+    return true
+end
+
+function registry.validText(text)
+    return type(text) == "string" and #text > 0 and #text <= registry.longestLine
+end
+
+function registry.samePlaceholders(text, clean)
+    local markers = {}
+    for marker in string.gmatch(text, "%%(%d+)") do markers[tonumber(marker)] = true end
+    for marker in string.gmatch(clean, "%%(%d+)") do
+        local index = tonumber(marker)
+        if not markers[index] then return false end
+        markers[index] = "matched"
     end
-    pools[topic] = specification
+    for _, matched in pairs(markers) do
+        if matched ~= "matched" then return false end
+    end
+    return true
+end
+
+function registry.validLines(lines)
+    if type(lines) ~= "table" or #lines == 0 or getmetatable(lines) ~= nil then return nil end
+    local copy = {}
+    for index in pairs(lines) do
+        if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #lines then return nil end
+    end
+    for index = 1, #lines do
+        local line = lines[index]
+        if registry.validText(line) then
+            copy[index] = line
+        elseif type(line) == "table" and getmetatable(line) == nil
+            and registry.validText(line[1]) and registry.validText(line.clean)
+            and registry.samePlaceholders(line[1], line.clean) then
+            for key in pairs(line) do
+                if key ~= 1 and key ~= "clean" then return nil end
+            end
+            copy[index] = { line[1], clean = line.clean }
+        else
+            return nil
+        end
+    end
+    return copy
+end
+
+function registry.validRegisters(registers)
+    if type(registers) ~= "table" or getmetatable(registers) ~= nil then return nil end
+    local copy = {}
+    for voice, moods in pairs(registers) do
+        if voice ~= "brave" or type(moods) ~= "table" or getmetatable(moods) ~= nil then return nil end
+        local checked = {}
+        for mood, lines in pairs(moods) do
+            if mood ~= "steady" then return nil end
+            checked[mood] = registry.validLines(lines)
+            if not checked[mood] then return nil end
+        end
+        if registry.isEmpty(checked) then return nil end
+        copy[voice] = checked
+    end
+    if registry.isEmpty(copy) then return nil end
+    return copy
+end
+
+-- Return the validated plain-data copy for callers that retain the source.
+function Dialogue.validateSpecification(topic, specification)
+    if type(topic) ~= "string" or topic == "" then return nil, "invalid_dialogue_topic" end
+    if type(specification) ~= "table" or getmetatable(specification) ~= nil then
+        return nil, "invalid_dialogue_pool"
+    end
+    local copy = {}
+    for key, lines in pairs(specification) do
+        if key == "registers" then
+            copy[key] = registry.validRegisters(lines)
+        elseif registry.keys[key] then
+            copy[key] = registry.validLines(lines)
+        else
+            return nil, "invalid_dialogue_voice_key"
+        end
+        if not copy[key] then return nil, "invalid_dialogue_lines" end
+    end
+    if registry.isEmpty(copy) then return nil, "invalid_dialogue_pool" end
+    return copy
+end
+
+function registry.clearCache(entry)
+    entry.cache = setmetatable({}, { __mode = "k" })
+    entry.inlineSource, entry.inlineMerged = nil, nil
+end
+
+function Dialogue.define(topic, specification, owner)
+    if type(owner) ~= "string" or owner == "" then return false, "invalid_dialogue_owner" end
+    if type(topic) ~= "string" or topic == "" then return false, "invalid_dialogue_topic" end
+    local current = registry.owners[topic]
+    if current and current ~= owner then
+        local message = "[Living Fellows] dialogue topic " .. topic .. " is owned by " .. current
+            .. "; refused definition from " .. owner
+        if SC_TEST == true then error(message) end
+        if not registry.conflicts[topic] then
+            registry.conflicts[topic] = true
+            if type(print) == "function" then print(message) end
+        end
+        return false, "dialogue_topic_owned"
+    end
+    local copy, reason = Dialogue.validateSpecification(topic, specification)
+    if not copy then return false, reason end
+    pools[topic], registry.owners[topic] = copy, owner
+    local extension = extensions and extensions[topic]
+    if extension then registry.clearCache(extension) end
     return true, "dialogue_pool_registered"
+end
+
+function registry.collectLineKeys(lines, keys, unique)
+    if type(lines) == "string" then
+        if unique and keys[lines] then return false end
+        keys[lines] = true
+    elseif type(lines) == "table" then
+        for _, line in ipairs(lines) do
+            local key = lineKey(line)
+            if key then
+                if unique and keys[key] then return false end
+                keys[key] = true
+            end
+        end
+    end
+    return true
+end
+
+function registry.collectKeys(source, keys, unique)
+    if type(source) ~= "table" or #source > 0 then return registry.collectLineKeys(source, keys, unique) end
+    for key, lines in pairs(source) do
+        if key == "registers" and type(lines) == "table" then
+            for _, moods in pairs(lines) do
+                if type(moods) == "table" then
+                    for _, register in pairs(moods) do
+                        if not registry.collectLineKeys(register, keys, unique) then return false end
+                    end
+                end
+            end
+        elseif not registry.collectLineKeys(lines, keys, unique) then
+            return false
+        end
+    end
+    return true
+end
+
+function Dialogue.extend(topic, lines, owner)
+    if type(owner) ~= "string" or owner == "" then return false, "invalid_dialogue_owner" end
+    local copy, reason = Dialogue.validateSpecification(topic, lines)
+    if not copy then return false, reason end
+
+    local seen, extension = {}, extensions and extensions[topic]
+    registry.collectKeys(pools[topic], seen)
+    local layers = SC.VoiceLayers and SC.VoiceLayers.lines
+    if layers then registry.collectLineKeys(layers[topic], seen) end
+    if extension then
+        for _, saved in ipairs(extension) do registry.collectKeys(saved.lines, seen) end
+    end
+    if not registry.collectKeys(copy, seen, true) then return false, "dialogue_line_duplicate" end
+
+    extension = extension or {}
+    extension[#extension + 1] = { owner = owner, lines = copy }
+    if not extensions then extensions = {} end
+    extensions[topic] = extension
+    registry.clearCache(extension)
+    return true, "dialogue_pool_extended"
+end
+
+function registry.shallowCopy(source)
+    local copy = {}
+    for key, value in pairs(source or {}) do copy[key] = value end
+    return copy
+end
+
+function registry.append(target, additions, seen)
+    local merged = {}
+    if type(target) == "string" then
+        merged[1] = target
+    else
+        for _, line in ipairs(target or {}) do merged[#merged + 1] = line end
+    end
+    for _, line in ipairs(additions) do
+        if not seen[lineKey(line)] then merged[#merged + 1] = line end
+    end
+    return merged
+end
+
+function registry.merge(topic, source, extension)
+    local base = pools[topic]
+    if base == nil or (type(source) ~= "table" and type(source) ~= "string") then return source end
+    if type(source) == "string" then
+        if source == extension.inlineSource then return extension.inlineMerged end
+    elseif extension.cache[source] then
+        return extension.cache[source]
+    end
+
+    local merged, seen = {}, {}
+    if type(source) == "string" then
+        merged.common = { source }
+    elseif #source > 0 then
+        merged.common = source
+    else
+        merged = registry.shallowCopy(source)
+    end
+    -- A staged line can collide with a later base definition. Keep it
+    -- registered and offer it again if that base line is ever replaced.
+    registry.collectKeys(base, seen)
+    registry.collectKeys(source, seen)
+    local layers = SC.VoiceLayers and SC.VoiceLayers.lines
+    if layers then registry.collectLineKeys(layers[topic], seen) end
+    for _, saved in ipairs(extension) do
+        for voice, additions in pairs(saved.lines) do
+            if voice == "registers" then
+                local registers = registry.shallowCopy(type(merged.registers) == "table" and merged.registers or nil)
+                for archetype, moods in pairs(additions) do
+                    local prior = registers[archetype]
+                    local byMood = registry.shallowCopy(type(prior) == "table" and prior or nil)
+                    for mood, lines in pairs(moods) do
+                        byMood[mood] = registry.append(byMood[mood], lines, seen)
+                    end
+                    registers[archetype] = byMood
+                end
+                merged.registers = registers
+            else
+                local target = merged[voice]
+                if voice == "common" then target = target or merged.all end
+                merged[voice] = registry.append(target, additions, seen)
+            end
+        end
+    end
+    if type(source) == "string" then
+        extension.inlineSource, extension.inlineMerged = source, merged
+    else
+        extension.cache[source] = merged
+    end
+    return merged
+end
+
+-- Older scenario fixtures can still install isolated pools without owners.
+if SC_TEST == true then
+    function Dialogue.register(topic, specification)
+        if type(topic) ~= "string" or topic == "" or type(specification) ~= "table" then
+            return false, "invalid_dialogue_pool"
+        end
+        pools[topic] = specification
+        return true, "dialogue_pool_registered"
+    end
 end
 
 function Dialogue.has(topic)
@@ -5523,6 +5783,8 @@ function Dialogue.choose(actor, topic, specification, arguments, options)
     local voice, mood = styleFor(state, options, fallbackVoice)
     local source = specification or pools[topic]
     if SC.VoiceLayers then source = SC.VoiceLayers.extend(topic, source) end
+    local extension = extensions and extensions[topic]
+    if extension then source = registry.merge(topic, source, extension) end
     local ordinary = candidatesFor(source, voice, mood, options.includeRegisters)
     local sharedCommon, commonCount = commonLookup(source)
     local excluded = type(options.excludedLines) == "table" and options.excludedLines or nil
@@ -6041,6 +6303,8 @@ function Dialogue.poolSize(topic, actor, state, options)
     local personal, _, fallbackVoice = personalPools(actor, state, topic, options, options.arguments, checkArguments)
     local voice, mood = styleFor(state, options, fallbackVoice)
     local source = SC.VoiceLayers and SC.VoiceLayers.extend(topic, pools[topic]) or pools[topic]
+    local extension = extensions and extensions[topic]
+    if extension then source = registry.merge(topic, source, extension) end
     local ordinary = candidatesFor(source, voice, mood, options.includeRegisters)
     return #eligibleLines(ordinary, state, options.excludedLines, options.arguments, checkArguments) + #personal
 end

@@ -810,9 +810,9 @@ Study.CLOSER_WEIGHTS = {
 }
 
 function Study.register()
-    if not SC.Dialogue or type(SC.Dialogue.register) ~= "function" then return false end
+    if not SC.Dialogue or type(SC.Dialogue.define) ~= "function" then return false end
     if type(SC.Dialogue.has) == "function" and SC.Dialogue.has("study.open") then return true end
-    for topic, pool in pairs(STUDY_POOLS) do SC.Dialogue.register(topic, pool) end
+    for topic, pool in pairs(STUDY_POOLS) do SC.Dialogue.define(topic, pool, "DowntimeStudy") end
     return true
 end
 

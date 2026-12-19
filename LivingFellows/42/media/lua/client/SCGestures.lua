@@ -224,8 +224,8 @@ end
 local party = freshParty()
 
 local function registerPools()
-    if registered or not SC.Dialogue or type(SC.Dialogue.register) ~= "function" then return end
-    for topic, pool in pairs(POOLS) do SC.Dialogue.register(topic, pool) end
+    if registered or not SC.Dialogue or type(SC.Dialogue.define) ~= "function" then return end
+    for topic, pool in pairs(POOLS) do SC.Dialogue.define(topic, pool, "Gestures") end
     registered = true
 end
 

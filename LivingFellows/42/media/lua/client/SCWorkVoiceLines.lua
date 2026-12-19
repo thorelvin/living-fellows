@@ -1029,8 +1029,8 @@ Lines.BANTER = {
 -- speaker still says the lines of a single chosen beat.
 function Lines.register()
     local dialogue = SC.Dialogue
-    if not dialogue or type(dialogue.register) ~= "function" then return false end
-    for topic, specification in pairs(Lines.POOLS) do dialogue.register(topic, specification) end
+    if not dialogue or type(dialogue.define) ~= "function" then return false end
+    for topic, specification in pairs(Lines.POOLS) do dialogue.define(topic, specification, "WorkVoiceLines") end
     for context, beats in pairs(Lines.BANTER) do
         local opens, replies, closes = {}, {}, {}
         for _, beat in ipairs(beats) do
@@ -1038,10 +1038,10 @@ function Lines.register()
             for _, reply in ipairs(beat.reply or {}) do replies[#replies + 1] = reply end
             if beat.close ~= nil then closes[#closes + 1] = beat.close end
         end
-        dialogue.register("voice.banter." .. context .. ".open", { common = opens })
-        dialogue.register("voice.banter." .. context .. ".reply", { common = replies })
+        dialogue.define("voice.banter." .. context .. ".open", { common = opens }, "WorkVoiceLines")
+        dialogue.define("voice.banter." .. context .. ".reply", { common = replies }, "WorkVoiceLines")
         if #closes > 0 then
-            dialogue.register("voice.banter." .. context .. ".close", { common = closes })
+            dialogue.define("voice.banter." .. context .. ".close", { common = closes }, "WorkVoiceLines")
         end
     end
     return true

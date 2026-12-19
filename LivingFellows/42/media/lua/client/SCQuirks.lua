@@ -1096,8 +1096,8 @@ function Quirks.reset(actor)
 end
 
 local function registerDialogue()
-    if not SC.Dialogue or type(SC.Dialogue.register) ~= "function" then return end
-    SC.Dialogue.register("recognition.local", {
+    if not SC.Dialogue or type(SC.Dialogue.define) ~= "function" then return end
+    SC.Dialogue.define("recognition.local", {
         common = {
             { "%1? Hell, that walker even leans like %5. Keep your distance.", clean = "%1? Heck, that walker even leans like %5. Keep your distance." },
             "I swear that's %1, the %3 from %4. Eyes on that one.",
@@ -1142,8 +1142,8 @@ local function registerDialogue()
             "I know that face. I know that face. Keep it away from me.",
             "Kentucky keeps sending everybody back wrong.",
         },
-    })
-    SC.Dialogue.register("recognition.grief", {
+    }, "Quirks")
+    SC.Dialogue.define("recognition.grief", {
         common = {
             "%1? No. We already lost you. Walker ahead.",
             { "That looks like %1. Same face. Same damned ending.", clean = "That looks like %1. Same face. Same cursed ending." },
@@ -1159,8 +1159,8 @@ local function registerDialogue()
         caring = { { "%1? I'm sorry. I'm so damn sorry. Stay behind me.", clean = "%1? I'm sorry. I'm so very sorry. Stay behind me." }, "That might be %1. Please don't make me do this twice." },
         practical = { "Resemblance to %1 confirmed. Identity irrelevant. Threat remains.", "Could be %1. We survive first and mourn later." },
         stressed = { "%1 is dead. %1 is dead. Then who is that?", "No. We buried %1. We buried %5." },
-    })
-    SC.Dialogue.register("recognition.resolve.local", {
+    }, "Quirks")
+    SC.Dialogue.define("recognition.resolve.local", {
         common = {
             "No. Wasn't %1. I don't think.", "%1 had better posture.",
             "Wrong face once it stopped moving.", "Not %1. Same coat, different nightmare.",
@@ -1173,8 +1173,8 @@ local function registerDialogue()
         cautious = { "Probably not %1. Probably is doing too much work there.", "Not enough left to be certain. Leave it." },
         caring = { "Wasn't %1. Thank God for one small mercy.", "Not them. I can breathe again." },
         practical = { "Negative identification. Moving on.", "Not %1. Resemblance resolved." },
-    })
-    SC.Dialogue.register("recognition.resolve.grief", {
+    }, "Quirks")
+    SC.Dialogue.define("recognition.resolve.grief", {
         common = {
             "No. That wasn't %1. We still lost them, though.", "%1 had kinder eyes.",
             "Wasn't %1. The dead just borrowed the hurt.", "Not them. Just another cruel resemblance.",
@@ -1184,7 +1184,7 @@ local function registerDialogue()
         cautious = { "Not %1. Don't inspect it. Let that answer be enough." },
         caring = { "Wasn't %1. I'm sorry I doubted the memory." },
         practical = { "Not %1. Grief made the match, not evidence." },
-    })
+    }, "Quirks")
 
     local ordinary = {
         spiffo_salute = {
@@ -1219,17 +1219,17 @@ local function registerDialogue()
         },
     }
     for id, lines in pairs(ordinary) do
-        SC.Dialogue.register("ritual." .. id, {
+        SC.Dialogue.define("ritual." .. id, {
             common = lines,
             brave = { "Apocalypse or not, tradition is tradition." },
             cautious = { "Quick ritual. Then we check the exits again." },
             caring = { "A little kindness still counts, even now." },
             practical = { "Ridiculous. Repeatable. Surprisingly effective." },
             stressed = { "Just let me do this. Then I'll be fine." },
-        })
+        }, "Quirks")
     end
 
-    SC.Dialogue.register("ritual.duck.discovery", {
+    SC.Dialogue.define("ritual.duck.discovery", {
         common = {
             "Well now. The Duck has found me.",
             "A rubber duck. Finally, competent leadership.",
@@ -1243,9 +1243,9 @@ local function registerDialogue()
         caring = { "Hey, little survivor. You're safe with us now.", "Someone left you behind. I won't." },
         practical = { "Portable morale device acquired. Condition: immaculate enough.", "Zero calories, negligible mass, undeniable strategic value." },
         stressed = { "You're real, right? Good. Stay where I can see you.", "A good omen. I am declaring you a good omen." },
-    })
+    }, "Quirks")
 
-    SC.Dialogue.register("ritual.duck.quirk", {
+    SC.Dialogue.define("ritual.duck.quirk", {
         common = {
             "Okay, little duck. One minute. Then back in the bag.",
             "You are yellow, silent, and somehow management now.",
@@ -1294,8 +1294,8 @@ local function registerDialogue()
             "Don't look at me like that. I found you, not the other way around.",
             "One quiet minute. That's all I'm asking.",
         },
-    })
-    SC.Dialogue.register("ritual.duck.routine", {
+    }, "Quirks")
+    SC.Dialogue.define("ritual.duck.routine", {
         common = {
             "The Duck has reviewed the perimeter. Present your report.",
             "Same floor, same duck, another day not dead.",
@@ -1329,8 +1329,8 @@ local function registerDialogue()
             "I counted everyone twice. You make one more survivor.", "Don't disappear while you're on the floor.",
             "The walls creak less when council is in session.", "Just one more day. Put that in the official minutes.",
         },
-    })
-    SC.Dialogue.register("ritual.duck.tradition", {
+    }, "Quirks")
+    SC.Dialogue.define("ritual.duck.tradition", {
         common = {
             "By yellow wing and squeaking beak, this house remains ours.",
             { "Bless this base, bless this bourbon, and confuse the hell out of the dead.", clean = "Bless this base, bless this bourbon, and confuse the heck out of the dead." },
@@ -1364,7 +1364,7 @@ local function registerDialogue()
             "Hold this house together while I hold myself together.", "By yellow wing, not tonight. Please, not tonight.",
             "We keep the ritual because the ritual keeps count of us.", "One prayer for every sound beyond the walls.",
         },
-    })
+    }, "Quirks")
 end
 
 registerDialogue()

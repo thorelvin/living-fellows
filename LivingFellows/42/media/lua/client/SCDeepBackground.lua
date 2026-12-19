@@ -54,7 +54,7 @@ local function pool(id,text)
     local packets={{id=topic,scene=topic,ideaId=topic,shape="background",voiceWeights={common=1},
         requires={"background_known"},asserts={"authored_background"},variants={{id="1",text=text,clean=text}}}}
     B.catalogs[#B.catalogs+1]=packets
-    SC.Dialogue.register(topic,{common={{text,clean=text}}})
+    SC.Dialogue.define(topic,{common={{text,clean=text}}}, "DeepBackground")
     return {topic=topic,packets=packets}
 end
 local pools={}

@@ -33,3 +33,12 @@ foreach ($name in @('voice-pool-matrix', 'voice-choice-replay')) {
         (Join-Path $Essential 'voice_lazy_retry_harness.lua')
     )
 }
+@{
+    Name = 'voice-registry'
+    Extended = $true
+    Files = @(
+        foreach ($module in @('SCNamespace', 'SCCall', 'SCConfig')) { Join-Path $Shared "$module.lua" }
+        foreach ($module in @('SCGameplayUtil', 'SCDialogue', 'SCVoiceLayers')) { Join-Path $Client "$module.lua" }
+        (Join-Path $Essential 'voice_registry_harness.lua')
+    )
+}

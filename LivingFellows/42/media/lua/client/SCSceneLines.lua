@@ -23,7 +23,7 @@ local function pool(card, phase, lines, requires, asserts)
     if SC.Dialogue then
         local display = {}
         for _, row in ipairs(variants) do display[#display + 1] = { row.text, clean = row.clean } end
-        SC.Dialogue.register(topic, { common = display })
+        SC.Dialogue.define(topic, { common = display }, "SceneLines")
     end
 end
 local function card(id, kind, open, replies, follows, close, requires, asserts)

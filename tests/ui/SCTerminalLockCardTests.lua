@@ -163,7 +163,7 @@ do
     SC.TerminalLockCrew.candidates=function() return {helper} end
     SC.Banter={budgetAllows=function() return true end,spendBudget=function() end}
     SC.Dialogue={has=function(topic) return topics[topic]~=nil end,
-        register=function(topic,lines) topics[topic]=lines end,
+        define=function(topic,lines) topics[topic]=lines end,
         say=function(_,topic,_,args)
             if topic=="terminal.lock.hint.card" then spoken=spoken+1 spokenValue=args[1] return permitted end
             return false

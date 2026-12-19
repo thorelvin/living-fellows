@@ -28,7 +28,7 @@ local function speak(w,actor,moment,kind,value)
     local now=SC.GameplayUtil.nowMs()
     if not SC.Banter.budgetAllows(now) then return false end
     local topic="terminal.lock."..moment..(kind and "."..kind or "")
-    if not SC.Dialogue.has(topic) then SC.Dialogue.register(topic,{common=kind and hintLines[kind] or lines[moment]}) end
+    if not SC.Dialogue.has(topic) then SC.Dialogue.define(topic,{common=kind and hintLines[kind] or lines[moment]}, "TerminalLockCrew") end
     local spoken,line=SC.Dialogue.say(actor,topic,nil,value and {value} or {}, {player=w.player})
     if spoken then SC.Banter.spendBudget(now) end
     return spoken==true,line

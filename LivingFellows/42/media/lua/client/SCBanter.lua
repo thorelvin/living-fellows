@@ -1595,17 +1595,17 @@ local VOICE_KEYS = { "common", "brave", "cautious", "caring", "practical", "stre
 local poolsRegistered = false
 local function registerPools()
     if poolsRegistered then return end
-    if not SC.Dialogue or type(SC.Dialogue.register) ~= "function" then return end
-    for topic, specification in pairs(POOLS) do SC.Dialogue.register(topic, specification) end
+    if not SC.Dialogue or type(SC.Dialogue.define) ~= "function" then return end
+    for topic, specification in pairs(POOLS) do SC.Dialogue.define(topic, specification, "Banter") end
     for group, entry in pairs(PLACE_LINES) do
         local specification = {}
         for _, key in ipairs(VOICE_KEYS) do specification[key] = entry[key] end
         specification.hopeful = PLACE_HOPEFUL[group]
-        SC.Dialogue.register("banter.place." .. group, specification)
+        SC.Dialogue.define("banter.place." .. group, specification, "Banter")
         for profession, lines in pairs(entry.professions or {}) do
-            SC.Dialogue.register("banter.place." .. group .. "." .. profession, {
+            SC.Dialogue.define("banter.place." .. group .. "." .. profession, {
                 common = lines, hopeful = PLACE_HOPEFUL[group],
-            })
+            }, "Banter")
         end
     end
     poolsRegistered = true

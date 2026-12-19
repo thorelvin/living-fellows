@@ -83,9 +83,9 @@ local RESPECT_POOLS = {
 Respect.POOLS = RESPECT_POOLS
 
 function Respect.register()
-    if not SC.Dialogue or type(SC.Dialogue.register) ~= "function" then return false end
+    if not SC.Dialogue or type(SC.Dialogue.define) ~= "function" then return false end
     if type(SC.Dialogue.has) == "function" and SC.Dialogue.has("respects.act") then return true end
-    for topic, pool in pairs(RESPECT_POOLS) do SC.Dialogue.register(topic, pool) end
+    for topic, pool in pairs(RESPECT_POOLS) do SC.Dialogue.define(topic, pool, "DowntimeRespect") end
     return true
 end
 

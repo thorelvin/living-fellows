@@ -36,7 +36,7 @@ SC.Community = {
 }
 local spoken
 SC.Dialogue = {
-    register = function() return true end,
+    define = function() return true end,
     say = function(_speaker, topic, _target, arguments, settings)
         spoken = { topic = topic, arguments = arguments, settings = settings }
         return true

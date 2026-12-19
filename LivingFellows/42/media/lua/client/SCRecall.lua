@@ -257,7 +257,7 @@ local function plainPool(id,lines)
     local packets={{id=topic,scene=topic,ideaId=topic,shape="memory_reply",voiceWeights={common=1},
         requires={},asserts={},variants=variants}}
     SC.RecallLines.catalogs[#SC.RecallLines.catalogs+1]=packets
-    SC.Dialogue.register(topic,{common=lines})
+    SC.Dialogue.define(topic,{common=lines}, "Recall")
     return {topic=topic,packets=packets}
 end
 local replies={

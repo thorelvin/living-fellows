@@ -69,7 +69,7 @@ SC.BaseLife={isInside=function(a) return a.outside~=true end}
 SC.TerminalHardware={powered=function(pc) return pc.power~=false end}
 SC.TerminalSystem={normalize=function(os) return os end}
 SC.Community={addThought=function(a,thought) a.thought=thought end}
-SC.Dialogue={register=function() end}
+SC.Dialogue={define=function() end}
 CharacterStat={BOREDOM="BOREDOM",UNHAPPINESS="UNHAPPINESS"}
 Perks={Cooking="Cooking"}
 SandboxVars={LevelForMediaXPCutoff=10}

@@ -12,7 +12,7 @@ local function pool(id,requires,asserts,lines)
     local packets={{id=topic,scene=topic,ideaId=topic,shape="spoken_memory",
         voiceWeights={common=1},requires=requires,asserts=asserts,variants=variants}}
     R.pools[id]={topic=topic,packets=packets} R.catalogs[#R.catalogs+1]=packets
-    if SC.Dialogue then SC.Dialogue.register(topic,{common=display}) end
+    if SC.Dialogue then SC.Dialogue.define(topic,{common=display}, "RecallLines") end
 end
 pool("escape",{"known","direct","close_call","has_place","has_when"},{"known_escape_place_date"},{
     "I remember the close call at {place}, {when}. A quiet seat means more after that.",
