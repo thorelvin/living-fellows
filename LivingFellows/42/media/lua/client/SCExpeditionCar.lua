@@ -2825,6 +2825,9 @@ local function pulse(mission, now, worldHour)
         end
         local at = point(car)
         if trip.state == "unloading_site" then
+            if SC.Vehicle.EXIT_ANIMATING and trip.blocker == SC.Vehicle.EXIT_ANIMATING then
+                trip.blocker = nil
+            end
             trip.sitePoint = at
             trip.state = "parked_at_site"
             Phases.set(scout, (scout.returnRequested or trip.returnRequested)

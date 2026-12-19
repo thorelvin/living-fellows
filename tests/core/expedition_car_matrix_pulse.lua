@@ -504,6 +504,7 @@ local function staleExitBlocker(F)
         prepare = function(c)
             c.seat()
             local firstExit = true
+            c.set(c.SC.Vehicle, "EXIT_ANIMATING", "vehicle_exit_animating")
             c.spy(c.SC.Vehicle, "exit", function(actor)
                 if firstExit then
                     firstExit = false
@@ -528,7 +529,13 @@ local function staleExitBlocker(F)
                 now = now + 1000
             end
             pulse()
+            if c.trip.state ~= "unloading_site" or c.trip.blocker ~= "vehicle_exit_animating" then
+                error("site exit lost its blocker before the animation completed")
+            end
             pulse()
+            if c.trip.state ~= "parked_at_site" or c.trip.blocker ~= nil then
+                error("successful site unload clears the completed exit blocker")
+            end
             assert(c.Car.requestReturn(c.mission, now, "radio_return"))
             pulse()
             c.seat()
