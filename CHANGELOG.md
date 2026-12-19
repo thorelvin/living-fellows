@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.362 - Report car arrival readiness without a false blocker
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Return successful camp and home arrival readiness without a simultaneous unloading warning.
+
 ## 0.27.361 - Clear the completed expedition site exit blocker
 
 Bridge protocol 42.22-isocompanion-41.

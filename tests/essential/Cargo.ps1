@@ -593,6 +593,10 @@
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Core 'camp_supply_search_harness.lua')) }
+@{ Name = 'expedition-car-readiness'; Extended = $true; Files = @(
+    (Join-Path $Core 'expedition_car_fixture.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
+    (Join-Path $Core 'expedition_car_readiness_harness.lua')) }
 @{ Name = 'home-car'; Extended = $true; Files = @(
     (Join-Path $Core 'expedition_car_fixture.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),

@@ -1494,7 +1494,8 @@ function Car.campReturnReady(trip)
     if not car then
         local committed = trip.campSaveReceipt and SC.HomeTrip and SC.HomeTrip.validCarReceipt
             and SC.HomeTrip.validCarReceipt(trip.campSaveReceipt, trip.sqlId)
-        return trip.engineStopped == true or committed == true, "return_car_stop_unverified"
+        if trip.engineStopped == true or committed == true then return true end
+        return false, "return_car_stop_unverified"
     end
     local stationary, why = SC.Vehicle.isStationary(car)
     if not stationary then return false, why or "car_not_stopped" end
@@ -3694,7 +3695,8 @@ do
         local startingOkay,starting=call(vehicle,"isEngineStarted")
         if not runningOkay or not startingOkay or running~=false or starting~=false then return false,"engine_shutdown_pending" end
         if trip.state=="home_wait" then return Car.fieldStopClear(mission,trip,vehicle) end
-        return trip.engineStopped==true,trip.engineStopped and nil or "home_car_unsettled"
+        if trip.engineStopped==true then return true end
+        return false,"home_car_unsettled"
     end
     function Car.cancelField(mission,now)
         local trip=mission and mission.scout and mission.scout.vehicle
