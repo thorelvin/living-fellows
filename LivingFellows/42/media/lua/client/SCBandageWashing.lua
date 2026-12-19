@@ -75,7 +75,7 @@ end
 if not Custody.registered("bandage-wash", "SCBandageWashing") then
     Custody.claim {
         name = "bandage-wash", owner = "SCBandageWashing", marks = { "LF_DressingWashJob" },
-        check = SC.CustodyWorkChecks.dressingReservation,
+        check = SC.CustodyWorkChecks.dressingReservation, jobId = true,
     }
 end
 

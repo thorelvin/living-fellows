@@ -3416,6 +3416,10 @@ if not Custody.registered("chef-supply", "SCChefWork") then
     Custody.claim {
         name = "chef-supply", owner = "SCChefWork", marks = { "SC_ChefSupplyReceipt" },
         check = Checks.chefSupply,
+        jobId = function(_, data, mark)
+            local token = data[mark]
+            return type(token) == "string" and token:match("^(.*):%d+$") or nil
+        end,
     }
 end
 

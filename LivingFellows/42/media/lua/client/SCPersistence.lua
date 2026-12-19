@@ -5843,6 +5843,10 @@ function persistence.pendingSnapshot()
     return result
 end
 
+function persistence.isSubsystemQuarantined(field)
+    return quarantined.subsystems[field] ~= nil
+end
+
 function persistence.quarantineSnapshot()
     local result = { companions = {}, factionActors = {}, subsystems = {} }
     for _, bucket in ipairs({ "companions", "factionActors", "subsystems" }) do

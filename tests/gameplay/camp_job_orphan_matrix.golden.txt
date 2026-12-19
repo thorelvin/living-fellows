@@ -1,0 +1,28 @@
+invalid-orphan|2(false,"invalid base life state at $.baseLife.bases[base:1].jobs[2].state: invalid job state")
+invalid-known|2(false,"invalid base life state at $.baseLife.bases[base:1].jobs[2]: invalid persisted entity")
+committed|4|1|{1="missing-other (1)",2="removed.example:work (2)"}
+owner-module-missing|1(true)
+LF_RefuelJobId|3(false,-,false)|-
+LF_UpkeepJobId|3(false,-,false)|-
+LF_CleanToolJobId|3(false,-,false)|-
+LF_CleanLiquidJobId|3(false,-,false)|-
+LF_CleanConcentrateJobId|3(false,-,false)|-
+LF_CleanWaterJobId|3(false,-,false)|-
+LF_DressingWashJob|3(false,-,false)|-
+LF_FloorSortJob|3(false,-,false)|-
+LF_SortBatchJob|3(false,-,false)|-
+LF_CarUnloadJob|3(false,-,false)|-
+LF_LogYardBundle|3(false,-,false)|-
+SC_PreservationJob|3(false,-,false)|-
+LF_LogYardSplit|3(false,-,false)|-
+LF_TrapSupply|3(false,-,false)|-
+SC_ChefSupplyReceipt|3(false,-,false)|-
+living-job|1(true)
+legacy-independent-unstack|1(true)
+independent-work-receipt|1(true)
+persisted-farm-recovery|2(true,true)
+existing-cargo-route-after-second-load|1(false)
+inactive-camp-job|1(true)
+ambiguous-job-id|2(-,true)
+new-camp-before-first-save|1(true)
+world-restore-save-restore|3(1,4,true)

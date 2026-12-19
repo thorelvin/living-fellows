@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.401 - Safe unknown job settlement
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Settles unknown camp jobs at restore, releases orphaned item ownership and preserves historical downtime facts.
+
 ## 0.27.400 - Camp job admission and downtime kinds
 
 Bridge protocol 42.22-isocompanion-41.

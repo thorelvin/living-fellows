@@ -1682,6 +1682,10 @@ end
 -- worker who died mid-chore never leaves its job or the camp uncancellable.
 do
     local ctx = setup("logs", 1)
+    local priorStatus, priorPending = SC.Persistence.restoreStatus, SC.Persistence.isPending
+    local restoring, waiting = false, nil
+    SC.Persistence.restoreStatus = function() return not restoring end
+    SC.Persistence.isPending = function(id) return id == waiting end
     local pump = makeItem("Base.TirePump")
     ctx.storageObject.container:AddItem(pump)
     local queued, upkeep = SC.BaseLife.enqueueJob({ type = "inflate_tires", priority = 2,
@@ -1706,10 +1710,6 @@ do
     -- Until the save restore commits, and while a saved companion waits to be
     -- respawned, an unregistered worker is not yet known to be gone.
     local dead = "sc-work-dead-" .. tostring(contextSerial)
-    local priorStatus, priorPending = SC.Persistence.restoreStatus, SC.Persistence.isPending
-    local restoring, waiting = false, nil
-    SC.Persistence.restoreStatus = function() return not restoring end
-    SC.Persistence.isPending = function(id) return id == waiting end
     local refuelQueued, refuel = SC.BaseLife.enqueueJob({ type = "refuel_vehicle",
         priority = 2, assignedId = dead,
         target = { vehicleId = 8, x = 0, y = 0, z = 0, stage = "carrying",

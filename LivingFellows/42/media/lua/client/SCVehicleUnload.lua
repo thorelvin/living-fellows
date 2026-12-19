@@ -639,7 +639,7 @@ if Custody and not Custody.registered("vehicle-unload", "SCVehicleUnload") then
     end
     Custody.claim {
         name = "vehicle-unload", owner = "SCVehicleUnload", marks = { MARKER },
-        check = taxiHeld,
+        check = taxiHeld, jobId = true,
         variants = {
             taxi = taxiHeld,
             routine = function(item, data)

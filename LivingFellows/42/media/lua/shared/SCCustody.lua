@@ -16,6 +16,7 @@ local frames, depth = {}, 0
 local empty = {}
 
 local function bind(step, spec)
+    step.jobClaim = spec and spec.jobId and spec or nil
     if step.check then
         step.callback = step.check
     elseif spec and step.variant then
@@ -66,8 +67,37 @@ local function markData(item)
     return type(data) == "table" and data or nil
 end
 
+-- Only the owning claim declares the link. For example, farm and production
+-- receipts have their own recovery ledgers and outlive a particular job.
+local function jobMarkState(owner, item, data, mark)
+    local field = data[mark]
+    if field == nil or not owner or not owner.jobId then return end
+    local id
+    if owner.jobId == true then id = field else id = owner.jobId(item, data, mark) end
+    if type(id) ~= "string" then return end
+    local life = SC.BaseLife
+    if not life then return nil, true end
+    local state = life.jobCustodyState
+    if not state then return end
+    local live, active = state(id)
+    if live == false then data[mark] = nil end
+    if live and not active then return nil, true end
+    return live, true
+end
+
+local function waitingForJobRestore(owner, item, data)
+    if type(data) ~= "table" then return false end
+    for _, mark in ipairs(owner.marks) do
+        local live, linked = jobMarkState(owner, item, data, mark)
+        if linked and live == nil then return true end
+    end
+    return false
+end
+
 local function holderLive(item, data, mark, unregisteredCheck)
     local owner = ownersByMark[mark]
+    local live, linked = jobMarkState(owner, item, data, mark)
+    if linked and live ~= true then return live ~= false end
     local check = owner and owner.live or not owner and unregisteredCheck
     -- Without a liveness rule, an occupied slot stays with its holder.
     return not check or check(item, data, mark) == true
@@ -131,6 +161,7 @@ function Custody.define(name, phases)
 end
 
 local function run(phases, item, data, ctx)
+    local earlyJobData
     for phaseIndex = 1, #phases do
         local phase = phases[phaseIndex]
         if phase.read then
@@ -144,6 +175,14 @@ local function run(phases, item, data, ctx)
             local step = steps[stepIndex]
             local check = step.callback
             if check then
+                if step.jobClaim then
+                    if not data and earlyJobData == nil then
+                        earlyJobData = markData(item) or false
+                    end
+                    if waitingForJobRestore(step.jobClaim, item, data or earlyJobData) then
+                        return true, "item_owner_unavailable"
+                    end
+                end
                 local held, reason = check(item, data, ctx)
                 if held then
                     return true, reason or step.reason

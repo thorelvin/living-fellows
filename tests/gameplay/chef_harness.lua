@@ -928,6 +928,7 @@ SC.NativeActions, util.stop = ownNative, oldStop
 
 do
     local previousJob, previousSupply, previousCamping = baseLife.job, baseLife.chefSupplyReserved, ISCampingMenu
+    local previousCustody = baseLife.jobCustodyState
     local lighter = food("Base.Lighter")
     local paper1, paper2 = food("Base.SheetPaper2"), food("Base.SheetPaper2")
     local uses = 4
@@ -939,6 +940,10 @@ do
     local relight = { id = "job:soup:relight", type = "cook", state = "active",
         assignedId = actor.id, reservedBy = actor.id, target = {} }
     baseLife.job = function(id) if id == relight.id then return relight end return previousJob(id) end
+    baseLife.jobCustodyState = function(id)
+        if id == relight.id then return true, true end
+        return previousCustody(id)
+    end
     baseLife.chefSupplyReserved = function(data)
         for _, receipt in ipairs(relight.target.chefSupplies or {}) do
             if receipt.token == data.SC_ChefSupplyReceipt then return true end
@@ -994,7 +999,8 @@ do
     assert(protected and reason == "favorite_item", "the Chef exception does not bypass newly protected equipment")
     assert(SC.ActionSupervisor.cancel(actor, "test_complete", nil, true))
     SC.NativeActions, util.stop = ownNative, oldStop
-    baseLife.job, baseLife.chefSupplyReserved, ISCampingMenu = previousJob, previousSupply, previousCamping
+    baseLife.job, baseLife.jobCustodyState = previousJob, previousCustody
+    baseLife.chefSupplyReserved, ISCampingMenu = previousSupply, previousCamping
 end
 
 do

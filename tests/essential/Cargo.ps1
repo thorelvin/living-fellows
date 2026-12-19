@@ -227,6 +227,26 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
             (Join-Path $Gameplay "camp_job_$($campJobMatrix)_matrix.lua")) }
 }
 
+@{ Name = 'camp-job-orphans'; Extended = $true
+    Golden = (Join-Path $Gameplay 'camp_job_orphan_matrix.golden.txt')
+    Files = $campJobMatrixFiles + @(
+        (Join-Path $Gameplay 'base_work_fixture.lua'),
+        (Join-Path $Client 'SCBaseFuel.lua'),
+        (Join-Path $Client 'SCBaseWork.lua'),
+        (Join-Path $Client 'SCBandageWashing.lua'),
+        (Join-Path $Client 'SCChefWork.lua'),
+        (Join-Path $Client 'SCFarmWork.lua'),
+        (Join-Path $Client 'SCFloorSort.lua'),
+        (Join-Path $Client 'SCLogYard.lua'),
+        (Join-Path $Client 'SCPreserve.lua'),
+        (Join-Path $Client 'SCVehicleUnload.lua'),
+        (Join-Path $Client 'SCWorkTransport.lua'),
+        (Join-Path $Shared 'SCSpeechColors.lua'),
+        (Join-Path $Shared 'SCForceEntryState.lua'),
+        (Join-Path $Shared 'SCRegistry.lua'),
+        (Join-Path $Client 'SCPersistence.lua'),
+        (Join-Path $Gameplay 'camp_job_orphan_matrix.lua')) }
+
 @{ Name = 'camp-worker-loop'; Extended = $true
     Golden = (Join-Path $Gameplay 'camp_worker_loop.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

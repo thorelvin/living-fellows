@@ -22,7 +22,10 @@ local function splitOf(item)
     local marker = type(data) == "table" and data[SPLIT_MARK] or nil
     if type(marker) ~= "table" then return nil end
     if marker.v == 2 then
-        local job = SC.BaseLife and SC.BaseLife.job and SC.BaseLife.job(marker.jobId)
+        local life = SC.BaseLife
+        local job = life and life.job and life.job(marker.jobId)
+        if not job and life and life.jobCustodyState
+            and life.jobCustodyState(marker.jobId) ~= false then return marker end
         local receipt = job and job.target and job.target.yardUnstack
         if not receipt or receipt.id ~= marker.id or job.state == "cancelled" or job.state == "completed" then
             data[SPLIT_MARK] = nil
@@ -556,13 +559,14 @@ function Yard.reserved(item)
         for _, wanted in ipairs(job.target.logs or {}) do if wanted == token then return true end end
         for _, rope in ipairs(job.target.ropes or {}) do if rope.id == token then return true end end
     end
+    if not job and life.jobCustodyState and life.jobCustodyState(id) ~= false then return true end
     unmark(item, id)
     return false
 end
 if not Custody.registered("log-yard-bundle", "SCLogYard") then
     Custody.claim {
         name = "log-yard-bundle", owner = "SCLogYard", marks = { "LF_LogYardBundle" },
-        check = Checks.logYardBundle, clearOnHolderGone = true, deathOrder = 1,
+        check = Checks.logYardBundle, jobId = true, clearOnHolderGone = true, deathOrder = 1,
     }
 end
 
@@ -1044,6 +1048,10 @@ if not Custody.registered("log-yard-split", "SCLogYard") then
     Custody.claim {
         name = "log-yard-split", owner = "SCLogYard", marks = { "LF_LogYardSplit" },
         check = Checks.logYardSplit,
+        jobId = function(_, data, mark)
+            local receipt = data[mark]
+            return type(receipt) == "table" and receipt.v == 2 and receipt.jobId or nil
+        end,
     }
 end
 

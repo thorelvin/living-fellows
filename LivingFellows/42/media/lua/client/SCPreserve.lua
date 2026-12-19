@@ -854,6 +854,7 @@ end
 local function liveMark(_, data)
     local owner = life()
     return not owner or owner.job(data[MARK]) ~= nil
+        or owner.jobCustodyState and owner.jobCustodyState(data[MARK]) ~= false
 end
 
 local function held(item, data)
@@ -862,7 +863,7 @@ end
 
 if SC.Custody and not SC.Custody.registered("preservation", "SCPreserve") then
     SC.Custody.claim {
-        name = "preservation", owner = "SCPreserve", marks = { MARK }, check = held, live = liveMark,
+        name = "preservation", owner = "SCPreserve", marks = { MARK }, check = held, live = liveMark, jobId = true,
         clearOnHolderGone = false,
     }
 end

@@ -59,7 +59,7 @@ if not Custody.registered("refuel-or-upkeep", "SCBaseFuel") then
     Custody.claim {
         name = "refuel-or-upkeep", owner = "SCBaseFuel",
         marks = { "LF_RefuelJobId", "LF_UpkeepJobId" },
-        check = Checks.refuelOrUpkeep, live = liveMark, clearOnHolderGone = true,
+        check = Checks.refuelOrUpkeep, live = liveMark, jobId = true, clearOnHolderGone = true,
         deathOrder = { LF_RefuelJobId = 2, LF_UpkeepJobId = 3 },
     }
 end

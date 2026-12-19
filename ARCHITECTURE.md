@@ -334,6 +334,8 @@ creation sites and the operations with rules or dispatch for that type. All type
 and role scoring logic. Operation names without a module prefix belong to
 SCBaseLife.
 
+An unregistered saved job kind settles during camp restore. The camp logs each kind and count after the restore commits. Job-owned item marks consult the committed jobs across all saved camps. Independent recovery receipts keep their own ownership rules. Unknown historical downtime kinds remain available as saved facts. Activity readers apply only registered definitions.
+
 Ordinary dressing-wash supply blocks retain the exact batch for its assigned medic. Ambiguous native wash receipts use the bandage workflow's review and recovery path.
 
 Fetch remains a supported single-item job for existing saves and external callers.

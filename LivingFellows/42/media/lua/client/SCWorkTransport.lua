@@ -326,7 +326,7 @@ do
     if not Custody.registered("sort-batch", "SCWorkTransport") then
         Custody.claim {
             name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
-            check = WorkChecks.sortBatch,
+            check = WorkChecks.sortBatch, jobId = true,
         }
     end
     if not Custody.registered("base-return", "SCWorkTransport") then

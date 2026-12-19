@@ -272,7 +272,8 @@ oven.__class, oven.active = "IsoObject", true
 assert(Life.cancelJob(replaced.id) and Life.job(replaced.id) == nil,
     "PR04 an oven replaced by another object cannot hold the batch")
 
--- PR05: a mark left by a gone batch is free; a live batch's mark is not.
+-- PR05 runs after a valid restore commits following the earlier corrupt import.
+assert(Life.restore(Life.export()))
 local function herb(number, mark)
     local item = { data = { SC_PreservationJob = mark }, nid = number }
     function item:getModData() return self.data end
@@ -285,6 +286,7 @@ local supplyContainer = Life.resolveContainer(Life.storage(supplies.id))
 function supplyContainer:getItems() return shelf end
 local chefActor = { getInventory = function() return { getItems = function() return carried end } end }
 local stubs = {
+    { SC, "Persistence", { restoreStatus = function() return true end } },
     { Life, "availableCountExact", function() return 1 end },
     { SC.GameplayUtil, "directInteractionAccess", function() return true, {}, "at_interaction_target" end },
     { SC.GameplayUtil, "canRemoveFromContainer", function() return true end },

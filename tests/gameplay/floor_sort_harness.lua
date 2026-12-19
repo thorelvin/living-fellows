@@ -60,6 +60,7 @@ local function addWorld(where, candidate)
 end
 SC.GameplayUtil = {
     call = call, nowMs = function() return now end,
+    modData = realUtil.modData,
     config = SC.Config.get,
     idOf = function(value) return value.id end,
     gridSquare = function(x, y, z) return squares[x .. ":" .. y .. ":" .. z] end,

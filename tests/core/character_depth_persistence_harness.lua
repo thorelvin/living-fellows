@@ -2322,4 +2322,56 @@ check(intentional.roots[1].customName == decorated and P._applyInventoryForTests
     "a modern literal title identical to old decoration remains unchanged")
 end
 
+
+local function verifyUnknownDowntimeHistory()
+    -- The saved history of a removed activity stays inert and survives the
+    -- real record save, native restore adapter and next ordinary save.
+    local kind = "missing-addon:evening-work"
+    local id = "sc-unknown-downtime-history"
+    local history = {
+        lastCompleted = { kind = kind, label = "Evening task", detail = "Left on the shelf", at = 4000 },
+        facts = { { activity = kind, completedAt = 4000, weather = "rain" } },
+    }
+    local function validHistory(saved)
+        local last, facts = saved.lastCompleted, saved.facts
+        local fact = facts and facts[1]
+        return last and last.kind == kind and last.label == "Evening task"
+            and last.detail == "Left on the shelf" and last.at == 4000
+            and #facts == 1 and fact.activity == kind and fact.completedAt == 4000
+            and fact.weather == "rain" and fact.definition == nil
+    end
+
+    local actor = makeActor(square)
+    local record = assert(SC.Registry.register(actor, {
+        id = id, recruited = true,
+        identity = { forename = "Nia", surname = "Cole", gender = "female" },
+        state = { downtime = history },
+    }))
+    check(SC.Commands.restore(actor, record), "history fixture starts an ordinary recruited companion")
+    local store = SC_TEST_SET_WORLD_STORE({})
+    local player = { getModData = function() return store end }
+    local saved, first = SC.Persistence.save(player)
+    check(saved and validHistory(first.companions[id].downtime),
+        "the first save keeps unknown downtime history as plain data")
+    check(SC.Actor.remove(actor), "orphan history fixture removes its pre-reload actor")
+    store.document.companions, store.document.factionActors = { [id] = first.companions[id] }, {}
+    local imported = SC.Persistence.restore(player)
+    local after = SC.Registry.byId(id)
+    check(imported and (after or SC.Persistence.isPending(id)), "ordinary import accepts a missing activity kind")
+    if not after then
+        check(SC.Persistence.reset(), "pending import can be handed to the stock activation adapter")
+        local activated, reason = SC.Persistence.restoreAt(first.companions[id], square)
+        check(activated, "stock activation restores the history without its owner: " .. tostring(reason))
+        after = assert(SC.Registry.byId(id))
+    end
+    check(after.actor ~= actor and validHistory(after.state.downtime), "restored history never binds an activity")
+    check(SC.Personality.adjustDowntime(after.personalityProfile, { kind = kind }) == 0,
+        "the personality reader has no adjustment for a missing activity kind")
+    local savedAgain, second = SC.Persistence.save(player)
+    check(savedAgain and validHistory(second.companions[id].downtime),
+        "a second save preserves the same unknown kind and every stored history field")
+    check(SC.Actor.remove(after.actor), "orphan history fixture cleans up its restored actor")
+end
+verifyUnknownDowntimeHistory()
+
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

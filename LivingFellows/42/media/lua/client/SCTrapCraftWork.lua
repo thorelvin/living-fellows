@@ -624,6 +624,10 @@ if not Custody.registered("trap-supplies", "SCTrapCraftWork") then
         name = "trap-supplies", owner = "SCTrapCraftWork",
         marks = { "LF_TrapSupply" },
         check = checkTrapSupplies,
+        jobId = function(_, data, mark)
+            local receipt = data[mark]
+            return type(receipt) == "table" and receipt.job or nil
+        end,
         mayIgnore = { trap_craft = true },
     }
 end

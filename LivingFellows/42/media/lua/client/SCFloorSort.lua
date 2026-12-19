@@ -1285,7 +1285,7 @@ end
 if not Custody.registered("floor-sort", "SCFloorSort") then
     Custody.claim {
         name = "floor-sort", owner = "SCFloorSort", marks = { "LF_FloorSortJob" },
-        check = Checks.floorSortCargo,
+        check = Checks.floorSortCargo, jobId = true,
         variants = { foreign = Checks.floorSortForeign },
     }
 end

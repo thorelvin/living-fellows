@@ -1744,6 +1744,7 @@ function BaseLife.create(square, name)
     state.bases[id], state.activeBaseId = base, id
     operations.reset(base)
     autoFloorScan, autoFloorLinks = nil, {}
+    operations.jobCustodyCommitted = true
     return true, base
 end
 
@@ -5182,6 +5183,29 @@ function BaseLife.job(id)
     return base and findById(base.jobs, id) or nil
 end
 
+-- Item ownership can be resolved only against a committed camp document.
+-- Jobs can belong to another saved camp, and ambiguous IDs stay protected.
+function BaseLife.jobCustodyState(id)
+    local persistence = SC.Persistence
+    if not validId(id, "job:") or not operations.jobCustodyCommitted
+        or not persistence or type(persistence.restoreStatus) ~= "function"
+        or persistence.restoreStatus() ~= true
+        or (persistence.isSubsystemQuarantined and persistence.isSubsystemQuarantined("baseLife")) then
+        return nil
+    end
+    local active = activeBase()
+    local found, owner
+    for _, base in pairs(document.bases) do
+        local job = findById(base.jobs, id)
+        if job then
+            if found then return nil end
+            found, owner = job, base
+        end
+    end
+    if not found then return false end
+    return found.state ~= "completed" and found.state ~= "cancelled", owner == active
+end
+
 -- Rechecked both before fetching and by the queued native plank action. A
 -- stale command must not keep building after cancellation or a lease handoff.
 function BaseLife.barricadeJobCurrent(id, actorId, objectId)
@@ -7455,6 +7479,12 @@ local function validFarmSource(base, path)
     return true
 end
 
+function operations.isUnknownSavedJob(row)
+    -- A future or removed owner's row still has the ordinary saved job envelope.
+    return type(row) == "table" and validId(row.id, "job:") and type(row.type) == "string"
+        and not BaseLife.JOB_TYPES[row.type] and string.match(row.type, "^[%w_][%w_:%.%-]*$") ~= nil
+end
+
 local function validBaseSource(source, id, path)
     if type(source) ~= "table" or source.id ~= id or not validId(id, "base:") then
         return restoreFailure(path, "invalid base id")
@@ -7560,8 +7590,9 @@ local function validBaseSource(source, id, path)
         for index = 1, countOrReason do
             local row, rowPath = source[specification.key][index],
                 arrayPath .. "[" .. tostring(index) .. "]"
-            local normalized, normalizerCalled = nil, false
-            normalizerCalled, normalized = pcall(specification.normalizer, row)
+            local orphan = specification.key == "jobs" and operations.isUnknownSavedJob(row)
+            local normalizerCalled, normalized = true, row
+            if not orphan then normalizerCalled, normalized = pcall(specification.normalizer, row) end
             if type(row) ~= "table" or not normalizerCalled or normalized == nil then
                 return restoreFailure(rowPath, "invalid persisted entity")
             end
@@ -7599,14 +7630,14 @@ local function validBaseSource(source, id, path)
                 if row.state == "completed" or row.state == "cancelled" then
                     return restoreFailure(rowPath .. ".state", "terminal job belongs in completed history")
                 end
-                local policy = SC.CampJobs.definition(normalized.type)
-                local restore = policy.restore
+                local policy = not orphan and SC.CampJobs.definition(normalized.type)
+                local restore = policy and policy.restore
                 if restore and restore.target then
                     local normalize = SC.CampJobs.resolveMethod(restore.owner or policy.owner, restore.target)
                     if not normalize or not normalize(row.target) then
                         return restoreFailure(rowPath .. ".target", "invalid preservation receipt")
                     end
-                elseif row.target ~= nil then
+                elseif not orphan and row.target ~= nil then
                     local limit = restore and restore.batchDocument and operations.jobTargetLimit(policy, row.target) or 64
                     local targetCopy, targetReason = stableCopy(row.target, 3, { count = limit })
                     if targetCopy == nil then
@@ -7734,9 +7765,29 @@ local function refreshRestoredProtection(priorRestrictions, restoredRestrictions
     end
 end
 
+function operations.reportOrphanJobs(source)
+    local counts, kinds = {}, {}
+    for _, base in pairs(source.bases) do
+        for _, row in ipairs(base.jobs or {}) do
+            if operations.isUnknownSavedJob(row) then
+                local kind = row.type
+                if not counts[kind] then kinds[#kinds + 1] = kind end
+                counts[kind] = (counts[kind] or 0) + 1
+            end
+        end
+    end
+    table.sort(kinds)
+    for _, kind in ipairs(kinds) do
+        -- Restore emits every kind once, even when several settle together.
+        print("[LivingFellows][base-job] orphan job kind settled: " .. kind
+            .. " (" .. tostring(counts[kind]) .. ")")
+    end
+end
+
 function BaseLife.restore(source)
     local priorRestrictions = document and document.restrictions
     if source == nil then
+        operations.jobCustodyCommitted = false
         document, draftZone = emptyDocument(), nil
         operations.reset()
         residentAudit.reset(document.residents)
@@ -7745,6 +7796,7 @@ function BaseLife.restore(source)
         autonomousWorkerCursor, autonomousRetryAt = 0, {}
         autoFloorScan, autoFloorLinks = nil, {}
         refreshRestoredProtection(priorRestrictions, document.restrictions)
+        operations.jobCustodyCommitted = true
         return true, document
     end
     local stable, reason = stableCopy(source, 24, { count = 65536 })
@@ -7755,6 +7807,7 @@ function BaseLife.restore(source)
     if not normalized or type(candidate) ~= "table" then
         return restoreFailure("$.baseLife", normalized and "normalization failed" or candidate)
     end
+    operations.jobCustodyCommitted = false
     document = candidate
     residentAudit.reset(document.residents)
     draftZone = nil
@@ -7765,10 +7818,13 @@ function BaseLife.restore(source)
     autoFloorScan, autoFloorLinks = nil, {}
     bumpWorkConsistencyRevision()
     refreshRestoredProtection(priorRestrictions, document.restrictions)
+    operations.jobCustodyCommitted = true
+    operations.reportOrphanJobs(stable)
     return true, document
 end
 
 function BaseLife.reset()
+    operations.jobCustodyCommitted = false
     document, draftZone = emptyDocument(), nil
     operations.reset()
     residentAudit.reset(document.residents)

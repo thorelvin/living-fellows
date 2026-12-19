@@ -272,3 +272,21 @@ accepted, reason = Activities.add(fixture("fixture_too_late"))
 assert(not accepted and reason == "activities_sealed"
     and Activities.forRequest("fixture_too_late") == nil, "the registry closes before restore")
 SC_TEST_REPORT = SC_TEST_REPORT .. " registration=true"
+
+local function verifyUnknownActivityReaders()
+    local unknown = "missing-addon:evening-work"
+    local historical = { activity = unknown, completedAt = 4000 }
+    local request = { kind = unknown }
+    assert(Activities.of(request) == nil and Activities.forRequest(unknown) == nil
+        and Activities.current(historical) == nil, "saved unknown activities resolve to no row")
+    assert(Activities.posture(unknown) == false and SC.Downtime.sleepPriority(nil, unknown) == nil,
+        "the furniture reader does not infer a posture from unknown history")
+    assert(Activities.durationKey(unknown) == "downtimeActivityMs"
+        and SC.DowntimeStudy.duration(unknown) == SC.Config.get("downtimeActivityMs"),
+        "the duration reader uses its ordinary fallback for an unknown kind")
+    local noted, noteReason = SC.Diary.noteDowntime(nil, request)
+    assert(not noted and noteReason == "not_diary_material", "unknown history triggers no diary observer")
+    assert(not SC.Habits.handles(request), "unknown history does not claim a habit")
+end
+verifyUnknownActivityReaders()
+SC_TEST_REPORT = SC_TEST_REPORT .. " orphan_readers=true"
