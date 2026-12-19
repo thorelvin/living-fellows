@@ -126,6 +126,7 @@ try {
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'late_checks.lua') @($late)
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_checks.lua') @((Join-Path $fixtures 'save'))
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_missing_checks.lua') @()
+                    Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'task_checks.lua') @((Join-Path $fixtures 'tasks'))
                     $groups = @(Get-AddonGoldenGroups)
                     if ($groups.Count -eq 0) { throw 'No frozen golden replays found.' }
                     Invoke-AddonGoldens $groups 'baseline' ''

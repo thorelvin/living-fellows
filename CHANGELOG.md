@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.393 - Add-on scheduled tasks and support reporting
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Runs add-on tasks after Living Fellows work in the same scheduler lane and reports timings, event drops and retained data.
+
 ## 0.27.392 - Persistent add-on save sections
 
 Bridge protocol 42.22-isocompanion-41.

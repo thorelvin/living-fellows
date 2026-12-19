@@ -1,0 +1,5 @@
+name=Living Fellows API Task Fixture
+id=LivingFellowsApiTaskFixture
+require=\LivingFellows
+versionMin=42.23.0
+versionMax=42.23.0

@@ -16,6 +16,7 @@ local clockOverride = nil
 local laneRank = { critical = 4, high = 3, normal = 2, background = 1 }
 local runnableBuffer = {}
 local runnableSortNow = 0
+local hasAddonTasks = false
 local stats = {
     frames = 0,
     callbacks = 0,
@@ -48,8 +49,10 @@ end
 
 local function rebuildOrder()
     ordered = {}
+    hasAddonTasks = false
     for _, task in pairs(tasksByName) do
         ordered[#ordered + 1] = task
+        hasAddonTasks = hasAddonTasks or task.addon
     end
     table.sort(ordered, function(a, b)
         if a.priority == b.priority then
@@ -87,6 +90,20 @@ local function runnableBefore(left, right)
     return left.name < right.name
 end
 
+local function addonRunnableBefore(left, right)
+    if left.lane == right.lane and left.addon ~= right.addon then return not left.addon end
+    return runnableBefore(left, right)
+end
+
+-- Runtime registers LF's tasks before the add-on bind.
+function scheduler.lowestStockPriority(lane)
+    for index = #ordered, 1, -1 do
+        local task = ordered[index]
+        if task.lane == lane and not task.addon then return task.priority end
+    end
+    return 0
+end
+
 function scheduler.register(name, interval, priority, callback, options)
     if type(name) ~= "string" or name == "" then
         return false, "scheduler name is required"
@@ -103,6 +120,10 @@ function scheduler.register(name, interval, priority, callback, options)
 
     options = type(options) == "table" and options or {}
     local existing = tasksByName[name]
+    local addon = options.addon == true
+    if existing and addon ~= existing.addon then
+        return false, "scheduler task owner differs"
+    end
     local lane = options.lane or (existing and existing.lane) or inferredLane(priority)
     local validLanes = { critical = true, high = true, normal = true, background = true }
     if validLanes[lane] ~= true then
@@ -132,6 +153,7 @@ function scheduler.register(name, interval, priority, callback, options)
         and (options.preserveSchedule == true or unchanged)
     tasksByName[name] = {
         name = name,
+        addon = addon,
         metricName = "scheduler." .. name,
         interval = math.floor(interval),
         initialDelayMs = initialDelayMs,
@@ -177,9 +199,10 @@ function scheduler.setMaxDelay(name, maxDelayMs)
 end
 
 function scheduler.unregister(name)
-    if tasksByName[name] == nil then
-        return false
-    end
+    local task = tasksByName[name]
+    if task == nil then return false end
+    -- An add-on can be disabled while this frame still has tasks for it.
+    if task.addon then task.enabled = false end
     tasksByName[name] = nil
     rebuildOrder()
     return true
@@ -235,7 +258,7 @@ function scheduler.tick()
         end
     end
     runnableSortNow = current
-    table.sort(runnable, runnableBefore)
+    table.sort(runnable, hasAddonTasks and addonRunnableBefore or runnableBefore)
 
     for _, task in ipairs(runnable) do
         if task.enabled then
@@ -298,6 +321,7 @@ function scheduler.reset(clearTasks)
     if clearTasks then
         tasksByName = {}
         ordered = {}
+        hasAddonTasks = false
     else
         for _, task in pairs(tasksByName) do
             task.nextDue = nil

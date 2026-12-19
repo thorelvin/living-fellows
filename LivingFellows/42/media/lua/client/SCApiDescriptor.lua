@@ -29,6 +29,14 @@ local Descriptor = {
         ["API.addons"] = {
             added = "1.0", arguments = {}, returns = { "addons:AddonSummary[]" },
         },
+        ["lf.tasks.every"] = {
+            added = "1.0", arguments = { "definition:TaskDefinition" },
+            returns = { "ok:boolean", "reason?:string" },
+            reasons = {
+                "api_sealed", "task_definition_invalid", "task_name_invalid", "task_interval_invalid",
+                "task_lane_invalid", "task_callback_invalid", "task_name_taken",
+            },
+        },
         ["lf.isActive"] = {
             added = "1.0", arguments = {}, returns = { "active:boolean" },
         },
@@ -93,6 +101,18 @@ local Descriptor = {
         },
     },
     records = {
+        Tasks = {
+            added = "1.0", fields = { every = "function" },
+        },
+        TaskDefinition = {
+            added = "1.0",
+            fields = {
+                name = "string, 1-48 bytes using lowercase letters, digits, underscores or dashes",
+                intervalMs = "finite number of milliseconds, at least 250; rounded down",
+                lane = "normal or background",
+                run = "function(remainingMs:number) -> pending or nil",
+            },
+        },
         AddonDefinition = {
             added = "1.0",
             fields = {
@@ -105,7 +125,7 @@ local Descriptor = {
         AddonHandle = {
             added = "1.0",
             fields = { isActive = "function", voice = "VoiceHandle", events = "EventHandle",
-                companions = "CompanionHandle", save = "SaveHandle" },
+                companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },

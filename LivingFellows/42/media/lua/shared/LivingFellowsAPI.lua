@@ -336,6 +336,40 @@ function Host.startRuntime(scheduler, performance)
         if not okay then log("event scheduler unavailable") end
     end
     if Host.views then Host.views.setPerformance(performance) end
+    if Host.tasks then
+        local okay, reason = pcall(Host.tasks.startRuntime, scheduler, performance)
+        if not okay then
+            local detail = type(reason) == "string" and string.gsub(string.sub(reason, 1, 256), "%c", " ")
+                or "unknown error"
+            log("task scheduler unavailable (" .. detail .. ")")
+        end
+    end
+end
+
+local function registerTask(record, definition)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    if type(definition) ~= "table" or getmetatable(definition) ~= nil then
+        return false, "task_definition_invalid"
+    end
+    local name, intervalMs, lane, run = definition.name, definition.intervalMs, definition.lane, definition.run
+    if type(name) ~= "string" or #name > 48 or not string.match(name, "^[a-z0-9_%-]+$") then
+        return false, "task_name_invalid"
+    end
+    if type(intervalMs) ~= "number" or not (intervalMs >= 250 and intervalMs < math.huge) then
+        return false, "task_interval_invalid"
+    end
+    if lane ~= "normal" and lane ~= "background" then return false, "task_lane_invalid" end
+    if type(run) ~= "function" then return false, "task_callback_invalid" end
+
+    if not record.tasks then record.tasks, record.taskNames = {}, {} end
+    if record.taskNames[name] then return false, "task_name_taken" end
+    record.taskNames[name] = true
+    record.tasks[#record.tasks + 1] = {
+        name = name, intervalMs = math.floor(intervalMs), lane = lane, run = run,
+        schedulerName = "addon." .. record.id .. "." .. name,
+    }
+    return true
 end
 
 function API.addon(definition)
@@ -370,6 +404,7 @@ function API.addon(definition)
         voice = voiceHandle(record),
         events = eventHandle(record),
         companions = companionHandle(record),
+        tasks = { every = function(definition) return registerTask(record, definition) end },
         save = saveHandle(record),
     }
 end

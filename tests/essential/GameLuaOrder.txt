@@ -42,6 +42,7 @@ livingfellows/42/media/lua/client/scanimalwork.lua
 livingfellows/42/media/lua/client/scapidescriptor.lua
 livingfellows/42/media/lua/client/scapievents.lua
 livingfellows/42/media/lua/client/scapisave.lua
+livingfellows/42/media/lua/client/scapitasks.lua
 livingfellows/42/media/lua/client/scapiviews.lua
 livingfellows/42/media/lua/client/scapivoice.lua
 livingfellows/42/media/lua/client/scdialogue.lua

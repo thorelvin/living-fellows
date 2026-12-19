@@ -18,6 +18,7 @@ local frame = nil
 local frameSequence = 0
 local unitClaims = setmetatable({}, { __mode = "k" })
 local systems = {}
+local minuteRateStarted
 local actors = {}
 local frameSamples = {}
 local cache = {}
@@ -897,7 +898,26 @@ function Performance.summary()
     return table.concat(lines, "\n"), snapshot
 end
 
+local function gameMinutes()
+    local time = type(getGameTime) == "function" and getGameTime()
+    local hours = time and type(time.getWorldAgeHours) == "function" and time:getWorldAgeHours()
+    return (tonumber(hours) or 0) * 60
+end
+
+-- Set when Runtime binds an add-on task. The normal metric recorder stays unchanged.
+function Performance.startSystemMinuteRates()
+    minuteRateStarted = gameMinutes()
+end
+
+function Performance.systemMinuteRate(system)
+    if minuteRateStarted == nil then return 0 end
+    local minutes = gameMinutes() - minuteRateStarted
+    local metric = systems[system]
+    return minutes > 0 and metric and metric.totalMs / minutes or 0
+end
+
 function Performance.reset()
+    if minuteRateStarted ~= nil then minuteRateStarted = gameMinutes() end
     frame = nil
     unitClaims = setmetatable({}, { __mode = "k" })
     systems = {}

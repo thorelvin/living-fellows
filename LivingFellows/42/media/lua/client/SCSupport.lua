@@ -537,6 +537,9 @@ function support.summary(force)
                 .. tostring(transition.reason or "none")
         end
     end
+    if SC.API and SC.ApiHost and SC.ApiHost.appendSupportSummary then
+        SC.ApiHost.appendSupportSummary(lines)
+    end
     for index, line in ipairs(lines) do lines[index] = redact(line) end
     return table.concat(lines, "\n"), data
 end

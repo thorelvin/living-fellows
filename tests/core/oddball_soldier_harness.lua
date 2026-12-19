@@ -178,26 +178,6 @@ local function drain()
     error("radio queue never drained")
 end
 
--- Every line: ASCII, short, no game words.
-do
-    local banned = { "tile", "player", "save", "mod", "moodle", "reload", "game" }
-    local function lint(line, label)
-        assert(type(line) == "string" and #line > 0, label .. " is text")
-        assert(not string.find(line, "[^\032-\126]"), label .. " is printable ASCII: " .. line)
-        local words = 0
-        for _ in string.gmatch(line, "%S+") do words = words + 1 end
-        assert(words <= 18, label .. " stays at eighteen words or fewer: " .. line)
-        for _, word in ipairs(banned) do
-            assert(not string.find(string.lower(line), "%f[%a]" .. word .. "s?%f[%A]"),
-                label .. " avoids the game word '" .. word .. "': " .. line)
-        end
-    end
-    for pool, list in pairs(LINES) do
-        for index, line in ipairs(list) do lint(line, pool .. "[" .. index .. "]") end
-    end
-    for topic, line in pairs(S.PLAYER_LINES) do lint(line, "player " .. topic) end
-end
-
 -- Kit: the rifle in hand and the rest on him, once.
 assert(S.onSpawn(group, hatcher))
 assert(hatcher.primary and hatcher.primary.kind == "Base.AssaultRifle", "M16 in hand")

@@ -527,6 +527,9 @@ def api_layer_errors(files, layers, scans, target_for):
                 if here != "api" and there == "api":
                     allowed = (filename in API_COMPOSITION and owner == "<file>" if required
                                else (filename, owner) in API_BIND_POINTS)
+                    if not required and filename == "client/SCSupport.lua" and owner == "support.summary":
+                        allowed = (slot == "API" and member is None
+                                   or slot == "ApiHost" and member in {None, "appendSupportSummary"})
                     if not allowed:
                         errors.append(f"{location}: only composition bind points may access the API ({slot})")
                 elif here == "api" and there not in {"api", "core"} and target not in API_FEATURES:

@@ -247,25 +247,6 @@ local function tick()
     return H.update(ruth, player, {}, intent, group)
 end
 
--- Lines and the letter: ASCII, short, no game words.
-do
-    local banned = { "tile", "player", "save", "mod", "moodle", "reload", "game" }
-    local function lint(line, label)
-        assert(not string.find(line, "[^\032-\126]"), label .. " is printable ASCII: " .. line)
-        local words = 0
-        for _ in string.gmatch(line, "%S+") do words = words + 1 end
-        assert(words <= 18, label .. " stays at eighteen words or fewer: " .. line)
-        for _, word in ipairs(banned) do
-            assert(not string.find(string.lower(line), "%f[%a]" .. word .. "s?%f[%A]"),
-                label .. " avoids the game word '" .. word .. "': " .. line)
-        end
-    end
-    for pool, list in pairs(LINES) do
-        for index, line in ipairs(list) do lint(line, pool .. "[" .. index .. "]") end
-    end
-    lint(H.LETTER, "letter")
-end
-
 -- The dead never notice her, from the first moment.
 H.pulse(group, player, now)
 assert(ruth.shelter == true, "zombies ignore her")

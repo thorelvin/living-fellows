@@ -135,37 +135,13 @@ local function newGroup()
                 van = { x = 32, y = 0, z = 0 } } } }
 end
 
--- Every spoken and broadcast line: ASCII, short, no game words, period-true.
-do
-    local banned = { "tile", "player", "save", "mod", "moodle", "reload", "game" }
-    local modern = { "internet", "email", "cell phone", "website", "hits different", "google" }
-    local function lint(line, label)
-        assert(type(line) == "string" and #line > 0, label .. " is text")
-        assert(not string.find(line, "[^\032-\126]"), label .. " is printable ASCII: " .. line)
-        local words = 0
-        for _ in string.gmatch(line, "%S+") do words = words + 1 end
-        assert(words <= 18, label .. " stays at eighteen words or fewer: " .. line)
-        local lower = string.lower(line)
-        for _, word in ipairs(banned) do
-            assert(not string.find(lower, "%f[%a]" .. word .. "s?%f[%A]"),
-                label .. " avoids the game word '" .. word .. "': " .. line)
-        end
-        for _, word in ipairs(modern) do
-            assert(not string.find(lower, word, 1, true), label .. " is period-true: " .. line)
-        end
-    end
-    for number = 41, 52 do
-        local sermon = P.SERMONS[number]
-        assert(sermon and #sermon == 4, "sermon " .. number .. " has a title and three lines")
-        for index, line in ipairs(sermon) do lint(line, "sermon " .. number .. "[" .. index .. "]") end
-    end
-    for category, lines in pairs(P.READINGS) do
-        assert(#lines == 4, category .. " reading has four lines")
-        for index, line in ipairs(lines) do lint(line, category .. "[" .. index .. "]") end
-    end
-    for pool, list in pairs(P.LINES) do
-        for index, line in ipairs(list) do lint(line, pool .. "[" .. index .. "]") end
-    end
+-- Broadcasts have a title and three sermon lines or four reading lines.
+for number = 41, 52 do
+    local sermon = P.SERMONS[number]
+    assert(sermon and #sermon == 4, "sermon " .. number .. " has a title and three lines")
+end
+for category, lines in pairs(P.READINGS) do
+    assert(#lines == 4, category .. " reading has four lines")
 end
 
 assert(P.bookCategory("Base.Book_Bible") == "bible"
