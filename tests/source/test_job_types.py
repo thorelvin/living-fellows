@@ -100,7 +100,7 @@ def table_fields(lua, declaration, label):
 
 
 def registry_entries(lua):
-    table = table_fields(lua, ["local", "definitions"], "SCCampJobs definitions")
+    table = table_fields(lua, ["local", "builtins"], "SCCampJobs built-in definitions")
     ends = nesting(lua.tokens)
     return {name: named_fields(lua.tokens, ends, first)
             for name, (first, _) in table.items()}

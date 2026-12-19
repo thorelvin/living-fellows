@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.397 - Validated camp job definitions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Registers all camp job definitions through one validated catalog that seals before world restore.
+
 ## 0.27.396 - Camp job kind baselines
 
 Bridge protocol 42.22-isocompanion-41.

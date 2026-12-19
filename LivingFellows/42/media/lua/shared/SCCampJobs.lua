@@ -160,7 +160,7 @@ Jobs.UPDATE_KINDS = {
     },
 }
 
-local definitions = {
+local builtins = {
     barricade = {
         actorCancel = "none",
         actorCancelReason = "The active barricade command settles through the command lifecycle.",
@@ -533,15 +533,245 @@ local definitions = {
         workVoiceGroup = "wash",
     },
 }
-local unknown = {}
+local definitions, unknown, leaveDutyChecks, campAbandonKinds = {}, {}, {}, {}
 Jobs.types = {}
 Jobs.upkeepKinds = {}
-local leaveDutyChecks = {}
-for kind, entry in pairs(definitions) do
-    Jobs.types[kind] = true
-    if entry.upkeepOrder then Jobs.upkeepKinds[entry.upkeepOrder] = kind end
-    if entry.leaveDutyCheck then leaveDutyChecks[entry.leaveDutyCheck.role] = entry end
+
+-- Every optional field is copied and checked against its declaration.
+-- Nested tables declare their key and element types or their named fields.
+Jobs.contract = {
+    abandonFailureReason = { type = "string", meaning = "Fallback reason when releasing cargo for abandonment fails." },
+    abandonMethod = { type = "method", meaning = "Owner hook for camp abandonment, or remove after order settlement." },
+    actorCancel = { type = "string", allowed = {
+        build = true, cargo = true, jobReceipts = true, medicalVisits = true, none = true,
+    }, meaning = "Actor cancellation route used while settling a worker." },
+    actorCancelReason = { type = "string", meaning = "Explanation when the owner's action handles cancellation." },
+    affinity = { type = "table", key = { type = "string" }, element = { type = "number" },
+        meaning = "Score weights by camp role." },
+    aliasOf = { type = "string", meaning = "Existing canonical kind for a legacy saved type." },
+    allowsToolReturn = { type = "boolean", meaning = "Prioritize a worker who is returning tools." },
+    assignedRole = { type = "string", meaning = "Role required for the explicitly assigned worker." },
+    cancelBatchOnRelease = { type = "boolean", meaning = "Settle the work batch before releasing its lease." },
+    cancelMethod = { type = "method", meaning = "Owner hook that cancels this kind." },
+    cancelOnLeaseExit = { type = "boolean", meaning = "Settle the action when its worker leaves the lease." },
+    cancelRoute = { type = "string", allowed = {
+        baseWork = true, chef = true, farm = true, gatherOrder = true, leasedBuild = true,
+        preserve = true, productionOrder = true, stockTransfer = true, workOrder = true,
+    }, meaning = "Cancellation path through the camp job queue." },
+    cancelWork = { type = "string", allowed = { clean = true, field = true, floor = true, radio = true, washBatch = true },
+        meaning = "Work released from a live worker during cancellation." },
+    checkClaimAffinity = { type = "boolean", meaning = "Require the configured role affinity when claiming the job." },
+    checkCleaningSupplies = { type = "boolean", meaning = "Check the worker can use the required cleaning supplies." },
+    checkRecipeRole = { type = "boolean", meaning = "Apply the recipe's role rules before claiming work." },
+    chefOnlyUnlessCleanup = { type = "boolean", meaning = "Require a Chef except for shared heat cleanup." },
+    claimMethod = { type = "method", meaning = "Owner hook that decides whether this job may be claimed." },
+    constructionKind = { type = "string", allowed = { barricade = true, build = true },
+        meaning = "Construction family used by camp plans and visuals." },
+    defaultRetryMs = { type = "number", minimum = 0, meaning = "Default delay when retrying temporary failures." },
+    earlyRetryByReason = { type = "table", key = { type = "string" }, element = { type = "number", minimum = 0 },
+        meaning = "Per-reason retry delays checked before the shared fallback rules." },
+    exactCargo = { type = "boolean", meaning = "Protect exact carried items until the owner settles them." },
+    expiredWork = { type = "string", allowed = {
+        chef = true, cleanLoans = true, dressings = true, field = true, floorCargo = true,
+        fuelReceipt = true, goneWorker = true, production = true,
+    }, meaning = "Recovery path for outstanding work after the lease expires." },
+    floorStorage = { type = "boolean", meaning = "Treat unzoned work as floor storage during job queries." },
+    forgetGone = { type = "boolean", meaning = "Ask the owner to forget state for a worker who has left." },
+    forwardReleaseReason = { type = "boolean", meaning = "Pass the release reason to the owner when settling work." },
+    giveWayToBodies = { type = "boolean", meaning = "Defer storage work when nearby body work takes priority." },
+    leaveDutyCheck = { type = "table", fields = { role = { type = "string" }, method = { type = "method" } },
+        required = { "role", "method" }, meaning = "Owner hook checked before a worker leaves the stated role." },
+    longRetryReasons = { type = "table", array = true, element = { type = "table", fields = {
+        exact = { type = "string" }, contains = { type = "string" }, blocksAutoRetry = { type = "boolean" },
+    }, requiredOne = { "exact", "contains" } }, meaning = "Ordered failure patterns that request a long recovery delay." },
+    modifyFarmScore = { type = "boolean", meaning = "Apply the farm owner's score adjustments." },
+    orderFamily = { type = "string", allowed = { gather = true, production = true },
+        meaning = "Parent order family that owns claims and retries." },
+    outdoorRule = { type = "string", allowed = { always = true, foraging = true, ifUnknown = true },
+        meaning = "Policy for identifying outside work." },
+    owner = { type = "identifier", meaning = "Living Fellows module looked up when invoking named work hooks." },
+    pauseOnBlock = { type = "boolean", meaning = "Pause outstanding work before recording a blocked job." },
+    pauseOnRelease = { type = "boolean", meaning = "Pause outstanding work before releasing a worker." },
+    prioritize = { type = "boolean", meaning = "Prefer this kind during normal job ranking." },
+    prioritizeAssigned = { type = "boolean", meaning = "Prefer this job for its explicitly assigned worker." },
+    reach = { type = "string", allowed = {
+        farm = true, generator = true, logYard = true, parking = true,
+        point = true, roadVehicle = true, trapSite = true,
+    }, meaning = "Reachability policy used for the job target." },
+    receiptKind = { type = "string", allowed = {
+        actor = true, cook = true, craft = true, dressings = true,
+        farm = true, floor = true, forage = true, preserve = true,
+    }, meaning = "Outstanding receipt shape used to protect or reconcile work." },
+    requirePauseOwner = { type = "boolean", meaning = "Wait to settle active work while its pause owner is missing." },
+    requiresReach = { type = "boolean", meaning = "Check target reach before allowing a claim." },
+    retireManaged = { type = "boolean", meaning = "Keep owner-managed work visible for worker retirement." },
+    retireRoute = { type = "string", allowed = { cancel = true, command = true },
+        meaning = "Settlement route when a resident leaves the camp permanently." },
+    retireWorkerMethod = { type = "method", meaning = "Owner hook that retires a worker from outstanding work." },
+    retryByReason = { type = "table", key = { type = "string" }, element = { type = "number", minimum = 0 },
+        meaning = "Per-reason retry delays used when earlier rules do not decide." },
+    retryHook = { type = "method", meaning = "Owner hook that can override an ordinary retry." },
+    retryHookOwner = { type = "identifier", meaning = "Module that supplies the named retry hook." },
+    roleLoss = { type = "table", key = { type = "string" }, element = { type = "string", allowed = {
+        cancel_assigned = true, cancel_assigned_release_leased = true,
+    } }, meaning = "Per-role cancellation or release policy when a resident changes roles." },
+    roleLossCheck = { type = "method", meaning = "Owner hook that decides whether role loss may settle." },
+    roleLossTargetFlag = { type = "identifier", meaning = "Target flag required for the configured role-loss policy." },
+    settleAbandon = { type = "table", key = { type = "string" }, element = { type = "method" },
+        meaning = "Owner settlement hooks keyed by the blocking abandonment reason." },
+    stockBatch = { type = "boolean", meaning = "Participates in batched stock sorting." },
+    terminalWhenUnhandled = { type = "string", allowed = { always = true, trapRetry = true },
+        meaning = "When an unhandled update should block the job." },
+    unstartedCraft = { type = "boolean", meaning = "Allows the worker-craft recovery rules before crafting starts." },
+    update = { type = "string", allowed = Jobs.UPDATE_KINDS, meaning = "Key of the worker update policy." },
+    upkeepMenuKey = { type = "string", meaning = "Existing context-menu text key for vehicle upkeep." },
+    upkeepOrder = { type = "number", minimum = 1, integer = true, meaning = "Display rank in the vehicle upkeep menu." },
+    upkeepPreparation = { type = "boolean", meaning = "Uses the retry rules for a vehicle upkeep preparation receipt." },
+    watchDuty = { type = "boolean", meaning = "Allows this work under the Base Watch restriction." },
+    workVoiceGroup = { type = "string", meaning = "Work voice topic group for this job." },
+}
+
+Jobs.updateContract = {
+    handler = { type = "string", allowed = {
+        barricade = true, build = true, chore = true, clean = true, owner = true, transfer = true,
+    }, meaning = "BaseWork handler or the type's owner method." },
+    arg = { type = "string", allowed = { player = true, runtime = true },
+        meaning = "Extra argument passed to an owner update." },
+    unavailable = { type = "string", meaning = "Existing reason when the required owner update is unavailable." },
+    completes = { type = "boolean", meaning = "Clear the worker job after successful completion." },
+    onComplete = { type = "string", allowed = { floorCandidate = true },
+        meaning = "Worker state field cleared on completion." },
+    requireLiveJob = { type = "boolean", meaning = "Check the job still exists before completing it." },
+    terminalWhenUnhandled = Jobs.contract.terminalWhenUnhandled,
+}
+
+local registration = { sealed = false }
+
+function registration.copyValue(value, rule, path)
+    local expected, actual = rule.type, type(value)
+    if expected == "method" and actual == "function" then return value end
+    if expected == "method" or expected == "identifier" then
+        if actual ~= "string" then return nil, "invalid_type:" .. path end
+        if not string.match(value, "^[%a_][%w_]*$") then return nil, "invalid_value:" .. path end
+        return value
+    end
+    if actual ~= expected then return nil, "invalid_type:" .. path end
+    if rule.allowed and rule.allowed[value] == nil then return nil, "invalid_value:" .. path end
+    if actual == "string" and value == "" then return nil, "invalid_value:" .. path end
+    if actual == "number" and (value ~= value or value == math.huge or value == -math.huge
+        or rule.minimum and value < rule.minimum or rule.integer and value % 1 ~= 0) then
+        return nil, "invalid_value:" .. path
+    end
+    if actual ~= "table" then return value end
+    return registration.copyTable(value, rule, path)
 end
+
+function registration.copyTable(value, rule, path)
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "invalid_type:" .. path end
+    local result, count = {}, 0
+    for key, child in pairs(value) do
+        local safeKey, childRule = true, rule.element
+        if rule.fields then
+            if type(key) ~= "string" then return nil, "invalid_key:" .. path end
+            childRule = rule.fields[key]
+            if not childRule then return nil, "unknown_field:" .. path .. "." .. tostring(key) end
+        elseif rule.array then
+            safeKey = type(key) == "number" and key % 1 == 0 and key >= 1 and key <= #value
+        else
+            safeKey = registration.copyValue(key, rule.key, path)
+        end
+        if not safeKey then return nil, "invalid_key:" .. path end
+        local copied, reason = registration.copyValue(child, childRule, path .. "." .. tostring(key))
+        if reason then return nil, reason end
+        result[key], count = copied, count + 1
+    end
+    if rule.array and count ~= #value then return nil, "invalid_key:" .. path end
+    for _, field in ipairs(rule.required or registration.noFields) do
+        if result[field] == nil then return nil, "missing_field:" .. path .. "." .. field end
+    end
+    if rule.requiredOne and result[rule.requiredOne[1]] == nil and result[rule.requiredOne[2]] == nil then
+        return nil, "missing_field:" .. path .. "." .. rule.requiredOne[1]
+    end
+    return result
+end
+
+registration.noFields = {}
+registration.definition = { fields = Jobs.contract }
+registration.update = { fields = Jobs.updateContract, required = { "handler" } }
+
+function registration.refuse(kind, reason)
+    local label = type(kind) == "string" and string.sub(kind, 1, 96) or "?"
+    if type(print) == "function" then
+        print("[LivingFellows][camp-jobs] " .. string.gsub(label, "%c", " ")
+            .. " refused: " .. string.gsub(reason, "%c", " "))
+    end
+    return false, reason
+end
+
+function Jobs.seal()
+    registration.sealed = true
+end
+
+function Jobs.isSealed()
+    return registration.sealed
+end
+
+function Jobs.define(kind, definition)
+    if registration.sealed then return registration.refuse(kind, "sealed") end
+    if type(kind) ~= "string" or not string.match(kind, "^[%w_][%w_:%.%-]*$") then
+        return registration.refuse(kind, "invalid_kind")
+    end
+    if definitions[kind] then return registration.refuse(kind, "duplicate_kind") end
+
+    local entry, reason = registration.copyTable(definition, registration.definition, "definition")
+    if not entry then return registration.refuse(kind, reason) end
+    local dutyRole = entry.leaveDutyCheck and entry.leaveDutyCheck.role
+    local rank = entry.upkeepOrder
+    if rank and Jobs.upkeepKinds[rank] then return registration.refuse(kind, "duplicate_upkeep_order") end
+    if dutyRole and leaveDutyChecks[dutyRole] then return registration.refuse(kind, "duplicate_leave_duty_role") end
+    if entry.aliasOf then
+        local target = definitions[entry.aliasOf]
+        if not target or target.aliasOf then return registration.refuse(kind, "invalid_alias") end
+        for field in pairs(entry) do
+            if field ~= "aliasOf" then return registration.refuse(kind, "alias_has_policy") end
+        end
+    end
+
+    definitions[kind], Jobs.types[kind] = entry, true
+    if rank then Jobs.upkeepKinds[rank] = kind end
+    if dutyRole then leaveDutyChecks[dutyRole] = entry end
+    if entry.abandonMethod and entry.abandonMethod ~= "remove" then
+        campAbandonKinds[#campAbandonKinds + 1] = kind
+        table.sort(campAbandonKinds)
+    end
+    return true
+end
+
+-- Named methods stay late-bound so replacing an owner also replaces its hooks.
+function Jobs.resolveMethod(ownerName, method, raw)
+    if type(method) == "function" then return method end
+    local owner = SC[ownerName]
+    if raw then return owner and owner[method], owner end
+    local callback = type(owner) == "table" and owner[method]
+    if type(callback) == "function" then return callback, owner end
+    return nil, owner
+end
+
+function registration.load(rows)
+    for kind, rule in pairs(Jobs.UPDATE_KINDS) do
+        local copy, reason = registration.copyTable(rule, registration.update, "update")
+        if not copy then registration.refuse(kind, reason) end
+        Jobs.UPDATE_KINDS[kind] = copy
+    end
+    for kind, entry in pairs(rows) do
+        if not entry.aliasOf then Jobs.define(kind, entry) end
+    end
+    for kind, entry in pairs(rows) do
+        if entry.aliasOf then Jobs.define(kind, entry) end
+    end
+end
+
+registration.load(builtins)
 
 -- A role guard also applies when the worker has no saved job of that type.
 function Jobs.canLeaveDuty(actorId, role)
@@ -908,14 +1138,6 @@ function Jobs.exactCargoOwner(kind)
 end
 
 -- Prepare camp-owned receipts even if their last queued job has gone.
-local campAbandonKinds = {}
-for kind, entry in pairs(definitions) do
-    if entry.abandonMethod and entry.abandonMethod ~= "remove" then
-        campAbandonKinds[#campAbandonKinds + 1] = kind
-    end
-end
-table.sort(campAbandonKinds)
-
 function Jobs.prepareAbandon()
     for _, kind in ipairs(campAbandonKinds) do
         local entry = Jobs.definition(kind)

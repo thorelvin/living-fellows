@@ -341,7 +341,7 @@ def main() -> int:
             and 'planks = "Base.Plank"' in base_life_source,
             "gathering must use exact installed Build 42 item types")
     jobs_source = (SHARED / "SCCampJobs.lua").read_text(encoding="utf-8")
-    definitions = re.search(r"^local definitions = \{(.*?)^\}", jobs_source, re.M | re.S)
+    definitions = re.search(r"^local builtins = \{(.*?)^\}", jobs_source, re.M | re.S)
     dispatch_policy = re.search(r"^Jobs\.UPDATE_KINDS = \{(.*?)^\}", jobs_source, re.M | re.S)
     require(definitions is not None and dispatch_policy is not None
             and "local dispatch = SC.CampJobs.UPDATE_KINDS" in base_work_source

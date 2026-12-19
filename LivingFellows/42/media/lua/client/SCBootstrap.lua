@@ -681,6 +681,7 @@ end
 
 local function onInitGlobalModData(isNewGame)
     if SC.ApiHost then SC.ApiHost.seal() end
+    if SC.CampJobs then SC.CampJobs.seal() end
     -- Old-world teardown can still report failures after leaving play.
     if SC.Diagnostics and SC.Diagnostics.clearReportLines then SC.Diagnostics.clearReportLines() end
     if SC.PowerNight then SC.PowerNight.reset() end

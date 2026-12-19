@@ -129,6 +129,7 @@ try {
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'late_checks.lua') @($late)
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'event_runtime_checks.lua') @(
                         (Join-Path $fixtures 'event-runtime'))
+                    Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'camp_job_owner_checks.lua') @()
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_checks.lua') @((Join-Path $fixtures 'save'))
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_missing_checks.lua') @()
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'task_checks.lua') @((Join-Path $fixtures 'tasks'))
