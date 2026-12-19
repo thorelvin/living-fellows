@@ -215,6 +215,9 @@ def dialogue_pools_reachable() -> None:
     used: set[str] = set()
     prefixes: set[str] = set()
     for path in sorted(list(CLIENT.glob("*.lua")) + list(SHARED.glob("*.lua"))):
+        # API metadata declares extension points, outside the stock voice pools.
+        if path.name in {"SCApiDescriptor.lua", "LivingFellowsAPI.lua"}:
+            continue
         text = path.read_text(encoding="utf-8")
         defined.update(m.group(1) for m in key_re.finditer(text))
         defined.update(m.group(1) for m in register_re.finditer(text))

@@ -5610,10 +5610,9 @@ function registry.collectKeys(source, keys, unique)
     return true
 end
 
-function Dialogue.extend(topic, lines, owner)
-    if type(owner) ~= "string" or owner == "" then return false, "invalid_dialogue_owner" end
+function Dialogue.checkExtension(topic, lines)
     local copy, reason = Dialogue.validateSpecification(topic, lines)
-    if not copy then return false, reason end
+    if not copy then return nil, reason end
 
     local seen, extension = {}, extensions and extensions[topic]
     registry.collectKeys(pools[topic], seen)
@@ -5622,14 +5621,49 @@ function Dialogue.extend(topic, lines, owner)
     if extension then
         for _, saved in ipairs(extension) do registry.collectKeys(saved.lines, seen) end
     end
-    if not registry.collectKeys(copy, seen, true) then return false, "dialogue_line_duplicate" end
+    if not registry.collectKeys(copy, seen, true) then return nil, "dialogue_line_duplicate" end
+    return copy
+end
 
-    extension = extension or {}
+function Dialogue.extend(topic, lines, owner)
+    if type(owner) ~= "string" or owner == "" then return false, "invalid_dialogue_owner" end
+    local copy, reason = Dialogue.checkExtension(topic, lines)
+    if not copy then return false, reason end
+    local extension = extensions and extensions[topic] or {}
     extension[#extension + 1] = { owner = owner, lines = copy }
     if not extensions then extensions = {} end
     extensions[topic] = extension
     registry.clearCache(extension)
     return true, "dialogue_pool_extended"
+end
+
+function Dialogue.removeAddonVoice(owner)
+    if type(owner) ~= "string" or owner == "" then return end
+    if extensions then
+        local remaining = false
+        for topic, extension in pairs(extensions) do
+            local removed = false
+            for index = #extension, 1, -1 do
+                if extension[index].owner == owner then
+                    table.remove(extension, index)
+                    removed = true
+                end
+            end
+            if #extension == 0 then
+                extensions[topic] = nil
+            else
+                remaining = true
+                if removed then registry.clearCache(extension) end
+            end
+        end
+        if not remaining then extensions = nil end
+    end
+    local prefix = owner .. ":"
+    for topic, recordedOwner in pairs(registry.owners) do
+        if recordedOwner == owner and string.sub(topic, 1, #prefix) == prefix then
+            pools[topic], registry.owners[topic] = nil, nil
+        end
+    end
 end
 
 function registry.shallowCopy(source)

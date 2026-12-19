@@ -83,6 +83,191 @@ function Host.isActive(record)
     return record.bound == true and not record.disabled.all and SC.State ~= nil and SC.State.active == true
 end
 
+-- BEGIN GENERATED API CATALOG
+local publicCatalog = {
+    topics = {
+        ["ambient.dusk"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["ambient.dusk.camp"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["ambient.fog"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["ambient.morning"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["ambient.rain"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["banter.crowd.yield"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = { [1] = true } },
+        ["banter.follow"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["hopeful"] = true, ["low"] = true, ["practical"] = true, ["steady"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["banter.routine"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["hopeful"] = true, ["low"] = true, ["practical"] = true, ["steady"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["burial.dig.done"] = { voices = { ["brave"] = true, ["caring"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["burial.dig.start"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["burial.fallen"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = { [1] = true } },
+        ["combat.kill"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true, ["registers.brave.steady"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["gestures.sneeze"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true }, placeholders = {  } },
+        ["gestures.stretch"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["guidance.first_meeting"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["guidance.recruit_hint"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["power_night.comment"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true }, placeholders = { [1] = true } },
+        ["radio_work.found_female"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["radio_work.found_male"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["radio_work.quiet"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["radio_work.start"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["respects.act"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true }, placeholders = {  } },
+        ["respects.memento"] = { voices = { ["caring"] = true, ["common"] = true }, placeholders = { [1] = true } },
+        ["study.open"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["hopeful"] = true, ["low"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["tales.open"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true }, placeholders = { [1] = true } },
+        ["voice.expedition.drive_home"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["voice.expedition.drive_out"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["voice.expedition.park_site"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true }, placeholders = {  } },
+        ["voice.expedition.turn_home.danger"] = { voices = { ["brave"] = true, ["caring"] = true, ["common"] = true }, placeholders = {  } },
+        ["voice.expedition.turn_home.done"] = { voices = { ["brave"] = true, ["cautious"] = true, ["common"] = true }, placeholders = {  } },
+        ["voice.expedition.turn_home.full"] = { voices = { ["common"] = true, ["practical"] = true }, placeholders = {  } },
+        ["voice.expedition.turn_home.radio"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["voice.job.done.dressings"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["voice.job.done.store"] = { voices = { ["common"] = true, ["practical"] = true }, placeholders = {  } },
+        ["voice.job.start.dressings"] = { voices = { ["common"] = true }, placeholders = {  } },
+        ["voice.job.start.store"] = { voices = { ["caring"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+        ["voice.wood.chop"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["voice.wood.load"] = { voices = { ["brave"] = true, ["common"] = true, ["practical"] = true }, placeholders = {  } },
+        ["voice.wood.timber"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
+    },
+}
+-- END GENERATED API CATALOG
+
+local voiceDataLimits = { depth = 5, entries = 8192, stringBytes = 189 }
+
+function Host.publicVoiceTopic(topic)
+    return type(topic) == "string" and publicCatalog.topics[topic] ~= nil
+end
+
+local function voiceMarkers(line, contract)
+    for marker in string.gmatch(line, "%%(%d+)") do
+        local slot = tonumber(marker)
+        if slot < 1 or slot > 16 or contract and contract.placeholders[slot] ~= true then
+            return false
+        end
+    end
+    return true
+end
+
+local function inspectVoiceLines(lines, voice, contract, tally)
+    if contract and not contract.voices[voice] then return false, "voice_key_not_public" end
+    if type(lines) ~= "table" or #lines == 0 then return false, "invalid_dialogue_lines" end
+    for _, line in ipairs(lines) do
+        local raw, clean = line, nil
+        if type(line) == "table" then
+            raw, clean = line[1], line.clean
+            if type(clean) ~= "string" or clean == "" then return false, "invalid_dialogue_lines" end
+        end
+        if type(raw) ~= "string" or raw == "" then return false, "invalid_dialogue_lines" end
+        if not voiceMarkers(raw, contract) or clean and not voiceMarkers(clean, contract) then
+            return false, "dialogue_placeholder_unapproved"
+        end
+        if tally.seen[raw] then return false, "dialogue_line_duplicate" end
+        tally.seen[raw] = true
+        tally.lines = tally.lines + 1
+    end
+    return true
+end
+
+local function inspectVoiceRegisters(rows, contract, tally)
+    if type(rows) ~= "table" then return false, "invalid_dialogue_lines" end
+    for archetype, moods in pairs(rows) do
+        if type(archetype) ~= "string" or type(moods) ~= "table" then
+            return false, "invalid_dialogue_voice_key"
+        end
+        for mood, pool in pairs(moods) do
+            if type(mood) ~= "string" then return false, "invalid_dialogue_voice_key" end
+            local accepted, reason = inspectVoiceLines(pool, "registers." .. archetype .. "." .. mood, contract, tally)
+            if not accepted then return false, reason end
+        end
+    end
+    return true
+end
+
+local function inspectVoiceSpecification(spec, contract)
+    local tally = { lines = 0, seen = {} }
+    for voice, lines in pairs(spec) do
+        if type(voice) ~= "string" then return nil, "invalid_dialogue_voice_key" end
+        local accepted, reason
+        if voice == "registers" then
+            accepted, reason = inspectVoiceRegisters(lines, contract, tally)
+        else
+            accepted, reason = inspectVoiceLines(lines, voice, contract, tally)
+        end
+        if not accepted then return nil, reason end
+    end
+    if tally.lines == 0 then return nil, "invalid_dialogue_pool" end
+    return tally.lines
+end
+
+local function validVoiceName(name)
+    return type(name) == "string" and #name <= 48
+        and string.match(name, "^[a-z0-9][a-z0-9_.%-]*$") ~= nil
+end
+
+local function queueVoice(record, kind, name, lines)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    local topic, contract = name, nil
+    if kind == "extend" then
+        if not Host.publicVoiceTopic(topic) then return false, "topic_not_public" end
+        contract = publicCatalog.topics[topic]
+    else
+        if not validVoiceName(name) then return false, "voice_name_invalid" end
+        topic = record.id .. ":" .. name
+    end
+
+    local pending = record.voicePending
+    if kind == "define" and pending and pending.names[topic] then return false, "voice_topic_taken" end
+    if type(lines) ~= "table" then return false, "invalid_dialogue_pool" end
+    local copy, why, entries = Host.copyData(lines, voiceDataLimits)
+    if not copy then
+        return false, (why == "api_data_entries" or why == "api_data_depth")
+            and "voice_registration_limit" or "invalid_dialogue_lines"
+    end
+    if (pending and pending.entries or 0) + entries > voiceDataLimits.entries then
+        return false, "voice_registration_limit"
+    end
+    local count, refusal = inspectVoiceSpecification(copy, contract)
+    if not count then return false, refusal end
+
+    -- All shared files load before the client Dialogue service. Its complete
+    -- shape check also runs at seal for entries queued during that early window.
+    local dialogue = SC.Dialogue
+    if dialogue then
+        local validate = kind == "extend" and dialogue.checkExtension or dialogue.validateSpecification
+        if validate then
+            local checked, invalid = validate(topic, copy)
+            if not checked then return false, invalid end
+        end
+    end
+
+    if not pending then
+        pending = { names = {}, entries = 0, requests = {} }
+        record.voicePending = pending
+    end
+    pending.requests[#pending.requests + 1] = {
+        kind = kind, topic = topic, lines = copy, count = count,
+    }
+    pending.entries = pending.entries + entries
+    if kind == "define" then
+        pending.names[topic] = true
+        return true, topic
+    end
+    return true
+end
+
+local function voiceHandle(record)
+    return {
+        extend = function(topic, lines) return queueVoice(record, "extend", topic, lines) end,
+        define = function(name, lines) return queueVoice(record, "define", name, lines) end,
+        say = function(companionId, topic, arguments)
+            if Host.disabledReason(record, "voice") then return false, "addon_voice_disabled" end
+            if not Host.isActive(record) or not Host.sayVoice then return false, "api_inactive" end
+            local ran, spoken, reason = Host.guard(record, "voice", "voice.say",
+                Host.sayVoice, record, companionId, topic, arguments)
+            if not ran then return false, "speech_unavailable" end
+            return spoken, reason
+        end,
+    }
+end
+
 function API.addon(definition)
     if sealed or collectionClosed then return nil, "api_sealed" end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
@@ -110,7 +295,7 @@ function API.addon(definition)
     }
     records[id] = record
     hasAddons = true
-    return { isActive = function() return Host.isActive(record) end }
+    return { isActive = function() return Host.isActive(record) end, voice = voiceHandle(record) }
 end
 
 function Host.registrationAllowed()

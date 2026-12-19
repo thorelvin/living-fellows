@@ -12,6 +12,19 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
         )
     }
 }
+@{ Name = 'api-voice'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_voice_collect_harness.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
+    (Join-Path $Client 'SCVoiceLayers.lua'),
+    (Join-Path $Client 'SCBanter.lua'),
+    (Join-Path $Client 'SCApiVoice.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_voice_harness.lua'))
+}
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }

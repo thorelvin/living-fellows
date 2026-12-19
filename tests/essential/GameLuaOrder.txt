@@ -40,6 +40,7 @@ livingfellows/42/media/lua/client/scanimalshearing.lua
 livingfellows/42/media/lua/client/scmanurework.lua
 livingfellows/42/media/lua/client/scanimalwork.lua
 livingfellows/42/media/lua/client/scapidescriptor.lua
+livingfellows/42/media/lua/client/scapivoice.lua
 livingfellows/42/media/lua/client/scdialogue.lua
 livingfellows/42/media/lua/client/sclifeevents.lua
 livingfellows/42/media/lua/client/scsharedhistory.lua

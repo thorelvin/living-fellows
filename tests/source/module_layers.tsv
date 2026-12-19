@@ -2,6 +2,7 @@ file	layer	reason
 client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
+client/SCApiVoice.lua	api	Binds add-on voice data and applies the shared speech budget
 client/SCBackground.lua	core	Companion background data with core dependencies
 client/SCBedGeometry.lua	core	Native bed geometry with core dependencies
 client/SCBootstrap.lua	composition	Wires framework and feature modules

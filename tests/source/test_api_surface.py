@@ -16,6 +16,9 @@ from test_config_contract import lua_string
 PROJECT = Path(__file__).resolve().parents[2]
 DESCRIPTOR = PROJECT / "LivingFellows/42/media/lua/client/SCApiDescriptor.lua"
 GOLDEN = PROJECT / "tests/api/api_surface.golden.txt"
+SHARED = PROJECT / "LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua"
+CATALOG_START = "-- BEGIN GENERATED API CATALOG"
+CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
 
@@ -112,6 +115,52 @@ def canonical_rows(records):
                    for (kind, name), entry in sorted(records.items()))
 
 
+def voice_catalog(declarations):
+    def quote(text):
+        # The shared lookup contains identifiers only, never display copy.
+        if not re.fullmatch(r"[a-z][a-z0-9_.-]*", text):
+            raise ValueError(f"invalid identifier in API catalog: {text!r}")
+        return '"' + text + '"'
+
+    lines = [CATALOG_START, "local publicCatalog = {", "    topics = {"]
+    for (kind, name), entry in sorted(declarations.items()):
+        if kind != "topics":
+            continue
+        voices = entry.get("voices")
+        placeholders = entry.get("placeholders") or {}
+        if not isinstance(voices, list) or not voices or len(set(voices)) != len(voices):
+            raise ValueError(f"{name}: invalid or duplicate public voice key")
+        if not isinstance(placeholders, dict) or any(
+                not re.fullmatch(r"%(?:[1-9]|1[0-6])", marker) for marker in placeholders
+        ):
+            raise ValueError(f"{name}: invalid public voice placeholder")
+        keys = ", ".join(f"[{quote(key)}] = true" for key in sorted(voices))
+        slots = ", ".join(f"[{marker[1:]}] = true" for marker in sorted(placeholders, key=lambda key: int(key[1:])))
+        lines.append(f"        [{quote(name)}] = {{ voices = {{ {keys} }}, placeholders = {{ {slots} }} }},")
+    lines.append("    },")
+    events = sorted(name for kind, name in declarations if kind == "events")
+    if events:
+        lines.append("    events = {")
+        lines.extend(f"        [{quote(name)}] = true," for name in events)
+        lines.append("    },")
+    lines.extend(("}", CATALOG_END))
+    return "\n".join(lines)
+
+
+def enforce_catalog(path, records, update):
+    text = path.read_text(encoding="utf-8-sig")
+    if text.count(CATALOG_START) != 1 or text.count(CATALOG_END) != 1:
+        raise ValueError("expected one generated API catalog in LivingFellowsAPI.lua")
+    opening = text.index(CATALOG_START)
+    closing = text.index(CATALOG_END) + len(CATALOG_END)
+    expected = voice_catalog(records)
+    if text[opening:closing] == expected:
+        return
+    if not update:
+        raise ValueError("the shared API catalog differs from the API descriptor")
+    path.write_text(text[:opening] + expected + text[closing:], encoding="utf-8", newline="\n")
+
+
 def load_frozen(path):
     rows = {}
     for line in path.read_text(encoding="utf-8-sig").splitlines():
@@ -178,6 +227,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
     parser.add_argument("--golden", type=Path, default=GOLDEN)
+    parser.add_argument("--catalog", type=Path, default=SHARED)
     parser.add_argument("--update", action="store_true", help="write an additive descriptor update")
     parser.add_argument("--reference", type=Path, help="generate the reference after validation")
     args = parser.parse_args()
@@ -185,6 +235,7 @@ def main():
         declarations = load_descriptor(args.descriptor)
         if args.golden.exists():
             check_history(load_frozen(args.golden), declarations)
+        enforce_catalog(args.catalog, declarations, args.update)
         rows = canonical_rows(declarations)
         if args.update:
             args.golden.write_text(rows, encoding="utf-8", newline="\n")
