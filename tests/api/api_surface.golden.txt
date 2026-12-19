@@ -1,0 +1,9 @@
+functions	API.addon	{"added": "1.0", "arguments": ["definition:AddonDefinition"], "reasons": ["api_sealed", "addon_definition_invalid", "addon_id_invalid", "addon_id_taken", "addon_name_invalid", "addon_version_invalid", "addon_api_invalid", "needs API <requested>; this Living Fellows provides <current>"], "returns": ["lf:AddonHandle|nil", "reason?:string"]}
+functions	API.addons	{"added": "1.0", "arguments": [], "returns": ["addons:AddonSummary[]"]}
+functions	API.supports	{"added": "1.0", "arguments": ["requested:string"], "returns": ["supported:boolean"]}
+functions	lf.isActive	{"added": "1.0", "arguments": [], "returns": ["active:boolean"]}
+properties	API.deprecated	{"added": "1.0", "type": "table"}
+properties	API.version	{"added": "1.0", "type": "string", "value": "1.0"}
+records	AddonDefinition	{"added": "1.0", "fields": {"api": "required API major.minor version string", "id": "string, 3–48 bytes using lowercase letters, digits, dots or dashes", "name": "string, 1–96 bytes", "version": "string, 1–32 bytes"}}
+records	AddonHandle	{"added": "1.0", "fields": {"isActive": "function"}}
+records	AddonSummary	{"added": "1.0", "fields": {"id": "string", "name": "string", "version": "string"}}

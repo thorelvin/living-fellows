@@ -24,7 +24,13 @@ do
     }
     SC.HandoverRescue = {prepareReset = function() return false, "old loader" end, reset = function() end}
     SC.GridRadio.reset = function() end
-    SC.Persistence.bindWorldStore = function() return false, "new world bind" end
+    SC.Persistence.bindWorldStore = function()
+        local handle, reason = SC.API.addon({
+            id = "late.bootstrap", name = "Late bootstrap", version = "1.0", api = "1.0",
+        })
+        check(handle == nil and reason == "api_sealed", "the API seals before persistence binds")
+        return false, "new world bind"
+    end
     Events.OnMainMenuEnter.fire()
     check(lines[#lines] == "view teardown pending", "exiting world can report a teardown failure")
     Events.OnInitGlobalModData.fire(false)

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.389 - Add-on registration and isolation
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Adds the Living Fellows API 1.0 registration module, startup seal and public contract checks.
+
 ## 0.27.388 - Add-on test baselines
 
 Bridge protocol 42.22-isocompanion-41.

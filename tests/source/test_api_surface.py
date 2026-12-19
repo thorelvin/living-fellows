@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: MIT
+"""Check the descriptor against the published modder API surface."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+from custody_registrations import tokenize
+from test_config_contract import lua_string
+
+
+PROJECT = Path(__file__).resolve().parents[2]
+DESCRIPTOR = PROJECT / "LivingFellows/42/media/lua/client/SCApiDescriptor.lua"
+GOLDEN = PROJECT / "tests/api/api_surface.golden.txt"
+SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
+VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
+
+
+class Literal:
+    """Read the data-only Lua subset used by SCApiDescriptor."""
+
+    def __init__(self, tokens, index):
+        self.tokens = tokens
+        self.index = index
+
+    def peek(self, offset=0):
+        return self.tokens[self.index + offset].text
+
+    def take(self, required=None):
+        token = self.tokens[self.index]
+        if required is not None and token.text != required:
+            raise ValueError(f"expected {required!r}, got {token.text!r}")
+        self.index += 1
+        return token
+
+    def value(self):
+        if self.peek() == "{":
+            return self.table()
+        if self.peek() in {"true", "false"}:
+            return self.take().text == "true"
+        token = self.take()
+        if token.kind == "number":
+            return int(token.text)
+        result = lua_string(token)
+        if result is None:
+            raise ValueError(f"expected descriptor literal, got {token.text!r}")
+        return result
+
+    def table(self):
+        self.take("{")
+        keyed, sequence = {}, []
+        while self.peek() != "}":
+            if self.peek() == "[":
+                self.take("[")
+                key = lua_string(self.take())
+                self.take("]")
+            elif self.peek(1) == "=":
+                key = self.take().text
+            else:
+                key = None
+            if key is None:
+                sequence.append(self.value())
+            else:
+                self.take("=")
+                if key in keyed:
+                    raise ValueError(f"duplicate descriptor key {key!r}")
+                keyed[key] = self.value()
+            if self.peek() != "}":
+                self.take(",")
+        self.take("}")
+        if keyed and sequence:
+            raise ValueError("descriptor table must use either fields or list entries")
+        return keyed or sequence
+
+
+def load_descriptor(path):
+    tokens = list(tokenize(path.read_text(encoding="utf-8-sig")))
+    anchors = [index + 3 for index in range(len(tokens) - 3)
+               if [token.text for token in tokens[index:index + 4]] == ["local", "Descriptor", "=", "{"]]
+    if len(anchors) != 1:
+        raise ValueError("expected one literal SCApiDescriptor table")
+    raw = Literal(tokens, anchors[0]).table()
+    if set(raw) != set(SECTIONS):
+        raise ValueError("descriptor sections disagree with the reference generator")
+    result = {}
+    for kind in SECTIONS:
+        definitions = raw[kind] or {}
+        if not isinstance(definitions, dict):
+            raise ValueError(f"{kind}: expected named declarations")
+        for name, entry in definitions.items():
+            if not name or not isinstance(entry, dict):
+                raise ValueError(f"{kind} {name}: expected a declaration")
+            if not isinstance(entry.get("added"), str) or not VERSION.fullmatch(entry["added"]):
+                raise ValueError(f"{kind} {name}: missing API version")
+            result[kind, name] = entry
+    for (kind, name), entry in result.items():
+        if kind != "deprecated":
+            continue
+        replacement = entry.get("replacement")
+        if (not isinstance(replacement, str) or ("functions", name) not in result
+                or ("functions", replacement) not in result or replacement == name):
+            raise ValueError(f"{name}: deprecation needs a replacement and the existing function")
+    return result
+
+
+def canonical_rows(records):
+    return "".join(f"{kind}\t{name}\t{json.dumps(entry, ensure_ascii=False, sort_keys=True)}\n"
+                   for (kind, name), entry in sorted(records.items()))
+
+
+def load_frozen(path):
+    rows = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        kind, name, encoded = line.split("\t", 2)
+        if (kind, name) in rows:
+            raise ValueError(f"duplicate golden row {kind} {name}")
+        rows[kind, name] = json.loads(encoded)
+    return rows
+
+
+def compatible(old, new):
+    if new is None:
+        return False
+    for field, expected in old.items():
+        actual = new.get(field)
+        if actual == expected:
+            continue
+        if field == "fields" and isinstance(expected, dict) and isinstance(actual, dict):
+            if all(actual.get(key) == value for key, value in expected.items()):
+                continue
+        if field == "arguments" and isinstance(actual, list):
+            added = actual[len(expected):]
+            if actual[:len(expected)] == expected and all("?:" in entry for entry in added):
+                continue
+        return False
+    return True
+
+
+def check_history(frozen, current):
+    for (kind, name), entry in frozen.items():
+        if compatible(entry, current.get((kind, name))):
+            continue
+        if ("deprecated", name) in current:
+            raise ValueError(f"{kind} {name}: deprecated 1.x surface must keep its original contract")
+        raise ValueError(f"{kind} {name}: published API surface changed without deprecation")
+
+
+def markdown(records):
+    lines = ["# Living Fellows add-on API reference", "",
+             "Generated from SCApiDescriptor.lua.", ""]
+    for section in SECTIONS:
+        selected = [(name, entry) for (kind, name), entry in sorted(records.items()) if kind == section]
+        if not selected:
+            continue
+        lines.extend((f"## {section.title()}", ""))
+        for name, entry in selected:
+            lines.extend((f"### `{name}`", "", f"Available since API {entry['added']}.", ""))
+            for field, value in entry.items():
+                if field == "added" or value == []:
+                    continue
+                lines.append(f"**{field.title()}**")
+                lines.append("")
+                if isinstance(value, dict):
+                    lines.extend(f"- `{key}` — {detail}" for key, detail in sorted(value.items()))
+                elif isinstance(value, list):
+                    lines.extend(f"- `{detail}`" for detail in value)
+                else:
+                    lines.append(f"`{value}`")
+                lines.append("")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
+    parser.add_argument("--golden", type=Path, default=GOLDEN)
+    parser.add_argument("--update", action="store_true", help="write an additive descriptor update")
+    parser.add_argument("--reference", type=Path, help="generate the reference after validation")
+    args = parser.parse_args()
+    try:
+        declarations = load_descriptor(args.descriptor)
+        if args.golden.exists():
+            check_history(load_frozen(args.golden), declarations)
+        rows = canonical_rows(declarations)
+        if args.update:
+            args.golden.write_text(rows, encoding="utf-8", newline="\n")
+        elif args.golden.read_text(encoding="utf-8") != rows:
+            raise ValueError("descriptor and golden disagree")
+        if args.reference:
+            args.reference.write_text(markdown(declarations), encoding="utf-8", newline="\n")
+        print(f"API_SURFACE_PASS declarations={len(declarations)}")
+        return 0
+    except (OSError, IndexError, TypeError, ValueError) as error:
+        print(f"API_SURFACE_FAIL {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

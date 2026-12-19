@@ -1,3 +1,4 @@
+livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/scnamespace.lua
 livingfellows/42/media/lua/shared/sccall.lua
 livingfellows/42/media/lua/shared/sccampjobs.lua
@@ -38,6 +39,7 @@ livingfellows/42/media/lua/client/scallegiance.lua
 livingfellows/42/media/lua/client/scanimalshearing.lua
 livingfellows/42/media/lua/client/scmanurework.lua
 livingfellows/42/media/lua/client/scanimalwork.lua
+livingfellows/42/media/lua/client/scapidescriptor.lua
 livingfellows/42/media/lua/client/scdialogue.lua
 livingfellows/42/media/lua/client/sclifeevents.lua
 livingfellows/42/media/lua/client/scsharedhistory.lua

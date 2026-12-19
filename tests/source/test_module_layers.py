@@ -33,6 +33,11 @@ NAMESPACE_KEYS = {"Identity", "Modules", "State", "RoleContracts", "role", "role
 ROLE_METHODS = {"role", "roleProviders", "provideRole"}
 ROLE_IMPLEMENTATION = {f"SC.{name}" for name in ROLE_METHODS}
 NAMESPACE_NAMES = {"SC", "LivingFellows"}
+API_SHARED = "shared/LivingFellowsAPI.lua"
+API_COMPOSITION = {"client/SCBootstrap.lua", "client/SCPersistence.lua", "client/SCRuntime.lua"}
+API_BIND_POINTS = {("client/SCBootstrap.lua", "onInitGlobalModData")}
+API_FEATURES = {"client/SCDialogue.lua", "client/SCCompanionView.lua"}
+API_BANTER_MEMBERS = {"budgetAllows", "spendBudget"}
 
 
 @dataclass(frozen=True)
@@ -288,7 +293,8 @@ class LayerScan(TripTypes):
             elif self.words[argument:argument + 1] == [","] and self.words[max(0, index - 2):index] == ["pcall", "("]:
                 argument += 1
             if argument < len(self.raw) and (module := lua_string(self.raw[argument])):
-                if Path(module.replace("\\", "/")).name.startswith("SC"):
+                name = Path(module.replace("\\", "/")).stem
+                if name.startswith("SC") or name.casefold() == "livingfellowsapi":
                     yield owner, self.line(index), module, None, True
 
     def member_at(self, index):
@@ -425,7 +431,7 @@ def read_layers(path, files):
             raise ValueError(f"{path.name}: expected {LAYER_HEADER}")
         layers = {}
         for filename, layer, reason in rows:
-            if filename in layers or filename not in files or layer not in {"core", "composition", "feature"} or not reason.strip():
+            if filename in layers or filename not in files or layer not in {"core", "composition", "feature", "api"} or not reason.strip():
                 raise ValueError(f"{path.name}: invalid layer row for {filename!r}")
             layers[filename] = layer
     return layers
@@ -440,6 +446,9 @@ def load_sources(root, layer_table):
     for filename, path in sorted(files.items(), key=lambda item: ("shared" not in item[1].parts, item[0])):
         if path.stem.startswith("SC"):
             paths.setdefault(path.stem, filename)
+    if API_SHARED in files:
+        for slot in ("LivingFellowsAPI", "SCAPI", "SCApiHost"):
+            paths[slot] = API_SHARED
     return files, layers, paths
 
 
@@ -481,7 +490,58 @@ def layer_inventory(root, layer_table):
                 key = filename, owner, target
                 if key in observations:
                     members[key].add(member)
+    errors.extend(api_layer_errors(files, layers, scans, target_for))
     return (files, layers, paths, scans, observations, members, errors)
+
+
+def api_layer_errors(files, layers, scans, target_for):
+    if API_SHARED not in files and "api" not in layers.values():
+        return []
+    # Reuse the lifecycle scanner so aliased listeners follow the same
+    # literal-name rules as all existing senders.
+    from test_lifecycle_inventory import LifecycleScan, declared_contracts
+
+    public = {name for name, (_, exposed, _, _) in declared_contracts(
+        files["shared/SCLifecycle.lua"]).items() if exposed}
+    errors = []
+    for filename, lua in files.items():
+        here = layers.get(filename, "feature")
+        belongs = filename == API_SHARED or filename.startswith("client/SCApi")
+        if belongs != (here == "api"):
+            errors.append(f"{filename}: API modules must use the api layer")
+        code = lua.read_text(encoding="utf-8-sig")
+        if here == "api" or "api" in code.casefold():
+            scan = scans.get(filename)
+            if scan is None:
+                scan = LayerScan(code, lua.name)
+                scan.parse()
+                if here == "api":
+                    scans[filename] = scan
+            for owner, line, slot, member, required in scan.module_accesses():
+                target = target_for("LivingFellowsAPI" if required and
+                                    Path(slot.replace("\\", "/")).stem.casefold() == "livingfellowsapi"
+                                    else slot, required)
+                there = layers.get(target, "feature")
+                location = f"{filename}:{line} {owner}"
+                if here != "api" and there == "api":
+                    allowed = (filename in API_COMPOSITION and owner == "<file>" if required
+                               else (filename, owner) in API_BIND_POINTS)
+                    if not allowed:
+                        errors.append(f"{location}: only composition bind points may access the API ({slot})")
+                elif here == "api" and there not in {"api", "core"} and target not in API_FEATURES:
+                    if target != "client/SCBanter.lua" or member is not None and member not in API_BANTER_MEMBERS:
+                        errors.append(f"{location}: API names a feature outside its contract ({slot})")
+            if here == "api":
+                for owner, line, kind, slot, member in scan.alias_members():
+                    if kind == "module" and slot == "Banter" and member not in API_BANTER_MEMBERS:
+                        errors.append(f"{filename}:{line} {owner}: API names an unsupported Banter member ({member})")
+        if here != "api" and "Lifecycle" in code and any(event in code for event in public):
+            lifecycle = LifecycleScan(code, filename)
+            lifecycle.parse()
+            for site in lifecycle.sites():
+                if site.method == "on" and site.event in public:
+                    errors.append(f"{filename}:{site.line}: only API modules may listen to public event {site.event}")
+    return errors
 
 
 def role_errors(files, layers, paths, scans):
@@ -506,9 +566,9 @@ def role_errors(files, layers, paths, scans):
             expected = "single" if method == "role" else "list"
             if contract.kind != expected:
                 errors.append(f"{location} {method} needs a {expected} role for {role_name!r}")
-            if layers.get(filename) == "core" and member and member not in contract.members and member not in contract.values:
+            if layers.get(filename) in {"core", "api"} and member and member not in contract.members and member not in contract.values:
                 errors.append(f"{location} uses undeclared member {role_name}.{member}")
-        if layers.get(filename) == "core":
+        if layers.get(filename) in {"core", "api"}:
             for owner, line, kind, role_name, member in scan.alias_members():
                 contract = contracts.get(role_name)
                 if kind == "role" and contract and member not in contract.members and member not in contract.values:
@@ -650,7 +710,8 @@ def main():
         print(f"MODULE_LAYERS_PASS core={sum(layer == 'core' for layer in layers.values())} "
               f"engine_sites={len(actual) - native_sites} engine_references={actual.total() - native} "
               f"native_sites={native_sites} native_references={native} "
-              f"roles={len(contracts)} consumers={len(consumers)} groups={len(groups)}")
+              f"roles={len(contracts)} consumers={len(consumers)} groups={len(groups)} "
+              f"api={sum(layer == 'api' for layer in layers.values())}")
         return 0
     except (OSError, ValueError, KeyError) as error:
         print(f"MODULE_LAYERS_FAIL {error}")

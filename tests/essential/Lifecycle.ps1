@@ -1,6 +1,17 @@
 # SPDX-License-Identifier: MIT
 # These are ordered source lists, consumed by the shared fresh-environment runner.
 & {
+foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
+    @{
+        Name = "api-$apiCase"
+        NoConfig = $true
+        Files = @(
+            (Join-Path $Shared 'LivingFellowsAPI.lua'),
+            (Join-Path $Client 'SCApiDescriptor.lua'),
+            (Join-Path (Join-Path $ProjectRoot 'tests/api') ('api_' + $apiCase + '_harness.lua'))
+        )
+    }
+}
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }
@@ -249,6 +260,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'base_watch_harness.lua')) }
 @{ Name = 'bootstrap-lifecycle-and-world-report-reset'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Shared 'SCCall.lua'),
