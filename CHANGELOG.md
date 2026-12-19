@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.381 - Split native attacks into ordered stages
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Extract native strike checks into ordered stages and preserve refusal results, swing cleanup and the exact engine-call trace.
+
 ## 0.27.380 - Split native dispatch into ordered routes
 
 Bridge protocol 42.22-isocompanion-41.

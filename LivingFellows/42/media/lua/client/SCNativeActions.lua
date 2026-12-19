@@ -7134,13 +7134,17 @@ function actions.bodyStillTurning(actor, target, tx, ty, action, floorAttack)
     return true, off
 end
 
+local attackReadinessProbes = {
+    "isAttackStarted", "isPerformingAttackAnimation",
+    "isPerformingShoveAnimation", "isPerformingStompAnimation",
+}
+
 -- CanAttack and DoAttack do not include the input controller's recovery gates.
 -- The generic native update already decrements these values in game time.
 function actions.combatReadiness(actor, action)
     if verticalClimbProtected(actor) then return false, "native_climb_in_progress" end
-    for _, name in ipairs({ "isAttackStarted", "isPerformingAttackAnimation",
-        "isPerformingShoveAnimation", "isPerformingStompAnimation" }) do
-        local ok, active = invoke(actor, name)
+    for index = 1, #attackReadinessProbes do
+        local ok, active = invoke(actor, attackReadinessProbes[index])
         if ok and active == true then return false, "native_attack_active" end
     end
     local stateOk, stateName = invoke(actor, "getCompanionActionStateName")
@@ -7161,8 +7165,9 @@ function actions.combatReadiness(actor, action)
     return true, "combat_ready", delays
 end
 
-local function attack(actor, action, intent, provider)
-    local target = intent.target
+local attackStages = {}
+
+function attackStages.target(actor, action, target)
     if target == nil then
         return false, "attack intent has no target"
     end
@@ -7184,6 +7189,10 @@ local function attack(actor, action, intent, provider)
         and SC.role("externalNpcRecognition").relationship(target, actor) ~= "hostile" then
         return false, "alife_target_not_hostile"
     end
+    return true
+end
+
+function attackStages.holdAndReady(actor, action)
     -- Acquire stationary combat ownership before any range/equip/model check.
     -- A failed or completed swing must never revive a retained approach vector.
     if not actions.holdCombatPosition(actor) then
@@ -7192,6 +7201,10 @@ local function attack(actor, action, intent, provider)
     local recovered, recoveryReason = actions.combatReadiness(actor, action)
     if not recovered then return false, recoveryReason end
     pendingPurdyShots[actor] = nil
+    return true
+end
+
+function attackStages.reach(actor, action, intent, target)
     local inRange, rangeReason = nativeAttackRange(actor, action, intent)
     if not inRange then return false, rangeReason end
     if action ~= "attack_firearm" and SC.Topology
@@ -7209,6 +7222,10 @@ local function attack(actor, action, intent, provider)
             })
         if blocked then return false, "attack_path_blocked:" .. tostring(barrier) end
     end
+    return true
+end
+
+function attackStages.provider(actor, action, intent, provider)
     local handled, reason = useProvider(provider, "attack", actor, action, intent)
     if handled ~= nil then
         return handled, reason
@@ -7216,7 +7233,9 @@ local function attack(actor, action, intent, provider)
     if not provider.directNative then
         return false, reason
     end
+end
 
+function attackStages.capability(actor, action, intent, target)
     if intent.weapon ~= nil then
         local read, primary = invoke(actor, "getPrimaryHandItem")
         if not read or primary ~= intent.weapon then return false, "attack_weapon_not_equipped" end
@@ -7238,7 +7257,10 @@ local function attack(actor, action, intent, provider)
             return false, "floor attack target is not a live grounded character"
         end
     end
+    return true, nil, floorAttack
+end
 
+function attackStages.receipts(actor, action)
     -- CB-11. A pending record used to carry only the completed-hit serial, so
     -- it could not say which request a later result belonged to, nor notice
     -- that several results had arrived since. Capture the attempt and receipt
@@ -7264,7 +7286,10 @@ local function attack(actor, action, intent, provider)
     if activeOk and alreadyActive == true then
         return false, "native attack is already active"
     end
+    return true, nil, collisionSerial, attemptSerial, receiptSerial
+end
 
+function attackStages.vehicle(actor, action, intent, target)
     local vehicleOk, vehicle = invoke(actor, "getVehicle")
     if vehicleOk and vehicle ~= nil then
         if action ~= "attack_firearm" then
@@ -7279,7 +7304,10 @@ local function attack(actor, action, intent, provider)
             if not ready then return false, vehicleReason end
         end
     end
+    return true
+end
 
+function attackStages.aim(actor, action, target, floorAttack)
     local tx, ty = position(target)
     if tx == nil then
         return false, "attack target position is unavailable"
@@ -7298,6 +7326,117 @@ local function attack(actor, action, intent, provider)
         and actions.bodyStillTurning(actor, target, tx, ty, action, floorAttack) then
         return false, "native_body_turning"
     end
+    return true
+end
+
+function attackStages.prepareSwing(actor, action, intent, floorAttack)
+    local restoreActionState, restoreAuthorization
+    -- Use the player's explicit floor-attack input contract. CombatManager
+    -- recalculates and overwrites aimAtFloor/doShove during DoAttack; setting
+    -- those output flags alone can silently select a harmless standing shove.
+    local floorInputOk, floorInputSet = invoke(actor,
+        "setCompanionFloorAttackInput", floorAttack, action == "stomp")
+    if floorAttack and (not floorInputOk or floorInputSet ~= true) then
+        return "native floor-attack input could not be selected", restoreActionState, restoreAuthorization
+    end
+    invoke(actor, "setAimAtFloor", floorAttack)
+    if floorAttack and intent.target ~= nil then
+        -- Point both stomps and melee floor swings at the downed target. Build
+        -- 42's player collision path builds its floor hit list from
+        -- targetOnGround; the Java bridge then runs that one native collision.
+        invoke(actor, "setCompanionFloorTarget", intent.target)
+    end
+    local shoveStateOk, previousDoShove = invoke(actor, "isDoShove")
+    if not shoveStateOk then
+        return "native shove action state is unavailable", restoreActionState, restoreAuthorization
+    end
+    local grappleStateOk, previousDoGrapple = invoke(actor, "isDoGrapple")
+    if not grappleStateOk then
+        return "native grapple action state is unavailable", restoreActionState, restoreAuthorization
+    end
+    restoreActionState = function()
+        invoke(actor, "setDoShove", previousDoShove == true)
+        invoke(actor, "setDoGrapple", previousDoGrapple == true)
+    end
+    local shoveStateSet = invoke(actor, "setDoShove",
+        action == "shove" or action == "stomp")
+    local grappleStateSet = invoke(actor, "setDoGrapple", false)
+    if not shoveStateSet or not grappleStateSet then
+        return "native hand-to-hand action state could not be selected", restoreActionState, restoreAuthorization
+    end
+    if action == "attack_firearm" or action == "attack_melee" then
+        -- Firearms aim; a melee swing must not. Build 42's local player clears
+        -- aiming before a hand-weapon swing, and leaving it set keeps the
+        -- player action graph in the aiming/turning stance instead of entering
+        -- the swipe state, so the swing animation and its hit never run.
+        local aimOk = invoke(actor, "setIsAiming", action == "attack_firearm")
+        if not aimOk then
+            return "native weapon-ready state could not be requested", restoreActionState, restoreAuthorization
+        end
+    end
+
+    -- Build 42 does not make DoAttack() perform the normal player preflight.
+    -- CanAttack() initializes useHandWeapon and verifies the freshly equipped
+    -- hand model, current action state, condition and endurance. An equip can
+    -- be visible one frame before that model is attack-ready, so refuse this
+    -- pulse and let Combat retry rather than reporting a phantom swing.
+    local readyOk, ready = invoke(actor, "CanAttack")
+    if not readyOk then
+        return "native CanAttack preflight is unavailable", restoreActionState, restoreAuthorization
+    end
+    if ready ~= true then
+        return "native weapon is not attack-ready", restoreActionState, restoreAuthorization
+    end
+
+    local meleeAuthOk, previousMeleeAuth = invoke(actor,
+        "isAuthorizedHandToHandAction")
+    if not meleeAuthOk then
+        return "native melee-action authorization state is unavailable", restoreActionState, restoreAuthorization
+    end
+    local shoveAuthOk, previousShoveAuth = invoke(actor,
+        "isAuthorizedHandToHand")
+    if not shoveAuthOk then
+        return "native shove authorization state is unavailable", restoreActionState, restoreAuthorization
+    end
+    restoreAuthorization = function()
+        invoke(actor, "setAuthorizedHandToHandAction", previousMeleeAuth == true)
+        invoke(actor, "setAuthorizedHandToHand", previousShoveAuth == true)
+    end
+    local authorized = invoke(actor, "setAuthorizedHandToHandAction", true)
+    if not authorized then
+        return "native melee-action authorization could not be enabled", restoreActionState, restoreAuthorization
+    end
+    -- Authorize the hand-to-hand (shove) path only for an explicitly selected
+    -- shove/stomp. Build 42's CombatManager converts an authorized weapon attack
+    -- into a defensive shove, which moves the target but deals no damage, so a
+    -- companion "swings but never lands" even at a clean range while facing the
+    -- target. A weapon swing must not authorize hand-to-hand.
+    local wantsHandToHand = action == "shove" or action == "stomp"
+    local shoveAuthorized = invoke(actor, "setAuthorizedHandToHand", wantsHandToHand)
+    if not shoveAuthorized then
+        return "native shove authorization could not be updated", restoreActionState, restoreAuthorization
+    end
+    local attackType = type(_G) == "table" and rawget(_G, "AttackType") or nil
+    local attackTypeName = action == "attack_firearm" and "SHOT"
+        or action == "attack_melee" and "MELEE_SWING"
+        or action == "shove" and "SHOVE"
+        or action == "stomp" and "STOMP" or nil
+    local selected
+    if attackType ~= nil and attackTypeName ~= nil then
+        local selectedOk, value = pcall(function() return attackType[attackTypeName] end)
+        if selectedOk then selected = value end
+    end
+    if selected == nil then
+        return "native AttackType is unavailable for " .. action, restoreActionState, restoreAuthorization
+    end
+    local typeOk = invoke(actor, "setAttackType", selected)
+    if not typeOk then
+        return "native attack type could not be selected", restoreActionState, restoreAuthorization
+    end
+    return nil, restoreActionState, restoreAuthorization
+end
+
+function attackStages.swing(actor, action, intent, target, floorAttack, collisionSerial, attemptSerial, receiptSerial)
     -- Structured cleanup for any failure after the aim target is set but before
     -- the swing actually starts: clear the precise aim / floor-aim / downed-target
     -- the Java actor would otherwise keep re-facing every frame (which leaves the
@@ -7316,108 +7455,11 @@ local function attack(actor, action, intent, provider)
         return false, reason
     end
 
-    -- Use the player's explicit floor-attack input contract. CombatManager
-    -- recalculates and overwrites aimAtFloor/doShove during DoAttack; setting
-    -- those output flags alone can silently select a harmless standing shove.
-    local floorInputOk, floorInputSet = invoke(actor,
-        "setCompanionFloorAttackInput", floorAttack, action == "stomp")
-    if floorAttack and (not floorInputOk or floorInputSet ~= true) then
-        return fail("native floor-attack input could not be selected")
-    end
-    invoke(actor, "setAimAtFloor", floorAttack)
-    if floorAttack and intent.target ~= nil then
-        -- Point both stomps and melee floor swings at the downed target. Build
-        -- 42's player collision path builds its floor hit list from
-        -- targetOnGround; the Java bridge then runs that one native collision.
-        invoke(actor, "setCompanionFloorTarget", intent.target)
-    end
-    local shoveStateOk, previousDoShove = invoke(actor, "isDoShove")
-    if not shoveStateOk then
-        return fail("native shove action state is unavailable")
-    end
-    local grappleStateOk, previousDoGrapple = invoke(actor, "isDoGrapple")
-    if not grappleStateOk then
-        return fail("native grapple action state is unavailable")
-    end
-    restoreActionState = function()
-        invoke(actor, "setDoShove", previousDoShove == true)
-        invoke(actor, "setDoGrapple", previousDoGrapple == true)
-    end
-    local shoveStateSet = invoke(actor, "setDoShove",
-        action == "shove" or action == "stomp")
-    local grappleStateSet = invoke(actor, "setDoGrapple", false)
-    if not shoveStateSet or not grappleStateSet then
-        return fail("native hand-to-hand action state could not be selected")
-    end
-    if action == "attack_firearm" or action == "attack_melee" then
-        -- Firearms aim; a melee swing must not. Build 42's local player clears
-        -- aiming before a hand-weapon swing, and leaving it set keeps the
-        -- player action graph in the aiming/turning stance instead of entering
-        -- the swipe state, so the swing animation and its hit never run.
-        local aimOk = invoke(actor, "setIsAiming", action == "attack_firearm")
-        if not aimOk then
-            return fail("native weapon-ready state could not be requested")
-        end
-    end
+    local prepareReason
+    prepareReason, restoreActionState, restoreAuthorization =
+        attackStages.prepareSwing(actor, action, intent, floorAttack)
+    if prepareReason then return fail(prepareReason) end
 
-    -- Build 42 does not make DoAttack() perform the normal player preflight.
-    -- CanAttack() initializes useHandWeapon and verifies the freshly equipped
-    -- hand model, current action state, condition and endurance. An equip can
-    -- be visible one frame before that model is attack-ready, so refuse this
-    -- pulse and let Combat retry rather than reporting a phantom swing.
-    local readyOk, ready = invoke(actor, "CanAttack")
-    if not readyOk then
-        return fail("native CanAttack preflight is unavailable")
-    end
-    if ready ~= true then
-        return fail("native weapon is not attack-ready")
-    end
-
-    local meleeAuthOk, previousMeleeAuth = invoke(actor,
-        "isAuthorizedHandToHandAction")
-    if not meleeAuthOk then
-        return fail("native melee-action authorization state is unavailable")
-    end
-    local shoveAuthOk, previousShoveAuth = invoke(actor,
-        "isAuthorizedHandToHand")
-    if not shoveAuthOk then
-        return fail("native shove authorization state is unavailable")
-    end
-    restoreAuthorization = function()
-        invoke(actor, "setAuthorizedHandToHandAction", previousMeleeAuth == true)
-        invoke(actor, "setAuthorizedHandToHand", previousShoveAuth == true)
-    end
-    local authorized = invoke(actor, "setAuthorizedHandToHandAction", true)
-    if not authorized then
-        return fail("native melee-action authorization could not be enabled")
-    end
-    -- Authorize the hand-to-hand (shove) path only for an explicitly selected
-    -- shove/stomp. Build 42's CombatManager converts an authorized weapon attack
-    -- into a defensive shove, which moves the target but deals no damage, so a
-    -- companion "swings but never lands" even at a clean range while facing the
-    -- target. A weapon swing must not authorize hand-to-hand.
-    local wantsHandToHand = action == "shove" or action == "stomp"
-    local shoveAuthorized = invoke(actor, "setAuthorizedHandToHand", wantsHandToHand)
-    if not shoveAuthorized then
-        return fail("native shove authorization could not be updated")
-    end
-    local attackType = type(_G) == "table" and rawget(_G, "AttackType") or nil
-    local attackTypeName = action == "attack_firearm" and "SHOT"
-        or action == "attack_melee" and "MELEE_SWING"
-        or action == "shove" and "SHOVE"
-        or action == "stomp" and "STOMP" or nil
-    local selected
-    if attackType ~= nil and attackTypeName ~= nil then
-        local selectedOk, value = pcall(function() return attackType[attackTypeName] end)
-        if selectedOk then selected = value end
-    end
-    if selected == nil then
-        return fail("native AttackType is unavailable for " .. action)
-    end
-    local typeOk = invoke(actor, "setAttackType", selected)
-    if not typeOk then
-        return fail("native attack type could not be selected")
-    end
     -- Retreat and ordinary path movement own the forward vector until an
     -- attack starts. faceLocationF above changes the coarse sprite direction,
     -- but the precise hit arc can still point along the old run vector for the
@@ -7498,6 +7540,32 @@ local function attack(actor, action, intent, provider)
         }
     end
     return true, "attack_started"
+end
+
+local function attack(actor, action, intent, provider)
+    local target = intent.target
+    local allowed, reason = attackStages.target(actor, action, target)
+    if not allowed then return false, reason end
+    allowed, reason = attackStages.holdAndReady(actor, action)
+    if not allowed then return false, reason end
+    allowed, reason = attackStages.reach(actor, action, intent, target)
+    if not allowed then return false, reason end
+    local handled
+    handled, reason = attackStages.provider(actor, action, intent, provider)
+    if handled ~= nil then return handled, reason end
+
+    local floorAttack
+    allowed, reason, floorAttack = attackStages.capability(actor, action, intent, target)
+    if not allowed then return false, reason end
+    local collisionSerial, attemptSerial, receiptSerial
+    allowed, reason, collisionSerial, attemptSerial, receiptSerial = attackStages.receipts(actor, action)
+    if not allowed then return false, reason end
+    allowed, reason = attackStages.vehicle(actor, action, intent, target)
+    if not allowed then return false, reason end
+    allowed, reason = attackStages.aim(actor, action, target, floorAttack)
+    if not allowed then return false, reason end
+    return attackStages.swing(actor, action, intent, target, floorAttack,
+        collisionSerial, attemptSerial, receiptSerial)
 end
 
 local function reload(actor, intent, provider)
@@ -8436,7 +8504,12 @@ SC.NativeMovementActions.configure({
 
 -- Dispatch keeps the stock admission order. The route table is composed once
 -- below, while each route reads the current native family when it runs.
-local Dispatch = {}
+local Dispatch = {
+    seatedActivities = {
+        read = true, repair = true, craft_supply = true, ext_gesture = true,
+        write_diary = true, computer_use = true,
+    },
+}
 
 function Dispatch.arguments(actor, mode, intent, provider)
     if actor == nil or type(intent) ~= "table" or type(provider) ~= "table" then
@@ -8550,8 +8623,7 @@ function Dispatch.seating(actor, action)
     -- Reading, light repair and crafting may continue while seated. Every
     -- movement, combat, rescue, construction, window and vehicle action must
     -- first leave furniture or the engine can retain a seated animation/state.
-    local seatedActivity = action == "read" or action == "repair" or action == "craft_supply"
-        or action == "ext_gesture" or action == "write_diary" or action == "computer_use"
+    local seatedActivity = Dispatch.seatedActivities[action]
     if action == "sit_ground" then
         local standing, standingReason = leaveFurniture(actor)
         if not standing then return false, standingReason end
@@ -8752,31 +8824,39 @@ function Dispatch.move(actor, normalized, action, intent, provider, serviceWalk)
     return SC.NativeMovementActions.dispatch(actor, normalized, intent, provider)
 end
 
-function actions.dispatch(actor, mode, intent, provider)
-    local normalized, action = Dispatch.arguments(actor, mode, intent, provider)
-    if normalized == nil then return false, action end
-    local allowed, reason = Dispatch.length(action)
-    if not allowed then return false, reason end
-    allowed, reason = Dispatch.climb(actor, action)
-    if not allowed then return false, reason end
-    local urgent = isUrgentAction(action, intent)
-    allowed, reason = Dispatch.pacing(actor, intent, urgent)
-    if not allowed then return false, reason end
+-- Bind private stages once. Each stage still resolves the current native
+-- families and feature providers whenever dispatch calls it.
+function Dispatch.install()
+    local arguments, length, climb = Dispatch.arguments, Dispatch.length, Dispatch.climb
+    local pacing, activity, visual = Dispatch.pacing, Dispatch.activity, Dispatch.visual
+    local seating, route, move = Dispatch.seating, Dispatch.route, Dispatch.move
+    function actions.dispatch(actor, mode, intent, provider)
+        local normalized, action = arguments(actor, mode, intent, provider)
+        if normalized == nil then return false, action end
+        local allowed, reason = length(action)
+        if not allowed then return false, reason end
+        allowed, reason = climb(actor, action)
+        if not allowed then return false, reason end
+        local urgent = isUrgentAction(action, intent)
+        allowed, reason = pacing(actor, intent, urgent)
+        if not allowed then return false, reason end
 
-    local handled, outcome, serviceWalk = Dispatch.activity(actor, action, normalized, intent, urgent)
-    if handled ~= nil then return handled, outcome end
-    allowed, reason = Dispatch.visual(actor, action, urgent)
-    if not allowed then return false, reason end
-    allowed, reason = Dispatch.seating(actor, action)
-    if not allowed then return false, reason end
+        local handled, outcome, serviceWalk = activity(actor, action, normalized, intent, urgent)
+        if handled ~= nil then return handled, outcome end
+        allowed, reason = visual(actor, action, urgent)
+        if not allowed then return false, reason end
+        allowed, reason = seating(actor, action)
+        if not allowed then return false, reason end
 
-    local route = Dispatch.route(action, intent)
-    if route then
-        if not route.continues then return route.run(actor, action, intent, provider, normalized) end
-        route.run(actor, action, intent, provider, normalized)
+        local route = route(action, intent)
+        if route then
+            if not route.continues then return route.run(actor, action, intent, provider, normalized) end
+            route.run(actor, action, intent, provider, normalized)
+        end
+        return move(actor, normalized, action, intent, provider, serviceWalk)
     end
-    return Dispatch.move(actor, normalized, action, intent, provider, serviceWalk)
 end
+Dispatch.install()
 
 function actions.normalizeMode(mode)
     return normalizeMode(mode)

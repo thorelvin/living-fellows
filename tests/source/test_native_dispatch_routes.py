@@ -90,12 +90,20 @@ def check(source):
     if predicates != ["combat", "work"]:
         raise ValueError(f"native route predicates changed: {predicates}")
 
+    for loader in ("buildRouteIndex", "install"):
+        method = ["Dispatch", ".", loader, "("]
+        calls = [index for index in range(1, len(scan.words) - len(method) + 1)
+                 if scan.words[index:index + len(method)] == method
+                 and scan.words[index - 1] != "function"]
+        if len(calls) != 1 or scan.depths[calls[0]] != 1:
+            raise ValueError(f"Dispatch.{loader} must run once at load")
+
     dispatch = None
     for start, stop in scan.functions:
         name = "".join(scan.words[start:stop])
         if name == "actions.dispatch":
             dispatch = check_function(scan, start - 1, name, 30)
-        elif name.startswith("Dispatch.") and name != "Dispatch.buildRouteIndex":
+        elif name.startswith("Dispatch.") and name not in {"Dispatch.buildRouteIndex", "Dispatch.install"}:
             peak = max(peak, check_function(scan, start - 1, name, 40))
     if dispatch is None:
         raise ValueError("missing native dispatch entry point")
