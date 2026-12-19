@@ -1,19 +1,38 @@
+events	companion.died	{"added": "1.0", "fields": {"at": "real-time milliseconds", "companion": "companion ID"}}
+events	companion.left	{"added": "1.0", "detail": "A companion's death is followed by this event with reason retired once removal commits.", "fields": {"companion": "companion ID", "reason": "departure reason"}}
+events	companion.recruited	{"added": "1.0", "fields": {"at": "real-time milliseconds", "companion": "companion ID"}}
+events	game.ready	{"added": "1.0", "detail": "The payload is an empty table.", "fields": []}
+events	order.changed	{"added": "1.0", "fields": {"companion": "companion ID", "order": "new order", "previous": "previous order or nil", "serial": "order change sequence number"}}
+events	trip.departed	{"added": "1.0", "fields": {"kind": "expedition kind", "members": "array of companion IDs", "trip": "trip ID"}}
+events	trip.returned	{"added": "1.0", "fields": {"kind": "expedition kind", "members": "array of companion IDs", "outcome": "return outcome", "trip": "trip ID"}}
 functions	API.addon	{"added": "1.0", "arguments": ["definition:AddonDefinition"], "reasons": ["api_sealed", "addon_definition_invalid", "addon_id_invalid", "addon_id_taken", "addon_name_invalid", "addon_version_invalid", "addon_api_invalid", "needs API <requested>; this Living Fellows provides <current>"], "returns": ["lf:AddonHandle|nil", "reason?:string"]}
 functions	API.addons	{"added": "1.0", "arguments": [], "returns": ["addons:AddonSummary[]"]}
 functions	API.supports	{"added": "1.0", "arguments": ["requested:string"], "returns": ["supported:boolean"]}
+functions	lf.companions.get	{"added": "1.0", "arguments": ["id:string"], "detail": "Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.", "returns": ["snapshot:CompanionSnapshot|nil"]}
+functions	lf.companions.list	{"added": "1.0", "arguments": [], "detail": "Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.", "returns": ["ids:string[]"]}
+functions	lf.events.off	{"added": "1.0", "arguments": ["event:string"], "reasons": ["event_not_public"], "returns": ["accepted:boolean", "reason?:string"]}
+functions	lf.events.on	{"added": "1.0", "arguments": ["event:string", "fn:function(EventPayload)"], "detail": "Receives only future events on a background scheduler slice. Registering again replaces this add-on's listener for the event.", "reasons": ["event_not_public", "event_callback_invalid", "addon_disabled"], "returns": ["accepted:boolean", "reason?:string"]}
 functions	lf.isActive	{"added": "1.0", "arguments": [], "returns": ["active:boolean"]}
 functions	lf.voice.define	{"added": "1.0", "arguments": ["name:string", "lines:VoiceSpecification"], "detail": "On success, returns the registered name prefixed with the add-on ID and a colon.", "reasons": ["api_sealed", "voice_name_invalid", "voice_topic_taken", "dialogue_placeholder_unapproved", "dialogue_line_duplicate", "invalid_dialogue_pool", "invalid_dialogue_voice_key", "invalid_dialogue_lines", "voice_registration_limit"], "returns": ["accepted:boolean", "topic_or_reason:string"]}
 functions	lf.voice.extend	{"added": "1.0", "arguments": ["topic:string", "lines:VoiceSpecification"], "detail": "Collects a defensive copy. A conflict discovered in a later pool or add-on disables this add-on's voice at seal and logs the reason.", "reasons": ["api_sealed", "topic_not_public", "voice_key_not_public", "dialogue_placeholder_unapproved", "dialogue_line_duplicate", "invalid_dialogue_pool", "invalid_dialogue_voice_key", "invalid_dialogue_lines", "voice_registration_limit"], "returns": ["accepted:boolean", "reason?:string"]}
 functions	lf.voice.say	{"added": "1.0", "arguments": ["companionId:string", "topic:string", "arguments?:VoiceArguments"], "detail": "One successful line per add-on per 30 seconds, subject to the existing party speech budget.", "reasons": ["addon_voice_disabled", "api_inactive", "topic_not_public", "unknown_companion", "topic_unavailable", "voice_arguments_invalid", "addon_speech_cooldown", "speech_budget", "speaker_asleep", "speech_rejected", "speech_unavailable"], "returns": ["spoken:boolean", "reason?:string"]}
 properties	API.deprecated	{"added": "1.0", "type": "table"}
 properties	API.version	{"added": "1.0", "type": "string", "value": "1.0"}
+properties	lf.companions	{"added": "1.0", "type": "CompanionHandle"}
+properties	lf.events	{"added": "1.0", "type": "EventHandle"}
 properties	lf.voice	{"added": "1.0", "type": "VoiceHandle"}
 records	AddonDefinition	{"added": "1.0", "fields": {"api": "required API major.minor version string", "id": "string, 3–48 bytes using lowercase letters, digits, dots or dashes", "name": "string, 1–96 bytes", "version": "string, 1–32 bytes"}}
-records	AddonHandle	{"added": "1.0", "fields": {"isActive": "function", "voice": "VoiceHandle"}}
+records	AddonHandle	{"added": "1.0", "fields": {"companions": "CompanionHandle", "events": "EventHandle", "isActive": "function", "voice": "VoiceHandle"}}
 records	AddonSummary	{"added": "1.0", "fields": {"id": "string", "name": "string", "version": "string"}}
+records	CompanionHandle	{"added": "1.0", "fields": {"get": "function", "list": "function"}}
+records	EventHandle	{"added": "1.0", "fields": {"off": "function", "on": "function"}}
 records	VoiceArguments	{"added": "1.0", "detail": "A dense array of strings, finite numbers or booleans supplied to the numbered placeholders.", "maxValues": 16, "stringBytes": 189}
 records	VoiceHandle	{"added": "1.0", "fields": {"define": "function", "extend": "function", "say": "function"}}
 records	VoiceSpecification	{"added": "1.0", "definitionName": "1–48 lowercase letters, digits, dots, underscores or dashes, starting with a letter or digit", "detail": "Voice keys map to nonempty arrays of text or {text, clean = text} pairs. Registers map brave to a steady line array. An extend uses the keys and placeholders declared by its public topic.", "lineBytes": 189, "maxPlaceholders": 16, "maxQueuedEntries": 8192}
+snapshot	ActivityId	{"added": "1.0", "values": ["idle", "following", "guarding", "moving", "working", "scavenging", "resting", "personal_care", "social", "combat", "vehicle", "away", "unavailable", "other"]}
+snapshot	CompanionSnapshot	{"added": "1.0", "fields": {"activity": "ActivityId", "alive": "boolean or nil when unavailable", "health": "HealthBand or nil when unavailable", "id": "stable companion ID", "inVehicle": "boolean", "name": "string", "nickname": "string or nil", "onTrip": "boolean", "order": "OrderId", "x": "number or nil", "y": "number or nil", "z": "number or nil"}}
+snapshot	HealthBand	{"added": "1.0", "values": ["fine (90% or more)", "hurt (60% to under 90%)", "badly_hurt (30% to under 60%)", "critical (under 30%)"]}
+snapshot	OrderId	{"added": "1.0", "values": ["base_duty", "check_room", "dismissed", "expedition", "faction_duty", "follow", "going_home", "guard", "interact", "move_to", "regroup", "retreat", "stay", "unavailable", "wander", "work", "other"]}
 topics	ambient.dusk	{"added": "1.0", "owner": "Dialogue", "placeholders": [], "trigger": "The group notices evening approaching away from camp.", "voices": ["brave", "caring", "cautious", "common", "low", "practical"]}
 topics	ambient.dusk.camp	{"added": "1.0", "owner": "Dialogue", "placeholders": [], "trigger": "The group notices evening approaching at camp.", "voices": ["brave", "caring", "cautious", "common", "low", "practical"]}
 topics	ambient.fog	{"added": "1.0", "owner": "Dialogue", "placeholders": [], "trigger": "A companion comments on fog.", "voices": ["brave", "caring", "cautious", "common", "low", "practical"]}

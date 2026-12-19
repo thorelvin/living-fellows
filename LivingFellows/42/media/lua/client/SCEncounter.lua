@@ -3922,19 +3922,20 @@ function Encounter.update(actor, player, runtime)
     return neutralUpdate(actor, player, rootRuntime, snapshot, state)
 end
 
-local function visibleStatus(state)
+local function visibleStatus(state, readOnly)
     if not state then return nil end
     if state.task then return state.task end
     if state.lastStatus and now() <= (tonumber(state.lastStatus.expires) or 0) then
         return state.lastStatus
     end
-    state.lastStatus = nil
+    if not readOnly then state.lastStatus = nil end
     return nil
 end
 
-function Encounter.activity(actor)
-    local status = actor and visibleStatus(states[actor]) or nil
+function Encounter.activity(actor, public)
+    local status = actor and visibleStatus(states[actor], public) or nil
     if not status then return nil end
+    if public then return "scavenging" end
     if status.pendingItem and states[actor] and states[actor].visit then
         return type(getText) == "function" and getText("UI_SC_Loot_Checking") or "Checking container contents"
     end

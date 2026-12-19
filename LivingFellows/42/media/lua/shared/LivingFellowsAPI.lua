@@ -126,6 +126,15 @@ local publicCatalog = {
         ["voice.wood.load"] = { voices = { ["brave"] = true, ["common"] = true, ["practical"] = true }, placeholders = {  } },
         ["voice.wood.timber"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
     },
+    events = {
+        ["companion.died"] = true,
+        ["companion.left"] = true,
+        ["companion.recruited"] = true,
+        ["game.ready"] = true,
+        ["order.changed"] = true,
+        ["trip.departed"] = true,
+        ["trip.returned"] = true,
+    },
 }
 -- END GENERATED API CATALOG
 
@@ -268,6 +277,45 @@ local function voiceHandle(record)
     }
 end
 
+local function setEvent(record, event, callback)
+    if type(event) ~= "string" or not publicCatalog.events[event] then return false, "event_not_public" end
+    if callback and Host.disabledReason(record, "events") then return false, "addon_disabled" end
+    if Host.events then return Host.events.set(record, event, callback) end
+    record.eventListeners = record.eventListeners or {}
+    record.eventListeners[event] = callback
+    return true
+end
+
+local function eventHandle(record)
+    return {
+        on = function(event, callback)
+            if type(callback) ~= "function" then return false, "event_callback_invalid" end
+            return setEvent(record, event, callback)
+        end,
+        off = function(event) return setEvent(record, event, nil) end,
+    }
+end
+
+local function companionHandle(record)
+    return {
+        list = function()
+            if Host.views and Host.isActive(record) then return Host.views.list() end
+            return {}
+        end,
+        get = function(id)
+            if Host.views and Host.isActive(record) then return Host.views.get(id) end
+        end,
+    }
+end
+
+function Host.startRuntime(scheduler, performance)
+    if Host.events then
+        local okay = pcall(Host.events.startRuntime, scheduler, performance and performance.preciseNowMs)
+        if not okay then log("event scheduler unavailable") end
+    end
+    if Host.views then Host.views.setPerformance(performance) end
+end
+
 function API.addon(definition)
     if sealed or collectionClosed then return nil, "api_sealed" end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
@@ -295,7 +343,12 @@ function API.addon(definition)
     }
     records[id] = record
     hasAddons = true
-    return { isActive = function() return Host.isActive(record) end, voice = voiceHandle(record) }
+    return {
+        isActive = function() return Host.isActive(record) end,
+        voice = voiceHandle(record),
+        events = eventHandle(record),
+        companions = companionHandle(record),
+    }
 end
 
 function Host.registrationAllowed()

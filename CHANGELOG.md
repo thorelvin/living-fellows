@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.391 - Companion events and snapshots
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Adds seven queued add-on events and read-only companion snapshots with separate performance tracking.
+
 ## 0.27.390 - Public add-on voice topics
 
 Bridge protocol 42.22-isocompanion-41.

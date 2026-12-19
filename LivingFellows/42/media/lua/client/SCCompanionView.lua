@@ -38,6 +38,75 @@ local activities = {
     UI_SC_HomeTrip_WithGroup = "with_group",
 }
 
+local publicOrders = {
+    base_duty = "base_duty", check_room = "check_room", dismissed = "dismissed",
+    expedition = "expedition", faction_duty = "faction_duty", follow = "follow",
+    UI_SC_HomeTrip_GoingHome = "going_home", guard = "guard", interact = "interact",
+    move_to = "move_to", regroup = "regroup", retreat = "retreat", stay = "stay",
+    unavailable = "unavailable", wander = "wander", work = "work",
+}
+
+-- Internal activity names can change without changing the add-on vocabulary.
+local publicActivities = {}
+for category, names in pairs({
+    idle = "idle stay purposeful_idle UI_SC_HomeTrip_Stopped UI_SC_HomeTrip_Holding",
+    following = "follow regroup",
+    guarding = "guard alert base_alert tactical window_watch",
+    moving = "move_to movement wander check_room pacing climb_ladder climb_down_ladder clearing_ladder "
+        .. "climb_window leave_base leave_group walk_to_square ordered_move UI_SC_HomeTrip_Walking "
+        .. "UI_SC_HomeTrip_ComingBack UI_SC_HomeTrip_Resuming UI_SC_HomeTrip_Arriving",
+    working = "base_duty base_work work faction faction_duty interact departure_preparation expedition_delivery "
+        .. "expedition_forage expedition_force_entry expedition_fuel expedition_trap_line field_work fishing "
+        .. "fishing_preparation force_tool_return generator_service logistics water_refill wood wood_preparation "
+        .. "radio_setup study_corpse repair craft_supply patch clean_base tidy_camp gear_check "
+        .. "radio_check dig_grave fill_grave grab_body drop_body burn_body bury_body chop_tree "
+        .. "saw_logs barricade dismantle force_open refill_drinking_water",
+    scavenging = "scavenging scavenge encounter loot_container",
+    resting = "downtime rest_bed rest_floor sit sit_ground tv_watch radio_listen computer_use read "
+        .. "write_diary weather_recovery smoke_break drink_break",
+    personal_care = "medical needs infection_crisis wash_self wash_equipment wash_bandage shower "
+        .. "replace_bandage workout recover_from_downed eat_food drink_item drink_source",
+    social = "conversation grief_response joy_response mental_episode ritual social_participant "
+        .. "pay_respects leader_check_in social_gift",
+    combat = "combat retreat approach backstep escape hold_range kite melee reload shoot shove "
+        .. "stomp unjam attack_firearm attack_melee combat_approach combat_retreat corner_escape "
+        .. "human_threat_retreat ordered_retreat suppress_fire",
+    vehicle = "vehicle driving approach_vehicle board_vehicle exit_vehicle drive_route steer collision_recovery "
+        .. "UI_SC_HomeTrip_Driving UI_SC_HomeTrip_BoardingShort UI_SC_HomeTrip_ParkingShort "
+        .. "UI_SC_HomeTrip_RadioStopping",
+    away = "away UI_SC_HomeTrip_WithGroup",
+    unavailable = "unavailable dead dismissed",
+}) do
+    for name in string.gmatch(names, "%S+") do publicActivities[name] = category end
+end
+
+local publicActionOwners = {
+    camp_fire = "working", ["chef-heat"] = "working", ["combat-loadout"] = "combat",
+    downtime = "resting", drive = "vehicle", encounter = "scavenging",
+    farming = "working", fishing_net = "working", locomotion = "moving",
+    logistics = "working", managed_recovery = "personal_care", medical = "personal_care",
+    pickup = "vehicle", radio_work = "working", vehicle = "vehicle", work = "working",
+    SCBandageWashing = "personal_care", SCBaseFuel = "working", SCBaseWork = "working",
+    SCChefWork = "working", SCCombat = "combat", SCDowntime = "resting",
+    SCEncounter = "scavenging", SCExpeditionFuel = "working", SCExpeditionWood = "working",
+    SCFactionContracts = "working", SCFarmWork = "working", SCFieldWork = "working",
+    SCFloorSort = "working", SCForage = "working", SCForceEntry = "working",
+    SCLogistics = "working", SCLogYard = "working", SCMedicKit = "personal_care",
+    SCNativeWorkout = "personal_care", SCPersonalItems = "personal_care", SCPreserve = "working",
+    SCProduction = "working", SCRelationshipHelp = "social", SCTailoring = "working",
+    SCTaxiFares = "vehicle", SCTrade = "social", SCTraderVisits = "social",
+    SCTrapCraftWork = "working", SCTrapperWork = "working", SCVehicleUnload = "working",
+    SCWorkTransport = "working",
+}
+
+local function publicActivity(row)
+    if row.expeditionAway == true then return "away" end
+    local activity = publicActivities[row.activity]
+    if activity then return activity end
+    local action = row.actionSummary
+    return action and action.active == true and publicActionOwners[action.owner] or "other"
+end
+
 local reportedUnknown = {}
 local function stableId(values, field, value)
     if value == nil then return "other" end
@@ -69,7 +138,7 @@ function View.displayName(entry, actor, id, fallback, showNicknames, settingsFor
     return ok and type(name) == "string" and name ~= "" and name or fallback
 end
 
--- Keep these provisional bands internal until the public API is approved.
+-- Health bands are shared by the private view and the public contract.
 local function healthBand(health)
     if type(health) ~= "number" or health ~= health or health == math.huge or health == -math.huge then
         return nil
@@ -87,15 +156,26 @@ local function coordinate(actor, method)
     return nil
 end
 
-function View.snapshot(id, player)
+function View.listIds()
+    local ids = {}
+    local registry = SC.Registry
+    if registry and type(registry.snapshot) == "function" then
+        for _, record in ipairs(registry.snapshot()) do
+            if record.recruited == true then ids[#ids + 1] = record.id end
+        end
+    end
+    return ids
+end
+
+function View.snapshot(id, player, public)
     local registry, ui = SC.Registry, SC.UI
     if type(id) ~= "string" or not registry or not ui
         or type(registry.byId) ~= "function" or type(ui.describeSnapshotEntry) ~= "function" then
         return nil
     end
     local record = registry.byId(id)
-    if not record then return nil end
-    local row, showNicknames = ui.describeSnapshotEntry(record.actor or record, player)
+    if not record or public and record.recruited ~= true then return nil end
+    local row, showNicknames = ui.describeSnapshotEntry(record.actor or record, player, public)
     local actor = row.actor == record.actor and row.actor or nil
     local vehicle = row.vehicleStatus and row.vehicleStatus.status
     local nickname = showNicknames and SC.Config.get("nicknamesEnabled") ~= false
@@ -106,8 +186,8 @@ function View.snapshot(id, player)
         name = row.name,
         nickname = nickname and nickname.text or nil,
         alive = row.alive,
-        order = stableId(orders, "order", row.order),
-        activity = stableId(activities, "activity", row.activity),
+        order = public and (publicOrders[row.order] or "other") or stableId(orders, "order", row.order),
+        activity = public and publicActivity(row) or stableId(activities, "activity", row.activity),
         onTrip = row.expeditionMember == true,
     }
     -- Unobserved and unloaded actors carry no location, health or seat facts.

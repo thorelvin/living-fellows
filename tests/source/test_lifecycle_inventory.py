@@ -15,7 +15,7 @@ from test_kahlua_headroom import LUA_ROOT
 
 
 INVENTORY = Path(__file__).with_name("lifecycle_inventory.tsv")
-METHODS = {"on", "has", "call", "prepare", "notify"}
+METHODS = {"on", "off", "has", "call", "prepare", "notify"}
 HEADER = ("event", "kind", "site", "role", "arguments")
 
 
@@ -30,7 +30,7 @@ class Site:
     fields: tuple[str, ...]
 
     def row(self):
-        role = {"on": "listener", "has": "guard"}.get(self.method, "sender")
+        role = {"on": "listener", "off": "detach", "has": "guard"}.get(self.method, "sender")
         return self.event, self.method, f"{self.file}:{self.line}", role, self.arguments or "-"
 
 
@@ -75,11 +75,11 @@ class LifecycleScan(LayerScan):
             if event is None:
                 raise ValueError(f"{self.filename}:{self.line(index)} {method} requires a literal lifecycle name")
             args = list(self.arguments_at(opening))[argument + 1:]
-            if method == "on":
+            if method in {"on", "off"}:
                 # Listening identity, not the body of the listener.
                 identity = self.argument_literal(opening, argument + 1)
                 if identity is None:
-                    raise ValueError(f"{self.filename}:{self.line(index)} on requires a literal listener identity")
+                    raise ValueError(f"{self.filename}:{self.line(index)} {method} requires a literal listener identity")
                 arguments = identity
             else:
                 arguments = ", ".join("".join(self.words[start:stop]) for start, stop in args)
@@ -162,6 +162,11 @@ def verify_contracts(sites, contracts, expected):
         if public:
             if kind != "notify" or len(notifications) != 1:
                 raise ValueError(f"{event!r} requires exactly one public notify sender")
+            binds = [(site.method, site.file, site.arguments) for site in calls
+                     if site.method in {"on", "off"}]
+            expected_binds = [(method, "client/SCApiEvents.lua", "api") for method in ("off", "on")]
+            if sorted(binds) != expected_binds:
+                raise ValueError(f"{event!r} requires one API listener and matching detach")
             sender = notifications[0]
             if sender.arguments[:1] != "{" or sender.arguments[-1:] != "}" or sender.fields != tuple(shape):
                 raise ValueError(f"{sender.file}:{sender.line} mismatched public payload for {event!r}")

@@ -12,6 +12,12 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
         )
     }
 }
+@{ Name = 'api-events'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'events_harness.lua'))
+}
 @{ Name = 'api-voice'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

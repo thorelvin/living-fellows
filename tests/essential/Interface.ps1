@@ -78,10 +78,12 @@ $interfacePanelFiles = @(
     Golden = (Join-Path $Gameplay 'companion_panel_matrix.golden.txt')
     Files = @(
         (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+        (Join-Path $Shared 'LivingFellowsAPI.lua'),
         (Join-Path $Shared 'SCNamespace.lua'),
         (Join-Path $Shared 'SCCall.lua'),
         (Join-Path $Shared 'SCCampJobs.lua'),
         (Join-Path $Shared 'SCConfig.lua'),
+        (Join-Path $Client 'SCApiViews.lua'),
         (Join-Path $Client 'SCActionFeedback.lua'),
         (Join-Path $GameRoot 'media\lua\shared\ISBaseObject.lua'),
         (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
@@ -98,7 +100,8 @@ $interfacePanelFiles = @(
         (Join-Path $Client 'SCUISocial.lua'),
         (Join-Path $Client 'SCUI.lua'),
         (Join-Path $UI 'SCCompanionPanelMatrix.lua'),
-        (Join-Path $UI 'SCCompanionViewTests.lua')
+        (Join-Path $UI 'SCCompanionViewTests.lua'),
+        (Join-Path $UI 'SCApiCompanionViewTests.lua')
     )
 }
 @{ Name = 'interface-profile-storage'; Files = @(

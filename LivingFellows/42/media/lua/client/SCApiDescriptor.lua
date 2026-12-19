@@ -8,6 +8,8 @@ local Descriptor = {
         ["API.version"] = { added = "1.0", type = "string", value = "1.0" },
         ["API.deprecated"] = { added = "1.0", type = "table" },
         ["lf.voice"] = { added = "1.0", type = "VoiceHandle" },
+        ["lf.events"] = { added = "1.0", type = "EventHandle" },
+        ["lf.companions"] = { added = "1.0", type = "CompanionHandle" },
     },
     functions = {
         ["API.addon"] = {
@@ -28,6 +30,24 @@ local Descriptor = {
         },
         ["lf.isActive"] = {
             added = "1.0", arguments = {}, returns = { "active:boolean" },
+        },
+        ["lf.events.on"] = {
+            added = "1.0", arguments = { "event:string", "fn:function(EventPayload)" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "event_not_public", "event_callback_invalid", "addon_disabled" },
+            detail = "Receives only future events on a background scheduler slice. Registering again replaces this add-on's listener for the event.",
+        },
+        ["lf.events.off"] = {
+            added = "1.0", arguments = { "event:string" },
+            returns = { "accepted:boolean", "reason?:string" }, reasons = { "event_not_public" },
+        },
+        ["lf.companions.list"] = {
+            added = "1.0", arguments = {}, returns = { "ids:string[]" },
+            detail = "Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.",
+        },
+        ["lf.companions.get"] = {
+            added = "1.0", arguments = { "id:string" }, returns = { "snapshot:CompanionSnapshot|nil" },
+            detail = "Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.",
         },
         ["lf.voice.extend"] = {
             added = "1.0",
@@ -76,11 +96,15 @@ local Descriptor = {
             },
         },
         AddonHandle = {
-            added = "1.0", fields = { isActive = "function", voice = "VoiceHandle" },
+            added = "1.0",
+            fields = { isActive = "function", voice = "VoiceHandle", events = "EventHandle",
+                companions = "CompanionHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },
         },
+        EventHandle = { added = "1.0", fields = { on = "function", off = "function" } },
+        CompanionHandle = { added = "1.0", fields = { list = "function", get = "function" } },
         VoiceHandle = {
             added = "1.0", fields = { extend = "function", define = "function", say = "function" },
         },
@@ -216,8 +240,43 @@ local Descriptor = {
             voices = { "brave", "caring", "cautious", "common", "hopeful", "low", "practical", "stressed" },
             placeholders = { }, trigger = "A companion starts studying a corpse." },
     },
-    events = {},
-    snapshot = {},
+    events = {
+        ["companion.recruited"] = { added = "1.0",
+            fields = { companion = "companion ID", at = "real-time milliseconds" } },
+        ["companion.died"] = { added = "1.0",
+            fields = { companion = "companion ID", at = "real-time milliseconds" } },
+        ["companion.left"] = { added = "1.0",
+            fields = { companion = "companion ID", reason = "departure reason" },
+            detail = "A companion's death is followed by this event with reason retired once removal commits." },
+        ["order.changed"] = { added = "1.0",
+            fields = { companion = "companion ID", order = "new order", previous = "previous order or nil",
+                serial = "order change sequence number" } },
+        ["trip.departed"] = { added = "1.0",
+            fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs" } },
+        ["trip.returned"] = { added = "1.0",
+            fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs",
+                outcome = "return outcome" } },
+        ["game.ready"] = { added = "1.0", fields = {}, detail = "The payload is an empty table." },
+    },
+    snapshot = {
+        CompanionSnapshot = { added = "1.0",
+            fields = {
+                id = "stable companion ID", name = "string", nickname = "string or nil",
+                alive = "boolean or nil when unavailable", order = "OrderId", activity = "ActivityId",
+                onTrip = "boolean", inVehicle = "boolean", health = "HealthBand or nil when unavailable",
+                x = "number or nil", y = "number or nil", z = "number or nil",
+            } },
+        OrderId = { added = "1.0",
+            values = { "base_duty", "check_room", "dismissed", "expedition", "faction_duty", "follow",
+                "going_home", "guard", "interact", "move_to", "regroup", "retreat", "stay", "unavailable",
+                "wander", "work", "other" } },
+        ActivityId = { added = "1.0",
+            values = { "idle", "following", "guarding", "moving", "working", "scavenging", "resting",
+                "personal_care", "social", "combat", "vehicle", "away", "unavailable", "other" } },
+        HealthBand = { added = "1.0",
+            values = { "fine (90% or more)", "hurt (60% to under 90%)", "badly_hurt (30% to under 60%)",
+                "critical (under 30%)" } },
+    },
     deprecated = {},
 }
 

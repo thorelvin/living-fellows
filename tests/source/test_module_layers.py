@@ -35,7 +35,8 @@ ROLE_IMPLEMENTATION = {f"SC.{name}" for name in ROLE_METHODS}
 NAMESPACE_NAMES = {"SC", "LivingFellows"}
 API_SHARED = "shared/LivingFellowsAPI.lua"
 API_COMPOSITION = {"client/SCBootstrap.lua", "client/SCPersistence.lua", "client/SCRuntime.lua"}
-API_BIND_POINTS = {("client/SCBootstrap.lua", "onInitGlobalModData")}
+API_BIND_POINTS = {("client/SCBootstrap.lua", "onInitGlobalModData"),
+                   ("client/SCRuntime.lua", "runtime.start")}
 API_FEATURES = {"client/SCDialogue.lua", "client/SCCompanionView.lua"}
 API_BANTER_MEMBERS = {"budgetAllows", "spendBudget"}
 

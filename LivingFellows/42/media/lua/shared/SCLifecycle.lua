@@ -68,6 +68,19 @@ function Lifecycle.on(event, name, fn, options)
     channels[event] = handlers
 end
 
+function Lifecycle.off(event, name)
+    local current = channels[event]
+    if not current then return false end
+    local retained = {}
+    local removed = false
+    for _, handler in ipairs(current) do
+        if handler.name == name then removed = true
+        else retained[#retained + 1] = handler end
+    end
+    if removed then channels[event] = #retained > 0 and retained or nil end
+    return removed
+end
+
 function Lifecycle.has(event)
     return channels[event] ~= nil
 end

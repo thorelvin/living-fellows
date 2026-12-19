@@ -1927,14 +1927,16 @@ end
 -- The UI, relationship replies and autonomous requests must agree about bags.
 Commands.carriedSupplies = inventorySummary
 
-local function currentActivity(actor, state)
+local function currentActivity(actor, state, public)
     if SC.Encounter and type(SC.Encounter.activity) == "function" then
-        local ok, activity = pcall(SC.Encounter.activity, actor)
+        local ok, activity = pcall(SC.Encounter.activity, actor, public)
         if ok and activity then return activity end
     end
     if SC.Decision and type(SC.Decision.peek) == "function" then
         local decision = SC.Decision.peek(actor)
-        if decision and decision.current then return decision.current end
+        if decision and decision.current and (not public or decision.current ~= "downtime") then
+            return decision.current
+        end
     end
     if SC.Downtime and type(SC.Downtime.peek) == "function" then
         local downtime = SC.Downtime.peek(actor)
@@ -2015,7 +2017,7 @@ end
 
 -- Read-only query in the behavioral sense: it does not create command state,
 -- write mod data, reserve objects, move actors, or change any subsystem.
-function Commands.describe(companionId, player)
+function Commands.describe(companionId, player, public)
     local actor, entry = U().resolveActor(companionId)
     if not actor then
         return {
@@ -2065,7 +2067,7 @@ function Commands.describe(companionId, player)
         if ok then medical = value end
     end
     medical = medical or { health = U().nativeHealth(actor), wounds = {}, woundCount = 0, knoxInfected = false, infectionLevel = 0 }
-    local performance = SC.Performance
+    local performance = not public and SC.Performance or nil
     local inventoryStarted = performance and type(performance.preciseNowMs) == "function"
         and performance.preciseNowMs() or nil
     local supplies = inventorySummary(actor)
@@ -2128,7 +2130,7 @@ function Commands.describe(companionId, player)
         if ok and type(value) == "table" then vehicleStatus = value end
     end
     local scavengeStatus
-    if SC.Encounter and type(SC.Encounter.status) == "function" then
+    if not public and SC.Encounter and type(SC.Encounter.status) == "function" then
         local ok, value = pcall(SC.Encounter.status, actor)
         if ok and type(value) == "table" then scavengeStatus = value end
     end
@@ -2158,7 +2160,7 @@ function Commands.describe(companionId, player)
         distance = player and U().distance(actor, player) or math.huge,
         order = state.order,
         activity = ladderActivity or actionSummary and actionSummary.active == true
-            and actionSummary.action or currentActivity(actor, state),
+            and actionSummary.action or currentActivity(actor, state, public),
         actionSummary = actionSummary,
         intent = currentIntent(actor),
         combatPlan = currentSquadPlan(actor),

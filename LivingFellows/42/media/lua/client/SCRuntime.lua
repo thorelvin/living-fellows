@@ -2084,6 +2084,9 @@ function runtime.start()
         .. " save=" .. tostring(SC.Identity.worldSaveKey)
         .. "/schema-" .. tostring(SC.Identity.saveSchema)
         .. " actors=" .. (ready == true and "enabled" or "disabled"))
+    if SC.ApiHost and SC.ApiHost.hasAddons() then
+        SC.ApiHost.startRuntime(SC.Scheduler, SC.Performance)
+    end
     if SC.Lifecycle and SC.Lifecycle.has("game.ready") then
         SC.Lifecycle.notify("game.ready", {})
     end

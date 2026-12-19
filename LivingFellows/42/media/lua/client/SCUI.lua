@@ -990,13 +990,13 @@ function UI.displayName(entry, fallback, showNicknames)
     return SC.CompanionView.displayName(entry, actor, id, fallback, showNicknames, UI.getSettings)
 end
 
-function UI.describeSnapshotEntry(entry, player)
+function UI.describeSnapshotEntry(entry, player, public)
     local primary = playerForUI()
     local data = primary and safeMethod(primary, "getModData") or nil
     local settings = UI._sessionSettings
     if type(data) == "table" then settings = data[UI.SETTINGS_KEY] end
     local showNicknames = type(settings) ~= "table" or settings.showNicknames ~= false
-    return UI.describeEntry(entry, player or primary, showNicknames), showNicknames
+    return UI.describeEntry(entry, player or primary, showNicknames, public), showNicknames
 end
 
 function UI.setShowNicknames(enabled)
@@ -1155,8 +1155,8 @@ function UI.projectExpeditionRow(row, player, showNicknames)
     }
 end
 
-function UI.describeEntry(entry, player, showNicknames)
-    local performance = SC.Performance
+function UI.describeEntry(entry, player, showNicknames, public)
+    local performance = not public and SC.Performance or nil
     local started = performance and type(performance.preciseNowMs) == "function"
         and performance.preciseNowMs() or nil
     local actor, id = actorAndId(entry)
@@ -1182,7 +1182,7 @@ function UI.describeEntry(entry, player, showNicknames)
         alive = true,
     }
     if id and SC.Commands and type(SC.Commands.describe) == "function" then
-        local ok, summary = pcall(SC.Commands.describe, id, player)
+        local ok, summary = pcall(SC.Commands.describe, id, player, public)
         if ok then
             copySummary(row, summary)
         end
