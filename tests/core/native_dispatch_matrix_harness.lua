@@ -5,6 +5,8 @@ local SC = LivingFellows
 local Actions = SC.NativeActions
 local C = SC_TEST_CAPTURED_LOCALS
 local A = C.SCNativeActions
+assert(A.movementActions.backstep == true and A.movementActions.lateral_kite == true,
+    "both evasive movement actions must be ready before the first dispatch")
 local rows = {}
 local trace, names
 
@@ -208,7 +210,10 @@ local function catalog(specs)
     for _, name in ipairs(sortedKeys(specs)) do movement(name) end
 end
 
-catalog(A.movementActions)
+-- Evasive routes are replayed below with their retreat target.
+for _, name in ipairs(sortedKeys(A.movementActions)) do
+    if name ~= "backstep" and name ~= "lateral_kite" then movement(name) end
+end
 for _, name in ipairs({ "backstep", "lateral_kite" }) do
     local action = name
     add("route/" .. action, action, { intent = { target = target }, expected = "provider:move",
@@ -262,8 +267,8 @@ add("case/no-vehicle-adapter", "board_vehicle", { expected = "vehicle persistenc
 add("case/no-vehicle-operation", "exit_vehicle", { expected = "vehicle operation is unavailable",
     prepare = function() SC.Vehicle = vehicleMissingOperations end })
 add("case/board-fallback-to-exit", "board_vehicle", {
-    intent = { vehicle = vehicle, seat = 0 }, expected = "exited",
-    expectedCall = "vehicle.exit", prepare = function() SC.Vehicle = vehicleFallback end })
+    intent = { vehicle = vehicle, seat = 0 }, expected = "vehicle operation is unavailable",
+    prepare = function() SC.Vehicle = vehicleFallback end })
 add("route/downed", "downed", { expected = "provider:setDowned",
     expectedCall = "family.setDowned(@actor,true,@provider)" })
 add("route/recover_from_downed", "recover_from_downed", { expected = "provider:setDowned",

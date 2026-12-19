@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.384 - Native movement and boarding fixes
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Initialize Backstep and Lateral Kite before the first move and refuse boarding when the adapter lacks its board operation. Only the case/board-fallback-to-exit replay row changes.
+
 ## 0.27.383 - Voice, panel and lifecycle baselines
 
 Bridge protocol 42.22-isocompanion-41.

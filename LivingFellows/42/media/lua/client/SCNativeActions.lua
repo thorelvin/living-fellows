@@ -140,6 +140,8 @@ local emoteAliases = {
 }
 
 local movementActions = {
+    backstep = true,
+    lateral_kite = true,
     move = true,
     path = true,
     ordered_move = true,
@@ -8657,7 +8659,6 @@ Dispatch.routes = {
         run = function(_, action, intent)
             intent.awayFrom = intent.awayFrom or intent.target
             intent.lateral = action == "lateral_kite"
-            movementActions[action] = true
         end },
     { id = "window", actions = windowActions, run = function(actor, action, intent, provider)
         return SC.NativeTraversalActions.window(actor, action, intent, provider)
@@ -8676,7 +8677,12 @@ Dispatch.routes = {
             if SC.Vehicle == nil then
                 return false, "vehicle persistence adapter is unavailable"
             end
-            local operation = action == "board_vehicle" and SC.Vehicle.board or SC.Vehicle.exit
+            local operation
+            if action == "board_vehicle" then
+                operation = SC.Vehicle.board
+            else
+                operation = SC.Vehicle.exit
+            end
             if type(operation) ~= "function" then
                 return false, "vehicle operation is unavailable"
             end

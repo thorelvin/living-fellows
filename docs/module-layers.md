@@ -933,7 +933,5 @@ absence and transfer receipt delivery through the queued callbacks.
 
 ### Follow-up gaps
 
-- Order reads in attack propagate an exception. Command serial and wall-climb reactions use their existing protected reads.
-- The first backstep or lateral kite request adds that action to the shared movement-action set.
-- A board request can select the exit callback when the vehicle adapter lacks a board member. The existing operation selector still passes the original arguments.
-- Attack returns the readiness refusal reason without forwarding its separate delay details. The readiness API still returns its original delay table.
+- User kept this behavior. Order reads in attack propagate an exception. Command serial and wall-climb reactions use their existing protected reads.
+- User kept this behavior. Attack returns the readiness refusal reason without forwarding its separate delay details. The readiness API still returns its original delay table.
