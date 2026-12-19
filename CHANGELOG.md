@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.366 - Run expedition car updates through ordered pulse steps
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Preserve native driving and unload ordering while reusing the expedition car update context.
+
 ## 0.27.365 - Declare expedition car states and their save fields
 
 Bridge protocol 42.22-isocompanion-41.

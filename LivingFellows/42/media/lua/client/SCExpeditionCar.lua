@@ -2417,11 +2417,13 @@ function Car.parkingFailed(mission, trip, car, reason, status)
     end
 end
 
-local function pulse(mission, now, worldHour)
-    local scout = mission and mission.scout
-    local trip = scout and scout.vehicle
+local Pulse = {}
+
+function Pulse.guards(context)
+    local mission, scout, trip, now = context.mission, context.scout, context.trip, context.now
     if not trip or trip.state == "abandoned" or trip.state == "home_wait" and not trip.field then return false end
     local activeNow = activeTripNow(now)
+    context.activeNow = activeNow
     -- Keep the wall clock for threat freshness, diagnostics and native stop retries.
     -- Only the expedition's own waiting windows spend active gameplay time.
     -- A radio hold owns the existing car and seats until an explicit resume
@@ -2435,6 +2437,10 @@ local function pulse(mission, now, worldHour)
         return true
     end
     Car.Recovery.advance(trip, activeNow)
+end
+
+function Pulse.parked(context)
+    local scout, trip = context.scout, context.trip
     if trip.state == "parked_at_site" then
         if scout.phase ~= "inbound" then return false end
         Car.States.set(trip, "returning_to_car")
@@ -2443,6 +2449,10 @@ local function pulse(mission, now, worldHour)
         trip.boardStartedAt = nil
         return true
     end
+end
+
+function Pulse.held(context)
+    local mission, scout, trip, now, activeNow = context.mission, context.scout, context.trip, context.now, context.activeNow
     if trip.state == "held" then
         if Car.Recovery.roadPulse(mission, trip, carLoaded(trip), activeNow) then return true end
         if trip.resumeState == "returning_to_car" and trip.blocker == "car_not_loaded" then
@@ -2526,6 +2536,10 @@ local function pulse(mission, now, worldHour)
         Phases.set(scout, "fallback_unloading")
         return true
     end
+end
+
+function Pulse.deadline(context)
+    local mission, scout, trip, now, worldHour, activeNow = context.mission, context.scout, context.trip, context.now, context.worldHour, context.activeNow
     if trip.leg == "outbound" and worldHour
         and (scout.turnHomeAtHour and worldHour >= scout.turnHomeAtHour
             or scout.arriveByHour and worldHour >= scout.arriveByHour)
@@ -2539,7 +2553,14 @@ local function pulse(mission, now, worldHour)
         if not requested then trip.blocker = why end
         return true
     end
-    local car = carLoaded(trip)
+end
+
+function Pulse.load(context)
+    context.car = carLoaded(context.trip)
+end
+
+function Pulse.fishingReturn(context)
+    local mission, scout, trip, car, now, activeNow = context.mission, context.scout, context.trip, context.car, context.now, context.activeNow
     if trip.state == "returning_to_car" and fishingReturn(scout, trip) then
         local stop = car and point(car)
         if stop then trip.position = stop end
@@ -2570,6 +2591,10 @@ local function pulse(mission, now, worldHour)
             return true
         end
     end
+end
+
+function Pulse.missing(context)
+    local mission, trip, car, now, activeNow = context.mission, context.trip, context.car, context.now, context.activeNow
     if car == nil then
         if trip.state == "home_wait" and trip.field and Car._hasFieldStopReceipt(mission, trip)
             and wholeTeamOnFoot(mission) and fieldStopBarrier(mission, trip, nil) then
@@ -2607,6 +2632,10 @@ local function pulse(mission, now, worldHour)
         end
         return true
     end
+end
+
+function Pulse.reloaded(context)
+    local mission, trip, car, activeNow = context.mission, context.trip, context.car, context.activeNow
     returnStreams[trip]=nil
     if trip.state ~= "interrupted_by_load" then trip.position = point(car) or trip.position end
     if trip.recovery and trip.recovery.kind == "stream" then
@@ -2622,424 +2651,484 @@ local function pulse(mission, now, worldHour)
         Car.Recovery.roadPulse(mission, trip, car, activeNow)
         return true
     end
-    if trip.state == "walking_to_car" then
-        local transferred, why = Car.ensureDriverKey(mission.roster, car)
-        if not transferred then hold(trip, why) return true end
-        Car.States.set(trip, trip.field and trip.leg=="home" and "boarding_home" or "boarding_out")
+end
+
+function Pulse.walking(context)
+    local mission, scout, trip, car, activeNow = context.mission, context.scout, context.trip, context.car, context.activeNow
+    local transferred, why = Car.ensureDriverKey(mission.roster, car)
+    if not transferred then hold(trip, why) return true end
+    Car.States.set(trip, trip.field and trip.leg=="home" and "boarding_home" or "boarding_out")
+    Phases.set(scout, trip.state)
+    trip.boardStartedAt = activeNow
+    return true
+end
+
+function Pulse.returning(context)
+    local mission, scout, trip, car, activeNow = context.mission, context.scout, context.trip, context.car, context.activeNow
+    local transferred, why = Car.ensureDriverKey(mission.roster, car)
+    if not transferred then hold(trip, why) return true end
+    Car.States.set(trip, "boarding_home")
+    Phases.set(scout, "boarding_home")
+    trip.boardStartedAt = activeNow
+    return true
+end
+
+function Pulse.boarding(context)
+    local mission, scout, trip, car, now, activeNow = context.mission, context.scout, context.trip, context.car, context.now, context.activeNow
+    if trip.state == "interrupted_by_load" then
+        -- Restore has rebuilt the live roster and car. The old job/token
+        -- is gone; every member starts a fresh physical boarding action.
+        local ready, why = resumeReady(mission, trip, car)
+        if not ready then
+            if restartWalkingReason[why] then
+                Car.States.set(trip, "fallback_unloading")
+                trip.blocker = why
+                Phases.set(scout, "fallback_unloading")
+            elseif not Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then
+                hold(trip, why)
+            end
+            return true
+        end
+        local transferred, transferReason = Car.ensureDriverKey(
+            mission.roster, car)
+        if not transferred then
+            hold(trip, transferReason)
+            return true
+        end
+        Car.States.set(trip, trip.leg == "home" and "boarding_home"
+            or "boarding_out")
         Phases.set(scout, trip.state)
         trip.boardStartedAt = activeNow
         return true
     end
-    if trip.state == "returning_to_car" then
-        local transferred, why = Car.ensureDriverKey(mission.roster, car)
-        if not transferred then hold(trip, why) return true end
-        Car.States.set(trip, "boarding_home")
-        Phases.set(scout, "boarding_home")
-        trip.boardStartedAt = activeNow
+    local age = activeNow - (trip.boardStartedAt or activeNow)
+    local doors, unlockReason = pollBoardingDoors(mission, trip, car, age)
+    if doors ~= "ready" then
+        if doors == "hold" then hold(trip, unlockReason)
+        else
+            trip.blocker = unlockReason
+            if doors == "rollback" then Car.States.set(trip, "boarding_rollback") end
+        end
         return true
     end
-    if trip.state == "boarding_out" or trip.state == "boarding_home"
-        or trip.state == "interrupted_by_load" then
-        if trip.state == "interrupted_by_load" then
-            -- Restore has rebuilt the live roster and car. The old job/token
-            -- is gone; every member starts a fresh physical boarding action.
-            local ready, why = resumeReady(mission, trip, car)
-            if not ready then
-                if restartWalkingReason[why] then
-                    Car.States.set(trip, "fallback_unloading")
-                    trip.blocker = why
-                    Phases.set(scout, "fallback_unloading")
-                elseif not Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then
-                    hold(trip, why)
-                end
-                return true
-            end
-            local transferred, transferReason = Car.ensureDriverKey(
-                mission.roster, car)
-            if not transferred then
-                hold(trip, transferReason)
-                return true
-            end
-            Car.States.set(trip, trip.leg == "home" and "boarding_home"
-                or "boarding_out")
-            Phases.set(scout, trip.state)
-            trip.boardStartedAt = activeNow
-            return true
-        end
-        local age = activeNow - (trip.boardStartedAt or activeNow)
-        local doors, unlockReason = pollBoardingDoors(mission, trip, car, age)
-        if doors ~= "ready" then
-            if doors == "hold" then hold(trip, unlockReason)
-            else
-                trip.blocker = unlockReason
-                if doors == "rollback" then Car.States.set(trip, "boarding_rollback") end
-            end
-            return true
-        end
-        if not teamSeated(mission, trip, car) then
-            if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
-                Car.States.set(trip, "boarding_rollback")
-                trip.blocker = "boarding_deadline"
-                for _, member in ipairs(mission.roster) do
-                    if travelMember(mission, member) then
-                        local seated, current, seat = SC.Vehicle.isNativeSeated(member.actor)
-                        if not seated or current ~= car or seat ~= trip.seats[member.id] then
-                            local status = trip.boardingStatus and trip.boardingStatus[member.id]
-                            local x, y, z = SC.GameplayUtil.position(member.actor)
-                            traceTrip(trip, "boarding_deadline", "actor=" .. tostring(member.id)
-                                .. " seat=" .. tostring(trip.seats[member.id])
-                                .. " reason=" .. tostring(status and status.reason or "boarding_not_attempted")
-                                .. " navigation=" .. tostring(status and status.navigationReason or "none")
-                                .. " point=" .. tostring(x) .. "," .. tostring(y) .. "," .. tostring(z))
-                        end
+    if not teamSeated(mission, trip, car) then
+        if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
+            Car.States.set(trip, "boarding_rollback")
+            trip.blocker = "boarding_deadline"
+            for _, member in ipairs(mission.roster) do
+                if travelMember(mission, member) then
+                    local seated, current, seat = SC.Vehicle.isNativeSeated(member.actor)
+                    if not seated or current ~= car or seat ~= trip.seats[member.id] then
+                        local status = trip.boardingStatus and trip.boardingStatus[member.id]
+                        local x, y, z = SC.GameplayUtil.position(member.actor)
+                        traceTrip(trip, "boarding_deadline", "actor=" .. tostring(member.id)
+                            .. " seat=" .. tostring(trip.seats[member.id])
+                            .. " reason=" .. tostring(status and status.reason or "boarding_not_attempted")
+                            .. " navigation=" .. tostring(status and status.navigationReason or "none")
+                            .. " point=" .. tostring(x) .. "," .. tostring(y) .. "," .. tostring(z))
                     end
                 end
             end
-            return true
         end
-        local ready, why, roadEntry = departReady(mission, trip, car)
-        if not ready then
-            if Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then return true end
-            trip.recovery = nil
-            Car.States.set(trip, "boarding_rollback")
-            trip.blocker = why
-            return true
-        end
-        -- Initial boarding may validate a different approach from the bay.
-        -- A road retry keeps the known camp approach even inside that bay.
-        if trip.leg == "outbound" and not trip.fuelMultiSite
-            and (not trip.homeRoadEntry or not (trip.recovery and trip.recovery.kind == "road"))
-            and contains(trip.parking, point(car)) then
-            trip.homeRoadEntry = { x = roadEntry.x, y = roadEntry.y, z = 0 }
-            trip.homeRoadEntrySource = "bay"
-        end
-        local goal = trip.leg == "home"
-            and (trip.homeRoadEntry or trip.departure) or trip.siteStop
-        if trip.leg == "home"
-            and type(SC.GameplayUtil.diagnostic) == "function" then
-            SC.GameplayUtil.diagnostic("expedition-car", mission.leader.actor,
-                "action=home_road_goal point=" .. tostring(goal.x)
-                    .. "," .. tostring(goal.y))
-        end
-        -- Home: the road follower turns into the planned driveway itself.
-        local roadExit = trip.leg == "home" and trip.homeRoadEntry
-            and trip.departure and {
-                entry = trip.homeRoadEntry, bay = trip.departure,
-            } or nil
-        local started, reason = SC.Driving.drive(mission.leader.actor,
-            goal, { expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
-                -- A manual logging area is admitted against this exact stop's
-                -- hauling circle. The old ten-tile setback can move it outside.
-                stopShortTiles = trip.leg == "outbound"
-                    and not (scout.wood and scout.wood.version == 2) and 10 or 0,
-                roadAccessEntry = roadEntry, roadAccessExit = roadExit,
-                circles = Car.Recovery.fixedCircles(trip) })
-        if not started then
-            if type(reason) == "string"
-                and reason:sub(1, 9) == "deferred:" then
-                if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
-                    Car.States.set(trip, "boarding_rollback")
-                    trip.blocker = "drive_deferred_deadline"
-                else
-                    trip.blocker = reason
-                end
-                return true
-            end
-            if Car.Recovery.holdRoad(mission, trip, car, activeNow, reason) then return true end
-            trip.recovery = nil
-            Car.States.set(trip, "boarding_rollback")
-            trip.blocker = reason
-            return true
-        end
-        Car.States.set(trip, trip.leg == "home" and "driving_home" or "driving_out")
-        trip.boardingRally, trip.engineStopped = nil, false
-        Phases.set(scout, trip.state)
         return true
     end
-    if trip.state == "driving_out" or trip.state == "driving_home" then
-        local status = SC.Driving.jobStatus(mission.leader.actor)
-        Car.Recovery.progress(trip, car, status)
-        if trip.recovery and trip.recovery.kind == "road"
-            and trip.recovery.remainingMs <= 0 then
-            hold(trip, "car_recovery_timeout")
-            Car.Recovery.roadPulse(mission, trip, car, activeNow)
+    local ready, why, roadEntry = departReady(mission, trip, car)
+    if not ready then
+        if Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then return true end
+        trip.recovery = nil
+        Car.States.set(trip, "boarding_rollback")
+        trip.blocker = why
+        return true
+    end
+    -- Initial boarding may validate a different approach from the bay.
+    -- A road retry keeps the known camp approach even inside that bay.
+    if trip.leg == "outbound" and not trip.fuelMultiSite
+        and (not trip.homeRoadEntry or not (trip.recovery and trip.recovery.kind == "road"))
+        and contains(trip.parking, point(car)) then
+        trip.homeRoadEntry = { x = roadEntry.x, y = roadEntry.y, z = 0 }
+        trip.homeRoadEntrySource = "bay"
+    end
+    local goal = trip.leg == "home"
+        and (trip.homeRoadEntry or trip.departure) or trip.siteStop
+    if trip.leg == "home"
+        and type(SC.GameplayUtil.diagnostic) == "function" then
+        SC.GameplayUtil.diagnostic("expedition-car", mission.leader.actor,
+            "action=home_road_goal point=" .. tostring(goal.x)
+                .. "," .. tostring(goal.y))
+    end
+    -- Home: the road follower turns into the planned driveway itself.
+    local roadExit = trip.leg == "home" and trip.homeRoadEntry
+        and trip.departure and {
+            entry = trip.homeRoadEntry, bay = trip.departure,
+        } or nil
+    local started, reason = SC.Driving.drive(mission.leader.actor,
+        goal, { expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
+            -- A manual logging area is admitted against this exact stop's
+            -- hauling circle. The old ten-tile setback can move it outside.
+            stopShortTiles = trip.leg == "outbound"
+                and not (scout.wood and scout.wood.version == 2) and 10 or 0,
+            roadAccessEntry = roadEntry, roadAccessExit = roadExit,
+            circles = Car.Recovery.fixedCircles(trip) })
+    if not started then
+        if type(reason) == "string"
+            and reason:sub(1, 9) == "deferred:" then
+            if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
+                Car.States.set(trip, "boarding_rollback")
+                trip.blocker = "drive_deferred_deadline"
+            else
+                trip.blocker = reason
+            end
             return true
         end
-        if status and status.result == "arrived" then
-            trip.roadObstructions = nil
-            if status.owned == false or status.phase == "released" then
-                Car.parkingFailed(mission, trip, car,
-                    status.firstParkingRefusal or status.reason or "parking_requires_arrived_drive", status)
-                return true
-            end
-            Car.States.set(trip, trip.leg == "home" and "parking_home"
-                or "unloading_site")
-            Phases.set(scout, trip.state)
-            if trip.leg == "home" then
-                local at = point(car)
-                traceTrip(trip, "road_arrived", "point="
-                    .. tostring(at and at.x) .. "," .. tostring(at and at.y), status)
-            end
-        elseif status and status.result == "failed" then
-            trip.blocker = status.reason
-            if not trip.field then Car.Recovery.rememberFixedObstructions(trip, status) end
-            local native = type(SC.Driving.status) == "function"
-                and SC.Driving.status(mission.leader.actor) or nil
-            local failedAt = point(car)
-            trip.lastFailure = { reason = type(status.reason) == "string"
-                    and status.reason:sub(1, 128) or "drive_failed",
-                at = failedAt, obstacle = native and type(native.obstacleKind) == "string"
-                    and native.obstacleKind:sub(1, 64) or nil }
-            traceTrip(trip, "road_failed", "reason="
-                .. tostring(status.reason) .. " at="
-                .. tostring(failedAt and failedAt.x) .. ","
-                .. tostring(failedAt and failedAt.y)
-                .. " attempts=" .. tostring(status.attempts)
-                .. " detail=" .. tostring(status.detail)
-                .. "/" .. tostring(status.routeFailureReason)
-                .. " source=" .. tostring(status.routeSourceX) .. "," .. tostring(status.routeSourceY)
-                .. " blocked=" .. tostring(status.blockedKind) .. "@"
-                    .. tostring(status.blockedX) .. "," .. tostring(status.blockedY)
-                .. " native=" .. tostring(native and native.mode)
-                .. "/" .. tostring(native and native.state)
-                .. " obstacle=" .. tostring(native and native.obstacleKind))
-            if status.reason == "streaming_stalled" then
-                Car.Recovery.holdRoad(mission, trip, car, activeNow, "streaming_stalled")
-            elseif trip.leg == "home" and trip.homeRoadEntry
-                and (status.reason == "goal_not_reached"
-                    or status.reason == "route_blocked"
-                    or status.reason == "no_route"
-                    or status.reason == "turn_failed") then
-                local at = point(car)
-                local stopped = SC.Vehicle.isStationary(car)
-                local entry = trip.homeRoadEntry
-                if stopped and at and (at.x - entry.x)^2
-                    + (at.y - entry.y)^2 <= 225 then
-                    Car.States.set(trip, "parking_home")
-                    Phases.set(scout, "parking_home")
-                    trip.parkingRecovery = true
-                    traceTrip(trip, "near_road_parking_recovery")
-                else
-                    Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason)
-                end
+        if Car.Recovery.holdRoad(mission, trip, car, activeNow, reason) then return true end
+        trip.recovery = nil
+        Car.States.set(trip, "boarding_rollback")
+        trip.blocker = reason
+        return true
+    end
+    Car.States.set(trip, trip.leg == "home" and "driving_home" or "driving_out")
+    trip.boardingRally, trip.engineStopped = nil, false
+    Phases.set(scout, trip.state)
+    return true
+end
+
+function Pulse.driving(context)
+    local mission, scout, trip, car, now, activeNow = context.mission, context.scout, context.trip, context.car, context.now, context.activeNow
+    local status = SC.Driving.jobStatus(mission.leader.actor)
+    Car.Recovery.progress(trip, car, status)
+    if trip.recovery and trip.recovery.kind == "road"
+        and trip.recovery.remainingMs <= 0 then
+        hold(trip, "car_recovery_timeout")
+        Car.Recovery.roadPulse(mission, trip, car, activeNow)
+        return true
+    end
+    if status and status.result == "arrived" then
+        trip.roadObstructions = nil
+        if status.owned == false or status.phase == "released" then
+            Car.parkingFailed(mission, trip, car,
+                status.firstParkingRefusal or status.reason or "parking_requires_arrived_drive", status)
+            return true
+        end
+        Car.States.set(trip, trip.leg == "home" and "parking_home"
+            or "unloading_site")
+        Phases.set(scout, trip.state)
+        if trip.leg == "home" then
+            local at = point(car)
+            traceTrip(trip, "road_arrived", "point="
+                .. tostring(at and at.x) .. "," .. tostring(at and at.y), status)
+        end
+    elseif status and status.result == "failed" then
+        trip.blocker = status.reason
+        if not trip.field then Car.Recovery.rememberFixedObstructions(trip, status) end
+        local native = type(SC.Driving.status) == "function"
+            and SC.Driving.status(mission.leader.actor) or nil
+        local failedAt = point(car)
+        trip.lastFailure = { reason = type(status.reason) == "string"
+                and status.reason:sub(1, 128) or "drive_failed",
+            at = failedAt, obstacle = native and type(native.obstacleKind) == "string"
+                and native.obstacleKind:sub(1, 64) or nil }
+        traceTrip(trip, "road_failed", "reason="
+            .. tostring(status.reason) .. " at="
+            .. tostring(failedAt and failedAt.x) .. ","
+            .. tostring(failedAt and failedAt.y)
+            .. " attempts=" .. tostring(status.attempts)
+            .. " detail=" .. tostring(status.detail)
+            .. "/" .. tostring(status.routeFailureReason)
+            .. " source=" .. tostring(status.routeSourceX) .. "," .. tostring(status.routeSourceY)
+            .. " blocked=" .. tostring(status.blockedKind) .. "@"
+                .. tostring(status.blockedX) .. "," .. tostring(status.blockedY)
+            .. " native=" .. tostring(native and native.mode)
+            .. "/" .. tostring(native and native.state)
+            .. " obstacle=" .. tostring(native and native.obstacleKind))
+        if status.reason == "streaming_stalled" then
+            Car.Recovery.holdRoad(mission, trip, car, activeNow, "streaming_stalled")
+        elseif trip.leg == "home" and trip.homeRoadEntry
+            and (status.reason == "goal_not_reached"
+                or status.reason == "route_blocked"
+                or status.reason == "no_route"
+                or status.reason == "turn_failed") then
+            local at = point(car)
+            local stopped = SC.Vehicle.isStationary(car)
+            local entry = trip.homeRoadEntry
+            if stopped and at and (at.x - entry.x)^2
+                + (at.y - entry.y)^2 <= 225 then
+                Car.States.set(trip, "parking_home")
+                Phases.set(scout, "parking_home")
+                trip.parkingRecovery = true
+                traceTrip(trip, "near_road_parking_recovery")
             else
-                if not Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason) then
-                    trip.recovery = nil
-                    Car.States.set(trip, "fallback_unloading")
-                    Phases.set(scout, trip.state)
-                end
+                Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason)
             end
-        elseif status and status.result == "interrupted" then
-            trip.blocker = status.reason or "drive_interrupted"
-            if SC.Vehicle.hasPlayerAboard
-                and SC.Vehicle.hasPlayerAboard(car) then
-                hold(trip, "player_aboard")
-            else
+        else
+            if not Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason) then
+                trip.recovery = nil
                 Car.States.set(trip, "fallback_unloading")
                 Phases.set(scout, trip.state)
             end
-        elseif not status then
-            trip.statusMissingSince = trip.statusMissingSince or activeNow
-            if activeNow - trip.statusMissingSince > 5000 then
-                Car.Recovery.holdRoad(mission, trip, car, activeNow, "drive_status_unavailable")
-            end
-        else
-            trip.statusMissingSince = nil
         end
+    elseif status and status.result == "interrupted" then
+        trip.blocker = status.reason or "drive_interrupted"
+        if SC.Vehicle.hasPlayerAboard
+            and SC.Vehicle.hasPlayerAboard(car) then
+            hold(trip, "player_aboard")
+        else
+            Car.States.set(trip, "fallback_unloading")
+            Phases.set(scout, trip.state)
+        end
+    elseif not status then
+        trip.statusMissingSince = trip.statusMissingSince or activeNow
+        if activeNow - trip.statusMissingSince > 5000 then
+            Car.Recovery.holdRoad(mission, trip, car, activeNow, "drive_status_unavailable")
+        end
+    else
+        trip.statusMissingSince = nil
+    end
+    return true
+end
+
+function Pulse.parking(context)
+    local mission, scout, trip, car, now, activeNow = context.mission, context.scout, context.trip, context.car, context.now, context.activeNow
+    if trip.field and trip.homeStop and trip.homeStop.kind=="roadside" then
+        local clear,why=Car.fieldStopClear(mission,trip,car)
+        if clear then
+            Car.States.set(trip, "unloading_home")
+            Phases.set(scout, "unloading_home")
+        else hold(trip,why or "home_stop_unavailable") end
         return true
     end
-    if trip.state == "parking_home" then
-        if trip.field and trip.homeStop and trip.homeStop.kind=="roadside" then
-            local clear,why=Car.fieldStopClear(mission,trip,car)
-            if clear then
-                Car.States.set(trip, "unloading_home")
-                Phases.set(scout, "unloading_home")
-            else hold(trip,why or "home_stop_unavailable") end
-            return true
-        end
-        local zone = Car.areaById(trip.parkingZoneId)
-        if not homeParkingMatches(trip) then
-            hold(trip, "home_parking_changed")
-        else
-            local fit, reason = Car.fitsParking(car, zone, trip.seats)
-            local status = trip.approachStartedAt
-                and SC.Driving.jobStatus(mission.leader.actor) or nil
-            -- A valid parking area accepts either car orientation. Road
-            -- travel normally brings the car home facing the opposite way;
-            -- requiring the departure heading would force an unnecessary
-            -- turn inside the marked bay.
-            if reason == "parking_not_stationary" and (not trip.approachStartedAt
-                or status and status.result == "arrived") then
-                -- The road follower can report arrived one physics tick before
-                -- the vehicle has settled. Do not request a new parking drive
-                -- while the car is still coasting inside the marked bay.
-                -- An owned driveway leg is still approaching, not settling.
-                trip.parkingSettleStartedAt = trip.parkingSettleStartedAt or activeNow
-                if activeNow - trip.parkingSettleStartedAt > 10000 then
-                    hold(trip, "parking_not_stationary")
-                end
-            elseif fit then
-                trip.parkingSettleStartedAt = nil
-                Car.States.set(trip, "unloading_home")
-                Phases.set(scout, "unloading_home")
-                traceTrip(trip, "parking_verified")
-            elseif trip.approachStartedAt then
-                trip.parkingSettleStartedAt = nil
-                if status and status.firstParkingRefusal then trip.parkingRefusal = trip.parkingRefusal or status.firstParkingRefusal end
-                if status and (status.result == "failed" or status.owned == false or status.phase == "released") then
-                    Car.parkingFailed(mission, trip, car, status.reason or "parking_approach_failed", status)
-                elseif status and status.result == "arrived" then
-                    if trip.approachStage == "road"
-                        or trip.approachStage == "driveway" then
-                        -- The road alignment or one driveway leg has finished.
-                        -- The next pulse checks the remaining route and starts
-                        -- another short leg toward the marked bay.
-                        trip.approachStage, trip.approachStartedAt = nil, nil
-                    else
-                        Car.parkingFailed(mission, trip, car, reason or "parking_footprint_outside_area", status)
-                    end
-                elseif status and status.phase == "parking_aligning" then
-                    trip.parkingAligning = true
-                elseif trip.parkingAligning and status and status.phase == "approaching" then
-                    trip.parkingAligning, trip.approachStartedAt = nil, activeNow
-                elseif activeNow - trip.approachStartedAt > 30000 then
-                    SC.Driving.release(mission.leader.actor, "parking_timeout")
-                    Car.parkingFailed(mission, trip, car, "parking_approach_timeout", status)
-                end
-            else
-                trip.parkingSettleStartedAt = nil
-                local at = point(car)
-                local gap = at and math.sqrt((at.x - trip.departure.x)^2
-                    + (at.y - trip.departure.y)^2) or math.huge
-                local status = SC.Driving.jobStatus(mission.leader.actor)
-                local road = status and status.roadGoal
-                local roadGap = road and at and math.sqrt(
-                    (at.x - road.x)^2 + (at.y - road.y)^2) or math.huge
-                local roadProgress = 0
-                if road and at then
-                    local dx, dy = trip.departure.x - road.x,
-                        trip.departure.y - road.y
-                    local lengthSq = dx * dx + dy * dy
-                    if lengthSq > 0.01 then
-                        roadProgress = ((at.x - road.x) * dx
-                            + (at.y - road.y) * dy) / lengthSq
-                    end
-                end
-                -- Once the car has entered the driveway, keep moving toward
-                -- the bay. Re-centering on the road after every short leg
-                -- would send it back to the road indefinitely.
-                if gap > 15 and roadGap > 1.5 and roadProgress <= 0.02 then
-                    if roadGap > 15 then hold(trip, "parking_road_end_unavailable")
-                    else
-                        local started, why = SC.Driving.approach(
-                            mission.leader.actor, road, 30000,
-                            trip.parkingRecovery == true, trip.field == true)
-                        if started then
-                            trip.parkingRecovery = nil
-                            trip.approachStage, trip.approachStartedAt = "road", activeNow
-                            traceTrip(trip, "parking_segment", "stage=road")
-                        else
-                            Car.parkingFailed(mission, trip, car, why, SC.Driving.jobStatus(mission.leader.actor))
-                        end
-                    end
+    local zone = Car.areaById(trip.parkingZoneId)
+    if not homeParkingMatches(trip) then
+        hold(trip, "home_parking_changed")
+    else
+        local fit, reason = Car.fitsParking(car, zone, trip.seats)
+        local status = trip.approachStartedAt
+            and SC.Driving.jobStatus(mission.leader.actor) or nil
+        -- A valid parking area accepts either car orientation. Road
+        -- travel normally brings the car home facing the opposite way;
+        -- requiring the departure heading would force an unnecessary
+        -- turn inside the marked bay.
+        if reason == "parking_not_stationary" and (not trip.approachStartedAt
+            or status and status.result == "arrived") then
+            -- The road follower can report arrived one physics tick before
+            -- the vehicle has settled. Do not request a new parking drive
+            -- while the car is still coasting inside the marked bay.
+            -- An owned driveway leg is still approaching, not settling.
+            trip.parkingSettleStartedAt = trip.parkingSettleStartedAt or activeNow
+            if activeNow - trip.parkingSettleStartedAt > 10000 then
+                hold(trip, "parking_not_stationary")
+            end
+        elseif fit then
+            trip.parkingSettleStartedAt = nil
+            Car.States.set(trip, "unloading_home")
+            Phases.set(scout, "unloading_home")
+            traceTrip(trip, "parking_verified")
+        elseif trip.approachStartedAt then
+            trip.parkingSettleStartedAt = nil
+            if status and status.firstParkingRefusal then trip.parkingRefusal = trip.parkingRefusal or status.firstParkingRefusal end
+            if status and (status.result == "failed" or status.owned == false or status.phase == "released") then
+                Car.parkingFailed(mission, trip, car, status.reason or "parking_approach_failed", status)
+            elseif status and status.result == "arrived" then
+                if trip.approachStage == "road"
+                    or trip.approachStage == "driveway" then
+                    -- The road alignment or one driveway leg has finished.
+                    -- The next pulse checks the remaining route and starts
+                    -- another short leg toward the marked bay.
+                    trip.approachStage, trip.approachStartedAt = nil, nil
                 else
-                    local target = trip.departure
-                    local clear, why = targetBayClear(car, zone, target)
-                    if not clear and why == "parking_footprint_outside_area" then
-                        -- The car may now face a different direction than at departure.
-                        target = { x = (zone.x1 + zone.x2 + 1) / 2,
-                            y = (zone.y1 + zone.y2 + 1) / 2, z = zone.z }
-                        clear, why = targetBayClear(car, zone, target)
-                    end
-                    if clear then clear, why = Car.accessBetween(car, at, target) end
-                    if not clear then hold(trip, why)
-                    else
-                        local dx, dy = target.x - at.x, target.y - at.y
-                        local distance = math.sqrt(dx * dx + dy * dy)
-                        local waypoint = target
-                        if distance > drivewayApproachTiles then
-                            local fraction = drivewayApproachTiles / distance
-                            waypoint = { x = at.x + dx * fraction, y = at.y + dy * fraction, z = 0 }
-                        end
-                        local started, startReason = SC.Driving.approach(
-                            mission.leader.actor, waypoint, 30000,
-                            trip.parkingRecovery == true, trip.field == true)
-                        if started then
-                            trip.parkingRecovery = nil
-                            trip.approachStage = waypoint == target
-                                and "bay" or "driveway"
-                            trip.approachStartedAt = activeNow
-                            traceTrip(trip, "parking_segment", "stage="
-                                .. trip.approachStage .. " target="
-                                .. tostring(waypoint.x) .. ","
-                                .. tostring(waypoint.y))
-                        else
-                            Car.parkingFailed(mission, trip, car, startReason, SC.Driving.jobStatus(mission.leader.actor))
-                        end
-                    end
+                    Car.parkingFailed(mission, trip, car, reason or "parking_footprint_outside_area", status)
                 end
+            elseif status and status.phase == "parking_aligning" then
+                trip.parkingAligning = true
+            elseif trip.parkingAligning and status and status.phase == "approaching" then
+                trip.parkingAligning, trip.approachStartedAt = nil, activeNow
+            elseif activeNow - trip.approachStartedAt > 30000 then
+                SC.Driving.release(mission.leader.actor, "parking_timeout")
+                Car.parkingFailed(mission, trip, car, "parking_approach_timeout", status)
             end
-        end
-        return true
-    end
-    if trip.state == "unloading_site" or trip.state == "unloading_home"
-        or trip.state == "boarding_rollback"
-        or trip.state == "fallback_unloading" then
-        if not trip.field and (trip.state == "boarding_rollback" or trip.state == "fallback_unloading")
-            and trip.fallbackReason == nil then
-            trip.fallbackReason = trip.blocker or false
-        end
-        local unloaded, why = stopAndUnload(mission, trip, car, now)
-        if not unloaded then
-            trip.blocker = why
-            return true
-        end
-        local at = point(car)
-        if trip.state == "unloading_site" then
-            if SC.Vehicle.EXIT_ANIMATING and trip.blocker == SC.Vehicle.EXIT_ANIMATING then
-                trip.blocker = nil
-            end
-            trip.sitePoint = at
-            Car.States.set(trip, "parked_at_site")
-            Phases.set(scout, (scout.returnRequested or trip.returnRequested)
-                and "inbound" or "outbound")
-            trip.returnRequested = nil
-            scout.trail = { { x = math.floor(mission.leader.actor:getX()),
-                y = math.floor(mission.leader.actor:getY()), z = 0 } }
-            scout.roadRoute, scout.road = nil, nil
-        elseif trip.state == "unloading_home" then
-            local saved,saveReason=fieldStopBarrier(mission,trip,car)
-            if not saved then trip.blocker=saveReason return true end
-            if mission.returnCamp and not trip.field then
-                local ready, reason = Car._campSaveAtStop(mission, trip, car)
-                if not ready then trip.blocker = reason return true end
-                trip.blocker = nil
-            end
-            Car.States.set(trip, "home_wait")
-            Phases.set(scout, trip.field and "inbound" or "awaiting_player")
-            if trip.field and (trip.blocker == "home_car_save_pending"
-                or trip.blocker == "home_car_save_failed"
-                or trip.blocker == "home_car_save_unavailable") then trip.blocker = nil end
-            if trip.field then scout.roadRoute,scout.road=nil,nil end
-            traceTrip(trip, "home_unloaded")
         else
-            local abandoned, abandonReason = abandonToWalking(
-                mission, trip, car)
-            if abandoned then
-                if not trip.field then
-                    trip.blocker, trip.fallbackReason = trip.fallbackReason or nil, nil
+            trip.parkingSettleStartedAt = nil
+            local at = point(car)
+            local gap = at and math.sqrt((at.x - trip.departure.x)^2
+                + (at.y - trip.departure.y)^2) or math.huge
+            local status = SC.Driving.jobStatus(mission.leader.actor)
+            local road = status and status.roadGoal
+            local roadGap = road and at and math.sqrt(
+                (at.x - road.x)^2 + (at.y - road.y)^2) or math.huge
+            local roadProgress = 0
+            if road and at then
+                local dx, dy = trip.departure.x - road.x,
+                    trip.departure.y - road.y
+                local lengthSq = dx * dx + dy * dy
+                if lengthSq > 0.01 then
+                    roadProgress = ((at.x - road.x) * dx
+                        + (at.y - road.y) * dy) / lengthSq
                 end
-                traceTrip(trip, "road_unload_fallback", "reason="
-                    .. tostring(trip.blocker))
+            end
+            -- Once the car has entered the driveway, keep moving toward
+            -- the bay. Re-centering on the road after every short leg
+            -- would send it back to the road indefinitely.
+            if gap > 15 and roadGap > 1.5 and roadProgress <= 0.02 then
+                if roadGap > 15 then hold(trip, "parking_road_end_unavailable")
+                else
+                    local started, why = SC.Driving.approach(
+                        mission.leader.actor, road, 30000,
+                        trip.parkingRecovery == true, trip.field == true)
+                    if started then
+                        trip.parkingRecovery = nil
+                        trip.approachStage, trip.approachStartedAt = "road", activeNow
+                        traceTrip(trip, "parking_segment", "stage=road")
+                    else
+                        Car.parkingFailed(mission, trip, car, why, SC.Driving.jobStatus(mission.leader.actor))
+                    end
+                end
             else
-                trip.blocker = abandonReason
+                local target = trip.departure
+                local clear, why = targetBayClear(car, zone, target)
+                if not clear and why == "parking_footprint_outside_area" then
+                    -- The car may now face a different direction than at departure.
+                    target = { x = (zone.x1 + zone.x2 + 1) / 2,
+                        y = (zone.y1 + zone.y2 + 1) / 2, z = zone.z }
+                    clear, why = targetBayClear(car, zone, target)
+                end
+                if clear then clear, why = Car.accessBetween(car, at, target) end
+                if not clear then hold(trip, why)
+                else
+                    local dx, dy = target.x - at.x, target.y - at.y
+                    local distance = math.sqrt(dx * dx + dy * dy)
+                    local waypoint = target
+                    if distance > drivewayApproachTiles then
+                        local fraction = drivewayApproachTiles / distance
+                        waypoint = { x = at.x + dx * fraction, y = at.y + dy * fraction, z = 0 }
+                    end
+                    local started, startReason = SC.Driving.approach(
+                        mission.leader.actor, waypoint, 30000,
+                        trip.parkingRecovery == true, trip.field == true)
+                    if started then
+                        trip.parkingRecovery = nil
+                        trip.approachStage = waypoint == target
+                            and "bay" or "driveway"
+                        trip.approachStartedAt = activeNow
+                        traceTrip(trip, "parking_segment", "stage="
+                            .. trip.approachStage .. " target="
+                            .. tostring(waypoint.x) .. ","
+                            .. tostring(waypoint.y))
+                    else
+                        Car.parkingFailed(mission, trip, car, startReason, SC.Driving.jobStatus(mission.leader.actor))
+                    end
+                end
             end
         end
+    end
+    return true
+end
+
+function Pulse.unloading(context)
+    local mission, scout, trip, car, now, activeNow = context.mission, context.scout, context.trip, context.car, context.now, context.activeNow
+    if not trip.field and (trip.state == "boarding_rollback" or trip.state == "fallback_unloading")
+        and trip.fallbackReason == nil then
+        trip.fallbackReason = trip.blocker or false
+    end
+    local unloaded, why = stopAndUnload(mission, trip, car, now)
+    if not unloaded then
+        trip.blocker = why
         return true
     end
+    local at = point(car)
+    if trip.state == "unloading_site" then
+        if SC.Vehicle.EXIT_ANIMATING and trip.blocker == SC.Vehicle.EXIT_ANIMATING then
+            trip.blocker = nil
+        end
+        trip.sitePoint = at
+        Car.States.set(trip, "parked_at_site")
+        Phases.set(scout, (scout.returnRequested or trip.returnRequested)
+            and "inbound" or "outbound")
+        trip.returnRequested = nil
+        scout.trail = { { x = math.floor(mission.leader.actor:getX()),
+            y = math.floor(mission.leader.actor:getY()), z = 0 } }
+        scout.roadRoute, scout.road = nil, nil
+    elseif trip.state == "unloading_home" then
+        local saved,saveReason=fieldStopBarrier(mission,trip,car)
+        if not saved then trip.blocker=saveReason return true end
+        if mission.returnCamp and not trip.field then
+            local ready, reason = Car._campSaveAtStop(mission, trip, car)
+            if not ready then trip.blocker = reason return true end
+            trip.blocker = nil
+        end
+        Car.States.set(trip, "home_wait")
+        Phases.set(scout, trip.field and "inbound" or "awaiting_player")
+        if trip.field and (trip.blocker == "home_car_save_pending"
+            or trip.blocker == "home_car_save_failed"
+            or trip.blocker == "home_car_save_unavailable") then trip.blocker = nil end
+        if trip.field then scout.roadRoute,scout.road=nil,nil end
+        traceTrip(trip, "home_unloaded")
+    else
+        local abandoned, abandonReason = abandonToWalking(
+            mission, trip, car)
+        if abandoned then
+            if not trip.field then
+                trip.blocker, trip.fallbackReason = trip.fallbackReason or nil, nil
+            end
+            traceTrip(trip, "road_unload_fallback", "reason="
+                .. tostring(trip.blocker))
+        else
+            trip.blocker = abandonReason
+        end
+    end
+    return true
+end
+
+function Pulse.fallback(context)
+    local trip = context.trip
     if trip.state == "home_wait" then return false end
     hold(trip, "unknown_car_state")
     return true
+end
+
+Pulse.handlers = {
+    walking_to_car = Pulse.walking,
+    returning_to_car = Pulse.returning,
+    boarding_out = Pulse.boarding,
+    boarding_home = Pulse.boarding,
+    interrupted_by_load = Pulse.boarding,
+    driving_out = Pulse.driving,
+    driving_home = Pulse.driving,
+    parking_home = Pulse.parking,
+    unloading_site = Pulse.unloading,
+    unloading_home = Pulse.unloading,
+    boarding_rollback = Pulse.unloading,
+    fallback_unloading = Pulse.unloading,
+}
+
+function Pulse.handle(context)
+    local handler = Pulse.handlers[context.trip.state]
+    if handler then return handler(context) end
+end
+
+Pulse.order = { Pulse.guards, Pulse.parked, Pulse.held, Pulse.deadline, Pulse.load,
+    Pulse.fishingReturn, Pulse.missing, Pulse.reloaded, Pulse.handle, Pulse.fallback }
+
+function Pulse.recycle(context)
+    context.mission, context.scout, context.trip = nil, nil, nil
+    context.now, context.activeNow, context.worldHour, context.car = nil, nil, nil, nil
+    Pulse.available = context
+end
+
+local function pulse(mission, now, worldHour)
+    local context = Pulse.available or {}
+    -- Detach the lease while running. Re-entry or an error cannot expose a
+    -- context that still holds the previous trip or native car.
+    Pulse.available = nil
+    local scout = mission and mission.scout
+    context.mission, context.scout, context.trip = mission, scout, scout and scout.vehicle
+    context.now, context.worldHour = now, worldHour
+    for index = 1, #Pulse.order do
+        local result = Pulse.order[index](context)
+        if result ~= nil then
+            Pulse.recycle(context)
+            return result
+        end
+    end
+    Pulse.recycle(context)
 end
 
 local function pointCopy(value)
