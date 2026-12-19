@@ -213,12 +213,24 @@ assert(F.orders[F.records[1].actor].order=="follow" and not E.lastDebrief().inte
 reset()
 okay,active=H.start(F.selection) assert(okay)
 at(F.records[1].actor,200,200) at(F.records[2].actor,201,200)
-F.commitFailure=true
-local prepareBaseline=F.prepares
-assert(not E.finishHome() and active.homeRelease==nil and active.integration==nil,"pre-ack failure aborts the old lease and staged obligation")
-at(F.records[1].actor,202,200)
-F.commitFailure=false
-assert(E.finishHome() and F.prepares==prepareBaseline+2,"moved source prepares a fresh lease after abort")
+do
+    local events = {}
+    SC.Lifecycle.on("trip.returned", "event-home-fixture", function(event)
+        events[#events + 1] = { payload = event, active = E.current() ~= nil }
+    end)
+    F.commitFailure=true
+    local prepareBaseline=F.prepares
+    assert(not E.finishHome() and active.homeRelease==nil and active.integration==nil and #events == 0,
+        "pre-ack failure aborts staged obligation without publishing arrival")
+    at(F.records[1].actor,202,200)
+    F.commitFailure=false
+    assert(E.finishHome() and F.prepares==prepareBaseline+2,"moved source prepares a fresh lease after abort")
+    local event = events[1] and events[1].payload
+    assert(#events == 1 and not events[1].active and event.trip == active.radioSession
+        and event.kind == "home" and event.outcome == "home" and #event.members == 2
+        and event.members[1] == active.roster[1].id and event.members[2] == active.roster[2].id,
+        "Send Home publishes once after committing the exact arrival")
+end
 local function casualtyCase(deadIndex)
     reset()
     local crew={F.records[1],F.records[2],F.records[3]}

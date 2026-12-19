@@ -49,7 +49,6 @@ SCExpedition.lua	Expedition.start	1	5	0	0	Existing shared expedition path still 
 SCExpedition.lua	Expedition.startAtFishingBank	1	0	1	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.startAtPlace	2	0	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.startHome	1	0	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	Expedition.startWoodCollection	0	2	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchCategoryFor	0	2	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchFor	0	3	1	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchMissionIdFor	0	1	0	0	Existing shared expedition path still names an individual trip type.

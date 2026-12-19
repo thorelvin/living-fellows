@@ -452,8 +452,13 @@ do
     local retireCalls, factionDeaths, rosterRemovals = 0, 0, 0
     local removedId, registrySizeAtRemoval
     local corpse = makeRecord(900, {
-        deathReported = true, griefNotified = true, diaryNotified = true,
+        griefNotified = true, diaryNotified = true,
     })
+    corpse.recruited = true
+    local deaths = {}
+    SC.Lifecycle.on("companion.died", "event-death-fixture", function(event)
+        deaths[#deaths + 1] = event
+    end)
     function corpse.actor:isDead() return true end
     records = { corpse }
     SC.BaseLife = { forgetGoneResident = function(id)
@@ -481,7 +486,10 @@ do
             and corpse.runtime.inactive == true and #records == 1,
         "initial pending corpse did not retain its exact inactive record")
     check(rosterRemovals == 0, "a pending corpse retains the camp resident")
+    check(#deaths == 1 and deaths[1].companion == corpse.id and deaths[1].at == 1001000,
+        "death observation publishes once before native retirement finishes")
     vitalsTask(1002000)
+    check(#deaths == 1, "retirement retry does not publish a second death observation")
     check(retireCalls == 2 and factionDeaths == 1 and #records == 0,
         "vitals lane failed to retry and finalize the pending native corpse")
     check(rosterRemovals == 1, "final native death must ask the camp to retire the exact resident once")

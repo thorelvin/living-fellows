@@ -340,6 +340,18 @@ function Recruitment.ask(groupOrId, player, forced)
     return true, "candidate_named:" .. first
 end
 
+local function observePreviousOrder(actor)
+    local lifecycle = SC.Lifecycle
+    if lifecycle and lifecycle.has("order.changed") then return SC.Commands.peekExisting(actor) end
+end
+
+local function publishTrialOrder(record, previous)
+    if previous then
+        SC.Commands._publishOrderChange(record.id, previous.order, previous.commandSerial,
+            SC.Commands.peekExisting(record.actor))
+    end
+end
+
 function Recruitment.startTrial(groupOrId, player, forced)
     local group = groupFor(groupOrId)
     if not group then return false, "faction_unavailable" end
@@ -380,6 +392,7 @@ function Recruitment.startTrial(groupOrId, player, forced)
         end
         return false, "recruitment_origin_copy_failed:" .. tostring(originCopyReason)
     end
+    local previous = observePreviousOrder(record.actor)
     local transitioned, transitionReason = SC.Commands.beginFactionTrial(
         record.actor, stableOrigin, player)
     if not transitioned then
@@ -413,6 +426,7 @@ function Recruitment.startTrial(groupOrId, player, forced)
     end
     say(group, candidate, "faction.recruit.trial", "IGUI_SC_FactionRecruit_TrialStart",
         "One run. I am still responsible for getting myself home.")
+    publishTrialOrder(record, previous)
     return true, "trial_started"
 end
 
@@ -447,6 +461,7 @@ local function returnToHousehold(group, state, record, reason)
     local origin = folkOrigin(group, member, state.origin or {
         factionId = group.id, memberKey = member.key, factionRole = member.role,
     })
+    local previous = observePreviousOrder(record.actor)
     local transitioned, transitionReason = SC.Commands.returnFactionTrial(record.actor, origin)
     if not transitioned then return false, transitionReason end
     local restored, restoreReason = SC.Factions.restoreMemberFromRecruitment(
@@ -470,6 +485,10 @@ local function returnToHousehold(group, state, record, reason)
     end
     say(group, member, "faction.recruit.return", "IGUI_SC_FactionRecruit_Return",
         "I am going home. This is where I belong.")
+    if SC.Lifecycle then
+        SC.Lifecycle.publishDeparture(record.id, reason == "player_ended_trial" and "dismissed" or "departed")
+    end
+    publishTrialOrder(record, previous)
     return true, "returned_home"
 end
 
@@ -479,6 +498,7 @@ local function joinPlayer(group, state, record, player)
     local origin = folkOrigin(group, member, state.origin or {
         factionId = group.id, memberKey = member.key, factionRole = member.role,
     })
+    local previous = observePreviousOrder(record.actor)
     local transitioned, transitionReason = SC.Commands.completeFactionTrial(
         record.actor, origin, player)
     if not transitioned then return false, transitionReason end
@@ -522,6 +542,8 @@ local function joinPlayer(group, state, record, player)
         say(group, member, "faction.recruit.join", "IGUI_SC_FactionRecruit_Join",
             "I have made my choice. I am staying with you.", origin.folk and record or nil)
     end
+    if SC.Lifecycle then SC.Lifecycle.publishRecruitment(record.id) end
+    publishTrialOrder(record, previous)
     return true, "joined_permanently"
 end
 

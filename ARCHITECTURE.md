@@ -59,6 +59,28 @@ provider whenever they run. New stock-action wrappers currently use the
 facade's existing starter and queue pattern. Feature-owned native action
 kinds with a shared work kit are planned. [Role and gap inventory](docs/module-layers.md#native-family-migration)
 
+## Voice, companion view and events
+
+Dialogue pools have a declared owner and keep their existing load and first-use
+timing. The definition validator checks voice keys, clean alternatives and
+placeholders. Extensions stay separate from the authored pools. A topic
+uses a topic lookup only after an extension is registered. Merged pools
+are cached on demand. Add-on-facing topics still need approval.
+[Voice topic draft](docs/api/voice-topics-draft.md)
+
+`SCCompanionView.snapshot` builds a fresh companion summary on demand from the
+panel's name, command, vehicle, vitals and trip observations. Stable order and
+activity IDs are separate from panel translations. Hidden trip members keep
+their hidden position, seat and health, and the proposed health bands remain
+private until the API fields are approved.
+
+`SCLifecycle.contracts` lists each internal event's kind, arguments and
+sender. New draft events fire at committed transitions, with payloads built
+only when a listener exists. Payloads contain plain values and copied trip
+member IDs. At this stage they use the existing synchronous internal channel.
+API 1.0 will own public subscription, isolated queued delivery and the
+published field contract.
+
 ## Companion decision loop
 
 The ordered preamble in `SCDecision.lua` samples perception, runs observers and

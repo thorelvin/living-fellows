@@ -177,7 +177,10 @@ end
 -- Permanent-death cleanup has the same ownership guarantee.  The ordinary
 -- death_pending response remains active, while unexpected false/throw results
 -- are quarantined with a callable retry handle.
-local preparedDeaths = 0
+local preparedDeaths, left = 0, {}
+SC.Lifecycle.on("companion.left", "event-actor-fixture", function(event)
+    left[#left + 1] = { payload = event, registered = SC.Registry.byId(event.companion) ~= nil }
+end)
 SC.Lifecycle.on("actor-retiring", "trade", function(actor)
     preparedDeaths = preparedDeaths + 1
     return actor ~= nil
@@ -199,18 +202,24 @@ for _, mode in ipairs({ "false", "throw" }) do
     local id = "sc-ownership-retire-" .. mode
     local ticket = begin(provider, candidate, "retire-" .. mode)
     check(SC.Actor.pollSpawn(ticket) == candidate, "retire fixture did not finalize")
+    SC.Registry.byId(id).recruited = true
+    local before = #left
     function candidate:isDead() return true end
     local retired, reason = SC.Actor.retireDead(candidate)
     check(not retired and contains(reason, "retained for retry")
             and SC.Registry.byId(id).runtime.inactive == true
             and SC.Actor.ownershipSnapshot().actorCleanups == 1,
         "retire failure did not retain ownership for " .. mode)
+    check(#left == before, "pending retirement emitted a departure")
     local retiredRecord
     retired, retiredRecord = SC.Actor.retireDead(candidate)
     check(retired == true and retiredRecord.permadead == true
             and provider.retireCalls == 2 and SC.Registry.byId(id) == nil
             and SC.Actor.ownershipSnapshot().actorCleanups == 0,
         "retire retry did not release exactly once for " .. mode)
+    check(#left == before + 1 and left[#left].payload.companion == id
+            and left[#left].payload.reason == "retired" and not left[#left].registered,
+        "only a committed native retirement departs after unregistering")
 end
 check(preparedDeaths == 2,
     "each permanent death transitions trade ownership before native retirement")

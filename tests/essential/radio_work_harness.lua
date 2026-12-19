@@ -182,12 +182,40 @@ SC.Actor.beginSpawn=function(_,profile)
     begins=begins+1;check(profile.id==R.snapshot(pc).contact.id,"spawn identity is fixed before native dispatch")
     return {}
 end
+local radioRecruitment, arrivalEvents, nativePolls = {}, {}, 0
+SC.Lifecycle.on("companion.recruited", "event-radio-fixture", function(event)
+    local resident = SC.BaseLife.resident(event.companion)
+    check(resident and resident.role == "generalist", "radio recruitment observes the assigned camp role")
+    radioRecruitment[#radioRecruitment + 1] = event
+    arrivalEvents[#arrivalEvents + 1] = "recruited"
+    R.pulse()
+end)
+SC.Lifecycle.on("order.changed", "event-radio-fixture", function(event)
+    if event.companion == contactId then arrivalEvents[#arrivalEvents + 1] = event.order end
+end)
 check(R.invite(pc,f.player),"player can invite the waiting contact")
+check(#radioRecruitment == 0, "dispatching a native request is not a committed recruit")
 check(not R.invite(pc,f.player) and begins==1,"repeat invitation cannot duplicate a native spawn")
 SC.Actor.pollSpawn=function() return nil,"failed" end
 R.pulse();R.observe(pc)
-check(R.snapshot(pc).contact.status=="arrival_uncertain" and begins==1,
-    "ambiguous interrupted arrival is retained and never recreated")
+check(R.snapshot(pc).contact.status=="arrival_uncertain" and begins==1 and #radioRecruitment == 0,
+    "an interrupted native spawn cannot publish recruitment")
+local retryContact = pc.modData.movableData[R.KEY].contact
+retryContact.status = "found"
+check(R.invite(pc,f.player), "radio event fixture can dispatch a proven new attempt")
+local newArrival = f.actor(retryContact.id, 17, 1, {})
+SC.Actor.pollSpawn=function()
+    nativePolls = nativePolls + 1
+    f.registry[retryContact.id] = { id = retryContact.id, actor = newArrival, recruited = true }
+    return newArrival
+end
+R.pulse()
+R.pulse()
+check(nativePolls == 1 and #radioRecruitment == 1 and radioRecruitment[1].companion == retryContact.id,
+    "the consumed radio spawn ticket publishes once even when a listener reenters the pulse")
+check(#arrivalEvents == 2 and arrivalEvents[1] == "recruited" and arrivalEvents[2] == "move_to",
+    "radio recruitment publishes before the welcome order changes")
+f.registry[retryContact.id] = nil
 pc.modData.movableData[R.KEY].contact=nil
 U.gridSquare=oldGrid
 check(R.assign(pc,actor.id),"a new shift can be assigned after the completed receipt is cleared in this fixture")

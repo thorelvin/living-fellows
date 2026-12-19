@@ -7,6 +7,22 @@ local function check(ok, message)
     assert(ok, "lifecycle channel check " .. checks .. ": " .. message)
 end
 
+do
+    local timestamp, reads, received = getTimestampMs, 0, {}
+    getTimestampMs = function() reads = reads + 1 return 2345 end
+    lifecycle.publishRecruitment("sc-listener-spy")
+    check(reads == 0, "recruitment does not read payload data before checking for a listener")
+    lifecycle.on("companion.recruited", "event-payload-spy", function(event)
+        received[#received + 1] = event
+    end)
+    lifecycle.publishRecruitment("sc-listener-spy")
+    lifecycle.publishRecruitment("sc-listener-spy")
+    getTimestampMs = timestamp
+    check(reads == 2 and #received == 2 and received[1] ~= received[2]
+            and received[1].companion == "sc-listener-spy" and received[2].at == 2345,
+        "each observed recruitment builds its own payload")
+end
+
 local actor = {}
 local calls = {}
 local function mark(value) calls[#calls + 1] = value end

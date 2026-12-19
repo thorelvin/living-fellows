@@ -751,7 +751,8 @@ local function vitalsTask(current)
         record.runtime.dying = true
         -- One line in the log with the body's state at death: which wounds,
         -- whether it was still bleeding, bitten or infected.
-        if record.runtime.deathReported ~= true then
+        local firstReport = record.runtime.deathReported ~= true
+        if firstReport then
             record.runtime.deathReported = true
             local utility = SC.GameplayUtil
             if utility and type(utility.diagnostic) == "function"
@@ -762,6 +763,9 @@ local function vitalsTask(current)
             end
         end
         if lifecycle then lifecycle.notify("companion-death", record) end
+        if firstReport and record.recruited == true and lifecycle and lifecycle.has("companion.died") then
+            lifecycle.notify("companion.died", { companion = record.id, at = current })
+        end
         finishNativeDeath(record)
         return
     end
@@ -2080,6 +2084,9 @@ function runtime.start()
         .. " save=" .. tostring(SC.Identity.worldSaveKey)
         .. "/schema-" .. tostring(SC.Identity.saveSchema)
         .. " actors=" .. (ready == true and "enabled" or "disabled"))
+    if SC.Lifecycle and SC.Lifecycle.has("game.ready") then
+        SC.Lifecycle.notify("game.ready", {})
+    end
     return ready, reason, true
 end
 

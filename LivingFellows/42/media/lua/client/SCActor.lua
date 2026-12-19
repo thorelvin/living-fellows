@@ -1038,6 +1038,9 @@ local function attemptActorCleanup(actor)
     actorCleanupPending[actor] = nil
     reportOwnership("native actor cleanup completed after retry",
         "attempts=" .. tostring(entry.attempts))
+    if entry.permadead == true and releasedRecord and releasedRecord.recruited == true then
+        SC.Lifecycle.publishDeparture(releasedRecord.id, "retired")
+    end
     return true, releasedRecord
 end
 

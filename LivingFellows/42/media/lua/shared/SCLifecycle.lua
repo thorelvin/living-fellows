@@ -6,6 +6,46 @@ if SC.Lifecycle then return SC.Lifecycle end
 local Lifecycle = {}
 SC.Lifecycle = Lifecycle
 
+-- Positional arguments are internal. Payload fields are draft API 1.0 names.
+Lifecycle.contracts = {
+    ["actor-death-detected"] = { kind = "call", public = false, args = { "id" },
+        senders = { "SCActor.actorService.retireDead" } },
+    ["actor-removing"] = { kind = "prepare", public = false, args = { "actor" },
+        senders = { "SCActor.actorService.remove" } },
+    ["actor-retired-items"] = { kind = "notify", public = false, args = { "actor" },
+        senders = { "SCActor.actorService.retireDead" } },
+    ["actor-retiring"] = { kind = "prepare", public = false, args = { "actor" },
+        senders = { "SCActor.actorService.retireDead" } },
+    ["actor-transfer"] = { kind = "call", public = false, args = { "actor", "player?" },
+        senders = { "SCFactions.hibernateMember", "SCHandover.H.chooseCompanion",
+            "SCPersistence.captureCrew", "SCTraderVisits.spawn", "SCTraderVisits.retire" } },
+    ["bandit-prisoner-departure"] = { kind = "call", public = false, args = { "record" },
+        senders = { "SCRuntime.vitalsTask" } },
+    ["companion-death"] = { kind = "notify", public = false, args = { "record" },
+        senders = { "SCRuntime.vitalsTask" } },
+    ["death-report"] = { kind = "call", public = false, args = { "actor" },
+        senders = { "SCRuntime.vitalsTask" } },
+    ["faction-actor-death"] = { kind = "notify", public = false, args = { "actorId", "factionId" },
+        senders = { "SCFactions.Factions.memberDied" } },
+    ["household-refugee-departure"] = { kind = "call", public = false, args = { "record" },
+        senders = { "SCRuntime.vitalsTask" } },
+    ["companion.recruited"] = { kind = "notify", public = true, payload = { "companion", "at" },
+        senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
+    ["companion.died"] = { kind = "notify", public = true, payload = { "companion", "at" },
+        senders = { "SCRuntime.vitalsTask" } },
+    ["companion.left"] = { kind = "notify", public = true, payload = { "companion", "reason" },
+        senders = { "SCLifecycle.Lifecycle.publishDeparture" } },
+    ["order.changed"] = { kind = "notify", public = true,
+        payload = { "companion", "order", "previous", "serial" },
+        senders = { "SCCommands.publishOrderChange" } },
+    ["trip.departed"] = { kind = "notify", public = true, payload = { "trip", "kind", "members" },
+        senders = { "SCExpedition.Expedition.start" } },
+    ["trip.returned"] = { kind = "notify", public = true, payload = { "trip", "kind", "members", "outcome" },
+        senders = { "SCExpedition.Expedition._publishTripReturned" } },
+    ["game.ready"] = { kind = "notify", public = true, payload = {},
+        senders = { "SCRuntime.runtime.start" } },
+}
+
 local channels = {}
 local nextFailureLog = {}
 local failureCooldownMs = 60000
@@ -70,6 +110,19 @@ function Lifecycle.call(event, ...)
     if handlers == nil then return end
     if #handlers ~= 1 then error("expected one lifecycle handler for " .. event, 2) end
     return handlers[1].fn(...)
+end
+
+function Lifecycle.publishRecruitment(id)
+    if Lifecycle.has("companion.recruited") then
+        local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
+        Lifecycle.notify("companion.recruited", { companion = id, at = at })
+    end
+end
+
+function Lifecycle.publishDeparture(id, reason)
+    if Lifecycle.has("companion.left") then
+        Lifecycle.notify("companion.left", { companion = id, reason = reason })
+    end
 end
 
 -- Dormancy, vehicle storage and saved recovery can retain a companion's

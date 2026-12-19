@@ -8,6 +8,12 @@ end
 
 local SC = LivingFellows
 local fixture = SC_RUNTIME_FIXTURE
+local readyEvents = {}
+SC.Lifecycle.on("game.ready", "event-runtime-fixture", function(event)
+    local saved = SC.Runtime.save()
+    readyEvents[#readyEvents + 1] = { payload = event, tick = SC.Runtime.isTickAttached(),
+        tasks = SC.Runtime.tasksRegistered(), canSave = saved }
+end)
 local prior = {
     schema = 999,
     companions = { alpha = { id = "alpha", sentinel = "must-survive" } },
@@ -63,6 +69,7 @@ check(SC.Persistence.restoreCalls == restoreCalls + 1,
 assertBlockedStart("repeated restore rejection")
 check(SC.Persistence.restoreCalls == restoreCalls + 2 and fixture.document() == prior,
     "repeated startup cannot clear the blocked persistence document")
+check(#readyEvents == 0, "a failed startup must never publish readiness")
 
 fixture.restoreResult = true
 fixture.restoreReason = nil
@@ -73,6 +80,20 @@ check(ready == false and operational == true
 check(SC.Runtime.isTickAttached() and SC.Runtime.tasksRegistered()
         and fixture.tickCount() == 1,
     "successful startup publishes exactly one tick and task set")
+local readyEvent = readyEvents[1]
+local fields = 0
+if readyEvent then
+    for _ in pairs(readyEvent.payload) do fields = fields + 1 end
+end
+check(#readyEvents == 1 and readyEvent and readyEvent.tick and readyEvent.tasks
+        and readyEvent.canSave and fields == 0 and getmetatable(readyEvent.payload) == nil,
+    "the first restore and Runtime commit precede exactly one empty ready notification")
+local restoredOnFirstStart = SC.Persistence.restoreCalls
+local late = 0
+SC.Lifecycle.on("game.ready", "event-late-listener", function() late = late + 1 end)
+SC.Runtime.start()
+check(#readyEvents == 1 and late == 0 and SC.Persistence.restoreCalls == restoredOnFirstStart,
+    "duplicate GameStart never replays readiness, including to a new listener")
 
 local disposals = SC.Actor.disposeCalls
 local registryResets = SC.Registry.resetCalls
@@ -113,6 +134,8 @@ check(SC.Runtime.reset(true) == true
 -- registry, and diagnostics ledgers and report a checked retryable failure.
 ready, reason, operational = SC.Runtime.start()
 check(operational == true, "runtime restarts for subsystem-reset rejection fixture")
+check(#readyEvents == 2 and late == 1 and readyEvents[2].payload ~= readyEvent.payload,
+    "a subsequent load publishes a fresh ready event once again")
 local factionResets = SC.Factions.resetCalls
 local communityResets = SC.Community.resetCalls
 local actorResets = SC.Actor.resetCalls

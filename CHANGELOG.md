@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.387 - Lifecycle contracts and transition events
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare the ten existing lifecycle contracts and add seven guarded draft notifications for committed companion, order, trip and runtime transitions.
+
 ## 0.27.386 - Read-only companion view snapshots
 
 Bridge protocol 42.22-isocompanion-41.

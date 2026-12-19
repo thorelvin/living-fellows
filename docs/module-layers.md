@@ -935,3 +935,24 @@ absence and transfer receipt delivery through the queued callbacks.
 
 - User kept this behavior. Order reads in attack propagate an exception. Command serial and wall-climb reactions use their existing protected reads.
 - User kept this behavior. Attack returns the readiness refusal reason without forwarding its separate delay details. The readiness API still returns its original delay table.
+
+## Voice, companion view and event review
+
+The pool replay found 83 topics registered twice by the same Work Voice owner.
+Its two existing registration paths retain their timing and line order. The
+audit found no topic shared by competing owners. Extension records stay
+registered if a later base definition has the same line. That line is shown
+once while the base includes it, and the extension can contribute it again
+if the owner replaces the base.
+
+Unknown companion order or activity IDs map to `other` and log once per field
+and value. The proposed health band cutoffs remain internal and are listed in
+the API handoff. The source manifest keeps the view in the feature layer.
+
+The lifecycle inventory keeps the original ten event names and their
+argument expressions. Draft `order.changed` covers committed order changes
+with a new serial. A temporary expedition Stay or restored state with the
+same serial remains silent. Draft `trip.returned` covers completed returns
+and completed Send Home trips. A failed trip or a team lost in full can end
+without a return event. A trial companion can leave or die before qualifying
+for a permanent recruitment event.

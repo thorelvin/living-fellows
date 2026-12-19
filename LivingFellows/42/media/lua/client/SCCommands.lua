@@ -2464,6 +2464,21 @@ local function homeRecallForMembers(members, command, player, atomic)
     return true, accepted == true, issue, results
 end
 
+local function publishOrderChange(id, previousOrder, previousSerial, current)
+    local lifecycle = SC.Lifecycle
+    if current and lifecycle and lifecycle.has("order.changed")
+        and current.commandSerial ~= previousSerial and current.order ~= previousOrder then
+        lifecycle.notify("order.changed", {
+            companion = id, order = current.order,
+            previous = previousOrder, serial = current.commandSerial,
+        })
+    end
+end
+
+-- Faction recruitment uses the same event after the command and faction
+-- commits agree. Rollback and restore use the transition without publishing.
+Commands._publishOrderChange = publishOrderChange
+
 local function issueOne(companionId, command, payload, player, retryPending)
     local actor, entry, reason = resolve(companionId)
     if not actor then return false, reason end
@@ -2573,6 +2588,17 @@ local function issueOne(companionId, command, payload, player, retryPending)
         elseif before.recruited==true and (command=="follow" or command=="stay"
             or command=="retreat" or command=="regroup" or command=="guard") then
             SC.Guidance.report("ordered",{actor=actor})
+        end
+    end
+    local lifecycle = SC.Lifecycle
+    if lifecycle then
+        if b == "recruited" and not before.recruited then
+            lifecycle.publishRecruitment(companionId)
+        elseif b == "dismissed" and before.recruited then
+            lifecycle.publishDeparture(companionId, "dismissed")
+        end
+        if b ~= "returned_home" then
+            publishOrderChange(companionId, before.order, before.commandSerial, state)
         end
     end
     return a, b, c
@@ -2929,6 +2955,11 @@ local function issueMemberSetAtomic(members, command, payload, player)
         or command=="regroup" or command=="guard") then
         SC.Guidance.report("ordered")
     end
+    if SC.Lifecycle and SC.Lifecycle.has("order.changed") then
+        for _, plan in ipairs(plans) do
+            publishOrderChange(plan.id, plan.before.order, plan.before.commandSerial, plan.staged)
+        end
+    end
     return true, "issued", results
 end
 
@@ -3175,14 +3206,17 @@ function Commands.cancelBaseJob(jobId, reason)
                 local nextOrder = state.returnOrder
                 if nextOrder ~= "follow" and nextOrder ~= "stay" and nextOrder ~= "guard"
                     and nextOrder ~= "base_duty" then nextOrder = "stay" end
+                local previousOrder, previousSerial = state.order, state.commandSerial
                 state.order = nextOrder
                 clearWorkState(state)
                 state.tacticalTarget, state.pendingInteraction = nil, nil
                 if nextOrder == "stay" and not state.anchor then state.anchor = positionTable(actor) end
                 if nextOrder == "follow" then state.anchor = nil end
-                local _, entry = U().resolveActor(U().idOf(actor))
+                local id = U().idOf(actor)
+                local _, entry = U().resolveActor(id)
                 states[actor] = state
                 markCommand(actor, entry, state)
+                publishOrderChange(id, previousOrder, previousSerial, state)
             end
         end
     end
@@ -3333,7 +3367,10 @@ function Commands.resumeBaseDutyIfUnchanged(companionId, expectedSerial, baseId)
     end
     if state.order == "base_duty" then return true, "already_on_base_duty" end
     local _, entry = U().resolveActor(companionId)
-    return enterBaseDuty(actor, entry, state)
+    local previousOrder, previousSerial = state.order, state.commandSerial
+    local assigned, reason = enterBaseDuty(actor, entry, state)
+    if assigned then publishOrderChange(companionId, previousOrder, previousSerial, state) end
+    return assigned, reason
 end
 
 -- The convoy gives up a follow car that cannot work. That is not a new player

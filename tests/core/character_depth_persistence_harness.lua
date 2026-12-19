@@ -2227,14 +2227,30 @@ do
         "sending away twice changes nothing")
     local refused, refusedReason = SC.Commands.issue(id, "follow", nil)
     check(not refused and refusedReason == "not_recruited", "a refugee still takes no companion orders")
+    local recruitment, orders = {}, {}
+    SC.Lifecycle.on("companion.recruited", "event-command-fixture", function(event)
+        recruitment[#recruitment + 1] = { payload = event, recruited = same.recruited }
+    end)
+    SC.Lifecycle.on("order.changed", "event-command-fixture", function(event)
+        orders[#orders + 1] = event
+    end)
     check(SC.Commands.conversation(id, "recruit", nil) and same.recruited
         and not same.householdRefugee and not restored:getModData().SC_HouseholdRefugee,
         "ordinary recruitment succeeds immediately and clears temporary refugee eligibility")
+    check(#recruitment == 1 and recruitment[1].payload.companion == id and recruitment[1].recruited
+        and type(recruitment[1].payload.at) == "number",
+        "ordinary recruit notifies once and only after the companion joins")
+    check(#orders == 1 and orders[1].companion == id and orders[1].order == "follow"
+        and orders[1].previous == "stay" and orders[1].serial == SC.Commands.peek(restored).commandSerial,
+        "the committed command publishes its actual previous order and serial")
+    check(SC.Commands.conversation(id, "recruit", nil) and #recruitment == 1 and #orders == 1,
+        "duplicate recruitment publishes no new event")
     check(not same.refugeeLeaveHour and not SC.Commands.peek(restored).refugeeLeaveHour
         and not restored:getModData().SC_RefugeeLeaveHour,
         "someone who joins no longer has a day to leave")
     local sentRecruit = SC.Commands.issue(id, "send_away", nil)
-    check(not sentRecruit and same.recruited, "a companion cannot be sent away as a refugee")
+    check(not sentRecruit and same.recruited and #orders == 1,
+        "a refused order does not publish a change")
 
     -- Each layer drops a bad leaving hour on its own: the save validator
     -- and the registry.

@@ -436,6 +436,11 @@ function R.pulse()
         local actor, reason = SC.Actor.pollSpawn(pending.ticket)
         if actor then
             SC.BaseLife.assign(id,"generalist",false)
+            if SC.Lifecycle and SC.Lifecycle.has("companion.recruited") then
+                -- Consume the invitation before notifying a listener that can reenter.
+                invitations[id] = nil
+                SC.Lifecycle.publishRecruitment(id)
+            end
             local accepted = SC.Commands.issue(id,"move_to",pending.core,
                 type(getSpecificPlayer)=="function" and getSpecificPlayer(0) or nil)
             pending.contact.status = accepted and "invited" or "arrival_uncertain"

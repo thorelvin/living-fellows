@@ -1572,7 +1572,13 @@ local function prepareScout(records, roster, plan, tripType, camp)
     return buildScout(plan, context, tripType, policy, extended)
 end
 
-function Expedition.start(records, plan)
+local function tripEventMembers(active)
+    local members = {}
+    for _, record in ipairs(active.roster) do members[#members + 1] = record.id end
+    return members
+end
+
+function Expedition.start(records, plan, stampWorkTrip)
     local camp, startReason = departureCamp()
     if not camp then return false, startReason end
     if SC.ViewSession and SC.ViewSession.blockedFor
@@ -1664,7 +1670,18 @@ function Expedition.start(records, plan)
         announceDeparture(mission)
     end
     if SC.Guidance then SC.Guidance.report(plan.kind=="home" and "send_home_used" or "expedition_used") end
-    return true, mission
+    local launched = mission
+    if stampWorkTrip and scout and tripType then
+        local work = TripKinds.workOf(scout, tripType.id)
+        if work then work.tripId = launched.radioSession end
+    end
+    if SC.Lifecycle and SC.Lifecycle.has("trip.departed") then
+        SC.Lifecycle.notify("trip.departed", {
+            trip = launched.radioSession, kind = tripType and tripType.id or "scout",
+            members = tripEventMembers(launched),
+        })
+    end
+    return true, launched
 end
 
 function Expedition.startHome(records, plan)
@@ -2076,7 +2093,7 @@ function Expedition.startWoodCollection(records, options)
         roadGoal=area and type(trip)=="table" and trip.woodRoadGoal or nil,
         acquisitions = {}, preparation = true, preparationReason = "wood_preparing_axes",
         workers = {}, loans = {} }
-    local started, value = Expedition.start(records, {
+    return Expedition.start(records, {
         kind = "wood", destination = copyPoint(site.anchor), wood = wood,
         turnHomeAfterHours = options.turnHomeAfterHours or (not options.arriveByHour and 4 or nil),
         arriveByHour = options.arriveByHour,
@@ -2085,11 +2102,7 @@ function Expedition.startWoodCollection(records, options)
         restockBaseDuty = options.restockBaseDuty == true,
         mapTarget = options.mapTarget,
         repeatSelection = options.repeatSelection,
-    })
-    if started and mission and mission.scout and mission.scout.wood then
-        mission.scout.wood.tripId = mission.radioSession
-    end
-    return started, value
+    }, true)
 end
 
 local function activeWoodCar(itinerary)
@@ -8638,6 +8651,16 @@ function Expedition._returnDebrief(camp)
     return pendingDebrief
 end
 
+function Expedition._publishTripReturned(active, outcome)
+    if SC.Lifecycle and SC.Lifecycle.has("trip.returned") then
+        local kind = TripKinds.forActive(active.scout)
+        SC.Lifecycle.notify("trip.returned", {
+            trip = active.radioSession, kind = kind and kind.id or "scout",
+            members = tripEventMembers(active), outcome = outcome,
+        })
+    end
+end
+
 function Expedition._publishReturn(debrief, slotSqlId)
     if mission.radioTextHooked then Events.OnDeviceText.Remove(radioTextReceived) end
     mission.terminal = "returned"
@@ -8650,8 +8673,10 @@ function Expedition._publishReturn(debrief, slotSqlId)
     if SC.ExpeditionCar and SC.ExpeditionCar.releaseCampSave then
         SC.ExpeditionCar.releaseCampSave(mission)
     end
-    mission, reusableSlotSqlId, lastOutcome = nil, slotSqlId, "returned"
-    return true, lastOutcome
+    local completed, outcome = mission, "returned"
+    mission, reusableSlotSqlId, lastOutcome = nil, slotSqlId, outcome
+    Expedition._publishTripReturned(completed, outcome)
+    return true, outcome
 end
 
 function Expedition._finishCampRemote(actors, camp, ticket)
@@ -9041,8 +9066,10 @@ function Expedition.finishHome()
     SC.HomeTrip.releaseCarSave(mission)
     if mission.radioTextHooked then Events.OnDeviceText.Remove(radioTextReceived) end
     mission.terminal = "home"
+    local completed = mission
     mission = nil
     reusableSlotSqlId, lastOutcome = slotId, "home"
+    Expedition._publishTripReturned(completed, lastOutcome)
     return true, "home"
 end
 

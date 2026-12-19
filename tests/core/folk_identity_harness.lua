@@ -476,14 +476,39 @@ local unknown, unknownMember = newGroup("sleeping_it_off", "uncertain")
 unknownMember.identity = { forename = "Darla Jo", surname = "Simms" }
 check(identity.fromGroup(unknown, unknownMember) == "sleeping_it_off",
     "a display name alone leaves a Sleeper identity unqualified")
+local recruits, voluntary, orderEvents = {}, {}, {}
+local previousDarlaOrder = commands.peek(darlaActor).order
+SC.Lifecycle.on("order.changed", "event-faction-fixture", function(event)
+    orderEvents[#orderEvents + 1] = event
+end)
+SC.Lifecycle.on("companion.recruited", "event-faction-fixture", function(event)
+    recruits[#recruits + 1] = { payload = event, status = recruitment.initialize(kenny).status }
+end)
+SC.Lifecycle.on("companion.left", "event-faction-fixture", function(event)
+    voluntary[#voluntary + 1] = event
+end)
 check(recruitment.ask(darla, fixture.player, true) and recruitment.startTrial(darla, fixture.player, true)
     and commands.peek(darlaActor).folk == darlaKey,
     "a fresh Sleeper trial receives its exact cast identity")
+check(#orderEvents == 1 and orderEvents[1].companion == darlaActor.id
+        and orderEvents[1].previous == previousDarlaOrder and orderEvents[1].order == "follow",
+    "joining a trial notifies the new order only after acceptance")
+rejectReturn = true
+check(not recruitment.returnNow(darla, fixture.player, true) and #orderEvents == 1,
+    "a faction rollback does not publish the temporary order")
+rejectReturn = false
 commands.peek(darlaActor).folk = "sleeping_it_off"
 check(recruitment.returnNow(darla, fixture.player, true) and commands.peek(darlaActor).folk == nil,
     "returning a pre-upgrade Sleeper trial also clears the old unqualified stamp")
+check(#recruits == 0 and #voluntary == 1 and voluntary[1].reason == "dismissed",
+    "a rescinded trial publishes its departure and no permanent recruitment")
+check(#orderEvents == 2 and orderEvents[2].previous == "follow" and orderEvents[2].order == "faction_duty"
+        and orderEvents[2].serial == commands.peek(darlaActor).commandSerial,
+    "a committed return publishes only its final order")
 check(recruitment.ask(kenny, fixture.player, true) and recruitment.startTrial(kenny, fixture.player, true)
     and recruitment.decide(kenny, fixture.player, "join"), "join the alternative Sleeper normally")
+check(#recruits == 1 and recruits[1].payload.companion == kennyRecord.id and recruits[1].status == "joined",
+    "the permanent faction join emits once after both membership owners commit")
 kennyRecord.folk = "sleeping_it_off"
 kennyRecord.state.folk = "sleeping_it_off"
 kennyActor:getModData().SC_Folk = "sleeping_it_off"

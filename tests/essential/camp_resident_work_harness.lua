@@ -329,4 +329,47 @@ do
     SC.ChefWork.ensureFireCleanup, B.claimJob = ensure, claim
 end
 
+do
+    local base = camp()
+    f.registry[alive] = { id = alive, actor = actor, recruited = true }
+    local orders = {}
+    SC.Lifecycle.on("order.changed", "event-camp-work", function(event)
+        orders[#orders + 1] = event
+    end)
+    local state = SC.Commands.peek(actor)
+    local serial = state.commandSerial
+    state.order, state.returnOrder, state.workTarget = "work", "follow", { baseJobId = "job:barricade-event" }
+
+    local decision, stop = SC.Decision, SC.GameplayUtil.stop
+    local canStop = false
+    SC.Decision = { cancelWork = function() return true end }
+    SC.GameplayUtil.stop = function() return canStop end
+    check(not SC.Commands.cancelBaseJob("job:barricade-event") and #orders == 0,
+        "a refused barricade stop keeps the old order without publishing")
+    canStop = true
+    check(SC.Commands.cancelBaseJob("job:barricade-event"), "barricade stop accepts the exact worker")
+    SC.Decision, SC.GameplayUtil.stop = decision, stop
+    check(#orders == 1 and orders[1].companion == alive and orders[1].previous == "work"
+        and orders[1].order == "follow" and orders[1].serial == serial + 1
+        and actor:getModData().SC_Order == "follow",
+        "cancelling camp work publishes the persisted return order")
+    check(SC.Commands.cancelBaseJob("job:barricade-event") and #orders == 1,
+        "repeating cancellation with no owned work leaves orders silent")
+
+    local assignment = B.applyResidentAssignment
+    B.applyResidentAssignment = function() return false, "fixture_assignment_refused" end
+    check(not SC.Commands.resumeBaseDutyIfUnchanged(alive, serial + 1, base.id) and #orders == 1,
+        "refused duty assignment publishes no change")
+    B.applyResidentAssignment = assignment
+    check(not SC.Commands.resumeBaseDutyIfUnchanged(alive, serial, base.id) and #orders == 1,
+        "an intervening command serial prevents duty resumption")
+    local resumed, reason = SC.Commands.resumeBaseDutyIfUnchanged(alive, serial + 1, base.id)
+    check(resumed, "matching duty restoration uses the real resident assignment: " .. tostring(reason))
+    check(#orders == 2 and orders[2].previous == "follow" and orders[2].order == "base_duty"
+        and orders[2].serial == serial + 2 and actor:getModData().SC_Order == "base_duty",
+        "duty restoration publishes its committed order and new serial")
+    check(SC.Commands.resumeBaseDutyIfUnchanged(alive, serial + 2, base.id) and #orders == 2,
+        "an already-restored resident does not publish another order")
+end
+
 SC_TEST_REPORT = "CAMP_RESIDENT_WORK_PASS checks=" .. checks

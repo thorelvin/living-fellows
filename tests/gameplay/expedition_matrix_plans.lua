@@ -227,6 +227,17 @@ local function acceptedPlan(E)
         returnCamp = saved.returnCamp, deliveryCount = #saved.deliveries }
 end
 
+local function checkDeparture(event, active, kind, records)
+    assert(event and active and event.trip == active.radioSession and event.kind == kind
+        and getmetatable(event) == nil and getmetatable(event.members) == nil
+        and #event.members == #records, kind .. " has no plain departure event for its committed trip")
+    for index, record in ipairs(records) do
+        assert(event.members[index] == record.id, kind .. " departure lost its member order")
+    end
+    event.members[1] = "mutated"
+    assert(active.roster[1].id == records[1].id, kind .. " exposed the trip roster")
+end
+
 local function direct(f, kind, key, change)
     local E = LivingFellows.Expedition
     f.reset()
@@ -330,9 +341,19 @@ end
 local function startRows(f)
     local SC, E = LivingFellows, LivingFellows.Expedition
     local map = targets(f)
+    local count, departure, committed, woodTripAtCommit = 0
+    SC.Lifecycle.on("trip.departed", "event-start-matrix", function(event)
+        count, departure, committed = count + 1, event, E.current()
+        local wood = committed and committed.scout and committed.scout.wood
+        woodTripAtCommit = wood and wood.tripId
+    end)
     local block = { forage = "forage", trap_line = "trapLine", wood = "wood", fuel = "fuel", home = "home" }
     for _, kind in ipairs(tripTypes) do
-        assert(direct(f, kind, "valid"))
+        local before = count
+        local accepted, active = direct(f, kind, "valid")
+        assert(accepted and count == before + 1 and committed == active,
+            kind .. " direct start must publish exactly once after commit")
+        checkDeparture(departure, active, kind, f.records)
         direct(f, kind, "full_queue", function() fillQueue(f) end)
         direct(f, kind, "wrong_map_kind", function(plan) plan.mapTarget = copy(kind == "scout" and map.search or map.scout) end)
         direct(f, kind, "invalid_travel_mode", function(plan) plan.travelMode = "flight" end)
@@ -353,7 +374,17 @@ local function startRows(f)
             local options = optionsFor(f, kind)
             local selection, mode
             if edit then selection, mode = edit(options) end
+            local before = count
             local ok, value = frontDoor(f, kind, options, selection, mode)
+            assert(count == before + (ok and 1 or 0), kind .. "/" .. key .. " departure count is wrong")
+            if ok then
+                assert(committed == value, kind .. "/" .. key .. " published before committing")
+                checkDeparture(departure, value, kind, f.records)
+                if kind == "wood" then
+                    assert(woodTripAtCommit == departure.trip,
+                        "the wood front door stamps the trip before listeners run")
+                end
+            end
             M.emit("starting", "front/" .. kind .. "/" .. key, ok, ok and acceptedPlan(E) or value)
             return ok
         end
@@ -398,8 +429,10 @@ local function startRows(f)
         f.reset()
         -- Older builds could dispatch with every delivery slot already occupied.
         saved.deliveries = deliveryRows(f)
+        local before = count
         local restored, issue = E.restore(saved)
         assert(restored, kind .. " full-queue save could not reload: " .. tostring(issue))
+        assert(count == before, kind .. " restored an already-departed trip and published departure again")
         local active = E.current()
         active.restoring, active.technicalIssue = nil, nil
         active.leader.actor, active.members[f.actor], f.slot = f.actor, true, f.actor
@@ -613,11 +646,33 @@ local function linkRows(f)
     end
 end
 
+local function checkReentrantReturn(f)
+    local SC, E = LivingFellows, LivingFellows.Expedition
+    local armed, accepted, result, original, reset = true
+    SC.Lifecycle.on("trip.departed", "event-reenter-matrix", function()
+        if not armed then return end
+        original = E.current()
+        f.slot = nil  -- Native release has committed before publication.
+        accepted, result = E._publishReturn(nil, 2)
+        armed = false
+    end)
+    SC.Lifecycle.on("trip.returned", "event-reenter-matrix", function()
+        if armed then reset = E.reset() end
+    end)
+    local started, trip = E.start(f.records, planFor(f, "scout"))
+    assert(started and original and trip == original and E.current() == nil,
+        "a reentrant listener ending a new trip cannot change the outer start result")
+    assert(accepted and result == "returned" and reset,
+        "a reentrant listener resetting a returned trip cannot change the outer completion result")
+end
+
 function M.plans()
     M.withOverrides(function(set)
         local f = world(set)
         startRows(f)
         linkRows(f)
+        f.reset()
+        checkReentrantReturn(f)
         f.reset()
     end)
     M.queueCapacity()

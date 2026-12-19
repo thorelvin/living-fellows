@@ -17,7 +17,10 @@ SC.GameplayUtil = {
     position = function(actor) return actor.x, actor.y, actor:getZ() end,
     canSee = function() return false end,
 }
-local departures = {}
+local departures = { returns = {} }
+SC.Lifecycle.on("trip.returned", "event-return-fixture", function(event)
+    departures.returns[#departures.returns + 1] = { event = event, stillActive = expedition.current() ~= nil }
+end)
 local function homecomingCount()
     local count = 0
     for _, speech in ipairs(departures) do
@@ -464,21 +467,30 @@ check(started == true and newMission.leader.actor == follower
 check(#departures == 1 and departures[1].actor == follower
         and departures[1].topic == "expedition.departure",
     "a successful mission start makes its leader speak once")
-local normalRelease = SCSplitScreenProbe.releaseJoinedLeader
-SCSplitScreenProbe.releaseJoinedLeader = function() return false end
-finished, reason = expedition.finishAtPlayer(player)
-check(finished == false and newMission.technicalIssue.reason == "return_view_release_failed"
-        and homecomingCount() == 0,
-    "a failed native view release cannot speak a return line")
-SCSplitScreenProbe.releaseJoinedLeader = normalRelease
-newMission.technicalIssue = nil
-finished, reason = expedition.finishAtPlayer(player)
-check(finished == true and reason == "returned",
-    "the second mission releases the same slot cleanly")
-check(homecomingCount() == 1
-        and departures[#departures].actor == follower
-        and departures[#departures].topic == "expedition.homecoming",
-    "an intact squad has exactly one leader homecoming after release")
+do
+    local previousReturns = #departures.returns
+    local normalRelease = SCSplitScreenProbe.releaseJoinedLeader
+    SCSplitScreenProbe.releaseJoinedLeader = function() return false end
+    finished, reason = expedition.finishAtPlayer(player)
+    check(finished == false and newMission.technicalIssue.reason == "return_view_release_failed"
+            and homecomingCount() == 0 and #departures.returns == previousReturns,
+        "a failed native view release cannot speak or publish a return")
+    SCSplitScreenProbe.releaseJoinedLeader = normalRelease
+    newMission.technicalIssue = nil
+    finished, reason = expedition.finishAtPlayer(player)
+    check(finished == true and reason == "returned",
+        "the second mission releases the same slot cleanly")
+    local checkReturn = departures.returns[previousReturns + 1]
+    check(#departures.returns == previousReturns + 1 and checkReturn and not checkReturn.stillActive
+            and checkReturn.event.trip == newMission.radioSession and checkReturn.event.kind == "scout"
+            and checkReturn.event.outcome == "returned" and #checkReturn.event.members == 1
+            and checkReturn.event.members[1] == "gamma",
+        "a successful return publishes once after native release and mission commit")
+    check(homecomingCount() == 1
+            and departures[#departures].actor == follower
+            and departures[#departures].topic == "expedition.homecoming",
+        "an intact squad has exactly one leader homecoming after release")
+end
 
 -- The native cold loader may already have handed the view to the saved
 -- leader before the mission pulse observes all restored members.
