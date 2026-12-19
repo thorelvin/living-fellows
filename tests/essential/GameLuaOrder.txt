@@ -30,7 +30,6 @@ livingfellows/42/media/lua/client/scnativeworkactions.lua
 livingfellows/42/media/lua/client/scnativefireactions.lua
 livingfellows/42/media/lua/client/scnativefishingnets.lua
 livingfellows/42/media/lua/client/scnativemovementactions.lua
-livingfellows/42/media/lua/client/sccleaningsupplies.lua
 livingfellows/42/media/lua/client/scnativeactions.lua
 livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
@@ -72,6 +71,7 @@ livingfellows/42/media/lua/client/scfloorsort.lua
 livingfellows/42/media/lua/client/scmedicalvisits.lua
 livingfellows/42/media/lua/client/scgatherwork.lua
 livingfellows/42/media/lua/client/scfarmwork.lua
+livingfellows/42/media/lua/client/sccleaningsupplies.lua
 livingfellows/42/media/lua/client/scchefheat.lua
 livingfellows/42/media/lua/client/scchefwork.lua
 livingfellows/42/media/lua/client/scpreserverack.lua

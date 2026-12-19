@@ -20,7 +20,7 @@ from test_kahlua_headroom import LUA_ROOT, LuaScopes
 
 LAYERS = Path(__file__).with_name("module_layers.tsv")
 CEILING = Path(__file__).with_name("module_layer_ceiling.tsv")
-CEILING_SHA256 = "e25708392d0ce3595a286fcd8f919b572a8feff4dc42fbabd143ee6acd9ea72d"
+CEILING_SHA256 = "487663efec2f78b09da7ba7a5b771ea5b518a9ec44fdd5f2bd6b731db9ceb88f"
 LAYER_HEADER = ("file", "layer", "reason")
 CEILING_HEADER = ("file", "function", "target", "count")
 REPORT_HEADER = ("file", "function", "target", "kind", "count", "lines", "members")
@@ -622,6 +622,8 @@ def main():
             print(render(CEILING_HEADER, ((*key, actual[key]) for key in sorted(actual))), end="")
             return 0
         ceiling = pinned_ceiling(args.ceiling)
+        if ceiling:
+            errors.append("core dependency ceiling must be empty")
         for key, excess in sorted((actual - ceiling).items()):
             file, owner, target = key
             lines = ",".join(map(str, sorted(set(observations[key]))))

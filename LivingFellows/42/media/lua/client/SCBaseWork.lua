@@ -4748,4 +4748,5 @@ function BaseWork.restoreDepositToStorage(actor, storage, container, item, sourc
     return U().transferItemVerified(inventory, container, item)
 end
 
+SC.provideRole("cleaningWork", "BaseWork")
 return BaseWork

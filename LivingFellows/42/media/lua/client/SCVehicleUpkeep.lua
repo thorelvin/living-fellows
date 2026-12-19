@@ -929,4 +929,5 @@ function Upkeep.cancel(actor, job)
     job.assignedId, states[actor] = nil, nil
     return true
 end
+SC.provideRole("vehicleUpkeep", "VehicleUpkeep")
 return Upkeep

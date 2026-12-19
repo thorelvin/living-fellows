@@ -544,4 +544,85 @@ gridCalls=0
 local generators=originalGenerators(pump,{})
 check(generators==nil and gridCalls==64,"generator discovery is also sliced")
 check(F.normalizeRequest({mode="count",quantity=0})==nil and F.normalizeRequest({mode="car"}).mode=="car","invalid counts and explicit car-only requests are distinguished")
+-- The facade wraps stock validity and completion with requester-owned guards.
+-- Use independent queues so a previous expedition cannot admit either action.
+do
+    local N = SC.NativeActions
+    local function requester(name)
+        return setmetatable({
+            id = name, dead = false, inventory = container(50), characterActions = list()
+        }, { __index = actor })
+    end
+    local function timedAction(worker)
+        return { character = worker, begin = function() end, isValid = function() return true end }
+    end
+
+    local originalVehicleProvider, originalVehicleAction = SC.VehicleRefuel, ISAddGasolineToVehicle
+    local vehicleWorker, vehicleFuel = requester("native-vehicle-guard"), can(2, 10)
+    put(vehicleWorker.inventory, vehicleFuel)
+    ISAddGasolineToVehicle = { new = function(_, worker, part, item)
+        check(worker == vehicleWorker and part == tank and item == vehicleFuel,
+            "stock constructor receives the exact refuel part and fuel can")
+        return timedAction(worker)
+    end }
+    SC.provideRole("vehicleFuelling", "VehicleRefuel")
+    SC.VehicleRefuel = nil
+    local accepted, why = N.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard")
+    check(not accepted and why == "vehicle_refuel action rejected its tools or target",
+        "missing requester may not admit a stock vehicle action")
+    check(ISTimedActionQueue.getTimedActionQueue(vehicleWorker).current == nil,
+        "an absent vehicle requester leaves the timed action queue untouched")
+
+    SC.VehicleRefuel = { canContinue = function(worker, vehicle, part, item, job)
+        return worker == vehicleWorker and vehicle == car and part == tank
+            and item == vehicleFuel and job == "vehicle-guard"
+    end }
+    check(N.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard"),
+        "the correct vehicle refuel requester admits the stock action")
+    local vehicleAction = ISTimedActionQueue.getTimedActionQueue(vehicleWorker).current
+    SC.VehicleRefuel = { canContinue = function() return "still checking" end }
+    check(vehicleAction:isValid() == false, "the queued vehicle guard requires strict true")
+    SC.VehicleRefuel = nil
+    check(vehicleAction:isValid() == false, "the queued vehicle guard observes a removed provider")
+    SC.VehicleRefuel, ISAddGasolineToVehicle = originalVehicleProvider, originalVehicleAction
+
+    local originalGeneratorProvider, originalGeneratorAction = SC.GeneratorRefuel, ISAddFuel
+    local generatorWorker, generatorFuel = requester("native-generator-guard"), can(2, 10)
+    local generator = { fuel = 3, getFuel = function(self) return self.fuel end }
+    put(generatorWorker.inventory, generatorFuel)
+    ISAddFuel = { new = function(_, worker, target, item)
+        check(worker == generatorWorker and target == generator and item == generatorFuel,
+            "stock generator constructor receives exact actor, object and fuel")
+        local action = timedAction(worker)
+        action.complete = function()
+            target.fuel = target.fuel + 1
+            local fluid = item:getFluidContainer()
+            fluid:adjustAmount(fluid:getAmount() - 1)
+            return "stock-completion"
+        end
+        return action
+    end }
+    SC.provideRole("generatorFuelling", "GeneratorRefuel")
+    SC.GeneratorRefuel = { canContinue = function(worker, target, item, job)
+        return worker == generatorWorker and target == generator
+            and item == generatorFuel and job == "generator-guard"
+    end, recordTransfer = function() error("generator completion cached the old requester") end }
+    check(N.startGeneratorRefuel(generatorWorker, generator, generatorFuel, "generator-guard"),
+        "the exact generator requester admits the stock action")
+    local generatorAction = ISTimedActionQueue.getTimedActionQueue(generatorWorker).current
+    local receipts = {}
+    SC.GeneratorRefuel = { recordTransfer = function(...)
+        receipts[#receipts + 1] = { ... }
+    end }
+    check(generatorAction:complete() == "stock-completion" and #receipts == 1,
+        "completion preserves the stock value and records exactly one transfer on the current provider")
+    local receipt = receipts[1]
+    check(receipt[1] == "generator-guard" and receipt[2] == generator and receipt[3] == generatorFuel,
+        "generator receipt keeps the exact job, generator and can")
+    check(receipt[4] == 3 and receipt[5] == 2 and receipt[6] == 4 and receipt[7] == 1,
+        "generator receipt follows the stock transfer: " .. tostring(receipt[4]) .. "/"
+            .. tostring(receipt[5]) .. "/" .. tostring(receipt[6]) .. "/" .. tostring(receipt[7]))
+    SC.GeneratorRefuel, ISAddFuel = originalGeneratorProvider, originalGeneratorAction
+end
+
 print("FUEL_EXPEDITION_PASS checks="..checks)

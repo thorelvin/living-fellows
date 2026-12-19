@@ -30,7 +30,6 @@ require "TimedActions/ISDrinkFluidAction"
 require "TimedActions/ISTakeWaterAction"
 require "TimedActions/ISAddFuel"
 require "TimedActions/ISCleanBlood"
-require "SCCleaningSupplies"
 require "Fluids/ISFluidContainer"
 require "Fluids/ISFluidTransferAction"
 require "TimedActions/ISWearClothing"
@@ -3075,8 +3074,8 @@ function actions.startVehicleRefuel(actor, vehicle, part, item, jobId)
     end
     local nativeValid = timedAction.isValid
     timedAction.isValid = function(self)
-        if not SC.VehicleRefuel or type(SC.VehicleRefuel.canContinue) ~= "function"
-            or SC.VehicleRefuel.canContinue(actor, vehicle, part, item, jobId) ~= true then
+        if not SC.role("vehicleFuelling") or type(SC.role("vehicleFuelling").canContinue) ~= "function"
+            or SC.role("vehicleFuelling").canContinue(actor, vehicle, part, item, jobId) ~= true then
             return false
         end
         return type(nativeValid) ~= "function" or nativeValid(self) == true
@@ -3106,7 +3105,7 @@ function actions.startGeneratorService(actor, generator, operation, jobId)
     -- than allowing stock repair to enqueue untracked follow-up actions.
     if operation == "repair" then action.continueFixing = function() end end
     action.isValid = function(self)
-        return SC.GeneratorServices.canContinue(actor, generator, jobId) == true and valid(self) == true
+        return SC.role("generatorServicing").canContinue(actor, generator, jobId) == true and valid(self) == true
     end
     action.complete = function(self)
         if not self:isValid() then return false end
@@ -3130,9 +3129,9 @@ function actions.startGeneratorRefuel(actor, generator, item, jobId)
     end
     local nativeValid, nativeComplete = timedAction.isValid, timedAction.complete
     timedAction.isValid = function(self)
-        if not SC.GeneratorRefuel
-            or type(SC.GeneratorRefuel.canContinue) ~= "function"
-            or SC.GeneratorRefuel.canContinue(actor, generator, item, jobId) ~= true then
+        if not SC.role("generatorFuelling")
+            or type(SC.role("generatorFuelling").canContinue) ~= "function"
+            or SC.role("generatorFuelling").canContinue(actor, generator, item, jobId) ~= true then
             return false
         end
         return type(nativeValid) ~= "function" or nativeValid(self) == true
@@ -3146,9 +3145,9 @@ function actions.startGeneratorRefuel(actor, generator, item, jobId)
         local afterFuelOkay, fuelAfter = invoke(generator, "getFuel")
         local afterCanOkay, canAfter = invoke(fluid, "getAmount")
         if fuelOkay and canOkay and afterFuelOkay and afterCanOkay
-            and SC.GeneratorRefuel
-            and type(SC.GeneratorRefuel.recordTransfer) == "function" then
-            SC.GeneratorRefuel.recordTransfer(jobId, generator, item,
+            and SC.role("generatorFuelling")
+            and type(SC.role("generatorFuelling").recordTransfer) == "function" then
+            SC.role("generatorFuelling").recordTransfer(jobId, generator, item,
                 fuelBefore, canBefore, fuelAfter, canAfter)
         end
         return result
@@ -3172,8 +3171,8 @@ function actions.startTireInflation(actor, vehicle, part, pump, jobId, targetPsi
     end
     local nativeValid = action.isValid
     action.isValid = function(self)
-        return SC.VehicleUpkeep
-            and SC.VehicleUpkeep.canContinue(actor, vehicle, pump, jobId,
+        return SC.role("vehicleUpkeep")
+            and SC.role("vehicleUpkeep").canContinue(actor, vehicle, pump, jobId,
                 part:getArea(), part) == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
@@ -3199,8 +3198,8 @@ function actions.startVehicleAreaApproach(actor, vehicle, area, jobId)
     action.maxTime = 5400
     local nativeValid = action.isValid
     action.isValid = function(self)
-        return SC.VehicleUpkeep
-            and SC.VehicleUpkeep.canApproach(actor, vehicle, jobId) == true
+        return SC.role("vehicleUpkeep")
+            and SC.role("vehicleUpkeep").canApproach(actor, vehicle, jobId) == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
     return queueTrackedWork(actor, action, record, "vehicle_area_approach")
@@ -3228,8 +3227,8 @@ function actions.startVehicleWash(actor, vehicle, areaId, area, item, jobId)
     action.maxTime = instantOkay and instant == true and 1 or 1800
     local nativeValid, nativeRemove = action.isValid, action.removeBlood
     action.isValid = function(self)
-        return SC.VehicleUpkeep
-            and SC.VehicleUpkeep.canContinue(actor, vehicle, item, jobId, area)
+        return SC.role("vehicleUpkeep")
+            and SC.role("vehicleUpkeep").canContinue(actor, vehicle, item, jobId, area)
                 == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
@@ -3291,7 +3290,7 @@ function actions.startVehicleWashFill(actor, item, source, jobId)
     end
     local nativeValid = action.isValid
     action.isValid = function(self)
-        return SC.VehicleUpkeep and SC.VehicleUpkeep.canFill(
+        return SC.role("vehicleUpkeep") and SC.role("vehicleUpkeep").canFill(
             actor, item, source, jobId) == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
@@ -3788,8 +3787,8 @@ end
 function actions.startCleaningFluidTransfer(actor, source, bucket, amount, jobId, fromWorld, proof)
     amount = tonumber(amount)
     if not actor or not source or not bucket or not amount or amount ~= amount
-        or amount <= 0 or amount > 2.001 or not SC.BaseWork
-        or SC.BaseWork.canMixCleaning(actor, jobId, source, bucket, fromWorld) ~= true then
+        or amount <= 0 or amount > 2.001 or not SC.role("cleaningWork")
+        or SC.role("cleaningWork").canMixCleaning(actor, jobId, source, bucket, fromWorld) ~= true then
         return false, "cleaning_transfer_invalid"
     end
     local items = fromWorld and { bucket } or { source, bucket }
@@ -3801,7 +3800,7 @@ function actions.startCleaningFluidTransfer(actor, source, bucket, amount, jobId
             actor, bucket, source, select(2, invoke(source, "isTaintedWater")) == true)
         if created and action then
             if not actions.limitWorkWaterFill(actor, action, amount, function()
-                return SC.BaseWork.canMixCleaning(actor, jobId, source, bucket, true)
+                return SC.role("cleaningWork").canMixCleaning(actor, jobId, source, bucket, true)
             end) or action.waterUnit + 0.0001 < amount then
                 restoreWorkInventory(actor, record)
                 return false, "cleaning_carry_capacity_low"
@@ -3823,7 +3822,7 @@ function actions.startCleaningFluidTransfer(actor, source, bucket, amount, jobId
     -- ISFluidUtil's UI validator falls back to getPlayer(). This instance is
     -- owned by the exact LF actor and never changes that global validator.
     action.isValid = function(self)
-        if self.character ~= actor or not SC.BaseWork or SC.BaseWork.canMixCleaning(
+        if self.character ~= actor or not SC.role("cleaningWork") or SC.role("cleaningWork").canMixCleaning(
             actor, jobId, source, bucket, fromWorld) ~= true then return false end
         if fromWorld then
             return self.item == bucket and self.waterObject == source
@@ -3843,13 +3842,13 @@ function actions.startCleaningFluidTransfer(actor, source, bucket, amount, jobId
                     if proof.uncertain or proof.inFlight or not self:isValid() then
                         self:forceStop() return false
                     end
-                    local before = SC.CleaningSupplies.inspect(bucket)
-                    local donor = not fromWorld and SC.CleaningSupplies.inspect(source) or nil
+                    local before = SC.role("cleaningSupplies").inspect(bucket)
+                    local donor = not fromWorld and SC.role("cleaningSupplies").inspect(source) or nil
                     if not before or not fromWorld and not donor then proof.uncertain = true return false end
                     proof.inFlight = true
                     local okay, result = pcall(native, self, ...)
-                    local after = SC.CleaningSupplies.inspect(bucket)
-                    local debit = not fromWorld and SC.CleaningSupplies.inspect(source) or nil
+                    local after = SC.role("cleaningSupplies").inspect(bucket)
+                    local debit = not fromWorld and SC.role("cleaningSupplies").inspect(source) or nil
                     local credit = after and after.amount - before.amount
                     if not okay or not credit or credit < -0.0001
                         or credit > amount + 0.001

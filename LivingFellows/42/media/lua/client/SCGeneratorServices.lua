@@ -244,4 +244,5 @@ function G.updateField(actor,commands,urgent)
     end
     return okay,reason
 end
+SC.provideRole("generatorServicing", "GeneratorServices")
 return G

@@ -280,6 +280,7 @@
 
 @{ Name = 'fuel-inlet-and-camp-refuel-recovery'; Files = @(
     (Join-Path $Core 'vehicle_refuel_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -647,6 +648,7 @@
 @{ Name = 'vehicle-upkeep'; Extended = $true; Files = @(
     (Join-Path $Core 'vehicle_refuel_fixture.lua'),
     (Join-Path $Core 'vehicle_upkeep_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -656,6 +658,7 @@
     (Join-Path $Core 'vehicle_upkeep_harness.lua')) }
 @{ Name = 'generator-refuel'; Extended = $true; Files = @(
     (Join-Path $Core 'generator_refuel_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),

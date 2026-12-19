@@ -6,6 +6,7 @@ foreach ($path in [IO.File]::ReadLines((Join-Path $PSScriptRoot 'GameLuaOrder.tx
 }
 
 $script:ScFixtureAfter = @{
+    'cleaning_mixtures_harness.lua' = @('SCCleaningSupplies.lua', 'SCNativeActions.lua')
     'gameplay_fixture.lua' = @('SCGameplayUtil.lua')
     'faction_lifecycle_fixture.lua' = @('SCConfig.lua')
     'subsystem_restore_integrity_fixture.lua' = @('SCConfig.lua')

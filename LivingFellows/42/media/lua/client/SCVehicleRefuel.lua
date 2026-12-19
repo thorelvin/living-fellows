@@ -503,4 +503,5 @@ function Refuel.cancel(actor, job)
     return true
 end
 
+SC.provideRole("vehicleFuelling", "VehicleRefuel")
 return Refuel

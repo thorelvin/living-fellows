@@ -519,4 +519,5 @@ function C.reset(actor)
     if actor then inventories[actor] = nil
     else camps, inventories = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }) end
 end
+SC.provideRole("cleaningSupplies", "CleaningSupplies")
 return C

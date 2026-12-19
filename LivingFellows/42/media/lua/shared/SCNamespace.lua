@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.378",
+    release = "0.27.379",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -89,6 +89,12 @@ SC.RoleContracts = SC.RoleContracts or {
     verifiedTransfer = { kind = "single", members = { "transferVerified" } },
     bedExitNotice = { kind = "single", members = { "noteNativeBedExit" } },
     washReturn = { kind = "single", members = { "returnContainerAllowed" } },
+    cleaningWork = { kind = "single", members = { "canMixCleaning" } },
+    cleaningSupplies = { kind = "single", members = { "inspect" } },
+    generatorFuelling = { kind = "single", members = { "canContinue", "recordTransfer" } },
+    generatorServicing = { kind = "single", members = { "canContinue" } },
+    vehicleUpkeep = { kind = "single", members = { "canContinue", "canApproach", "canFill" } },
+    vehicleFuelling = { kind = "single", members = { "canContinue" } },
 }
 
 SC._roleRegistry = SC._roleRegistry or {

@@ -3421,6 +3421,7 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Gameplay 'nickname_memorial_harness.lua')) }
 @{ Name = 'grave-marker-name'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'grave_marker_name_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),

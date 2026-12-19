@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.379 - Remove the final native feature dependencies
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Resolve vehicle, generator and cleaning requester guards through late roles, and keep the native dependency ceiling empty.
+
 ## 0.27.378 - Route native camp and care actions through roles
 
 Bridge protocol 42.22-isocompanion-41.

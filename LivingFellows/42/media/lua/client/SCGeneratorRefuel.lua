@@ -508,4 +508,5 @@ function Refuel.reset()
     states = setmetatable({}, { __mode = "k" })
 end
 
+SC.provideRole("generatorFuelling", "GeneratorRefuel")
 return Refuel
