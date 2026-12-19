@@ -5,66 +5,59 @@ client/SCAnimalWork.lua	A.retryDelay	1	0	0	Existing kind: farm.
 client/SCAnimalWork.lua	A.urgentMilkJob	1	0	0	Existing kind: farm.
 client/SCAnimalWork.lua	openJob	1	0	0	Existing kind: farm.
 client/SCBaseFuel.lua	Fuel.rebindRestoredItems	1	0	0	Existing kind: refuel_generator.
-client/SCBaseLife.lua	BaseLife.advanceBuildStage	1	0	0	Existing kind: build.
-client/SCBaseLife.lua	BaseLife.auditRoleProduction	3	0	0	Existing kind: fetch, haul, sort.
-client/SCBaseLife.lua	BaseLife.barricadeJobCurrent	0	1	0	Existing route: barricade.
-client/SCBaseLife.lua	BaseLife.campCraftJob	1	0	0	Existing kind: camp_craft.
-client/SCBaseLife.lua	BaseLife.canRequestCleaning	1	0	0	Existing kind: clean.
-client/SCBaseLife.lua	BaseLife.chefSupplyReserved	1	0	0	Existing kind: cook.
-client/SCBaseLife.lua	BaseLife.constructionAt	0	1	0	Existing route: build.
-client/SCBaseLife.lua	BaseLife.enqueueBarricadePlan	1	0	0	Existing kind: barricade.
-client/SCBaseLife.lua	BaseLife.enqueueJob	7	0	0	Existing kind: camp_craft, forage, preserve, trap, trap_supply.
-client/SCBaseLife.lua	BaseLife.extendGatherOrder	1	0	0	Existing kind: gather_materials.
-client/SCBaseLife.lua	BaseLife.foragerJobFor	1	0	0	Existing kind: forage.
-client/SCBaseLife.lua	BaseLife.pauseGatherOrder	1	0	0	Existing kind: gather_materials.
-client/SCBaseLife.lua	BaseLife.pauseProductionOrder	1	0	0	Existing kind: production.
-client/SCBaseLife.lua	BaseLife.releaseUnleasedStackJobs	1	0	0	Existing kind: stack_logs.
-client/SCBaseLife.lua	BaseLife.removeZone	3	0	0	Existing kind: farm, forage, sort_floor.
-client/SCBaseLife.lua	BaseLife.retryJob	4	0	0	Existing kind: gather_materials, production, stack_logs.
-client/SCBaseLife.lua	BaseLife.takeOverBuild	1	0	0	Existing kind: build.
-client/SCBaseLife.lua	BaseLife.trapJobAt	1	0	0	Existing kind: trap.
-client/SCBaseLife.lua	BaseLife.trapJobFor	3	0	0	Existing kind: trap, trap_supply.
-client/SCBaseLife.lua	BaseLife.trapSupplyJob	1	0	0	Existing kind: trap_supply.
-client/SCBaseLife.lua	BaseLife.validateBuildPlan	1	0	0	Existing kind: build.
-client/SCBaseLife.lua	BaseLife.visualRows	2	0	0	Existing kind: barricade, build.
-client/SCBaseLife.lua	adoptMaintenanceIdentity	1	0	0	Existing kind: barricade.
-client/SCBaseLife.lua	ensureGatherJobs	1	0	0	Existing kind: gather_materials.
-client/SCBaseLife.lua	ensureProductionJobs	1	0	0	Existing kind: production.
-client/SCBaseLife.lua	normalizeBase	2	0	0	Existing kind: forage, trap.
-client/SCBaseLife.lua	normalizeJob	8	0	0	Existing kind: build, camp_craft, cook, forage, preserve, sort, trap_supply.
-client/SCBaseLife.lua	operations.sortTargetLimit	2	0	0	Existing kind: sort, sort_floor.
-client/SCBaseLife.lua	pruneProductionRows	1	0	0	Existing kind: production.
-client/SCBaseLife.lua	releaseBlockedProductionJobs	1	0	0	Existing kind: production.
-client/SCBaseLife.lua	removeGatherJobs	1	0	0	Existing kind: gather_materials.
-client/SCBaseLife.lua	removeProductionJobs	1	0	0	Existing kind: production.
-client/SCBaseLife.lua	retireOrderWorker	3	0	0	Existing kind: gather_materials, production.
+client/SCBaseLife.lua	BaseLife.advanceBuildStage	1	0	0	The saved Build plan owns construction stages and its worker lease.
+client/SCBaseLife.lua	BaseLife.auditRoleProduction	3	0	0	Corpse work can preempt queued stock transfer while Floor Sort keeps its receipt.
+client/SCBaseLife.lua	BaseLife.barricadeJobCurrent	0	1	0	The active worker, assignment and object must match the exact Barricade plan.
+client/SCBaseLife.lua	BaseLife.campCraftJob	1	0	0	Crafting uses its own recipe lookup while sharing worker exclusivity with trap supply.
+client/SCBaseLife.lua	BaseLife.canRequestCleaning	1	0	0	Cleaning admission deduplicates work on the requested dirty square.
+client/SCBaseLife.lua	BaseLife.chefSupplyReserved	1	0	0	A Chef supply token must match a live receipt, including a job in another camp.
+client/SCBaseLife.lua	BaseLife.constructionAt	0	1	0	Directed Build plans can occupy the adjacent tile while floor plans and barricades use their anchors.
+client/SCBaseLife.lua	BaseLife.enqueueBarricadePlan	1	0	0	Duplicate barricade plans match both their exact object and side.
+client/SCBaseLife.lua	BaseLife.extendGatherOrder	1	0	0	Extending a parent order reopens its blocked canonical worker jobs.
+client/SCBaseLife.lua	BaseLife.foragerJobFor	1	0	0	One forager can hold only one current outing or put-away receipt.
+client/SCBaseLife.lua	BaseLife.pauseGatherOrder	1	0	0	The gathering parent order releases leases on its canonical worker rows.
+client/SCBaseLife.lua	BaseLife.pauseProductionOrder	1	0	0	The production parent owns the worker rows it pauses.
+client/SCBaseLife.lua	BaseLife.releaseUnleasedStackJobs	1	0	0	The log-yard owner must settle the existing exact stack and lease state before the worker leaves.
+client/SCBaseLife.lua	BaseLife.retryJob	4	0	0	Gathering and production retries can reactivate their parent orders, while Stack Logs resets its supply timer.
+client/SCBaseLife.lua	BaseLife.takeOverBuild	1	0	0	Only an active Build plan can transfer construction authority to the player.
+client/SCBaseLife.lua	BaseLife.trapJobAt	1	0	0	A deployed trap job at a marked site carries custody different from trap supplies.
+client/SCBaseLife.lua	BaseLife.trapJobFor	3	0	0	Trap work and trap supplies share the worker slot, with a released blocked supply exception.
+client/SCBaseLife.lua	BaseLife.trapSupplyJob	1	0	0	The trap-supply singleton has a separate queue and conflicts with camp crafting.
+client/SCBaseLife.lua	BaseLife.validateBuildPlan	1	0	0	Placement geometry compares occupied tiles against other Build plans.
+client/SCBaseLife.lua	ensureGatherJobs	1	0	0	The parent order creates and deduplicates its canonical gathering worker row.
+client/SCBaseLife.lua	ensureProductionJobs	1	0	0	The parent order creates and deduplicates its canonical production worker row.
+client/SCBaseLife.lua	pruneProductionRows	1	0	0	Terminal production rows stay available while verified tools must return.
+client/SCBaseLife.lua	releaseBlockedProductionJobs	1	0	0	The production parent reopens its canonical worker rows after recovery.
+client/SCBaseLife.lua	removeGatherJobs	1	0	0	Only the gathering worker rows for the exact parent order are removed.
+client/SCBaseLife.lua	removeProductionJobs	1	0	0	Production rows preserve exact tool-return work when their parent changes.
+client/SCBaseLife.lua	retireOrderWorker	3	0	0	Retirement reconciles the gathering and production ledgers for both active and detached camps.
 client/SCBaseVisuals.lua	Visuals.renderAreaHighlights	0	1	0	Existing route: barricade.
 client/SCBaseVisuals.lua	Visuals.renderWorld	0	1	0	Existing route: barricade.
-client/SCBaseWork.lua	BaseWork.cancel	0	1	0	Existing route: sort_floor.
-client/SCBaseWork.lua	BaseWork.cancelJob	0	5	0	Existing route: clean, field, floor, radio, washBatch.
-client/SCBaseWork.lua	BaseWork.cleaningSettlement	0	1	0	Existing route: clean.
-client/SCBaseWork.lua	BaseWork.reconcileBarricadeJob	0	1	0	Existing route: barricade.
-client/SCBaseWork.lua	BaseWork.reconcileBuildJob	0	1	0	Existing route: build.
-client/SCBaseWork.lua	BaseWork.reconcileExpiredJob	0	8	0	Existing route: chef, cleanLoans, dressings, field, floorCargo, fuelReceipt, goneWorker, production; owner: policy.owner.
-client/SCBaseWork.lua	BaseWork.reconcileExternalBuilds	0	3	0	Existing route: barricade, build.
-client/SCBaseWork.lua	auditCleaning	0	1	0	Existing route: clean.
-client/SCBaseWork.lua	fallenMarkerNames	0	1	0	Existing route: build.
-client/SCBaseWork.lua	foragePutAway	0	1	0	Existing route: forage.
-client/SCBaseWork.lua	internal#5	0	1	0	Existing route: sort_floor.
-client/SCBaseWork.lua	internal#7	0	1	0	Existing route: clean.
-client/SCBaseWork.lua	run#10	0	1	0	Existing route: forage.
-client/SCBaseWork.lua	run#11	0	3	0	Existing route: cook, farm.
-client/SCBaseWork.lua	run#18	0	1	0	Existing route: clean.
-client/SCBaseWork.lua	run#6	0	1	0	Existing route: production.
+client/SCBaseWork.lua	BaseWork.cancel	0	1	0	An owned floor pickup must settle before the worker releases its camp action.
+client/SCBaseWork.lua	BaseWork.cancelJob	0	5	0	Owner receipts, active work and retained cargo use distinct cancellation paths.
+client/SCBaseWork.lua	BaseWork.cleaningSettlement	0	1	0	Cleaning retains its supplies and native action until its delegated stop settles.
+client/SCBaseWork.lua	BaseWork.reconcileBarricadeJob	0	1	0	A player barricade action must match the exact active plan and object.
+client/SCBaseWork.lua	BaseWork.reconcileBuildJob	0	1	0	A completed construction action must match the specific Build plan.
+client/SCBaseWork.lua	BaseWork.reconcileExpiredJob	0	8	0	Expired leases recover cargo, heat, tools and other receipts through their owning workflows.
+client/SCBaseWork.lua	BaseWork.reconcileExternalBuilds	0	3	0	Construction and barricade actions reconcile different world changes against their plans.
+client/SCBaseWork.lua	auditCleaning	0	1	0	Cleaning discovery avoids duplicating queued work on the same square.
+client/SCBaseWork.lua	fallenMarkerNames	0	1	0	Construction carries the memorial names that its saved plan recorded.
+client/SCBaseWork.lua	foragePutAway	0	1	0	A returning forager can store its haul before leaving outside work.
+client/SCBaseWork.lua	internal#5	0	1	0	The floor owner handles an interrupted floor receipt before generic lease cleanup.
+client/SCBaseWork.lua	internal#7	0	1	0	Cleaning returns its borrowed supplies through worker cancellation.
+client/SCBaseWork.lua	run#10	0	1	0	The Forager may plan another outing after its current field assignment permits it.
+client/SCBaseWork.lua	run#11	0	3	0	Outdoor safety keeps animal-door work, owned heat and return cargo in their existing priority order.
+client/SCBaseWork.lua	run#18	0	1	0	An active cleaning pose remains matched to its own queued work.
+client/SCBaseWork.lua	run#6	0	1	0	A body drag is released before the resident can accept unrelated work.
 client/SCChefHeat.lua	Heat.recoverLegacyOven	2	0	0	Existing kind: cook, preserve.
 client/SCCleaningSupplies.lua	C.carried	1	0	0	Existing kind: clean.
 client/SCConstructionPlanner.lua	Planner.buildSegment	0	1	0	Existing route: build.
-client/SCDecision.lua	OwnedActivity.floorPickup	1	0	0	Existing kind: sort_floor.
+client/SCDecision.lua	OwnedActivity.floorPickup	1	0	0	The decision hold recognizes the owned Floor Sort pickup before switching activities.
 client/SCDowntime.lua	Lifecycle.pollCampJob	1	0	0	Existing kind: clean.
 client/SCManureWork.lua	open	1	0	0	Existing kind: farm.
 client/SCMedicalVisits.lua	V.patientId	1	0	0	Existing kind: replace_bandage.
-client/SCPersistence.lua	refreshScheduledFloorCustody	3	0	0	Existing kind: sort_floor.
-client/SCUI.lua	SCUIDetail:buildBase	2	0	0	Existing kind: preserve.
+client/SCPersistence.lua	refreshScheduledFloorCustody	3	0	0	The precommit refresh copies only the exact changed Floor Sort receipts into the scheduled snapshot.
+client/SCUI.lua	SCUIDetail:buildBase	2	0	0	The job panel uses the preservation controls and labels for preservation receipts.
 client/SCUIContext.lua	addBaseMenu	0	1	0	Existing route: build.
 shared/SCCampJobs.lua	Jobs.heatCleanup	1	0	0	Existing kind: cook.
 shared/SCCampJobs.lua	Jobs.isMedicalVisit	1	0	0	Existing kind: replace_bandage.

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.400 - Camp job admission and downtime kinds
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declares camp job restore, admission and zone rules by kind and registers downtime activities through one validated catalog.
+
 ## 0.27.399 - Per-kind camp job settlement
 
 Bridge protocol 42.22-isocompanion-41.

@@ -176,6 +176,7 @@ settlements.arguments = {
 
 local builtins = {
     barricade = {
+        restore = { maintenanceIdentity = true },
         actorCancel = "none",
         actorCancelReason = "The active barricade command settles through the command lifecycle.",
         owner = "BaseWork",
@@ -185,9 +186,11 @@ local builtins = {
         update = { kind = "barricade", owner = "BaseWork", method = "updateBarricadeJob",
             arg = "player_runtime" },
         constructionKind = "barricade",
+        visual = true,
         workVoiceGroup = "barricade",
     },
     build = {
+        restore = { fallenNames = true },
         actorCancel = "build",
         settleAbandon = { base_job_owner_state_missing = "abandonBuild" },
         owner = "BaseWork",
@@ -195,9 +198,12 @@ local builtins = {
         affinity = { generalist = 2, builder = 10 },
         update = { kind = "build", owner = "BaseWork", method = "updateBuildJob", arg = "player_runtime" },
         constructionKind = "build",
+        visual = true,
         workVoiceGroup = "build",
     },
     camp_craft = {
+        restore = { assigned = true, recipe = true, point = true },
+        validate = { owner = "BaseLife", method = "validateCampCraftJob" },
         roleLoss = { ["*"] = "cancel_assigned" },
         owner = "TrapCraftWork",
         receiptKind = "craft",
@@ -227,6 +233,7 @@ local builtins = {
         workVoiceGroup = "clean",
     },
     cook = {
+        targetLimit = 192,
         settleAbandon = { chef_return_receipt_recovery_required = "abandonWithdrawnSupplies" },
         roleLoss = { chef = "cancel_assigned" },
         owner = "ChefWork",
@@ -251,6 +258,9 @@ local builtins = {
         workVoiceGroup = "cook",
     },
     preserve = {
+        restore = { owner = "BaseLife", target = "normalizeJobPreservationTarget" },
+        validate = { owner = "BaseLife", method = "validatePreservationJob", afterLimit = true },
+        enqueueLimit = 192,
         roleLoss = { chef = "cancel_assigned_release_leased" },
         leaveDutyCheck = { role = "chef", method = "canLeaveDuty" },
         owner = "Preserve",
@@ -279,6 +289,8 @@ local builtins = {
     },
     farm = {
         owner = "FarmWork",
+        zoneRule = { rank = 20, zones = { farm = true }, beforeRemove = "cancelZone",
+            removeReason = "farm_recovery_pending", removeTargetsFrom = "farm", afterRemove = "zoneRemoved" },
         abandonMethod = "releaseForAbandon",
         abandonFailureReason = "farm_release_failed",
         receiptKind = "farm",
@@ -316,8 +328,11 @@ local builtins = {
         workVoiceGroup = "store",
     },
     forage = {
+        restore = { assigned = true, point = true, omitFromCamp = true },
+        validate = { owner = "BaseLife", method = "validateForageJob" },
         roleLoss = { forager = "cancel_assigned" },
         owner = "ForagerWork",
+        zoneRule = { rank = 30, zones = { area = true }, invalidate = "invalidateSurvey", cancelUnreachable = true },
         receiptKind = "forage",
         cancel = settlements.worker,
         cancelWork = "field",
@@ -443,6 +458,8 @@ local builtins = {
         update = { kind = "medical", owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" },
     },
     sort = {
+        restore = { legacyHaul = true, batchDocument = true },
+        batchTargetLimit = 96,
         actorCancel = "cargo",
         owner = "BaseWork",
         cancel = settlements.worker,
@@ -459,7 +476,10 @@ local builtins = {
         workVoiceGroup = "store",
     },
     sort_floor = {
+        batchTargetLimit = 96,
         owner = "FloorSort",
+        zoneRule = { rank = 10, zones = { sorting_floor = true, trash_pile = true },
+            inUse = "zoneInUse", inUseReason = "floor_sort_cargo_uses_zone", removeTargetsFrom = "sorting_floor" },
         requirePauseOwner = true,
         receiptKind = "floor",
         pauseOnRelease = true,
@@ -491,6 +511,8 @@ local builtins = {
         update = { kind = "stack_logs", method = "update", completes = true },
     },
     trap = {
+        restore = { trapSite = true },
+        validate = { owner = "BaseLife", method = "validateTrapSiteJob" },
         roleLoss = { trapper = "cancel_assigned" },
         owner = "TrapperWork",
         receiptKind = "actor",
@@ -510,6 +532,8 @@ local builtins = {
         terminalWhenUnhandled = "trapRetry",
     },
     trap_supply = {
+        restore = { assigned = true, recipe = true, point = true },
+        validate = { owner = "BaseLife", method = "validateTrapSupplyJob" },
         roleLoss = { trapper = "cancel_assigned" },
         owner = "TrapCraftWork",
         receiptKind = "craft",
@@ -602,6 +626,23 @@ Jobs.settlementContract = {
 }
 
 Jobs.contract = {
+    restore = { type = "table", fields = {
+        assigned = { type = "boolean" }, recipe = { type = "boolean" }, point = { type = "boolean" },
+        target = { type = "method" }, owner = { type = "identifier" },
+        legacyHaul = { type = "boolean" }, batchDocument = { type = "boolean" },
+        fallenNames = { type = "boolean" },
+        maintenanceIdentity = { type = "boolean" }, omitFromCamp = { type = "boolean" },
+        trapSite = { type = "boolean" },
+    }, meaning = "Requirements and compatibility hooks for restoring a job." },
+    validate = { type = "table", fields = {
+        method = { type = "method" }, owner = { type = "identifier" }, afterLimit = { type = "boolean" },
+    }, required = { "method" }, meaning = "Camp admission hook and its position relative to the job limit." },
+    targetLimit = { type = "number", minimum = 1, integer = true,
+        meaning = "Maximum number of copied values in the saved target." },
+    batchTargetLimit = { type = "number", minimum = 1, integer = true,
+        meaning = "Target copy limit when a valid sort batch is present." },
+    enqueueLimit = { type = "number", minimum = 1, integer = true,
+        meaning = "Maximum copied values in a new job specification." },
     abandonFailureReason = { type = "string", meaning = "Fallback reason when releasing cargo for abandonment fails." },
     abandonMethod = { type = "method", meaning = "Owner hook for settling camp-wide work before abandonment." },
     actorCancel = { type = "string", allowed = {
@@ -689,11 +730,24 @@ Jobs.contract = {
     upkeepMenuKey = { type = "string", meaning = "Existing context-menu text key for vehicle upkeep." },
     upkeepOrder = { type = "number", minimum = 1, integer = true, meaning = "Display rank in the vehicle upkeep menu." },
     upkeepPreparation = { type = "boolean", meaning = "Uses the retry rules for a vehicle upkeep preparation receipt." },
+    visual = { type = "boolean", meaning = "Show the job as a construction row in the camp overlay." },
+    zoneRule = { type = "table", fields = {
+        rank = { type = "number", minimum = 1, integer = true },
+        zones = { type = "table", key = { type = "string" }, element = { type = "boolean" } },
+        inUse = { type = "method" },
+        inUseReason = { type = "string" },
+        beforeRemove = { type = "method" },
+        removeReason = { type = "string" },
+        removeTargetsFrom = { type = "string" },
+        afterRemove = { type = "method" },
+        invalidate = { type = "method" },
+        cancelUnreachable = { type = "boolean" },
+    }, required = { "rank", "zones" }, meaning = "Ranked job checks and cleanup around zone removal." },
     watchDuty = { type = "boolean", meaning = "Allows this work under the Base Watch restriction." },
     workVoiceGroup = { type = "string", meaning = "Work voice topic group for this job." },
 }
 
-local registration = { sealed = false }
+local registration = { sealed = false, zoneRules = {} }
 
 function registration.copyValue(value, rule, path)
     local expected, actual = rule.type, type(value)
@@ -803,6 +857,25 @@ function Jobs.isSealed()
     return registration.sealed
 end
 
+function registration.indexZoneRule(kind, owner, policy)
+    local row = { kind = kind, owner = owner, policy = policy }
+    for zone, enabled in pairs(policy.zones) do
+        if enabled then
+            local rules = registration.zoneRules[zone] or {}
+            registration.zoneRules[zone] = rules
+            rules[#rules + 1] = row
+            table.sort(rules, function(left, right)
+                if left.policy.rank ~= right.policy.rank then return left.policy.rank < right.policy.rank end
+                return left.kind < right.kind
+            end)
+        end
+    end
+end
+
+function Jobs.zoneRules(zoneKind)
+    return registration.zoneRules[zoneKind] or registration.noFields
+end
+
 function Jobs.define(kind, definition)
     if registration.sealed then return registration.refuse(kind, "sealed") end
     if type(kind) ~= "string" or not string.match(kind, "^[%w_][%w_:%.%-]*$") then
@@ -824,7 +897,14 @@ function Jobs.define(kind, definition)
         end
     end
 
+    local zone = entry.zoneRule
+    if zone and (zone.inUse and not zone.inUseReason or zone.beforeRemove and not zone.removeReason
+            or zone.removeTargetsFrom and zone.zones[zone.removeTargetsFrom] ~= true) then
+        return registration.refuse(kind, "invalid_value:definition.zoneRule")
+    end
+
     definitions[kind], Jobs.types[kind] = entry, true
+    if zone then registration.indexZoneRule(kind, entry.owner, zone) end
     if rank then Jobs.upkeepKinds[rank] = kind end
     if dutyRole then leaveDutyChecks[dutyRole] = entry end
     if entry.abandonMethod then

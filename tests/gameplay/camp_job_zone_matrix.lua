@@ -111,3 +111,38 @@ observe("active-base-watch", "area")
 SC.BaseWatch = nil
 
 F.publish("CAMP_JOB_ZONE_MATRIX_PASS", rows)
+
+-- The frozen rows carry real owner calls. Also cover concurrent generic
+-- blockers, and an owner that can observe removal while its canceller is absent.
+do
+    local Life, base = F.setup()
+    local zone = F.zone("sorting_floor", F.point, near)
+    base.work.orders[1] = { id = "work-order:priority", zoneId = zone.id, state = "running" }
+    local source = SC.FloorSort
+    local checks = 0
+    SC.FloorSort = { zoneInUse = function(...)
+        assert(select("#", ...) == 1 and (...) == zone.id)
+        checks = checks + 1
+        return true
+    end }
+    local removable, reason = Life.canRemoveZone(zone.id)
+    SC.FloorSort = source
+    assert(not removable and reason == "floor_sort_cargo_uses_zone" and checks == 1,
+        "floor cargo refusal must precede the shared work order check")
+end
+
+do
+    local Life = F.setup()
+    local zone = F.zone("farm", F.point, near)
+    local ids = F.allJobs(function(spec) spec.target.zoneId = zone.id end)
+    local source = SC.FarmWork
+    local removed = 0
+    SC.FarmWork = { zoneRemoved = function(...)
+        assert(select("#", ...) == 1 and (...) == zone.id)
+        removed = removed + 1
+    end }
+    local count = select("#", Life.removeZone(zone.id))
+    SC.FarmWork = source
+    assert(count == 1 and Life.job(ids.farm) and removed == 1,
+        "a missing farm canceller leaves work intact and still notifies the available owner")
+end

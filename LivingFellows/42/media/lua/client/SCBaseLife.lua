@@ -492,14 +492,15 @@ local function normalizeTarget(source)
     }
 end
 
-function operations.sortTargetLimit(kind, target)
-    local batch = type(target) == "table" and (target.stockBatch or target.floorStack)
-    if (kind == "sort" or kind == "sort_floor") and type(batch) == "table"
-        and type(batch.ids) == "table" and #batch.ids <= 20 then return 96 end
-    return 64
+function operations.jobTargetLimit(policy, target)
+    local batch = policy.batchTargetLimit and type(target) == "table" and (target.stockBatch or target.floorStack)
+    if type(batch) == "table" and type(batch.ids) == "table" and #batch.ids <= 20 then
+        return policy.batchTargetLimit
+    end
+    return policy.targetLimit or 64
 end
 
-function operations.preserveTarget(source)
+function BaseLife.normalizeJobPreservationTarget(source)
     if type(source) ~= "table" or (source.method ~= "rack" and source.method ~= "jar") then return nil end
     local station = R() and R().normalize(source.station)
     if not station or not station.objectId then return nil end
@@ -551,10 +552,11 @@ local function normalizeJob(source)
     if type(source) ~= "table" or not validId(source.id, "job:") then return nil end
     local kind = SC.CampJobs.canonicalType(source.type)
     if not BaseLife.JOB_TYPES[kind] then return nil end
-    if (kind == "trap_supply" or kind == "camp_craft") and (type(source.assignedId) ~= "string"
-        or type(source.recipeId) ~= "string" or not normalizePoint(source.target)) then return nil end
-    if kind == "forage" and (type(source.assignedId) ~= "string"
-        or not normalizePoint(source.target)) then return nil end
+    local policy = SC.CampJobs.definition(kind)
+    local restore = policy.restore
+    if restore and ((restore.assigned and type(source.assignedId) ~= "string")
+        or (restore.recipe and type(source.recipeId) ~= "string")
+        or (restore.point and not normalizePoint(source.target))) then return nil end
     local state = JOB_STATES[source.state] and source.state or "pending"
     if state == "reserved" or state == "active" or state == "manual" then
         state = "pending"
@@ -566,28 +568,29 @@ local function normalizeJob(source)
     end
     local stageIndex = integer(source.stageIndex, 1, 1, math.max(1, #stages))
     local target = source.target
-    local targetLimit = kind == "cook" and 192 or operations.sortTargetLimit(kind, target)
     local savedTarget
-    if kind == "preserve" then
-        savedTarget = operations.preserveTarget(target)
+    if restore and restore.target then
+        local normalize = SC.CampJobs.resolveMethod(restore.owner or policy.owner, restore.target)
+        if not normalize then return nil end
+        savedTarget = normalize(target)
         if not savedTarget then return nil end
     else
-        savedTarget = stableCopy(target, 3, { count = targetLimit })
+        savedTarget = stableCopy(target, 3, { count = operations.jobTargetLimit(policy, target) })
     end
     local explicitHaul = source.type ~= kind and type(target) == "table"
         and (type(target.sourceCategory) == "string" or type(target.destinationCategory) == "string")
     return {
         id = source.id, type = kind, priority = integer(source.priority, 3, 1, 5),
         state = state, target = savedTarget,
-        singleItemTransfer = kind == "sort" and (source.singleItemTransfer == true or explicitHaul) or nil,
+        singleItemTransfer = restore and restore.legacyHaul and (source.singleItemTransfer == true or explicitHaul) or nil,
         recipeId = type(source.recipeId) == "string" and cleanText(source.recipeId, "", 128) or nil,
         stages = stages, stageIndex = stageIndex,
         planId = type(source.planId) == "string" and cleanText(source.planId, "", 64) or nil,
         buildKind = type(source.buildKind) == "string"
             and cleanText(source.buildKind, "", 32) or nil,
-        fallenName = kind == "build" and type(source.fallenName) == "string"
+        fallenName = restore and restore.fallenNames and type(source.fallenName) == "string"
             and source.fallenName ~= "" and cleanText(source.fallenName, "", 128) or nil,
-        fallenDisplayName = kind == "build"
+        fallenDisplayName = restore and restore.fallenNames
             and type(source.fallenDisplayName) == "string"
             and source.fallenDisplayName ~= ""
             and cleanText(source.fallenDisplayName, "", 128) or nil,
@@ -609,10 +612,9 @@ end
 -- identity. Those can never resolve, and six failed tries park them for good, so
 -- a saved one takes the identity of the target it was queued for and starts over.
 -- With no such target left it can never run, and the caller drops it.
-local function adoptMaintenanceIdentity(job, targets)
+function operations.adoptMaintenanceIdentity(job, targets)
     local target = job.target
-    if job.type ~= "barricade" or type(target) ~= "table"
-        or target.maintenanceId == nil then return true end
+    if type(target) ~= "table" or target.maintenanceId == nil then return true end
     for _, row in ipairs(targets) do
         if row.id == target.maintenanceId and row.objectId ~= nil then
             if row.enabled ~= true or row.kind ~= "barricade" then return false end
@@ -625,6 +627,14 @@ local function adoptMaintenanceIdentity(job, targets)
         end
     end
     return false
+end
+
+function operations.keepRestoredJob(job, base)
+    local rule = SC.CampJobs.definition(job.type).restore
+    if not rule then return true end
+    if rule.maintenanceIdentity and not operations.adoptMaintenanceIdentity(job, base.maintenanceTargets) then return false end
+    if rule.omitFromCamp then return false end
+    return not rule.trapSite or job.assignedId and operations.trapSiteIn(base.trapSites, job.target)
 end
 
 local function normalizeWorkerIds(source)
@@ -1227,10 +1237,7 @@ local function normalizeBase(source)
         local job = normalizeJob(row)
         if job and job.state ~= "completed" and job.state ~= "cancelled"
             and #result.jobs < maximumJobs
-            and adoptMaintenanceIdentity(job, result.maintenanceTargets)
-            and job.type ~= "forage"
-            and (job.type ~= "trap" or job.assignedId
-                and operations.trapSiteIn(result.trapSites, job.target)) then
+            and operations.keepRestoredJob(job, result) then
             result.jobs[#result.jobs + 1] = job
         end
     end
@@ -2114,10 +2121,11 @@ function BaseLife.canRemoveZone(id)
     local zone, index
     if base then zone, index = findById(base.zones, id) end
     if not index then return false, "unknown_zone" end
-    if (zone.kind == "sorting_floor" or zone.kind == "trash_pile")
-        and SC.FloorSort and type(SC.FloorSort.zoneInUse) == "function"
-        and SC.FloorSort.zoneInUse(id) then
-        return false, "floor_sort_cargo_uses_zone"
+    local jobs = SC.CampJobs
+    for _, rule in ipairs(jobs.zoneRules(zone.kind)) do
+        local policy = rule.policy
+        local inUse = policy.inUse and jobs.resolveMethod(rule.owner, policy.inUse)
+        if inUse and inUse(id) then return false, policy.inUseReason end
     end
     local removing = {}
     for _, candidate in ipairs(base.zones) do
@@ -2190,24 +2198,23 @@ function BaseLife.removeZone(id)
     if removable ~= true then return false, refusal end
     local base = activeBase()
     local zone, index = findById(base.zones, id)
-    if zone.kind == "sorting_floor" then
-        for jobIndex = #base.jobs, 1, -1 do
-            local job = base.jobs[jobIndex]
-            if job.type == "sort_floor" and type(job.target) == "table"
-                and job.target.zoneId == id then
-                table.remove(base.jobs, jobIndex)
-            end
+    local jobs = SC.CampJobs
+    local rules = jobs.zoneRules(zone.kind)
+    for _, rule in ipairs(rules) do
+        local policy = rule.policy
+        local beforeRemove = policy.beforeRemove and jobs.resolveMethod(rule.owner, policy.beforeRemove)
+        if beforeRemove then
+            local okay, reason = beforeRemove(id)
+            if okay ~= true then return false, reason or policy.removeReason end
         end
-    end
-    if zone.kind == "farm" and SC.FarmWork and type(SC.FarmWork.cancelZone) == "function" then
-        -- FarmWork checks every job it will cancel before touching one, and
-        -- moves jobs to an overlapping zone only after all cancels succeed.
-        local okay, reason = SC.FarmWork.cancelZone(id)
-        if okay ~= true then return false, reason or "farm_recovery_pending" end
-        for jobIndex = #base.jobs, 1, -1 do
-            local job = base.jobs[jobIndex]
-            if job.type == "farm" and type(job.target) == "table"
-                and job.target.zoneId == id then table.remove(base.jobs, jobIndex) end
+        -- A missing owner cannot approve dropping its outstanding work.
+        if policy.removeTargetsFrom == zone.kind and (not policy.beforeRemove or beforeRemove) then
+            for jobIndex = #base.jobs, 1, -1 do
+                local job = base.jobs[jobIndex]
+                if job.type == rule.kind and type(job.target) == "table" and job.target.zoneId == id then
+                    table.remove(base.jobs, jobIndex)
+                end
+            end
         end
     end
     if zone.roomGroupId then
@@ -2225,21 +2232,20 @@ function BaseLife.removeZone(id)
             base.autoFloorDisabled[tostring(zone.z)] = true
         end
         autoFloorScan, autoFloorLinks = nil, {}
-        if SC.ForagerWork and SC.ForagerWork.invalidateSurvey then
-            SC.ForagerWork.invalidateSurvey(base)
-        end
-        -- A pick outside the new reach can never be claimed. Use the job's
-        -- cancellation path to release it; BaseWork retries an in-flight stop.
-        for jobIndex = #base.jobs, 1, -1 do
-            local job = base.jobs[jobIndex]
-            if job.type == "forage" and not BaseLife.jobAllowsWorkReach(job) then
-                BaseLife.cancelJob(job.id)
+    end
+    for _, rule in ipairs(rules) do
+        local policy = rule.policy
+        local invalidate = policy.invalidate and jobs.resolveMethod(rule.owner, policy.invalidate, true)
+        if invalidate then invalidate(base) end
+        if policy.cancelUnreachable then
+            -- Use the ordinary cancellation path for a job outside new reach.
+            for jobIndex = #base.jobs, 1, -1 do
+                local job = base.jobs[jobIndex]
+                if job.type == rule.kind and not BaseLife.jobAllowsWorkReach(job) then BaseLife.cancelJob(job.id) end
             end
         end
-    end
-    if zone.kind == "farm" and SC.FarmWork
-        and type(SC.FarmWork.zoneRemoved) == "function" then
-        SC.FarmWork.zoneRemoved(id)
+        local afterRemove = policy.afterRemove and jobs.resolveMethod(rule.owner, policy.afterRemove)
+        if afterRemove then afterRemove(id) end
     end
     return true
 end
@@ -2765,8 +2771,7 @@ function BaseLife.visualRows()
         result.storageRows[#result.storageRows + 1] = row
     end
     for _, job in ipairs(base.jobs or {}) do
-        if (job.type == "build" or job.type == "barricade")
-            and type(job.target) == "table" then
+        if SC.CampJobs.definition(job.type).visual and type(job.target) == "table" then
             result.constructionRows[#result.constructionRows + 1] = {
                 id = job.id, planId = job.planId, type = job.type,
                 kind = job.buildKind, x = job.target.x, y = job.target.y,
@@ -4840,64 +4845,95 @@ function BaseLife.trapJobAt(x, y, z)
     return nil
 end
 
+function operations.validateTrapperAssignment(spec)
+    local resident = BaseLife.resident(spec.assignedId)
+    if not resident or resident.role ~= "trapper" or resident.duty ~= true then
+        return false, "trapper_not_on_duty"
+    end
+    if BaseLife.trapJobFor(spec.assignedId) then return false, "trap_job_already_queued" end
+    return true
+end
+
+function BaseLife.validateTrapSiteJob(spec)
+    local allowed, reason = operations.validateTrapperAssignment(spec)
+    if not allowed then return false, reason end
+    local site = operations.trapSite(spec.target)
+    if not site or not BaseLife.isTrapSite(site) or not BaseLife.withinWorkReach(site) then
+        return false, "invalid_trap_site"
+    end
+    if BaseLife.trapJobAt(site.x, site.y, site.z) then return false, "trap_job_already_queued" end
+    return true
+end
+
+function BaseLife.validateTrapSupplyJob(spec)
+    local allowed, reason = operations.validateTrapperAssignment(spec)
+    if not allowed then return false, reason end
+    if not BaseLife.isInside(spec.target) or not SC.TrapCraftWork
+        or not SC.TrapCraftWork.isRecipe(spec.recipeId) then return false, "invalid_trap_supply" end
+    if BaseLife.trapSupplyJob() or BaseLife.campCraftJob(spec.assignedId) then
+        return false, "trap_job_already_queued"
+    end
+    return true
+end
+
+function BaseLife.validateCampCraftJob(spec)
+    local resident = BaseLife.resident(spec.assignedId)
+    if not resident or resident.duty ~= true or not SC.CampCraft
+        or not SC.CampCraft.allows(resident.role, spec.recipeId) or not BaseLife.isInside(spec.target) then
+        return false, "invalid_camp_craft"
+    end
+    local trapJob = BaseLife.trapSupplyJob()
+    if BaseLife.campCraftJob(spec.assignedId, spec.recipeId)
+        or trapJob and trapJob.assignedId == spec.assignedId then
+        return false, "camp_craft_already_queued"
+    end
+    return true
+end
+
+function BaseLife.validateForageJob(spec)
+    local resident = BaseLife.resident(spec.assignedId)
+    if not resident or resident.role ~= "forager" or resident.duty ~= true then
+        return false, "forager_not_on_duty"
+    end
+    if BaseLife.foragerJobFor(spec.assignedId) then return false, "forage_job_already_queued" end
+    local target = normalizePoint(spec.target)
+    if not target or (spec.target.store ~= true and target.z ~= 0)
+        or not BaseLife.withinWorkReach(target) then return false, "invalid_forage_target" end
+    return true
+end
+
+function BaseLife.validatePreservationJob(spec)
+    if not BaseLife.normalizeJobPreservationTarget(spec.target) then return false, "invalid_preservation_receipt" end
+    return true
+end
+
+function operations.checkJobAdmission(policy, spec)
+    local rule = policy.validate
+    local validate = SC.CampJobs.resolveMethod(rule.owner or policy.owner, rule.method)
+    if not validate then return false, "invalid_job" end
+    return validate(spec)
+end
+
 function BaseLife.enqueueJob(spec)
     local base = activeBase()
     spec = type(spec) == "table" and spec or {}
     if not base then return false, "base_missing" end
     if not BaseLife.JOB_TYPES[spec.type] then return false, "invalid_job_type" end
-    if spec.type == "trap" or spec.type == "trap_supply" then
-        local resident = BaseLife.resident(spec.assignedId)
-        if not resident or resident.role ~= "trapper" or resident.duty ~= true then
-            return false, "trapper_not_on_duty"
-        end
-        if BaseLife.trapJobFor(spec.assignedId) then return false, "trap_job_already_queued" end
-        if spec.type == "trap" then
-            local site = operations.trapSite(spec.target)
-            if not site or not BaseLife.isTrapSite(site) or not BaseLife.withinWorkReach(site) then
-                return false, "invalid_trap_site"
-            end
-            if BaseLife.trapJobAt(site.x, site.y, site.z) then return false, "trap_job_already_queued" end
-        else
-            if not BaseLife.isInside(spec.target) or not SC.TrapCraftWork
-                or not SC.TrapCraftWork.isRecipe(spec.recipeId) then return false, "invalid_trap_supply" end
-            if BaseLife.trapSupplyJob() or BaseLife.campCraftJob(spec.assignedId) then
-                return false, "trap_job_already_queued"
-            end
-        end
-    end
-    if spec.type == "camp_craft" then
-        local resident = BaseLife.resident(spec.assignedId)
-        if not resident or resident.duty ~= true or not SC.CampCraft
-            or not SC.CampCraft.allows(resident.role, spec.recipeId) or not BaseLife.isInside(spec.target) then
-            return false, "invalid_camp_craft"
-        end
-        local trapJob = BaseLife.trapSupplyJob()
-        if BaseLife.campCraftJob(spec.assignedId, spec.recipeId)
-            or trapJob and trapJob.assignedId == spec.assignedId then
-            return false, "camp_craft_already_queued"
-        end
-    end
-    if spec.type == "forage" then
-        local resident = BaseLife.resident(spec.assignedId)
-        if not resident or resident.role ~= "forager" or resident.duty ~= true then
-            return false, "forager_not_on_duty"
-        end
-        if BaseLife.foragerJobFor(spec.assignedId) then return false, "forage_job_already_queued" end
-        local target = normalizePoint(spec.target)
-        if not target or (spec.target.store ~= true and target.z ~= 0)
-            or not BaseLife.withinWorkReach(target) then
-            return false, "invalid_forage_target"
-        end
+    local policy = SC.CampJobs.definition(spec.type)
+    if policy.validate and not policy.validate.afterLimit then
+        local allowed, reason = operations.checkJobAdmission(policy, spec)
+        if allowed ~= true then return false, reason end
     end
     local activeCount = 0
     for _, job in ipairs(base.jobs) do
         if job.state ~= "completed" and job.state ~= "cancelled" then activeCount = activeCount + 1 end
     end
     if activeCount >= (U().config("baseMaxJobs")) then return false, "job_limit" end
-    if spec.type == "preserve" and not operations.preserveTarget(spec.target) then
-        return false, "invalid_preservation_receipt"
+    if policy.validate and policy.validate.afterLimit then
+        local allowed, reason = operations.checkJobAdmission(policy, spec)
+        if allowed ~= true then return false, reason end
     end
-    spec = stableCopy(spec, 4, { count = spec.type == "preserve" and 192 or 128 }) or {}
+    spec = stableCopy(spec, 4, { count = policy.enqueueLimit or 128 }) or {}
     spec.id = nextId("nextJobSerial", "job:")
     spec.state, spec.createdAt, spec.updatedAt = "pending", now(), now()
     local job = normalizeJob(spec)
@@ -7563,13 +7599,15 @@ local function validBaseSource(source, id, path)
                 if row.state == "completed" or row.state == "cancelled" then
                     return restoreFailure(rowPath .. ".state", "terminal job belongs in completed history")
                 end
-                if normalized.type == "preserve" then
-                    if not operations.preserveTarget(row.target) then
+                local policy = SC.CampJobs.definition(normalized.type)
+                local restore = policy.restore
+                if restore and restore.target then
+                    local normalize = SC.CampJobs.resolveMethod(restore.owner or policy.owner, restore.target)
+                    if not normalize or not normalize(row.target) then
                         return restoreFailure(rowPath .. ".target", "invalid preservation receipt")
                     end
                 elseif row.target ~= nil then
-                    local limit = normalized.type == "sort"
-                        and operations.sortTargetLimit(normalized.type, row.target) or 64
+                    local limit = restore and restore.batchDocument and operations.jobTargetLimit(policy, row.target) or 64
                     local targetCopy, targetReason = stableCopy(row.target, 3, { count = limit })
                     if targetCopy == nil then
                         return restoreFailure(rowPath .. ".target", targetReason or "invalid target")

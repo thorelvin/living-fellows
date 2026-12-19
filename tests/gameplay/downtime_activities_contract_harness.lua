@@ -203,3 +203,72 @@ assert(Activities.inventoryWithCooldown.row.id == "repair", "repair cooldown mus
 assert(Activities.chairOffer.sit and Activities.bedOffer.rest_bed and Activities.floorOffer.rest_floor,
     "shared rest offers must distinguish chairs, beds and floor rest")
 SC_TEST_REPORT = "DOWNTIME_ACTIVITIES_CONTRACT_PASS rows=" .. index .. " providers=" .. #providerOrder
+
+-- Exercise the same registration entry after all real hooks have bound.
+local initialCount = #Activities.rows
+local function clone(row)
+    local result = {}
+    for name, value in pairs(row) do result[name] = type(value) == "table" and clone(value) or value end
+    return result
+end
+
+local function fixture(id)
+    local row = clone(Activities.rows[1])
+    row.id = id
+    return row
+end
+
+local missing = fixture("fixture_missing_prepare")
+missing.prepareOnly = true
+missing.prepare = nil
+local accepted, reason, field = Activities.add(missing)
+assert(not accepted and reason == "activity_field_invalid" and field == "prepare",
+    "an activity with a missing required hook must be refused before publishing")
+assert(#Activities.rows == initialCount and Activities.forRequest(missing.id) == nil)
+
+local unavailable = fixture("fixture_bad_symbol")
+unavailable.begin = "fixtureDoesNotExist"
+accepted, reason, field = Activities.add(unavailable)
+assert(not accepted and reason == "activity_hook_unavailable" and field == "begin",
+    "an unknown hook on the real bound owner must be refused")
+assert(Activities.of({ kind = unavailable.id }) == nil)
+
+local custom = fixture("fixture_added_activity")
+local enter = function() return "entered" end
+local cleanup = function() return "released" end
+local produce = function() return "offered" end
+custom.begin = enter
+custom.releaseEffects = { resources = cleanup }
+custom.candidate.order = 30
+custom.candidate.factory = produce
+assert(Activities.add(custom))
+local published = assert(Activities.forRequest(custom.id))
+assert(published ~= custom and published.begin == enter and published.releaseEffects.resources == cleanup,
+    "direct function hooks use the same published row as named hooks")
+local stage = Activities.candidateProviders[#Activities.candidateProviders]
+assert(stage.row == published and stage.factory == produce and stage.requests[custom.id],
+    "a registered provider must join the ordered candidate list")
+custom.releaseEffects.resources = error
+custom.candidate.factory = error
+assert(published.releaseEffects.resources() == "released" and stage.factory() == "offered",
+    "later caller changes must not rewrite published hooks")
+accepted, reason = Activities.add(custom)
+assert(not accepted and reason == "activity_id_taken" and #Activities.rows == initialCount + 1)
+
+local handlers = setmetatable({}, { __index = function(_, name)
+    return function() return name end
+end })
+Activities.bindHooks("begin", handlers)
+Activities.bindEffectHooks("releaseEffects", handlers)
+local setters = setmetatable({}, { __index = handlers })
+Activities.bindCandidateProviders(setters)
+assert(published.begin == enter and published.releaseEffects.resources == cleanup
+    and setters[#Activities.candidateProviders].produce == produce, "direct hooks survive a controller rebind")
+assert(Activities.rows[1].begin() == "startFurniture"
+    and Activities.rows[1].releaseEffects.route() == "retireFurniture", "named hooks rebind from original symbols")
+
+assert(Activities.seal())
+accepted, reason = Activities.add(fixture("fixture_too_late"))
+assert(not accepted and reason == "activities_sealed"
+    and Activities.forRequest("fixture_too_late") == nil, "the registry closes before restore")
+SC_TEST_REPORT = SC_TEST_REPORT .. " registration=true"

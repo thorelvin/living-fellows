@@ -7,7 +7,7 @@ local function count(rows)
     return total
 end
 
-assert(count(jobs.contract) == 62 and count(jobs.types) == 29 and jobs.updateContract.method.type == "method",
+assert(count(jobs.contract) == 69 and count(jobs.types) == 29 and jobs.updateContract.method.type == "method",
     "the catalog must expose the full definition and worker update contracts")
 for field, shape in pairs(jobs.contract) do
     assert(type(shape.type) == "string" and type(shape.meaning) == "string" and shape.meaning ~= "", field)
@@ -29,7 +29,8 @@ do
         assert(ok == false and reason == expected, tostring(reason) .. " expected " .. expected)
         assert(logCount == previousLogs + 1, "a rejected definition must produce a single diagnostic")
         assert(not jobs.types["test.invalid"] and jobs.upkeepKinds[3] == nil
-            and not jobs.definition("test.invalid").affinity, "validation must publish no part of a bad definition")
+            and not jobs.definition("test.invalid").affinity and #jobs.zoneRules("fixture") == 0,
+            "validation must publish no part of a bad definition")
     end
     refused({ typo = true, upkeepOrder = 3 }, "unknown_field:definition.typo")
     refused(false, "invalid_type:definition")
@@ -57,7 +58,15 @@ do
     refused({ aliasOf = "sort", watchDuty = true }, "alias_has_policy")
     refused({ cancel = { method = "works", arg = "unused" } }, "invalid_value:definition.cancel.arg")
     refused({ retire = { arg = "jobWorker" } }, "missing_field:definition.retire.method")
-    assert(logCount == 26)
+    refused({ restore = { target = 1 } }, "invalid_type:definition.restore.target")
+    refused({ validate = { afterLimit = true } }, "missing_field:definition.validate.method")
+    refused({ validate = { method = "check", afterLimit = "later" } }, "invalid_type:definition.validate.afterLimit")
+    refused({ targetLimit = 0 }, "invalid_value:definition.targetLimit")
+    refused({ zoneRule = { rank = 1 } }, "missing_field:definition.zoneRule.zones")
+    refused({ zoneRule = { rank = 1, zones = { fixture = true }, inUse = "check" } }, "invalid_value:definition.zoneRule")
+    refused({ zoneRule = { rank = 1, zones = { fixture = true }, removeTargetsFrom = "other" } },
+        "invalid_value:definition.zoneRule")
+    assert(logCount == 33)
     print = originalPrint
 end
 
@@ -71,6 +80,7 @@ local spec = {
     leaveDutyCheck = { role = "porter", method = "check" },
     settleAbandon = { busy = method },
     cancel = { method = method, arg = "jobWorker" },
+    zoneRule = { rank = 9, zones = { fixture = true, ignored = false }, inUse = method, inUseReason = "busy" },
     upkeepOrder = 3,
     update = { method = method, arg = "runtime" },
 }
@@ -84,6 +94,12 @@ assert(jobs.types["test.fixture:porter"] and jobs.upkeepKinds[3] == "test.fixtur
 local job = { type = "test.fixture:porter" }
 assert(jobs.runSettlement(jobs.cancelHook(job), job) == 2,
     "direct settlement hooks receive the original argument count, including an absent worker")
+local indexed = jobs.zoneRules("fixture")
+assert(#indexed == 1 and indexed[1].kind == "test.fixture:porter"
+    and indexed[1].policy == row.zoneRule and row.zoneRule ~= spec.zoneRule
+    and #jobs.zoneRules("ignored") == 0, "zone rules must index only enabled zones from the detached definition")
+spec.zoneRule.zones.fixture = false
+assert(indexed[1].policy.zones.fixture == true, "input changes must not reach the indexed zone rules")
 spec.affinity.farmer = 99
 spec.longRetryReasons[1].contains = "mutated"
 spec.leaveDutyCheck.role = "medic"
@@ -121,4 +137,4 @@ ok, reason = jobs.define("test.late", {})
 assert(ok == false and reason == "sealed" and not jobs.types["test.late"],
     "the irreversible seal must refuse new types atomically")
 
-SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=62 bad_definitions=26"
+SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=69 bad_definitions=33"

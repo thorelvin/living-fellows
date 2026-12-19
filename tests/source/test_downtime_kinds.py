@@ -79,10 +79,13 @@ def activity_registry(source):
     raw = list(tokenize(source))
     words = [token.text for token in raw]
     pairs = nesting(raw)
-    anchors = [i + 4 for i in range(len(words))
-               if words[i:i + 5] == ["Activities", ".", "rows", "=", "{"]]
+    anchors = [i + len(declaration) - 1
+               for declaration in (["Activities", ".", "rows", "=", "{"], ["local", "builtins", "=", "{"])
+               for i in range(len(words) - len(declaration) + 1)
+               if words[i:i + len(declaration)] == declaration
+               and pairs[i + len(declaration) - 1] > i + len(declaration)]
     if len(anchors) != 1:
-        raise ValueError(f"{REGISTRY} must declare one Activities.rows table")
+        raise ValueError(f"{REGISTRY} must declare one populated built-in activity table")
     opening = anchors[0]
     closing = pairs[opening]
     kinds = set()

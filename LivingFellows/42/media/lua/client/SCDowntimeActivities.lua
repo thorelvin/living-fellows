@@ -33,7 +33,7 @@ local function candidate(policy)
     }
 end
 
-Activities.rows = {
+local builtins = {
     { id = "sit", family = "rest", module = false,
         visual = false, restPosture = true, sleepInterruptible = true, seatedTask = false,
         coolingKey = false, coolingMs = false, probe = false,
@@ -486,65 +486,12 @@ Activities.contract.nativeCareModule = "Additional owner of the stock care actio
 Activities.contract.diaryObservation = "Private diary scene recorded after verification, or false."
 
 local byId = {}
+Activities.rows = {}
 Activities.visualActivities, Activities.restPostures, Activities.sleepInterruptible = {}, {}, {}
 Activities.seatedTasks, Activities.earlyCandidate, Activities.coolingIntervals = {}, {}, {}
 Activities.candidateProviders, Activities.inventoryRequests = {}, {}
 Activities.chairOffer, Activities.bedOffer, Activities.floorOffer = {}, {}, {}
 Activities.repeatOfferCooldown, Activities.followOfferCooldown = {}, {}
-for _, row in ipairs(Activities.rows) do
-    local id = row.id
-    byId[id] = row
-    if row.visual then Activities.visualActivities[id] = true end
-    if row.restPosture then Activities.restPostures[id] = true end
-    if row.sleepInterruptible then Activities.sleepInterruptible[id] = true end
-    if row.posture == "bed" then Activities.bedRequest = row end
-    if row.seatedTask then Activities.seatedTasks[id] = true end
-    if row.coolingKey then Activities.coolingIntervals[row.coolingKey] = row.coolingMs end
-end
-
-for _, row in ipairs(Activities.rows) do
-    local policy, id = row.candidate, row.id
-    if policy then
-        if policy.seat == "chair" then Activities.chairOffer[id] = true end
-        if policy.seat == "bed" then Activities.bedOffer[id] = true end
-        if policy.seat == "floor" then Activities.floorOffer[id] = true end
-        if policy.repeatCooldown then Activities.repeatOfferCooldown[id] = true end
-        if policy.followCooldown then Activities.followOfferCooldown[id] = true end
-        if policy.early then
-            Activities.earlyCandidate[id] = policy.early
-            for _, alternative in ipairs(policy.alternatives or {}) do
-                Activities.earlyCandidate[alternative] = policy.early
-            end
-        end
-        if policy.order then
-            local requests = {}
-            if not policy.ambientOnly then
-                requests[id] = true
-                for _, alternative in ipairs(policy.alternatives or {}) do requests[alternative] = true end
-            end
-            local stage = {
-                row = row, requests = requests, gate = policy.gate, factory = policy.factory,
-                cool = policy.cool, hint = policy.hint, pending = policy.pending,
-                setupCooling = policy.setupCooling and byId[policy.setupCooling].coolingKey or false,
-            }
-            Activities.candidateProviders[policy.order] = stage
-            if policy.inventoryCooldown then Activities.inventoryWithCooldown = stage end
-            if policy.items then
-                for kind in pairs(requests) do Activities.inventoryRequests[kind] = true end
-            end
-        end
-    end
-end
-
-function Activities.bindCandidateProviders(handlers)
-    for order, policy in ipairs(Activities.candidateProviders) do
-        handlers[order] = {
-            policy = policy,
-            gate = policy.gate and assert(handlers[policy.gate], policy.gate) or false,
-            produce = assert(handlers[policy.factory], policy.factory),
-        }
-    end
-end
 
 function Activities.of(activity)
     if type(activity) ~= "table" then return nil end
@@ -588,44 +535,376 @@ function Activities.bindActivity(activity)
 end
 
 
--- Resolve symbols once at module load. Retaining the original symbols allows
--- a reloaded controller to replace hooks that closed over the earlier state.
-local hookSpecs = {}
-local function specsFor(field)
-    local specs = hookSpecs[field]
-    if specs then return specs end
-    specs = {}
-    for index, row in ipairs(Activities.rows) do specs[index] = row[field] end
-    hookSpecs[field] = specs
-    return specs
+local Registry = {
+    originals = {}, bindings = {}, candidateHandlers = false,
+    declared = {}, builtins = {}, cooling = {}, rejected = {}, sealed = false,
+}
+
+function Registry.word(value)
+    return type(value) == "string" and #value > 0 and #value <= 96
 end
 
-local function resolvedHook(handler, name)
-    local callback = handler[name]
-    assert(type(callback) == "function", "Missing downtime hook " .. name)
-    return callback
+function Registry.positive(value)
+    return type(value) == "number" and value > 0 and value < math.huge and value % 1 == 0
 end
 
+function Registry.hook(value)
+    return value == false or type(value) == "function" or Registry.word(value)
+end
+
+function Registry.copy(value, depth)
+    if type(value) ~= "table" then return value end
+    if depth > 5 or getmetatable(value) ~= nil then return nil end
+    local result, count = {}, 0
+    for key, child in pairs(value) do
+        count = count + 1
+        if count > 64 or (type(key) ~= "number" and not Registry.word(key)) then return nil end
+        local stored = Registry.copy(child, depth + 1)
+        if stored == nil then return nil end
+        result[key] = stored
+    end
+    return result
+end
+
+Registry.hooks = {
+    prepare = true, timing = true, begin = true, complete = true, approach = true,
+    pollEarly = true, pollBeforeNative = true, poll = true, settleNativeCare = true,
+    waitComplete = true, fail = true,
+}
+
+Registry.effectRules = {
+    completionEffects = {
+        beforeFollowExit = Registry.hook, keepSeat = Registry.hook, beforeDiary = Registry.hook, diaryMemento = Registry.hook,
+        beforeFactTime = Registry.hook, afterFactTime = Registry.hook, afterFact = Registry.hook, result = Registry.hook, afterResult = Registry.hook,
+        seatPendingField = "map", customCooldown = "boolean",
+    },
+    releaseEffects = {
+        route = Registry.hook, resources = Registry.hook, beforeReservations = Registry.hook, after = Registry.hook,
+        owner = Registry.hook, outfitForSave = Registry.hook, skipVisual = "boolean", pendingLimitMs = Registry.positive,
+    },
+    hold = {
+        yieldForDelivery = "boolean", keepCampLease = "boolean", sameCleanJob = "boolean",
+        claimCamp = Registry.hook, conversation = Registry.hook,
+    },
+}
+
+Registry.booleanFields = {
+    visual = true, restPosture = true, sleepInterruptible = true, seatedTask = true, prepareOnly = true,
+    parkingDeparture = true, floorRecovery = true, fieldBreak = true, waitOnRequest = true,
+    showerInterior = true, washDressing = true, mending = true, protectsCheckIn = true,
+    sharedDevice = true, passengerPose = true,
+}
+
+Registry.candidateFields = {
+    order = Registry.positive, factory = Registry.hook, gate = Registry.hook, early = Registry.word, alternatives = "list",
+    ambientOnly = "boolean", items = "boolean", inventoryCooldown = "boolean", cool = "boolean",
+    hint = Registry.word, pending = Registry.word, setupCooling = Registry.word, seat = Registry.word,
+    repeatCooldown = "boolean", followCooldown = "boolean",
+}
+
+function Registry.allowed(value, rule)
+    if type(rule) == "function" then return rule(value) end
+    if rule == "map" and type(value) == "table" then
+        for key, text in pairs(value) do
+            if not Registry.word(key) or not Registry.word(text) then return false end
+        end
+        return true
+    end
+    if rule == "list" and type(value) == "table" then
+        local count = 0
+        for index, text in pairs(value) do
+            if not Registry.positive(index) or index > #value or not Registry.word(text) then return false end
+            count = count + 1
+        end
+        return count == #value
+    end
+    return type(value) == rule
+end
+
+function Registry.definitionFields(row)
+    for key, value in pairs(row) do
+        if not Activities.contract[key] then return false, key end
+        if Registry.booleanFields[key] and type(value) ~= "boolean" then return false, key end
+        if Registry.hooks[key] and not Registry.hook(value) then return false, key end
+        if Registry.effectRules[key] and value ~= false then
+            if type(value) ~= "table" then return false, key end
+            for field, setting in pairs(value) do
+                if not Registry.allowed(setting, Registry.effectRules[key][field]) then return false, key .. "." .. field end
+            end
+        end
+    end
+    for key in pairs(Activities.contract) do
+        if row[key] == nil then return false, key end
+    end
+    return true
+end
+
+function Registry.descriptorsValid(row)
+    if not Registry.word(row.id) or #row.id > 32 or not Registry.word(row.family) then return false, "identity" end
+    for _, field in ipairs({ "module", "nativeCareModule", "durationKey", "completeFailure", "coolingKey" }) do
+        if row[field] ~= false and not Registry.word(row[field]) then return false, field end
+    end
+    if row.coolingKey and not Registry.positive(row.coolingMs) or not row.coolingKey and row.coolingMs ~= false then
+        return false, "coolingMs"
+    end
+    local existingCooling = Activities.coolingIntervals[row.coolingKey]
+    if existingCooling and row.coolingMs ~= existingCooling then return false, "coolingMs" end
+    if row.posture ~= false and row.posture ~= "bed" and row.posture ~= "ground" and row.posture ~= "furniture" then
+        return false, "posture"
+    end
+    if row.prepareOnly and not row.prepare then return false, "prepare" end
+    if (row.complete ~= false) ~= (row.completeFailure ~= false) then return false, "completeFailure" end
+    if row.probe ~= false then
+        if type(row.probe) ~= "table" or not Registry.word(row.probe.key) or not Registry.positive(row.probe.intervalMs) then
+            return false, "probe"
+        end
+        for field in pairs(row.probe) do
+            if field ~= "key" and field ~= "intervalMs" then return false, "probe." .. field end
+        end
+    end
+    if row.diaryObservation ~= false then
+        local diary = row.diaryObservation
+        if type(diary) ~= "table" or not Registry.word(diary.scene) or not Registry.positive(diary.importance)
+            or diary.observe ~= false and diary.observe ~= "item"
+                and diary.observe ~= "outfit" and diary.observe ~= "memento" then
+            return false, "diaryObservation"
+        end
+        for field in pairs(diary) do
+            if field ~= "scene" and field ~= "importance" and field ~= "observe" then
+                return false, "diaryObservation." .. field
+            end
+        end
+    end
+    return true
+end
+
+function Registry.candidateValid(row)
+    local policy = row.candidate
+    if policy == false then return true end
+    if type(policy) ~= "table" then return false, "candidate" end
+    for field, rule in pairs(Registry.candidateFields) do
+        if policy[field] == nil or policy[field] ~= false and not Registry.allowed(policy[field], rule) then
+            return false, "candidate." .. field
+        end
+    end
+    for field in pairs(policy) do
+        if not Registry.candidateFields[field] then return false, "candidate." .. field end
+    end
+    if (policy.order ~= false) ~= (policy.factory ~= false) then return false, "candidate.factory" end
+    if policy.seat and policy.seat ~= "chair" and policy.seat ~= "bed" and policy.seat ~= "floor" then
+        return false, "candidate.seat"
+    end
+    if policy.setupCooling and not Registry.cooling[policy.setupCooling] then return false, "candidate.setupCooling" end
+    if policy.inventoryCooldown and Activities.inventoryWithCooldown then return false, "candidate.inventoryCooldown" end
+    for _, alternative in ipairs(policy.alternatives or {}) do
+        if alternative ~= row.id and not Registry.builtins[alternative] and not byId[alternative] then
+            return false, "candidate.alternatives"
+        end
+        local early = Activities.earlyCandidate[alternative]
+        if policy.early and early and early ~= policy.early then return false, "candidate.early" end
+    end
+    if policy.order then
+        for _, stage in ipairs(Activities.candidateProviders) do
+            if stage.row.candidate.order == policy.order then return false, "candidate.order" end
+        end
+    end
+    return true
+end
+
+function Registry.resolve(handlers, value)
+    if value == false or type(value) == "function" then return value end
+    local callback = handlers[value]
+    if type(callback) == "function" then return callback end
+    return nil
+end
+
+function Registry.resolveEffects(handlers, spec)
+    if spec == false then return false end
+    local effects = {}
+    for name, value in pairs(spec) do
+        local resolved = value
+        if type(value) == "string" then resolved = Registry.resolve(handlers, value) end
+        if resolved == nil then return nil end
+        effects[name] = resolved
+    end
+    return effects
+end
+
+-- Keep the authored symbols so a controller reload can rebind named callbacks.
 function Activities.bindHooks(field, handlers)
-    local specs = specsFor(field)
-    for index, row in ipairs(Activities.rows) do
-        local name = specs[index]
-        row[field] = name and resolvedHook(handlers, name) or false
+    Registry.bindings[field] = handlers
+    for _, row in ipairs(Activities.rows) do
+        local symbol = Registry.originals[row.id][field]
+        local callback = Registry.resolve(handlers, symbol)
+        assert(callback ~= nil, "Missing downtime hook " .. tostring(symbol))
+        row[field] = callback
     end
 end
 
 function Activities.bindEffectHooks(field, handlers)
-    local specs = specsFor(field)
-    for index, row in ipairs(Activities.rows) do
-        local spec = specs[index]
-        if spec then
-            local effects = {}
-            for name, value in pairs(spec) do
-                effects[name] = type(value) == "string" and resolvedHook(handlers, value) or value
-            end
-            row[field] = effects
-        end
+    Registry.bindings[field] = handlers
+    for _, row in ipairs(Activities.rows) do
+        local effects = Registry.resolveEffects(handlers, Registry.originals[row.id][field])
+        assert(effects ~= nil, "Missing downtime effect hook for " .. row.id .. "." .. field)
+        row[field] = effects
     end
 end
+
+function Activities.bindCandidateProviders(handlers)
+    Registry.candidateHandlers = handlers
+    for order, policy in ipairs(Activities.candidateProviders) do
+        local gate, produce = Registry.resolve(handlers, policy.gate), Registry.resolve(handlers, policy.factory)
+        assert(gate ~= nil and produce, "Missing downtime candidate hook for " .. policy.row.id)
+        handlers[order] = { policy = policy, gate = gate, produce = produce }
+    end
+end
+
+function Registry.knownHook(field, value, handlers)
+    if type(value) ~= "string" then return true end
+    if handlers then return Registry.resolve(handlers, value) ~= nil end
+    return Registry.declared[field] and Registry.declared[field][value] == true
+end
+
+function Registry.resolveDefinition(spec)
+    local row = {}
+    for field, value in pairs(spec) do
+        local handlers = Registry.bindings[field]
+        if Registry.hooks[field] then
+            if not Registry.knownHook(field, value, handlers) then return nil, field end
+            if handlers then value = Registry.resolve(handlers, value) end
+        elseif Registry.effectRules[field] and value then
+            for _, setting in pairs(value) do
+                if not Registry.knownHook(field, setting, handlers) then return nil, field end
+            end
+            if handlers then value = Registry.resolveEffects(handlers, value) end
+        end
+        row[field] = value
+    end
+    local policy = row.candidate
+    if policy and not Registry.knownHook("candidate.early", policy.early, Registry.candidateHandlers) then
+        return nil, "candidate.early"
+    end
+    if policy and policy.order then
+        for _, field in ipairs({ "gate", "factory" }) do
+            if not Registry.knownHook("candidate." .. field, policy[field], Registry.candidateHandlers) then
+                return nil, "candidate." .. field
+            end
+        end
+    end
+    return row
+end
+
+function Registry.publishCandidate(row)
+    local policy, id = row.candidate, row.id
+    if not policy then return end
+    if policy.seat == "chair" then Activities.chairOffer[id] = true end
+    if policy.seat == "bed" then Activities.bedOffer[id] = true end
+    if policy.seat == "floor" then Activities.floorOffer[id] = true end
+    if policy.repeatCooldown then Activities.repeatOfferCooldown[id] = true end
+    if policy.followCooldown then Activities.followOfferCooldown[id] = true end
+    if policy.early then
+        Activities.earlyCandidate[id] = policy.early
+        for _, alternative in ipairs(policy.alternatives or {}) do Activities.earlyCandidate[alternative] = policy.early end
+    end
+    if not policy.order then return end
+    local requests = {}
+    if not policy.ambientOnly then
+        requests[id] = true
+        for _, alternative in ipairs(policy.alternatives or {}) do requests[alternative] = true end
+    end
+    local stage = {
+        row = row, requests = requests, gate = policy.gate, factory = policy.factory,
+        cool = policy.cool, hint = policy.hint, pending = policy.pending,
+        setupCooling = policy.setupCooling and Registry.cooling[policy.setupCooling] or false,
+    }
+    local index = #Activities.candidateProviders + 1
+    while index > 1 and policy.order < Activities.candidateProviders[index - 1].row.candidate.order do
+        index = index - 1
+    end
+    table.insert(Activities.candidateProviders, index, stage)
+    if policy.inventoryCooldown then Activities.inventoryWithCooldown = stage end
+    if policy.items then
+        for kind in pairs(requests) do Activities.inventoryRequests[kind] = true end
+    end
+    if Registry.candidateHandlers then Activities.bindCandidateProviders(Registry.candidateHandlers) end
+end
+
+function Registry.reject(id, reason, field)
+    local name = Registry.word(id) and id or "<invalid>"
+    local key = name .. ":" .. reason .. ":" .. (field or "")
+    if not Registry.rejected[key] then
+        Registry.rejected[key] = true
+        if type(print) == "function" then
+            pcall(print, "[LivingFellows][downtime] refused " .. key)
+        end
+    end
+    return false, reason, field
+end
+
+function Activities.add(definition)
+    if Registry.sealed then return false, "activities_sealed" end
+    if type(definition) ~= "table" then return Registry.reject(nil, "activity_definition_invalid") end
+    local spec = Registry.copy(definition, 0)
+    if not spec then return Registry.reject(nil, "activity_definition_invalid") end
+    local id = spec.id
+    if Registry.word(id) and byId[id] then return Registry.reject(id, "activity_id_taken") end
+    local okay, field = Registry.definitionFields(spec)
+    if okay then okay, field = Registry.descriptorsValid(spec) end
+    if okay then okay, field = Registry.candidateValid(spec) end
+    if not okay then return Registry.reject(id, "activity_field_invalid", field) end
+    local row
+    row, field = Registry.resolveDefinition(spec)
+    if not row then return Registry.reject(id, "activity_hook_unavailable", field) end
+
+    Registry.originals[id], byId[id] = spec, row
+    Activities.rows[#Activities.rows + 1] = row
+    if row.visual then Activities.visualActivities[id] = true end
+    if row.restPosture then Activities.restPostures[id] = true end
+    if row.sleepInterruptible then Activities.sleepInterruptible[id] = true end
+    if row.posture == "bed" and not Activities.bedRequest then Activities.bedRequest = row end
+    if row.seatedTask then Activities.seatedTasks[id] = true end
+    if row.coolingKey then
+        Activities.coolingIntervals[row.coolingKey] = row.coolingMs
+        Registry.cooling[id] = row.coolingKey
+    end
+    Registry.publishCandidate(row)
+    return true
+end
+
+function Activities.seal()
+    Registry.sealed = true
+    return true
+end
+
+function Registry.declare(field, value)
+    if type(value) ~= "string" then return end
+    local names = Registry.declared[field] or {}
+    Registry.declared[field] = names
+    names[value] = true
+end
+
+-- Index immutable authored names first. The radio reading policy refers to a
+-- cooldown declared by a later row. Only add publishes and validates a row.
+function Registry.loadBuiltins()
+    for _, row in ipairs(builtins) do
+        Registry.builtins[row.id] = true
+        if row.coolingKey then Registry.cooling[row.id] = row.coolingKey end
+        for field in pairs(Registry.hooks) do Registry.declare(field, row[field]) end
+        for field in pairs(Registry.effectRules) do
+            for _, value in pairs(row[field] or {}) do Registry.declare(field, value) end
+        end
+        if row.candidate then
+            Registry.declare("candidate.early", row.candidate.early)
+            Registry.declare("candidate.gate", row.candidate.gate)
+            Registry.declare("candidate.factory", row.candidate.factory)
+        end
+    end
+
+    for _, row in ipairs(builtins) do
+        local accepted, reason, field = Activities.add(row)
+        assert(accepted, row.id .. ": " .. tostring(reason) .. " " .. tostring(field))
+    end
+end
+Registry.loadBuiltins()
 
 return Activities

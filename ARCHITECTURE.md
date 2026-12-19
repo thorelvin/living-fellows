@@ -220,7 +220,7 @@ per-function ceilings.
 
 `SCDowntimeActivities.lua` defines 29 activities. Rest covers chair, bed and floor postures. Washing covers the companion, their equipment and dressings, and showers. Media includes TV, radio listening and setup, and computers. Reading and writing cover books and diaries. The dead have two separate owners for Study and Respect. Chores cover repair, crafting, mending, cleaning, tidying, gear and radio checks. Habits cover smoke and drink breaks. Check-ins, window watch, weather recovery, workouts and dirty-dressing replacement round out the table.
 
-Each definition names its owner and applicable preparation, timing, entry, poll, approach, wait, completion and release hooks. It also declares which shared policies it uses, including furniture posture, cooldown, cadence, supply custody and optional diary observations. Modules bind their named functions once when loaded. A candidate or adopted activity retains the resolved definition in memory. Saved companion facts and item receipts use their original fields. Legacy requests and recorded facts resolve through the registry at their read boundary.
+Built-ins use the validated Activities.add registration path. World initialization seals the catalog before restore. Each definition names its owner and applicable preparation, timing, entry, poll, approach, wait, completion and release hooks. It also declares which shared policies it uses, including furniture posture, cooldown, cadence, supply custody and optional diary observations. Modules bind their named functions once when loaded. A candidate or adopted activity retains the resolved definition in memory. Saved companion facts and item receipts use their original fields. Legacy requests and recorded facts resolve through the registry at their read boundary.
 
 Offers pass through the ordered providers, then shared seat selection, request filtering and scoring. The controller reserves the exact target and supplies before requesting supervision. Activity hooks advance through approach, animation, wait, commit, verification and settlement as applicable. A refused release keeps custody under the owner until its native action settles. The decision layer still owns when a companion can do downtime.
 
@@ -327,8 +327,9 @@ A recognized marked claim stays held when its deciding owner or required service
 ## Camp job types
 
 BaseLife accepts these job types when it creates or restores a camp job.
-The shared SCCampJobs registry supplies the accepted IDs and per-type rules.
-Client owners are looked up by name at call time. The table lists the shipped
+SCCampJobs defines and validates each job's admission, work, settlement and restore rules.
+Built-ins use Jobs.define and their named hooks resolve on the current owner at call time.
+World initialization seals job registrations before loading camp data. The table lists the shipped
 creation sites and the operations with rules or dispatch for that type. All types also use the shared job state, lease, retry,
 and role scoring logic. Operation names without a module prefix belong to
 SCBaseLife.
