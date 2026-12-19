@@ -61,25 +61,34 @@ kinds with a shared work kit are planned. [Role and gap inventory](docs/module-l
 
 ## Voice, companion view and events
 
-Dialogue pools have a declared owner and keep their existing load and first-use
-timing. The definition validator checks voice keys, clean alternatives and
-placeholders. Extensions stay separate from the authored pools. A topic
-uses a topic lookup only after an extension is registered. Merged pools
-are cached on demand. Add-on-facing topics still need approval.
-[Voice topic draft](docs/api/voice-topics-draft.md)
+Dialogue owns authored pools and validates their shape. Extensions stay separate
+from those pools, and merged candidates are cached on demand. Removing an add-on
+invalidates its candidate caches and clears its own topics.
 
-`SCCompanionView.snapshot` builds a fresh companion summary on demand from the
-panel's name, command, vehicle, vitals and trip observations. Stable order and
-activity IDs are separate from panel translations. Hidden trip members keep
-their hidden position, seat and health, and the proposed health bands remain
-private until the API fields are approved.
+`SCCompanionView.snapshot` builds a fresh summary from committed companion and
+panel data. Snapshots for hidden trip members omit the values Living Fellows
+cannot show. Published order and activity IDs are independent of panel labels.
 
-`SCLifecycle.contracts` lists each internal event's kind, arguments and
-sender. New draft events fire at committed transitions, with payloads built
-only when a listener exists. Payloads contain plain values and copied trip
-member IDs. At this stage they use the existing synchronous internal channel.
-API 1.0 will own public subscription, isolated queued delivery and the
-published field contract.
+`SCLifecycle.contracts` declares internal event kinds, senders and public payload
+fields. A gameplay emitter builds public payloads only when its event has a
+listener. The API registers one lifecycle listener per subscribed event and
+delivers independent copies on its background scheduler task.
+
+## API
+
+`LivingFellowsAPI.lua` collects add-on registrations in shared Lua without
+depending on client modules. `SCBootstrap` seals them before binding persistent
+world state. Client API owners bind voice, event, save and task registrations at
+their respective lifecycle boundaries. The new layer depends on declared roles,
+event and voice services, the companion view and the shared speech budget.
+
+`SCApiDescriptor.lua` is the source for the frozen surface, public topic catalog
+and generated reference. Add-ons exchange bounded plain data and use stable
+companion IDs. `LF_AddonsV1` is separate from the Living Fellows save document.
+Save callbacks run after Living Fellows commits, and saved sections remain when
+their add-ons are absent.
+
+See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop
 

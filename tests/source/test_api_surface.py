@@ -178,8 +178,9 @@ def compatible(old, new):
         actual = new.get(field)
         if actual == expected:
             continue
-        if field == "fields" and isinstance(expected, dict) and isinstance(actual, dict):
-            if all(actual.get(key) == value for key, value in expected.items()):
+        if field == "fields" and isinstance(actual, dict):
+            if expected == [] or isinstance(expected, dict) and all(
+                    actual.get(key) == value for key, value in expected.items()):
                 continue
         if field == "arguments" and isinstance(actual, list):
             added = actual[len(expected):]
@@ -189,9 +190,23 @@ def compatible(old, new):
     return True
 
 
+def same_major_update(before, after):
+    if not isinstance(before, str) or not isinstance(after, str):
+        return False
+    if not VERSION.fullmatch(before) or not VERSION.fullmatch(after):
+        return False
+    old_major, old_minor = map(int, before.split("."))
+    new_major, new_minor = map(int, after.split("."))
+    return new_major == old_major and new_minor >= old_minor
+
+
 def check_history(frozen, current):
     for (kind, name), entry in frozen.items():
-        if compatible(entry, current.get((kind, name))):
+        updated = current.get((kind, name))
+        if (kind, name) == ("properties", "API.version") and updated is not None:
+            if same_major_update(entry.get("value"), updated.get("value")):
+                entry = dict(entry, value=updated["value"])
+        if compatible(entry, updated):
             continue
         if ("deprecated", name) in current:
             raise ValueError(f"{kind} {name}: deprecated 1.x surface must keep its original contract")
@@ -230,6 +245,7 @@ def main():
     parser.add_argument("--catalog", type=Path, default=SHARED)
     parser.add_argument("--update", action="store_true", help="write an additive descriptor update")
     parser.add_argument("--reference", type=Path, help="generate the reference after validation")
+    parser.add_argument("--check-reference", type=Path, help="verify the shipped reference is current")
     args = parser.parse_args()
     try:
         declarations = load_descriptor(args.descriptor)
@@ -243,6 +259,8 @@ def main():
             raise ValueError("descriptor and golden disagree")
         if args.reference:
             args.reference.write_text(markdown(declarations), encoding="utf-8", newline="\n")
+        if args.check_reference and args.check_reference.read_text(encoding="utf-8") != markdown(declarations):
+            raise ValueError("the API reference differs from the descriptor")
         print(f"API_SURFACE_PASS declarations={len(declarations)}")
         return 0
     except (OSError, IndexError, TypeError, ValueError) as error:

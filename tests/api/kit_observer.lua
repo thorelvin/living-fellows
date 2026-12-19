@@ -1,0 +1,119 @@
+-- SPDX-License-Identifier: MIT
+-- Observe authors' calls while passing their registrations through the real API.
+local kit = { records = {}, refused = {}, rows = {} }
+SC_ADDON_KIT = kit
+
+local function refusal(name, result, reason)
+    if result == nil or result == false then
+        kit.refused[#kit.refused + 1] = name .. ": " .. tostring(reason)
+    end
+    return result, reason
+end
+
+local function observe(task, run)
+    return function(...)
+        task.calls = task.calls + 1
+        local okay, value, reason = pcall(run, ...)
+        if not okay then
+            kit.refused[#kit.refused + 1] = task.name .. ": " .. tostring(value)
+            error(value)
+        end
+        return value, reason
+    end
+end
+
+local function addVoice(id, handle, kind, name, specification)
+    local accepted, detail = handle[kind](name, specification)
+    if not accepted then return refusal(id .. ".voice." .. kind, accepted, detail) end
+    local topic = kind == "define" and detail or name
+    if kind == "define" then
+        kit.records[id].definitions[topic] = true
+    end
+    local namespace = topic .. "@" .. tostring(#kit.rows + 1)
+    for voice, pool in pairs(specification) do
+        if voice == "registers" then
+            for style, moods in pairs(pool) do
+                for mood, registered in pairs(moods) do
+                    SCVoiceTextDump.pool(kit.rows, id, namespace, voice .. "." .. style .. "." .. mood, registered)
+                end
+            end
+        else
+            SCVoiceTextDump.pool(kit.rows, id, namespace, voice, pool)
+        end
+    end
+    return accepted, detail
+end
+
+local function hookEvents(id, record, handle)
+    local on, off = handle.on, handle.off
+    handle.on = function(name, callback)
+        if type(callback) ~= "function" then return refusal(id .. ".events.on", on(name, callback)) end
+        local event = { name = id .. ".events." .. tostring(name), calls = 0 }
+        local accepted, reason = on(name, observe(event, callback))
+        if accepted then record.events[name] = event end
+        return refusal(id .. ".events.on", accepted, reason)
+    end
+    handle.off = function(name)
+        local accepted, reason = off(name)
+        if accepted then record.events[name] = nil end
+        return refusal(id .. ".events.off", accepted, reason)
+    end
+end
+
+local function hookTasks(id, record, handle)
+    local every = handle.every
+    handle.every = function(spec)
+        if type(spec) ~= "table" or type(spec.run) ~= "function" or getmetatable(spec) ~= nil then
+            return refusal(id .. ".tasks.every", every(spec))
+        end
+        local task = { name = id .. ".tasks." .. tostring(spec.name), calls = 0, interval = spec.intervalMs }
+        local passed = {}
+        for key, value in pairs(spec) do passed[key] = value end
+        passed.run = observe(task, spec.run)
+        local accepted, reason = every(passed)
+        if accepted then record.tasks[spec.name] = task end
+        return refusal(id .. ".tasks.every", accepted, reason)
+    end
+end
+
+local function hookSave(id, record, handle)
+    local section = handle.section
+    handle.section = function(spec)
+        if type(spec) ~= "table" or type(spec.capture) ~= "function" or type(spec.restore) ~= "function"
+            or getmetatable(spec) ~= nil then
+            return refusal(id .. ".save.section", section(spec))
+        end
+        local saved = { name = id .. ".save.capture", calls = 0 }
+        local restored = { name = id .. ".save.restore", calls = 0 }
+        local passed = {}
+        for key, value in pairs(spec) do passed[key] = value end
+        passed.capture = observe(saved, spec.capture)
+        passed.restore = observe(restored, function(data)
+            restored.data = LivingFellows.ApiHost.copyData(data,
+                { entries = 8192, depth = 8, stringBytes = 4096 })
+            return spec.restore(data)
+        end)
+        local accepted, reason = section(passed)
+        if accepted then record.saved, record.restored = saved, restored end
+        return refusal(id .. ".save.section", accepted, reason)
+    end
+end
+
+local api = LivingFellows.API
+local addon = api.addon
+api.addon = function(spec)
+    local handle, reason = addon(spec)
+    if not handle then return refusal("API.addon", handle, reason) end
+    local id = spec.id
+    local record = { events = {}, tasks = {}, definitions = {}, handle = handle }
+    kit.records[id] = record
+    local voice = handle.voice
+    local extend, define = voice.extend, voice.define
+    local operations = { extend = extend, define = define }
+    voice.extend = function(topic, lines) return addVoice(id, operations, "extend", topic, lines) end
+    voice.define = function(name, lines) return addVoice(id, operations, "define", name, lines) end
+    hookEvents(id, record, handle.events)
+    hookTasks(id, record, handle.tasks)
+    hookSave(id, record, handle.save)
+    return handle
+end

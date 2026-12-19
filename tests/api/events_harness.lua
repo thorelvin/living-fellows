@@ -3,10 +3,16 @@ local SC = LivingFellows
 local api, host, bus = SC.API, SC.ApiHost, SC.Lifecycle
 local events = host.events
 local installed, changes, current = nil, {}, 0
-local tasks = {}
+local tasks = {
+    lowestStockPriority = function(lane)
+        assert(lane == "background")
+        return 2
+    end,
+}
 
 function tasks.register(name, interval, priority, callback, options)
-    assert(name == "api.events" and interval == 1 and options.lane == "background")
+    assert(name == "api.events" and interval == 1 and options.lane == "background"
+        and options.addon == true and priority == 1)
     changes[#changes + 1] = "register"
     installed = callback
     return true
@@ -35,6 +41,7 @@ assert(not accepted and reason == "event_callback_invalid")
 assert(not bus.has("game.ready"), "registration only collects until seal")
 assert(#early.companions.list() == 0 and early.companions.get("sc-1") == nil)
 assert(host.seal())
+SC.State = { active = true }
 assert(bus.has("game.ready"), "seal binds collected listeners")
 local byId = {}
 for _, record in ipairs(host.ordered()) do byId[record.id] = record end

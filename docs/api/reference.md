@@ -1,0 +1,1393 @@
+# Living Fellows add-on API reference
+
+Generated from SCApiDescriptor.lua.
+
+## Properties
+
+### `API.deprecated`
+
+Available since API 1.0.
+
+**Type**
+
+`table`
+
+### `API.version`
+
+Available since API 1.0.
+
+**Type**
+
+`string`
+
+**Value**
+
+`1.0`
+
+### `lf.companions`
+
+Available since API 1.0.
+
+**Type**
+
+`CompanionHandle`
+
+### `lf.events`
+
+Available since API 1.0.
+
+**Type**
+
+`EventHandle`
+
+### `lf.save`
+
+Available since API 1.0.
+
+**Type**
+
+`SaveHandle`
+
+### `lf.voice`
+
+Available since API 1.0.
+
+**Type**
+
+`VoiceHandle`
+
+## Functions
+
+### `API.addon`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `definition:AddonDefinition`
+
+**Returns**
+
+- `lf:AddonHandle|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `addon_definition_invalid`
+- `addon_id_invalid`
+- `addon_id_taken`
+- `addon_name_invalid`
+- `addon_version_invalid`
+- `addon_api_invalid`
+- `needs API <requested>; this Living Fellows provides <current>`
+
+### `API.addons`
+
+Available since API 1.0.
+
+**Returns**
+
+- `addons:AddonSummary[]`
+
+### `API.supports`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `requested:string`
+
+**Returns**
+
+- `supported:boolean`
+
+### `lf.companions.get`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `snapshot:CompanionSnapshot|nil`
+
+**Detail**
+
+`Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.`
+
+### `lf.companions.list`
+
+Available since API 1.0.
+
+**Returns**
+
+- `ids:string[]`
+
+**Detail**
+
+`Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.`
+
+### `lf.events.off`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `event:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `event_not_public`
+
+### `lf.events.on`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `event:string`
+- `fn:function(EventPayload)`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `event_not_public`
+- `event_callback_invalid`
+- `addon_disabled`
+
+**Detail**
+
+`Receives only future events on a background scheduler slice. Registering again replaces this add-on's listener for the event.`
+
+### `lf.isActive`
+
+Available since API 1.0.
+
+**Returns**
+
+- `active:boolean`
+
+### `lf.save.section`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `section:SaveSection`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `save_section_invalid`
+- `save_section_taken`
+
+**Detail**
+
+`Registers one section at file load. It uses the LF_AddonsV1 global ModData key. Missing add-ons keep their sections.`
+
+### `lf.tasks.every`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `definition:TaskDefinition`
+
+**Returns**
+
+- `ok:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `task_definition_invalid`
+- `task_name_invalid`
+- `task_interval_invalid`
+- `task_lane_invalid`
+- `task_callback_invalid`
+- `task_name_taken`
+
+### `lf.voice.define`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `name:string`
+- `lines:VoiceSpecification`
+
+**Returns**
+
+- `accepted:boolean`
+- `topic_or_reason:string`
+
+**Reasons**
+
+- `api_sealed`
+- `voice_name_invalid`
+- `voice_topic_taken`
+- `dialogue_placeholder_unapproved`
+- `dialogue_line_duplicate`
+- `invalid_dialogue_pool`
+- `invalid_dialogue_voice_key`
+- `invalid_dialogue_lines`
+- `voice_registration_limit`
+
+**Detail**
+
+`On success, returns the registered name prefixed with the add-on ID and a colon.`
+
+### `lf.voice.extend`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `topic:string`
+- `lines:VoiceSpecification`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `topic_not_public`
+- `voice_key_not_public`
+- `dialogue_placeholder_unapproved`
+- `dialogue_line_duplicate`
+- `invalid_dialogue_pool`
+- `invalid_dialogue_voice_key`
+- `invalid_dialogue_lines`
+- `voice_registration_limit`
+
+**Detail**
+
+`Collects a defensive copy. A conflict discovered in a later pool or add-on disables this add-on's voice at seal and logs the reason.`
+
+### `lf.voice.say`
+
+Available since API 1.0.
+
+**Arguments**
+
+- `companionId:string`
+- `topic:string`
+- `arguments?:VoiceArguments`
+
+**Returns**
+
+- `spoken:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `addon_voice_disabled`
+- `api_inactive`
+- `topic_not_public`
+- `unknown_companion`
+- `topic_unavailable`
+- `voice_arguments_invalid`
+- `addon_speech_cooldown`
+- `speech_budget`
+- `speaker_asleep`
+- `speech_rejected`
+- `speech_unavailable`
+
+**Detail**
+
+`One successful line per add-on per 30 seconds, subject to the existing party speech budget.`
+
+## Records
+
+### `AddonDefinition`
+
+Available since API 1.0.
+
+**Fields**
+
+- `api` — required API major.minor version string
+- `id` — string, 3–48 bytes using lowercase letters, digits, dots or dashes
+- `name` — string, 1–96 bytes
+- `version` — string, 1–32 bytes
+
+### `AddonHandle`
+
+Available since API 1.0.
+
+**Fields**
+
+- `companions` — CompanionHandle
+- `events` — EventHandle
+- `isActive` — function
+- `save` — SaveHandle
+- `tasks` — Tasks
+- `voice` — VoiceHandle
+
+### `AddonSummary`
+
+Available since API 1.0.
+
+**Fields**
+
+- `id` — string
+- `name` — string
+- `version` — string
+
+### `CompanionHandle`
+
+Available since API 1.0.
+
+**Fields**
+
+- `get` — function
+- `list` — function
+
+### `EventHandle`
+
+Available since API 1.0.
+
+**Fields**
+
+- `off` — function
+- `on` — function
+
+### `SaveHandle`
+
+Available since API 1.0.
+
+**Fields**
+
+- `section` — function
+
+### `SaveSection`
+
+Available since API 1.0.
+
+**Fields**
+
+- `capture` — function returning plain data
+- `depth` — integer from 0 to 8
+- `entries` — integer from 1 to 8192
+- `restore` — function receiving a fresh data copy or nil for a new section
+
+**Detail**
+
+`The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.`
+
+### `TaskDefinition`
+
+Available since API 1.0.
+
+**Fields**
+
+- `intervalMs` — finite number of milliseconds, at least 250; rounded down
+- `lane` — normal or background
+- `name` — string, 1-48 bytes using lowercase letters, digits, underscores or dashes
+- `run` — function(remainingMs:number) -> pending or nil
+
+### `Tasks`
+
+Available since API 1.0.
+
+**Fields**
+
+- `every` — function
+
+### `VoiceArguments`
+
+Available since API 1.0.
+
+**Detail**
+
+`A dense array of strings, finite numbers or booleans supplied to the numbered placeholders.`
+
+**Maxvalues**
+
+`16`
+
+**Stringbytes**
+
+`189`
+
+### `VoiceHandle`
+
+Available since API 1.0.
+
+**Fields**
+
+- `define` — function
+- `extend` — function
+- `say` — function
+
+### `VoiceSpecification`
+
+Available since API 1.0.
+
+**Detail**
+
+`Voice keys map to nonempty arrays of text or {text, clean = text} pairs. Registers map brave to a steady line array. An extend uses the keys and placeholders declared by its public topic.`
+
+**Linebytes**
+
+`189`
+
+**Maxplaceholders**
+
+`16`
+
+**Maxqueuedentries**
+
+`8192`
+
+**Definitionname**
+
+`1–48 lowercase letters, digits, dots, underscores or dashes, starting with a letter or digit`
+
+## Topics
+
+### `ambient.dusk`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`The group notices evening approaching away from camp.`
+
+### `ambient.dusk.camp`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`The group notices evening approaching at camp.`
+
+### `ambient.fog`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`A companion comments on fog.`
+
+### `ambient.morning`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`The group notices morning arriving.`
+
+### `ambient.rain`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`A companion comments on rain.`
+
+### `banter.crowd.yield`
+
+Available since API 1.0.
+
+**Owner**
+
+`Banter`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+- `stressed`
+
+**Placeholders**
+
+- `%1` — the other survivor's name
+
+**Trigger**
+
+`A companion asks someone in their path to make room.`
+
+### `banter.follow`
+
+Available since API 1.0.
+
+**Owner**
+
+`Banter`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `hopeful`
+- `low`
+- `practical`
+- `steady`
+- `stressed`
+
+**Trigger**
+
+`Companions make incidental conversation while following.`
+
+### `banter.routine`
+
+Available since API 1.0.
+
+**Owner**
+
+`Banter`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `hopeful`
+- `low`
+- `practical`
+- `steady`
+- `stressed`
+
+**Trigger**
+
+`Companions make incidental conversation during quiet moments.`
+
+### `burial.dig.done`
+
+Available since API 1.0.
+
+**Owner**
+
+`Production`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`A companion finishes digging a grave.`
+
+### `burial.dig.start`
+
+Available since API 1.0.
+
+**Owner**
+
+`Production`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+- `stressed`
+
+**Trigger**
+
+`A companion starts digging a grave.`
+
+### `burial.fallen`
+
+Available since API 1.0.
+
+**Owner**
+
+`Production`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Placeholders**
+
+- `%1` — the deceased person's name
+
+**Trigger**
+
+`A companion acknowledges a named person who died.`
+
+### `combat.kill`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+- `registers.brave.steady`
+- `stressed`
+
+**Trigger**
+
+`A companion comments after a credited zombie kill.`
+
+### `gestures.sneeze`
+
+Available since API 1.0.
+
+**Owner**
+
+`Gestures`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+
+**Trigger**
+
+`A companion sneezes outside stealth-specific contexts.`
+
+### `gestures.stretch`
+
+Available since API 1.0.
+
+**Owner**
+
+`Gestures`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A resting companion stretches in an eligible quiet moment.`
+
+### `guidance.first_meeting`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`The early survivor calls out to the player.`
+
+### `guidance.recruit_hint`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A newly recruited companion explains how they will follow.`
+
+### `power_night.comment`
+
+Available since API 1.0.
+
+**Owner**
+
+`PowerNight`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+
+**Placeholders**
+
+- `%1` — the programme title
+
+**Trigger**
+
+`A companion reacts to a programme during a camp Power Night.`
+
+### `radio_work.found_female`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A camp radio search finds a woman.`
+
+### `radio_work.found_male`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A camp radio search finds a man.`
+
+### `radio_work.quiet`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A camp radio search ends after hearing no survivor.`
+
+### `radio_work.start`
+
+Available since API 1.0.
+
+**Owner**
+
+`Dialogue`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A companion starts a camp radio search.`
+
+### `respects.act`
+
+Available since API 1.0.
+
+**Owner**
+
+`DowntimeRespect`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+
+**Trigger**
+
+`A companion stops to pay respects at a body.`
+
+### `respects.memento`
+
+Available since API 1.0.
+
+**Owner**
+
+`DowntimeRespect`
+
+**Voices**
+
+- `caring`
+- `common`
+
+**Placeholders**
+
+- `%1` — the memento's label
+
+**Trigger**
+
+`A companion comments on a memento left with the body.`
+
+### `study.open`
+
+Available since API 1.0.
+
+**Owner**
+
+`DowntimeStudy`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `hopeful`
+- `low`
+- `practical`
+- `stressed`
+
+**Trigger**
+
+`A companion starts studying a corpse.`
+
+### `tales.open`
+
+Available since API 1.0.
+
+**Owner**
+
+`Tales`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+
+**Placeholders**
+
+- `%1` — the story title
+
+**Trigger**
+
+`A companion opens a story about a fight or narrow escape.`
+
+### `voice.expedition.drive_home`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`The squad starts its return leg by car.`
+
+### `voice.expedition.drive_out`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+- `stressed`
+
+**Trigger**
+
+`The squad starts the outbound leg by car.`
+
+### `voice.expedition.park_site`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `practical`
+
+**Trigger**
+
+`The squad parks at the expedition site.`
+
+### `voice.expedition.turn_home.danger`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `common`
+
+**Trigger**
+
+`The squad turns back due to danger.`
+
+### `voice.expedition.turn_home.done`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `cautious`
+- `common`
+
+**Trigger**
+
+`The squad turns back after completing its task.`
+
+### `voice.expedition.turn_home.full`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `common`
+- `practical`
+
+**Trigger**
+
+`The squad turns back after filling its available storage.`
+
+### `voice.expedition.turn_home.radio`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`The squad turns back after a radio order.`
+
+### `voice.job.done.dressings`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A companion finishes a dressing job.`
+
+### `voice.job.done.store`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `common`
+- `practical`
+
+**Trigger**
+
+`A companion finishes storing camp supplies.`
+
+### `voice.job.start.dressings`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `common`
+
+**Trigger**
+
+`A companion starts a dressing job.`
+
+### `voice.job.start.store`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `caring`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`A companion starts storing camp supplies.`
+
+### `voice.wood.chop`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+- `stressed`
+
+**Trigger**
+
+`The woodcutter starts chopping a tree.`
+
+### `voice.wood.load`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `common`
+- `practical`
+
+**Trigger**
+
+`A companion loads wood for the expedition.`
+
+### `voice.wood.timber`
+
+Available since API 1.0.
+
+**Owner**
+
+`WorkVoiceLines`
+
+**Voices**
+
+- `brave`
+- `caring`
+- `cautious`
+- `common`
+- `low`
+- `practical`
+
+**Trigger**
+
+`A tree falls during woodcutting.`
+
+## Events
+
+### `companion.died`
+
+Available since API 1.0.
+
+**Fields**
+
+- `at` — real-time milliseconds
+- `companion` — companion ID
+
+### `companion.left`
+
+Available since API 1.0.
+
+**Fields**
+
+- `companion` — companion ID
+- `reason` — departure reason
+
+**Detail**
+
+`A companion's death is followed by this event with reason retired once removal commits.`
+
+### `companion.recruited`
+
+Available since API 1.0.
+
+**Fields**
+
+- `at` — real-time milliseconds
+- `companion` — companion ID
+
+### `game.ready`
+
+Available since API 1.0.
+
+**Detail**
+
+`The payload is an empty table.`
+
+### `order.changed`
+
+Available since API 1.0.
+
+**Fields**
+
+- `companion` — companion ID
+- `order` — new order
+- `previous` — previous order or nil
+- `serial` — order change sequence number
+
+### `trip.departed`
+
+Available since API 1.0.
+
+**Fields**
+
+- `kind` — expedition kind
+- `members` — array of companion IDs
+- `trip` — trip ID
+
+### `trip.returned`
+
+Available since API 1.0.
+
+**Fields**
+
+- `kind` — expedition kind
+- `members` — array of companion IDs
+- `outcome` — return outcome
+- `trip` — trip ID
+
+## Snapshot
+
+### `ActivityId`
+
+Available since API 1.0.
+
+**Values**
+
+- `idle`
+- `following`
+- `guarding`
+- `moving`
+- `working`
+- `scavenging`
+- `resting`
+- `personal_care`
+- `social`
+- `combat`
+- `vehicle`
+- `away`
+- `unavailable`
+- `other`
+
+### `CompanionSnapshot`
+
+Available since API 1.0.
+
+**Detail**
+
+`inVehicle is omitted while the companion is unavailable or their actor details are private.`
+
+**Fields**
+
+- `activity` — ActivityId
+- `alive` — boolean or nil when unavailable
+- `health` — HealthBand or nil when unavailable
+- `id` — stable companion ID
+- `inVehicle` — boolean
+- `name` — string
+- `nickname` — string or nil
+- `onTrip` — boolean
+- `order` — OrderId
+- `x` — number or nil
+- `y` — number or nil
+- `z` — number or nil
+
+### `HealthBand`
+
+Available since API 1.0.
+
+**Values**
+
+- `fine (90% or more)`
+- `hurt (60% to under 90%)`
+- `badly_hurt (30% to under 60%)`
+- `critical (under 30%)`
+
+### `OrderId`
+
+Available since API 1.0.
+
+**Values**
+
+- `base_duty`
+- `check_room`
+- `dismissed`
+- `expedition`
+- `faction_duty`
+- `follow`
+- `going_home`
+- `guard`
+- `interact`
+- `move_to`
+- `regroup`
+- `retreat`
+- `stay`
+- `unavailable`
+- `wander`
+- `work`
+- `other`

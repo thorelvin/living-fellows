@@ -86,6 +86,8 @@ local function pop()
 end
 
 local function enqueue(name, source)
+    -- Runtime also notifies its internal listeners on a bridge-disabled commit.
+    if name == "game.ready" and (not SC.State or SC.State.active ~= true) then return end
     local channel = listeners[name]
     if not channel then return end
     local payload = copyPayload(name, source)
@@ -111,7 +113,7 @@ local function deliver(_, remaining)
         local target = entry.targets[entry.cursor]
         entry.cursor = entry.cursor + 1
         if entry.cursor > #entry.targets then pop() end
-        if entry.channel.byId[target.record.id] == target then
+        if entry.channel.byId[target.record.id] == target and Host.isActive(target.record) then
             local data = copyPayload(entry.name, entry.data)
             Host.guard(target.record, "events", entry.name, target.callback, data)
         end
@@ -122,8 +124,9 @@ end
 local function adjustSchedule()
     if not scheduler then return end
     if attached > 0 then
-        scheduler.register("api.events", 1, 0, deliver, {
-            lane = "background", continuations = true, fixedInterval = true,
+        local priority = scheduler.lowestStockPriority("background") - 1
+        scheduler.register("api.events", 1, priority, deliver, {
+            lane = "background", addon = true, continuations = true, fixedInterval = true,
         })
     else
         scheduler.unregister("api.events")

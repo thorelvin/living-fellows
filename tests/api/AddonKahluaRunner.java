@@ -63,7 +63,36 @@ public final class AddonKahluaRunner {
             addons.add(Path.of(args[index]).toRealPath());
         }
         var runner = new AddonKahluaRunner(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]), args[3]);
-        runner.boot(addons, args[4]);
+        if ("kit".equals(runner.mode)) {
+            runner.kitRoundTrip(addons, args[4]);
+        } else {
+            runner.boot(addons, args[4]);
+        }
+    }
+
+    private void kitRoundTrip(List<Path> addons, String scenario) throws Exception {
+        if (addons.isEmpty()) throw new IllegalArgumentException("The kit requires at least one add-on");
+        environment.rawset("SC_ADDON_KIT_PHASE", "installed");
+        boot(addons, scenario);
+        var removed = new AddonKahluaRunner(project, game, fixtures, mode);
+        removed.seedKit("removed", this);
+        removed.boot(List.of(), scenario);
+        var restored = new AddonKahluaRunner(project, game, fixtures, mode);
+        restored.seedKit("restored", removed);
+        restored.boot(addons, scenario);
+    }
+
+    private void seedKit(String phase, AddonKahluaRunner previous) {
+        environment.rawset("SC_ADDON_KIT_PHASE", phase);
+        environment.rawset("SC_ADDON_KIT_WORLD", copy(previous.environment.rawget("SC_TEST_GLOBAL_MOD_DATA")));
+    }
+
+    private Object copy(Object value) {
+        if (!(value instanceof KahluaTable source)) return value;
+        KahluaTable target = platform.newTable();
+        var entries = source.iterator();
+        while (entries.advance()) target.rawset(entries.getKey(), copy(entries.getValue()));
+        return target;
     }
 
     private void boot(List<Path> addons, String scenario) throws Exception {
@@ -75,6 +104,12 @@ public final class AddonKahluaRunner {
             return frame.push(require(name));
         });
         execute(fixtures.resolve("stock_fixture.lua"));
+
+        if ("kit".equals(mode)) {
+            execute(fixtures.resolve("voice_text_dump.lua"));
+            Object world = environment.rawget("SC_ADDON_KIT_WORLD");
+            if (world != null) environment.rawset("SC_TEST_GLOBAL_MOD_DATA", copy(world));
+        }
 
         List<String> manifest = Files.readAllLines(
             project.resolve("tests/essential/GameLuaOrder.txt"), StandardCharsets.UTF_8);
@@ -193,6 +228,9 @@ public final class AddonKahluaRunner {
                 completed.add(key(project.relativize(file)));
             }
             returned.put(file, result);
+            if ("kit".equals(mode) && source.livingFellows() && API_FILE.equals(source.name())) {
+                execute(fixtures.resolve("kit_observer.lua"));
+            }
             return result;
         } finally {
             loading.remove(file);

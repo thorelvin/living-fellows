@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.394 - Modder API 1.0 kit and examples
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Ships the add-on checker, API reference, and frozen event logger and voice pack examples.
+
 ## 0.27.393 - Add-on scheduled tasks and support reporting
 
 Bridge protocol 42.22-isocompanion-41.

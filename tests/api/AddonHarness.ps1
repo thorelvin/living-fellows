@@ -10,6 +10,7 @@ param(
     [string[]]$AddonRoot = @(),
     [string]$Scenario,
     [switch]$Suite,
+    [switch]$Kit,
     [ValidateSet('', 'uncached', 'server-after-init', 'changed-golden')]
     [string]$Control = ''
 )
@@ -124,6 +125,8 @@ try {
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'load_order_checks.lua') @($order)
                     Invoke-AddonBoot 'addon-first' (Join-Path $PSScriptRoot 'load_order_checks.lua') @($order)
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'late_checks.lua') @($late)
+                    Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'event_runtime_checks.lua') @(
+                        (Join-Path $fixtures 'event-runtime'))
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_checks.lua') @((Join-Path $fixtures 'save'))
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_missing_checks.lua') @()
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'task_checks.lua') @((Join-Path $fixtures 'tasks'))
@@ -133,8 +136,11 @@ try {
                     Invoke-AddonGoldens $groups 'noop' $noop
                 } else {
                     $mods = @($AddonRoot | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
-                    $case = if ($Scenario) { (Resolve-Path -LiteralPath $Scenario).Path } else { '' }
-                    Invoke-AddonBoot 'normal' $case $mods
+                    $case = if ($Scenario) { (Resolve-Path -LiteralPath $Scenario).Path }
+                        elseif ($Kit) { Join-Path $PSScriptRoot 'kit_scenario.lua' }
+                        else { '' }
+                    $mode = if ($Kit) { 'kit' } else { 'normal' }
+                    Invoke-AddonBoot $mode $case $mods
                 }
             }
         }

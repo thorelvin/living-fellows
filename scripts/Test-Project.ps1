@@ -237,6 +237,8 @@ try {
                 if ($name -eq 'Lifecycle' -and $runExtended) {
                     Invoke-EssentialScript 'addon-loader' (Join-Path $ProjectRoot 'tests/api/AddonHarness.ps1') @(
                         '-GameRoot', $GameRoot, '-Suite')
+                    Invoke-EssentialScript 'addon-kit' (Join-Path $Essential 'Api.ps1') @(
+                        '-ProjectRoot', $ProjectRoot, '-GameRoot', $GameRoot)
                 }
             }
             $results += @{ Check = $name; Status = 'passed'; Seconds = $step.Elapsed.TotalSeconds }

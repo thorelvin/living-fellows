@@ -296,6 +296,7 @@ local Descriptor = {
     },
     snapshot = {
         CompanionSnapshot = { added = "1.0",
+            detail = "inVehicle is omitted while the companion is unavailable or their actor details are private.",
             fields = {
                 id = "stable companion ID", name = "string", nickname = "string or nil",
                 alive = "boolean or nil when unavailable", order = "OrderId", activity = "ActivityId",
