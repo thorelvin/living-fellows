@@ -10,6 +10,7 @@ local Descriptor = {
         ["lf.voice"] = { added = "1.0", type = "VoiceHandle" },
         ["lf.events"] = { added = "1.0", type = "EventHandle" },
         ["lf.companions"] = { added = "1.0", type = "CompanionHandle" },
+        ["lf.save"] = { added = "1.0", type = "SaveHandle" },
     },
     functions = {
         ["API.addon"] = {
@@ -48,6 +49,12 @@ local Descriptor = {
         ["lf.companions.get"] = {
             added = "1.0", arguments = { "id:string" }, returns = { "snapshot:CompanionSnapshot|nil" },
             detail = "Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.",
+        },
+        ["lf.save.section"] = {
+            added = "1.0", arguments = { "section:SaveSection" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_sealed", "save_section_invalid", "save_section_taken" },
+            detail = "Registers one section at file load. It uses the LF_AddonsV1 global ModData key. Missing add-ons keep their sections.",
         },
         ["lf.voice.extend"] = {
             added = "1.0",
@@ -98,13 +105,22 @@ local Descriptor = {
         AddonHandle = {
             added = "1.0",
             fields = { isActive = "function", voice = "VoiceHandle", events = "EventHandle",
-                companions = "CompanionHandle" },
+                companions = "CompanionHandle", save = "SaveHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },
         },
         EventHandle = { added = "1.0", fields = { on = "function", off = "function" } },
         CompanionHandle = { added = "1.0", fields = { list = "function", get = "function" } },
+        SaveHandle = { added = "1.0", fields = { section = "function" } },
+        SaveSection = { added = "1.0",
+            fields = {
+                entries = "integer from 1 to 8192", depth = "integer from 0 to 8",
+                capture = "function returning plain data",
+                restore = "function receiving a fresh data copy or nil for a new section",
+            },
+            detail = "The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.",
+        },
         VoiceHandle = {
             added = "1.0", fields = { extend = "function", define = "function", say = "function" },
         },

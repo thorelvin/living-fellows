@@ -2680,6 +2680,29 @@ local function refreshScheduledFloorCustody(outgoing)
     return true
 end
 
+local function notifySaved()
+    if SC.Lifecycle and SC.Lifecycle.has("persistence-after-save") then
+        SC.Lifecycle.notify("persistence-after-save")
+    end
+end
+
+local function assignSaveDocument(store, outgoing, priorDocument)
+    local assigned, assignmentReason = pcall(function() store.document = outgoing end)
+    if not assigned then
+        local rolledBack, rollbackReason = pcall(function() store.document = priorDocument end)
+        return false, "save assignment failed: " .. tostring(assignmentReason)
+            .. (rolledBack and "" or "; rollback failed: " .. tostring(rollbackReason))
+    end
+    lastDocument = outgoing
+    return true
+end
+
+local function notifyRestored()
+    if SC.Lifecycle and SC.Lifecycle.has("persistence-after-restore") then
+        SC.Lifecycle.notify("persistence-after-restore")
+    end
+end
+
 local function commitScheduled(job, outgoing)
     -- A remote draft contains only passive data. Keep the live save assigned
     -- and let the arrival callback re-export current state before using it.
@@ -2697,15 +2720,9 @@ local function commitScheduled(job, outgoing)
         if not ready then return false, reason end
     end
     excludeHandoverRecords(outgoing)
-    local assigned, assignmentReason = pcall(function() job.store.document = outgoing end)
-    if not assigned then
-        local rolledBack, rollbackReason = pcall(function()
-            job.store.document = job.priorDocument
-        end)
-        return false, "save assignment failed: " .. tostring(assignmentReason)
-            .. (rolledBack and "" or "; rollback failed: " .. tostring(rollbackReason))
-    end
-    lastDocument = outgoing
+    local saved, reason = assignSaveDocument(job.store, outgoing, job.priorDocument)
+    if not saved then return false, reason end
+    notifySaved()
     return true
 end
 
@@ -3292,23 +3309,15 @@ local function saveWorld(arrival)
         for _,key in ipairs(sortedKeys(transaction.document)) do transaction.document[key] = nil end
         for key,value in pairs(outgoing) do transaction.document[key] = value end
         lastDocument = transaction.document
+        notifySaved()
         return true,transaction.document
     end
     if not arrival then excludeHandoverRecords(outgoing) end
-    local assigned, assignmentReason = pcall(function()
-        store.document = outgoing
-    end)
-    if not assigned then
-        local rolledBack, rollbackReason = pcall(function()
-            store.document = priorDocument
-        end)
-        if not rolledBack then
-            return false, "save assignment failed: " .. tostring(assignmentReason)
-                .. "; rollback failed: " .. tostring(rollbackReason)
-        end
-        return false, "save assignment failed: " .. tostring(assignmentReason)
-    end
-    lastDocument = outgoing
+    local saved, reason = assignSaveDocument(store, outgoing, priorDocument)
+    if not saved then return false, reason end
+    -- Native acknowledgement settles a staged arrival. A failed flush can
+    -- restage the world before acknowledgement without capturing add-on data.
+    if not arrival then notifySaved() end
     return true, outgoing, store
 end
 
@@ -5432,6 +5441,7 @@ function persistence.restore(player)
         saveBlockedReason = nil
         restoreCommitted = true
         restoreFailureReason = nil
+        notifyRestored()
         return true, "no LivingFellows save document"
     end
     if type(document) ~= "table"
@@ -5663,6 +5673,7 @@ function persistence.restore(player)
         SC.Diagnostics.report("persistence", nil,
             "initial restore pulse failed; imported records retained", pulseReason)
     end
+    notifyRestored()
     return true, persistence.pendingCount()
 end
 
@@ -6108,6 +6119,7 @@ do
             recordRemoteSaveTime("native-flush", flushStarted)
             if not called or acknowledged ~= true then return false,"remote_arrival_flush_failed:"..tostring(acknowledged) end
             transaction.durable = true
+            notifySaved()
             -- The trade recovery task may run between scheduler frames.
             if frameId ~= nil and transaction.cleanupSnapshotReusable and arrivalTradeJournalClear() then
                 transaction.acknowledgedFrame = frameId
@@ -6220,6 +6232,7 @@ do
             end
         end
         lastDocument,remoteArrival = store.document,nil
+        notifySaved()
         return true,"remote_arrival_dead_complete"
     end
 end

@@ -3,6 +3,7 @@ client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
 client/SCApiEvents.lua	api	Queued public lifecycle events
+client/SCApiSave.lua	api	Isolated add-on save sections
 client/SCApiViews.lua	api	Public companion snapshot adapter
 client/SCApiVoice.lua	api	Binds add-on voice data and applies the shared speech budget
 client/SCBackground.lua	core	Companion background data with core dependencies

@@ -308,6 +308,28 @@ local function companionHandle(record)
     }
 end
 
+local function saveHandle(record)
+    return {
+        section = function(definition)
+            local allowed, reason = Host.registrationAllowed()
+            if not allowed then return false, reason end
+            if record.saveSection then return false, "save_section_taken" end
+            if type(definition) ~= "table" or getmetatable(definition) ~= nil then
+                return false, "save_section_invalid"
+            end
+            local entries, depth = definition.entries, definition.depth
+            local capture, restore = definition.capture, definition.restore
+            if type(entries) ~= "number" or entries < 1 or entries > 8192 or entries % 1 ~= 0
+                or type(depth) ~= "number" or depth < 0 or depth > 8 or depth % 1 ~= 0
+                or type(capture) ~= "function" or type(restore) ~= "function" then
+                return false, "save_section_invalid"
+            end
+            record.saveSection = { capture = capture, restore = restore, limits = { entries = entries, depth = depth } }
+            return true
+        end,
+    }
+end
+
 function Host.startRuntime(scheduler, performance)
     if Host.events then
         local okay = pcall(Host.events.startRuntime, scheduler, performance and performance.preciseNowMs)
@@ -348,6 +370,7 @@ function API.addon(definition)
         voice = voiceHandle(record),
         events = eventHandle(record),
         companions = companionHandle(record),
+        save = saveHandle(record),
     }
 end
 
@@ -386,13 +409,13 @@ function Host.disable(record, surface, reason)
     end
 end
 
-local function callbackResult(record, surface, name, okay, ...)
+local function callbackResult(record, surface, name, once, okay, ...)
     if okay then return true, ... end
     local failure = select(1, ...)
     local current = clockMs()
     local key = surface .. ":" .. name
     local last = record.lastErrorLog[key]
-    if last == nil or current - last >= 60000 then
+    if last == nil or not once and current - last >= 60000 then
         local detail = type(failure) == "string" and string.sub(failure, 1, 512) or type(failure)
         detail = string.gsub(detail, "%c", " ")
         record.lastErrorLog[key] = current
@@ -407,7 +430,13 @@ end
 function Host.guard(record, surface, name, callback, ...)
     local disabled = Host.disabledReason(record, surface)
     if disabled then return false, disabled end
-    return callbackResult(record, surface, name, pcall(callback, ...))
+    return callbackResult(record, surface, name, false, pcall(callback, ...))
+end
+
+function Host.guardOnce(record, surface, name, callback, ...)
+    local disabled = Host.disabledReason(record, surface)
+    if disabled then return false, disabled end
+    return callbackResult(record, surface, name, true, pcall(callback, ...))
 end
 
 local function bindRecord(record)

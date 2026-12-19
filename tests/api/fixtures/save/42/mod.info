@@ -1,0 +1,3 @@
+name=Save Contract Test Add-on
+id=fixture.addon-save
+require=\LivingFellows

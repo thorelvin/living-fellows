@@ -4,6 +4,11 @@ local P=SC.Persistence
 local records,actors,removedOrder={}, {}, {}
 local generation,flushOkay,primaryLoaded,failRemoval,slot,owner=7,false,false,nil,nil,"expedition"
 local captures,flushes,spawns=0,0,0
+local saveNotices={count=0,document=nil}
+SC.Lifecycle.on("persistence-after-save", "test-arrival-publication", function()
+    saveNotices.count=saveNotices.count+1
+    saveNotices.document=SC_TEST_GLOBAL_MOD_DATA[SC.Identity.worldSaveKey].document
+end)
 local leaseToken,cancellations=51,0
 local priorPerformance,schedulerFrame=SC.Performance,7
 SC.Performance={frameId=function() return schedulerFrame end}
@@ -90,15 +95,21 @@ function getCell() return {getGridSquare=function(_,x,y,z) return square(x,y,z) 
 local store=SC_TEST_SET_WORLD_STORE({document={prior=true}})
 local okay,reason=P.commitRemoteArrival(actors,camp,leaseToken,{tripId="remote-trip"})
 assert(not okay and #removedOrder==0 and flushes==1,"failed durable flush removes nobody")
+assert(saveNotices.count==0,"native failure must not raise an after-save notice for staged data")
 local frozen=store.document
 P.restorePulse({})
 assert(P.pendingCount()==2 and P.pendingSnapshot()[actors[1].id].remoteHeld,"held entries survive original active registry records")
 local saveOkay=P.save({})
 assert(not saveOkay and not P.requestScheduledSave({}),"unflushed transaction cannot be overwritten by another save")
+assert(saveNotices.count==0,"save refused during native staging must not raise an after-save notice")
 actors[1].square=square(202,200,0)
 assert(P.abortRemoteArrival(leaseToken) and cancellations==1 and P.pendingCount()==0,"pre-ack moved source cancels its pinned lease and discards held snapshots")
 assert(store.document.expedition.schema==9 and store.document.companions[actors[1].id].position.x==202,"abort publishes a fresh active mission instead of restoring stale staged data")
+assert(saveNotices.count==1 and saveNotices.document==store.document,
+    "an abort publishing the active world raises one save notice")
 assert(P.save({}) and P.requestScheduledSave({}),"aborted staging permits ordinary saves and future capture")
+assert(saveNotices.count==2 and saveNotices.document==store.document,
+    "ordinary save after an abort raises its own notice")
 P.cancelPendingSave("focused test")
 leaseToken=52
 -- A new attempt must capture again, rather than accepting the prior snapshot.
@@ -115,6 +126,8 @@ actors[2].itemId=secondId flushOkay=true failRemoval=actors[1].id
 local beforeCommitCaptures=captures
 okay=P.commitRemoteArrival(actors,camp,leaseToken,{})
 assert(not okay and removedOrder[1]==actors[2].id and removedOrder[2]==actors[1].id,"followers detach first and failed leader cleanup retains transaction")
+assert(saveNotices.count==3 and saveNotices.document==store.document,
+    "native acknowledgement raises one after-save notice even while cleanup is pending")
 local removalBackup=records[actors[1].id].runtime.lastStableSnapshot
 assert(captures==beforeCommitCaptures+3 and removalBackup.inventory.preserveNativeIds
     and removalBackup.inventory.roots[1].nativeId==actors[1].itemId,
@@ -130,12 +143,15 @@ local acknowledgedDocument,frozenCrew=store.document,store.document.companions[a
 unrelated.carries,storedItems=false,1
 local saved,document=P.save({})
 assert(saved and document==store.document and document.expedition.state=="idle","durable partial teardown overlays finalized idle document")
+assert(saveNotices.count==4 and saveNotices.document==document,
+    "a durable in-place save raises one notice for the acknowledged document")
 assert(document==acknowledgedDocument and document.companions[actors[1].id]==frozenCrew,"fresh unrelated save retains native acknowledged object and exact frozen crew objects")
 assert(captures==beforeCaptures+1 and document.companions[unrelated.id].inventory.count==0 and document.baseLife.storedItems==1,"unrelated inventory transfer and camp storage are freshly saved during partial teardown")
 assert(not P.requestScheduledSave({}) and P.pulse()=="idle","scheduled captures stay cancelled during teardown")
 local capturesAfterSave=captures
 assert(P.commitRemoteArrival(actors,camp,leaseToken,{}) and captures==capturesAfterSave and flushes==beforeFlushes,"partial retry uses exact frozen crew snapshots without recapture or reflushing")
 assert(#removedOrder==3 and removedOrder[3]==actors[1].id,"already detached follower is never removed twice")
+assert(saveNotices.count==4,"cleanup retry alone must not raise another after-save notice")
 assert(not P.completeRemoteArrival(leaseToken),"pending crew remains held until native and Lua view close")
 slot,owner=nil,nil
 assert(P.completeRemoteArrival(leaseToken) and P.completeRemoteArrival(leaseToken),"completion unholds once and is idempotent after detachment")
@@ -348,6 +364,7 @@ do
             and store.document.companions[actors[2].id]==nil,"native flush sees the installed exact death outcome")
         return deadFlushOkay
     end
+    local noticesBeforeDeath=saveNotices.count
     local beforeSpawns=spawns
     local beforeCaptures=captures
     assert(not P.completeDeadRemoteArrival(leaseToken,actors,idle) and P.pendingCount()==2
@@ -355,12 +372,15 @@ do
         "failed LF death flush keeps exact held snapshots and completion authority for retry")
     assert(not P.abortRemoteArrival(leaseToken) and captures==beforeCaptures and not P.save({}),
         "a closed dead view cannot republish alive staging through ordinary abort or save while its death flush retries")
+    assert(saveNotices.count==noticesBeforeDeath,"failed death flush must not raise a save notice")
     deadFlushOkay=true
     assert(P.completeDeadRemoteArrival(leaseToken,actors,idle) and P.pendingCount()==0
         and store.document.companions[actors[1].id]==nil and store.document.companions[actors[2].id]==nil
         and store.document.expedition.state=="idle" and store.document.companions[unrelated.id]~=nil
         and deadFlushes==2,
         "successful exact dead teardown flushes before dropping held live snapshots without losing unrelated state")
+    assert(saveNotices.count==noticesBeforeDeath+1 and saveNotices.document==store.document,
+        "successful death flush raises exactly one notice for the retired roster")
     P.restorePulse({})
     assert(spawns==beforeSpawns and #removedOrder==0,"dead completion neither removes corpse actors nor reconstructs inventory")
     assert(P.save({}) and P.requestScheduledSave({}),"dead completion unblocks ordinary and scheduled saves")

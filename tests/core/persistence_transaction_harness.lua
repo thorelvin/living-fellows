@@ -720,11 +720,17 @@ check(SC.Persistence.requestCampReturnSave(stagedPlayer, function() end) == fals
     "a second callback cannot claim the in-progress job")
 local stagedStatus, stagedOutgoing
 local stagedYielded = false
+local scheduledNotices, noticedDocument, completionCountAtNotice = 0, nil, nil
+SC.Lifecycle.on("persistence-after-save", "test-scheduled-publication", function()
+    scheduledNotices = scheduledNotices + 1
+    noticedDocument = stagedStore.document
+    completionCountAtNotice = onCompleteCount
+end)
 for _ = 1, 10000 do
     stagedStatus, stagedOutgoing = SC.Persistence.pulse()
     if stagedStatus == "yielded" then
         stagedYielded = true
-        check(stagedStore.document.sentinel == "prior-complete",
+        check(stagedStore.document.sentinel == "prior-complete" and scheduledNotices == 0,
             "yielded save pulse never publishes partial staging")
         if saveJob.phase == "final" or saveJob.phase == "commit" then
             activeReceipt.integration.member = "current"
@@ -736,6 +742,8 @@ check(stagedYielded and stagedStatus == "complete"
         and stagedStore.document == stagedOutgoing
         and stagedStore.document.sentinel == nil,
     "scheduled save completes through bounded pulses and commits once")
+check(scheduledNotices == 1 and noticedDocument == stagedOutgoing and completionCountAtNotice == 0,
+    "the scheduled save notice follows publication exactly once and precedes completion")
 check(completedDocument == stagedOutgoing and onCompleteCount == 1
         and not SC.Persistence.isScheduledSavePending(saveJob)
         and completedDocument.expedition.integration.member == "current"

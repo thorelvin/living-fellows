@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.392 - Persistent add-on save sections
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Stores add-on data separately from the companion save and keeps each section when its add-on is removed.
+
 ## 0.27.391 - Companion events and snapshots
 
 Bridge protocol 42.22-isocompanion-41.

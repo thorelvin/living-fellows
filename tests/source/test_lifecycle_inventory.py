@@ -187,7 +187,18 @@ def verify_contracts(sites, contracts, expected):
         return file, int(line), row[0], row[1]
 
     original = [internal_row(row) for row in sorted(expected[1:], key=source_position)]
-    current_sites = [site.row() for site in sites if not contracts[site.event][1]]
+    save_seams = {"persistence-after-save": "notifySaved",
+                  "persistence-after-restore": "notifyRestored"}
+    for event, sender in save_seams.items():
+        observed = sorted((site.method, site.file, site.owner, site.arguments) for site in by_event[event])
+        expected_seam = [
+            ("has", "client/SCPersistence.lua", sender, ""),
+            ("notify", "client/SCPersistence.lua", sender, ""),
+            ("on", "client/SCApiSave.lua", "bind", "api-save"),
+        ]
+        if observed != expected_seam:
+            raise ValueError(f"{event!r} add-on save seam differs: {observed}")
+    current_sites = [site.row() for site in sites if not contracts[site.event][1] and site.event not in save_seams]
     current = [internal_row(row) for row in sorted(current_sites, key=source_position)]
     if original != current:
         print_mismatch(original, current)
