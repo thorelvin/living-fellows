@@ -140,7 +140,11 @@ local function retreatScene(f, name, options)
         for index, key in ipairs({ "second", "third", "fourth" }) do
             snapshot.escapeSquares[index + 2] = candidate(more[key], 1)
         end
-        if options.extendedAlternatives then
+        if options.allTriedSlots then
+            squares.fifth = f.cell:getGridSquare(x - 5, y, 0)
+            snapshot.escapeSquares[#snapshot.escapeSquares + 1] = candidate(squares.fourth, 1)
+            snapshot.escapeSquares[#snapshot.escapeSquares + 1] = candidate(squares.fifth, 1)
+        elseif options.extendedAlternatives then
             for index, key in ipairs({ "fifth", "sixth", "seventh", "eighth" }) do
                 local square = f.cell:getGridSquare(x - 4 - index, y, 0)
                 squares[key] = square
@@ -247,6 +251,23 @@ function matrix.runRetreat(f, name, options)
             return accepted, "native_" .. source
         end },
     }
+    local triedSquares
+    if options.allTriedSlots then
+        local retreat = assert(SC_TEST_CAPTURED_LOCALS.SCCombat.Retreat)
+        local recycle = retreat.recycleExecution
+        overrides[#overrides + 1] = { retreat, "recycleExecution", function(state, context)
+            assert(context.triedCount == 6, "expected six distinct route attempts")
+            triedSquares = {}
+            for index, label in ipairs({ "remembered", "first", "second", "third", "fourth", "fifth" }) do
+                local key = context[index]
+                assert(key == squareKey(scene.squares[label]), "unexpected retreat slot " .. index
+                    .. " for " .. label .. ". Duplicate routes must not spend a slot.")
+                triedSquares[index] = key
+            end
+            recycle(state, context)
+            assert(context[6] == nil, "retreat slot 6 was not cleared")
+        end }
+    end
     local before = stateFacts(scene.state)
     local accepted, reason = withOverrides(overrides, function()
         return Combat._executeRetreatForTests(scene.actor, scene.player, scene.snapshot,
@@ -259,6 +280,7 @@ function matrix.runRetreat(f, name, options)
     local facts = {
         accepted = accepted, reason = reason, answered = answered or false,
         calls = calls, before = before, after = stateFacts(scene.state), shared = planFacts(plan),
+        triedSquares = triedSquares,
     }
     assert(facts.answered == options.answer,
         name .. " answered " .. tostring(facts.answered) .. " instead of " .. tostring(options.answer))
@@ -302,6 +324,8 @@ local function retreatCases(f, emit)
             routes = { first_route = true }, answer = "first_route" },
         { "fallback-budget-and-duplicate-route", escape = true, alternatives = true,
             routes = { fourth_route = true }, moves = { engine_escape = true }, answer = "fourth_route" },
+        { "six-tried-squares-refused", remembered = true, escape = true, alternatives = true,
+            allTriedSlots = true, moves = { corner_escape = true }, answer = "corner_escape" },
         { "route-refusal-uses-engine-path", escape = true, shared = true,
             moves = { engine_escape = true }, answer = "engine_escape" },
         { "engine-path-before-tether", escape = true, tether = "edge",

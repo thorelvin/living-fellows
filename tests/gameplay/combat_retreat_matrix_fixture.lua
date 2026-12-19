@@ -2,7 +2,7 @@
 -- Observations and probes are defined before the real combat module is loaded.
 local matrix = { rows = {}, seen = {}, counts = {}, wrap = {} }
 SC_COMBAT_RETREAT_MATRIX = matrix
-SC_TEST_LOCAL_CAPTURES = { ["SCCombat.lua"] = "retreatPlans targetClaims actorClaims" }
+SC_TEST_LOCAL_CAPTURES = { ["SCCombat.lua"] = "retreatPlans targetClaims actorClaims Retreat" }
 SC_TEST_LOCAL_WRAPPERS = {}
 SC_TEST_LOCAL_PROBES = {}
 

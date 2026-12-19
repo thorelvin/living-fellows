@@ -349,6 +349,24 @@
     (Join-Path $Gameplay 'home_trip_fixture.lua'),
     (Join-Path $Essential 'home_journey_harness.lua')) }
 
+@{ Name = 'expedition-car-matrix'; Extended = $true
+    Golden = (Join-Path $Core 'expedition_car_matrix.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Core 'expedition_car_fixture.lua'),
+    (Join-Path $Core 'expedition_car_matrix_fixture.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCExpeditionPhases.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Client 'SCExpeditionTrapLine.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
+    (Join-Path $Client 'SCExpeditionWood.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path $Core 'expedition_car_matrix_pulse.lua'),
+    (Join-Path $Core 'expedition_car_matrix_entrypoints.lua'),
+    (Join-Path $Core 'expedition_car_matrix_harness.lua')) }
+
 @{ Name = 'expedition-car-preflight-and-parking'; Files = @(
     (Join-Path $Core 'expedition_car_fixture.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.360 - Record expedition car trip behavior
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add a replay for expedition car state transitions, native call order, recall and save restoration.
+- Document the car state and save contract. Extend combat regression checks to cover the sixth retreat slot and all pooled scoring, pair and retreat contexts.
+
 ## 0.27.359 - Clarify combat rescue and claim gates
 
 Bridge protocol 42.22-isocompanion-41.
