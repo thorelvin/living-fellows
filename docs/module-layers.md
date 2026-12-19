@@ -778,3 +778,72 @@ The L1 camp paths are verified fixture consumers. The other rows record baseline
 L0 adds 18 car rows. Eight start timers after wall and active clocks diverge, nine pair adjacent bad descriptor groups, and one checks that a different blocker survives successful site unloading. The prior 577 rows and the other 21 goldens are preserved. The controls detect two wrong timer starts, swapped descriptor rejection order and clearing every site blocker.
 
 Some existing optional providers use different guards. General work admission can treat an absent callable as a fallback and preserve a refusal from a present callable. Pickup accepts truthy booked-ride answers and Taxi checks explicit true. These are existing behaviors covered by their respective migrations.
+
+## Completed roles
+
+The final engine ceiling contains zero core-to-feature sites. The 35 existing
+native-family sites and their 82 references are held at the L0 ceiling.
+Composition remains responsible for feature wiring.
+
+| Role | Provider order | Callable members | Readable values |
+| --- | --- | --- | --- |
+| `attackState` | `ZombieAttack` | `underAttack` | None |
+| `bookedRides` | `PickupService`, `TaxiService` | `allowsBookedPassenger` | None |
+| `camp` | `BaseLife` | `active`, `admitsWork`, `admitsStairTransit`, `allowsFloorTransit`, `isInside`, `isOutdoorSquare`, `job`, `noteWorkAccessChanged`, `restriction`, `watchMovementPermitted` | None |
+| `campRelations` | `Community` | `relation` | None |
+| `campThreats` | `BaseAlert` | `peek` | None |
+| `combatIntent` | `Combat` | `peek` | None |
+| `companionControls` | `UI` | `selectedActor`, `steerHotkey` | `DEFAULT_STEER_HOTKEY` |
+| `crowdYield` | `Banter` | `crowdYield`, `crowdYieldClear` | None |
+| `detentionState` | `BanditCaptivity` | `savedFacts` | None |
+| `drivingFitness` | `Habits` | `isImpairedDriver` | None |
+| `expeditionReturn` | `Expedition` | `stalledReturnReceiptFor` | None |
+| `externalFollowerOwnership` | `StayWithMeAdapter` | `owns` | None |
+| `externalNpcRecognition` | `ALifeAdapter` | `owns`, `relationship` | None |
+| `homeApproach` | `HomeTrip` | `campUnchanged`, `current`, `finalApproachFor` | None |
+| `hostileNpcOwnership` | `BanditsAdapter` | `owns` | None |
+| `nearbySpeech` | `Dialogue` | `sayNearPlayer` | None |
+| `orders` | `Commands` | `peek`, `restore` | None |
+| `personalOwnership` | `PersonalItems` | `personalRecord` | None |
+| `recruitArrival` | `FirstMeeting` | `attempted`, `ready`, `spawned`, `wants` | None |
+| `rideDefense` | `TaxiService` | `canDefend` | None |
+| `roadParkingFit` | `ExpeditionCar` | `footprint` | None |
+| `roads` | `ExpeditionRoute` | `escapeRouteAllowed`, `plan`, `planAvoidingAll`, `returnEntryObserved`, `stalledReturnPathKey` | None |
+| `seatingRestrictions` | `Oddballs` | `groupForActor` | None |
+| `spacingDiagnostics` | `Positioning` | `debug` | None |
+| `spacingReset` | `Positioning` | `reset` | None |
+| `spawnPlacement` | `Encounter` | `chooseSpawnSquare` | None |
+| `speechIdentity` | `SpeechColors` | `assign`, `forRecord`, `normalize`, `reset` | None |
+| `stairThreats` | `StairCombat` | `incoming` | None |
+| `survivorGroups` | `Factions` | `group`, `list`, `preparePartyAllyCheck`, `relationshipBetween` | None |
+| `survivorIdentity` | `FolkIdentity` | `savedFacts`, `savedId` | None |
+| `terminalPower` | `TerminalWorld` | `powered` | None |
+| `vehicleReservations` | `TraderVisits` | `mayDrive` | None |
+
+## Fixture registrations added during migration
+
+The registration is tied to the named slot. A test can replace the slot without registering again. The resident-consumer UI reset starts its second phase with a fresh namespace before the UI provider loads.
+
+| Harness or fixture | Declared roles |
+| --- | --- |
+| `tests/core/camp_role_navigation_harness.lua` | `camp` from `BaseLife` |
+| `tests/core/driving_harness.lua` | `drivingFitness` from `Habits` |
+| `tests/core/first_meeting_harness.lua` | `spawnPlacement` from `Encounter` |
+| `tests/core/ladder_route_harness.lua` | `camp` from `BaseLife` |
+| `tests/core/names_harness.lua` | `campRelations` from `Community` |
+| `tests/core/navigation_traversal_regression_harness.lua` | `campThreats` from `BaseAlert` |
+| `tests/core/nickname_life_harness.lua` | `campRelations` from `Community` |
+| `tests/core/oddball_loretta_fixture.lua` | `orders` from `Commands` |
+| `tests/core/oddball_loretta_vehicle_harness.lua` | `seatingRestrictions` from `Oddballs` |
+| `tests/core/persistence_transaction_harness.lua` | `survivorGroups` from `Factions` |
+| `tests/core/production_spawn_harness.lua` | `spawnPlacement` from `Encounter` |
+| `tests/core/steering_harness.lua` | `companionControls` from `UI` |
+| `tests/core/trade_persistence_recovery_harness.lua` | `survivorGroups` from `Factions` |
+| `tests/essential/booked_ride_roles_harness.lua` | `vehicleReservations` from `TraderVisits` |
+| `tests/essential/resident_absence_harness.lua` | `orders` from `Commands` |
+| `tests/gameplay/allegiance_matrix_fixture.lua` | `externalFollowerOwnership` from `StayWithMeAdapter`, `externalNpcRecognition` from `ALifeAdapter`, `hostileNpcOwnership` from `BanditsAdapter`, `orders` from `Commands` |
+| `tests/gameplay/diary_harness.lua` | `campRelations` from `Community` |
+| `tests/gameplay/human_combat_regressions.lua` | `externalNpcRecognition` from `ALifeAdapter` |
+| `tests/gameplay/stay_with_me_combat_harness.lua` | `externalNpcRecognition` from `ALifeAdapter` |
+| `tests/gameplay/storage_route_yield_regression_harness.lua` | `camp` from `BaseLife`, `expeditionReturn` from `Expedition`, `orders` from `Commands` |
+| `tests/ui/nickname_display_harness.lua` | `campRelations` from `Community` |

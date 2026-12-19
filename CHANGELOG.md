@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.375 - Document the core Lua module layers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Document the role contracts, provider load order, remaining native ceiling and fixture registrations.
+
 ## 0.27.374 - Complete the engine core role boundaries
 
 Bridge protocol 42.22-isocompanion-41.

@@ -12,6 +12,25 @@ Gameplay utility hooks are registered by their owners. Base Life observes newly 
 
 Lifecycle reset first preflights pending action, spawn, persistence, registry, and native-actor ownership. It removes the central tick and focused inventory-container hook only after teardown can commit, then clears runtime Java-object references, resets decision/UI/core modules, and detaches on main-menu entry. A failed native removal or persistence cancellation keeps its management reference and blocks the destructive reset for a later retry. Runtime save remains disabled until startup and the complete persistence restore transaction have committed. `SCUI.scheduledRefresh()` is invoked only by the scheduler. Player container selection is observed by a narrow `ISInventoryPage` method wrapper and forwarded to `SCEncounter.onPlayerContainerOpened` without world polling.
 
+## Module layers
+
+The layer table classifies core services, composition roots and features.
+Core can use other core APIs and composition boundaries. A feature that
+answers a question from core provides a named role. Composition roots own
+wiring across layers.
+
+Declare the role's callable members in SCNamespace, then register the owner
+from its own module using `SC.provideRole`. Core resolves the current owner
+slot through `SC.role` at the point where it needs it. A list role uses the
+declared order from `SC.roleProviders`. Keep the consumer's existing guards,
+fallbacks and native call order when moving an application-specific query.
+Start the namespace before any consumer or provider in an isolated test.
+
+The [module-layer source check](tests/source/test_module_layers.py) validates
+providers, declared members and test load order. Its pinned ceiling holds the
+remaining native-family references. The [module layer inventory](docs/module-layers.md)
+records the engine migration and the deferred dependencies.
+
 ## Companion decision loop
 
 The ordered preamble in `SCDecision.lua` samples perception, runs observers and
