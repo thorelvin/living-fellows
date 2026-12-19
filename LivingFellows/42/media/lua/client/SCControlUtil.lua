@@ -56,7 +56,7 @@ function U.setCharge(item,charge)
     return observed and math.abs(observed-charge)<0.0001
 end
 function U.nativePower(object)
-    return SC.TerminalWorld and SC.TerminalWorld.powered(U.square(object)) == true
+    return SC.role("terminalPower") and SC.role("terminalPower").powered(U.square(object)) == true
 end
 function U.kind(object, kind) return SC.GameplayUtil.instanceOf(object, kind) == true end
 function U.near(actor, object, distance)

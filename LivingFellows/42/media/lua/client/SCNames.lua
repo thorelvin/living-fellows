@@ -314,8 +314,8 @@ function Names.callName(speaker, listener, context)
         nickname = playerNickname(listener)
     end
     local speakerRecord = recordFor(speaker)
-    local pair = SC.Community and type(SC.Community.relation) == "function"
-        and SC.Community.relation(idOf(speaker), idOf(listener), false) or nil
+    local pair = SC.role("campRelations") and type(SC.role("campRelations").relation) == "function"
+        and SC.role("campRelations").relation(idOf(speaker), idOf(listener), false) or nil
     local familiarity = finite(pair and pair.familiarity) or 0
     local opinion = finite(pair and pair.opinion) or 0
     local tension = finite(pair and pair.tension) or 0
@@ -417,9 +417,9 @@ end
 function Names.ensureIntro(recordOrProfile, actor)
     if type(recordOrProfile) ~= "table" or recordOrProfile.restored == true
         or SC.Config.get("nicknamesEnabled") == false then return nil end
-    if recordOrProfile.factionId and SC.Factions
-        and type(SC.Factions.group) == "function" then
-        local group = SC.Factions.group(recordOrProfile.factionId)
+    if recordOrProfile.factionId and SC.role("survivorGroups")
+        and type(SC.role("survivorGroups").group) == "function" then
+        local group = SC.role("survivorGroups").group(recordOrProfile.factionId)
         if type(group) == "table" and type(group.oddball) == "table" then return nil end
     end
     local existing = Names.normalizeRecord(recordOrProfile.nickname)

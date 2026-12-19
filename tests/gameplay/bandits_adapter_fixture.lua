@@ -16,6 +16,7 @@ ArrayList = { new = function()
 end }
 local records, byActor, revision = {}, {}, 1
 LivingFellows = {
+    State = { active = true },
     UserOptions = { get = function() return true end },
     Actor = { _isRegistryActor = function(actor) return actor.lf == true end },
     Registry = {

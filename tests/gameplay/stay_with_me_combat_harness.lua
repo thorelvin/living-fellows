@@ -22,6 +22,7 @@ check(SC.Factions.relationshipBetween(actor, rin, f.player) == "neutral"
 local oldBandits, oldALife = SC.BanditsAdapter, SC.ALifeAdapter
 SC.BanditsAdapter = { owns = function(value) return value == rin end,
     relationship = function() return "hostile" end }
+SC.provideRole("externalNpcRecognition", "ALifeAdapter")
 SC.ALifeAdapter = { owns = function(value) return value == rin end,
     relationship = function() return "hostile" end }
 check(not SC.Factions.isHostileBetween(actor, rin, f.player)

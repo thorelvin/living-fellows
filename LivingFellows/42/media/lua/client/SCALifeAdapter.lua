@@ -641,4 +641,6 @@ function Adapter.reset()
     return true
 end
 
+SC.provideRole("externalNpcRecognition", "ALifeAdapter")
+
 return Adapter

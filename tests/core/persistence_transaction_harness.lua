@@ -433,6 +433,7 @@ end
 SC.Actor.pollSpawn = function()
     error("terminal beginSpawn rejection must not produce a poll ticket")
 end
+SC.provideRole("survivorGroups", "Factions")
 SC.Factions = {
     group = function(id)
         if id == "raw-household" then return { id = id } end

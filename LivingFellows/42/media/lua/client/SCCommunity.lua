@@ -1498,4 +1498,6 @@ end
 
 if SC.SaveSections then SC.SaveSections.publish("Community", Community) end
 
+SC.provideRole("campRelations", "Community")
+
 return Community

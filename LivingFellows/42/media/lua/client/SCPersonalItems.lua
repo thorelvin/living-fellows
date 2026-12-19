@@ -461,4 +461,6 @@ function PersonalItems.description(source, revealed)
     }
 end
 
+SC.provideRole("personalOwnership", "PersonalItems")
+
 return PersonalItems

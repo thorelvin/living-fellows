@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.373",
+    release = "0.27.374",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -68,6 +68,19 @@ SC.RoleContracts = SC.RoleContracts or {
     seatingRestrictions = { kind = "single", members = { "groupForActor" } },
     spacingReset = { kind = "single", members = { "reset" } },
     vehicleReservations = { kind = "single", members = { "mayDrive" } },
+    campRelations = { kind = "single", members = { "relation" } },
+    detentionState = { kind = "single", members = { "savedFacts" } },
+    externalFollowerOwnership = { kind = "single", members = { "owns" } },
+    externalNpcRecognition = { kind = "single", members = { "owns", "relationship" } },
+    hostileNpcOwnership = { kind = "single", members = { "owns" } },
+    personalOwnership = { kind = "single", members = { "personalRecord" } },
+    recruitArrival = { kind = "single", members = { "attempted", "ready", "spawned", "wants" } },
+    spawnPlacement = { kind = "single", members = { "chooseSpawnSquare" } },
+    speechIdentity = { kind = "single", members = { "assign", "forRecord", "normalize", "reset" } },
+    stairThreats = { kind = "single", members = { "incoming" } },
+    survivorGroups = { kind = "single", members = { "group", "list", "preparePartyAllyCheck", "relationshipBetween" } },
+    survivorIdentity = { kind = "single", members = { "savedFacts", "savedId" } },
+    terminalPower = { kind = "single", members = { "powered" } },
 }
 
 SC._roleRegistry = SC._roleRegistry or {

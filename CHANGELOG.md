@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.374 - Complete the engine core role boundaries
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Route perception, spawn, identities, external NPC checks and registry data through declared roles.
+
 ## 0.27.373 - Route vehicle checks through declared roles
 
 Bridge protocol 42.22-isocompanion-41.

@@ -5458,4 +5458,6 @@ end
 
 if SC.SaveSections then SC.SaveSections.publish("Factions", Factions) end
 
+SC.provideRole("survivorGroups", "Factions")
+
 return Factions

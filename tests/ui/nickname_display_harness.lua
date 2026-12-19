@@ -30,6 +30,7 @@ SC.GameplayUtil = {
     nameOf = function(value) return value == actor and "Sarah Shaw" or "Taylor Reed" end,
     nowMs = function() return 100000 end,
 }
+SC.provideRole("campRelations", "Community")
 SC.Community = {
     relation = function() return { familiarity = 75, opinion = 30, tension = 0 } end,
 }

@@ -66,6 +66,7 @@ do
     local roof = setmetatable({ z = 1 }, { __index = square })
     local originalLookup, originalEncounter = cell.getGridSquare, SC.Encounter
     function cell:getGridSquare(_, _, z) return z == 1 and roof or square end
+    SC.provideRole("spawnPlacement", "Encounter")
     SC.Encounter = { chooseSpawnSquare = function() return roof end }
     player.z = 1
     local selected = SC.Spawn.chooseSquare(player, {})

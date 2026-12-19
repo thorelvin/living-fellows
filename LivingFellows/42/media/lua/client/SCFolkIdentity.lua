@@ -227,4 +227,6 @@ function Folk.evidence(actor, state, override)
     return facts
 end
 
+SC.provideRole("survivorIdentity", "FolkIdentity")
+
 return Folk

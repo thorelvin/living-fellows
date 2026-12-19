@@ -951,18 +951,22 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'bed_geometry_tight_harness.lua')) }
 @{ Name = 'alife-adapter'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'alife_adapter_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCALifeAdapter.lua'),
     (Join-Path $Gameplay 'alife_adapter_harness.lua')) }
 @{ Name = 'alife-hardening'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'alife_adapter_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCALifeAdapter.lua'),
     (Join-Path $Gameplay 'alife_hardening_harness.lua')) }
 @{ Name = 'bandits-adapter'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'bandits_adapter_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBanditsAdapter.lua'),
     (Join-Path $Gameplay 'bandits_adapter_harness.lua')) }
 @{ Name = 'bandits-hardening'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'bandits_adapter_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBanditsAdapter.lua'),
     (Join-Path $Gameplay 'bandits_hardening_harness.lua')) }
 @{ Name = 'external-human-fastpath'; Extended = $true; Files = @(

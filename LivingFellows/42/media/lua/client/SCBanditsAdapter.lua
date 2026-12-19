@@ -535,4 +535,6 @@ function Adapter.reset()
     return true
 end
 
+SC.provideRole("hostileNpcOwnership", "BanditsAdapter")
+
 return Adapter

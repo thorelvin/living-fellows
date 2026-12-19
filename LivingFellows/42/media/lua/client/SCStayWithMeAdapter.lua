@@ -89,4 +89,6 @@ function Adapter.reset()
     recognized = setmetatable({}, { __mode = "k" })
 end
 
+SC.provideRole("externalFollowerOwnership", "StayWithMeAdapter")
+
 return Adapter

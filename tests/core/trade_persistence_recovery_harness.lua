@@ -429,6 +429,7 @@ do
             return stash
         end,
     }
+    SC.provideRole("survivorGroups", "Factions")
     SC.Factions = {
         group = function(id) if id == group.id then return group end end,
         noteTradedContainerItem = function(id, owner, source, item)

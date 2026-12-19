@@ -14,9 +14,9 @@ livingfellows/42/media/lua/shared/scnativelist.lua
 livingfellows/42/media/lua/shared/scnet.lua
 livingfellows/42/media/lua/shared/scstablevalue.lua
 livingfellows/42/media/lua/shared/sctransaction.lua
-livingfellows/42/media/lua/shared/scspeechcolors.lua
 livingfellows/42/media/lua/shared/scregistry.lua
 livingfellows/42/media/lua/shared/scsavesections.lua
+livingfellows/42/media/lua/shared/scspeechcolors.lua
 livingfellows/42/media/lua/shared/scvitals.lua
 livingfellows/42/media/lua/client/scactionfeedback.lua
 livingfellows/42/media/lua/client/scactionsupervisor.lua
@@ -203,7 +203,6 @@ livingfellows/42/media/lua/client/scthreatset.lua
 livingfellows/42/media/lua/client/sccombatthreatmodel.lua
 livingfellows/42/media/lua/client/sccombatsquad.lua
 livingfellows/42/media/lua/client/scperceptionscan.lua
-livingfellows/42/media/lua/client/scstaircombat.lua
 livingfellows/42/media/lua/client/scsenses.lua
 livingfellows/42/media/lua/client/scworkroutes.lua
 livingfellows/42/media/lua/client/scnavrequest.lua
@@ -454,5 +453,6 @@ livingfellows/42/media/lua/client/scoddballkit.lua
 livingfellows/42/media/lua/client/scoddballpreacher.lua
 livingfellows/42/media/lua/client/scoddballsoldier.lua
 livingfellows/42/media/lua/client/scplayercare.lua
+livingfellows/42/media/lua/client/scstaircombat.lua
 livingfellows/42/media/lua/client/scviewui.lua
 livingfellows/42/media/lua/server/sccampstorytellerserver.lua

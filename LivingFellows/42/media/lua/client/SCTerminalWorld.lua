@@ -651,4 +651,6 @@ function World.new(player, object)
     return provider
 end
 
+SC.provideRole("terminalPower", "TerminalWorld")
+
 return World

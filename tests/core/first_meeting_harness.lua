@@ -54,6 +54,7 @@ SC.BaseLife={active=function() return nil end}
 local history=false
 SC.Persistence={hasWorldHistory=function() return history end}
 SC.Vehicle={storedCount=function() return 0 end}
+SC.provideRole("spawnPlacement", "Encounter")
 SC.Encounter={chooseSpawnSquare=function() return square(60,0,0) end}
 SC.Navigation={request=function(_,goal,mode,options) moved=moved+1;lastGoal=goal;check(mode=="sneak" and options.action=="approach_player_cautiously","first meeting uses native cautious pathing");return true,"path" end}
 SC.Dialogue={say=function(_,topic) check(topic=="guidance.first_meeting","call-out uses a dialogue pool");said=said+1;return true end}

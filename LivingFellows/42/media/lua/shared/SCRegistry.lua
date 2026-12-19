@@ -4,7 +4,6 @@ require "SCNamespace"
 require "SCConfig"
 require "SCStableValue"
 require "SCTransaction"
-require "SCSpeechColors"
 require "SCForceEntryState"
 
 local SC = LivingFellows
@@ -346,12 +345,12 @@ local function defaultState(source, recruited)
         end
     end
 
-    local folkIdentity = SC.FolkIdentity
+    local folkIdentity = SC.role("survivorIdentity")
     local folk = folkIdentity and folkIdentity.savedId(source.folk)
     return {
         folk = folk,
         folkFacts = folk and folkIdentity.savedFacts(folk, source.folkFacts) or nil,
-        formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit) or nil,
+        formerBandit = SC.role("detentionState") and SC.role("detentionState").savedFacts(source.formerBandit) or nil,
         householdRefugee = source.householdRefugee == true and true or nil,
         refugeeLeaveHour = source.householdRefugee == true and type(source.refugeeLeaveHour) == "number"
             and source.refugeeLeaveHour == source.refugeeLeaveHour and source.refugeeLeaveHour >= 0
@@ -482,7 +481,7 @@ function registry.register(actor, record)
         identity = identity,
         nickname = nickname,
         nicknameMeta = nicknameMeta,
-        speechColorKey = SC.SpeechColors.normalize(record.speechColorKey),
+        speechColorKey = SC.role("speechIdentity").normalize(record.speechColorKey),
         state = state,
         -- Flat mirrors are the gameplay command adapter's stable compatibility
         -- surface. Commands replace `state` whenever these values change, and
@@ -565,7 +564,7 @@ function registry.register(actor, record)
         end
         return nil, reason
     end
-    SC.SpeechColors.assign(committed)
+    SC.role("speechIdentity").assign(committed)
     return committed
 end
 
@@ -689,7 +688,7 @@ function registry.isValidId(id)
 end
 
 function registry.reset()
-    SC.SpeechColors.reset()
+    SC.role("speechIdentity").reset()
     for _, record in pairs(recordsById) do
         record.actor = nil
         record.runtime = {}

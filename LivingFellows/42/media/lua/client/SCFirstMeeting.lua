@@ -187,4 +187,6 @@ end
 
 if SC.SaveSections then SC.SaveSections.publish("FirstMeeting", F) end
 
+SC.provideRole("recruitArrival", "FirstMeeting")
+
 return F

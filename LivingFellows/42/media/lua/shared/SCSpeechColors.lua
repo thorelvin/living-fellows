@@ -137,4 +137,6 @@ function Colors.reset()
     for i = 1, #palette do counts[i] = 0 end
 end
 
+LivingFellows.provideRole("speechIdentity", "SpeechColors")
+
 return Colors

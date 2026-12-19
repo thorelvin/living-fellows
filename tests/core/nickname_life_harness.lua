@@ -54,6 +54,7 @@ SC.Dialogue = { say = function(actor, topic, specification, args)
     return true
 end }
 local rival = false
+SC.provideRole("campRelations", "Community")
 SC.Community = { relation = function()
     return { familiarity = 80, opinion = rival and -40 or 50,
         tension = rival and 60 or 0 }

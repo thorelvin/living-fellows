@@ -11,7 +11,6 @@ if not SC.CombatThreatModel and type(require) == "function" then
 end
 if not SC.PerceptionScan and type(require) == "function" then pcall(require, "SCPerceptionScan") end
 if not SC.ZombieFacts and type(require) == "function" then pcall(require, "SCZombieFacts") end
-if not SC.StairCombat and type(require) == "function" then pcall(require, "SCStairCombat") end
 
 SC.Senses = SC.Senses or {}
 local Senses = SC.Senses
@@ -524,7 +523,7 @@ local function collectRelationships(actor, player, alifeNpcs, now)
     for _, candidate in ipairs(living) do
         if candidate ~= actor and U.isValidActor(candidate) then
             if plainAlly == nil then
-                local prepare = SC.Factions and SC.Factions.preparePartyAllyCheck
+                local prepare = SC.role("survivorGroups") and SC.role("survivorGroups").preparePartyAllyCheck
                 local ok, check = false, nil
                 if type(prepare) == "function" then ok, check = pcall(prepare, actor, player) end
                 plainAlly = ok and type(check) == "function" and check or false
@@ -534,11 +533,11 @@ local function collectRelationships(actor, player, alifeNpcs, now)
             local relationship = "unknown"
             if ok and allied == true then
                 relationship = "party_ally"
-            elseif SC.Factions and type(SC.Factions.relationshipBetween) == "function" then
+            elseif SC.role("survivorGroups") and type(SC.role("survivorGroups").relationshipBetween) == "function" then
                 -- The full relation can run foreign hooks or settle player conflict.
                 -- Resolve the observer again before taking another shortcut.
                 if plainAlly then plainAlly = nil end
-                local read, value = pcall(SC.Factions.relationshipBetween, actor, candidate, player)
+                local read, value = pcall(SC.role("survivorGroups").relationshipBetween, actor, candidate, player)
                 if read and type(value) == "string" then relationship = value end
             end
             local row = {
@@ -567,8 +566,8 @@ local function collectRelationships(actor, player, alifeNpcs, now)
             and U.sameFloor(actor, candidate)
             and U.distanceSq(actor, candidate)
                 <= (U.config("perceptionRadius")) ^ 2 then
-            local relationship = SC.Factions and type(SC.Factions.relationshipBetween) == "function"
-                and SC.Factions.relationshipBetween(actor, candidate, player) or "neutral"
+            local relationship = SC.role("survivorGroups") and type(SC.role("survivorGroups").relationshipBetween) == "function"
+                and SC.role("survivorGroups").relationshipBetween(actor, candidate, player) or "neutral"
             local row = {
                 actor = candidate,
                 id = U.idOf(candidate),
@@ -1444,7 +1443,7 @@ function Senses.snapshot(actor, player, runtime)
         visualChecks = threatMeta.visualChecks or 0,
         visualDeferred = threatMeta.visualDeferred or 0,
         threats = threats,
-        stairIncoming = SC.StairCombat and SC.StairCombat.incoming(actor, state, now) or {},
+        stairIncoming = SC.role("stairThreats") and SC.role("stairThreats").incoming(actor, state, now) or {},
         stealthThreats = stealthThreats,
         groundedThreats = groundedThreats,
         immediateAttackers = immediate,
@@ -1721,7 +1720,7 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     snapshot.reflexVisualChecks = visualChecks
     snapshot.reflexVisualDeferred = visualDeferred
     snapshot.threats = threats
-    snapshot.stairIncoming = SC.StairCombat and SC.StairCombat.incoming(actor, state, now) or {}
+    snapshot.stairIncoming = SC.role("stairThreats") and SC.role("stairThreats").incoming(actor, state, now) or {}
     snapshot.stealthThreats = stealthThreats
     snapshot.groundedThreats = groundedThreats
     snapshot.immediateAttackers = immediate

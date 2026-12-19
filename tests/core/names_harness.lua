@@ -25,6 +25,7 @@ SC.Registry = {
     idOf = function(actor) return actor and actor.id end,
 }
 local relation = { familiarity = 30, opinion = 20, tension = 0 }
+SC.provideRole("campRelations", "Community")
 SC.Community = { relation = function() return relation end }
 
 assert(Names.normalize(" 10K ") == "10K")

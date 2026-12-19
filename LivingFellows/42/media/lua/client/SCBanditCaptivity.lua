@@ -395,4 +395,6 @@ if SC.Lifecycle then
     end)
 end
 
+SC.provideRole("detentionState", "BanditCaptivity")
+
 return Captivity

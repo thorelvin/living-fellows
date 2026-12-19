@@ -75,6 +75,7 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
     local cornered = { threats = {}, threatCount = 0, immediateCount = 0, escapeSquares = {}, pressure = 0 }
     for _, external in ipairs({ "bandits2", "project_alife" }) do
         if external == "project_alife" then
+            SC.provideRole("externalNpcRecognition", "ALifeAdapter")
             SC.ALifeAdapter = { owns = function(value) return value == enemy end,
                 relationship = function() return "hostile" end,
                 isAttacking = function(_, value) return value == attacking end }

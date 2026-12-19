@@ -253,4 +253,6 @@ function Stair.hold(actor, runtime, snapshot, now)
     })
 end
 
+SC.provideRole("stairThreats", "StairCombat")
+
 return Stair

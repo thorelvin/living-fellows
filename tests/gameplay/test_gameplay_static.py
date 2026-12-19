@@ -1183,7 +1183,7 @@ def main() -> int:
             and "function Post.forActor" in guard_post,
             "explicit guard posts must connect commands, decisions, combat and persistence")
 
-    require(sources["SCSenses.lua"].count("SC.StairCombat.incoming(actor, state, now)") == 2
+    require(sources["SCSenses.lua"].count('SC.role("stairThreats").incoming(actor, state, now)') == 2
             and "SC.StairCombat.observe(actor" in sources["SCCombat.lua"]
             # Combat reaches the landing recovery through resetGoal, which
             # opens it (Stair.recovery) and picks the guard-line goal.

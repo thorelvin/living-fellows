@@ -66,6 +66,13 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if (!$Group.NoConfig -and $production.Count -gt 0) {
             'LivingFellows/42/media/lua/shared/SCConfig.lua'
         }
+        # These feature providers used to load through their core consumers.
+        if ($production.Name -cmatch '^SC(?:Registry|GameplayUtil)\.lua$') {
+            'LivingFellows/42/media/lua/shared/SCSpeechColors.lua'
+        }
+        if ($production.Name -contains 'SCSenses.lua') {
+            'LivingFellows/42/media/lua/client/SCStairCombat.lua'
+        }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Combat|GuardPost|MeleeKiting)\.lua$') {
             'LivingFellows/42/media/lua/client/SCCombatActionTypes.lua'
         }

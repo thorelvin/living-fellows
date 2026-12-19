@@ -554,8 +554,8 @@ local function livingNameUsage(options)
             for _, record in pairs(stored) do include(record.identity) end
         end
     end
-    if SC.Factions and type(SC.Factions.list) == "function" then
-        local ok, groups = pcall(SC.Factions.list)
+    if SC.role("survivorGroups") and type(SC.role("survivorGroups").list) == "function" then
+        local ok, groups = pcall(SC.role("survivorGroups").list)
         if ok and type(groups) == "table" then
             for _, group in ipairs(groups) do
                 for _, member in ipairs(type(group.members) == "table" and group.members or {}) do
@@ -789,8 +789,8 @@ end
 
 function spawn.chooseSquare(player, runtime, preparingSafety, outdoorsOnly)
     if player == nil then return nil, "player is unavailable" end
-    if SC.Encounter ~= nil and type(SC.Encounter.chooseSpawnSquare) == "function" then
-        local ok, square = pcall(SC.Encounter.chooseSpawnSquare, player, runtime or {})
+    if SC.role("spawnPlacement") ~= nil and type(SC.role("spawnPlacement").chooseSpawnSquare) == "function" then
+        local ok, square = pcall(SC.role("spawnPlacement").chooseSpawnSquare, player, runtime or {})
         if ok and square ~= nil and safeSquare(square, player, nil, preparingSafety, outdoorsOnly) then return square end
     end
     local square = fallbackSquare(player, nil, nil, true, preparingSafety, outdoorsOnly)
@@ -894,7 +894,7 @@ function spawn.attempt(player, profile, runtime, source)
         return nil, "companion cap reached"
     end
     local spawnSource = tostring(source or "encounter")
-    local first = spawnSource=="production" and SC.FirstMeeting and SC.FirstMeeting.wants() or false
+    local first = spawnSource=="production" and SC.role("recruitArrival") and SC.role("recruitArrival").wants() or false
     local privateDebug = spawnSource == "debug" and SC.Config.get("debugSpawnEnabled") == true
     local square, reason
     if privateDebug then
@@ -921,7 +921,7 @@ function spawn.attempt(player, profile, runtime, source)
     end
     if type(SC.Actor.beginSpawn) ~= "function" then
         local actor,result=SC.Actor.spawn(square,profile)
-        if actor and spawnSource=="production" and SC.FirstMeeting then SC.FirstMeeting.spawned(actor) end
+        if actor and spawnSource=="production" and SC.role("recruitArrival") then SC.role("recruitArrival").spawned(actor) end
         return actor,result
     end
     local ticket, result = SC.Actor.beginSpawn(square, profile)
@@ -951,7 +951,7 @@ function spawn.pollPending()
         if type(SC.Actor.beginSpawn)~="function" then
             local actor,why=SC.Actor.spawn(job.square,job.profile)
             pendingSpawn=nil
-            if actor and job.firstMeeting then SC.FirstMeeting.spawned(actor) end
+            if actor and job.firstMeeting then SC.role("recruitArrival").spawned(actor) end
             return actor and "spawned" or "failed",actor or why,job.source
         end
         local ticket,why=SC.Actor.beginSpawn(job.square,job.profile)
@@ -967,7 +967,7 @@ function spawn.pollPending()
     if actor ~= nil then
         local source,first = pendingSpawn.source,pendingSpawn.firstMeeting
         pendingSpawn = nil
-        if first and SC.FirstMeeting then SC.FirstMeeting.spawned(actor) end
+        if first and SC.role("recruitArrival") then SC.role("recruitArrival").spawned(actor) end
         return "spawned", actor, source
     end
     if result == "spawn_pending" then return "pending", result, pendingSpawn.source end
@@ -1040,9 +1040,9 @@ function spawn.productionPulse(player, runtime, current)
         return false, "production encounter initial delay"
     end
     if pendingSpawn then return false,"spawn_pending" end
-    local first=SC.FirstMeeting and SC.FirstMeeting.wants() or false
+    local first=SC.role("recruitArrival") and SC.role("recruitArrival").wants() or false
     if first then
-        local ready,why=SC.FirstMeeting.ready(current)
+        local ready,why=SC.role("recruitArrival").ready(current)
         if not ready then return false,why end
     end
     if not first and current - lastProductionAttempt
@@ -1067,7 +1067,7 @@ function spawn.productionPulse(player, runtime, current)
     -- Record every bounded attempt, successful or not, so an unavailable square
     -- never turns the cadence into broad repeated world scans.
     lastProductionAttempt = current
-    if first then SC.FirstMeeting.attempted(current) end
+    if first then SC.role("recruitArrival").attempted(current) end
     local actor, reason = spawn.attempt(player, nil, runtime, "production")
     return actor ~= nil, actor or reason
 end

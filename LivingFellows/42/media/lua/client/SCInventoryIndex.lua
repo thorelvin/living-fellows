@@ -49,9 +49,9 @@ end
 local function isWeaponCandidate(item)
     local utility = U()
     local hasData, dataOk = utility.call(item, "hasModData")
-    if (not dataOk or hasData == true) and SC.PersonalItems
-        and type(SC.PersonalItems.personalRecord) == "function" then
-        local personal = SC.PersonalItems.personalRecord(item)
+    if (not dataOk or hasData == true) and SC.role("personalOwnership")
+        and type(SC.role("personalOwnership").personalRecord) == "function" then
+        local personal = SC.role("personalOwnership").personalRecord(item)
         if personal and personal.kind == "writing_implement" then return false end
     end
     local category = select(1, utility.call(item, "getCategory"))

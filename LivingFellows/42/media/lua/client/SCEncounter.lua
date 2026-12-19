@@ -4073,4 +4073,6 @@ if Custody and not Custody.registered("loot-transfer-uncertain", "SCEncounter") 
     }
 end
 
+SC.provideRole("spawnPlacement", "Encounter")
+
 return Encounter

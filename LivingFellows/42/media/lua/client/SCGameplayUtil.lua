@@ -4,7 +4,6 @@ if type(require) == "function" then
     pcall(require, "SCCall")
     pcall(require, "SCConfig")
     pcall(require, "SCNativeList")
-    pcall(require, "SCSpeechColors")
 end
 
 LivingFellows = LivingFellows or {}
@@ -554,7 +553,7 @@ end
 -- present on both server-created and client-mirrored shells; avoid allocating
 -- mod data on ordinary zombies during the hot perception scan.
 function U.isALifeNpc(value)
-    if SC.ALifeAdapter then return SC.ALifeAdapter.owns(value) end
+    if SC.role("externalNpcRecognition") then return SC.role("externalNpcRecognition").owns(value) end
     if value == nil then return false end
     local hasData, hasDataOk = U.call(value, "hasModData")
     if hasDataOk and hasData ~= true then return false end
@@ -569,8 +568,8 @@ end
 -- A-Life owns the stance decision. Its combat phase alone is insufficient:
 -- an NPC may be fighting zombies or another faction rather than our party.
 function U.isALifeHostileToParty(shell, player, companion)
-    if SC.ALifeAdapter and companion then
-        return SC.ALifeAdapter.relationship(shell, companion) == "hostile"
+    if SC.role("externalNpcRecognition") and companion then
+        return SC.role("externalNpcRecognition").relationship(shell, companion) == "hostile"
     end
     if not U.isALifeNpc(shell) or U.isGoneTarget(shell) then return false end
     local data, dataOk = U.call(shell, "getModData")
@@ -616,11 +615,11 @@ function U.isALifeHordeHeld(value)
 end
 
 function U.isBanditsNpc(value)
-    return SC.BanditsAdapter ~= nil and SC.BanditsAdapter.owns(value) == true
+    return SC.role("hostileNpcOwnership") ~= nil and SC.role("hostileNpcOwnership").owns(value) == true
 end
 
 function U.isStayWithMeNpc(value)
-    return SC.StayWithMeAdapter ~= nil and SC.StayWithMeAdapter.owns(value) == true
+    return SC.role("externalFollowerOwnership") ~= nil and SC.role("externalFollowerOwnership").owns(value) == true
 end
 
 function U.isExternalHuman(value)
@@ -2373,7 +2372,7 @@ function U.say(actor, textValue, requestedMillis)
     if U.hasMethod(actor, "emitCompanionSpeech") then
         local record = SC.Registry and SC.Registry.byId(SC.Registry.idOf(actor)) or nil
         local r, g, b = 1, 1, 1
-        if SC.SpeechColors then r, g, b = SC.SpeechColors.forRecord(record) end
+        if SC.role("speechIdentity") then r, g, b = SC.role("speechIdentity").forRecord(record) end
         local accepted, ok = U.call(actor, "emitCompanionSpeech", line, r, g, b, duration)
         -- Rejection/exception may follow a partial native emission: never replay.
         return ok and accepted == true

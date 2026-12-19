@@ -273,6 +273,7 @@ SC.Medical = {
             bites = actor.bites, infectionLevel = actor.infection, knoxInfected = actor.knox }
     end,
 }
+SC.provideRole("campRelations", "Community")
 SC.Community = {
     peekMind = function(id) return minds[id] end,
     relation = function(first, second) return relations[first .. "|" .. second] end,

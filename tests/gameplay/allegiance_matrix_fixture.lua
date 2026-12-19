@@ -47,11 +47,14 @@ function SC_TEST_ALLEGIANCE_FIXTURE()
     SC.Dialogue = {
         say = function(subject, line) trace[#trace + 1] = "speech:" .. subject.id .. ":" .. line end,
     }
+    SC.provideRole("externalFollowerOwnership", "StayWithMeAdapter")
     SC.StayWithMeAdapter = { owns = function(subject) return subject and subject.shell == "swm" end }
+    SC.provideRole("hostileNpcOwnership", "BanditsAdapter")
     SC.BanditsAdapter = {
         owns = function(subject) return subject and subject.shell == "bandits" end,
         relationship = function(subject) return subject.hostile and "hostile" or "neutral" end,
     }
+    SC.provideRole("externalNpcRecognition", "ALifeAdapter")
     SC.ALifeAdapter = {
         owns = function(subject) return subject and subject.shell == "alife" end,
         relationship = function(subject) return subject.hostile and "hostile" or "neutral" end,
