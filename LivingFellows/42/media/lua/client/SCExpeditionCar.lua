@@ -10,6 +10,156 @@ local Car = SC.ExpeditionCar
 local returnStreams = setmetatable({}, {__mode="k"})
 local roadCruiseKmh = 40
 
+local States = {}
+Car.States = States
+
+-- The graph includes native travel, recovery, catch-up and cold restore.
+-- A saved descriptor validates the state and leg independently, so both
+-- drive destinations remain possible from either boarding or driving state.
+States.rows = {
+    { id = "walking_to_car", saved = true, boarding = true, interruptedOnRestore = true,
+        next = { "boarding_out", "boarding_home", "boarding_rollback", "home_wait",
+            "interrupted_by_load", "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+    { id = "boarding_out", saved = true, boarding = true, interruptedOnRestore = true, heldPhaseLeg = "outbound",
+        next = { "driving_out", "driving_home", "boarding_rollback", "interrupted_by_load",
+            "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+    { id = "driving_out", saved = true, interruptedOnRestore = true, heldPhaseLeg = "outbound",
+        next = { "unloading_site", "parking_home", "boarding_home", "interrupted_by_load",
+            "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+    { id = "unloading_site", saved = true, heldPhaseLeg = "outbound",
+        next = { "parked_at_site", "interrupted_by_load", "returning_to_car", "held",
+            "fallback_unloading", "abandoned" } },
+    { id = "parked_at_site", saved = true,
+        next = { "returning_to_car", "interrupted_by_load", "held", "fallback_unloading", "abandoned" } },
+    { id = "returning_to_car", saved = true, boarding = true, interruptedOnRestore = true,
+        next = { "boarding_home", "interrupted_by_load", "held", "fallback_unloading", "abandoned" } },
+    { id = "boarding_home", saved = true, boarding = true, interruptedOnRestore = true, heldPhaseLeg = "home",
+        next = { "driving_home", "driving_out", "boarding_rollback", "interrupted_by_load",
+            "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+    { id = "driving_home", saved = true, interruptedOnRestore = true, heldPhaseLeg = "home",
+        next = { "parking_home", "unloading_site", "interrupted_by_load", "returning_to_car", "held",
+            "fallback_unloading", "abandoned" } },
+    { id = "parking_home", saved = true, interruptedOnRestore = true, heldPhaseLeg = "home",
+        next = { "unloading_home", "driving_home", "interrupted_by_load", "returning_to_car", "held",
+            "fallback_unloading", "abandoned" } },
+    { id = "unloading_home", saved = true, heldPhaseLeg = "home",
+        next = { "home_wait", "interrupted_by_load", "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+    { id = "boarding_rollback", saved = true, recovering = true,
+        next = { "interrupted_by_load", "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+    { id = "fallback_unloading", saved = true, recovering = true,
+        next = { "interrupted_by_load", "returning_to_car", "held", "abandoned" } },
+    { id = "held", saved = true, recovering = true,
+        next = { "returning_to_car", "boarding_out", "boarding_home", "parking_home", "interrupted_by_load",
+            "walking_to_car", "driving_home", "unloading_home", "boarding_rollback", "fallback_unloading", "abandoned" } },
+    { id = "interrupted_by_load", saved = true, recovering = true,
+        next = { "boarding_out", "boarding_home", "walking_to_car", "returning_to_car",
+            "boarding_rollback", "held", "fallback_unloading", "abandoned" } },
+    { id = "abandoned", saved = true, settled = true,
+        next = { "interrupted_by_load", "returning_to_car", "fallback_unloading" } },
+    { id = "home_wait", saved = true, settled = true,
+        next = { "interrupted_by_load", "returning_to_car", "held", "fallback_unloading", "abandoned" } },
+}
+
+States.savedFields = {
+    "state", "leg", "sqlId", "script", "seats", "parkingZoneId", "parking", "departure",
+    "home", "siteStop", "homeRoadEntry", "homeRoadEntrySource", "fuelMultiSite", "position",
+    "sitePoint", "abandonedAt", "departureFuel", "departureHeading", "resumeState",
+    "returnRequested", "blocker", "lastFailure", "parkingRefusal", "recovery", "engineStopped",
+    "campSaveReceipt", "field", "homeStop", "radioResumeState",
+}
+
+States.runtimeFields = {
+    "approachStage", "approachStartedAt", "boardStartedAt", "boardingRally", "boardingStatus",
+    "campSaveRetryAt", "campSaveTicket", "engineStopAt", "engineStopAttempts", "fallbackReason",
+    "missingSince", "nextRecoveryCheckAt", "nextRestartCheckAt", "parkingAligning", "parkingRecovery",
+    "parkingRefusalReason", "parkingSettleStartedAt", "radioHoldCar", "recoveryAt", "roadObstructions",
+    "statusMissingSince",
+}
+
+local function indexStates(rows)
+    local byId = {}
+    for _, row in ipairs(rows) do byId[row.id] = row end
+    return byId
+end
+
+local stateById = indexStates(States.rows)
+
+local function savedState(id)
+    local row = stateById[id]
+    return row and row.saved
+end
+
+local function assignState(trip, id)
+    trip.state = id
+end
+
+local function checkedSet(trip, id)
+    if not savedState(id) then error("Undeclared expedition car state: " .. tostring(id), 2) end
+    local previous = trip.state
+    if previous == nil or previous == id then
+        assignState(trip, id)
+        return
+    end
+    local row = stateById[previous]
+    -- The pulse deliberately holds an unknown state so it can report the problem.
+    if not row and id == "held" and trip.blocker == "unknown_car_state" then
+        assignState(trip, id)
+        return
+    end
+    if row then
+        for _, destination in ipairs(row.next) do
+            if destination == id then
+                assignState(trip, id)
+                return
+            end
+        end
+    end
+    error("Undeclared expedition car transition: " .. tostring(previous) .. " -> " .. id, 2)
+end
+
+States.set = SC_TEST and checkedSet or assignState
+
+function Car.active(trip)
+    return trip and trip.state ~= "abandoned" or false
+end
+
+function Car.settled(trip)
+    local row = trip and stateById[trip.state]
+    return row and row.settled == true or false
+end
+
+function Car.homeward(trip)
+    return trip and (trip.leg == "home" or trip.state == "home_wait") or false
+end
+
+function Car.recovering(trip)
+    local row = trip and stateById[trip.state]
+    return row and row.recovering == true or false
+end
+
+function Car.initializeDeparture(trip)
+    States.set(trip, "walking_to_car")
+    return trip
+end
+
+function Car.applyRestoreOverrides(trip, savedScout, scout, line, kinds)
+    local carSaved = savedScout.vehicle
+    local preparing = not scout -- The wood caller already checked its saved preparation.
+    if scout then
+        local search = scout.search
+        if savedScout.phase == "returning_to_car" and trip.leg == "home"
+            and search and kinds.forRequest(search.request) == kinds.byId("fishing") then
+            States.set(trip, "returning_to_car")
+        end
+        preparing = (scout.fishingPreparation or scout.departurePreparation or line and line.phase == "preparing")
+            and type(carSaved) == "table"
+    end
+    -- No seat or engine action has begun during gear preparation.
+    if preparing and carSaved.state == "walking_to_car" then
+        States.set(trip, "walking_to_car")
+    end
+end
+
 local function traceTrip(trip, action, detail, driveStatus)
     if type(print) ~= "function" then return end
     if type(driveStatus) == "table" then
@@ -555,8 +705,8 @@ local function activeSeat(actor)
 end
 
 local function boardingPhase(trip)
-    return trip.state == "walking_to_car" or trip.state == "boarding_out"
-        or trip.state == "returning_to_car" or trip.state == "boarding_home"
+    local row = stateById[trip.state]
+    return row and row.boarding == true or false
 end
 
 local function fishingReturn(scout, trip)
@@ -1357,7 +1507,7 @@ local function abandonToWalking(mission, trip, car)
         or trip.recovery and trip.recovery.kind == "stream"
     local abandonedAt = car and point(car)
         or parkedReturn and trip.sitePoint or trip.position or trip.sitePoint
-    trip.state = "abandoned"
+    Car.States.set(trip, "abandoned")
     trip.radioResumeState, trip.radioHoldCar = nil, nil
     if trip.field and (trip.blocker == "home_car_save_pending"
         or trip.blocker == "home_car_save_failed"
@@ -1485,7 +1635,7 @@ end
 local function hold(trip, reason)
     trip.blocker = reason or "car_recovery_required"
     trip.resumeState = trip.state
-    trip.state = "held"
+    Car.States.set(trip, "held")
 end
 
 local function carLoaded(trip)
@@ -1660,7 +1810,7 @@ do
                 if not abandoned then trip.blocker = why end
             else
                 trip.recovery = nil
-                trip.state = "fallback_unloading"
+                Car.States.set(trip, "fallback_unloading")
                 Phases.set(mission.scout, "fallback_unloading")
             end
             return true
@@ -1683,7 +1833,7 @@ do
         recovery.nextAttemptAt = activeNow + 10000
         -- Boarding revalidates occupants, key, engine, wheels, fuel and route.
         -- Correct road geometry lets the native follower perform its checked turn.
-        trip.state = trip.leg == "home" and "boarding_home" or "boarding_out"
+        Car.States.set(trip, trip.leg == "home" and "boarding_home" or "boarding_out")
         Phases.set(mission.scout, trip.state)
         trip.blocker, trip.recoveryAt, trip.fallbackReason = nil, nil, nil
         trip.boardStartedAt = activeNow
@@ -1795,7 +1945,7 @@ function Car.recoverDeadDriver(mission)
         end
     end
     trip.abandonedAt = car and point(car) or trip.position
-    trip.state = "abandoned"
+    Car.States.set(trip, "abandoned")
     trip.blocker, trip.resumeState = nil, nil
     if not alreadyWalking and scout.phase ~= "awaiting_player" then
         Phases.set(scout, (scout.returnRequested or trip.returnRequested
@@ -1911,7 +2061,8 @@ function Car.requestReturn(mission, now, reason)
             "expedition_return_requested")
         if not stopped then return false, why or "drive_stop_pending" end
         recordReturnIntent(scout, reason)
-        trip.leg, trip.state = "home", "boarding_home"
+        trip.leg = "home"
+        Car.States.set(trip, "boarding_home")
         Phases.set(scout, "boarding_home")
         trip.boardStartedAt = activeTripNow(now)
         return true, "returning_by_car"
@@ -1925,12 +2076,13 @@ function Car.requestReturn(mission, now, reason)
             local base = SC.BaseLife
             local leader = mission.leader.actor
             local home = base and base.isInside and (base.isInside(leader) or base.isInside(leader, "parking"))
-            trip.state, trip.blocker = "home_wait", nil
+            Car.States.set(trip, "home_wait")
+            trip.blocker = nil
             Phases.set(scout, home and "awaiting_player" or "inbound")
             scout.roadRoute, scout.road, scout.travelBudget, scout.legs = nil, nil, nil, 0
             return true, "returning"
         end
-        trip.state = "boarding_rollback"
+        Car.States.set(trip, "boarding_rollback")
         Phases.set(scout, "boarding_rollback")
         trip.blocker = "return_requested_before_departure"
         return true, "returning_from_parking"
@@ -1943,7 +2095,8 @@ function Car.requestReturn(mission, now, reason)
     if trip.state == "parked_at_site" then
         recordReturnIntent(scout, reason)
         if scout.trapLine then clearTrapLineApproach(mission) end
-        trip.leg, trip.state = "home", "returning_to_car"
+        trip.leg = "home"
+        Car.States.set(trip, "returning_to_car")
         Phases.set(scout, "returning_to_car")
         trip.boardStartedAt = nil
         return true, "returning_to_car"
@@ -1972,7 +2125,7 @@ function Car.releaseTrapLineCarForReunion(mission)
         Phases.set(scout, "inbound")
     else
         trip.blocker = reason
-        trip.state = "fallback_unloading"
+        Car.States.set(trip, "fallback_unloading")
         Phases.set(scout, "fallback_unloading")
     end
     return true
@@ -1997,7 +2150,8 @@ function Car.retargetFuelStation(mission,site)
     if not amountOkay or not finite(amount) or amount<required then return false,"fuel_insufficient" end
     trip.siteStop={x=native.exitX,y=native.exitY,z=0}
     trip.fuelMultiSite=true
-    trip.leg,trip.state="outbound","returning_to_car"
+    trip.leg = "outbound"
+    Car.States.set(trip, "returning_to_car")
     trip.boardStartedAt = activeTripNow(SC.GameplayUtil.nowMs())
     local destination = {x=site.anchor.x,y=site.anchor.y,z=0}
     Phases.set(scout, "returning_to_car")
@@ -2254,7 +2408,7 @@ function Car.parkingFailed(mission, trip, car, reason, status)
     trip.approachStartedAt, trip.parkingAligning = nil, nil
     if trip.field then
         trip.blocker = reason or "parking_approach_failed"
-        trip.state = "fallback_unloading"
+        Car.States.set(trip, "fallback_unloading")
         Phases.set(mission.scout, "fallback_unloading")
     else hold(trip, reason or "parking_approach_failed") end
     if trip.parkingRefusalReason ~= reason then
@@ -2283,7 +2437,8 @@ local function pulse(mission, now, worldHour)
     Car.Recovery.advance(trip, activeNow)
     if trip.state == "parked_at_site" then
         if scout.phase ~= "inbound" then return false end
-        trip.state, trip.leg = "returning_to_car", "home"
+        Car.States.set(trip, "returning_to_car")
+        trip.leg = "home"
         Phases.set(scout, "returning_to_car")
         trip.boardStartedAt = nil
         return true
@@ -2291,7 +2446,7 @@ local function pulse(mission, now, worldHour)
     if trip.state == "held" then
         if Car.Recovery.roadPulse(mission, trip, carLoaded(trip), activeNow) then return true end
         if trip.resumeState == "returning_to_car" and trip.blocker == "car_not_loaded" then
-            trip.state = "returning_to_car"
+            Car.States.set(trip, "returning_to_car")
             Phases.set(scout, "returning_to_car")
             trip.resumeState, trip.recoveryAt = nil, nil
             return true
@@ -2308,7 +2463,7 @@ local function pulse(mission, now, worldHour)
             end
             if activeNow >= (trip.nextRecoveryCheckAt or 0) then
                 trip.nextRecoveryCheckAt = activeNow + 2000
-                trip.state = "parking_home"
+                Car.States.set(trip, "parking_home")
                 Phases.set(scout, "parking_home")
             end
             return true
@@ -2322,7 +2477,7 @@ local function pulse(mission, now, worldHour)
             if activeNow >= (trip.nextRestartCheckAt or 0) then
                 trip.nextRestartCheckAt = activeNow + 2000
                 if carLoaded(trip) then
-                    trip.state = "interrupted_by_load"
+                    Car.States.set(trip, "interrupted_by_load")
                     trip.blocker = nil
                     trip.missingSince = nil
                 elseif trip.blocker == "car_not_loaded"
@@ -2349,7 +2504,7 @@ local function pulse(mission, now, worldHour)
             and activeNow < trip.recoveryAt
             and activeNow >= (trip.nextRecoveryCheckAt or 0) then
             trip.nextRecoveryCheckAt = activeNow + 2000
-            trip.state = "parking_home"
+            Car.States.set(trip, "parking_home")
             Phases.set(scout, "parking_home")
             trip.blocker = nil
             return true
@@ -2367,7 +2522,7 @@ local function pulse(mission, now, worldHour)
             if not abandoned then trip.blocker = why end
             return true
         end
-        trip.state = "fallback_unloading"
+        Car.States.set(trip, "fallback_unloading")
         Phases.set(scout, "fallback_unloading")
         return true
     end
@@ -2399,7 +2554,7 @@ local function pulse(mission, now, worldHour)
             if recovery.remainingMs <= 0 and wholeTeamPresent(mission) and (car or teamOnFoot(mission)) then
                 trip.blocker = "car_recovery_timeout"
                 if car then
-                    trip.state = "fallback_unloading"
+                    Car.States.set(trip, "fallback_unloading")
                     Phases.set(scout, "fallback_unloading")
                     trip.recovery = nil
                 else
@@ -2470,7 +2625,7 @@ local function pulse(mission, now, worldHour)
     if trip.state == "walking_to_car" then
         local transferred, why = Car.ensureDriverKey(mission.roster, car)
         if not transferred then hold(trip, why) return true end
-        trip.state = trip.field and trip.leg=="home" and "boarding_home" or "boarding_out"
+        Car.States.set(trip, trip.field and trip.leg=="home" and "boarding_home" or "boarding_out")
         Phases.set(scout, trip.state)
         trip.boardStartedAt = activeNow
         return true
@@ -2478,7 +2633,7 @@ local function pulse(mission, now, worldHour)
     if trip.state == "returning_to_car" then
         local transferred, why = Car.ensureDriverKey(mission.roster, car)
         if not transferred then hold(trip, why) return true end
-        trip.state = "boarding_home"
+        Car.States.set(trip, "boarding_home")
         Phases.set(scout, "boarding_home")
         trip.boardStartedAt = activeNow
         return true
@@ -2491,7 +2646,7 @@ local function pulse(mission, now, worldHour)
             local ready, why = resumeReady(mission, trip, car)
             if not ready then
                 if restartWalkingReason[why] then
-                    trip.state = "fallback_unloading"
+                    Car.States.set(trip, "fallback_unloading")
                     trip.blocker = why
                     Phases.set(scout, "fallback_unloading")
                 elseif not Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then
@@ -2505,8 +2660,8 @@ local function pulse(mission, now, worldHour)
                 hold(trip, transferReason)
                 return true
             end
-            trip.state = trip.leg == "home" and "boarding_home"
-                or "boarding_out"
+            Car.States.set(trip, trip.leg == "home" and "boarding_home"
+                or "boarding_out")
             Phases.set(scout, trip.state)
             trip.boardStartedAt = activeNow
             return true
@@ -2517,13 +2672,13 @@ local function pulse(mission, now, worldHour)
             if doors == "hold" then hold(trip, unlockReason)
             else
                 trip.blocker = unlockReason
-                if doors == "rollback" then trip.state = "boarding_rollback" end
+                if doors == "rollback" then Car.States.set(trip, "boarding_rollback") end
             end
             return true
         end
         if not teamSeated(mission, trip, car) then
             if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
-                trip.state = "boarding_rollback"
+                Car.States.set(trip, "boarding_rollback")
                 trip.blocker = "boarding_deadline"
                 for _, member in ipairs(mission.roster) do
                     if travelMember(mission, member) then
@@ -2546,7 +2701,8 @@ local function pulse(mission, now, worldHour)
         if not ready then
             if Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then return true end
             trip.recovery = nil
-            trip.state, trip.blocker = "boarding_rollback", why
+            Car.States.set(trip, "boarding_rollback")
+            trip.blocker = why
             return true
         end
         -- Initial boarding may validate a different approach from the bay.
@@ -2582,8 +2738,8 @@ local function pulse(mission, now, worldHour)
             if type(reason) == "string"
                 and reason:sub(1, 9) == "deferred:" then
                 if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
-                    trip.state, trip.blocker = "boarding_rollback",
-                        "drive_deferred_deadline"
+                    Car.States.set(trip, "boarding_rollback")
+                    trip.blocker = "drive_deferred_deadline"
                 else
                     trip.blocker = reason
                 end
@@ -2591,10 +2747,11 @@ local function pulse(mission, now, worldHour)
             end
             if Car.Recovery.holdRoad(mission, trip, car, activeNow, reason) then return true end
             trip.recovery = nil
-            trip.state, trip.blocker = "boarding_rollback", reason
+            Car.States.set(trip, "boarding_rollback")
+            trip.blocker = reason
             return true
         end
-        trip.state = trip.leg == "home" and "driving_home" or "driving_out"
+        Car.States.set(trip, trip.leg == "home" and "driving_home" or "driving_out")
         trip.boardingRally, trip.engineStopped = nil, false
         Phases.set(scout, trip.state)
         return true
@@ -2615,8 +2772,8 @@ local function pulse(mission, now, worldHour)
                     status.firstParkingRefusal or status.reason or "parking_requires_arrived_drive", status)
                 return true
             end
-            trip.state = trip.leg == "home" and "parking_home"
-                or "unloading_site"
+            Car.States.set(trip, trip.leg == "home" and "parking_home"
+                or "unloading_site")
             Phases.set(scout, trip.state)
             if trip.leg == "home" then
                 local at = point(car)
@@ -2658,7 +2815,7 @@ local function pulse(mission, now, worldHour)
                 local entry = trip.homeRoadEntry
                 if stopped and at and (at.x - entry.x)^2
                     + (at.y - entry.y)^2 <= 225 then
-                    trip.state = "parking_home"
+                    Car.States.set(trip, "parking_home")
                     Phases.set(scout, "parking_home")
                     trip.parkingRecovery = true
                     traceTrip(trip, "near_road_parking_recovery")
@@ -2668,7 +2825,7 @@ local function pulse(mission, now, worldHour)
             else
                 if not Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason) then
                     trip.recovery = nil
-                    trip.state = "fallback_unloading"
+                    Car.States.set(trip, "fallback_unloading")
                     Phases.set(scout, trip.state)
                 end
             end
@@ -2678,7 +2835,7 @@ local function pulse(mission, now, worldHour)
                 and SC.Vehicle.hasPlayerAboard(car) then
                 hold(trip, "player_aboard")
             else
-                trip.state = "fallback_unloading"
+                Car.States.set(trip, "fallback_unloading")
                 Phases.set(scout, trip.state)
             end
         elseif not status then
@@ -2695,7 +2852,7 @@ local function pulse(mission, now, worldHour)
         if trip.field and trip.homeStop and trip.homeStop.kind=="roadside" then
             local clear,why=Car.fieldStopClear(mission,trip,car)
             if clear then
-                trip.state = "unloading_home"
+                Car.States.set(trip, "unloading_home")
                 Phases.set(scout, "unloading_home")
             else hold(trip,why or "home_stop_unavailable") end
             return true
@@ -2723,7 +2880,7 @@ local function pulse(mission, now, worldHour)
                 end
             elseif fit then
                 trip.parkingSettleStartedAt = nil
-                trip.state = "unloading_home"
+                Car.States.set(trip, "unloading_home")
                 Phases.set(scout, "unloading_home")
                 traceTrip(trip, "parking_verified")
             elseif trip.approachStartedAt then
@@ -2843,7 +3000,7 @@ local function pulse(mission, now, worldHour)
                 trip.blocker = nil
             end
             trip.sitePoint = at
-            trip.state = "parked_at_site"
+            Car.States.set(trip, "parked_at_site")
             Phases.set(scout, (scout.returnRequested or trip.returnRequested)
                 and "inbound" or "outbound")
             trip.returnRequested = nil
@@ -2858,7 +3015,7 @@ local function pulse(mission, now, worldHour)
                 if not ready then trip.blocker = reason return true end
                 trip.blocker = nil
             end
-            trip.state = "home_wait"
+            Car.States.set(trip, "home_wait")
             Phases.set(scout, trip.field and "inbound" or "awaiting_player")
             if trip.field and (trip.blocker == "home_car_save_pending"
                 or trip.blocker == "home_car_save_failed"
@@ -2884,22 +3041,6 @@ local function pulse(mission, now, worldHour)
     hold(trip, "unknown_car_state")
     return true
 end
-
-local validStates = {
-    walking_to_car = true, boarding_out = true, driving_out = true,
-    unloading_site = true, parked_at_site = true,
-    returning_to_car = true, boarding_home = true, driving_home = true,
-    parking_home = true, unloading_home = true,
-    boarding_rollback = true, fallback_unloading = true,
-    held = true, interrupted_by_load = true, abandoned = true,
-    home_wait = true,
-}
-
-local interruptedStates = {
-    walking_to_car = true, boarding_out = true, driving_out = true,
-    returning_to_car = true, boarding_home = true,
-    driving_home = true, parking_home = true,
-}
 
 local function pointCopy(value)
     if type(value) ~= "table" then return nil end
@@ -2949,7 +3090,7 @@ local function rectangleCopy(value)
 end
 
 function Car.copyDescriptor(value, roster, leaderId)
-    if type(value) ~= "table" or not validStates[value.state]
+    if type(value) ~= "table" or not savedState(value.state)
         or (value.leg ~= "outbound" and value.leg ~= "home")
         or type(value.sqlId) ~= "number" or value.sqlId < 0
         or value.sqlId ~= math.floor(value.sqlId)
@@ -3039,7 +3180,7 @@ function Car.copyDescriptor(value, roster, leaderId)
     if value.parkingRefusal ~= nil and (type(value.parkingRefusal) ~= "string"
         or #value.parkingRefusal < 1 or #value.parkingRefusal > 128) then return nil, "vehicle_failure_invalid" end
     local resumeState = value.resumeState
-    if state == "held" and not validStates[resumeState] then
+    if state == "held" and not savedState(resumeState) then
         return nil, "vehicle_hold_invalid"
     end
     local recovery, recoveryReason = Car.copyRecovery(value.recovery)
@@ -3059,7 +3200,7 @@ function Car.copyDescriptor(value, roster, leaderId)
         blocker = value.fallbackReason
     end
     local result = {
-        state = state, leg = value.leg, sqlId = value.sqlId,
+        leg = value.leg, sqlId = value.sqlId,
         script = value.script, seats = seats,
         parkingZoneId = value.parkingZoneId, parking = parking,
         departure = departure, home = home, siteStop = siteStop,
@@ -3081,12 +3222,13 @@ function Car.copyDescriptor(value, roster, leaderId)
         engineStopped = value.engineStopped == true or nil,
         campSaveReceipt = campSaveReceipt,
     }
+    Car.States.set(result, state)
     if value.field then
         if value.engineStopped~=nil and type(value.engineStopped)~="boolean" then return nil,"vehicle_field_invalid" end
         result.field,result.homeStop,result.engineStopped=true,homeStop,value.engineStopped==true
     end
     if value.radioResumeState ~= nil then
-        if not value.field or not validStates[value.radioResumeState]
+        if not value.field or not savedState(value.radioResumeState)
             or value.radioResumeState == "held" or value.radioResumeState == "abandoned"
             or value.radioResumeState == "home_wait" then return nil,"vehicle_hold_invalid" end
         result.radioResumeState = value.radioResumeState
@@ -3101,11 +3243,6 @@ function Car.exportDescriptor(value, roster, leaderId)
     return Car.copyDescriptor(value, roster, leaderId)
 end
 
-local heldPhaseLeg = {
-    boarding_out = "outbound", driving_out = "outbound", unloading_site = "outbound",
-    boarding_home = "home", driving_home = "home", parking_home = "home", unloading_home = "home",
-}
-
 -- Holding and failed boarding can change the vehicle state before the
 -- expedition phase updates. Check the previous phase on the same leg.
 function Car.savedTransitionPhaseMatches(trip, phase)
@@ -3115,26 +3252,31 @@ function Car.savedTransitionPhaseMatches(trip, phase)
     if trip.state ~= "held" or trip.resumeState ~= phase then return false end
     if phase == "walking_to_car" then return trip.leg == "outbound" or trip.field == true end
     if phase == "returning_to_car" then return trip.leg == "home" or trip.fuelMultiSite == true end
-    return phase == "interrupted_by_load" or phase == "fallback_unloading" or heldPhaseLeg[phase] == trip.leg
+    local row = stateById[phase]
+    return phase == "interrupted_by_load" or phase == "fallback_unloading" or (row and row.heldPhaseLeg) == trip.leg
 end
 
 function Car.restoreDescriptor(value, roster, leaderId)
     local result, reason = Car.copyDescriptor(value, roster, leaderId)
     if not result then return nil, reason end
-    if interruptedStates[result.state] or result.field and result.state == "held"
+    local row = stateById[result.state]
+    if row and row.interruptedOnRestore or result.field and result.state == "held"
         and result.resumeState == "parking_home" then
-        result.state = "interrupted_by_load"
+        Car.States.set(result, "interrupted_by_load")
         result.resumeState = nil
     end
     if result.radioResumeState then
-        result.state, result.resumeState = "interrupted_by_load", nil
+        Car.States.set(result, "interrupted_by_load")
+        result.resumeState = nil
         result.radioResumeState = "interrupted_by_load"
     end
     if result.recovery and not result.radioResumeState then
         if result.recovery.kind == "stream" then
-            result.state, result.resumeState = "returning_to_car", nil
+            Car.States.set(result, "returning_to_car")
+            result.resumeState = nil
         else
-            result.state, result.resumeState = "interrupted_by_load", nil
+            Car.States.set(result, "interrupted_by_load")
+            result.resumeState = nil
         end
     end
     return result
@@ -3678,7 +3820,7 @@ do
         elseif state ~= "walking_to_car" and state ~= "boarding_home"
             and state ~= "unloading_home" and state ~= "fallback_unloading"
             and state ~= "boarding_rollback" then return false, "home_car_trip_invalid" end
-        trip.state = state
+        Car.States.set(trip, state)
         Phases.set(mission.scout, state)
         trip.radioResumeState, trip.radioHoldCar = nil, nil
         trip.boardStartedAt, trip.approachStartedAt, trip.parkingAligning = activeTripNow(now), nil, nil
@@ -3730,12 +3872,12 @@ do
     function Car.fieldDescriptor(carPlan,camp)
         local stop=type(carPlan)=="table" and Car.copyFieldStop(carPlan.homeStop,camp)
         if not stop or not carPlan.field then return nil,"home_stop_invalid" end
-        return Car.copyDescriptor({field=true,homeStop=stop,state="walking_to_car",leg="home",sqlId=carPlan.sqlId,script=carPlan.script,
+        local trip = Car.initializeDeparture({field=true,homeStop=stop,leg="home",sqlId=carPlan.sqlId,script=carPlan.script,
             seats=carPlan.seats,parkingZoneId=stop.zoneId or "field:roadside",parking=stop.parking or {
                 x1=math.floor(stop.point.x)-1,y1=math.floor(stop.point.y)-1,x2=math.floor(stop.point.x)+1,y2=math.floor(stop.point.y)+1,z=0},
             departure=stop.point,homeRoadEntry=stop.roadEntry,home=camp.core,siteStop=stop.point,
-            position=carPlan.departure,departureFuel=carPlan.fuel,departureHeading=carPlan.heading},
-            carPlan.records or carPlan.roster or {},carPlan.leaderId)
+            position=carPlan.departure,departureFuel=carPlan.fuel,departureHeading=carPlan.heading})
+        return Car.copyDescriptor(trip, carPlan.records or carPlan.roster or {},carPlan.leaderId)
     end
 end
 

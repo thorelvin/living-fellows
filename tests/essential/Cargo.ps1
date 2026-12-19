@@ -459,6 +459,7 @@
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Core 'expedition_wood_mission_harness.lua')) }
 

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.365 - Declare expedition car states and their save fields
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep state changes and cold-restore overrides in the expedition car controller and verify their state and field contract.
+
 ## 0.27.364 - Use active gameplay time for expedition car deadlines
 
 Bridge protocol 42.22-isocompanion-41.

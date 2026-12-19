@@ -1151,8 +1151,8 @@ function Wood.restoreMission(saved, context, kind)
     local active = context.current()
     active.scout.kind, active.scout.search = kind.missionKind, nil
     active.scout.wood = context.copyWood(scout.wood)
-    if scout.wood.preparation and active.scout.vehicle and scout.vehicle.state == "walking_to_car" then
-        active.scout.vehicle.state = "walking_to_car"
+    if scout.wood.preparation and active.scout.vehicle then
+        SC.ExpeditionCar.applyRestoreOverrides(active.scout.vehicle, scout)
     end
     context.setPhase(active.scout, context.phaseAfterCar(scout.phase, active.scout.vehicle))
     context.syncDeparture(active)

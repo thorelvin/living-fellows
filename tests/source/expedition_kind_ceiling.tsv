@@ -67,7 +67,7 @@ SCExpedition.lua	Expedition.woodMarkerLive	0	1	0	0	Existing shared expedition pa
 SCExpedition.lua	Expedition.woodPreparationFor	0	1	0	0	Counted from 0.27.338, which also reads work blocks on mission, record, context, value, delivery and debrief receivers.
 SCExpedition.lua	Expedition.woodRequestFor	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Restore.copyWalkingScout	3	3	0	1	Existing save schema discrimination and legacy work-block validation.
-SCExpedition.lua	Restore.installCar	0	2	0	1	Existing save schema discrimination and legacy work-block validation.
+SCExpedition.lua	Restore.installCar	0	1	0	0	Existing save schema discrimination and legacy work-block validation.
 SCExpedition.lua	Restore.stageCar	1	3	0	0	Existing save schema discrimination and legacy work-block validation.
 SCExpedition.lua	Restore.validFishingPreparation	1	1	1	2	Existing save schema discrimination and legacy work-block validation.
 SCExpedition.lua	Restore.validForage	1	1	0	1	Existing save schema discrimination and legacy work-block validation.
@@ -122,6 +122,7 @@ SCExpedition.lua	validSearch	0	0	1	0	Existing shared expedition path still names
 SCExpedition.lua	validateScoutPlan	0	2	0	1	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	zombiesBlockingWork	0	4	1	0	Existing expedition dispatch policy pending the E3 hook migration.
 SCExpeditionCar.lua	Car._hasFieldStopReceipt	0	1	0	0	Approved Send Home stop receipt check for a settled field car that streams out.
+SCExpeditionCar.lua	Car.applyRestoreOverrides	0	1	0	0	Move the existing car restore override from Restore.installCar.
 SCExpeditionCar.lua	Car.boardMember	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	Car.releaseTrapLineCarForReunion	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	Car.requestReturn	0	7	0	0	Existing cross-module trip-type dependency outside the feature owner.

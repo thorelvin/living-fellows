@@ -348,7 +348,7 @@ do
     local fieldPlan={field=true,vehicle=car,sqlId=33,script="Base.TestCar",name="Test car",distance=4000,
         estimatedHours=.2,homeStop=stop,seats={[F.records[1].id]=0,[F.records[2].id]=1},
         fuel=10,departure={x=100,y=100,z=0},heading=0}
-    SC.ExpeditionCar={fieldFingerprint=function() return fingerprint end,
+    SC.ExpeditionCar=setmetatable({fieldFingerprint=function() return fingerprint end,
         preflightField=function() drivePlans=drivePlans+1 return fieldPlan,nil,{name="Test car",seats=2,neededSeats=2} end,
         prepareField=function(input,value,baseValue,options)
             assert(value==car and options.reviewedPlan==fieldPlan,"dispatch retains the exact reviewed car route")
@@ -372,7 +372,7 @@ do
             if not ready then return false,reason end
             trip.scout.vehicle.state,trip.scout.vehicle.engineStopped="abandoned",true
             return true
-        end}
+        end}, { __index = previousCar })
     SC.VehicleUnload={eligible=function() return false,"car_not_parked_at_base" end,
         takeExact=function() takes=takes+1 return false,"must_not_take_roadside_cargo" end}
     local chosen={records=F.selection.records,travelMode="drive",vehicle=car,vehicleSqlId=33}
@@ -1031,7 +1031,7 @@ do
         trip.scout.vehicle={field=true,sqlId=55,state="driving_home"}
         trip.scout.home.vehicleSqlId=55
         for _,member in ipairs(trip.roster) do member.actor.vehicle=car end
-        SC.ExpeditionCar={holdHome=function(active)
+        SC.ExpeditionCar=setmetatable({holdHome=function(active)
             assert(active==trip and F.records[1].actor.vehicle==car and F.records[2].actor.vehicle==car,
                 "a driving radio Hold retains the exact chosen car and both actual seats")
             holds=holds+1
@@ -1053,7 +1053,7 @@ do
             for _,member in ipairs(active.roster) do member.actor.vehicle=nil end
             active.scout.vehicle.state="abandoned"
             return true,"car_abandoned"
-        end}
+        end}, { __index = oldCar })
         SC.Driving={release=function() return true end}
         SC.Vehicle.prepareDriverKeyReset=function() return true end
         reply=send(trip,"hold")

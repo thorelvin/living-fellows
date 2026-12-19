@@ -1175,7 +1175,7 @@ local function departureSharedCargo(active, preparation, cargoReady)
     for _, row in ipairs(preparation.members) do
         if row.ready and type(row.assessment) == "table" and row.assessment.cargoReady == true then cargoReady = true break end
     end
-    if not cargoReady and scout.vehicle and scout.vehicle.state ~= "abandoned"
+    if not cargoReady and scout.vehicle and SC.ExpeditionCar.active(scout.vehicle)
         and SC.Vehicle and SC.Vehicle.loadedBySqlId and SC.Vehicle.cargoPart then
         local car = SC.Vehicle.loadedBySqlId(scout.vehicle.sqlId)
         local trunk
@@ -1486,14 +1486,14 @@ local function prepareLaunchRoute(plan, context)
 end
 
 local function departureCarDescriptor(car, returnPoint)
-    return {
-        state = "walking_to_car", leg = "outbound",
+    return SC.ExpeditionCar.initializeDeparture({
+        leg = "outbound",
         sqlId = car.sqlId, script = car.script, seats = car.seats, parkingZoneId = car.zone.id,
         parking = { x1 = car.zone.x1, y1 = car.zone.y1, x2 = car.zone.x2, y2 = car.zone.y2, z = 0 },
         departure = car.departure, homeRoadEntry = copyPoint(car.entry), homeRoadEntrySource = "bay",
         departureHeading = car.heading, home = copyPoint(returnPoint), siteStop = car.exit,
         departureFuel = car.fuel,
-    }
+    })
 end
 
 local function buildScout(plan, context, tripType, policy, extended)
@@ -2094,7 +2094,7 @@ end
 
 local function activeWoodCar(itinerary)
     local car = itinerary and itinerary.vehicle
-    return car and car.state ~= "abandoned" and car or nil
+    return car and SC.ExpeditionCar.active(car) and car or nil
 end
 
 function Expedition.woodRequestFor(actor)
@@ -2837,20 +2837,10 @@ function Restore.installCar(savedScout, car, carReason)
         scout.vehicle, scout.travelMode, scout.roadRoute, scout.road = nil, "straight", nil, nil
         return
     end
-    local savedPhase, carSaved = savedScout.phase, savedScout.vehicle
-    local search = scout.search
-    if savedPhase == "returning_to_car" and car.leg == "home"
-        and search and TripKinds.forRequest(search.request) == TripKinds.byId("fishing") then
-        car.state = "returning_to_car"
-    end
-    -- No seat or engine action has begun during gear preparation.
-    if (scout.fishingPreparation or scout.departurePreparation or line and line.phase == "preparing")
-        and type(carSaved) == "table" and carSaved.state == "walking_to_car" then
-        car.state = "walking_to_car"
-    end
+    SC.ExpeditionCar.applyRestoreOverrides(car, savedScout, scout, line, TripKinds)
     scout.vehicle = car
-    scout.travelMode = car.state == "abandoned" and "straight" or "drive"
-    Phases.restore(scout, Restore.phaseAfterCar(savedPhase, car))
+    scout.travelMode = SC.ExpeditionCar.active(car) and "drive" or "straight"
+    Phases.restore(scout, Restore.phaseAfterCar(savedScout.phase, car))
 end
 
 function Restore.car(saved)
@@ -3636,7 +3626,7 @@ end
 function Expedition._requestReturn(reason)
     local scout = mission.scout
     local car = scout.vehicle
-    if car and car.state ~= "abandoned" then
+    if car and SC.ExpeditionCar.active(car) then
         local accepted, why = SC.ExpeditionCar.requestReturn(mission, SC.GameplayUtil.nowMs(), reason)
         if accepted then
             cancelFishingPreparation()
@@ -4195,7 +4185,7 @@ function Radio.recall(order)
     end
     local scout = mission.scout
     local car = scout and scout.vehicle
-    if car and car.state ~= "abandoned" then
+    if car and SC.ExpeditionCar.active(car) then
         local requested, why = SC.ExpeditionCar.requestReturn(mission, SC.GameplayUtil.nowMs(), "radio_return")
         if not requested and not TripKinds.radioReturnPending(mission.scout) then return false, why end
         cancelFishingPreparation()
@@ -6245,7 +6235,7 @@ end
 function Expedition._pulseStalledReturn(scout, pause, now)
     if pause.playerHold == true or scout.phase ~= "inbound" or scout.kind == "home"
         or (scout.travelMode ~= "road" and scout.travelMode ~= "straight")
-        or scout.vehicle and scout.vehicle.state ~= "abandoned"
+        or scout.vehicle and SC.ExpeditionCar.active(scout.vehicle)
         or scout.travelBudget and scout.legs >= scout.travelBudget.limit then return false end
     local leader, U = mission.leader.actor, SC.GameplayUtil
     local source = leader:getCurrentSquare()
@@ -7051,8 +7041,7 @@ function ScoutPulse.trapReturn(scout, frame)
     if work and work.pendingReturn then
         local accepted = startReturnFromSite(scout, work.pendingReturn)
         local car = scout.vehicle
-        if not accepted and car and (car.state == "held" or car.state == "interrupted_by_load"
-            or car.state == "fallback_unloading" or car.state == "boarding_rollback") then
+        if not accepted and car and SC.ExpeditionCar.recovering(car) then
             SC.ExpeditionCar.pulse(mission, now)
         end
         return true
@@ -7090,17 +7079,15 @@ function ScoutPulse.woodCarReturn(scout, frame)
     if work and work.pendingCarReturnReason and SC.ExpeditionCar then
         local reason = work.pendingCarReturnReason
         local car = scout.vehicle
-        if not car or car.state == "abandoned" then
+        if not car or not SC.ExpeditionCar.active(car) then
             work.pendingCarReturnReason = nil
             startReturnFromSite(scout, reason)
-        elseif car.leg == "home" or car.state == "home_wait" then
+        elseif SC.ExpeditionCar.homeward(car) then
             work.pendingCarReturnReason, work.pendingReturnReason = nil, nil
         else
             local accepted = SC.ExpeditionCar.requestReturn(mission, now, reason)
             if not accepted and not work.preparation
-                and (car.state == "held" or car.state == "interrupted_by_load"
-                    or car.state == "fallback_unloading" or car.state == "boarding_rollback"
-                    or car.state == "unloading_site") then
+                and (SC.ExpeditionCar.recovering(car) or car.state == "unloading_site") then
                 SC.ExpeditionCar.pulse(mission, now, scoutWorldHour())
             end
         end
@@ -7582,7 +7569,7 @@ function ScoutPulse.reunion(scout, frame)
         and SC.BaseLife.active().id == mission.homeBaseId
         and (SC.BaseLife.isInside(mission.leader.actor)
             or SC.BaseLife.isInside(mission.leader.actor, "parking"))
-        and (not scout.vehicle or scout.vehicle.state == "home_wait" or scout.vehicle.state == "abandoned")
+        and (not scout.vehicle or SC.ExpeditionCar.settled(scout.vehicle))
     local searchSite = reunionDue and search ~= nil and scout.site ~= nil
         and SC.ExpeditionPlaces and type(SC.ExpeditionPlaces.siteContainsPoint) == "function"
         and SC.ExpeditionPlaces.siteContainsPoint(scout.site.id,
@@ -8775,7 +8762,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
     if not camp then homecomingRecord() end
     if mission.scout and mission.scout.vehicle then
         local car = mission.scout.vehicle
-        if car.state ~= "home_wait" and car.state ~= "abandoned" then
+        if not SC.ExpeditionCar.settled(car) then
             return false, "car_return_unsettled"
         end
         if camp then
@@ -9401,7 +9388,7 @@ end
 
 function ExpeditionPulse.recoverDriver()
     if mission.scout and mission.scout.vehicle
-        and mission.scout.vehicle.state ~= "abandoned" then
+        and SC.ExpeditionCar.active(mission.scout.vehicle) then
         local recovered, reason = SC.ExpeditionCar.recoverDeadDriver(mission)
         if recovered ~= true then
             return false, reason or "driver_dead_recovery"

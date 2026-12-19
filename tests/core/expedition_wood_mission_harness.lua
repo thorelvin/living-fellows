@@ -1,6 +1,10 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
 local E, W, F = SC.Expedition, SC.ExpeditionWood, SC.ExpeditionForests
+local realCar = SC.ExpeditionCar
+local function carStub(methods)
+    return setmetatable(methods, { __index = realCar })
+end
 local metadataPreview = F.preview
 local metadataNearCar = F.nearCar
 local checks, hour, slot, departures = 0, 5, nil, 0
@@ -69,7 +73,7 @@ near.id, near.anchor.x, near.bounds.x1, near.bounds.x2 = "near", 170, 162, 178
 far.id, far.anchor.x, far.bounds.x1, far.bounds.x2 = "far", 500, 492, 508
 F.preview = function() return { candidates = { site, near, far } } end
 F.nearCar = function() return { candidates = { near, far } } end
-SC.ExpeditionCar = { preflight = function() return { exit = { x = 130, y = 100, z = 0 } } end }
+SC.ExpeditionCar = carStub({ preflight = function() return { exit = { x = 130, y = 100, z = 0 } } end })
 E.start = function(_, plan) captured = plan return false, "captured" end
 E.startWoodCollection(roster, { travelMode = "drive" })
 check(captured and #captured.wood.sites == 2 and captured.wood.sites[2].id == "near",
@@ -156,7 +160,7 @@ E.pulse()
 check(voiceCalls[1] == "pulse:true", "each expedition pulse is offered to the voice layer")
 check(active.routeWaypoint == nil and verifyCalls == 0, "preparing crew cannot begin travel or site work")
 local recallRetries, normalCar = 0, SC.ExpeditionCar
-SC.ExpeditionCar = { requestReturn = function() recallRetries = recallRetries + 1 return false, "wood_work_settling" end }
+SC.ExpeditionCar = carStub({ requestReturn = function() recallRetries = recallRetries + 1 return false, "wood_work_settling" end })
 active.scout.vehicle = { state = "walking_to_car", leg = "outbound" }
 active.scout.wood.pendingCarReturnReason = "radio_return"
 E.pulse()
@@ -267,7 +271,7 @@ check(active.scout.wood.acquisitions[1].id == "log-1", "save data shares no muta
 saved = E.export()
 active.scout.wood.testDone = true
 local originalController, delegated, homePulses = SC.ExpeditionCar, {}, 0
-SC.ExpeditionCar = {
+SC.ExpeditionCar = carStub({
     requestReturn = function(m, _, reason)
         delegated[#delegated + 1] = reason
         m.scout.vehicle.leg = "home"
@@ -277,7 +281,7 @@ SC.ExpeditionCar = {
         return true
     end,
     pulse = function() homePulses = homePulses + 1 return true end,
-}
+})
 active.scout.vehicle, active.scout.phase = { state = "driving_out", leg = "outbound" }, "driving_out"
 hour, timeOfDay = 38, 21
 E.pulse()
@@ -298,10 +302,10 @@ local recoveryPulses = 0
 active.scout.vehicle = { state = "held", leg = "outbound" }
 active.scout.phase = "returning_to_car"
 active.scout.wood.pendingCarReturnReason = "wood_quantity_met"
-SC.ExpeditionCar = {
+SC.ExpeditionCar = carStub({
     requestReturn = function() return false, "car_recovery_required" end,
     pulse = function(m) recoveryPulses = recoveryPulses + 1; m.scout.vehicle.state = "abandoned"; return true end,
-}
+})
 E.pulse()
 check(recoveryPulses == 1 and active.scout.vehicle.state == "abandoned",
     "pending car recall lets held-car recovery advance instead of starving its pulse")
@@ -336,7 +340,7 @@ local protectedTrip, normalCarController = E.current(), SC.ExpeditionCar
 local carTravelPulses = 0
 protectedTrip.scout.phase = "driving_out"
 protectedTrip.scout.vehicle = { state = "driving_out", sqlId = 44 }
-SC.ExpeditionCar = { pulse = function() carTravelPulses = carTravelPulses + 1 return true end }
+SC.ExpeditionCar = carStub({ pulse = function() carTravelPulses = carTravelPulses + 1 return true end })
 E.pulse()
 check(protectedTrip.scout.phase == "driving_out" and carTravelPulses == 1
     and protectedTrip.scout.wood.endReason == nil,
@@ -361,7 +365,7 @@ do
     returned.scout.vehicle = { state = "abandoned", leg = "home", blocker = "parking_approach_blocked" }
     leader.x, follower.x = 112, 111
     local fixtureCar = SC.ExpeditionCar
-    SC.ExpeditionCar = { pulse = function() return false end }
+    SC.ExpeditionCar = carStub({ pulse = function() return false end })
     SC.GameplayUtil.gridSquare = function(x, y, z) return { x = x, y = y, z = z } end
     local finishCalls = 0
     E.finishAtPlayer = function()
@@ -417,7 +421,7 @@ F.verify = function()
     fallbackChecks = fallbackChecks + 1
     return fallbackChecks >= 3, fallbackChecks >= 3 and "forest_verified" or "forest_no_mature_trees"
 end
-SC.ExpeditionCar = { pulse = function() return false end }
+SC.ExpeditionCar = carStub({ pulse = function() return false end })
 leader.x, leader.y, follower.x, follower.y = 140, 100, 141, 100
 E.pulse()
 check(fallback.scout.wood.siteIndex == 2 and fallback.scout.destination.x == 170,
@@ -456,10 +460,10 @@ F.preview = metadataPreview
 F.reset()
 captured = nil
 E.start = function(_, plan) captured = plan return false, "captured" end
-SC.ExpeditionCar = { preflight = function(_, _, _, destination)
+SC.ExpeditionCar = carStub({ preflight = function(_, _, _, destination)
     routeChecks = routeChecks + 1
     return { exit = destination.x >= 400 and destination or { x = 0, y = 0, z = 0 } }
-end }
+end })
 for _ = 1, 200 do
     local before = routeChecks
     local _, reason = E.startWoodCollection(roster, { travelMode = "drive" })
@@ -554,7 +558,7 @@ do
     expected = follower
     E.updateDeparturePreparation(follower)
     local car, carPulses = SC.ExpeditionCar, 0
-    SC.ExpeditionCar = { pulse = function() carPulses = carPulses + 1 return true end }
+    SC.ExpeditionCar = carStub({ pulse = function() carPulses = carPulses + 1 return true end })
     trip.scout.vehicle = { state = "walking_to_car", leg = "outbound" }
     E.pulse()
     check(carPulses == 0 and departures == beforeDeparture and trip.routeWaypoint == nil,
@@ -636,10 +640,10 @@ do
     local target=T.resolveWoodArea({x1=132,y1=92,x2=199,y2=125,z=0},T.context(leader,"straight"))
     local carService=SC.ExpeditionCar
     local routeCalls=0
-    SC.ExpeditionCar={preflight=function()
+    SC.ExpeditionCar=carStub({preflight=function()
         routeCalls=routeCalls+1
         return {exit=routeCalls==1 and {x=220,y=100,z=0} or {x=165,y=100,z=0}}
-    end}
+    end})
     local tripPlan,why=E.previewWoodAreaStop(roster,target,{})
     check(not tripPlan and why=="wood_area_route_pending" and routeCalls==1,"one failed hauling stop consumes only one route attempt")
     tripPlan=E.previewWoodAreaStop(roster,target,{})
@@ -690,7 +694,7 @@ do
     local priorNative=SC.NativeActions
     SC.NativeActions={workKind=function() end}
     local function carCopy(value) return value and value.sqlId==41 and value or nil end
-    SC.ExpeditionCar={copyDescriptor=carCopy,exportDescriptor=carCopy,restoreDescriptor=carCopy,pulse=function() return false end}
+    SC.ExpeditionCar=carStub({copyDescriptor=carCopy,exportDescriptor=carCopy,restoreDescriptor=carCopy,pulse=function() return false end})
     SC.Vehicle={prepareDriverKeyReset=function() return true end}
     SC.Driving={release=function() return true end}
     prepared=true
