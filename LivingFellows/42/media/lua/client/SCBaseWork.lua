@@ -4037,9 +4037,8 @@ local cancelParticipants = {
 }
 
 local function callCancelParticipant(participant, actor, reason, cancelReason)
-    local owner = SC[participant.module]
+    local callback, owner = SC.CampJobs.resolveMethod(participant.module, participant.fn, not participant.tableOwner)
     if not owner or (participant.tableOwner and type(owner) ~= "table") then return true, true end
-    local callback = owner[participant.fn]
     if (participant.guard == "function" and type(callback) ~= "function")
         or (participant.guard == "present" and not callback) then return true, true end
     local argument = cancelReason
@@ -4128,9 +4127,9 @@ local function cancelFieldJob(job, jobId, ownerId, reason)
         return true, "base_job_not_started"
     end
     local entry = jobEntry(job)
-    local work = entry and SC[entry.owner]
-    if not work or type(work.cancel) ~= "function" then return true, "base_job_not_started" end
-    local stopped, why = work.cancel(actor, reason or "trap_job_cancelled", job)
+    local cancel = entry and SC.CampJobs.resolveMethod(entry.owner, "cancel")
+    if not cancel then return true, "base_job_not_started" end
+    local stopped, why = cancel(actor, reason or "trap_job_cancelled", job)
     if stopped ~= true then return false, why end
     local state = states[actor]
     if state and state.jobId == jobId then
@@ -4495,16 +4494,14 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
         return true, "base_job_not_started"
     end
     if policy.expiredWork == "dressings" and target and target.dressingBatch then
-        local washing = SC[policy.owner]
-        if washing and type(washing.reconcileExpiredJob) == "function" then
-            return washing.reconcileExpiredJob(job, ownerId)
-        end
+        local reconcile = SC.CampJobs.resolveMethod(policy.owner, "reconcileExpiredJob")
+        if reconcile then return reconcile(job, ownerId) end
         return false, "dressing_wash_uncertain"
     end
     if policy.expiredWork == "floorCargo" and target and (target.floorCargo or target.floorStack)
         and BaseWork.workerUnregistered(ownerId) then
-        local sorting = SC[policy.owner]
-        if sorting and type(sorting.cancel) == "function" then return sorting.cancel(nil, job) end
+        local cancel = SC.CampJobs.resolveMethod(policy.owner, "cancel")
+        if cancel then return cancel(nil, job) end
         return false, "floor_sort_cancel_unavailable"
     end
     if target and type(target.yardUnstack) == "table" then
@@ -4520,16 +4517,12 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
     policy = SC.CampJobs.definition(job.type)
     local route = policy.expiredWork
     if route == "production" then
-        local work = SC[policy.owner]
-        if work and type(work.reconcileExpiredJob) == "function" then
-            return work.reconcileExpiredJob(job, ownerId)
-        end
+        local reconcile = SC.CampJobs.resolveMethod(policy.owner, "reconcileExpiredJob")
+        if reconcile then return reconcile(job, ownerId) end
         return false, "expired_job_subsystem_owned"
     elseif route == "chef" then
-        local work = SC[policy.owner]
-        if work and type(work.reconcileExpiredJob) == "function" then
-            return work.reconcileExpiredJob(job)
-        end
+        local reconcile = SC.CampJobs.resolveMethod(policy.owner, "reconcileExpiredJob")
+        if reconcile then return reconcile(job) end
         if SC.CampJobs.hasOutstandingWork(job) then return false, "base_work_cancel_unavailable" end
         return releaseExpiredWorkerJob(job)
     elseif route == "goneWorker" then

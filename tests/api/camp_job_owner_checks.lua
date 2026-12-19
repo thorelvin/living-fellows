@@ -3,14 +3,6 @@
 local SC, fields = LivingFellows, { "abandonMethod", "cancelMethod", "claimMethod",
     "retireWorkerMethod", "roleLossCheck" }
 local jobs = SC.CampJobs
-local routes = {
-    workOrder = { "Commands", "cancelBaseJob" }, farm = { "FarmWork", "cancelJob" },
-    chef = { "ChefWork", "cancelJob" }, preserve = { "Preserve", "cancelJob" },
-    leasedBuild = { "BaseWork", "cancelJob" }, stockTransfer = { "BaseWork", "cancelJob" },
-    baseWork = { "BaseWork", "cancelJob" }, gatherOrder = { "BaseLife", "cancelGatherOrder" },
-    productionOrder = { "BaseLife", "cancelProductionOrder" },
-}
-local retires = { command = routes.workOrder, cancel = { "BaseLife", "cancelJob" } }
 local checked, kinds = 0, 0
 local function resolve(kind, field, owner, method)
     assert(jobs.resolveMethod(owner, method),
@@ -23,11 +15,10 @@ for kind in pairs(jobs.types) do
         local entry = jobs.definition(kind)
         assert(type(SC[entry.owner]) == "table", "real owner missing for " .. kind)
         for _, field in ipairs(fields) do
-            if field == "abandonMethod" and entry[field] == "remove" then
-                assert(entry.orderFamily, "only a settled parent order may request direct queue removal")
-            elseif entry[field] then
-                resolve(kind, field, entry.owner, entry[field])
-            end
+            if entry[field] then resolve(kind, field, entry.owner, entry[field]) end
+        end
+        if entry.removeOnAbandon then
+            assert(entry.orderFamily, "only a settled parent order may request direct queue removal")
         end
         if entry.retryHook then resolve(kind, "retryHook", entry.retryHookOwner, entry.retryHook) end
         if entry.leaveDutyCheck then resolve(kind, "leaveDutyCheck", entry.owner, entry.leaveDutyCheck.method) end
@@ -36,18 +27,14 @@ for kind in pairs(jobs.types) do
         end
         local update = assert(entry.update, "checked update missing for " .. kind)
         resolve(kind, "update", update.owner or entry.owner, update.method)
-        if entry.cancelRoute then
-            local route = assert(routes[entry.cancelRoute], "unchecked cancel route for " .. kind)
-            resolve(kind, "cancelRoute", route[1], route[2])
-        end
-        if entry.retireRoute then
-            local route = assert(retires[entry.retireRoute], "unchecked retire route for " .. kind)
-            resolve(kind, "retireRoute", route[1], route[2])
-        end
+        if entry.cancel then resolve(kind, "cancel", entry.cancel.owner or entry.owner, entry.cancel.method) end
+        if entry.retire then resolve(kind, "retire", entry.retire.owner or entry.owner, entry.retire.method) end
     end
 end
 assert(kinds == 29, "invalid definition was dropped from the 29 shipped types")
-assert(checked == 69, "expected all real dispatch, owner and route lookups")
+local defaultRetirement = jobs.retireHook({})
+resolve("default", "retire", defaultRetirement.owner, defaultRetirement.method)
+assert(checked == 68, "expected all real dispatch, owner and route lookups")
 local added, reason = jobs.define("test.too-late", {})
 assert(added == false and reason == "sealed" and jobs.types["test.too-late"] == nil,
     "real Bootstrap must close registration before the world is restored")

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.399 - Per-kind camp job settlement
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Resolves cancellation, retirement and abandonment through late-bound job hooks with the existing outcomes and call order.
+
 ## 0.27.398 - Per-kind camp work dispatch
 
 Bridge protocol 42.22-isocompanion-41.

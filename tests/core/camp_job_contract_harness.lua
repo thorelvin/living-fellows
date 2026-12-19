@@ -7,7 +7,7 @@ local function count(rows)
     return total
 end
 
-assert(count(jobs.contract) == 60 and count(jobs.types) == 29 and jobs.updateContract.method.type == "method",
+assert(count(jobs.contract) == 62 and count(jobs.types) == 29 and jobs.updateContract.method.type == "method",
     "the catalog must expose the full definition and worker update contracts")
 for field, shape in pairs(jobs.contract) do
     assert(type(shape.type) == "string" and type(shape.meaning) == "string" and shape.meaning ~= "", field)
@@ -55,7 +55,9 @@ do
     refused({ aliasOf = "test.unavailable" }, "invalid_alias")
     refused({ aliasOf = "haul" }, "invalid_alias")
     refused({ aliasOf = "sort", watchDuty = true }, "alias_has_policy")
-    assert(logCount == 24)
+    refused({ cancel = { method = "works", arg = "unused" } }, "invalid_value:definition.cancel.arg")
+    refused({ retire = { arg = "jobWorker" } }, "missing_field:definition.retire.method")
+    assert(logCount == 26)
     print = originalPrint
 end
 
@@ -68,6 +70,7 @@ local spec = {
     longRetryReasons = { { contains = "receipt", blocksAutoRetry = false } },
     leaveDutyCheck = { role = "porter", method = "check" },
     settleAbandon = { busy = method },
+    cancel = { method = method, arg = "jobWorker" },
     upkeepOrder = 3,
     update = { method = method, arg = "runtime" },
 }
@@ -78,6 +81,9 @@ assert(jobs.types["test.fixture:porter"] and jobs.upkeepKinds[3] == "test.fixtur
     and row.longRetryReasons[1].blocksAutoRetry == false and row.settleAbandon.busy == method
     and row.update ~= spec.update and row.update.method == method,
     "one atomic registration must publish the detached definition and all secondary indexes")
+local job = { type = "test.fixture:porter" }
+assert(jobs.runSettlement(jobs.cancelHook(job), job) == 2,
+    "direct settlement hooks receive the original argument count, including an absent worker")
 spec.affinity.farmer = 99
 spec.longRetryReasons[1].contains = "mutated"
 spec.leaveDutyCheck.role = "medic"
@@ -115,4 +121,4 @@ ok, reason = jobs.define("test.late", {})
 assert(ok == false and reason == "sealed" and not jobs.types["test.late"],
     "the irreversible seal must refuse new types atomically")
 
-SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=60 bad_definitions=24"
+SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=62 bad_definitions=26"

@@ -127,13 +127,60 @@ end
 -- Routine jobs dispatch through BaseWork when no specialized update is declared.
 Jobs.choreUpdate = { owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" }
 
+-- Shared argument shapes keep calls through existing owner methods exact.
+local settlements = {
+    barricade = {
+        owner = "Commands", method = "cancelBaseJob", arg = "idReason",
+        reason = "base_job_cancelled", unavailable = "barricade_cancel_unavailable",
+        fallback = "barricade_cancel_pending",
+    },
+    build = {
+        owner = "BaseWork", method = "cancelJob", arg = "idWorkerReason",
+        reason = "base_job_cancelled", unavailable = "base_work_cancel_unavailable",
+        fallback = "base_job_cancel_failed", applies = function(job) return job.reservedBy ~= nil end,
+    },
+    farm = { method = "cancelJob", arg = "idReason",
+        reason = "farm_job_cancelled", fallback = "farm_recovery_pending" },
+    chef = { method = "cancelJob", arg = "jobWorker", fallback = "chef_recovery_pending" },
+    preserve = { method = "cancelJob", arg = "jobWorker", raw = true,
+        unavailable = "base_work_cancel_unavailable" },
+    worker = {
+        owner = "BaseWork", method = "cancelJob", arg = "idWorkerReason",
+        reason = "base_job_cancelled", unavailable = "base_work_cancel_unavailable",
+        fallback = "base_job_cancel_failed",
+    },
+    retireBarricade = { owner = "Commands", method = "cancelBaseJob", arg = "idReason",
+        reason = "base_job_cancelled", raw = true, allowAwayFromCamp = true },
+    retireWorker = { owner = "BaseWork", method = "reconcileExpiredJob", arg = "jobWorker", raw = true },
+    gather = { owner = "BaseLife", method = "cancelGatherOrder", arg = "order", raw = true, ownsRemoval = true },
+    production = { owner = "BaseLife", method = "cancelProductionOrder", arg = "order", raw = true, ownsRemoval = true },
+}
+settlements.medical = {
+    owner = settlements.worker.owner, method = settlements.worker.method, arg = settlements.worker.arg,
+    reason = settlements.worker.reason, unavailable = settlements.worker.unavailable,
+    fallback = settlements.worker.fallback, applies = function(job) return Jobs.isMedicalVisit(job) end,
+}
+
+function settlements.orderApplies(job)
+    return type(job.target) == "table" and job.target.orderId
+end
+settlements.gather.applies = settlements.orderApplies
+settlements.production.applies = settlements.orderApplies
+
+settlements.arguments = {
+    idReason = function(method, job, _, reason) return method(job.id, reason) end,
+    idWorkerReason = function(method, job, worker, reason) return method(job.id, worker, reason) end,
+    jobWorker = function(method, job, worker) return method(job, worker) end,
+    order = function(method, job) return method(job.target.orderId) end,
+}
+
 local builtins = {
     barricade = {
         actorCancel = "none",
         actorCancelReason = "The active barricade command settles through the command lifecycle.",
         owner = "BaseWork",
-        cancelRoute = "workOrder",
-        retireRoute = "command",
+        cancel = settlements.barricade,
+        retire = settlements.retireBarricade,
         affinity = { generalist = 2, guard = 4, builder = 9, maintainer = 25 },
         update = { kind = "barricade", owner = "BaseWork", method = "updateBarricadeJob",
             arg = "player_runtime" },
@@ -144,7 +191,7 @@ local builtins = {
         actorCancel = "build",
         settleAbandon = { base_job_owner_state_missing = "abandonBuild" },
         owner = "BaseWork",
-        cancelRoute = "leasedBuild",
+        cancel = settlements.build,
         affinity = { generalist = 2, builder = 10 },
         update = { kind = "build", owner = "BaseWork", method = "updateBuildJob", arg = "player_runtime" },
         constructionKind = "build",
@@ -154,7 +201,7 @@ local builtins = {
         roleLoss = { ["*"] = "cancel_assigned" },
         owner = "TrapCraftWork",
         receiptKind = "craft",
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         cancelWork = "field",
         cancelOnLeaseExit = true,
         retireManaged = true,
@@ -168,7 +215,7 @@ local builtins = {
     clean = {
         actorCancel = "jobReceipts",
         owner = "BaseWork",
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         cancelWork = "clean",
         expiredWork = "cleanLoans",
         checkCleaningSupplies = true,
@@ -185,7 +232,7 @@ local builtins = {
         owner = "ChefWork",
         receiptKind = "cook",
         cancelMethod = "cancelJob",
-        cancelRoute = "chef",
+        cancel = settlements.chef,
         retireManaged = true,
         forgetGone = true,
         expiredWork = "chef",
@@ -209,7 +256,7 @@ local builtins = {
         owner = "Preserve",
         receiptKind = "preserve",
         cancelMethod = "cancelJob",
-        cancelRoute = "preserve",
+        cancel = settlements.preserve,
         claimMethod = "claimable",
         retireWorkerMethod = "retireWorker",
         pauseOnRelease = true,
@@ -225,7 +272,7 @@ local builtins = {
         actorCancel = "none",
         actorCancelReason = "Downtime owns the routine action and its cancellation.",
         owner = "Downtime",
-        retireRoute = "cancel",
+        retireRemove = true,
         watchDuty = true,
         affinity = { generalist = 3, quartermaster = 4 },
         workVoiceGroup = "repair",
@@ -236,7 +283,7 @@ local builtins = {
         abandonFailureReason = "farm_release_failed",
         receiptKind = "farm",
         cancelMethod = "cancelJob",
-        cancelRoute = "farm",
+        cancel = settlements.farm,
         roleLoss = { farmer = "cancel_assigned_release_leased" },
         roleLossTargetFlag = "animal",
         roleLossCheck = "canCancelJob",
@@ -256,7 +303,7 @@ local builtins = {
     fetch = {
         actorCancel = "cargo",
         owner = "BaseWork",
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         giveWayToBodies = true,
         watchDuty = true,
         affinity = {
@@ -272,7 +319,7 @@ local builtins = {
         roleLoss = { forager = "cancel_assigned" },
         owner = "ForagerWork",
         receiptKind = "forage",
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         cancelWork = "field",
         cancelOnLeaseExit = true,
         retireManaged = true,
@@ -289,8 +336,8 @@ local builtins = {
     },
     gather_materials = {
         owner = "GatherWork",
-        abandonMethod = "remove",
-        cancelRoute = "gatherOrder",
+        removeOnAbandon = true,
+        cancel = settlements.gather,
         retireManaged = true,
         orderFamily = "gather",
         expiredWork = "goneWorker",
@@ -301,7 +348,7 @@ local builtins = {
     generator_service = {
         owner = "GeneratorServices",
         exactCargo = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         expiredWork = "fuelReceipt",
         reach = "generator",
         update = { kind = "generator_service", method = "update", completes = true },
@@ -312,7 +359,7 @@ local builtins = {
     inflate_tires = {
         owner = "VehicleUpkeep",
         exactCargo = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
         longRetryReasons = fuelLongRetryReasons,
@@ -328,8 +375,8 @@ local builtins = {
     },
     production = {
         owner = "Production",
-        abandonMethod = "remove",
-        cancelRoute = "productionOrder",
+        removeOnAbandon = true,
+        cancel = settlements.production,
         retireManaged = true,
         orderFamily = "production",
         expiredWork = "production",
@@ -347,7 +394,7 @@ local builtins = {
         pauseOnRelease = true,
         pauseOnBlock = true,
         requirePauseOwner = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         cancelWork = "radio",
         watchDuty = true,
         earlyRetryByReason = radioRetry,
@@ -357,7 +404,7 @@ local builtins = {
     refuel_generator = {
         owner = "GeneratorRefuel",
         exactCargo = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         expiredWork = "fuelReceipt",
         reach = "generator",
         longRetryReasons = fuelLongRetryReasons,
@@ -368,7 +415,7 @@ local builtins = {
     refuel_vehicle = {
         owner = "VehicleRefuel",
         exactCargo = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
         longRetryReasons = fuelLongRetryReasons,
@@ -381,7 +428,7 @@ local builtins = {
         actorCancel = "none",
         actorCancelReason = "Downtime owns the routine action and its cancellation.",
         owner = "Downtime",
-        retireRoute = "cancel",
+        retireRemove = true,
         watchDuty = true,
         affinity = { generalist = 3, builder = 5, maintainer = 15 },
         workVoiceGroup = "repair",
@@ -389,7 +436,8 @@ local builtins = {
     replace_bandage = {
         actorCancel = "medicalVisits",
         owner = "Medical",
-        retireRoute = "cancel",
+        cancel = settlements.medical,
+        retireRemove = true,
         watchDuty = true,
         affinity = { generalist = 2, medic = 10 },
         update = { kind = "medical", owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" },
@@ -397,7 +445,7 @@ local builtins = {
     sort = {
         actorCancel = "cargo",
         owner = "BaseWork",
-        cancelRoute = "stockTransfer",
+        cancel = settlements.worker,
         giveWayToBodies = true,
         stockBatch = true,
         watchDuty = true,
@@ -415,7 +463,7 @@ local builtins = {
         requirePauseOwner = true,
         receiptKind = "floor",
         pauseOnRelease = true,
-        cancelRoute = "stockTransfer",
+        cancel = settlements.worker,
         cancelWork = "floor",
         expiredWork = "floorCargo",
         giveWayToBodies = true,
@@ -433,7 +481,7 @@ local builtins = {
     stack_logs = {
         owner = "LogYard",
         exactCargo = true,
-        cancelRoute = "stockTransfer",
+        cancel = settlements.worker,
         forwardReleaseReason = true,
         expiredWork = "fuelReceipt",
         reach = "logYard",
@@ -446,7 +494,7 @@ local builtins = {
         roleLoss = { trapper = "cancel_assigned" },
         owner = "TrapperWork",
         receiptKind = "actor",
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         cancelWork = "field",
         cancelOnLeaseExit = true,
         retireManaged = true,
@@ -465,7 +513,7 @@ local builtins = {
         roleLoss = { trapper = "cancel_assigned" },
         owner = "TrapCraftWork",
         receiptKind = "craft",
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         cancelWork = "field",
         cancelOnLeaseExit = true,
         retireManaged = true,
@@ -481,7 +529,7 @@ local builtins = {
         settleAbandon = { car_trunk_locked = "abandonLockedTrunk" },
         owner = "VehicleUnload",
         exactCargo = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         reach = "parking",
         affinity = { generalist = 5, quartermaster = 12 },
         update = { kind = "unload_vehicle", method = "update", unavailable = "vehicle_unload_unavailable",
@@ -493,7 +541,7 @@ local builtins = {
             destination_full = "abandonCarriedBatch" },
         owner = "BandageWashing",
         receiptKind = "dressings",
-        cancelRoute = "stockTransfer",
+        cancel = settlements.worker,
         cancelWork = "washBatch",
         cancelBatchOnRelease = true,
         expiredWork = "dressings",
@@ -506,7 +554,7 @@ local builtins = {
     wash_vehicle = {
         owner = "VehicleUpkeep",
         exactCargo = true,
-        cancelRoute = "baseWork",
+        cancel = settlements.worker,
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
         longRetryReasons = fuelLongRetryReasons,
@@ -540,9 +588,22 @@ Jobs.updateContract = {
         meaning = "When an unhandled update should block the job." },
 }
 
+Jobs.settlementContract = {
+    owner = { type = "identifier", meaning = "Owner override for a settlement hook shared by different types." },
+    method = { type = "method", meaning = "Late-bound settlement callback or a direct function." },
+    arg = { type = "string", allowed = settlements.arguments, meaning = "Existing callback argument shape." },
+    reason = { type = "string", meaning = "Reason passed to a cancellation callback." },
+    fallback = { type = "string", meaning = "Failure reason used when the callback returns none." },
+    unavailable = { type = "string", meaning = "Failure reason used when the owner is unavailable." },
+    raw = { type = "boolean", meaning = "Preserve a route that originally required the owner method directly." },
+    applies = { type = "function", meaning = "Optional guard for invoking this settlement hook." },
+    ownsRemoval = { type = "boolean", meaning = "Parent order hook owns the final job removal and return values." },
+    allowAwayFromCamp = { type = "boolean", meaning = "Preserve the pending job without a native action in an inactive camp." },
+}
+
 Jobs.contract = {
     abandonFailureReason = { type = "string", meaning = "Fallback reason when releasing cargo for abandonment fails." },
-    abandonMethod = { type = "method", meaning = "Owner hook for camp abandonment, or remove after order settlement." },
+    abandonMethod = { type = "method", meaning = "Owner hook for settling camp-wide work before abandonment." },
     actorCancel = { type = "string", allowed = {
         build = true, cargo = true, jobReceipts = true, medicalVisits = true, none = true,
     }, meaning = "Actor cancellation route used while settling a worker." },
@@ -555,10 +616,8 @@ Jobs.contract = {
     cancelBatchOnRelease = { type = "boolean", meaning = "Settle the work batch before releasing its lease." },
     cancelMethod = { type = "method", meaning = "Owner hook that cancels this kind." },
     cancelOnLeaseExit = { type = "boolean", meaning = "Settle the action when its worker leaves the lease." },
-    cancelRoute = { type = "string", allowed = {
-        baseWork = true, chef = true, farm = true, gatherOrder = true, leasedBuild = true,
-        preserve = true, productionOrder = true, stockTransfer = true, workOrder = true,
-    }, meaning = "Cancellation path through the camp job queue." },
+    cancel = { type = "table", fields = Jobs.settlementContract, required = { "method", "arg" },
+        meaning = "Late-bound hook to settle a camp job before removing it." },
     cancelWork = { type = "string", allowed = { clean = true, field = true, floor = true, radio = true, washBatch = true },
         meaning = "Work released from a live worker during cancellation." },
     checkClaimAffinity = { type = "boolean", meaning = "Require the configured role affinity when claiming the job." },
@@ -603,11 +662,13 @@ Jobs.contract = {
         actor = true, cook = true, craft = true, dressings = true,
         farm = true, floor = true, forage = true, preserve = true,
     }, meaning = "Outstanding receipt shape used to protect or reconcile work." },
+    removeOnAbandon = { type = "boolean", meaning = "Remove the job once its parent order has settled." },
     requirePauseOwner = { type = "boolean", meaning = "Wait to settle active work while its pause owner is missing." },
     requiresReach = { type = "boolean", meaning = "Check target reach before allowing a claim." },
     retireManaged = { type = "boolean", meaning = "Keep owner-managed work visible for worker retirement." },
-    retireRoute = { type = "string", allowed = { cancel = true, command = true },
-        meaning = "Settlement route when a resident leaves the camp permanently." },
+    retire = { type = "table", fields = Jobs.settlementContract, required = { "method", "arg" },
+        meaning = "Owner hook to settle outstanding work before reopening the job after retirement." },
+    retireRemove = { type = "boolean", meaning = "Remove the job when the resident leaves permanently." },
     retireWorkerMethod = { type = "method", meaning = "Owner hook that retires a worker from outstanding work." },
     retryByReason = { type = "table", key = { type = "string" }, element = { type = "number", minimum = 0 },
         meaning = "Per-reason retry delays used when earlier rules do not decide." },
@@ -766,7 +827,7 @@ function Jobs.define(kind, definition)
     definitions[kind], Jobs.types[kind] = entry, true
     if rank then Jobs.upkeepKinds[rank] = kind end
     if dutyRole then leaveDutyChecks[dutyRole] = entry end
-    if entry.abandonMethod and entry.abandonMethod ~= "remove" then
+    if entry.abandonMethod then
         campAbandonKinds[#campAbandonKinds + 1] = kind
         table.sort(campAbandonKinds)
     end
@@ -777,10 +838,29 @@ end
 function Jobs.resolveMethod(ownerName, method, raw)
     if type(method) == "function" then return method end
     local owner = SC[ownerName]
+    if method == nil then return nil, owner end
     if raw then return owner and owner[method], owner end
     local callback = type(owner) == "table" and owner[method]
     if type(callback) == "function" then return callback, owner end
     return nil, owner
+end
+
+function Jobs.cancelHook(job)
+    local hook = Jobs.definition(job.type).cancel
+    if hook and (not hook.applies or hook.applies(job)) then return hook end
+end
+
+function Jobs.retireHook(policy)
+    return policy.retire or settlements.retireWorker
+end
+
+function Jobs.runSettlement(hook, job, worker)
+    local ownerName = hook.owner or Jobs.definition(job.type).owner
+    local method, owner = Jobs.resolveMethod(ownerName, hook.method, hook.raw)
+    if not method and (not hook.raw or not owner and hook.unavailable) then
+        return hook.unavailable == nil, hook.unavailable
+    end
+    return settlements.arguments[hook.arg](method, job, worker, hook.reason)
 end
 
 function registration.load(rows)
@@ -797,9 +877,10 @@ registration.load(builtins)
 -- A role guard also applies when the worker has no saved job of that type.
 function Jobs.canLeaveDuty(actorId, role)
     local entry = leaveDutyChecks[role]
-    local owner = entry and SC[entry.owner]
-    if not owner then return true end
-    return owner[entry.leaveDutyCheck.method](actorId)
+    if not entry then return true end
+    local check, owner = Jobs.resolveMethod(entry.owner, entry.leaveDutyCheck.method, true)
+    if not owner and not check then return true end
+    return check(actorId)
 end
 
 function Jobs.canonicalType(kind)
@@ -1024,9 +1105,8 @@ function retryLookups.retryHook(job, reason, policy)
     -- Old targets may carry an animal operation on another job type. The
     -- farm hook still decides whether that operation needs the override.
     local hookPolicy = policy.retryHook and policy or definitions.farm
-    local owner = SC[hookPolicy.retryHookOwner]
-    local hook = owner and owner[hookPolicy.retryHook]
-    if type(hook) == "function" then return hook(job, reason) end
+    local hook = Jobs.resolveMethod(hookPolicy.retryHookOwner, hookPolicy.retryHook)
+    if hook then return hook(job, reason) end
 end
 
 function retryLookups.longRetryReasons(_, reason, policy, text)
@@ -1111,9 +1191,9 @@ function Jobs.canSettleRoleLoss(job)
     local entry = Jobs.definition(job.type)
     local method = entry.roleLossCheck
     if not method then return true end
-    local owner = SC[entry.owner]
-    if not owner or type(owner[method]) ~= "function" then return false, "base_work_cancel_unavailable" end
-    return owner[method](job.id)
+    local check = Jobs.resolveMethod(entry.owner, method)
+    if not check then return false, "base_work_cancel_unavailable" end
+    return check(job.id)
 end
 
 -- A running legacy Haul keeps its single-item driver. Restore and enqueue
@@ -1123,9 +1203,8 @@ function Jobs.isSingleItemTransfer(job)
 end
 
 function Jobs.sortBatchOwner(method)
-    local batch = SC.SortBatch
-    if type(batch) == "table" and type(batch.update) == "function"
-        and (method == nil or type(batch[method]) == "function") then return batch end
+    local update, batch = Jobs.resolveMethod("SortBatch", "update")
+    if update and (method == nil or Jobs.resolveMethod("SortBatch", method)) then return batch end
 end
 
 function Jobs.stockBatchReceipt(job)
@@ -1154,7 +1233,8 @@ end
 
 function Jobs.exactCargoOwner(kind)
     local entry = Jobs.definition(kind)
-    local owner = entry.exactCargo and SC[entry.owner]
+    if not entry.exactCargo then return end
+    local _, owner = Jobs.resolveMethod(entry.owner)
     return type(owner) == "table" and owner or nil
 end
 
@@ -1162,9 +1242,8 @@ end
 function Jobs.prepareAbandon()
     for _, kind in ipairs(campAbandonKinds) do
         local entry = Jobs.definition(kind)
-        local owner = SC[entry.owner]
-        local prepare = owner and owner[entry.abandonMethod]
-        if type(prepare) == "function" then
+        local prepare = Jobs.resolveMethod(entry.owner, entry.abandonMethod)
+        if prepare then
             local released, reason = prepare("camp_abandoned")
             if released ~= true then return false, reason or entry.abandonFailureReason end
         end
@@ -1209,8 +1288,7 @@ end
 cancelOwners.MedicalVisits = "cancelActor"
 
 local function methodUnavailable(name, method)
-    local owner = SC[name]
-    return type(owner) ~= "table" or type(owner[method]) ~= "function"
+    return Jobs.resolveMethod(name, method) == nil
 end
 
 function Jobs.needsCancelCheck()
@@ -1330,8 +1408,9 @@ function Jobs.waitsForOwner(job, method, includeUnstarted, base)
             or method == "releaseAffinity" and checkReceipt ~= Jobs.hasExactCargoReceipt then
         method = cancelMethod or "cancel"
     end
-    local owner = SC[name]
+    local callback, owner = Jobs.resolveMethod(name, method)
     -- Expiry checks for the owner before choosing its exact settlement callback.
-    return (type(owner) ~= "table" or method and type(owner[method]) ~= "function" or type(job.target) ~= "table")
+    local ownerMissing = type(owner) ~= "table" and not callback
+    return (ownerMissing or method and not callback or type(job.target) ~= "table")
         and (includeUnstarted == true or hasOutstandingWork(job, checkReceipt, base)) or false
 end

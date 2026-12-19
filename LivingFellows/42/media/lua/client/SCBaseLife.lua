@@ -5235,8 +5235,8 @@ function BaseLife.releaseGoneWorkerJob(job, index, base)
     end
     if base.jobs[index] ~= job then return false end
     if base == activeBase() and policy.forgetGone then
-        local work = SC[policy.owner]
-        if work and work.forgetGoneJob then work.forgetGoneJob(job) end
+        local forget = SC.CampJobs.resolveMethod(policy.owner, "forgetGoneJob", true)
+        if forget then forget(job) end
     end
     job.state, job.reservedBy, job.leaseUntil, job.updatedAt = "cancelled", nil, 0, now()
     table.remove(base.jobs, index)
@@ -5285,9 +5285,9 @@ local function retireResidentJob(base, job, index, id)
             return true
         end
         if policy.retireWorkerMethod then
-            local owner = SC[policy.owner]
-            if not owner then return false, "base_work_cancel_unavailable" end
-            return owner[policy.retireWorkerMethod](job, id)
+            local retire, owner = SC.CampJobs.resolveMethod(policy.owner, policy.retireWorkerMethod, true)
+            if not owner and not retire then return false, "base_work_cancel_unavailable" end
+            return retire(job, id)
         end
         if policy.retireManaged and job.assignedId and job.assignedId ~= id then
             -- Preserve a different worker's explicit assignment and receipt.
@@ -5297,16 +5297,14 @@ local function retireResidentJob(base, job, index, id)
         if BaseLife.releaseGoneWorkerJob(job, index, base) then return true end
         if visit then
             return SC.MedicalVisits.releaseGoneMedic(job, id)
-        elseif policy.retireRoute ~= "cancel" then
-            if policy.retireRoute == "command" and base == activeBase() then
-                local stopped, why = SC.Commands.cancelBaseJob(job.id, "base_job_cancelled")
-                if stopped ~= true then return false, why end
-            elseif policy.retireRoute ~= "command" then
-                -- Transferable chores must reconcile their exact cargo before
-                -- the same task and target can safely take a new worker.
-                if base ~= activeBase() then return false end
-                local okay, why = SC.BaseWork.reconcileExpiredJob(job, id)
-                if okay ~= true then return false, why end
+        elseif not policy.retireRemove then
+            local hook = SC.CampJobs.retireHook(policy)
+            if base == activeBase() then
+                local settled, why = SC.CampJobs.runSettlement(hook, job, id)
+                if settled ~= true then return false, why end
+            elseif not hook.allowAwayFromCamp then
+                -- Transferable chores need their exact cargo reconciled first.
+                return false
             end
             if job.assignedId == id then job.assignedId = nil end
             job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
@@ -5487,8 +5485,8 @@ local function jobScore(actorId, job, settlementId)
         and BaseLife.outdoorJob(job) then return -math.huge end
     local policy = SC.CampJobs.definition(job.type)
     if policy.claimMethod then
-        local owner = SC[policy.owner]
-        if not owner or not owner[policy.claimMethod](job) then return -math.huge end
+        local claim, owner = SC.CampJobs.resolveMethod(policy.owner, policy.claimMethod, true)
+        if (not owner and not claim) or not claim(job) then return -math.huge end
     end
     if policy.chefOnlyUnlessCleanup and not SC.CampJobs.heatCleanup(job)
         and (ensure().residents[actorId] or {}).role ~= "chef" then
@@ -5728,10 +5726,10 @@ function operations.pauseJobLease(job, policy, reason)
     local holder, assignee = job.reservedBy, job.assignedId
     local worker = holder or assignee
     if worker == nil then return true end
-    local owner = SC[policy.owner]
+    local pause = SC.CampJobs.resolveMethod(policy.owner, "pauseJob")
     local paused, why
-    if type(owner) == "table" and type(owner.pauseJob) == "function" then
-        paused, why = owner.pauseJob(job, worker, reason)
+    if pause then
+        paused, why = pause(job, worker, reason)
     elseif unavailableRadioJob(job, reason) and not radioUpdateAvailable() then
         paused, why = operations.pauseUnavailableRadio(job, worker, reason)
     elseif policy.requirePauseOwner and holder ~= nil then
@@ -5961,44 +5959,11 @@ function BaseLife.cancelJob(id)
         local stopped, reason = SC.LogYard.cancelUnstack(actor, job)
         if stopped ~= true then return false, reason end
     end
-    local route = SC.CampJobs.definition(job.type).cancelRoute
-    if route == "workOrder" then
-        if not SC.Commands or type(SC.Commands.cancelBaseJob) ~= "function" then
-            return false, "barricade_cancel_unavailable"
-        end
-        local stopped, reason = SC.Commands.cancelBaseJob(job.id, "base_job_cancelled")
-        if stopped ~= true then return false, reason or "barricade_cancel_pending" end
-    end
-    if route == "farm" and SC.FarmWork and type(SC.FarmWork.cancelJob) == "function" then
-        local okay, reason = SC.FarmWork.cancelJob(job.id, "farm_job_cancelled")
-        if okay ~= true then return false, reason or "farm_recovery_pending" end
-    end
-    if route == "chef" and SC.ChefWork and type(SC.ChefWork.cancelJob) == "function" then
-        local okay, reason = SC.ChefWork.cancelJob(job, job.reservedBy)
-        if okay ~= true then return false, reason or "chef_recovery_pending" end
-    end
-    if route == "preserve" then
-        if not SC.Preserve then return false, "base_work_cancel_unavailable" end
-        local okay, reason = SC.Preserve.cancelJob(job, job.reservedBy)
-        if okay ~= true then return false, reason end
-    end
-    local transferJob = route == "stockTransfer"
-        or (SC.CampJobs.isMedicalVisit(job)) or route == "baseWork"
-    if (route == "leasedBuild" and job.reservedBy ~= nil) or transferJob then
-        if not SC.BaseWork or type(SC.BaseWork.cancelJob) ~= "function" then
-            return false, "base_work_cancel_unavailable"
-        end
-        local okay, reason = SC.BaseWork.cancelJob(job.id, job.reservedBy,
-            "base_job_cancelled")
-        if okay ~= true then return false, reason or "base_job_cancel_failed" end
-    end
-    if route == "gatherOrder" and type(job.target) == "table"
-        and job.target.orderId then
-        return BaseLife.cancelGatherOrder(job.target.orderId)
-    end
-    if route == "productionOrder" and type(job.target) == "table"
-        and job.target.orderId then
-        return BaseLife.cancelProductionOrder(job.target.orderId)
+    local hook = SC.CampJobs.cancelHook(job)
+    if hook then
+        if hook.ownsRemoval then return SC.CampJobs.runSettlement(hook, job) end
+        local settled, reason = SC.CampJobs.runSettlement(hook, job, job.reservedBy)
+        if settled ~= true then return false, reason or hook.fallback end
     end
     job.state, job.reservedBy, job.leaseUntil = "cancelled", nil, 0
     job.updatedAt = now()
@@ -6063,9 +6028,8 @@ function operations.settleAbandonedJob(base, job, reason)
     if SC.CampJobs.ABANDON_SAFETY_REASONS[reason] then return false, reason end
     local policy = SC.CampJobs.definition(job.type)
     local method = policy.settleAbandon and policy.settleAbandon[reason]
-    local owner = method and SC[policy.owner]
-    local settle = owner and owner[method]
-    if type(settle) ~= "function" or findById(base.jobs, job.id) ~= job then
+    local settle = method and SC.CampJobs.resolveMethod(policy.owner, method)
+    if not settle or findById(base.jobs, job.id) ~= job then
         return false, reason
     end
     local settled, why = settle(job, job.reservedBy or job.assignedId)
@@ -6136,7 +6100,8 @@ operations.abandonSteps = {
         for _, job in ipairs(base.jobs) do jobIds[#jobIds + 1] = job.id end
         for _, id in ipairs(jobIds) do
             local job, index = findById(base.jobs, id)
-            if job and SC.CampJobs.definition(job.type).abandonMethod then
+            local policy = job and SC.CampJobs.definition(job.type)
+            if policy and (policy.abandonMethod or policy.removeOnAbandon) then
                 -- Orders and camp-wide receipts were settled in the earlier steps.
                 table.remove(base.jobs, index)
             elseif job and job.state ~= "completed" and job.state ~= "cancelled" then
