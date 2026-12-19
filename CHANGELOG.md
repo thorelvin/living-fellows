@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.368 - Split expedition car validation and settlement helpers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Make save validation, restart readiness, recall and remaining vehicle helpers easier to follow while keeping the same save and native behavior.
+
 ## 0.27.367 - Split expedition car handlers and name their timers
 
 Bridge protocol 42.22-isocompanion-41.

@@ -554,7 +554,9 @@ function Car.ensureDriverKey(records, vehicle)
     return true
 end
 
-local function preflightSpecific(records, zoneId, sqlId, destination)
+local TripOperations = { preflight = {}, boarding = {} }
+
+function TripOperations.preflight.carAtZone(records, zoneId, sqlId)
     local zone = Car.areaById(zoneId)
     if zone == nil then return nil, "parking_missing" end
     if type(records) ~= "table" or #records < 1 or #records > 4
@@ -583,6 +585,10 @@ local function preflightSpecific(records, zoneId, sqlId, destination)
     if not count or count < #records or count > 32 then
         return nil, "too_few_seats"
     end
+    return zone, nil, vehicle, at, player, script, count
+end
+
+function TripOperations.preflight.seats(records, vehicle, count)
     local installedSeats, seatMap, usedSeats = {}, {}, {}
     for seat = 0, count - 1 do
         local installedOk, installed = call(vehicle, "isSeatInstalled", seat)
@@ -617,17 +623,19 @@ local function preflightSpecific(records, zoneId, sqlId, destination)
         end
         if seatMap[record.id] == nil then return nil, firstReason or "seat_unavailable" end
     end
-    local fits, fitReason = Car.fitsParking(vehicle, zone, seatMap)
-    if not fits then return nil, fitReason end
-    if not componentReady(vehicle, "Engine") then
-        return nil, "engine_unusable"
-    end
+    return seatMap
+end
+
+function TripOperations.preflight.drivetrainIssue(vehicle)
+    if not componentReady(vehicle, "Engine") then return "engine_unusable" end
     for _, part in ipairs({ "TireFrontLeft", "TireFrontRight",
         "TireRearLeft", "TireRearRight" }) do
-        if not componentReady(vehicle, part, true) then
-            return nil, "wheel_unusable"
-        end
+        if not componentReady(vehicle, part, true) then return "wheel_unusable" end
     end
+    return nil
+end
+
+function TripOperations.preflight.readFuel(records, vehicle, player)
     local squadKey = equippedOrHeldKey(records[1].actor, vehicle)
         or findSquadKey(records, vehicle)
     if not squadKey then
@@ -645,6 +653,10 @@ local function preflightSpecific(records, zoneId, sqlId, destination)
     end
     fuel = amountOk and finite(fuel) or nil
     if fuel == nil then return nil, "fuel_unreadable" end
+    return fuel
+end
+
+function TripOperations.preflight.routeForFuel(vehicle, at, destination, script, fuel)
     if type(destination) ~= "table" or destination.z ~= 0 then
         return nil, "destination_unavailable"
     end
@@ -662,6 +674,23 @@ local function preflightSpecific(records, zoneId, sqlId, destination)
     local distance = finite(route.roadLength) or 0
     local required = (distance * 2 + access * 2 + 30) * rate * 1.5
     if fuel < required then return nil, "fuel_insufficient" end
+    return route, nil, required, access, entryX, entryY, exitX, exitY
+end
+
+local function preflightSpecific(records, zoneId, sqlId, destination)
+    local zone, reason, vehicle, at, player, script, count = TripOperations.preflight.carAtZone(records, zoneId, sqlId)
+    if not zone then return nil, reason end
+    local seatMap, seatReason = TripOperations.preflight.seats(records, vehicle, count)
+    if not seatMap then return nil, seatReason end
+    local fits, fitReason = Car.fitsParking(vehicle, zone, seatMap)
+    if not fits then return nil, fitReason end
+    local drivetrainIssue = TripOperations.preflight.drivetrainIssue(vehicle)
+    if drivetrainIssue then return nil, drivetrainIssue end
+    local fuel, fuelReason = TripOperations.preflight.readFuel(records, vehicle, player)
+    if fuel == nil then return nil, fuelReason end
+    local route, routeReason, required, access, entryX, entryY, exitX, exitY =
+        TripOperations.preflight.routeForFuel(vehicle, at, destination, script, fuel)
+    if not route then return nil, routeReason end
     local headingOk, heading = call(vehicle, "getAngleZ")
     heading = headingOk and finite(heading) or nil
     if heading == nil then return nil, "car_orientation_unavailable" end
@@ -944,99 +973,63 @@ local function rallyLayout(mission, trip, car, now)
     return layout
 end
 
-function Car.boardMember(actor, order, snapshot)
-    local car, seat = order.car, order.seat
-    local mission, trip, assignedSeat = activeSeat(actor)
-    local walkingBack = mission and trip.state == "returning_to_car" and fishingReturn(mission.scout, trip)
-    if order.returnApproach then
-        if not walkingBack or actor ~= mission.leader.actor or order.sqlId ~= trip.sqlId
-            or assignedSeat ~= seat then return false, "car_return_approach_changed" end
-        if squadRally(trip).hold then return true, "boarding_zombies_nearby" end
-        local stop = trip.position or trip.sitePoint
-        if not stop or nearReturnCar(actor, stop) then return false, "car_return_approach_changed" end
-        local stream = returnStreams[trip]
-        if not stream then stream = {}; returnStreams[trip] = stream end
-        stream.currentCarPosition = true
-        return SC.Expedition.approachReturnCar(actor,
-            { x = math.floor(stop.x), y = math.floor(stop.y), z = stop.z }, stream)
-    end
-    if order.expeditionId ~= nil and (not mission or trip.sqlId ~= order.sqlId
-        or mission.radioSession ~= order.expeditionId or assignedSeat ~= seat
-        or walkingBack or not boardingPhase(trip)) then return false, "expedition_boarding_changed" end
-    local squad = mission and trip.sqlId == order.sqlId and boardingPhase(trip)
-        and not trip.field and order.fieldWork ~= true and order.hotwire ~= true and mission or nil
-    if mission and trip.sqlId == order.sqlId and preparingSupplies(mission.scout) then
-        return false, "expedition_preparing_supplies"
-    end
-    if mission and trip.radioResumeState then return false, "home_radio_holding" end
-    local seated, current, actualSeat = SC.Vehicle.isNativeSeated(actor)
-    if seated then
-        if current == car and actualSeat == seat then
-            return boardingResult(actor, order, true, "already_boarded")
+function TripOperations.boarding.fishingReturn(actor, order, mission, trip, seat, assignedSeat, walkingBack)
+    if not walkingBack or actor ~= mission.leader.actor or order.sqlId ~= trip.sqlId
+        or assignedSeat ~= seat then return false, "car_return_approach_changed" end
+    if squadRally(trip).hold then return true, "boarding_zombies_nearby" end
+    local stop = trip.position or trip.sitePoint
+    if not stop or nearReturnCar(actor, stop) then return false, "car_return_approach_changed" end
+    local stream = returnStreams[trip]
+    if not stream then stream = {}; returnStreams[trip] = stream end
+    stream.currentCarPosition = true
+    return SC.Expedition.approachReturnCar(actor,
+        { x = math.floor(stop.x), y = math.floor(stop.y), z = stop.z }, stream)
+end
+
+function TripOperations.boarding.squadLayout(actor, snapshot, squad, trip, car)
+    local now = SC.GameplayUtil.nowMs()
+    local rally = squadRally(trip)
+    if observeBoardingThreat(actor, snapshot, now) then
+        for _, record in ipairs(squad.roster) do
+            if record.actor == actor then startBoardingHold(squad, trip, record, now) break end
         end
-        return boardingResult(actor, order, false, "wrong_vehicle_or_seat")
     end
-    local layout, entry
-    if squad then
-        local now = SC.GameplayUtil.nowMs()
-        local rally = squadRally(trip)
-        if observeBoardingThreat(actor, snapshot, now) then
-            for _, record in ipairs(squad.roster) do
-                if record.actor == actor then startBoardingHold(squad, trip, record, now) break end
+    if rally.hold then return nil, "boarding_zombies_nearby" end
+    if trip.state == "boarding_home" and squad.scout.forage and SC.ForageExpedition then
+        local working, why = SC.ForageExpedition.loadCar(actor, squad.scout, car)
+        if working then return nil, why end
+    end
+    return rallyLayout(squad, trip, car, now)
+end
+
+function TripOperations.boarding.enter(actor, order, car, seat, began, prepared, expeditionBoardingId, sameTrip)
+    if sameTrip and seat > 0 then
+        local partOk, part = call(car, "getPassengerDoor", seat)
+        local doorOk, door = call(part, "getDoor")
+        local lockedOk, locked = call(door, "isLocked")
+        if partOk and doorOk and lockedOk and locked == true then
+            -- A passenger can arrive before the key holder/driver. Native
+            -- entry would fail this lock and exhaust retries before the
+            -- driver's next unlock pulse. Wait at the door instead.
+            if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(actor, "waiting_for_driver_unlock") end
+            if SC.Actor and SC.Actor.stop then SC.Actor.stop(actor) end
+            if SC.ActionSupervisor and SC.ActionSupervisor.transition then
+                SC.ActionSupervisor.transition(began.supervisorToken, "waiting")
             end
+            return boardingResult(actor, order, true, "waiting_for_driver_unlock")
         end
-        if rally.hold then return boardingResult(actor, order, true, "boarding_zombies_nearby") end
-        if trip.state == "boarding_home" and squad.scout.forage and SC.ForageExpedition then
-            local working, why = SC.ForageExpedition.loadCar(actor, squad.scout, car)
-            if working then return boardingResult(actor, order, true, why) end
-        end
-        layout = rallyLayout(squad, trip, car, now)
-        entry = layout.byActor[actor]
     end
-    local expeditionBoardingId = mission and order.expeditionId ~= nil
-        and order.expeditionId == mission.radioSession and order.sqlId == trip.sqlId
-        and assignedSeat == seat and mission.radioSession or nil
-    local began, beginReason = SC.Vehicle.beginBoarding(actor, car, seat,
-        { driverSeat = seat == 0, expeditionBoardingId = expeditionBoardingId,
-            playerCommand = order.hotwire == true or order.fieldWork == true })
-    if began == nil then return boardingResult(actor, order, false, beginReason) end
-    local prepared, reason = SC.Vehicle.preflightBoard(actor, car, seat,
-        seat == 0, order.permittedPassenger)
-    local U = SC.GameplayUtil
-    local claim = layout and layout.claims[U.squareKey(U.squareOf(actor))]
-    local yieldingDoor = entry and (#entry.doors == 0 or claim and claim ~= actor)
-    if prepared and not yieldingDoor then
-        if mission and trip.sqlId == order.sqlId and seat > 0 then
-            local partOk, part = call(car, "getPassengerDoor", seat)
-            local doorOk, door = call(part, "getDoor")
-            local lockedOk, locked = call(door, "isLocked")
-            if partOk and doorOk and lockedOk and locked == true then
-                -- A passenger can arrive before the key holder/driver. Native
-                -- entry would fail this lock and exhaust retries before the
-                -- driver's next unlock pulse. Wait at the door instead.
-                if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(actor, "waiting_for_driver_unlock") end
-                if SC.Actor and SC.Actor.stop then SC.Actor.stop(actor) end
-                if SC.ActionSupervisor and SC.ActionSupervisor.transition then
-                    SC.ActionSupervisor.transition(began.supervisorToken, "waiting")
-                end
-                return boardingResult(actor, order, true, "waiting_for_driver_unlock")
-            end
-        end
-        local options = { driverSeat = seat == 0,
-            playerCommand = order.hotwire == true or order.fieldWork == true,
-            allowVirtualSeat = false, preflight = prepared, expeditionBoardingId = expeditionBoardingId,
-            permittedPassenger = order.permittedPassenger }
-        local boarded, boardReason
-        if seat == 0 then boarded, boardReason = SC.Vehicle.boardDriver(actor, car, options)
-        else boarded, boardReason = SC.Vehicle.board(actor, car, seat, options) end
-        return boardingResult(actor, order, boarded, boardReason)
-    end
-    if not prepared and reason ~= "companion is not at the passenger door"
-        and reason ~= "companion and vehicle are on different floors" then
-        SC.Vehicle.failTransaction(actor, "expedition_board_preflight_failed",
-            { reason = reason })
-        return boardingResult(actor, order, false, reason)
-    end
+    local options = { driverSeat = seat == 0,
+        playerCommand = order.hotwire == true or order.fieldWork == true,
+        allowVirtualSeat = false, preflight = prepared, expeditionBoardingId = expeditionBoardingId,
+        permittedPassenger = order.permittedPassenger }
+    local boarded, boardReason
+    if seat == 0 then boarded, boardReason = SC.Vehicle.boardDriver(actor, car, options)
+    else boarded, boardReason = SC.Vehicle.board(actor, car, seat, options) end
+    return boardingResult(actor, order, boarded, boardReason)
+end
+
+function TripOperations.boarding.approach(actor, order, car, seat, snapshot, entry, began, trip, U)
     local squares, _, squareReason
     local waiting = entry and #entry.doors == 0 and entry.squares ~= nil
     local waitReason = entry and entry.locked and "waiting_for_driver_unlock" or "waiting_for_door_clearance"
@@ -1082,11 +1075,72 @@ function Car.boardMember(actor, order, snapshot)
             supervisorToken = began.supervisorToken,
         })
     if not accepted and not waiting then
-        if squad then squadRally(trip).layout = nil end
+        if trip then squadRally(trip).layout = nil end
         SC.Vehicle.failTransaction(actor, "expedition_door_approach_failed",
             { reason = moveReason })
     end
     return boardingResult(actor, order, accepted or waiting, waiting and waitReason or moveReason, moveReason)
+end
+
+function TripOperations.boarding.orderContext(order, mission, trip, assignedSeat, seat, walkingBack)
+    if order.expeditionId ~= nil and (not mission or trip.sqlId ~= order.sqlId
+        or mission.radioSession ~= order.expeditionId or assignedSeat ~= seat
+        or walkingBack or not boardingPhase(trip)) then return nil, "expedition_boarding_changed" end
+    local squad = mission and trip.sqlId == order.sqlId and boardingPhase(trip)
+        and not trip.field and order.fieldWork ~= true and order.hotwire ~= true and mission or nil
+    if mission and trip.sqlId == order.sqlId and preparingSupplies(mission.scout) then
+        return nil, "expedition_preparing_supplies"
+    end
+    if mission and trip.radioResumeState then return nil, "home_radio_holding" end
+    return squad
+end
+
+function Car.boardMember(actor, order, snapshot)
+    local car, seat = order.car, order.seat
+    local mission, trip, assignedSeat = activeSeat(actor)
+    local walkingBack = mission and trip.state == "returning_to_car" and fishingReturn(mission.scout, trip)
+    if order.returnApproach then
+        return TripOperations.boarding.fishingReturn(actor, order, mission, trip, seat, assignedSeat, walkingBack)
+    end
+    local squad, orderReason = TripOperations.boarding.orderContext(order, mission, trip, assignedSeat, seat, walkingBack)
+    if orderReason then return false, orderReason end
+    local seated, current, actualSeat = SC.Vehicle.isNativeSeated(actor)
+    if seated then
+        if current == car and actualSeat == seat then
+            return boardingResult(actor, order, true, "already_boarded")
+        end
+        return boardingResult(actor, order, false, "wrong_vehicle_or_seat")
+    end
+    local layout, entry
+    if squad then
+        local layoutReason
+        layout, layoutReason = TripOperations.boarding.squadLayout(actor, snapshot, squad, trip, car)
+        if not layout then return boardingResult(actor, order, true, layoutReason) end
+        entry = layout.byActor[actor]
+    end
+    local expeditionBoardingId = mission and order.expeditionId ~= nil
+        and order.expeditionId == mission.radioSession and order.sqlId == trip.sqlId
+        and assignedSeat == seat and mission.radioSession or nil
+    local began, beginReason = SC.Vehicle.beginBoarding(actor, car, seat,
+        { driverSeat = seat == 0, expeditionBoardingId = expeditionBoardingId,
+            playerCommand = order.hotwire == true or order.fieldWork == true })
+    if began == nil then return boardingResult(actor, order, false, beginReason) end
+    local prepared, reason = SC.Vehicle.preflightBoard(actor, car, seat,
+        seat == 0, order.permittedPassenger)
+    local U = SC.GameplayUtil
+    local claim = layout and layout.claims[U.squareKey(U.squareOf(actor))]
+    local yieldingDoor = entry and (#entry.doors == 0 or claim and claim ~= actor)
+    if prepared and not yieldingDoor then
+        return TripOperations.boarding.enter(actor, order, car, seat, began, prepared, expeditionBoardingId,
+            mission and trip.sqlId == order.sqlId)
+    end
+    if not prepared and reason ~= "companion is not at the passenger door"
+        and reason ~= "companion and vehicle are on different floors" then
+        SC.Vehicle.failTransaction(actor, "expedition_board_preflight_failed",
+            { reason = reason })
+        return boardingResult(actor, order, false, reason)
+    end
+    return TripOperations.boarding.approach(actor, order, car, seat, snapshot, entry, began, squad and trip, U)
 end
 
 local function sameParkingArea(zone, saved)
@@ -1873,19 +1927,7 @@ end
 -- evacuate living passengers before the expedition hands its view to a new
 -- leader (or tears the view down when everybody has died). Each step is
 -- retryable: a blocked exit or a delayed native stop leaves the trip active.
-function Car.recoverDeadDriver(mission)
-    local scout = mission and mission.scout
-    local trip = scout and scout.vehicle
-    if not trip or trip.state == "abandoned" then return true end
-    local alreadyWalking = trip.state == "parked_at_site"
-        or trip.state == "home_wait"
-    local driver = mission.leader and mission.leader.actor
-    if driver then
-        local stopped, why = SC.Driving.release(driver,
-            "expedition_driver_dead")
-        if stopped ~= true then return false, why or "drive_stop_pending" end
-    end
-    local car = carLoaded(trip)
+function Car.Recovery.livingSeats(mission, trip, car)
     local seated = {}
     for _, member in ipairs(mission.roster or {}) do
         local actor = member.actor
@@ -1894,15 +1936,19 @@ function Car.recoverDeadDriver(mission)
         if actor and mission.members[actor] and deadOk and dead == false then
             local inside, current, seat = SC.Vehicle.isNativeSeated(actor)
             if inside or current ~= nil then
-                if not car then return false, "car_not_loaded" end
+                if not car then return nil, "car_not_loaded" end
                 if not inside or current ~= car
                     or seat ~= trip.seats[member.id] then
-                    return false, "wrong_vehicle_or_seat"
+                    return nil, "wrong_vehicle_or_seat"
                 end
                 seated[#seated + 1] = { actor = actor, seat = seat }
             end
         end
     end
+    return seated
+end
+
+function Car.Recovery.unloadAfterDriverDeath(mission, trip, car, seated, alreadyWalking)
     if car and (#seated > 0 or not alreadyWalking) then
         local owned, ownershipReason = unloadOwnership(mission, trip, car)
         if not owned and #seated > 0 then return false, ownershipReason end
@@ -1926,37 +1972,71 @@ function Car.recoverDeadDriver(mission)
             if inside or current ~= nil then return false, "unload_unverified" end
         end
     end
+    return true
+end
+
+function Car.Recovery.saveFieldAfterDriverDeath(mission, trip, car)
+    if not car then return false, "car_not_loaded" end
+    local owned, why = unloadOwnership(mission, trip, car)
+    if not owned then return false, why end
+    local stopped = SC.Vehicle.isStationary(car)
+    local runningOkay, running = call(car, "isEngineRunning")
+    local startingOkay, starting = call(car, "isEngineStarted")
+    if not stopped or not runningOkay or not startingOkay or running ~= false or starting ~= false then
+        return false, "engine_shutdown_pending"
+    end
+    trip.engineStopped = true
+    local saved, saveReason = fieldStopBarrier(mission, trip, car)
+    if not saved then return false, saveReason end
+    return true
+end
+
+function Car.Recovery.saveCampAfterDriverDeath(mission, trip, car)
+    for _, member in ipairs(mission.roster or {}) do
+        local checked, dead = call(member.actor, "isDead")
+        if checked and dead == false then
+            local owned, reason = unloadOwnership(mission, trip, car)
+            if owned then
+                local stationary, stationaryReason = SC.Vehicle.isStationary(car)
+                if not stationary then return false, stationaryReason or "car_not_stopped" end
+                local stopped, engineReason = stopOwnedEngine(mission, trip, car)
+                if not stopped then return false, engineReason end
+                trip.engineStopped = true
+                local ready, saveReason = Car._campSaveAtStop(mission, trip, car)
+                if not ready then return false, saveReason end
+            elseif reason ~= "player_aboard" and reason ~= "car_has_other_occupants" then
+                return false, reason
+            end
+            break
+        end
+    end
+    return true
+end
+
+function Car.recoverDeadDriver(mission)
+    local scout = mission and mission.scout
+    local trip = scout and scout.vehicle
+    if not trip or trip.state == "abandoned" then return true end
+    local alreadyWalking = trip.state == "parked_at_site"
+        or trip.state == "home_wait"
+    local driver = mission.leader and mission.leader.actor
+    if driver then
+        local stopped, why = SC.Driving.release(driver,
+            "expedition_driver_dead")
+        if stopped ~= true then return false, why or "drive_stop_pending" end
+    end
+    local car = carLoaded(trip)
+    local seated, seatReason = Car.Recovery.livingSeats(mission, trip, car)
+    if not seated then return false, seatReason end
+    local unloaded, unloadReason = Car.Recovery.unloadAfterDriverDeath(mission, trip, car, seated, alreadyWalking)
+    if not unloaded then return false, unloadReason end
     if trip.field then
-        if not car then return false,"car_not_loaded" end
-        local owned,why=unloadOwnership(mission,trip,car)
-        if not owned then return false,why end
-        local stopped=SC.Vehicle.isStationary(car)
-        local runningOkay,running=call(car,"isEngineRunning")
-        local startingOkay,starting=call(car,"isEngineStarted")
-        if not stopped or not runningOkay or not startingOkay or running~=false or starting~=false then return false,"engine_shutdown_pending" end
-        trip.engineStopped=true
-        local saved,saveReason=fieldStopBarrier(mission,trip,car)
-        if not saved then return false,saveReason end
+        local saved, saveReason = Car.Recovery.saveFieldAfterDriverDeath(mission, trip, car)
+        if not saved then return false, saveReason end
     end
     if mission.returnCamp and not trip.field and car then
-        for _, member in ipairs(mission.roster or {}) do
-            local checked, dead = call(member.actor, "isDead")
-            if checked and dead == false then
-                local owned, reason = unloadOwnership(mission, trip, car)
-                if owned then
-                    local stationary, stationaryReason = SC.Vehicle.isStationary(car)
-                    if not stationary then return false, stationaryReason or "car_not_stopped" end
-                    local stopped, engineReason = stopOwnedEngine(mission, trip, car)
-                    if not stopped then return false, engineReason end
-                    trip.engineStopped = true
-                    local ready, saveReason = Car._campSaveAtStop(mission, trip, car)
-                    if not ready then return false, saveReason end
-                elseif reason ~= "player_aboard" and reason ~= "car_has_other_occupants" then
-                    return false, reason
-                end
-                break
-            end
-        end
+        local saved, saveReason = Car.Recovery.saveCampAfterDriverDeath(mission, trip, car)
+        if not saved then return false, saveReason end
     end
     trip.abandonedAt = car and point(car) or trip.position
     Car.States.set(trip, "abandoned")
@@ -2014,6 +2094,77 @@ local function clearTrapLineApproach(mission)
     SC.Expedition.clearRouteWaypoint(actor)
 end
 
+function TripOperations.recallHeld(_mission, scout, trip, _now, reason)
+    if trip.state == "held" and trip.recovery and trip.recovery.kind == "road" then
+        recordReturnIntent(scout, reason)
+        trip.leg = "home"
+        trip.resumeState = "driving_home"
+        return true, "returning_by_car"
+    end
+    return false, trip.blocker or "car_recovery_required"
+end
+
+function TripOperations.recallDriving(mission, scout, trip, now, reason)
+    local driver = mission.leader and mission.leader.actor
+    if not driver then return false, "driver_unavailable" end
+    local stopped, why = SC.Driving.release(driver,
+        "expedition_return_requested")
+    if not stopped then return false, why or "drive_stop_pending" end
+    recordReturnIntent(scout, reason)
+    trip.leg = "home"
+    Car.States.set(trip, "boarding_home")
+    Phases.set(scout, "boarding_home")
+    trip.boardStartedAt = activeTripNow(now)
+    return true, "returning_by_car"
+end
+
+function TripOperations.recallBeforeDeparture(mission, scout, trip, _now, reason, neverBoarded)
+    recordReturnIntent(scout, reason)
+    trip.leg = "home"
+    if neverBoarded then
+        -- The whole crew is still on foot. Leave the parked car alone.
+        scout.departurePreparation = nil
+        local base = SC.BaseLife
+        local leader = mission.leader.actor
+        local home = base and base.isInside and (base.isInside(leader) or base.isInside(leader, "parking"))
+        Car.States.set(trip, "home_wait")
+        trip.blocker = nil
+        Phases.set(scout, home and "awaiting_player" or "inbound")
+        scout.roadRoute, scout.road, scout.travelBudget, scout.legs = nil, nil, nil, 0
+        return true, "returning"
+    end
+    Car.States.set(trip, "boarding_rollback")
+    Phases.set(scout, "boarding_rollback")
+    trip.blocker = "return_requested_before_departure"
+    return true, "returning_from_parking"
+end
+
+function TripOperations.recallDuringUnload(_mission, scout, trip, _now, reason)
+    recordReturnIntent(scout, reason)
+    trip.returnRequested = true
+    return true, "return_after_unloading"
+end
+
+function TripOperations.recallAtSite(mission, scout, trip, _now, reason)
+    recordReturnIntent(scout, reason)
+    if scout.trapLine then clearTrapLineApproach(mission) end
+    trip.leg = "home"
+    Car.States.set(trip, "returning_to_car")
+    Phases.set(scout, "returning_to_car")
+    trip.boardStartedAt = nil
+    return true, "returning_to_car"
+end
+
+TripOperations.recallHandlers = {
+    held = TripOperations.recallHeld,
+    interrupted_by_load = TripOperations.recallHeld,
+    driving_out = TripOperations.recallDriving,
+    walking_to_car = TripOperations.recallBeforeDeparture,
+    boarding_out = TripOperations.recallBeforeDeparture,
+    unloading_site = TripOperations.recallDuringUnload,
+    parked_at_site = TripOperations.recallAtSite,
+}
+
 function Car.requestReturn(mission, now, reason)
     if mission and mission.scout and mission.scout.fuel
         and not SC.ExpeditionFuel.requestReturn(mission,reason) then return true,"fuel_generator_cleanup_pending" end
@@ -2059,62 +2210,8 @@ function Car.requestReturn(mission, now, reason)
         end
         wood.preparation, wood.preparationReason = nil, nil
     end
-    if trip.state == "held" or trip.state == "interrupted_by_load" then
-        if trip.state == "held" and trip.recovery and trip.recovery.kind == "road" then
-            recordReturnIntent(scout, reason)
-            trip.leg = "home"
-            trip.resumeState = "driving_home"
-            return true, "returning_by_car"
-        end
-        return false, trip.blocker or "car_recovery_required"
-    end
-    if trip.state == "driving_out" then
-        local driver = mission.leader and mission.leader.actor
-        if not driver then return false, "driver_unavailable" end
-        local stopped, why = SC.Driving.release(driver,
-            "expedition_return_requested")
-        if not stopped then return false, why or "drive_stop_pending" end
-        recordReturnIntent(scout, reason)
-        trip.leg = "home"
-        Car.States.set(trip, "boarding_home")
-        Phases.set(scout, "boarding_home")
-        trip.boardStartedAt = activeTripNow(now)
-        return true, "returning_by_car"
-    end
-    if trip.state == "walking_to_car" or trip.state == "boarding_out" then
-        recordReturnIntent(scout, reason)
-        trip.leg = "home"
-        if neverBoarded then
-            -- The whole crew is still on foot. Leave the parked car alone.
-            scout.departurePreparation = nil
-            local base = SC.BaseLife
-            local leader = mission.leader.actor
-            local home = base and base.isInside and (base.isInside(leader) or base.isInside(leader, "parking"))
-            Car.States.set(trip, "home_wait")
-            trip.blocker = nil
-            Phases.set(scout, home and "awaiting_player" or "inbound")
-            scout.roadRoute, scout.road, scout.travelBudget, scout.legs = nil, nil, nil, 0
-            return true, "returning"
-        end
-        Car.States.set(trip, "boarding_rollback")
-        Phases.set(scout, "boarding_rollback")
-        trip.blocker = "return_requested_before_departure"
-        return true, "returning_from_parking"
-    end
-    if trip.state == "unloading_site" then
-        recordReturnIntent(scout, reason)
-        trip.returnRequested = true
-        return true, "return_after_unloading"
-    end
-    if trip.state == "parked_at_site" then
-        recordReturnIntent(scout, reason)
-        if scout.trapLine then clearTrapLineApproach(mission) end
-        trip.leg = "home"
-        Car.States.set(trip, "returning_to_car")
-        Phases.set(scout, "returning_to_car")
-        trip.boardStartedAt = nil
-        return true, "returning_to_car"
-    end
+    local recall = TripOperations.recallHandlers[trip.state]
+    if recall then return recall(mission, scout, trip, now, reason, neverBoarded) end
     return false, "car_return_state_unavailable"
 end
 
@@ -2272,7 +2369,7 @@ local function targetBayClear(car, zone, target)
     return true
 end
 
-local function resumeReady(mission, trip, car)
+function TripOperations.restartPosition(mission, trip, car)
     if mission.leader and Car.driverImpaired(mission.leader.actor) then
         return false, "driver_impaired"
     end
@@ -2282,6 +2379,10 @@ local function resumeReady(mission, trip, car)
         + (at.y - trip.position.y)^2) > 12 then
         return false, "saved_car_moved"
     end
+    return true, at
+end
+
+function TripOperations.restartIdentity(mission, trip, car)
     local scriptOk, script = call(car, "getScriptName")
     if not scriptOk or script ~= trip.script then
         return false, "saved_car_identity_changed"
@@ -2289,6 +2390,10 @@ local function resumeReady(mission, trip, car)
     if not teamOnFoot(mission) then return false, "restart_team_not_on_foot" end
     local stationary, why = SC.Vehicle.isStationary(car)
     if not stationary then return false, why or "car_moving" end
+    return true
+end
+
+function TripOperations.restartSeats(mission, trip, car)
     local countOk, count = call(car, "getMaxPassengers")
     count = countOk and finite(count) or nil
     if not count or count < #mission.roster or count > 32 then
@@ -2326,6 +2431,10 @@ local function resumeReady(mission, trip, car)
             return false, "car_has_other_occupants"
         end
     end
+    return true
+end
+
+function TripOperations.restartDrivetrain(mission, trip, car)
     -- The historical seat map is retained, but only a surviving original
     -- driver can resume steering. Otherwise evacuate the living squad on foot.
     if not mission.leader or trip.seats[mission.leader.id] ~= 0 then
@@ -2344,6 +2453,10 @@ local function resumeReady(mission, trip, car)
         and not findSquadKey(mission.roster, car) then
         return false, "driver_needs_key"
     end
+    return true
+end
+
+function TripOperations.restartRange(mission, trip, car, at)
     local zone = Car.areaById(trip.parkingZoneId)
     if trip.leg == "home" and not homeParkingMatches(trip) then
         return false, "home_parking_changed"
@@ -2378,6 +2491,19 @@ local function resumeReady(mission, trip, car)
     end
     if fuel < (distance + 30) * rate * 1.5 then
         return false, "fuel_insufficient"
+    end
+    return true
+end
+
+TripOperations.restartChecks = { TripOperations.restartIdentity, TripOperations.restartSeats,
+    TripOperations.restartDrivetrain, TripOperations.restartRange }
+
+local function resumeReady(mission, trip, car)
+    local ready, at = TripOperations.restartPosition(mission, trip, car)
+    if not ready then return false, at end
+    for _, check in ipairs(TripOperations.restartChecks) do
+        local okay, reason = check(mission, trip, car, at)
+        if not okay then return false, reason end
     end
     return true
 end
@@ -3273,8 +3399,10 @@ local function rectangleCopy(value)
     return result
 end
 
-function Car.copyDescriptor(value, roster, leaderId)
-    if type(value) ~= "table" or not savedState(value.state)
+local Descriptor = {}
+
+function Descriptor.headerValid(value)
+    return not (type(value) ~= "table" or not savedState(value.state)
         or (value.leg ~= "outbound" and value.leg ~= "home")
         or type(value.sqlId) ~= "number" or value.sqlId < 0
         or value.sqlId ~= math.floor(value.sqlId)
@@ -3282,44 +3410,65 @@ function Car.copyDescriptor(value, roster, leaderId)
         or #value.script > 128
         or type(value.parkingZoneId) ~= "string"
         or #value.parkingZoneId < 1 or #value.parkingZoneId > 128
-        or type(value.seats) ~= "table" then return nil, "vehicle_invalid" end
+        or type(value.seats) ~= "table")
+end
+
+function Descriptor.copyAnchors(value)
     local parking = rectangleCopy(value.parking)
     local departure, home = pointCopy(value.departure), pointCopy(value.home)
     local siteStop = pointCopy(value.siteStop)
-    if not parking or not departure or not home or not siteStop then
-        return nil, "vehicle_anchor_invalid"
-    end
+    return parking, departure, home, siteStop
+end
+
+function Descriptor.copyHomeStop(value, home, departure)
     local homeStop
-    if value.fuelMultiSite~=nil and type(value.fuelMultiSite)~="boolean" then return nil,"vehicle_invalid" end
-    if value.field~=nil and type(value.field)~="boolean" then return nil,"vehicle_field_invalid" end
-    if value.field==true then
-        homeStop=Car.copyFieldStop and Car.copyFieldStop(value.homeStop)
-        if not homeStop or value.leg~="home"
-            or home.x~=homeStop.core.x or home.y~=homeStop.core.y
-            or departure.x~=homeStop.point.x or departure.y~=homeStop.point.y then return nil,"vehicle_field_invalid" end
-    elseif value.homeStop~=nil then return nil,"vehicle_field_invalid" end
-    local homeRoadEntry = value.homeRoadEntry ~= nil
-        and pointCopy(value.homeRoadEntry) or nil
-    if value.homeRoadEntry ~= nil and not homeRoadEntry then
-        return nil, "vehicle_road_entry_invalid"
+    if value.fuelMultiSite ~= nil and type(value.fuelMultiSite) ~= "boolean" then
+        return nil, "vehicle_invalid"
     end
-    local homeRoadEntrySource = value.homeRoadEntrySource
-    if homeRoadEntrySource ~= nil and homeRoadEntrySource ~= "bay" then
-        return nil, "vehicle_road_entry_source_invalid"
+    if value.field ~= nil and type(value.field) ~= "boolean" then
+        return nil, "vehicle_field_invalid"
+    end
+    if value.field == true then
+        homeStop = Car.copyFieldStop and Car.copyFieldStop(value.homeStop)
+        if not homeStop or value.leg ~= "home"
+            or home.x ~= homeStop.core.x or home.y ~= homeStop.core.y
+            or departure.x ~= homeStop.point.x or departure.y ~= homeStop.point.y then
+            return nil, "vehicle_field_invalid"
+        end
+    elseif value.homeStop ~= nil then
+        return nil, "vehicle_field_invalid"
+    end
+    return homeStop
+end
+
+function Descriptor.copyRoadEntry(value, parking, departure, siteStop, homeStop)
+    local entry = value.homeRoadEntry ~= nil and pointCopy(value.homeRoadEntry) or nil
+    if value.homeRoadEntry ~= nil and not entry then
+        return nil, nil, "vehicle_road_entry_invalid"
+    end
+    local source = value.homeRoadEntrySource
+    if source ~= nil and source ~= "bay" then
+        return nil, nil, "vehicle_road_entry_source_invalid"
     end
     if homeStop then
-        homeRoadEntrySource = nil
-        if not homeRoadEntry or homeRoadEntry.x~=homeStop.roadEntry.x or homeRoadEntry.y~=homeStop.roadEntry.y
-            or siteStop.x~=departure.x or siteStop.y~=departure.y
-            or homeStop.kind=="parking" and (value.parkingZoneId~=homeStop.zoneId or not sameParkingArea(parking,homeStop.parking))
-            or homeStop.kind=="roadside" and value.parkingZoneId~="field:roadside" then return nil,"vehicle_field_invalid" end
-    elseif homeRoadEntry and (homeRoadEntrySource == nil and value.lastFailure ~= nil
-        or (homeRoadEntry.x - departure.x)^2
-            + (homeRoadEntry.y - departure.y)^2 > maxRoadAccessTiles^2) then
+        source = nil
+        if not entry or entry.x ~= homeStop.roadEntry.x or entry.y ~= homeStop.roadEntry.y
+            or siteStop.x ~= departure.x or siteStop.y ~= departure.y
+            or homeStop.kind == "parking" and (value.parkingZoneId ~= homeStop.zoneId
+                or not sameParkingArea(parking, homeStop.parking))
+            or homeStop.kind == "roadside" and value.parkingZoneId ~= "field:roadside" then
+            return nil, nil, "vehicle_field_invalid"
+        end
+    elseif entry and (source == nil and value.lastFailure ~= nil
+        or (entry.x - departure.x)^2 + (entry.y - departure.y)^2 > maxRoadAccessTiles^2) then
         -- An older outbound retry could save its current road as the camp
         -- attachment even within driveway reach. Use the saved parking bay.
-        homeRoadEntry = nil
+        entry = nil
     end
+    return entry, source
+end
+
+function Descriptor.copySeats(value, roster, leaderId)
     local seats, used = {}, {}
     if type(roster) ~= "table" then return nil, "vehicle_roster_invalid" end
     for _, member in ipairs(roster) do
@@ -3336,47 +3485,105 @@ function Car.copyDescriptor(value, roster, leaderId)
     for id in pairs(value.seats) do
         if seats[id] == nil then return nil, "vehicle_seat_map_invalid" end
     end
+    return seats
+end
+
+function Descriptor.driveLimits(value)
     local fuel = finite(value.departureFuel)
     if not fuel or fuel < 0 or fuel > 1000 then
-        return nil, "vehicle_fuel_invalid"
+        return nil, nil, "vehicle_fuel_invalid"
     end
     local heading = finite(value.departureHeading)
     if heading == nil or math.abs(heading) > 360 then
-        return nil, "vehicle_heading_invalid"
+        return nil, nil, "vehicle_heading_invalid"
     end
-    local state = value.state
-    local campSaveReceipt
-    if value.campSaveReceipt ~= nil then
-        if value.field or (state ~= "home_wait" and state ~= "abandoned") then
-            return nil, "vehicle_camp_save_invalid"
-        end
-        campSaveReceipt = SC.HomeTrip and SC.HomeTrip.copyCarReceipt(value.campSaveReceipt, value.sqlId)
-        if not campSaveReceipt then return nil, "vehicle_camp_save_invalid" end
+    return fuel, heading
+end
+
+function Descriptor.copyCampReceipt(value, state)
+    if value.campSaveReceipt == nil then return nil end
+    if value.field or (state ~= "home_wait" and state ~= "abandoned") then
+        return nil, "vehicle_camp_save_invalid"
     end
+    local receipt = SC.HomeTrip and SC.HomeTrip.copyCarReceipt(value.campSaveReceipt, value.sqlId)
+    if not receipt then return nil, "vehicle_camp_save_invalid" end
+    return receipt
+end
+
+function Descriptor.failureDetails(value)
     local failure = value.lastFailure
     local failureAt = failure and type(failure) == "table" and pointCopy(failure.at) or nil
     if failure ~= nil and (type(failure) ~= "table" or type(failure.reason) ~= "string"
         or #failure.reason < 1 or #failure.reason > 128
         or failure.at ~= nil and not failureAt
         or failure.obstacle ~= nil and (type(failure.obstacle) ~= "string" or #failure.obstacle > 64)) then
-        return nil, "vehicle_failure_invalid"
+        return nil, nil, "vehicle_failure_invalid"
     end
     if value.parkingRefusal ~= nil and (type(value.parkingRefusal) ~= "string"
-        or #value.parkingRefusal < 1 or #value.parkingRefusal > 128) then return nil, "vehicle_failure_invalid" end
+        or #value.parkingRefusal < 1 or #value.parkingRefusal > 128) then
+        return nil, nil, "vehicle_failure_invalid"
+    end
+    return failure, failureAt
+end
+
+function Descriptor.holdAndRecovery(value, state)
     local resumeState = value.resumeState
     if state == "held" and not savedState(resumeState) then
-        return nil, "vehicle_hold_invalid"
+        return false, "vehicle_hold_invalid"
     end
     local recovery, recoveryReason = Car.copyRecovery(value.recovery)
-    if value.recovery ~= nil and not recovery then return nil, recoveryReason end
+    if value.recovery ~= nil and not recovery then return false, recoveryReason end
     if recovery and recovery.kind == "stream" and (value.leg ~= "home"
         or state ~= "returning_to_car"
             and not (state == "held" and resumeState == "returning_to_car")
             and state ~= "interrupted_by_load") then
-        return nil, "vehicle_recovery_invalid"
+        return false, "vehicle_recovery_invalid"
     end
     if recovery and (state == "abandoned" or state == "home_wait"
-        or state == "parked_at_site") then return nil, "vehicle_recovery_invalid" end
+        or state == "parked_at_site") then return false, "vehicle_recovery_invalid" end
+    return true, resumeState, recovery
+end
+
+function Descriptor.copyFieldAndRadio(value, trip, homeStop)
+    if value.field then
+        if value.engineStopped ~= nil and type(value.engineStopped) ~= "boolean" then
+            return false, "vehicle_field_invalid"
+        end
+        trip.field, trip.homeStop, trip.engineStopped = true, homeStop, value.engineStopped == true
+    end
+    if value.radioResumeState ~= nil then
+        if not value.field or not savedState(value.radioResumeState)
+            or value.radioResumeState == "held" or value.radioResumeState == "abandoned"
+            or value.radioResumeState == "home_wait" then return false, "vehicle_hold_invalid" end
+        trip.radioResumeState = value.radioResumeState
+    end
+    return true
+end
+
+function Car.copyDescriptor(value, roster, leaderId)
+    if not Descriptor.headerValid(value) then return nil, "vehicle_invalid" end
+    local parking, departure, home, siteStop = Descriptor.copyAnchors(value)
+    if not parking or not departure or not home or not siteStop then
+        return nil, "vehicle_anchor_invalid"
+    end
+    local homeStop, stopReason = Descriptor.copyHomeStop(value, home, departure)
+    if stopReason then return nil, stopReason end
+    local homeRoadEntry, homeRoadEntrySource, roadReason =
+        Descriptor.copyRoadEntry(value, parking, departure, siteStop, homeStop)
+    if roadReason then return nil, roadReason end
+    local seats, seatReason = Descriptor.copySeats(value, roster, leaderId)
+    if not seats then return nil, seatReason end
+    local fuel, heading, driveReason = Descriptor.driveLimits(value)
+    if driveReason then return nil, driveReason end
+
+    local state = value.state
+    local campSaveReceipt, receiptReason = Descriptor.copyCampReceipt(value, state)
+    if receiptReason then return nil, receiptReason end
+    local failure, failureAt, failureReason = Descriptor.failureDetails(value)
+    if failureReason then return nil, failureReason end
+    local recovered, resumeState, recovery = Descriptor.holdAndRecovery(value, state)
+    if not recovered then return nil, resumeState end
+
     -- Stop and save can report a temporary hold while the live fallback keeps
     -- the reason it started. Persist that cause so a cold resume retains it.
     local blocker = value.blocker
@@ -3407,16 +3614,8 @@ function Car.copyDescriptor(value, roster, leaderId)
         campSaveReceipt = campSaveReceipt,
     }
     Car.States.set(result, state)
-    if value.field then
-        if value.engineStopped~=nil and type(value.engineStopped)~="boolean" then return nil,"vehicle_field_invalid" end
-        result.field,result.homeStop,result.engineStopped=true,homeStop,value.engineStopped==true
-    end
-    if value.radioResumeState ~= nil then
-        if not value.field or not savedState(value.radioResumeState)
-            or value.radioResumeState == "held" or value.radioResumeState == "abandoned"
-            or value.radioResumeState == "home_wait" then return nil,"vehicle_hold_invalid" end
-        result.radioResumeState = value.radioResumeState
-    end
+    local fieldReady, fieldReason = Descriptor.copyFieldAndRadio(value, result, homeStop)
+    if not fieldReady then return nil, fieldReason end
     return result
 end
 
@@ -3440,29 +3639,43 @@ function Car.savedTransitionPhaseMatches(trip, phase)
     return phase == "interrupted_by_load" or phase == "fallback_unloading" or (row and row.heldPhaseLeg) == trip.leg
 end
 
+function Descriptor.remap(trip, state)
+    Car.States.set(trip, state)
+    trip.resumeState = nil
+end
+
+function Descriptor.restoreMotion(trip)
+    local row = stateById[trip.state]
+    if row and row.interruptedOnRestore or trip.field and trip.state == "held"
+        and trip.resumeState == "parking_home" then
+        Descriptor.remap(trip, "interrupted_by_load")
+    end
+end
+
+function Descriptor.restoreRadio(trip)
+    if trip.radioResumeState then
+        Descriptor.remap(trip, "interrupted_by_load")
+        trip.radioResumeState = "interrupted_by_load"
+    end
+end
+
+function Descriptor.restoreRecovery(trip)
+    if trip.recovery and not trip.radioResumeState then
+        local state = trip.recovery.kind == "stream" and "returning_to_car" or "interrupted_by_load"
+        Descriptor.remap(trip, state)
+    end
+end
+
+Descriptor.restoreSteps = {
+    Descriptor.restoreMotion,
+    Descriptor.restoreRadio,
+    Descriptor.restoreRecovery,
+}
+
 function Car.restoreDescriptor(value, roster, leaderId)
     local result, reason = Car.copyDescriptor(value, roster, leaderId)
     if not result then return nil, reason end
-    local row = stateById[result.state]
-    if row and row.interruptedOnRestore or result.field and result.state == "held"
-        and result.resumeState == "parking_home" then
-        Car.States.set(result, "interrupted_by_load")
-        result.resumeState = nil
-    end
-    if result.radioResumeState then
-        Car.States.set(result, "interrupted_by_load")
-        result.resumeState = nil
-        result.radioResumeState = "interrupted_by_load"
-    end
-    if result.recovery and not result.radioResumeState then
-        if result.recovery.kind == "stream" then
-            Car.States.set(result, "returning_to_car")
-            result.resumeState = nil
-        else
-            Car.States.set(result, "interrupted_by_load")
-            result.resumeState = nil
-        end
-    end
+    for _, step in ipairs(Descriptor.restoreSteps) do step(result) end
     return result
 end
 
@@ -3519,61 +3732,76 @@ do
         end
         return table.concat(parts,"|")
     end
-    local function fieldCheck(records,vehicle,player,doors)
-        local review={vehicle=vehicle,name=Car.displayName(vehicle),neededSeats=type(records)=="table" and #records or 0,seats=0}
-        local function reject(reason) review.canUse=false review.reason=reason return nil,reason,review end
-        if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return reject("car_reserved") end
-        if type(records)~="table" or #records<1 or #records>4 then return reject("team_unavailable") end
+    function TripOperations.preflight.rejectField(review, reason)
+        review.canUse, review.reason = false, reason
+        return nil, reason, review
+    end
+
+    function TripOperations.preflight.fieldCrew(records, vehicle)
+        if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return nil, "car_reserved" end
+        if type(records)~="table" or #records<1 or #records>4 then return nil, "team_unavailable" end
         local ids,actors={},{ }
         for _,record in ipairs(records) do
-            if type(record)~="table" or type(record.id)~="string" or not record.actor or ids[record.id] or actors[record.actor] then return reject("team_unavailable") end
+            if type(record)~="table" or type(record.id)~="string" or not record.actor or ids[record.id] or actors[record.actor] then return nil, "team_unavailable" end
             ids[record.id],actors[record.actor]=true,record.id
         end
-        if Car.driverImpaired(records[1].actor) then return reject("driver_impaired") end
+        if Car.driverImpaired(records[1].actor) then return nil, "driver_impaired" end
+        return actors
+    end
+
+    function TripOperations.preflight.fieldCar(records, vehicle, player, review)
         local identity,sqlId=call(vehicle,"getSqlId")
         sqlId=identity and finite(sqlId) or nil
         if not sqlId or sqlId<1 or sqlId~=math.floor(sqlId) or not SC.Vehicle
-            or not SC.Vehicle.loadedBySqlId or SC.Vehicle.loadedBySqlId(sqlId)~=vehicle then return reject("car_unavailable") end
+            or not SC.Vehicle.loadedBySqlId or SC.Vehicle.loadedBySqlId(sqlId)~=vehicle then return nil, "car_unavailable" end
         review.sqlId=sqlId
         local at=point(vehicle) local leaderAt=point(records[1].actor)
         review.distance=range(at,leaderAt)
-        if not at or math.abs(at.z)>.2 or not leaderAt or review.distance>30 then return reject("car_too_far") end
+        if not at or math.abs(at.z)>.2 or not leaderAt or review.distance>30 then return nil, "car_too_far" end
         local playerOkay,playerCar=call(player,"getVehicle")
         local playerKey=player and physicalKey({{actor=player}},vehicle)
         review.yourCar=playerKey~=nil or playerOkay and playerCar==vehicle
-        if not playerOkay then return reject("player_unavailable") end
-        if playerCar==vehicle then return reject("player_car") end
+        if not playerOkay then return nil, "player_unavailable" end
+        if playerCar==vehicle then return nil, "player_car" end
         local stopped,why=SC.Vehicle.isStationary(vehicle)
-        if not stopped then return reject(why=="vehicle is moving" and "car_moving" or why or "car_moving") end
+        if not stopped then return nil, why=="vehicle is moving" and "car_moving" or why or "car_moving" end
         local scriptOkay,script=call(vehicle,"getScriptName")
-        if not scriptOkay or type(script)~="string" or script=="" then return reject("car_identity_unavailable") end
+        if not scriptOkay or type(script)~="string" or script=="" then return nil, "car_identity_unavailable" end
         local countOkay,count=call(vehicle,"getMaxPassengers")
         count=countOkay and finite(count) or nil
-        if not count or count~=math.floor(count) or count<1 or count>32 then return reject("too_few_seats") end
+        if not count or count~=math.floor(count) or count<1 or count>32 then return nil, "too_few_seats" end
+        return at, nil, sqlId, script, count, playerKey
+    end
+
+    function TripOperations.preflight.fieldSeatLayout(records, vehicle, actors, count, review)
         local installed,occupants,seats,used={},{},{},{}
         for seat=0,count-1 do
             local hasOkay,has=call(vehicle,"isSeatInstalled",seat)
             local occupiedOkay,occupant=call(vehicle,"getCharacter",seat)
-            if not hasOkay or not occupiedOkay then return reject("seat_unavailable") end
+            if not hasOkay or not occupiedOkay then return nil, "seat_unavailable" end
             installed[seat],occupants[seat]=has==true,occupant
             if has==true then review.seats=review.seats+1 end
-            if occupant and not actors[occupant] then return reject("car_has_other_occupants") end
+            if occupant and not actors[occupant] then return nil, "car_has_other_occupants" end
         end
-        if review.seats<#records then return reject("too_few_seats") end
-        if not installed[0] then return reject("seat_unavailable") end
-        if occupants[0] and occupants[0]~=records[1].actor then return reject("field_driver_mismatch") end
+        if review.seats<#records then return nil, "too_few_seats" end
+        if not installed[0] then return nil, "seat_unavailable" end
+        if occupants[0] and occupants[0]~=records[1].actor then return nil, "field_driver_mismatch" end
         seats[records[1].id],used[0]=0,true
         for index,record in ipairs(records) do
             local deadOkay,dead=call(record.actor,"isDead")
-            if not deadOkay or dead~=false then return reject("team_unavailable") end
+            if not deadOkay or dead~=false then return nil, "team_unavailable" end
             local seated,current,seat=SC.Vehicle.isNativeSeated(record.actor)
             if seated then
-                if current==vehicle and index==1 and seat~=0 then return reject("field_driver_mismatch") end
+                if current==vehicle and index==1 and seat~=0 then return nil, "field_driver_mismatch" end
                 if current~=vehicle or not installed[seat] or occupants[seat]~=record.actor
-                    or index==1 and seat~=0 or index>1 and (seat==0 or used[seat]) then return reject("seat_unavailable") end
+                    or index==1 and seat~=0 or index>1 and (seat==0 or used[seat]) then return nil, "seat_unavailable" end
                 seats[record.id],used[seat]=seat,true
             end
         end
+        return seats, nil, installed, occupants, used
+    end
+
+    function TripOperations.preflight.fieldSeatAccess(records, vehicle, doors, count, seats, installed, occupants, used)
         for index=2,#records do
             local record=records[index]
             if seats[record.id]==nil then
@@ -3589,36 +3817,53 @@ do
                         if reachable then seats[record.id],used[seat]=seat,true break end
                     end
                 end
-                if seats[record.id]==nil then return reject(doorReason or "seat_unavailable") end
+                if seats[record.id]==nil then return nil, doorReason or "seat_unavailable" end
             end
         end
         for _,record in ipairs(records) do
             local seat=seats[record.id]
             if doors and occupants[seat]~=record.actor then
                 local squares,_,reason=SC.Vehicle.boardingSquares(record.actor,vehicle,seat,seat==0)
-                if not squares or #squares<1 then return reject(reason or "door_inaccessible") end
+                if not squares or #squares<1 then return nil, reason or "door_inaccessible" end
             end
         end
-        if not componentReady(vehicle,"Engine") then return reject("engine_unusable") end
-        for _,id in ipairs({"TireFrontLeft","TireFrontRight","TireRearLeft","TireRearRight"}) do
-            if not componentReady(vehicle,id,true) then return reject("wheel_unusable") end
-        end
+        return true
+    end
+
+    function TripOperations.preflight.fieldFuelAndHeading(records, vehicle, review, playerKey)
         local ignition=SC.Vehicle.ignitionKey and SC.Vehicle.ignitionKey(vehicle)
         local held=not ignition and physicalKey(records,vehicle)
-        if not ignition and not held then return reject(playerKey and "driver_needs_key_from_player" or "driver_needs_key") end
+        if not ignition and not held then return nil, playerKey and "driver_needs_key_from_player" or "driver_needs_key" end
         review.keyInIgnition=ignition~=nil
         if held then review.keyHolderId,review.keyHolderName=held.record.id,nameOf(held.record) end
         local tankOkay,tank=call(vehicle,"getPartById","GasTank")
         local fuelOkay,fuel=call(tankOkay and tank or nil,"getContainerContentAmount")
         local capacityOkay,capacity=call(tankOkay and tank or nil,"getContainerCapacity")
         fuel=fuelOkay and finite(fuel) or nil capacity=capacityOkay and finite(capacity) or nil
-        if fuel==nil or fuel<0 then return reject("fuel_unreadable") end
+        if fuel==nil or fuel<0 then return nil, "fuel_unreadable" end
         review.fuel,review.fuelCapacity=fuel,capacity
         review.fuelPercent=capacity and capacity>0 and fuel/capacity*100 or nil
-        if fuel<=0 then return reject("fuel_insufficient") end
+        if fuel<=0 then return nil, "fuel_insufficient" end
         local headingOkay,heading=call(vehicle,"getAngleZ")
         heading=headingOkay and finite(heading) or nil
-        if heading==nil then return reject("car_orientation_unavailable") end
+        if heading==nil then return nil, "car_orientation_unavailable" end
+        return heading, nil, fuel, capacity
+    end
+
+    local function fieldCheck(records,vehicle,player,doors)
+        local review={vehicle=vehicle,name=Car.displayName(vehicle),neededSeats=type(records)=="table" and #records or 0,seats=0}
+        local actors, reason = TripOperations.preflight.fieldCrew(records, vehicle)
+        if not actors then return TripOperations.preflight.rejectField(review, reason) end
+        local at, carReason, sqlId, script, count, playerKey = TripOperations.preflight.fieldCar(records, vehicle, player, review)
+        if not at then return TripOperations.preflight.rejectField(review, carReason) end
+        local seats, seatReason, installed, occupants, used = TripOperations.preflight.fieldSeatLayout(records, vehicle, actors, count, review)
+        if not seats then return TripOperations.preflight.rejectField(review, seatReason) end
+        local accessible, doorReason = TripOperations.preflight.fieldSeatAccess(records, vehicle, doors, count, seats, installed, occupants, used)
+        if not accessible then return TripOperations.preflight.rejectField(review, doorReason) end
+        local drivetrainIssue = TripOperations.preflight.drivetrainIssue(vehicle)
+        if drivetrainIssue then return TripOperations.preflight.rejectField(review, drivetrainIssue) end
+        local heading, fuelReason, fuel, capacity = TripOperations.preflight.fieldFuelAndHeading(records, vehicle, review, playerKey)
+        if heading == nil then return TripOperations.preflight.rejectField(review, fuelReason) end
         review.canUse=true
         return {field=true,vehicle=vehicle,sqlId=sqlId,script=script,name=review.name,seats=seats,seatCount=review.seats,records=records,leaderId=records[1].id,
             neededSeats=#records,departure=at,heading=heading,fuel=fuel,fuelCapacity=capacity,fuelPercent=review.fuelPercent,
@@ -3902,10 +4147,13 @@ do
         return car
     end
 
-    -- Unlike recall, Hold never unloads or abandons the chosen car. The old
-    -- managed job is stopped, not kept as resumable native motion authority.
-    function Car.holdHome(mission, now)
-        local trip = mission and mission.scout and mission.scout.vehicle
+    function Car.Recovery.rememberHomeRadioHold(trip, car)
+        trip.radioResumeState = trip.radioResumeState
+            or (trip.state == "held" and trip.resumeState or trip.state)
+        trip.radioHoldCar = car
+    end
+
+    function Car.Recovery.brakeOwnedHomeCar(mission, trip)
         local leader = mission and mission.leader
         local actor = leader and leader.actor
         -- Brake a proven owned job before rejecting a damaged seat/crew
@@ -3925,19 +4173,16 @@ do
                 and (not trip.radioHoldCar or trip.radioHoldCar == currentCar) then
                 local stopped, why = SC.Driving._stopOwnedVehicle(actor, currentCar, "home_radio_hold")
                 if stopped == true or why ~= "drive_not_owned" and why ~= "drive_owner_mismatch" then
-                    trip.radioResumeState = trip.radioResumeState
-                        or (trip.state == "held" and trip.resumeState or trip.state)
-                    trip.radioHoldCar = currentCar
+                    Car.Recovery.rememberHomeRadioHold(trip, currentCar)
                 end
                 if stopped ~= true and why ~= "drive_not_owned" then return false, why end
             end
         end
-        local car, reason = radioHoldCar(mission, trip)
-        if not car then return false, reason end
-        trip.radioResumeState = trip.radioResumeState
-            or (trip.state == "held" and trip.resumeState or trip.state)
-        trip.radioHoldCar = car
-        leader = mission.leader and mission.leader.actor
+        return true
+    end
+
+    function Car.Recovery.stopHomeBoarding(mission, car)
+        local leader = mission.leader and mission.leader.actor
         local seated, current, seat
         if leader then seated, current, seat = SC.Vehicle.isNativeSeated(leader) end
         if leader and (seated and current == car and seat == 0
@@ -3960,6 +4205,20 @@ do
                 end
             end
         end
+        return true
+    end
+
+    -- Unlike recall, Hold never unloads or abandons the chosen car. The old
+    -- managed job is stopped, not kept as resumable native motion authority.
+    function Car.holdHome(mission, now)
+        local trip = mission and mission.scout and mission.scout.vehicle
+        local braked, brakeReason = Car.Recovery.brakeOwnedHomeCar(mission, trip)
+        if not braked then return false, brakeReason end
+        local car, reason = radioHoldCar(mission, trip)
+        if not car then return false, reason end
+        Car.Recovery.rememberHomeRadioHold(trip, car)
+        local boardingStopped, boardingReason = Car.Recovery.stopHomeBoarding(mission, car)
+        if not boardingStopped then return false, boardingReason end
         local stationary, why = SC.Vehicle.isStationary(car)
         if not stationary then return false, why or "car_not_stopped" end
         local stopped, stopReason = stopOwnedEngine(mission, trip, car, now)
@@ -3969,41 +4228,47 @@ do
         return true, "home_radio_holding"
     end
 
+    function Car.Recovery.homeRadioResumeState(mission, trip, car, state)
+        if state == "interrupted_by_load" then
+            local ready, why = resumeReady(mission, trip, car)
+            if not ready then return nil, why end
+            local transferred, transferReason = Car.ensureDriverKey(mission.roster, car)
+            if not transferred then return nil, transferReason end
+            return "boarding_home"
+        elseif state == "driving_home" or state == "parking_home" then
+            if state == "parking_home" and Car.fieldStopClear(mission, trip, car) then
+                return "unloading_home"
+            end
+            local ready, why, roadEntry = departReady(mission, trip, car)
+            if not ready then return nil, why end
+            local goal = trip.homeRoadEntry or trip.departure
+            local started, startReason = SC.Driving.drive(mission.leader.actor, goal, {
+                expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
+                stopShortTiles = 0, roadAccessEntry = roadEntry,
+                roadAccessExit = trip.homeRoadEntry and { entry = trip.homeRoadEntry, bay = trip.departure } or nil,
+            })
+            if started ~= true then
+                -- A rejected start can still own a native starting job.
+                -- Keep the hold and request its verified stop before retry.
+                local stopped, stopReason = SC.Driving.release(mission.leader.actor, "home_radio_resume_failed")
+                return nil, stopped == true and startReason or stopReason or "drive_stop_pending"
+            end
+            trip.engineStopped = false
+            return "driving_home"
+        elseif state ~= "walking_to_car" and state ~= "boarding_home"
+            and state ~= "unloading_home" and state ~= "fallback_unloading"
+            and state ~= "boarding_rollback" then return nil, "home_car_trip_invalid" end
+        return state
+    end
+
     local function resumeHome(mission, now)
         local trip = mission and mission.scout and mission.scout.vehicle
         if not trip or not trip.radioResumeState then return false, "home_car_not_held" end
         local held, reason = Car.holdHome(mission, now)
         if not held then return false, reason end
-        local car, state = trip.radioHoldCar, trip.radioResumeState
-        if state == "interrupted_by_load" then
-            local ready, why = resumeReady(mission, trip, car)
-            if not ready then return false, why end
-            local transferred, transferReason = Car.ensureDriverKey(mission.roster, car)
-            if not transferred then return false, transferReason end
-            state = "boarding_home"
-        elseif state == "driving_home" or state == "parking_home" then
-            if state == "parking_home" and Car.fieldStopClear(mission, trip, car) then
-                state = "unloading_home"
-            else
-                local ready, why, roadEntry = departReady(mission, trip, car)
-                if not ready then return false, why end
-                local goal = trip.homeRoadEntry or trip.departure
-                local started, startReason = SC.Driving.drive(mission.leader.actor, goal, {
-                    expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
-                    stopShortTiles = 0, roadAccessEntry = roadEntry,
-                    roadAccessExit = trip.homeRoadEntry and { entry = trip.homeRoadEntry, bay = trip.departure } or nil,
-                })
-                if started ~= true then
-                    -- A rejected start can still own a native starting job.
-                    -- Keep the hold and request its verified stop before retry.
-                    local stopped, stopReason = SC.Driving.release(mission.leader.actor, "home_radio_resume_failed")
-                    return false, stopped == true and startReason or stopReason or "drive_stop_pending"
-                end
-                state, trip.engineStopped = "driving_home", false
-            end
-        elseif state ~= "walking_to_car" and state ~= "boarding_home"
-            and state ~= "unloading_home" and state ~= "fallback_unloading"
-            and state ~= "boarding_rollback" then return false, "home_car_trip_invalid" end
+        local state, resumeReason = Car.Recovery.homeRadioResumeState(
+            mission, trip, trip.radioHoldCar, trip.radioResumeState)
+        if not state then return false, resumeReason end
         Car.States.set(trip, state)
         Phases.set(mission.scout, state)
         trip.radioResumeState, trip.radioHoldCar = nil, nil

@@ -123,11 +123,12 @@ SCExpedition.lua	validateScoutPlan	0	2	0	1	Existing shared expedition path still
 SCExpedition.lua	zombiesBlockingWork	0	4	1	0	Existing expedition dispatch policy pending the E3 hook migration.
 SCExpeditionCar.lua	Car._hasFieldStopReceipt	0	1	0	0	Approved Send Home stop receipt check for a settled field car that streams out.
 SCExpeditionCar.lua	Car.applyRestoreOverrides	0	1	0	0	Move the existing car restore override from Restore.installCar.
-SCExpeditionCar.lua	Car.boardMember	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	Car.releaseTrapLineCarForReunion	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
-SCExpeditionCar.lua	Car.requestReturn	0	7	0	0	Existing cross-module trip-type dependency outside the feature owner.
+SCExpeditionCar.lua	Car.requestReturn	0	6	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	Car.retargetFuelStation	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	Pulse.startBoardedDrive	0	2	0	0	Existing cross-module trip-type dependency outside the feature owner.
+SCExpeditionCar.lua	TripOperations.boarding.squadLayout	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
+SCExpeditionCar.lua	TripOperations.recallAtSite	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	fishingReturn	0	2	1	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	preparingSupplies	0	6	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionCar.lua	recordReturnIntent	0	7	0	0	Existing cross-module trip-type dependency outside the feature owner.
