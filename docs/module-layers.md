@@ -1,6 +1,6 @@
 # Lua module layers
 
-This inventory pins the 0.27.369 source at `27e68baa` before migrating any production references. The [layer table](../tests/source/module_layers.tsv) is authoritative. Every production Lua file defaults to feature unless the table declares it as core or composition. Core may name other core modules, composition APIs and declared roles. The native action controllers stay in core with their existing feature references frozen in the [ceiling](../tests/source/module_layer_ceiling.tsv). Composition roots can wire any layer.
+This inventory pins the 0.27.369 source at `27e68baa` before migrating any production references. The [layer table](../tests/source/module_layers.tsv) is authoritative. Every production Lua file defaults to feature unless the table declares it as core or composition. Core may name other core modules, composition APIs and declared roles. The native action controllers stay in core. Package L pinned their remaining feature references. The native migration emptied the [ceiling](../tests/source/module_layer_ceiling.tsv). Composition roots can wire any layer.
 
 The source scan covers direct slots, literal bracket and rawget reads, and literal requires including protected calls. Its measurements identify 69 engine sites, 35 native sites and six allowed core-to-composition sites. A site is one enclosing function and target file pair. Counts include each lexical reference and count nested callbacks separately. The older approximate worksheet counted 64 engine sites and 30 native sites. This inventory uses the lexical counts as the release target.
 
@@ -916,7 +916,24 @@ Registrations preserve the members used by the migrated sites. A fixture that lo
 | Cargo/fuel-native-transfers-generator-and-delivery | Commands | Register orders for peek, including the command serial. |
 | Cargo/navigation-traversal-regression | Dialogue | Register companionSpeech for the wall-climb speech and cooldown stub. |
 
+### Native fixture changes by release
+
+The original 22 golden files stayed byte-identical throughout. N0 added
+184 dispatch rows, 80 attack rows and a separate regression group for role
+ownership, speech colors and personal writing implements. The two new
+goldens stayed byte-identical through N6.
+
+N1 also registers the melee rules stub in the attack matrix. N2 places the
+care and bedside fixtures after their explicit client providers and
+preserves the stock action module order. The care contract includes the
+existing before and after callbacks. N3 adds the namespace after the setup
+fixture in four groups so the new providers register after fixture setup.
+The cargo test binds the native refuel requesters and checks replacement,
+absence and transfer receipt delivery through the queued callbacks.
+
 ### Follow-up gaps
 
 - Order reads in attack propagate an exception. Command serial and wall-climb reactions use their existing protected reads.
 - The first backstep or lateral kite request adds that action to the shared movement-action set.
+- A board request can select the exit callback when the vehicle adapter lacks a board member. The existing operation selector still passes the original arguments.
+- Attack returns the readiness refusal reason without forwarding its separate delay details. The readiness API still returns its original delay table.

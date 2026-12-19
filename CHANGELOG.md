@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.382 - Document the native action layer
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Document the native facade and families, ordered dispatch and combat stages, and the empty dependency ceiling.
+
 ## 0.27.381 - Split native attacks into ordered stages
 
 Bridge protocol 42.22-isocompanion-41.

@@ -27,9 +27,37 @@ fallbacks and native call order when moving an application-specific query.
 Start the namespace before any consumer or provider in an isolated test.
 
 The [module-layer source check](tests/source/test_module_layers.py) validates
-providers, declared members and test load order. Its pinned ceiling holds the
-remaining native-family references. The [module layer inventory](docs/module-layers.md)
-records the engine migration and the deferred dependencies.
+providers, declared members and test load order. Its empty pinned ceiling
+rejects direct core-to-feature references, including in the native family.
+The [module layer inventory](docs/module-layers.md) records both migrations.
+
+## Native action layer
+
+`SCNativeActions` owns timed-action receipts, queue ownership, interruption
+and rollback. Its core families cover combat, movement, traversal, visuals,
+work, fire and fishing nets. The stock action still performs the engine
+effect. The facade supervises the request and keeps its original result.
+
+Dispatch applies its argument, climb, pacing, activity, visual and seating
+steps in order. Its ordered route table declares action sets and two live
+family predicates. Set and visual routes are indexed at load. Combat and
+work predicates retain their positions relative to those routes. An evasive
+movement route prepares the existing intent and continues to the movement
+tail. Dispatch allocates no new table or closure per request.
+
+Attack checks target, readiness, reach, provider, capability, receipts and
+vehicle state in that order. It then prepares and executes the native swing.
+Aim, cleanup, engine calls and receipt updates follow the original sequence.
+The dispatch and attack matrices pin argument identity, results and engine
+calls across these boundaries. The route source check also pins declaration
+order and rejects dispatch-time allocations.
+
+The facade asks declared roles for current orders, melee rules, companion
+speech, camp work, exercise, care, ownership and service authorization.
+Requester callbacks resolve the current vehicle, generator or cleaning
+provider whenever they run. New stock-action wrappers currently use the
+facade's existing starter and queue pattern. Feature-owned native action
+kinds with a shared work kit are planned. [Role and gap inventory](docs/module-layers.md#native-family-migration)
 
 ## Companion decision loop
 
