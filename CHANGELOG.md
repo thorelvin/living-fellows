@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.388 - Add-on test baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Record the zero-add-on timings and pin the add-on loader, unchanged game replays and approved voice text rules.
+
 ## 0.27.387 - Lifecycle contracts and transition events
 
 Bridge protocol 42.22-isocompanion-41.

@@ -42,3 +42,19 @@ foreach ($name in @('voice-pool-matrix', 'voice-choice-replay')) {
         (Join-Path $Essential 'voice_registry_harness.lua')
     )
 }
+
+@{
+    Name = 'voice-dump'
+    Extended = $true
+    Files = @(
+        (Join-Path $Essential 'voice_replay_fixture.lua')
+        foreach ($module in $voiceShared) { Join-Path $Shared "$module.lua" }
+        foreach ($module in $voiceClient) { Join-Path $Client "$module.lua" }
+        foreach ($module in @('Kit', 'Bitten', 'Dads', 'Firecracker', 'GunShop',
+                'Hitchhiker', 'Preacher', 'Soldier')) {
+            Join-Path $Client "SCOddball$module.lua"
+        }
+        (Join-Path $ProjectRoot 'tests/api/voice_text_dump.lua')
+        (Join-Path $Essential 'voice_dump_harness.lua')
+    )
+}

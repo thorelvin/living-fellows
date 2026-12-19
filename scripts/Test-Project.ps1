@@ -137,6 +137,13 @@ function Invoke-EssentialLua([string]$Domain) {
     [IO.File]::WriteAllLines($list, [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
     Invoke-ScTestCommand -FilePath $java -Arguments @('-cp', "$tools;$jar", 'KahluaTestRunner', '--groups', $list) `
         -LogPath (Join-Path $logs "$Domain-lua.log") -WorkingDirectory $GameRoot
+    if ($groups.Name -contains 'voice-dump') {
+        $python = (Get-Command python.exe -ErrorAction Stop).Source
+        Invoke-ScTestCommand -FilePath $python -Arguments @(
+            '-B', (Join-Path $ProjectRoot 'tests/api/text_rules.py'),
+            (Join-Path $logs "$Domain-lua.log"), '--require-dialogue') `
+            -LogPath (Join-Path $logs 'voice-text.log') -WorkingDirectory $ProjectRoot
+    }
 }
 function Invoke-EssentialBuild {
     Invoke-EssentialScript 'source' (Join-Path $PSScriptRoot 'Test-Source.ps1') @('-Scope', 'Metadata')
@@ -227,6 +234,10 @@ try {
                 }
                 Invoke-EssentialNative $name
                 Invoke-EssentialLua $name
+                if ($name -eq 'Lifecycle' -and $runExtended) {
+                    Invoke-EssentialScript 'addon-loader' (Join-Path $ProjectRoot 'tests/api/AddonHarness.ps1') @(
+                        '-GameRoot', $GameRoot, '-Suite')
+                }
             }
             $results += @{ Check = $name; Status = 'passed'; Seconds = $step.Elapsed.TotalSeconds }
             Write-Output ("{0}: PASS ({1:N1}s)" -f $name, $step.Elapsed.TotalSeconds)

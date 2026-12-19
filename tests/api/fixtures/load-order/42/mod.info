@@ -1,0 +1,3 @@
+name=Load Order Add-on
+id=fixture.addon-order
+require=\LivingFellows
