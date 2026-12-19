@@ -20,7 +20,7 @@ from test_kahlua_headroom import LUA_ROOT, LuaScopes
 
 LAYERS = Path(__file__).with_name("module_layers.tsv")
 CEILING = Path(__file__).with_name("module_layer_ceiling.tsv")
-CEILING_SHA256 = "78a12b014962f54dc506f1383f523ae0cb1c48a6af1c2e6fa050f419e5a58d09"
+CEILING_SHA256 = "e25708392d0ce3595a286fcd8f919b572a8feff4dc42fbabd143ee6acd9ea72d"
 LAYER_HEADER = ("file", "layer", "reason")
 CEILING_HEADER = ("file", "function", "target", "count")
 REPORT_HEADER = ("file", "function", "target", "kind", "count", "lines", "members")

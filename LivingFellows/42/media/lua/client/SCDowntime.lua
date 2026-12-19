@@ -6148,4 +6148,5 @@ if Custody and not Custody.registered("book-loan", "SCDowntime") then
     }
 end
 
+SC.provideRole("bedExitNotice", "Downtime")
 return Downtime

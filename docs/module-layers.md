@@ -875,7 +875,7 @@ The native inventory below measures 0.27.375 at `3c2a77f3` before the native-act
 | N2 | SCNativeActions.lua:4061,4062 | habitAction.stage | SCWorkTransport | `transferVerified` | `verifiedTransfer` | 3 |
 | N2 | SCNativeActions.lua:5457 | actions.campRecipeStatus | SCCampCraft | `recipe` | `campRecipes` | 2 |
 | N2 | SCNativeActions.lua:5466,5469 | actions.startCampCraft | SCCampCraft | `recipe`, `validSurface` | `campRecipes` | 3 |
-| N2 | SCNativeActions.lua:5945 | actions.startDowntimeAction | SCNativeCareActions | `create`, `guardDrying`, `handles`, `valid` | `careActions` | 1 |
+| N2 | SCNativeActions.lua:5945 | actions.startDowntimeAction | SCNativeCareActions | `after`, `before`, `create`, `guardDrying`, `handles`, `valid` | `careActions` | 1 |
 | N2 | SCNativeActions.lua:6319,6320,6321 | plankBarricadeValid | SCBaseLife | `barricadeJobCurrent` | `camp` | 3 |
 | N2 | SCNativeActions.lua:6389,6390,6391,6392 | startBarricade | SCPersonalItems | `isProtected` | `personalOwnership` | 5 |
 | N2 | SCNativeActions.lua:73 | file scope | SCNativeProcedures | File load | Remove require | 1 |

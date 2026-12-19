@@ -22,6 +22,11 @@ $script:ScFixtureAfter = @{
     'SCUIFormatTests.lua' = @('SCUIFormat.lua')
     'SCUIBridgeTests.lua' = @('SCUIBridge.lua')
     'SCMedicalUITests.lua' = @('SCMedicalUI.lua')
+    # The facade no longer loads these feature owners before the harnesses.
+    'native_care_harness.lua' = @('SCNativeActions.lua', 'SCNativeCareActions.lua')
+    'native_procedures_harness.lua' = @('SCNativeActions.lua', 'SCNativeProcedures.lua')
+    'tailoring_harness.lua' = @('SCTailoring.lua', 'SCNativeCareActions.lua')
+    'bandage_washing_harness.lua' = @('SCBandageWash.lua', 'SCNativeCareActions.lua', 'SCNativeActions.lua', 'SCDowntime.lua')
     'SCBaseVisualsTests.lua' = @('SCBaseVisuals.lua')
     'SCConstructionPlannerTests.lua' = @('SCConstructionPlanner.lua')
     'SCCompanionMapTests.lua' = @('SCCompanionMap.lua')

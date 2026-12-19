@@ -218,3 +218,5 @@ function W.makeActivity(actor, item, options)
         fact = { activity = "wash_bandage", itemType = U().itemType(item) },
     }
 end
+
+SC.provideRole("washReturn", "BandageWash")

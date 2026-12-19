@@ -544,4 +544,5 @@ function Care.guardDrying(actor, activity, action, context)
     end
 end
 
+SC.provideRole("careActions", "NativeCareActions")
 return Care

@@ -27,14 +27,10 @@ livingfellows/42/media/lua/client/scnativetraversalactions.lua
 livingfellows/42/media/lua/client/scnativevisualactions.lua
 livingfellows/42/media/lua/client/scnativecombatactions.lua
 livingfellows/42/media/lua/client/scnativeworkactions.lua
-livingfellows/42/media/lua/client/scbandagewash.lua
-livingfellows/42/media/lua/client/sctailoring.lua
-livingfellows/42/media/lua/client/scnativecareactions.lua
 livingfellows/42/media/lua/client/scnativefireactions.lua
 livingfellows/42/media/lua/client/scnativefishingnets.lua
 livingfellows/42/media/lua/client/scnativemovementactions.lua
 livingfellows/42/media/lua/client/sccleaningsupplies.lua
-livingfellows/42/media/lua/client/scnativeprocedures.lua
 livingfellows/42/media/lua/client/scnativeactions.lua
 livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
@@ -48,6 +44,7 @@ livingfellows/42/media/lua/client/sclifeevents.lua
 livingfellows/42/media/lua/client/scsharedhistory.lua
 livingfellows/42/media/lua/client/sccommunity.lua
 livingfellows/42/media/lua/client/scautonomy.lua
+livingfellows/42/media/lua/client/scbandagewash.lua
 livingfellows/42/media/lua/client/scbandagewashing.lua
 livingfellows/42/media/lua/client/scbanditcaptivity.lua
 livingfellows/42/media/lua/client/scbanditencounter.lua
@@ -231,9 +228,11 @@ livingfellows/42/media/lua/client/scdowntimeactivities.lua
 livingfellows/42/media/lua/client/sctvwatching.lua
 livingfellows/42/media/lua/client/sccomputeruse.lua
 livingfellows/42/media/lua/client/scradiolistening.lua
+livingfellows/42/media/lua/client/sctailoring.lua
 livingfellows/42/media/lua/client/scnativeworkout.lua
 livingfellows/42/media/lua/client/scdowntimestudy.lua
 livingfellows/42/media/lua/client/scdowntimerespect.lua
+livingfellows/42/media/lua/client/scnativecareactions.lua
 livingfellows/42/media/lua/client/scdowntime.lua
 livingfellows/42/media/lua/client/scpersonality.lua
 livingfellows/42/media/lua/client/scpersonalitems.lua
@@ -444,6 +443,7 @@ livingfellows/42/media/lua/client/scbugreport.lua
 livingfellows/42/media/lua/client/scbugreportui.lua
 livingfellows/42/media/lua/client/scbootstrap.lua
 livingfellows/42/media/lua/client/scexpeditionprototype.lua
+livingfellows/42/media/lua/client/scnativeprocedures.lua
 livingfellows/42/media/lua/client/scoddballbitten.lua
 livingfellows/42/media/lua/client/scoddballdads.lua
 livingfellows/42/media/lua/client/scoddballfirecracker.lua

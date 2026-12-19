@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.378 - Route native camp and care actions through roles
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved native exercise, camp crafting, personal care, work transfers, bed exit, wash returns and barricade custody behind declared roles while preserving native action order.
+
 ## 0.27.377 - Route native combat and traversal through roles
 
 Bridge protocol 42.22-isocompanion-41.

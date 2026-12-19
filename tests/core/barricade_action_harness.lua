@@ -173,6 +173,7 @@ check(refused == false and why == "companion needs a hammer", "no hammer, no sta
 do
     local originalBase = SC.BaseLife
     local allowed, owner, identity = true, "sc-barricade-owner", "object:guarded-window"
+    SC.provideRole("camp", "BaseLife")
     SC.BaseLife = { barricadeJobCurrent = function(jobId, actorId, objectId)
         return allowed and jobId == "job:guarded" and actorId == owner and objectId == identity
     end }
@@ -196,6 +197,20 @@ do
     identity = "object:replacement"
     check(not guardedAction:isValid(), "replacement target identity cannot authorize the old action")
     SC.BaseLife = originalBase
+end
+
+do
+    local priorPersonal = SC.PersonalItems
+    SC.provideRole("personalOwnership", "PersonalItems")
+    local materials = kit()
+    local builder = makeWorker(materials)
+    SC.PersonalItems = { isProtected = function(item, owner, purpose)
+        return item == materials[4] and owner == builder and purpose == "build_material"
+    end }
+    local queued, why = start(builder, { object = window() }, provider)
+    check(not queued and why == "personal item cannot be consumed as building material",
+        "the second nail must get the same personal custody check as the rest of the kit")
+    SC.PersonalItems = priorPersonal
 end
 
 SC_TEST_REPORT = "BARRICADE_ACTION_PASS checks=" .. checks

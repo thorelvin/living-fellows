@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.377",
+    release = "0.27.378",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -35,7 +35,7 @@ SC.RoleContracts = SC.RoleContracts or {
     camp = {
         kind = "single",
         members = {
-            "active", "admitsWork", "admitsStairTransit", "allowsFloorTransit", "isInside",
+            "active", "admitsWork", "admitsStairTransit", "allowsFloorTransit", "barricadeJobCurrent", "isInside",
             "isOutdoorSquare", "job", "noteWorkAccessChanged", "restriction", "watchMovementPermitted",
         },
     },
@@ -73,7 +73,7 @@ SC.RoleContracts = SC.RoleContracts or {
     externalFollowerOwnership = { kind = "single", members = { "owns" } },
     externalNpcRecognition = { kind = "single", members = { "owns", "relationship" } },
     hostileNpcOwnership = { kind = "single", members = { "owns", "relationship" } },
-    personalOwnership = { kind = "single", members = { "personalRecord" } },
+    personalOwnership = { kind = "single", members = { "personalRecord", "isProtected" } },
     recruitArrival = { kind = "single", members = { "attempted", "ready", "spawned", "wants" } },
     spawnPlacement = { kind = "single", members = { "chooseSpawnSquare" } },
     speechIdentity = { kind = "single", members = { "assign", "forRecord", "normalize", "reset" } },
@@ -83,6 +83,12 @@ SC.RoleContracts = SC.RoleContracts or {
     terminalPower = { kind = "single", members = { "powered" } },
     meleeRules = { kind = "single", members = { "meleeRange", "friendlyFireBlocked" } },
     companionSpeech = { kind = "single", members = { "say", "lastSpokenAt" } },
+    exerciseActivity = { kind = "single", members = { "isActive", "interrupt" } },
+    campRecipes = { kind = "single", members = { "recipe", "validSurface" } },
+    careActions = { kind = "single", members = { "after", "before", "create", "guardDrying", "handles", "valid" } },
+    verifiedTransfer = { kind = "single", members = { "transferVerified" } },
+    bedExitNotice = { kind = "single", members = { "noteNativeBedExit" } },
+    washReturn = { kind = "single", members = { "returnContainerAllowed" } },
 }
 
 SC._roleRegistry = SC._roleRegistry or {

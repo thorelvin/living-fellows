@@ -1768,4 +1768,5 @@ end, {
     order = 10, veto = true, prefix = "dead actor work cargo could not be finalized: ",
 })
 
+SC.provideRole("verifiedTransfer", "WorkTransport")
 return Transport

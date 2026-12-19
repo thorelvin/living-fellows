@@ -163,3 +163,5 @@ function Camp.findSurface(actor, base)
     end
     return nil, not done
 end
+
+SC.provideRole("campRecipes", "CampCraft")

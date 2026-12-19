@@ -434,3 +434,5 @@ if not Custody.registered("workout-loan", "SCNativeWorkout") then
         check = checkWorkoutLoan,
     }
 end
+
+SC.provideRole("exerciseActivity", "NativeWorkout")

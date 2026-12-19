@@ -9,7 +9,6 @@ require "SCNativeTraversalActions"
 require "SCNativeVisualActions"
 require "SCNativeCombatActions"
 require "SCNativeWorkActions"
-require "SCNativeCareActions"
 require "SCNativeFireActions"
 require "SCNativeFishingNets"
 require "SCNativeMovementActions"
@@ -70,7 +69,6 @@ require "TimedActions/Animals/ISDropAnimalCorpseAndThen"
 require "TimedActions/Animals/ISButcherAnimal"
 require "Entity/TimedActions/ISHandcraftAction"
 require "TimedActions/ISReadABook"
-require "SCNativeProcedures"
 require "TimedActions/ISApplyBandage"
 require "TimedActions/ISSplint"
 
@@ -794,8 +792,8 @@ function BedExit.leave(actor, record)
 end
 
 local function leaveSeating(actor, bedExitReason)
-    if bedExitReason and SC.Downtime and type(SC.Downtime.noteNativeBedExit) == "function" then
-        SC.Downtime.noteNativeBedExit(actor, bedExitReason)
+    if bedExitReason and SC.role("bedExitNotice") and type(SC.role("bedExitNotice").noteNativeBedExit) == "function" then
+        SC.role("bedExitNotice").noteNativeBedExit(actor, bedExitReason)
     end
     local bedRecord = activeBedActions[actor]
     if bedRecord and cancelSeatingRecord then cancelSeatingRecord(actor, bedRecord, true) end
@@ -2548,8 +2546,8 @@ local function restoreWorkInventory(actor, record)
             survives = readable and present == true
             if not readable then restoredAll = false end
         end
-        local returnAllowed = not record.washActivity or not SC.BandageWash
-            or SC.BandageWash.returnContainerAllowed(actor, record.washActivity, transfer.container)
+        local returnAllowed = not record.washActivity or not SC.role("washReturn")
+            or SC.role("washReturn").returnContainerAllowed(actor, record.washActivity, transfer.container)
         if survives and containerOk and current == inventory and transfer.container ~= nil and not returnAllowed then
             restoredAll = false
         elseif survives and containerOk and current == inventory and transfer.container ~= nil then
@@ -4058,8 +4056,8 @@ function habitAction.stage(record, item)
     if not habitAction.ownsItem(record, item) then return false end
     local _, source = invoke(item, "getContainer")
     if source == record.inventory then return true end
-    local moved = SC.WorkTransport and SC.WorkTransport.transferVerified
-        and SC.WorkTransport.transferVerified(source, record.inventory, item, record.actor)
+    local moved = SC.role("verifiedTransfer") and SC.role("verifiedTransfer").transferVerified
+        and SC.role("verifiedTransfer").transferVerified(source, record.inventory, item, record.actor)
     if not moved then return false end
     record.staged[#record.staged + 1] = { item = item, originalContainer = source }
     return true
@@ -5454,7 +5452,7 @@ function actions.startTrapCraft(actor, intent)
 end
 
 function actions.campRecipeStatus(actor, name)
-    local definition = SC.CampCraft and SC.CampCraft.recipe(name)
+    local definition = SC.role("campRecipes") and SC.role("campRecipes").recipe(name)
     local recipe = definition and craftRecipe(name)
     if not actor or not recipe then return false, "camp_recipe_unavailable" end
     if not trapCraft.known(actor, recipe) then return false, "camp_recipe_unknown" end
@@ -5463,10 +5461,10 @@ function actions.campRecipeStatus(actor, name)
 end
 
 function actions.startCampCraft(actor, intent)
-    local definition = SC.CampCraft and type(intent) == "table" and SC.CampCraft.recipe(intent.recipe)
+    local definition = SC.role("campRecipes") and type(intent) == "table" and SC.role("campRecipes").recipe(intent.recipe)
     if not definition then return false, "camp_recipe_unavailable" end
     local surface = intent.surface
-    if definition.surface and not SC.CampCraft.validSurface(actor, surface) then
+    if definition.surface and not SC.role("campRecipes").validSurface(actor, surface) then
         return false, "camp_craft_surface_unavailable"
     end
     return trapCraft.startCraft(actor, intent, actions.campRecipeStatus, definition.output, "camp_crafting", surface)
@@ -5942,7 +5940,7 @@ function actions.startLogUnstack(actor, intent) return startLogCraft(actor, inte
 -- Quiet chores use the same per-actor queue ownership as other native work.
 -- Every guard and effect wrapper belongs to this action instance only.
 function actions.startDowntimeAction(actor, activity, validate)
-    local care = SC.NativeCareActions
+    local care = SC.role("careActions")
     if not care or not care.handles(activity.kind, activity) or type(validate) ~= "function"
         or validate() ~= true or not care.valid(actor, activity) then return false, "native_care_stale" end
     if activeWork[actor] then return false, "native_work_already_owned" end
@@ -6316,9 +6314,9 @@ local function plankBarricadeValid(action, hammerTag)
     if action.scBaseJobId ~= nil then
         local data = SC.GameplayUtil.modData(character) or {}
         if data.SC_Order ~= "work" or data.SC_WorkBaseJobId ~= action.scBaseJobId
-            or data.SC_WorkObjectId ~= action.scObjectId or not SC.BaseLife
-            or type(SC.BaseLife.barricadeJobCurrent) ~= "function"
-            or SC.BaseLife.barricadeJobCurrent(action.scBaseJobId,
+            or data.SC_WorkObjectId ~= action.scObjectId or not SC.role("camp")
+            or type(SC.role("camp").barricadeJobCurrent) ~= "function"
+            or SC.role("camp").barricadeJobCurrent(action.scBaseJobId,
                 SC.GameplayUtil.idOf(character), action.scObjectId) ~= true then return false end
     end
     local indexOk, index = invoke(item, "getObjectIndex")
@@ -6386,10 +6384,10 @@ local function startBarricade(actor, intent, provider)
     if not hammerOk or hammer == nil then return false, "companion needs a hammer" end
     if not plankOk or plank == nil then return false, "companion needs one plank" end
     if not nailsOk or nativeListSize(nails) < 2 then return false, "companion needs two nails" end
-    if SC.PersonalItems and (SC.PersonalItems.isProtected(hammer, actor, "build_material")
-        or SC.PersonalItems.isProtected(plank, actor, "build_material")
-        or SC.PersonalItems.isProtected(nativeListGet(nails, 0), actor, "build_material")
-        or SC.PersonalItems.isProtected(nativeListGet(nails, 1), actor, "build_material")) then
+    if SC.role("personalOwnership") and (SC.role("personalOwnership").isProtected(hammer, actor, "build_material")
+        or SC.role("personalOwnership").isProtected(plank, actor, "build_material")
+        or SC.role("personalOwnership").isProtected(nativeListGet(nails, 0), actor, "build_material")
+        or SC.role("personalOwnership").isProtected(nativeListGet(nails, 1), actor, "build_material")) then
         return false, "personal item cannot be consumed as building material"
     end
 
@@ -7887,7 +7885,7 @@ function actions.activityStatus(actor)
         local phase, owner, name, at, record = SC.NativeFishingNets.activity(actor)
         if phase ~= "none" then return phase, owner, name, at, record end
     end
-    if SC.NativeWorkout and SC.NativeWorkout.isActive and SC.NativeWorkout.isActive(actor) then
+    if SC.role("exerciseActivity") and SC.role("exerciseActivity").isActive and SC.role("exerciseActivity").isActive(actor) then
         return "active", "workout", "workout"
     end
     local drawing = equip.records[actor]
@@ -8043,7 +8041,7 @@ function actions.interruptOwnedActivity(actor, reason)
     if owner == "traversal" then return SC.NativeTraversalActions.cancel(actor, reason) end
     if owner == "visual" then return actions.cancelVisual(actor, reason) end
     if owner == "needs" then return actions.cancelNeeds(actor, reason) end
-    if owner == "workout" then return SC.NativeWorkout.interrupt(actor, reason) end
+    if owner == "workout" then return SC.role("exerciseActivity").interrupt(actor, reason) end
     if owner == "weapon_equip" then return actions.cancelWeaponEquip(actor, nil, reason) end
     if owner == "camp_fire_action" then return actions.cancelCampFireAction(actor, nil, reason) end
     if owner == "fishing_net" then return actions.cancelFishingNetAction(actor, nil, reason) end
@@ -8169,8 +8167,8 @@ function actions.resetNeeds(actor)
 end
 
 function actions.resetActivity(actor)
-    if actor and SC.NativeWorkout and SC.NativeWorkout.interrupt then
-        SC.NativeWorkout.interrupt(actor, "runtime_reset")
+    if actor and SC.role("exerciseActivity") and SC.role("exerciseActivity").interrupt then
+        SC.role("exerciseActivity").interrupt(actor, "runtime_reset")
     end
     if SC.NativeFireActions then SC.NativeFireActions.reset(actor, "runtime_reset") end
     if SC.NativeFishingNets then SC.NativeFishingNets.reset(actor, "runtime_reset") end

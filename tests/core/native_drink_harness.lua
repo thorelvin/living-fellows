@@ -61,6 +61,7 @@ local function beverage(kind, name, opened, source)
 end
 SC.Actor = { isCompanion = function(value) return value == actor end }
 SC.GameplayUtil = { containerContainsIdentity = function(source, entry) return source:contains(entry) end }
+SC.provideRole("verifiedTransfer", "WorkTransport")
 SC.WorkTransport = { transferVerified = function(source, target, entry)
     return source:Remove(entry) and target:AddItem(entry) ~= nil
 end }
