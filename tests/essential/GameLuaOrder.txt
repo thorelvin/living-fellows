@@ -318,6 +318,7 @@ livingfellows/42/media/lua/client/scexpeditionmap.lua
 livingfellows/42/media/lua/client/scuiexpeditionpresets.lua
 livingfellows/42/media/lua/client/scuiexpeditions.lua
 livingfellows/42/media/lua/client/scuihometrip.lua
+livingfellows/42/media/lua/client/sccompanionview.lua
 livingfellows/42/media/lua/client/scinteraction.lua
 livingfellows/42/media/lua/client/scuiguidance.lua
 livingfellows/42/media/lua/client/scuiattention.lua

@@ -17,6 +17,7 @@ require "SCUIFormat"
 require "SCUIPixels"
 require "SCUIExpeditions"
 require "SCUIHomeTrip"
+require "SCCompanionView"
 require "SCInteraction"
 require "SCUIGuidance"
 require "SCActionFeedback"
@@ -981,26 +982,21 @@ local function actorName(actor)
     return UI.text("UI_SC_Value_UnknownCompanion")
 end
 
-function UI.displayName(entry, fallback)
+function UI.displayName(entry, fallback, showNicknames)
     if not SC.Names or type(SC.Names.displayName) ~= "function" then
         return fallback
     end
     local actor, id = actorAndId(entry)
-    local record
-    if id and SC.Registry and type(SC.Registry.byId) == "function" then
-        local ok, found = pcall(SC.Registry.byId, id)
-        if ok and type(found) == "table" then record = found end
-    end
-    local candidate = record
-    if candidate == nil and type(entry) == "table" then
-        candidate = entry.identity and entry or entry.actor
-    elseif candidate == nil then
-        candidate = actor
-    end
-    if candidate == nil then return fallback end
-    local ok, name = pcall(SC.Names.displayName, candidate,
-        UI.getSettings().showNicknames ~= false)
-    return ok and type(name) == "string" and name ~= "" and name or fallback
+    return SC.CompanionView.displayName(entry, actor, id, fallback, showNicknames, UI.getSettings)
+end
+
+function UI.describeSnapshotEntry(entry, player)
+    local primary = playerForUI()
+    local data = primary and safeMethod(primary, "getModData") or nil
+    local settings = UI._sessionSettings
+    if type(data) == "table" then settings = data[UI.SETTINGS_KEY] end
+    local showNicknames = type(settings) ~= "table" or settings.showNicknames ~= false
+    return UI.describeEntry(entry, player or primary, showNicknames), showNicknames
 end
 
 function UI.setShowNicknames(enabled)
@@ -1129,7 +1125,7 @@ function UI.homeTripViewObserves(actor, id, player)
         and getSpecificPlayer(1) == actor or false
 end
 
-function UI.projectExpeditionRow(row, player)
+function UI.projectExpeditionRow(row, player, showNicknames)
     local expedition = SC.Expedition
     if type(row) ~= "table" or expedition == nil
         or type(expedition.isMemberId) ~= "function"
@@ -1150,7 +1146,7 @@ function UI.projectExpeditionRow(row, player)
         and expedition.memberName(row.id) or row.name
     return {
         id = row.id,
-        name = UI.displayName(row, name) or UI.text("UI_SC_Value_UnknownCompanion"),
+        name = UI.displayName(row, name, showNicknames) or UI.text("UI_SC_Value_UnknownCompanion"),
         group = row.group, recruited = true, available = false,
         order = home and "UI_SC_HomeTrip_GoingHome" or "expedition",
         activity = home and homeView and homeView.observed
@@ -1159,7 +1155,7 @@ function UI.projectExpeditionRow(row, player)
     }
 end
 
-function UI.describeEntry(entry, player)
+function UI.describeEntry(entry, player, showNicknames)
     local performance = SC.Performance
     local started = performance and type(performance.preciseNowMs) == "function"
         and performance.preciseNowMs() or nil
@@ -1173,7 +1169,7 @@ function UI.describeEntry(entry, player)
                     or not expedition.playerCanObserve(actor, player))) then
         return UI.projectExpeditionRow({ id = id,
             group = type(entry) == "table" and entry.group or nil,
-        }, player)
+        }, player, showNicknames)
     end
     local row = {
         actor = actor,
@@ -1194,14 +1190,14 @@ function UI.describeEntry(entry, player)
     if type(entry) == "table" then
         copySummary(row, entry)
     end
-    row.name = UI.displayName(entry, row.name)
+    row.name = UI.displayName(entry, row.name, showNicknames)
     row.name = row.name or UI.text("UI_SC_Value_UnknownCompanion")
     row.id = row.id or ""
     if started and type(performance.record) == "function" then
         performance.record("ui.describe-entry", nil,
             math.max(0, performance.preciseNowMs() - started))
     end
-    return UI.projectExpeditionRow(row, player)
+    return UI.projectExpeditionRow(row, player, showNicknames)
 end
 
 local function numericText(value, decimals)

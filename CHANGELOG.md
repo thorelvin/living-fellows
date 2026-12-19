@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.386 - Read-only companion view snapshots
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Project stable companion state on demand from the same observations as the panel, with fresh snapshot tables and hidden trip details protected.
+
 ## 0.27.385 - Owned voice registration
 
 Bridge protocol 42.22-isocompanion-41.

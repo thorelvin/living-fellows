@@ -100,6 +100,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Downtime)\.lua$') {
             'LivingFellows/42/media/lua/client/SCDowntimeRespect.lua'
         }
+        if ($production.Name -contains 'SCUI.lua') {
+            'LivingFellows/42/media/lua/client/SCCompanionView.lua'
+        }
         if ($production.Name -cmatch '^SCOddball[A-Z].*\.lua$') {
             'LivingFellows/42/media/lua/client/SCDialogue.lua'
             'LivingFellows/42/media/lua/client/SCOddballKit.lua'
