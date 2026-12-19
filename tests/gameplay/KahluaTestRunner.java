@@ -3,6 +3,7 @@
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,6 +90,9 @@ public final class KahluaTestRunner {
         rawset.invoke(environment, "SC_TEST_BOXED_FLOAT", Float.valueOf(0.75f));
         rawset.invoke(environment, "SC_TEST_JAVA_OBJECT", new Object());
         if (expand) rawset.invoke(environment, "SC_TEST_MATRIX_RAW", true);
+        if (benchmark && name.equals("camp-worker-loop")) {
+            rawset.invoke(environment, "SC_TEST_NANO_TIME", benchmarkClock());
+        }
         Object thread = threadType.getConstructor(platformInterface, tableType).newInstance(platform, environment);
         var ownerField = threadType.getDeclaredField("debugOwnerThread");
         ownerField.setAccessible(true);
@@ -148,6 +152,21 @@ public final class KahluaTestRunner {
             + (name.equals("files") ? String.join(", ", completed) : completed.size() + " files"));
     }
 
+
+    private static Object benchmarkClock() throws Exception {
+        Class<?> function = Class.forName("se.krka.kahlua.vm.JavaFunction", true, LOADER);
+        Class<?> frame = Class.forName("se.krka.kahlua.vm.LuaCallFrame", true, LOADER);
+        Method push = frame.getMethod("push", Object.class);
+        long epoch = System.nanoTime();
+        return Proxy.newProxyInstance(LOADER, new Class<?>[] { function },
+            (proxy, method, arguments) -> switch (method.getName()) {
+                case "call" -> push.invoke(arguments[0], (double) (System.nanoTime() - epoch));
+                case "toString" -> "Worker benchmark clock";
+                case "hashCode" -> System.identityHashCode(proxy);
+                case "equals" -> proxy == arguments[0];
+                default -> throw new UnsupportedOperationException(method.getName());
+            });
+    }
 
     private static Reader openLuaSource(Path file, Object requestedCaptures, Object requestedWrappers,
                                         Object probeRows, Method rawget) throws Exception {

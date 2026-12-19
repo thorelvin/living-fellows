@@ -195,6 +195,38 @@
     (Join-Path $Gameplay 'expedition_matrix_gaps.txt'),
     (Join-Path $Gameplay 'expedition_matrix_harness.lua')) }
 
+$campJobMatrixFiles = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'camp_job_restore_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBaseObjectRef.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCBaseLife.lua'),
+    (Join-Path $Client 'SCCampCraft.lua'),
+    (Join-Path $Client 'SCTrapCraftWork.lua'))
+foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
+    $fixtureFiles = @()
+    if ($campJobMatrix -eq 'zone') {
+        $fixtureFiles = @(
+            (Join-Path $Client 'SCFarmWork.lua'),
+            (Join-Path $Client 'SCFloorSort.lua'),
+            (Join-Path $Client 'SCForagerWork.lua'))
+    }
+    @{ Name = "camp-job-$campJobMatrix-matrix"; Extended = $true
+        Golden = (Join-Path $Gameplay "camp_job_$($campJobMatrix)_matrix.golden.txt")
+        Files = $campJobMatrixFiles + $fixtureFiles + @(
+            (Join-Path $Gameplay "camp_job_$($campJobMatrix)_matrix.lua")) }
+}
+
 @{ Name = 'camp-worker-loop'; Extended = $true
     Golden = (Join-Path $Gameplay 'camp_worker_loop.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

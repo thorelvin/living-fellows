@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.396 - Camp job kind baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pins camp job restore, enqueue, zone and visual behavior, records the kind-dispatch ceiling and measures the worker loop.
+
 ## 0.27.395 - API 1.0 review fixes
 
 Bridge protocol 42.22-isocompanion-41.
