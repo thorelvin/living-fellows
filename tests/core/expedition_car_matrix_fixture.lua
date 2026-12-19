@@ -253,6 +253,22 @@ local function observe(spec, ctx, calls, diagnostics)
         .. "|extra=" .. describe(extra, 5)
 end
 
+function M.unloadedFieldStop(c, ready)
+    c.T.cars = {}
+    c.trip.engineStopped = true
+    local receipt = { sqlId = c.trip.sqlId, tagUUID = "matrix-committed-field" }
+    c.scout.home = { vehicleSqlId = c.trip.sqlId, carSaveReceipt = receipt }
+    c.set(c.SC, "HomeTrip", {})
+    c.spy(c.SC.HomeTrip, "validCarReceipt", function(value, sqlId)
+        return value == receipt and sqlId == receipt.sqlId
+    end)
+    c.spy(c.SC.HomeTrip, "carStopReady", function(mission, car)
+        assert(mission == c.mission and car == nil, "recheck the missing field car's native receipt")
+        if ready then return true end
+        return false, "home_car_save_pending"
+    end)
+end
+
 function M.run()
     local SC, T = LivingFellows, CAR_TEST
     SC.Expedition = { current = function() return T.mission end,

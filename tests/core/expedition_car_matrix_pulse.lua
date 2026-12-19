@@ -255,6 +255,12 @@ local function returnToCar(F)
             c.trip.engineStopped = true
             missing(c)
         end } },
+        { "field-home-wait-committed", { state = "home_wait", field = true, leg = "home", prepare = function(c)
+            Matrix.unloadedFieldStop(c, true)
+        end } },
+        { "field-home-wait-proof-pending", { state = "home_wait", field = true, leg = "home", prepare = function(c)
+            Matrix.unloadedFieldStop(c, false)
+        end } },
         { "field-home-wait-recovery-approaches", { field = true, state = "held", leg = "home", prepare = function(c)
             c.trip.engineStopped = true
             missing(c) held(c, "home_wait", "car_not_loaded") recovery(c, "road", 200000)

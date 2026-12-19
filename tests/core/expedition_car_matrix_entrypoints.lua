@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- Deterministic non-pulse rows for the expedition car replay.
+local Matrix = SC_TEST_EXPEDITION_CAR_MATRIX
 local states = {
     { "walking_to_car", "outbound" }, { "boarding_out", "outbound" },
     { "driving_out", "outbound" }, { "unloading_site", "outbound" },
@@ -330,8 +331,8 @@ local function readyAndCancel(F)
             elseif situation == "no_bridge" then c.set(_G, "SCSplitScreenProbe", nil) end
         end, method("campSaveReady"), carPost)
     end
-    for _, situation in ipairs({ "clear", "seated", "engine_on", "unsettled", "no_car", "abandoned_stopped",
-        "abandoned_loaded_stopped", "camp_trip" }) do
+    for _, situation in ipairs({ "clear", "seated", "engine_on", "unsettled", "no_car", "unloaded_committed",
+        "abandoned_stopped", "abandoned_loaded_stopped", "camp_trip" }) do
         local abandoned = situation == "abandoned_stopped" or situation == "abandoned_loaded_stopped"
         local state = abandoned and "abandoned" or situation == "unsettled" and "unloading_home" or "home_wait"
         addCase(F, "entry/homeArrivalReady/" .. situation, state, "home", function(c)
@@ -339,6 +340,7 @@ local function readyAndCancel(F)
             if situation == "seated" then seatMember(c, 2) end
             if situation == "engine_on" then c.car.engine = true end
             if situation == "no_car" or situation == "abandoned_stopped" then c.T.cars = {} end
+            if situation == "unloaded_committed" then Matrix.unloadedFieldStop(c, true) end
             if abandoned then c.trip.engineStopped = true end
         end, method("homeArrivalReady"), carPost)
     end

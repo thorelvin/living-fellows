@@ -1244,6 +1244,13 @@ local function crewNearReturnCar(mission, stop)
     return true
 end
 
+function Car._hasFieldStopReceipt(mission, trip)
+    local home = mission.scout.home
+    return home and home.vehicleSqlId ~= nil and home.vehicleSqlId == trip.sqlId
+        and SC.HomeTrip and type(SC.HomeTrip.validCarReceipt) == "function"
+        and SC.HomeTrip.validCarReceipt(home.carSaveReceipt, trip.sqlId)
+end
+
 local function fieldStopBarrier(mission,trip,car)
     if not trip.field then return true end
     if not SC.HomeTrip or type(SC.HomeTrip.carStopReady)~="function" then return false,"home_car_save_unavailable" end
@@ -2406,6 +2413,10 @@ local function pulse(mission, now, worldHour)
         end
     end
     if car == nil then
+        if trip.state == "home_wait" and trip.field and Car._hasFieldStopReceipt(mission, trip)
+            and wholeTeamOnFoot(mission) and fieldStopBarrier(mission, trip, nil) then
+            return false
+        end
         if trip.state == "returning_to_car" then
             local recovery = trip.recovery
             if not recovery or recovery.kind ~= "stream" then
@@ -3688,7 +3699,11 @@ do
         local vehicle=carLoaded(trip)
         if trip.state=="abandoned" and trip.engineStopped and not vehicle then return true end
         if trip.state~="home_wait" and trip.state~="abandoned" then return false,"home_car_unsettled" end
-        if not vehicle then return false,"car_not_loaded" end
+        if not vehicle then
+            -- Home.arrivalReady still revalidates the committed native save ticket.
+            if trip.state=="home_wait" and Car._hasFieldStopReceipt(mission, trip) then return true end
+            return false,"car_not_loaded"
+        end
         local stopped,why=SC.Vehicle.isStationary(vehicle)
         if not stopped then return false,why or "car_moving" end
         local runningOkay,running=call(vehicle,"isEngineRunning")

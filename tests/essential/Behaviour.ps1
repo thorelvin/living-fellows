@@ -3304,6 +3304,8 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Gameplay 'home_trip_fixture.lua'),
     (Join-Path $Client 'SCRadioEndpoints.lua'),
     (Join-Path $Core 'radio_handset_fixture.lua'),

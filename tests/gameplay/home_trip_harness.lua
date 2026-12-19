@@ -507,6 +507,76 @@ do
     SC.Vehicle.loadedBySqlId=function(id) return id==33 and car or nil end
 
     do
+        local fixtureReady=SC.ExpeditionCar.homeArrivalReady
+        SC.ExpeditionCar.homeArrivalReady=assert(previousCar.homeArrivalReady)
+        local function unloadedAtStop()
+            carSaveStatus=nil
+            SC.Vehicle.loadedBySqlId=function(id) return id==33 and car or nil end
+            reset()
+            local started,active=H.start(chosen,review)
+            assert(started)
+            active.scout.vehicle.state,active.scout.vehicle.engineStopped="home_wait",true
+            active.scout.phase="inbound"
+            active.scout.home.carSaveReceipt=clone(receipt)
+            at(F.records[1].actor,184,200)
+            at(F.records[2].actor,185,200)
+            SC.Vehicle.loadedBySqlId=function() return nil end
+            return active
+        end
+
+        local active=unloadedAtStop()
+        local restoreBefore,attachBefore,prepareBefore,requestBefore=
+            carRestores,carAttaches,F.prepareAttempts,carRequests
+        assert(previousCar.pulse(active,F.now,100)==false and active.scout.vehicle.state=="home_wait"
+            and active.scout.phase=="inbound" and not active.scout.vehicle.recovery
+            and carRestores==restoreBefore+1 and carRequests==requestBefore,
+            "committed unloaded field stop yields to ordinary inbound travel without starting road recovery")
+        local okay,reason=E.finishHome()
+        assert(not okay and reason=="home_member_not_home" and F.prepareAttempts==prepareBefore,
+            "the unloaded car receipt does not waive whole-crew camp entry")
+        at(F.records[1].actor,200,200)
+        at(F.records[2].actor,201,200)
+        F.records[2].actor.vehicle=car
+        okay,reason=E.finishHome()
+        assert(not okay and reason=="home_car_unloading" and F.prepareAttempts==prepareBefore,
+            "a committed receipt cannot release a still-seated crew member")
+        F.records[2].actor.vehicle=nil
+        assert(H.pulse(active) and not E.current() and carAttaches==attachBefore+1 and carRequests==requestBefore,
+            "Home finishes through the original remote car-ticket attachment when the whole crew is on foot")
+        local debrief=E.lastDebrief()
+        assert(debrief.vehicleState=="home_wait" and debrief.integration.carId==33
+            and debrief.integration.carSaveReceipt.tagUUID==receipt.tagUUID
+            and #debrief.integration.items==2 and debrief.integration.items[1].nativeId==501
+            and not debrief.integration.items[1].stored and takes==0,
+            "unloaded arrival preserves the exact stopped car and pending trunk custody without delivering cargo")
+
+        for _,status in ipairs({"missing","wrong-car","invalid","pending","failed","seated","absent-member"}) do
+            active=unloadedAtStop()
+            if status=="missing" then active.scout.home.carSaveReceipt=nil
+            elseif status=="wrong-car" then
+                active.scout.home.vehicleSqlId,active.scout.home.carSaveReceipt.sqlId=34,34
+            elseif status=="invalid" then active.scout.home.carSaveReceipt.tagUUID=""
+            elseif status=="seated" then F.records[2].actor.vehicle=car
+            elseif status=="absent-member" then active.members[F.records[2].actor]=nil
+            else carSaveStatus=status end
+            at(F.records[1].actor,200,200)
+            at(F.records[2].actor,201,200)
+            prepareBefore=F.prepareAttempts
+            assert(not E.finishHome() and F.prepareAttempts==prepareBefore and not active.integration,
+                "unverified unloaded arrival cannot prepare a crew lease: "..status)
+            assert(previousCar.pulse(active,F.now,100)==true and active.scout.vehicle.state=="held"
+                and active.scout.vehicle.resumeState=="home_wait" and active.scout.vehicle.blocker=="car_not_loaded"
+                and active.scout.vehicle.recovery.kind=="road",
+                "unverified unloaded stop retains road recovery: "..status)
+        end
+        -- Restore the omitted survivor membership before resetting the fixture.
+        active.members[F.records[2].actor]=true
+        reset()
+        SC.Vehicle.loadedBySqlId=function(id) return id==33 and car or nil end
+        SC.ExpeditionCar.homeArrivalReady=fixtureReady
+    end
+
+    do
         local abort,attach,prepare=SC.Persistence.abortRemoteArrival,
             SCSplitScreenProbe.attachRemoteArrivalVehicleSave,SCSplitScreenProbe.prepareRemoteArrival
         local previousCanStop=canStop
