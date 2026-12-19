@@ -548,12 +548,17 @@ def main() -> int:
     require("stressPosture" in positioning_source and 'return "sneak", "guarded"' in positioning_source
             and "conversationPose" in native_actions_source,
             "human stress locomotion or atomic conversation pose missing")
+    native_facing_routes = set(re.findall(
+        r'^\s*\{\s*id\s*=\s*"([a-z_]+)"\s*,\s*actions\s*=\s*\{\s*\1\s*=\s*true\s*\}'
+        r'\s*,\s*run\s*=\s*function\([^\n]*\)\s*return\s+SC\.NativeVisualActions\.faceTarget\(',
+        native_actions_source, re.MULTILINE,
+    ))
     require("formation_rear_scan" in positioning_source and 'action = "rear_scan"' in positioning_source
             and 'action = "face_formation"' in positioning_source
-            and 'action == "rear_scan"' in native_actions_source,
+            and {"rear_scan", "face_formation"} <= native_facing_routes,
             "periodic rear awareness and formation-facing restoration missing")
     require('action = "rear_guard_watch"' in positioning_source
-            and 'action == "rear_guard_watch"' in native_actions_source
+            and "rear_guard_watch" in native_facing_routes
             and "rear_guard_watch = true" in locomotion_source,
             "rear guard watch is not wired through positioning, native facing, and locomotion")
     bootstrap_source = (CLIENT / "SCBootstrap.lua").read_text(encoding="utf-8")

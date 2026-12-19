@@ -8434,26 +8434,39 @@ SC.NativeMovementActions.configure({
     directMove = directMove,
 })
 
-function actions.dispatch(actor, mode, intent, provider)
+-- Dispatch keeps the stock admission order. The route table is composed once
+-- below, while each route reads the current native family when it runs.
+local Dispatch = {}
+
+function Dispatch.arguments(actor, mode, intent, provider)
     if actor == nil or type(intent) ~= "table" or type(provider) ~= "table" then
-        return false, "actor, intent, and provider are required"
+        return nil, "actor, intent, and provider are required"
     end
     local normalized = normalizeMode(mode)
     if normalized == nil then
-        return false, "unsupported movement mode: " .. tostring(mode)
+        return nil, "unsupported movement mode: " .. tostring(mode)
     end
-    local action = tostring(intent.action or "move")
+    return normalized, tostring(intent.action or "move")
+end
+
+function Dispatch.length(action)
     if #action > SC.Config.get("maxIntentLength") then
         return false, "intent action is too long"
     end
+    return true
+end
+
+function Dispatch.climb(actor, action)
     -- Other requests can reach this entry point independently of the decision
     -- scheduler. Continue existing climb receipts and incoming downed state.
     if not ropeActions[action] and not ladderActions[action]
         and action ~= "downed" and verticalClimbProtected(actor) then
         return false, "native_climb_in_progress"
     end
-    local urgent = isUrgentAction(action, intent)
+    return true
+end
 
+function Dispatch.pacing(actor, intent, urgent)
     local pacing, pace = actions.pacingStatus(actor)
     if pacing and intent.pacingObservation ~= true then
         if urgent then
@@ -8462,7 +8475,10 @@ function actions.dispatch(actor, mode, intent, provider)
             return false, "action_pacing:" .. tostring(pace.source)
         end
     end
+    return true
+end
 
+function Dispatch.activity(actor, action, normalized, intent, urgent)
     local activityPhase, activityOwner, activityName, activityAt = actions.activityStatus(actor)
     local serviceWalk = activityPhase == "active" and activityOwner == "native"
         and SC.NativeCombatActions.permitsServiceWalk(actor, normalized, intent)
@@ -8498,7 +8514,10 @@ function actions.dispatch(actor, mode, intent, provider)
                 .. tostring(activityOwner) .. ":" .. tostring(activityName)
         end
     end
+    return nil, nil, serviceWalk
+end
 
+function Dispatch.visual(actor, action, urgent)
     -- A visual timed action owns the actor's pose until vanilla has removed it
     -- from the native queue.  Without this gate, a follow/movement decision can
     -- advance the IsoPlayer while Loot/Bandage is still kneeling, producing the
@@ -8524,7 +8543,10 @@ function actions.dispatch(actor, mode, intent, provider)
             actions.clearVisual(actor)
         end
     end
+    return true
+end
 
+function Dispatch.seating(actor, action)
     -- Reading, light repair and crafting may continue while seated. Every
     -- movement, combat, rescue, construction, window and vehicle action must
     -- first leave furniture or the engine can retain a seated animation/state.
@@ -8541,41 +8563,61 @@ function actions.dispatch(actor, mode, intent, provider)
         local standing, standingReason = leaveSeating(actor)
         if not standing then return false, standingReason end
     end
+    return true
+end
 
-    if action == "sit_ground" then
+Dispatch.routes = {
+    { id = "sit_ground", actions = { sit_ground = true }, run = function(actor)
         return requestGroundSeat(actor, true)
-    elseif action == "stand_ground" then
+    end },
+    { id = "stand_ground", actions = { stand_ground = true }, run = function(actor)
         return requestGroundSeat(actor, false)
-    elseif action == "equip_weapon" or action == "equip" then
+    end },
+    { id = "equip", actions = { equip_weapon = true, equip = true }, run = function(actor, _, intent, provider)
         return equip.dispatch(actor, intent, provider)
-    elseif SC.NativeCombatActions.handles(action) then
+    end },
+    { id = "combat", handles = function(action)
+        return SC.NativeCombatActions.handles(action)
+    end, run = function(actor, action, intent, provider)
         return SC.NativeCombatActions.dispatch(actor, action, intent, provider)
-    elseif action == "backstep" or action == "lateral_kite" then
-        intent.awayFrom = intent.awayFrom or intent.target
-        intent.lateral = action == "lateral_kite"
-        movementActions[action] = true
-    elseif windowActions[action] then
+    end },
+    { id = "evasive_move", actions = { backstep = true, lateral_kite = true }, continues = true,
+        run = function(_, action, intent)
+            intent.awayFrom = intent.awayFrom or intent.target
+            intent.lateral = action == "lateral_kite"
+            movementActions[action] = true
+        end },
+    { id = "window", actions = windowActions, run = function(actor, action, intent, provider)
         return SC.NativeTraversalActions.window(actor, action, intent, provider)
-    elseif fenceActions[action] then
+    end },
+    { id = "fence", actions = fenceActions, run = function(actor, action, intent, provider)
         return SC.NativeTraversalActions.fence(actor, action, intent, provider)
-    elseif ropeActions[action] then
+    end },
+    { id = "sheet_rope", actions = ropeActions, run = function(actor, action, intent, provider)
         return SC.NativeTraversalActions.sheetRope(actor, action, intent, provider)
-    elseif ladderActions[action] then
+    end },
+    { id = "ladder", actions = ladderActions, run = function(actor, action, intent, provider)
         return SC.NativeTraversalActions.ladder(actor, action, intent, provider)
-    elseif action == "board_vehicle" or action == "exit_vehicle" then
-        if SC.Vehicle == nil then
-            return false, "vehicle persistence adapter is unavailable"
-        end
-        local operation = action == "board_vehicle" and SC.Vehicle.board or SC.Vehicle.exit
-        if type(operation) ~= "function" then
-            return false, "vehicle operation is unavailable"
-        end
-        return operation(actor, intent.vehicle, intent.seat, intent)
-    elseif action == "downed" then
+    end },
+    { id = "vehicle", actions = { board_vehicle = true, exit_vehicle = true },
+        run = function(actor, action, intent)
+            if SC.Vehicle == nil then
+                return false, "vehicle persistence adapter is unavailable"
+            end
+            local operation = action == "board_vehicle" and SC.Vehicle.board or SC.Vehicle.exit
+            if type(operation) ~= "function" then
+                return false, "vehicle operation is unavailable"
+            end
+            return operation(actor, intent.vehicle, intent.seat, intent)
+        end },
+    { id = "downed", actions = { downed = true }, run = function(actor, _, _, provider)
         return SC.NativeTraversalActions.setDowned(actor, true, provider)
-    elseif action == "recover_from_downed" then
-        return SC.NativeTraversalActions.setDowned(actor, false, provider)
-    elseif action == "sit" and intent.object ~= nil then
+    end },
+    { id = "recover_from_downed", actions = { recover_from_downed = true },
+        run = function(actor, _, _, provider)
+            return SC.NativeTraversalActions.setDowned(actor, false, provider)
+        end },
+    { id = "sit", actions = { sit = true }, requiresObject = true, run = function(actor, _, intent, provider)
         local handled, reason = useProvider(provider, "sit", actor, intent.object, intent)
         if handled ~= nil then
             return handled, reason
@@ -8591,56 +8633,105 @@ function actions.dispatch(actor, mode, intent, provider)
         end
         activeFurnitureActions[actor] = nil
         return startFurnitureRest(actor, intent.object, activeFurnitureActions, "sit")
-    elseif action == "rest_bed" and intent.object ~= nil then
-        local handled, reason = useProvider(provider, "restBed", actor, intent.object, intent)
-        if handled ~= nil then return handled, reason end
-        if not provider.directNative then return false, reason end
-        local onBedOk, onBed = invoke(actor, "isOnBed")
-        if onBedOk and onBed == true then return true, "resting_on_bed" end
-        local prior = activeBedActions[actor]
-        if prior and trackedActionIsActive(actor, prior) then
-            return true, "getting_on_bed"
-        end
-        activeBedActions[actor] = nil
-        return startBedRest(actor, intent.object)
-    elseif SC.NativeWorkActions.handles(action) then
+    end },
+    { id = "rest_bed", actions = { rest_bed = true }, requiresObject = true,
+        run = function(actor, _, intent, provider)
+            local handled, reason = useProvider(provider, "restBed", actor, intent.object, intent)
+            if handled ~= nil then return handled, reason end
+            if not provider.directNative then return false, reason end
+            local onBedOk, onBed = invoke(actor, "isOnBed")
+            if onBedOk and onBed == true then return true, "resting_on_bed" end
+            local prior = activeBedActions[actor]
+            if prior and trackedActionIsActive(actor, prior) then
+                return true, "getting_on_bed"
+            end
+            activeBedActions[actor] = nil
+            return startBedRest(actor, intent.object)
+        end },
+    { id = "work", handles = function(action)
+        return SC.NativeWorkActions.handles(action)
+    end, run = function(actor, action, intent, provider)
         return SC.NativeWorkActions.dispatch(actor, action, intent, provider)
-    elseif action == "hand_signal" then
+    end },
+    { id = "hand_signal", actions = { hand_signal = true }, run = function(actor, _, intent, provider)
         return SC.NativeVisualActions.handSignal(actor, intent, provider)
-    elseif action == "ext_gesture" then
+    end },
+    { id = "ext_gesture", actions = { ext_gesture = true }, run = function(actor, _, intent, provider)
         return SC.NativeVisualActions.extGesture(actor, intent, provider)
-    elseif action == "ready_weapon" then
+    end },
+    { id = "ready_weapon", actions = { ready_weapon = true }, run = function(actor, _, intent)
         if not actions.holdCombatPosition(actor) then return false, "native_combat_stop_failed" end
         setTacticalMovement(actor, false, 0, 0)
         return setWeaponReady(actor, true,
             intent.facingTarget or intent.target or intent.targetSquare or intent.targetPosition)
-    elseif action == "lower_weapon" then
+    end },
+    { id = "lower_weapon", actions = { lower_weapon = true }, run = function(actor)
         return setWeaponReady(actor, false)
-    elseif visualActionSpecs[action] then
+    end },
+    { id = "visual", actions = visualActionSpecs, run = function(actor, action, intent, provider)
         return startVerifiedVisual(actor, action, intent, provider)
-    elseif action == "room_sweep" then
+    end },
+    { id = "room_sweep", actions = { room_sweep = true }, run = function(actor, _, intent, provider)
         return SC.NativeVisualActions.roomSweep(actor, intent, provider)
-    elseif action == "face_alert" then
-        return SC.NativeVisualActions.faceTarget(
-            actor, intent, provider, "alert_facing_started")
-    elseif action == "rear_scan" then
-        return SC.NativeVisualActions.faceTarget(
-            actor, intent, provider, "rear_scan_started")
-    elseif action == "rear_guard_watch" then
-        return SC.NativeVisualActions.faceTarget(
-            actor, intent, provider, "rear_guard_watch_started")
-    elseif action == "face_formation" then
-        return SC.NativeVisualActions.faceTarget(
-            actor, intent, provider, "formation_facing_restored")
-    elseif action == "face_conversation" then
-        return SC.NativeVisualActions.faceTarget(
-            actor, intent, provider, "conversation_facing_started")
-    elseif action == "conversation_pose" then
+    end },
+    { id = "face_alert", actions = { face_alert = true }, run = function(actor, _, intent, provider)
+        return SC.NativeVisualActions.faceTarget(actor, intent, provider, "alert_facing_started")
+    end },
+    { id = "rear_scan", actions = { rear_scan = true }, run = function(actor, _, intent, provider)
+        return SC.NativeVisualActions.faceTarget(actor, intent, provider, "rear_scan_started")
+    end },
+    { id = "rear_guard_watch", actions = { rear_guard_watch = true }, run = function(actor, _, intent, provider)
+        return SC.NativeVisualActions.faceTarget(actor, intent, provider, "rear_guard_watch_started")
+    end },
+    { id = "face_formation", actions = { face_formation = true }, run = function(actor, _, intent, provider)
+        return SC.NativeVisualActions.faceTarget(actor, intent, provider, "formation_facing_restored")
+    end },
+    { id = "face_conversation", actions = { face_conversation = true }, run = function(actor, _, intent, provider)
+        return SC.NativeVisualActions.faceTarget(actor, intent, provider, "conversation_facing_started")
+    end },
+    { id = "conversation_pose", actions = { conversation_pose = true }, run = function(actor, _, intent, provider)
         return SC.NativeVisualActions.conversationPose(actor, intent, provider)
-    elseif action == "copy_player_posture" then
+    end },
+    { id = "copy_player_posture", actions = { copy_player_posture = true }, run = function(actor, _, intent)
         return SC.NativeVisualActions.syncPlayerPosture(actor, intent)
-    end
+    end },
+}
 
+-- Index static action sets once. The family predicates still divide the
+-- ordered rows into three groups. Read them at their original boundaries on
+-- every dispatch so a handled route never calls a later predicate.
+Dispatch.byAction = {}
+Dispatch.families = {}
+function Dispatch.buildRouteIndex()
+    local phase = 1
+    for _, route in ipairs(Dispatch.routes) do
+        if route.handles then
+            Dispatch.families[phase] = route
+            phase = phase + 1
+        else
+            route.phase = phase
+            for action in pairs(route.actions) do
+                Dispatch.byAction[action] = route
+            end
+        end
+    end
+end
+Dispatch.buildRouteIndex()
+
+function Dispatch.route(action, intent)
+    local route = Dispatch.byAction[action]
+    if route and route.phase == 1 then return route end
+    local first = Dispatch.families[1]
+    if first.handles(action) then return first end
+    if route and route.phase == 2 and (not route.requiresObject or intent.object ~= nil) then
+        return route
+    end
+    local second = Dispatch.families[2]
+    if second.handles(action) then return second end
+    if route and route.phase == 3 then return route end
+end
+
+function Dispatch.move(actor, normalized, action, intent, provider, serviceWalk)
     if not movementActions[action] and targetOf(intent) == nil
         and intent.dx == nil and intent.x == nil and intent.awayFrom == nil then
         return false, "unsupported actor intent: " .. action
@@ -8659,6 +8750,32 @@ function actions.dispatch(actor, mode, intent, provider)
     end
 
     return SC.NativeMovementActions.dispatch(actor, normalized, intent, provider)
+end
+
+function actions.dispatch(actor, mode, intent, provider)
+    local normalized, action = Dispatch.arguments(actor, mode, intent, provider)
+    if normalized == nil then return false, action end
+    local allowed, reason = Dispatch.length(action)
+    if not allowed then return false, reason end
+    allowed, reason = Dispatch.climb(actor, action)
+    if not allowed then return false, reason end
+    local urgent = isUrgentAction(action, intent)
+    allowed, reason = Dispatch.pacing(actor, intent, urgent)
+    if not allowed then return false, reason end
+
+    local handled, outcome, serviceWalk = Dispatch.activity(actor, action, normalized, intent, urgent)
+    if handled ~= nil then return handled, outcome end
+    allowed, reason = Dispatch.visual(actor, action, urgent)
+    if not allowed then return false, reason end
+    allowed, reason = Dispatch.seating(actor, action)
+    if not allowed then return false, reason end
+
+    local route = Dispatch.route(action, intent)
+    if route then
+        if not route.continues then return route.run(actor, action, intent, provider, normalized) end
+        route.run(actor, action, intent, provider, normalized)
+    end
+    return Dispatch.move(actor, normalized, action, intent, provider, serviceWalk)
 end
 
 function actions.normalizeMode(mode)

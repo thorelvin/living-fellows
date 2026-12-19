@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.380 - Split native dispatch into ordered routes
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Give native dispatch named admission steps and an ordered, load-time route table while preserving its engine traces.
+
 ## 0.27.379 - Remove the final native feature dependencies
 
 Bridge protocol 42.22-isocompanion-41.
