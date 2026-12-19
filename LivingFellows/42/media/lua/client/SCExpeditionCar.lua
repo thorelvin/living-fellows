@@ -38,7 +38,7 @@ local function call(object, method, ...)
     return SC.Call.method(object, method, ...)
 end
 
-local function boardingNow(wallAt)
+local function activeTripNow(wallAt)
     local utility = SC.GameplayUtil
     return utility and utility.activeNowMs and utility.activeNowMs() or wallAt
 end
@@ -666,7 +666,7 @@ local function startBoardingHold(mission, trip, blocker, now)
     local rally = squadRally(trip)
     local hold = rally.hold
     if not hold then
-        hold = { startedAt = boardingNow(now), reportAt = now + 120000 }
+        hold = { startedAt = activeTripNow(now), reportAt = now + 120000 }
         rally.hold, rally.layout, rally.nextCheckAt = hold, nil, nil
         if trip.state == "returning_to_car" and fishingReturn(mission.scout, trip) then
             stopReturnApproach(mission.leader.actor)
@@ -974,7 +974,7 @@ function Car.boardingSummary(mission, visible)
     return result.total > 0 and result or nil
 end
 
-local function pollBoardingSafety(mission, trip, now)
+local function pollBoardingSafety(mission, trip, now, activeNow)
     local rally = squadRally(trip)
     local hold = rally.hold
     if now < (rally.nextCheckAt or 0) then return hold ~= nil end
@@ -1008,10 +1008,10 @@ local function pollBoardingSafety(mission, trip, now)
         hold.clearSince, hold.unknown = nil, true
         return true
     end
-    hold.clearSince = hold.clearSince or now
-    if onFoot and now - hold.clearSince < 5000 then return true end
+    hold.clearSince = hold.clearSince or activeNow
+    if onFoot and activeNow - hold.clearSince < 5000 then return true end
     if trip.boardStartedAt then
-        trip.boardStartedAt = trip.boardStartedAt + math.max(0, boardingNow(now) - math.max(trip.boardStartedAt, hold.startedAt))
+        trip.boardStartedAt = trip.boardStartedAt + math.max(0, activeNow - math.max(trip.boardStartedAt, hold.startedAt))
     end
     rally.hold = nil
     traceTrip(trip, "boarding_safety_resumed")
@@ -1594,27 +1594,27 @@ do
         return recent
     end
 
-    function Recovery.advance(trip, now)
+    function Recovery.advance(trip, activeNow)
         local recovery = trip.recovery
         if not recovery then return nil end
         if recovery.lastAt then
             recovery.remainingMs = math.max(0, recovery.remainingMs
-                - math.max(0, now - recovery.lastAt))
+                - math.max(0, activeNow - recovery.lastAt))
         end
-        recovery.lastAt = now
+        recovery.lastAt = activeNow
         return recovery
     end
-    function Recovery.begin(trip, now, kind, reason, car)
+    function Recovery.begin(trip, activeNow, kind, reason, car)
         local recovery = trip.recovery
         if not recovery or recovery.kind ~= kind then
             recovery = { kind = kind, remainingMs = Recovery.limitMs,
                 attempts = 0, origin = car and point(car) or nil }
             trip.recovery = recovery
         end
-        recovery.lastAt = now
+        recovery.lastAt = activeNow
         recovery.reason = type(reason) == "string" and reason:sub(1,128)
             or "car_recovery_required"
-        recovery.nextAttemptAt = now + 10000
+        recovery.nextAttemptAt = activeNow + 10000
         return recovery
     end
     function Recovery.roadReason(reason)
@@ -1629,20 +1629,20 @@ do
             or reason == "NO_ROUTE" or reason == "NO_SAFE_ROAD_DETOUR"
             or reason == "road_bridge_failed" or reason == "DATA_NOT_READY"
     end
-    function Recovery.holdRoad(mission, trip, car, now, reason)
+    function Recovery.holdRoad(mission, trip, car, activeNow, reason)
         if not Recovery.roadReason(reason) then return false end
-        Recovery.begin(trip, now, "road", reason, car)
+        Recovery.begin(trip, activeNow, "road", reason, car)
         hold(trip, reason)
         traceTrip(trip, "car_recovery_wait", "reason=" .. tostring(reason)
             .. " remainingMs=" .. tostring(trip.recovery.remainingMs))
         return true
     end
-    function Recovery.roadPulse(mission, trip, car, now)
+    function Recovery.roadPulse(mission, trip, car, activeNow)
         local recovery = trip.recovery
         if not recovery or recovery.kind ~= "road" then return false end
         if car and SC.Vehicle.hasPlayerAboard and SC.Vehicle.hasPlayerAboard(car) then
             trip.blocker = "player_aboard"
-            recovery.lastAt = now
+            recovery.lastAt = activeNow
             return true
         end
         local driver = mission.leader and mission.leader.actor
@@ -1677,16 +1677,16 @@ do
             end
             return true
         end
-        if now < (recovery.nextAttemptAt or now) then return true end
+        if activeNow < (recovery.nextAttemptAt or activeNow) then return true end
         recovery.origin = recovery.origin or point(car)
         recovery.attempts = recovery.attempts + 1
-        recovery.nextAttemptAt = now + 10000
+        recovery.nextAttemptAt = activeNow + 10000
         -- Boarding revalidates occupants, key, engine, wheels, fuel and route.
         -- Correct road geometry lets the native follower perform its checked turn.
         trip.state = trip.leg == "home" and "boarding_home" or "boarding_out"
         Phases.set(mission.scout, trip.state)
         trip.blocker, trip.recoveryAt, trip.fallbackReason = nil, nil, nil
-        trip.boardStartedAt = boardingNow(now)
+        trip.boardStartedAt = activeNow
         local circles = Recovery.fixedCircles(trip)
         traceTrip(trip, "car_recovery_retry", "attempt=" .. recovery.attempts
             .. " remainingMs=" .. recovery.remainingMs .. " fixedObstructions=" .. (circles and #circles or 0))
@@ -1913,7 +1913,7 @@ function Car.requestReturn(mission, now, reason)
         recordReturnIntent(scout, reason)
         trip.leg, trip.state = "home", "boarding_home"
         Phases.set(scout, "boarding_home")
-        trip.boardStartedAt = boardingNow(now)
+        trip.boardStartedAt = activeTripNow(now)
         return true, "returning_by_car"
     end
     if trip.state == "walking_to_car" or trip.state == "boarding_out" then
@@ -1998,7 +1998,7 @@ function Car.retargetFuelStation(mission,site)
     trip.siteStop={x=native.exitX,y=native.exitY,z=0}
     trip.fuelMultiSite=true
     trip.leg,trip.state="outbound","returning_to_car"
-    trip.boardStartedAt = boardingNow(SC.GameplayUtil.nowMs())
+    trip.boardStartedAt = activeTripNow(SC.GameplayUtil.nowMs())
     local destination = {x=site.anchor.x,y=site.anchor.y,z=0}
     Phases.set(scout, "returning_to_car")
     scout.destination = destination
@@ -2267,17 +2267,20 @@ local function pulse(mission, now, worldHour)
     local scout = mission and mission.scout
     local trip = scout and scout.vehicle
     if not trip or trip.state == "abandoned" or trip.state == "home_wait" and not trip.field then return false end
+    local activeNow = activeTripNow(now)
+    -- Keep the wall clock for threat freshness, diagnostics and native stop retries.
+    -- Only the expedition's own waiting windows spend active gameplay time.
     -- A radio hold owns the existing car and seats until an explicit resume
     -- or recall. Generic held recovery must not abandon it after a timer.
     if trip.radioResumeState or preparingSupplies(scout) then
-        if trip.recovery then trip.recovery.lastAt = now end
+        if trip.recovery then trip.recovery.lastAt = activeNow end
         return true
     end
-    if not trip.field and boardingPhase(trip) and pollBoardingSafety(mission, trip, now) then
-        if trip.recovery then trip.recovery.lastAt = now end
+    if not trip.field and boardingPhase(trip) and pollBoardingSafety(mission, trip, now, activeNow) then
+        if trip.recovery then trip.recovery.lastAt = activeNow end
         return true
     end
-    Car.Recovery.advance(trip, now)
+    Car.Recovery.advance(trip, activeNow)
     if trip.state == "parked_at_site" then
         if scout.phase ~= "inbound" then return false end
         trip.state, trip.leg = "returning_to_car", "home"
@@ -2286,7 +2289,7 @@ local function pulse(mission, now, worldHour)
         return true
     end
     if trip.state == "held" then
-        if Car.Recovery.roadPulse(mission, trip, carLoaded(trip), now) then return true end
+        if Car.Recovery.roadPulse(mission, trip, carLoaded(trip), activeNow) then return true end
         if trip.resumeState == "returning_to_car" and trip.blocker == "car_not_loaded" then
             trip.state = "returning_to_car"
             Phases.set(scout, "returning_to_car")
@@ -2303,8 +2306,8 @@ local function pulse(mission, now, worldHour)
                     status.firstParkingRefusal or trip.parkingRefusal or status.reason or trip.blocker, status)
                 return true
             end
-            if now>=(trip.nextRecoveryCheckAt or 0) then
-                trip.nextRecoveryCheckAt=now+2000
+            if activeNow >= (trip.nextRecoveryCheckAt or 0) then
+                trip.nextRecoveryCheckAt = activeNow + 2000
                 trip.state = "parking_home"
                 Phases.set(scout, "parking_home")
             end
@@ -2316,16 +2319,16 @@ local function pulse(mission, now, worldHour)
         -- is present and safely on foot.
         if trip.resumeState == "interrupted_by_load"
             and restartWaitReason[trip.blocker] then
-            if now >= (trip.nextRestartCheckAt or 0) then
-                trip.nextRestartCheckAt = now + 2000
+            if activeNow >= (trip.nextRestartCheckAt or 0) then
+                trip.nextRestartCheckAt = activeNow + 2000
                 if carLoaded(trip) then
                     trip.state = "interrupted_by_load"
                     trip.blocker = nil
                     trip.missingSince = nil
                 elseif trip.blocker == "car_not_loaded"
                     and wholeTeamOnFoot(mission) then
-                    trip.recoveryAt = trip.recoveryAt or now + 60000
-                    if now >= trip.recoveryAt then
+                    trip.recoveryAt = trip.recoveryAt or activeNow + 60000
+                    if activeNow >= trip.recoveryAt then
                         local abandoned, why = abandonToWalking(mission, trip)
                         if not abandoned then trip.blocker = why end
                     end
@@ -2337,21 +2340,21 @@ local function pulse(mission, now, worldHour)
         -- transient obstruction time to clear, then stop and leave the car
         -- through the same verified exit path as a failed drive. If the car is
         -- gone, walk only after the entire roster is present and on foot.
-        trip.recoveryAt = trip.recoveryAt or now + 15000
+        trip.recoveryAt = trip.recoveryAt or activeNow + 15000
         local heldCar = carLoaded(trip)
         if heldCar and SC.Vehicle.hasPlayerAboard
             and SC.Vehicle.hasPlayerAboard(heldCar) then return true end
         if heldCar and trip.resumeState == "parking_home"
             and parkingRetryReason[trip.blocker]
-            and now < trip.recoveryAt
-            and now >= (trip.nextRecoveryCheckAt or 0) then
-            trip.nextRecoveryCheckAt = now + 2000
+            and activeNow < trip.recoveryAt
+            and activeNow >= (trip.nextRecoveryCheckAt or 0) then
+            trip.nextRecoveryCheckAt = activeNow + 2000
             trip.state = "parking_home"
             Phases.set(scout, "parking_home")
             trip.blocker = nil
             return true
         end
-        if now < trip.recoveryAt then return true end
+        if activeNow < trip.recoveryAt then return true end
         if not heldCar then
             if not wholeTeamOnFoot(mission) then return true end
             local leader = mission.leader and mission.leader.actor
@@ -2388,7 +2391,7 @@ local function pulse(mission, now, worldHour)
         if not stop or not crewNearReturnCar(mission, stop) then
             local recovery = trip.recovery
             if not recovery or recovery.kind ~= "stream" then
-                recovery = Car.Recovery.begin(trip, now, "stream",
+                recovery = Car.Recovery.begin(trip, activeNow, "stream",
                     car and "expedition_return_to_car" or "car_not_loaded", car)
             end
             trip.boardStartedAt, trip.blocker = nil, nil
@@ -2420,7 +2423,7 @@ local function pulse(mission, now, worldHour)
         if trip.state == "returning_to_car" then
             local recovery = trip.recovery
             if not recovery or recovery.kind ~= "stream" then
-                recovery = Car.Recovery.begin(trip, now, "stream", "car_not_loaded")
+                recovery = Car.Recovery.begin(trip, activeNow, "stream", "car_not_loaded")
             end
             local p = trip.sitePoint or trip.position
             local stream=returnStreams[trip]
@@ -2442,10 +2445,10 @@ local function pulse(mission, now, worldHour)
             return true
         end
         if trip.state ~= "interrupted_by_load" then
-            Car.Recovery.holdRoad(mission, trip, nil, now, "car_not_loaded")
+            Car.Recovery.holdRoad(mission, trip, nil, activeNow, "car_not_loaded")
         else
-            trip.missingSince = trip.missingSince or now
-            if now - trip.missingSince > 30000 then hold(trip, "car_not_loaded") end
+            trip.missingSince = trip.missingSince or activeNow
+            if activeNow - trip.missingSince > 30000 then hold(trip, "car_not_loaded") end
         end
         return true
     end
@@ -2461,7 +2464,7 @@ local function pulse(mission, now, worldHour)
         and trip.state ~= "driving_out" and trip.state ~= "driving_home"
         and trip.recovery.remainingMs <= 0 then
         hold(trip, "car_recovery_timeout")
-        Car.Recovery.roadPulse(mission, trip, car, now)
+        Car.Recovery.roadPulse(mission, trip, car, activeNow)
         return true
     end
     if trip.state == "walking_to_car" then
@@ -2469,7 +2472,7 @@ local function pulse(mission, now, worldHour)
         if not transferred then hold(trip, why) return true end
         trip.state = trip.field and trip.leg=="home" and "boarding_home" or "boarding_out"
         Phases.set(scout, trip.state)
-        trip.boardStartedAt = boardingNow(now)
+        trip.boardStartedAt = activeNow
         return true
     end
     if trip.state == "returning_to_car" then
@@ -2477,7 +2480,7 @@ local function pulse(mission, now, worldHour)
         if not transferred then hold(trip, why) return true end
         trip.state = "boarding_home"
         Phases.set(scout, "boarding_home")
-        trip.boardStartedAt = boardingNow(now)
+        trip.boardStartedAt = activeNow
         return true
     end
     if trip.state == "boarding_out" or trip.state == "boarding_home"
@@ -2491,7 +2494,7 @@ local function pulse(mission, now, worldHour)
                     trip.state = "fallback_unloading"
                     trip.blocker = why
                     Phases.set(scout, "fallback_unloading")
-                elseif not Car.Recovery.holdRoad(mission, trip, car, now, why) then
+                elseif not Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then
                     hold(trip, why)
                 end
                 return true
@@ -2505,10 +2508,9 @@ local function pulse(mission, now, worldHour)
             trip.state = trip.leg == "home" and "boarding_home"
                 or "boarding_out"
             Phases.set(scout, trip.state)
-            trip.boardStartedAt = boardingNow(now)
+            trip.boardStartedAt = activeNow
             return true
         end
-        local activeNow = boardingNow(now)
         local age = activeNow - (trip.boardStartedAt or activeNow)
         local doors, unlockReason = pollBoardingDoors(mission, trip, car, age)
         if doors ~= "ready" then
@@ -2542,7 +2544,7 @@ local function pulse(mission, now, worldHour)
         end
         local ready, why, roadEntry = departReady(mission, trip, car)
         if not ready then
-            if Car.Recovery.holdRoad(mission, trip, car, now, why) then return true end
+            if Car.Recovery.holdRoad(mission, trip, car, activeNow, why) then return true end
             trip.recovery = nil
             trip.state, trip.blocker = "boarding_rollback", why
             return true
@@ -2587,7 +2589,7 @@ local function pulse(mission, now, worldHour)
                 end
                 return true
             end
-            if Car.Recovery.holdRoad(mission, trip, car, now, reason) then return true end
+            if Car.Recovery.holdRoad(mission, trip, car, activeNow, reason) then return true end
             trip.recovery = nil
             trip.state, trip.blocker = "boarding_rollback", reason
             return true
@@ -2603,7 +2605,7 @@ local function pulse(mission, now, worldHour)
         if trip.recovery and trip.recovery.kind == "road"
             and trip.recovery.remainingMs <= 0 then
             hold(trip, "car_recovery_timeout")
-            Car.Recovery.roadPulse(mission, trip, car, now)
+            Car.Recovery.roadPulse(mission, trip, car, activeNow)
             return true
         end
         if status and status.result == "arrived" then
@@ -2645,7 +2647,7 @@ local function pulse(mission, now, worldHour)
                 .. "/" .. tostring(native and native.state)
                 .. " obstacle=" .. tostring(native and native.obstacleKind))
             if status.reason == "streaming_stalled" then
-                Car.Recovery.holdRoad(mission, trip, car, now, "streaming_stalled")
+                Car.Recovery.holdRoad(mission, trip, car, activeNow, "streaming_stalled")
             elseif trip.leg == "home" and trip.homeRoadEntry
                 and (status.reason == "goal_not_reached"
                     or status.reason == "route_blocked"
@@ -2661,10 +2663,10 @@ local function pulse(mission, now, worldHour)
                     trip.parkingRecovery = true
                     traceTrip(trip, "near_road_parking_recovery")
                 else
-                    Car.Recovery.holdRoad(mission, trip, car, now, status.reason)
+                    Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason)
                 end
             else
-                if not Car.Recovery.holdRoad(mission, trip, car, now, status.reason) then
+                if not Car.Recovery.holdRoad(mission, trip, car, activeNow, status.reason) then
                     trip.recovery = nil
                     trip.state = "fallback_unloading"
                     Phases.set(scout, trip.state)
@@ -2680,9 +2682,9 @@ local function pulse(mission, now, worldHour)
                 Phases.set(scout, trip.state)
             end
         elseif not status then
-            trip.statusMissingSince = trip.statusMissingSince or now
-            if now - trip.statusMissingSince > 5000 then
-                Car.Recovery.holdRoad(mission, trip, car, now, "drive_status_unavailable")
+            trip.statusMissingSince = trip.statusMissingSince or activeNow
+            if activeNow - trip.statusMissingSince > 5000 then
+                Car.Recovery.holdRoad(mission, trip, car, activeNow, "drive_status_unavailable")
             end
         else
             trip.statusMissingSince = nil
@@ -2715,8 +2717,8 @@ local function pulse(mission, now, worldHour)
                 -- the vehicle has settled. Do not request a new parking drive
                 -- while the car is still coasting inside the marked bay.
                 -- An owned driveway leg is still approaching, not settling.
-                trip.parkingSettleStartedAt = trip.parkingSettleStartedAt or now
-                if now - trip.parkingSettleStartedAt > 10000 then
+                trip.parkingSettleStartedAt = trip.parkingSettleStartedAt or activeNow
+                if activeNow - trip.parkingSettleStartedAt > 10000 then
                     hold(trip, "parking_not_stationary")
                 end
             elseif fit then
@@ -2742,8 +2744,8 @@ local function pulse(mission, now, worldHour)
                 elseif status and status.phase == "parking_aligning" then
                     trip.parkingAligning = true
                 elseif trip.parkingAligning and status and status.phase == "approaching" then
-                    trip.parkingAligning, trip.approachStartedAt = nil, now
-                elseif now - trip.approachStartedAt > 30000 then
+                    trip.parkingAligning, trip.approachStartedAt = nil, activeNow
+                elseif activeNow - trip.approachStartedAt > 30000 then
                     SC.Driving.release(mission.leader.actor, "parking_timeout")
                     Car.parkingFailed(mission, trip, car, "parking_approach_timeout", status)
                 end
@@ -2777,7 +2779,7 @@ local function pulse(mission, now, worldHour)
                             trip.parkingRecovery == true, trip.field == true)
                         if started then
                             trip.parkingRecovery = nil
-                            trip.approachStage, trip.approachStartedAt = "road", now
+                            trip.approachStage, trip.approachStartedAt = "road", activeNow
                             traceTrip(trip, "parking_segment", "stage=road")
                         else
                             Car.parkingFailed(mission, trip, car, why, SC.Driving.jobStatus(mission.leader.actor))
@@ -2809,7 +2811,7 @@ local function pulse(mission, now, worldHour)
                             trip.parkingRecovery = nil
                             trip.approachStage = waypoint == target
                                 and "bay" or "driveway"
-                            trip.approachStartedAt = now
+                            trip.approachStartedAt = activeNow
                             traceTrip(trip, "parking_segment", "stage="
                                 .. trip.approachStage .. " target="
                                 .. tostring(waypoint.x) .. ","
@@ -3679,7 +3681,7 @@ do
         trip.state = state
         Phases.set(mission.scout, state)
         trip.radioResumeState, trip.radioHoldCar = nil, nil
-        trip.boardStartedAt, trip.approachStartedAt, trip.parkingAligning = boardingNow(now), nil, nil
+        trip.boardStartedAt, trip.approachStartedAt, trip.parkingAligning = activeTripNow(now), nil, nil
         trip.recoveryAt, trip.nextRecoveryCheckAt = nil, nil
         return true, "home_radio_resumed"
     end

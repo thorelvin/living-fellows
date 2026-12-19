@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.364 - Use active gameplay time for expedition car deadlines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Preserve boarding, recovery and parking time while paused, including the remaining road recovery budget across a reload.
+
 ## 0.27.363 - Finish verified Send Home trips after the car unloads
 
 Bridge protocol 42.22-isocompanion-41.

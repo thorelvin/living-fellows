@@ -88,9 +88,10 @@ local function holds(F)
             missing(c)
             recovery(c, "road", 0)
         end } },
-        { "wall-clock-expires-recovery", { now = 301001, prepare = function(c)
+        { "wall-clock-preserves-recovery", { now = 301001, prepare = function(c)
             c.spy(c.SC.GameplayUtil, "activeNowMs", function() return 1000 end)
             recovery(c, "road", 300000, "route_blocked", 1000)
+            c.trip.recovery.nextAttemptAt = 11000
         end } },
         { "car-not-loaded-approach", { prepare = function(c)
             held(c, "returning_to_car", "car_not_loaded")
@@ -556,6 +557,135 @@ local function staleExitBlocker(F)
     })
 end
 
+local function activeDeadlines(F)
+    local function run(c, advance, afterExpiry)
+        local active = c.now
+        local function pulse(activeDelta, wallDelta)
+            active = active + activeDelta
+            c.T.now = c.T.now + wallDelta
+            assert(c.Car.pulse(c.mission, c.T.now))
+        end
+        c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
+        local originalState = c.trip.state
+        pulse(0, 0)
+        assert(c.trip.state == originalState, "the deadline must first be armed")
+        pulse(0, 400001)
+        assert(c.trip.state == originalState, "paused wall time consumed the expedition deadline")
+        pulse(advance - 1, advance - 1)
+        assert(c.trip.state == originalState, "the deadline expired before the active-time limit")
+        pulse(1, 1)
+        assert(c.trip.state == afterExpiry, "the deadline did not expire at its active-time limit")
+        return true
+    end
+    local cases = {
+        { "generic-hold", { state = "held", prepare = function(c)
+            held(c, "driving_home", "temporary_stop_pending")
+        end }, 15000, "fallback_unloading" },
+        { "initial-car-missing", { state = "interrupted_by_load", prepare = missing },
+            30001, "held" },
+        { "drive-status-missing", { state = "driving_out" }, 5001, "held" },
+        { "parking-settle", { state = "parking_home", prepare = function(c) c.T.ready = false end },
+            10001, "held" },
+        { "parking-approach", { state = "parking_home", prepare = function(c)
+            c.car.x = 95
+            c.trip.approachStage, c.trip.parkingAligning = "bay", true
+            c.trip.approachStartedAt = c.now - 1000
+            c.T.driveStatus = { phase = "approaching" }
+        end }, 30001, "held" },
+        { "field-parking-recheck", { state = "held", field = true, prepare = function(c)
+            held(c, "parking_home", "parking_bay_blocked")
+            c.trip.nextRecoveryCheckAt = c.now + 2000
+        end }, 2000, "parking_home" },
+        { "road-retry", { state = "held", prepare = function(c)
+            held(c, "driving_home", "route_blocked")
+            recovery(c, "road", 300000, "route_blocked")
+        end }, 10000, "boarding_home" },
+        { "stream-recovery", { state = "returning_to_car", prepare = missing },
+            300000, "abandoned" },
+    }
+    for _, entry in ipairs(cases) do
+        local spec, advance, afterExpiry = entry[2], entry[3], entry[4]
+        spec.leg = spec.state == "driving_out" and "outbound" or "home"
+        spec.run = function(c) return run(c, advance, afterExpiry) end
+        F.case("pulse/active-deadline/" .. entry[1], spec)
+    end
+
+    F.case("pulse/active-deadline/restart-hold", {
+        state = "held", leg = "home",
+        prepare = function(c)
+            held(c, "interrupted_by_load", "car_not_loaded")
+            missing(c)
+        end,
+        run = function(c)
+            local active = c.now
+            c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
+            assert(c.Car.pulse(c.mission, c.now))
+            assert(c.trip.recoveryAt == active + 60000, "cold restart must keep its 60-second allowance")
+            assert(c.Car.pulse(c.mission, c.now + 400001))
+            assert(c.trip.state == "held", "paused wall time consumed the restart hold")
+            active = active + 60000
+            assert(c.Car.pulse(c.mission, c.now + 460001))
+            assert(c.trip.state == "abandoned", "expired active restart hold must allow walking")
+            return true
+        end,
+    })
+    F.case("pulse/active-deadline/recovery-cold-restore", {
+        state = "returning_to_car", leg = "home", prepare = missing,
+        run = function(c)
+            local active = c.now
+            c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
+            assert(c.Car.pulse(c.mission, c.now))
+            active = active + 1250
+            assert(c.Car.pulse(c.mission, c.now + 1250))
+            local saved = assert(c.Car.exportDescriptor(c.trip, c.T.team, "leader"))
+            assert(saved.recovery.remainingMs == 298750, "save must keep the exact remaining active budget")
+            local restored = assert(c.Car.restoreDescriptor(saved, c.T.team, "leader"))
+            assert(not restored.recovery.lastAt and not restored.recovery.nextAttemptAt,
+                "a cold recovery must start with fresh runtime timestamps")
+            c.scout.vehicle = restored
+            active = active + 400001
+            assert(c.Car.pulse(c.mission, c.now + 401251))
+            assert(restored.recovery.remainingMs == 298750, "offline time must not debit the recovery budget")
+            active = active + 1000
+            assert(c.Car.pulse(c.mission, c.now + 402251))
+            assert(restored.recovery.remainingMs == 297750, "restored recovery must continue to spend active time")
+            return true
+        end,
+    })
+
+    F.case("pulse/active-deadline/boarding-clear", {
+        state = "boarding_out", leg = "outbound",
+        run = function(c)
+            local active = c.now
+            local threatened = true
+            local function pulse(activeDelta, wallDelta)
+                active = active + activeDelta
+                c.T.now = c.T.now + wallDelta
+                assert(c.Car.pulse(c.mission, c.T.now))
+            end
+            c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
+            c.set(c.SC, "Senses", { cached = function()
+                return { valid = true, time = c.T.now, immediateCount = threatened and 1 or 0 }
+            end })
+            c.trip.boardStartedAt = active
+            pulse(0, 0)
+            assert(c.trip.boardingRally.hold, "nearby threat must hold boarding")
+            threatened = false
+            pulse(1000, 1000)
+            assert(c.trip.boardingRally.hold.clearSince == active, "the safe interval must start")
+            pulse(0, 400001)
+            assert(c.trip.boardingRally.hold, "paused wall time consumed the safe interval")
+            pulse(4999, 4999)
+            assert(c.trip.boardingRally.hold, "the safe interval ended too early")
+            pulse(1, 1000)
+            assert(not c.trip.boardingRally.hold, "a full active safe interval must release boarding")
+            assert(c.trip.boardStartedAt == active, "the board age must exclude the full safety hold")
+            return true
+        end,
+    })
+end
+
+
 function Matrix.pulseCases(F)
     guards(F)
     holds(F)
@@ -568,4 +698,5 @@ function Matrix.pulseCases(F)
     parking(F)
     unload(F)
     staleExitBlocker(F)
+    activeDeadlines(F)
 end
