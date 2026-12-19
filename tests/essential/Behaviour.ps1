@@ -1056,6 +1056,23 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Core 'speech_colors_harness.lua')) }
+@{ Name = 'native-layer-contract-replay'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCTransaction.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
+    (Join-Path $Client 'SCInventoryIndex.lua'),
+    (Join-Path $Core 'native_layer_contract_replay.lua')) }
 @{ Name = 'strict-copy-boundary'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
@@ -3698,4 +3715,5 @@ $decisionLoopFiles = @(
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'camp_job_type_matrix_harness.lua')) }
+. (Join-Path $PSScriptRoot 'NativeActionMatrices.ps1')
 } | ForEach-Object { Set-ScTestGroupGameOrder $_ }

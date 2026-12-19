@@ -847,3 +847,76 @@ The registration is tied to the named slot. A test can replace the slot without 
 | `tests/gameplay/stay_with_me_combat_harness.lua` | `externalNpcRecognition` from `ALifeAdapter` |
 | `tests/gameplay/storage_route_yield_regression_harness.lua` | `camp` from `BaseLife`, `expeditionReturn` from `Expedition`, `orders` from `Commands` |
 | `tests/ui/nickname_display_harness.lua` | `campRelations` from `Community` |
+
+## Native family migration
+
+The native inventory below measures 0.27.375 at `3c2a77f3` before the native-action changes. The lexical ceiling has 35 sites and 82 references across the native facade and traversal family. The six core-to-composition sites remain allowed. Each callback is a distinct lexical scope.
+
+| Stage | Sites moved | References moved | Native sites after | Native references after |
+| --- | --- | --- | --- | --- |
+| N0 | 0 | 0 | 35 | 82 |
+| N1 | 9 | 23 | 26 | 59 |
+| N2 | 13 | 31 | 13 | 28 |
+| N3 | 13 | 28 | 0 | 0 |
+
+| Stage | Source | Scope | Target | Members | Role | References |
+| --- | --- | --- | --- | --- | --- | --- |
+| N1 | SCNativeActions.lua:302,303 | commandSerial | SCCommands | `peek` | `orders` | 3 |
+| N1 | SCNativeActions.lua:395,396 | nativeAttackRange | SCCombat | `meleeRange` | `meleeRules` | 3 |
+| N1 | SCNativeActions.lua:7088 | actions.friendInSwingArc | SCCombat | `friendlyFireBlocked` | `meleeRules` | 1 |
+| N1 | SCNativeActions.lua:7172 | attack | SCStayWithMeAdapter | `owns` | `externalFollowerOwnership` | 2 |
+| N1 | SCNativeActions.lua:7178,7179,7203,7204,7205 | attack | SCCommands | `peek` | `orders` | 6 |
+| N1 | SCNativeActions.lua:7182,7183 | attack | SCBanditsAdapter | `owns`, `relationship` | `hostileNpcOwnership` | 3 |
+| N1 | SCNativeActions.lua:7186,7187 | attack | SCALifeAdapter | `owns`, `relationship` | `externalNpcRecognition` | 3 |
+| N1 | SCNativeTraversalActions.lua:152 | considerWallClimbReaction | SCCommands | `peek` | `orders` | 1 |
+| N1 | SCNativeTraversalActions.lua:164 | considerWallClimbReaction | SCDialogue | `lastSpokenAt`, `say` | `companionSpeech` | 1 |
+| N2 | SCNativeActions.lua:12 | file scope | SCNativeCareActions | File load | Remove require | 1 |
+| N2 | SCNativeActions.lua:2551,2552 | restoreWorkInventory | SCBandageWash | `returnContainerAllowed` | `washReturn` | 2 |
+| N2 | SCNativeActions.lua:4061,4062 | habitAction.stage | SCWorkTransport | `transferVerified` | `verifiedTransfer` | 3 |
+| N2 | SCNativeActions.lua:5457 | actions.campRecipeStatus | SCCampCraft | `recipe` | `campRecipes` | 2 |
+| N2 | SCNativeActions.lua:5466,5469 | actions.startCampCraft | SCCampCraft | `recipe`, `validSurface` | `campRecipes` | 3 |
+| N2 | SCNativeActions.lua:5945 | actions.startDowntimeAction | SCNativeCareActions | `create`, `guardDrying`, `handles`, `valid` | `careActions` | 1 |
+| N2 | SCNativeActions.lua:6319,6320,6321 | plankBarricadeValid | SCBaseLife | `barricadeJobCurrent` | `camp` | 3 |
+| N2 | SCNativeActions.lua:6389,6390,6391,6392 | startBarricade | SCPersonalItems | `isProtected` | `personalOwnership` | 5 |
+| N2 | SCNativeActions.lua:73 | file scope | SCNativeProcedures | File load | Remove require | 1 |
+| N2 | SCNativeActions.lua:7890 | actions.activityStatus | SCNativeWorkout | `isActive` | `exerciseActivity` | 3 |
+| N2 | SCNativeActions.lua:797,798 | leaveSeating | SCDowntime | `noteNativeBedExit` | `bedExitNotice` | 3 |
+| N2 | SCNativeActions.lua:8046 | actions.interruptOwnedActivity | SCNativeWorkout | `interrupt` | `exerciseActivity` | 1 |
+| N2 | SCNativeActions.lua:8172,8173 | actions.resetActivity | SCNativeWorkout | `interrupt` | `exerciseActivity` | 3 |
+| N3 | SCNativeActions.lua:3080,3081 | actions.startVehicleRefuel/callback#1 | SCVehicleRefuel | `canContinue` | `vehicleFuelling` | 3 |
+| N3 | SCNativeActions.lua:3111 | actions.startGeneratorService/callback#2 | SCGeneratorServices | `canContinue` | `generatorServicing` | 1 |
+| N3 | SCNativeActions.lua:3135,3136,3137 | actions.startGeneratorRefuel/callback#1 | SCGeneratorRefuel | `canContinue` | `generatorFuelling` | 3 |
+| N3 | SCNativeActions.lua:3151,3152,3153 | actions.startGeneratorRefuel/callback#2 | SCGeneratorRefuel | `recordTransfer` | `generatorFuelling` | 3 |
+| N3 | SCNativeActions.lua:3177,3178 | actions.startTireInflation/callback#1 | SCVehicleUpkeep | `canContinue` | `vehicleUpkeep` | 2 |
+| N3 | SCNativeActions.lua:3204,3205 | actions.startVehicleAreaApproach/callback#1 | SCVehicleUpkeep | `canApproach` | `vehicleUpkeep` | 2 |
+| N3 | SCNativeActions.lua:3233,3234 | actions.startVehicleWash/callback#1 | SCVehicleUpkeep | `canContinue` | `vehicleUpkeep` | 2 |
+| N3 | SCNativeActions.lua:3296 | actions.startVehicleWashFill/callback#1 | SCVehicleUpkeep | `canFill` | `vehicleUpkeep` | 2 |
+| N3 | SCNativeActions.lua:34 | file scope | SCCleaningSupplies | File load | Remove require | 1 |
+| N3 | SCNativeActions.lua:3793,3794 | actions.startCleaningFluidTransfer | SCBaseWork | `canMixCleaning` | `cleaningWork` | 2 |
+| N3 | SCNativeActions.lua:3806 | actions.startCleaningFluidTransfer/callback#1 | SCBaseWork | `canMixCleaning` | `cleaningWork` | 1 |
+| N3 | SCNativeActions.lua:3828 | actions.startCleaningFluidTransfer/callback#2 | SCBaseWork | `canMixCleaning` | `cleaningWork` | 2 |
+| N3 | SCNativeActions.lua:3848,3849,3853,3854 | actions.startCleaningFluidTransfer/callback#3 | SCCleaningSupplies | `inspect` | `cleaningSupplies` | 4 |
+
+### Native fixture stub ledger
+
+Registrations preserve the members used by the migrated sites. A fixture that loads the real provider can keep replacing its owner slot or individual functions. The role resolves that slot at the next read.
+
+| Group | Stub or missing owner | Migration |
+| --- | --- | --- |
+| Lifecycle/container-visuals | BaseLife | No registration. It supplies storage lookups only. |
+| Lifecycle/character-depth-persistence | NativeWorkout | No registration. It supplies restoreLoan only. |
+| Behaviour/bandit-camp | BaseLife, Dialogue | BaseLife supplies active only. Register companionSpeech for the say stub. |
+| Behaviour/behaviour.stay-with-me-protection | ALifeAdapter | Existing externalNpcRecognition registration remains. |
+| Behaviour/barricade-action | BaseLife | Register camp for the barricadeJobCurrent stub. |
+| Behaviour/cleaning-mixtures | Downtime | No registration. Its cleaning stub lacks noteNativeBedExit. |
+| Behaviour/native-drink-action | WorkTransport | Register verifiedTransfer for transferVerified. |
+| Behaviour/native-smoking-action | WorkTransport | Register verifiedTransfer for transferVerified. |
+| Behaviour/production | Downtime | No registration. Its workflow stubs lack noteNativeBedExit. |
+| Cargo/fuel-native-transfers-generator-and-delivery | BaseLife, BaseWork, PersonalItems, VehicleRefuel, WorkTransport | No registration. The stubs lack the new members or preserve an absent slot. |
+| Cargo/fuel-native-transfers-generator-and-delivery | Commands | Register orders for peek, including the command serial. |
+| Cargo/navigation-traversal-regression | Dialogue | Register companionSpeech for the wall-climb speech and cooldown stub. |
+
+### Follow-up gaps
+
+- Order reads in attack propagate an exception. Command serial and wall-climb reactions use their existing protected reads.
+- The first backstep or lateral kite request adds that action to the shared movement-action set.

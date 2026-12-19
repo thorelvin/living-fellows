@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.376 - Record native action baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pin native dispatch and attack traces and add regression checks for role ownership, registration speech colors, and personal writing implements.
+
 ## 0.27.375 - Document the core Lua module layers
 
 Bridge protocol 42.22-isocompanion-41.

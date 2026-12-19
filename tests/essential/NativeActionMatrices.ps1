@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# Shared fixture definitions for Extended Behaviour and the native CPU benchmark.
+$matrixFamilies = @(
+    'SCNativeTraversalActions.lua',
+    'SCNativeVisualActions.lua',
+    'SCNativeCombatActions.lua',
+    'SCNativeWorkActions.lua',
+    'SCNativeFireActions.lua',
+    'SCNativeFishingNets.lua',
+    'SCNativeMovementActions.lua'
+)
+$matrixShared = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua')
+)
+@{
+    Name = 'native-dispatch-matrix'
+    Extended = $true
+    Golden = (Join-Path $Core 'native_dispatch_matrix.golden.txt')
+    Files = @(
+        (Join-Path $Core 'core_fixture.lua')
+        (Join-Path $Core 'native_dispatch_matrix_fixture.lua')
+        $matrixShared
+        (Join-Path $Shared 'SCNativeList.lua')
+        (Join-Path $Shared 'SCCustody.lua')
+        (Join-Path $Shared 'SCCustodyWorkChecks.lua')
+        foreach ($name in @('SCBedGeometry.lua', 'SCGameplayUtil.lua', 'SCTopology.lua') +
+            $matrixFamilies + @('SCNativeCareActions.lua', 'SCNativeProcedures.lua',
+                'SCNativeActions.lua', 'SCNativeWorkout.lua', 'SCCleaningSupplies.lua')) {
+            Join-Path $Client $name
+        }
+        (Join-Path $Core 'native_dispatch_matrix_harness.lua')
+    )
+}
+@{
+    Name = 'native-attack-matrix'
+    Extended = $true
+    Golden = (Join-Path $Core 'native_attack_matrix.golden.txt')
+    Files = @(
+        (Join-Path $Core 'core_fixture.lua')
+        $matrixShared
+        foreach ($name in $matrixFamilies + @('SCNativeActions.lua', 'SCVehicle.lua')) {
+            Join-Path $Client $name
+        }
+        (Join-Path $Core 'native_attack_matrix_harness.lua')
+    )
+}
