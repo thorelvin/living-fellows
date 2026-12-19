@@ -1116,3 +1116,5 @@ function Visits.restore(saved)
 end
 
 if SC.SaveSections then SC.SaveSections.publish("TraderVisits", Visits) end
+
+SC.provideRole("vehicleReservations", "TraderVisits")

@@ -4330,4 +4330,6 @@ do
     end
 end
 
+SC.provideRole("roadParkingFit", "ExpeditionCar")
+
 return Car

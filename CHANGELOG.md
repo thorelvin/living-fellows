@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.373 - Route vehicle checks through declared roles
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep Pickup first in booked vehicle entry, preserve Taxi checks, and route the remaining driving queries through roles.
+
 ## 0.27.372 - Route core movement through orders and road roles
 
 Bridge protocol 42.22-isocompanion-41.

@@ -55,6 +55,7 @@ end
 
 do
     local actor = T.actor("impaired-driver")
+    SC.provideRole("drivingFitness", "Habits")
     SC.Habits = { isImpairedDriver = function(candidate)
         return candidate == actor and candidate.impaired == true
     end }

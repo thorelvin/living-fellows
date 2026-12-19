@@ -20,7 +20,7 @@ from test_kahlua_headroom import LUA_ROOT, LuaScopes
 
 LAYERS = Path(__file__).with_name("module_layers.tsv")
 CEILING = Path(__file__).with_name("module_layer_ceiling.tsv")
-CEILING_SHA256 = "beabcc08998a415cdc96db89b04c2a384d5a217d1fc148f3f11b9dc20021ab8d"
+CEILING_SHA256 = "c70d5668f8254097b36d55ce04fe18e84c79ea524adf86afda1bb05678b8deaa"
 LAYER_HEADER = ("file", "layer", "reason")
 CEILING_HEADER = ("file", "function", "target", "count")
 REPORT_HEADER = ("file", "function", "target", "kind", "count", "lines", "members")
@@ -89,10 +89,36 @@ class LayerScan(TripTypes):
         self.function_ends = {}
         self.functions = []
         self.assignment_spans = []
+        self.provider_loops = {}
 
     def take(self):
         self.depths.append(len(self.blocks))
         return super().take()
+
+    def declare(self, names):
+        super().declare(names)
+        if loop := self.provider_loops.get(self.index):
+            owner, role = loop
+            self.values[self.binding(owner)] = "role-owner", role
+
+    def record_provider_loop(self):
+        # Match the second variable in for _, owner in ipairs(SC.roleProviders("role")).
+        start = self.index
+        if (self.words[start + 2:start + 3] != [","]
+                or self.words[start + 4:start + 7] != ["in", "ipairs", "("]):
+            return
+        owner = self.words[start + 3]
+        outer = start + 6
+        argument = outer + 1
+        if not self.namespace(argument):
+            return
+        method, opening = selector(self.raw, self.words, argument + 1)
+        close = self.ends[outer]
+        if (method != "roleProviders" or self.words[opening:opening + 1] != ["("]
+                or self.ends[opening] + 1 != close or self.words[close + 1:close + 2] != ["do"]):
+            return
+        if role := self.argument_literal(opening, 0):
+            self.provider_loops[close + 2] = owner, role
 
     def reference(self, name):
         super().reference(name)
@@ -107,6 +133,9 @@ class LayerScan(TripTypes):
     def step_value(self, start, stop):
         fields, end, opening = self.call(start)
         if self.namespace(start):
+            if (stop == start + 4 and self.words[start + 1] == "[" and self.words[start + 3] == "]"
+                    and (owner := self.references.get(start + 2)) and owner[0] == "role-owner"):
+                return "role", owner[1]
             if len(fields) == 1 and end == stop:
                 return "namespace", ""
             if len(fields) == 2 and opening is None and end == stop:
@@ -148,6 +177,8 @@ class LayerScan(TripTypes):
         return None
 
     def statement(self):
+        if self.peek() == "for":
+            self.record_provider_loop()
         if self.peek() in {"local", "function"}:
             if self.peek() == "local" and self.peek(1) == "function":
                 index = self.index + 2

@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.372",
+    release = "0.27.373",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -57,6 +57,17 @@ SC.RoleContracts = SC.RoleContracts or {
     attackState = { kind = "single", members = { "underAttack" } },
     combatIntent = { kind = "single", members = { "peek" } },
     spacingDiagnostics = { kind = "single", members = { "debug" } },
+    bookedRides = {
+        kind = "list",
+        order = { "PickupService", "TaxiService" },
+        members = { "allowsBookedPassenger" },
+    },
+    drivingFitness = { kind = "single", members = { "isImpairedDriver" } },
+    rideDefense = { kind = "single", members = { "canDefend" } },
+    roadParkingFit = { kind = "single", members = { "footprint" } },
+    seatingRestrictions = { kind = "single", members = { "groupForActor" } },
+    spacingReset = { kind = "single", members = { "reset" } },
+    vehicleReservations = { kind = "single", members = { "mayDrive" } },
 }
 
 SC._roleRegistry = SC._roleRegistry or {

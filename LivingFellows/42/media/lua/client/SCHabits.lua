@@ -563,4 +563,6 @@ function Habits.reset()
     usedFights, lastLineAt = {}, -math.huge
 end
 
+SC.provideRole("drivingFitness", "Habits")
+
 return Habits

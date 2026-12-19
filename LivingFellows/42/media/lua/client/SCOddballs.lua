@@ -4336,4 +4336,6 @@ end
 
 if SC.SaveSections then SC.SaveSections.publish("Oddballs", Oddballs) end
 
+SC.provideRole("seatingRestrictions", "Oddballs")
+
 return Oddballs

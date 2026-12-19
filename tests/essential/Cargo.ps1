@@ -370,6 +370,7 @@
 
 @{ Name = 'expedition-car-preflight-and-parking'; Files = @(
     (Join-Path $Core 'expedition_car_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'expedition_car_harness.lua')) }
 
@@ -616,10 +617,12 @@
     (Join-Path $Core 'camp_supply_search_harness.lua')) }
 @{ Name = 'expedition-car-readiness'; Extended = $true; Files = @(
     (Join-Path $Core 'expedition_car_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'expedition_car_readiness_harness.lua')) }
 @{ Name = 'home-car'; Extended = $true; Files = @(
     (Join-Path $Core 'expedition_car_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'home_car_harness.lua')) }
 @{ Name = 'vehicle-hotwire'; Extended = $true; Files = @(

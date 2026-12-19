@@ -108,6 +108,12 @@ function S.isBookedPassenger(player,car)
     return active~=nil and player==human() and car==carFor(active)
         and call(player,"getVehicle")==car and (tonumber(call(car,"getSeat",player)) or -1)>0
 end
+function S.allowsBookedPassenger(actor, vehicle, passenger)
+    return passenger ~= nil and SC.PickupService
+        and SC.PickupService.isBookedPassenger(passenger, vehicle)
+        and SC.PickupService.isDriver(actor)
+end
+
 function S.ownsSeat(actor,car)
     return S.isDriver(actor) and not active.relinquished and carFor(active)==car and active.phase~="exit_driver"
         and active.phase~="camp_arrival" and active.phase~="finish"
@@ -775,5 +781,7 @@ function S.setJournal(value,last,pair,serial)
 end
 
 if SC.SaveSections then SC.SaveSections.publish("PickupService", S) end
+
+SC.provideRole("bookedRides", "PickupService")
 
 return S

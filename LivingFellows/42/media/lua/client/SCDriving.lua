@@ -56,7 +56,7 @@ local function vehicleOf(actor)
 end
 
 function Driving.isImpaired(actor)
-    local habits = SC.Habits
+    local habits = SC.role("drivingFitness")
     return habits ~= nil and type(habits.isImpairedDriver) == "function"
         and habits.isImpairedDriver(actor) == true
 end
@@ -648,7 +648,7 @@ local function sourceFitsMappedRoad(job, route, x, y)
     local floorOkay, z = method(job.vehicle, "getZ")
     z = finite(z)
     if not floorOkay or not z or math.floor(z) ~= 0 then return false end
-    local car = SC.ExpeditionCar
+    local car = SC.role("roadParkingFit")
     if not car or type(car.footprint) ~= "function" then return false end
     local okay, poly = pcall(car.footprint, job.vehicle)
     if not okay or type(poly) ~= "table" then return false end

@@ -950,6 +950,14 @@ function Service.isBookedPassenger(actor, car)
         and bookedPassenger(actor, car) == true
 end
 
+function Service.allowsBookedPassenger(actor, vehicle, passenger)
+    return passenger ~= nil and SC.TaxiService ~= nil
+        and type(SC.TaxiService.isDriver) == "function"
+        and SC.TaxiService.isDriver(actor) == true
+        and type(SC.TaxiService.isBookedPassenger) == "function"
+        and SC.TaxiService.isBookedPassenger(passenger, vehicle) == true
+end
+
 function Service.offer(actor, radio, item)
     if radio ~= nil then
         local okay, reason = SC.TaxiBooking.checkRadio(actor, radio)
@@ -1770,5 +1778,8 @@ function Service.reset()
 end
 
 if SC.SaveSections then SC.SaveSections.publish("TaxiService", Service) end
+
+SC.provideRole("rideDefense", "TaxiService")
+SC.provideRole("bookedRides", "TaxiService")
 
 return Service

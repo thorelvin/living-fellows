@@ -2,6 +2,7 @@
 -- Focused policy check against the real SCVehicle seat planner.
 
 local SC = LivingFellows
+SC.provideRole("seatingRestrictions", "Oddballs")
 local checks = 0
 local function check(name, okay, detail)
     if not okay then error("LORETTA_VEHICLE_FAIL " .. name .. " "

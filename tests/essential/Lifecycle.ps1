@@ -129,6 +129,15 @@ $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $Core 'bridge_editions_harness.lua')) }
+@{ Name = 'booked-ride-roles'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCVehicle.lua'),
+    (Join-Path $Client 'SCTaxiService.lua'),
+    (Join-Path $Client 'SCPickupService.lua'),
+    (Join-Path $Essential 'booked_ride_roles_harness.lua')) }
 @{ Name = 'camp-pickup-booked-reboarding'; Files = @($lifecycleOwnerFiles) + @(
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'pickup_boarding_contract_harness.lua')) }
@@ -201,6 +210,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'taxi_service_harness.lua')) }
 @{ Name = 'camp-pickup-lifecycle'; Files = @(
     (Join-Path $Core 'pickup_service_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCPickupDispatch.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCPickupService.lua'),
@@ -217,6 +227,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'pickup_radio_harness.lua')) }
 @{ Name = 'camp-pickup-restart'; Files = @(
     (Join-Path $Core 'pickup_service_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCPickupDispatch.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCPickupService.lua'),
@@ -986,6 +997,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
 
 @{ Name = 'trader-visit-lifecycle'; Files = @(
     (Join-Path $Core 'trader_visit_lifecycle_harness.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),

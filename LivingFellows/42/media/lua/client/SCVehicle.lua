@@ -423,9 +423,9 @@ end
 local function frontSeatOnly(actor)
     local id = actor and SC.Registry and SC.Registry.idOf(actor)
     local record = id and SC.Registry.byId(id)
-    if not record or record.recruited ~= true or not SC.Oddballs
-        or type(SC.Oddballs.groupForActor) ~= "function" then return false end
-    local group = SC.Oddballs.groupForActor(actor)
+    if not record or record.recruited ~= true or not SC.role("seatingRestrictions")
+        or type(SC.role("seatingRestrictions").groupForActor) ~= "function" then return false end
+    local group = SC.role("seatingRestrictions").groupForActor(actor)
     return group and group.oddball
         and group.oddball.id == "loretta_ten_and_two" or false
 end
@@ -922,9 +922,9 @@ function vehicleService.canPassengerFire(actor, target, doctrine)
         return false, "vehicle_fire_blocked_by_doctrine"
     end
     local seated, vehicle, seat = vehicleService.isNativeSeated(actor)
-    local taxiDriver = seated and seat == 0 and SC.TaxiService
-        and type(SC.TaxiService.canDefend) == "function"
-        and SC.TaxiService.canDefend(actor, vehicle) == true
+    local taxiDriver = seated and seat == 0 and SC.role("rideDefense")
+        and type(SC.role("rideDefense").canDefend) == "function"
+        and SC.role("rideDefense").canDefend(actor, vehicle) == true
     if not seated or vehicle == nil or seat == nil
         or (seat < 1 and not taxiDriver) then
         return false, "vehicle_fire_requires_passenger_seat"
@@ -1432,6 +1432,17 @@ local function multiplayerActive()
     return false
 end
 
+local function bookedRidePassenger(actor, vehicle, passenger)
+    if passenger == nil then return false end
+    for _, owner in ipairs(SC.roleProviders("bookedRides")) do
+        local provider = SC[owner]
+        if provider and provider.allowsBookedPassenger(actor, vehicle, passenger) then
+            return true
+        end
+    end
+    return false
+end
+
 function vehicleService.preflightBoard(actor, vehicle, requestedSeat, allowDriver,
     permittedPassenger)
     if not SC.Actor.isCompanion(actor) then
@@ -1456,17 +1467,11 @@ function vehicleService.preflightBoard(actor, vehicle, requestedSeat, allowDrive
     local seat, seatReason = chooseSeat(vehicle, actor, requestedSeat, identity, allowDriver)
     if seat == nil then return nil, seatReason end
     if seat == 0 then
-        if SC.TraderVisits and not SC.TraderVisits.mayDrive(actor, vehicle) then return nil, "trader_vehicle_reserved" end
+        if SC.role("vehicleReservations") and not SC.role("vehicleReservations").mayDrive(actor, vehicle) then
+            return nil, "trader_vehicle_reserved"
+        end
         if multiplayerActive() then return nil, "companion driving is single-player only" end
-        local pickupPassenger = permittedPassenger ~= nil and SC.PickupService
-            and SC.PickupService.isBookedPassenger(permittedPassenger,vehicle)
-            and SC.PickupService.isDriver(actor)
-        local taxiPassenger = pickupPassenger or permittedPassenger ~= nil
-            and SC.TaxiService ~= nil
-            and type(SC.TaxiService.isDriver) == "function"
-            and SC.TaxiService.isDriver(actor) == true
-            and type(SC.TaxiService.isBookedPassenger) == "function"
-            and SC.TaxiService.isBookedPassenger(permittedPassenger, vehicle) == true
+        local taxiPassenger = bookedRidePassenger(actor, vehicle, permittedPassenger)
         local foreign = strangerAboard(vehicle)
         if taxiPassenger then
             foreign = false
@@ -2232,8 +2237,8 @@ local function completeNativeExit(transaction, square)
     vehicleService.invalidateManifests(vehicle)
     -- A previous on-foot hold/slot does not describe this passenger door.
     -- Release it only after native exit and exact placement were verified.
-    if SC.Positioning and type(SC.Positioning.reset) == "function" then
-        pcall(SC.Positioning.reset, actor)
+    if SC.role("spacingReset") and type(SC.role("spacingReset").reset) == "function" then
+        pcall(SC.role("spacingReset").reset, actor)
     end
     local utility = SC.GameplayUtil
     if utility and type(utility.nowMs) == "function" then
