@@ -375,7 +375,7 @@ def main() -> int:
             "pacing and busy rejections must wait instead of exhausting work targets")
     require("return SC.Navigation._workSquareAdmitted(square, requestIntent)" in sources["SCNavRequest.lua"]
             and "admitsWork" in sources["SCNavigation.lua"]
-            and "SC.BaseLife.admitsWork" in sources["SCWorkRoutes.lua"]
+            and 'SC.role("camp").admitsWork' in sources["SCWorkRoutes.lua"]
             and "workReach = lumberOrder(order)" in gather_source
             and "SC.BaseLife.jobAllowsWorkReach(job)" in base_work_source
             and "productionLumberReach" in base_life_source

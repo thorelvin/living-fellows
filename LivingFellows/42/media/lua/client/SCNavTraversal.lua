@@ -263,8 +263,8 @@ local function completeDoorInteraction(actor, state, object, action, fromSquare,
             utility.diagnostic("navigation-door", actor,
                 "action=opened_locked_door by_key_or_inside=true")
         end
-        if SC.BaseLife and type(SC.BaseLife.noteWorkAccessChanged) == "function" then
-            SC.BaseLife.noteWorkAccessChanged(object)
+        if SC.role("camp") and type(SC.role("camp").noteWorkAccessChanged) == "function" then
+            SC.role("camp").noteWorkAccessChanged(object)
         end
     elseif action == "close_door" and invoke(context, "objectOpen", object) then
         local result, toggled = utility.call(object, "ToggleDoor", actor)
@@ -353,8 +353,8 @@ local function completeWindowAction(actor, state, window, action, now, context)
         state.pendingInteraction = nil
         return false, action .. "_verification_timeout"
     end
-    if SC.BaseLife and type(SC.BaseLife.noteWorkAccessChanged) == "function" then
-        SC.BaseLife.noteWorkAccessChanged(window)
+    if SC.role("camp") and type(SC.role("camp").noteWorkAccessChanged) == "function" then
+        SC.role("camp").noteWorkAccessChanged(window)
     end
     state.pendingInteraction = nil
     return true, "done"

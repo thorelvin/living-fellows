@@ -95,6 +95,7 @@ do
             if storage == row then return cabinet, cabinetSquare end
         end,
     }
+    SC.provideRole("camp", "BaseLife")
     SC.MedicKit = { busy = function() return false end }
     SC.Logistics.status = function()
         return { shouldUnload = true, inventory = root,

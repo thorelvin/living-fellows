@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.370",
+    release = "0.27.371",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -29,5 +29,80 @@ SC.State = SC.State or {
     active = false,
     disabledReason = nil,
 }
+
+-- Core asks for capabilities by role. Features register their own slot names.
+SC.RoleContracts = SC.RoleContracts or {
+    camp = {
+        kind = "single",
+        members = {
+            "active", "admitsWork", "admitsStairTransit", "allowsFloorTransit", "isInside",
+            "isOutdoorSquare", "job", "noteWorkAccessChanged", "restriction", "watchMovementPermitted",
+        },
+    },
+}
+
+SC._roleRegistry = SC._roleRegistry or {
+    owners = {}, registered = {}, lists = {}, invalid = {}, empty = {},
+}
+local roles = SC._roleRegistry
+
+local function rejectRole(role, reason)
+    local name = tostring(role)
+    local message = "[LivingFellows/roles] " .. name .. " " .. reason
+    if SC_TEST then error(message, 3) end
+    if not roles.invalid[name] then
+        roles.invalid[name] = true
+        if type(print) == "function" then print(message) end
+    end
+    return false
+end
+
+function SC.provideRole(role, owner)
+    local contract = SC.RoleContracts[role]
+    if not contract then return rejectRole(role, "undeclared role") end
+    if type(owner) ~= "string" or owner == "" then
+        return rejectRole(role, "invalid owner")
+    end
+    if contract.kind == "single" then
+        local current = roles.owners[role]
+        if current and current ~= owner then return rejectRole(role, "role already has an owner") end
+        roles.owners[role] = owner
+        return true
+    end
+
+    local permitted
+    for _, slot in ipairs(contract.order) do
+        if slot == owner then permitted = true break end
+    end
+    if not permitted then return rejectRole(role, "owner is absent from the role order") end
+
+    local registered = roles.registered[role]
+    if not registered then
+        registered = {}
+        roles.registered[role] = registered
+    end
+    if registered[owner] then return true end
+    registered[owner] = true
+    local ordered = {}
+    for _, slot in ipairs(contract.order) do
+        if registered[slot] then ordered[#ordered + 1] = slot end
+    end
+    roles.lists[role] = ordered
+    return true
+end
+
+function SC.role(role)
+    local owner = roles.owners[role]
+    if owner then return SC[owner] end
+    if not SC.RoleContracts[role] then rejectRole(role, "undeclared role") end
+    return nil
+end
+
+function SC.roleProviders(role)
+    local ordered = roles.lists[role]
+    if ordered then return ordered end
+    if not SC.RoleContracts[role] then rejectRole(role, "undeclared role") end
+    return roles.empty
+end
 
 return SC

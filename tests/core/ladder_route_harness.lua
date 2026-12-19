@@ -76,6 +76,7 @@ SC.BaseLife = {
     isInside = function(square) return extraFloor or square.z == 0 end,
     allowsFloorTransit = function(_, _, _, edge) return edge == link end,
 }
+SC.provideRole("camp", "BaseLife")
 SC.NavTraffic = {
     reserveLadder = function(_, _, intent)
         option = intent

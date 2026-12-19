@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.371 - Route core camp queries through the camp role
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Resolve the camp owner at call time and preserve movement guards, route scope and existing fallbacks.
+
 ## 0.27.370 - Measure and pin the core module boundaries
 
 Bridge protocol 42.22-isocompanion-41.

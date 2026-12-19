@@ -1102,7 +1102,7 @@ end
 -- Camp work stays inside the camp area; lumber work may also cross the
 -- bounded reach band around it. SCBaseLife owns both geometries.
 function Navigation._workSquareAdmitted(square, intent)
-    local base = SC.BaseLife
+    local base = SC.role("camp")
     if type(base) ~= "table" then return false end
     if type(base.admitsWork) == "function" then
         local ok, admitted = pcall(base.admitsWork, square, intent)
@@ -1204,8 +1204,8 @@ function Navigation.barricadeWorkSquare(actor, object, objectSquare, side, inten
 end
 
 local function insideSecureBase(actor, snapshot)
-    if type(SC.BaseLife) ~= "table" or type(SC.BaseLife.isInside) ~= "function" then return false end
-    local ok, inside = pcall(SC.BaseLife.isInside, actor)
+    if type(SC.role("camp")) ~= "table" or type(SC.role("camp").isInside) ~= "function" then return false end
+    local ok, inside = pcall(SC.role("camp").isInside, actor)
     if not ok or inside ~= true then return false end
     snapshot = type(snapshot) == "table" and snapshot or {}
     return (tonumber(snapshot.threatCount) or #(snapshot.threats or {})) == 0
@@ -2946,7 +2946,7 @@ function Navigation._routeSearchSliceBudget(job)
     end
     local loadRead, load = pcall(performance.loadLevel)
     if not loadRead or load ~= 0 then return budget(normal, "load_pressure") end
-    local base, senses, alert = SC.BaseLife, SC.Senses, SC.BaseAlert
+    local base, senses, alert = SC.role("camp"), SC.Senses, SC.BaseAlert
     if not base or type(base.active) ~= "function" or type(base.isInside) ~= "function"
         or not senses or type(senses.cached) ~= "function"
         or type(senses.isCompleteObservation) ~= "function"
@@ -5198,10 +5198,10 @@ end
 function Navigation._campStairLanding(actor, lease)
     if not lease or lease.affordance ~= "multi_level"
         or lease.workCampOnly ~= true or not lease.ultimateGoal
-        or not SC.BaseLife or type(SC.BaseLife.isInside) ~= "function"
-        or SC.BaseLife.isInside(actor)
-        or type(SC.BaseLife.allowsFloorTransit) ~= "function"
-        or not SC.BaseLife.allowsFloorTransit(lease.fromSquare,
+        or not SC.role("camp") or type(SC.role("camp").isInside) ~= "function"
+        or SC.role("camp").isInside(actor)
+        or type(SC.role("camp").allowsFloorTransit) ~= "function"
+        or not SC.role("camp").allowsFloorTransit(lease.fromSquare,
             lease.ultimateGoal, lease) then return false end
     local _, _, z = U().position(actor)
     local _, _, goalZ = U().position(lease.ultimateGoal)
@@ -5495,8 +5495,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     if lease.affordance == "multi_level" and lease.workCampOnly
         and currentKey ~= lease.progressSquareKey
         and not SC.Navigation._workSquareAdmitted(currentSquare, lease)
-        and not (SC.BaseLife and type(SC.BaseLife.admitsStairTransit) == "function"
-            and SC.BaseLife.admitsStairTransit(currentSquare, lease))
+        and not (SC.role("camp") and type(SC.role("camp").admitsStairTransit) == "function"
+            and SC.role("camp").admitsStairTransit(currentSquare, lease))
         and not Navigation._campStairLanding(actor, lease)
         and not Navigation._betweenFloorHeights(actor) then
         if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
@@ -5844,10 +5844,10 @@ function Navigation._retainStairCrossingForRequest(actor, state, goalSquare,
         -- Keep the active stair route until the actor clears the landing.
         if lease and lease.affordance == "multi_level"
             and lease.workCampOnly == true
-            and SC.BaseLife and type(SC.BaseLife.admitsStairTransit) == "function"
-            and type(SC.BaseLife.isInside) == "function"
-            and not SC.BaseLife.isInside(actor)
-            and (SC.BaseLife.admitsStairTransit(U().squareOf(actor), lease)
+            and SC.role("camp") and type(SC.role("camp").admitsStairTransit) == "function"
+            and type(SC.role("camp").isInside) == "function"
+            and not SC.role("camp").isInside(actor)
+            and (SC.role("camp").admitsStairTransit(U().squareOf(actor), lease)
                 or Navigation._campStairLanding(actor, lease)) then
             local phase, reason = maintainNativeLease(actor, state,
                 lease.ultimateGoal, now)
@@ -6777,9 +6777,9 @@ local function requestMultiLevelPath(actor, state, sourceSquare, goalSquare,
         if requestIntent.draggingBody == true then
             return true, false, "path_blocked:cross_floor_dragging"
         end
-        if requestIntent.workCampOnly == true and not (SC.BaseLife
-            and type(SC.BaseLife.allowsFloorTransit) == "function"
-            and SC.BaseLife.allowsFloorTransit(sourceSquare, goalSquare,
+        if requestIntent.workCampOnly == true and not (SC.role("camp")
+            and type(SC.role("camp").allowsFloorTransit) == "function"
+            and SC.role("camp").allowsFloorTransit(sourceSquare, goalSquare,
                 requestIntent)) then
             return true, false, "path_blocked:cross_floor_work_area"
         end
@@ -7412,12 +7412,12 @@ function Navigation._ladderRequest(actor, target, intent)
         if state and state.ladderLeg then ladder.cancel(actor, "ladder_goal_changed") end
         return
     end
-    if SC.BaseLife and SC.BaseLife.restriction
-        and SC.BaseLife.restriction(utility.idOf(actor)) == "watch" and not intent.urgent then return end
+    if SC.role("camp") and SC.role("camp").restriction
+        and SC.role("camp").restriction(utility.idOf(actor)) == "watch" and not intent.urgent then return end
     local goal = resolveFollowGoal(source, wanted, intent)
     if not goal or navigationOwnershipPermission(actor, intent) ~= true then return end
-    if SC.BaseLife and SC.BaseLife.watchMovementPermitted
-        and not SC.BaseLife.watchMovementPermitted(actor, goal, intent) then return end
+    if SC.role("camp") and SC.role("camp").watchMovementPermitted
+        and not SC.role("camp").watchMovementPermitted(actor, goal, intent) then return end
     state = state or stateFor(actor)
     local accepted, reason = ladder.request(actor, state, source, goal,
         intent, utility.nowMs(), clearMovementTransients)
@@ -7497,21 +7497,21 @@ function Navigation._requestOrdinary(actor, target, movementMode, intent)
         end
     end
     if not sourceSquare then return false, "invalid_source" end
-    if SC.BaseLife and SC.BaseLife.restriction
-        and SC.BaseLife.restriction(utility.idOf(actor)) == "watch"
+    if SC.role("camp") and SC.role("camp").restriction
+        and SC.role("camp").restriction(utility.idOf(actor)) == "watch"
         and not (intent and intent.urgent) then
         intent = utility.copyShallow(intent)
         intent.targetSquare = requestedGoalSquare
         intent.workCampOnly, intent.workReach = true, false
-        intent.workIndoorOnly = SC.BaseLife.isOutdoorSquare(sourceSquare) == false
+        intent.workIndoorOnly = SC.role("camp").isOutdoorSquare(sourceSquare) == false
         intent.watchReturnInside = not intent.workIndoorOnly
         if intent.watchReturnInside then intent.workReach = true end
     end
     if trace then trace:mark("nav.resolve_goal") end
     local goalSquare, goalAdjusted = resolveFollowGoal(sourceSquare, requestedGoalSquare, intent)
     if not goalSquare then return false, "invalid_destination" end
-    if SC.BaseLife and SC.BaseLife.watchMovementPermitted
-        and not SC.BaseLife.watchMovementPermitted(actor, goalSquare, intent) then
+    if SC.role("camp") and SC.role("camp").watchMovementPermitted
+        and not SC.role("camp").watchMovementPermitted(actor, goalSquare, intent) then
         return false, "watch_indoor_duty"
     end
     if trace then trace:mark("nav.ownership") end
@@ -8900,8 +8900,8 @@ function Navigation.interact(actor, object, action, options)
         local accepted, status, detail = V().interactDoor(actor, state, object, action,
             utility.squareOf(actor), objectSquare, now, traversalContext)
         if accepted == true and objectOpen(object) == desiredOpen
-            and SC.BaseLife and type(SC.BaseLife.noteWorkAccessChanged) == "function" then
-            pcall(SC.BaseLife.noteWorkAccessChanged, object)
+            and SC.role("camp") and type(SC.role("camp").noteWorkAccessChanged) == "function" then
+            pcall(SC.role("camp").noteWorkAccessChanged, object)
         end
         return accepted, status, detail
     end

@@ -489,6 +489,17 @@
     (Join-Path $Client 'SCTaxiFares.lua'),
     (Join-Path $Core 'taxi_fare_recovery_fixture.lua'),
     (Join-Path $Essential 'taxi_recovery_harness.lua')) }
+@{ Name = 'camp-role-navigation'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCWorkRoutes.lua'),
+    (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavigation.lua'),
+    (Join-Path $Core 'camp_role_navigation_harness.lua')) }
+
 # Storage route yielding and the proved shelter route handed to Navigation.
 @{ Name = 'storage-route-yield-and-shelter-handoff'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

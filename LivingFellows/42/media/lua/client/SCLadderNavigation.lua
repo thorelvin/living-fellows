@@ -53,7 +53,7 @@ local function acceptedLink(link, from, to, intent, state, now)
     if not entry then return end
     if intent.ladderRetreat and down then return end
     if intent.workCampOnly then
-        local camp = SC.BaseLife
+        local camp = SC.role("camp")
         if not camp or not camp.isInside(entry) or not camp.isInside(exit)
             or not camp.isInside(load(from)) or not camp.isInside(load(to))
             or intent.workIndoorOnly and (camp.isOutdoorSquare(entry) or camp.isOutdoorSquare(exit))
@@ -191,7 +191,7 @@ local function clearExit(actor, leg)
             local distance = at.z == goal.z and gap(position, goal) or 0
             -- Finish clearing a committed climb even if the camp was edited.
             -- Prefer marked space and leave the subsequent job to normal routing.
-            local inside = not leg.intent.workCampOnly or SC.BaseLife.isInside(square) == true
+            local inside = not leg.intent.workCampOnly or SC.role("camp").isInside(square) == true
             if not best or inside and not preferred or inside == preferred and distance < score then
                 best, score, preferred = position, distance, inside
             end
@@ -382,7 +382,7 @@ function Ladder.request(actor, state, source, goal, intent, now, onDispatch)
         if not link then
             local needsSearch = state.ladderSurvey ~= nil
                 or (state.multiLevelFailureCount or 0) > 0
-                or intent.workCampOnly and SC.BaseLife and not SC.BaseLife.allowsFloorTransit(source, goal, intent)
+                or intent.workCampOnly and SC.role("camp") and not SC.role("camp").allowsFloorTransit(source, goal, intent)
                 or intent.ladderExpedition and not state.nativeLease
             if not needsSearch then return end
             local pending

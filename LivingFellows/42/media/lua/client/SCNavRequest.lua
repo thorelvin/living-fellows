@@ -865,8 +865,8 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
         requestIntent.enginePath = true
         requestIntent.vegetationClearance = true
     end
-    if SC.BaseLife and SC.BaseLife.watchMovementPermitted
-        and not SC.BaseLife.watchMovementPermitted(actor, nextSquare, requestIntent) then
+    if SC.role("camp") and SC.role("camp").watchMovementPermitted
+        and not SC.role("camp").watchMovementPermitted(actor, nextSquare, requestIntent) then
         utility.stop(actor)
         return false, "watch_indoor_duty"
     end

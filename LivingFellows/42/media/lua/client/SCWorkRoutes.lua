@@ -73,8 +73,8 @@ function Routes.storageRouteRequested(intent)
 end
 
 local function activeBaseRouteScope()
-    local base = SC.BaseLife and type(SC.BaseLife.active) == "function"
-        and SC.BaseLife.active() or nil
+    local base = SC.role("camp") and type(SC.role("camp").active) == "function"
+        and SC.role("camp").active() or nil
     return type(base) == "table" and tostring(base.id or "world") or "world"
 end
 
@@ -400,12 +400,12 @@ end
 function Routes.validateNext(actor, state, sourceSquare, nextSquare, goalSquare, intent, now)
     intent = type(intent) == "table" and intent or {}
     local admitted = intent.workCampOnly ~= true
-    if not admitted and type(SC.BaseLife) == "table" then
-        if type(SC.BaseLife.admitsWork) == "function" then
-            local ok, value = pcall(SC.BaseLife.admitsWork, nextSquare, intent)
+    if not admitted and type(SC.role("camp")) == "table" then
+        if type(SC.role("camp").admitsWork) == "function" then
+            local ok, value = pcall(SC.role("camp").admitsWork, nextSquare, intent)
             admitted = ok and value == true
-        elseif type(SC.BaseLife.isInside) == "function" then
-            admitted = SC.BaseLife.isInside(nextSquare) == true
+        elseif type(SC.role("camp").isInside) == "function" then
+            admitted = SC.role("camp").isInside(nextSquare) == true
         end
     end
     if not admitted then

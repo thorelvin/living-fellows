@@ -7798,4 +7798,6 @@ if SC.GameplayUtil and SC.GameplayUtil.onContainerChanged then
     end, 10)
 end
 
+SC.provideRole("camp", "BaseLife")
+
 return BaseLife
