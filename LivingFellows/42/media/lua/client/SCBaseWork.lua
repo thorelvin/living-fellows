@@ -123,7 +123,7 @@ end
 
 local function jobUpdate(job)
     local entry = jobEntry(job)
-    return entry and entry.update
+    return entry and entry.update and entry.update.kind
 end
 
 local function targetSquare(job)
@@ -1721,7 +1721,7 @@ local function startBuildAction(actor, state, job, info, square)
     return true, "build_started"
 end
 
-local function updateBuild(actor, state, job)
+function BaseWork.updateBuildJob(actor, state, job)
     local square = targetSquare(job)
     if not square then return false, "build_target_unloaded", true end
     if state.phase ~= "building" then
@@ -2337,7 +2337,7 @@ local function settleCargo(actor, state)
     return true
 end
 
-local function updateTransfer(actor, state, job)
+function BaseWork.updateTransferJob(actor, state, job)
     local entry = jobEntry(job)
     local singleItem = SC.CampJobs.isSingleItemTransfer(job)
     local batch = SC.CampJobs.sortBatchOwner()
@@ -2468,7 +2468,7 @@ local function updateTransfer(actor, state, job)
     return true, "base_transfer_complete"
 end
 
-local function queueBarricade(actor, job)
+function BaseWork.updateBarricadeJob(actor, _, job)
     local alreadyFull = BaseWork.reconcileBarricadeJob(job, actorId(actor))
     if alreadyFull == true then return true, "barricade_already_full" end
     if type(job.target) ~= "table" then return false, "barricade_target_gone", true end
@@ -2484,9 +2484,9 @@ local function queueBarricade(actor, job)
     return ok == true, reason, ok ~= true
 end
 
-local function updateChore(actor, state, job, player, runtime)
+function BaseWork.updateChoreJob(actor, state, job, player, runtime)
     local entry = jobEntry(job)
-    if entry and entry.update == "medical" then
+    if entry and entry.update and entry.update.kind == "medical" then
         if SC.CampJobs.isMedicalVisit(job) then
             if SC.CampJobs.waitsForOwner(job, "update", true) then
                 return true, "base_work_cancel_unavailable", false
@@ -2542,7 +2542,7 @@ local function updateChore(actor, state, job, player, runtime)
     return handled == true, reason or "downtime_unavailable", exhausted
 end
 
-local function updateCleaning(actor, state, job, player, runtime)
+function BaseWork.updateCleaningJob(actor, state, job, player, runtime)
     local function abort(reason)
         local prep = job.target.cleanPreparation
         if not state.cleanFailureReason and prep and prep.stage == "water"
@@ -2946,42 +2946,18 @@ local function foragePutAway(job)
     return job and jobUpdate(job) == "forage" and job.target.store == true
 end
 
-local jobUpdaters = {
-    barricade = function(actor, _, job) return queueBarricade(actor, job) end,
-    build = updateBuild,
-    chore = updateChore,
-    clean = updateCleaning,
-    transfer = updateTransfer,
-}
-
-local rolePlanners = {
-    chef = {
-        module = "ChefWork", fn = "ensureAutomaticJob", methodCheck = "function",
-        after = function(ctx, mealQueued)
-            if mealQueued ~= true and SC.Preserve then SC.Preserve.ensureAutomaticJob(ctx.actor) end
-        end,
-    },
-    trapper = {
-        outdoor = { module = "TrapperWork", fn = "ensureAutomaticJob",
-            noRestriction = true, notWatchLeader = true, notOutdoorNight = true },
-        craft = { module = "TrapCraftWork", fn = "ensureAutomaticJob",
-            noRestriction = true, notWatchLeader = true },
-    },
-    forager = { module = "ForagerWork", fn = "ensureAutomaticJob", earlierAdmission = true },
-    anyRole = { module = "TrapCraftWork", fn = "ensureCampJob", methodCheck = "present",
-        noRestriction = true, notWatchLeader = true },
-}
-
 local function runWorkerPlanner(ctx, planner)
-    local owner = SC[planner.module]
-    if not owner and not planner.earlierAdmission then return end
-    if (planner.methodCheck == "function" and type(owner[planner.fn]) ~= "function")
-        or (planner.methodCheck == "present" and not owner[planner.fn]) then return end
+    local callback, owner = SC.CampJobs.resolveMethod(planner.owner, planner.method, true)
+    if not owner and type(planner.method) ~= "function" and not planner.earlierAdmission then return end
+    if (planner.methodCheck == "function" and type(callback) ~= "function")
+        or (planner.methodCheck == "present" and not callback) then return end
     if planner.noRestriction and SC.BaseLife.restriction(ctx.id) ~= nil then return end
     if planner.notWatchLeader and SC.BaseWatch and SC.BaseWatch.isLeader(ctx.actor) then return end
     if planner.notOutdoorNight and SC.BaseLife.outdoorNightRestricted() then return end
-    local planned = SC[planner.module][planner.fn](ctx.actor, ctx.resident)
-    if planner.after then planner.after(ctx, planned) end
+    -- Re-resolve after the gates, as they can change camp duty or replace an owner.
+    callback = SC.CampJobs.resolveMethod(planner.owner, planner.method, true)
+    if planner.actorOnly then return true, callback(ctx.actor) end
+    return true, callback(ctx.actor, ctx.resident)
 end
 
 -- Delegated callbacks previously returned directly from update. Keep their
@@ -3332,12 +3308,23 @@ local workerStages = {
     end },
     { name = "rolePlanners", run = function(ctx)
         if ctx.job then return end
-        -- Check the current role at each planner. Callbacks can change camp duty.
-        if ctx.resident.role == "chef" then runWorkerPlanner(ctx, rolePlanners.chef) end
-        if ctx.resident.role == "trapper" then runWorkerPlanner(ctx, rolePlanners.trapper.outdoor) end
-        if ctx.canPlanForage and not ctx.nightRestricted then runWorkerPlanner(ctx, rolePlanners.forager) end
-        if ctx.resident.role == "trapper" then runWorkerPlanner(ctx, rolePlanners.trapper.craft) end
-        runWorkerPlanner(ctx, rolePlanners.anyRole)
+        local previous, invoked, planned
+        local planners = SC.CampJobs.rolePlanners()
+        for index = 1, #planners do
+            local planner = planners[index]
+            local eligible
+            if planner.after then
+                eligible = previous == planner.after and invoked and planned ~= true
+            elseif planner.earlierAdmission then
+                eligible = ctx.canPlanForage and not ctx.nightRestricted
+            else
+                -- A callback can change the current role before the next planner.
+                eligible = planner.role == "*" or ctx.resident.role == planner.role
+            end
+            if eligible then invoked, planned = runWorkerPlanner(ctx, planner)
+            else invoked, planned = nil, nil end
+            previous = planner.name
+        end
     end },
     { name = "quietPause", run = function(ctx)
         local base, state = ctx.base, ctx.state
@@ -3467,29 +3454,23 @@ function BaseWork.update(actor, player, runtime)
     state = ctx.state
     releaseWorkerContext(ctx)
     local entry = jobEntry(job)
-    local update = entry and entry.update
-    local dispatch = SC.CampJobs.UPDATE_KINDS
-    local policy = dispatch[update] or dispatch.chore
-    local handler = policy.handler
+    local policy = entry and entry.update or SC.CampJobs.choreUpdate
+    local run = SC.CampJobs.resolveMethod(policy.owner or entry and entry.owner, policy.method)
     local handled, reason, terminal, completed
-    if handler == "owner" then
-        local owner = entry.owner and SC[entry.owner]
-        local unavailable = policy.unavailable
-        if unavailable and (type(owner) ~= "table" or type(owner.update) ~= "function") then
-            handled, reason, terminal = false, unavailable, true
-        elseif policy.arg == "player" then
-            handled, reason, terminal, completed = owner.update(actor, state, job, player)
-        elseif policy.arg == "runtime" then
-            handled, reason, terminal, completed = owner.update(actor, state, job, runtime)
-        else
-            handled, reason, terminal, completed = owner.update(actor, state, job)
-        end
+    if not run and policy.unavailable then
+        handled, reason, terminal = false, policy.unavailable, true
+    elseif policy.arg == "player" then
+        handled, reason, terminal, completed = run(actor, state, job, player)
+    elseif policy.arg == "runtime" then
+        handled, reason, terminal, completed = run(actor, state, job, runtime)
+    elseif policy.arg == "player_runtime" then
+        handled, reason, terminal, completed = run(actor, state, job, player, runtime)
     else
-        handled, reason, terminal, completed = jobUpdaters[handler](actor, state, job, player, runtime)
+        handled, reason, terminal, completed = run(actor, state, job)
     end
     if completed and policy.completes then
         -- Cleaning settles its own job before reporting completion.
-        if handler == "owner" and (not policy.requireLiveJob or SC.BaseLife.job(job.id)) then
+        if not policy.selfSettles and (not policy.requireLiveJob or SC.BaseLife.job(job.id)) then
             SC.BaseLife.completeJob(job.id, id, reason)
         end
         state.jobId = nil
@@ -3509,10 +3490,10 @@ function BaseWork.update(actor, player, runtime)
             return true, why
         end
         entry = jobEntry(job)
-        update = entry and entry.update
-        local floorSort = update == "sort_floor" and SC[entry.owner]
-        if floorSort and type(floorSort.pause) == "function" then
-            local released, why = floorSort.pause(actor, job, "floor_job_blocked")
+        local update = entry and entry.update and entry.update.kind
+        local floorPause = update == "sort_floor" and SC.CampJobs.resolveMethod(entry.owner, "pause")
+        if floorPause then
+            local released, why = floorPause(actor, job, "floor_job_blocked")
             if released ~= true then
                 SC.BaseLife.touchJob(job.id, id)
                 return true, why or "floor_visual_release_pending"

@@ -806,4 +806,12 @@ if not Custody.registered("trapper-carry", "SCTrapperWork") then
     }
 end
 
+if SC.CampJobs and SC.CampJobs.registerRolePlanner then
+    SC.CampJobs.registerRolePlanner {
+        name = "trapperOutdoor", role = "trapper", rank = 30, owner = "TrapperWork",
+        method = "ensureAutomaticJob", noRestriction = true,
+        notWatchLeader = true, notOutdoorNight = true,
+    }
+end
+
 return Trapper

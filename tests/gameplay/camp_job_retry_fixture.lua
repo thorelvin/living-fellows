@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Use BaseWork's terminal path with scripted owner outcomes and the real camp
 -- scheduler. Each scenario resets the one job and its simulated world state.
-SC_TEST_LOCAL_CAPTURES = { ["SCBaseWork.lua"] = "jobUpdaters workerStages" }
+SC_TEST_LOCAL_CAPTURES = { ["SCBaseWork.lua"] = "workerStages" }
 
 function SC_TEST_RETRY_FIXTURE()
     local SC = LivingFellows
@@ -18,15 +18,19 @@ function SC_TEST_RETRY_FIXTURE()
     -- path under test for both internal and delegated work.
     for _, stage in ipairs(scratch.workerStages) do stage.run = noop end
     scratch.workerStages[1].run = function(ctx) ctx.job = F.job end
-    for handler in pairs(scratch.jobUpdaters) do scratch.jobUpdaters[handler] = ownerResult end
+    Work[Jobs.choreUpdate.method] = ownerResult
     for kind in pairs(Jobs.types) do
         local policy = Jobs.definition(kind)
-        local dispatch = Jobs.UPDATE_KINDS[policy.update]
+        local dispatch = policy.update
+        if dispatch then
+            local module = dispatch.owner or policy.owner
+            SC[module] = SC[module] or {}
+            SC[module][dispatch.method] = ownerResult
+        end
         local module = policy.owner
         if module and module ~= "BaseWork" then
             SC[module] = SC[module] or {}
             local owner = SC[module]
-            if dispatch and dispatch.handler == "owner" then owner.update = ownerResult end
             for _, method in ipairs({ "cancel", "cancelJob", "pause", "pauseJob", "releaseAffinity",
                 "cancelActor", "cancelUnstack", "releaseUnstackAffinity" }) do
                 if not owner[method] then owner[method] = yes end

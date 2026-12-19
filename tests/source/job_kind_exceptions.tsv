@@ -53,7 +53,6 @@ client/SCBaseWork.lua	BaseWork.reconcileBarricadeJob	0	1	0	Existing route: barri
 client/SCBaseWork.lua	BaseWork.reconcileBuildJob	0	1	0	Existing route: build.
 client/SCBaseWork.lua	BaseWork.reconcileExpiredJob	0	8	4	Existing route: chef, cleanLoans, dressings, field, floorCargo, fuelReceipt, goneWorker, production; owner: policy.owner.
 client/SCBaseWork.lua	BaseWork.reconcileExternalBuilds	0	3	0	Existing route: barricade, build.
-client/SCBaseWork.lua	BaseWork.update	0	5	2	Existing route: field, forage, owner, sort_floor; owner: entry.owner.
 client/SCBaseWork.lua	auditCleaning	0	1	0	Existing route: clean.
 client/SCBaseWork.lua	callCancelParticipant	0	0	1	Existing owner: participant.module.
 client/SCBaseWork.lua	cancelFieldJob	0	0	1	Existing owner: entry.owner.
@@ -65,8 +64,6 @@ client/SCBaseWork.lua	run#10	0	1	0	Existing route: forage.
 client/SCBaseWork.lua	run#11	0	3	0	Existing route: cook, farm.
 client/SCBaseWork.lua	run#18	0	1	0	Existing route: clean.
 client/SCBaseWork.lua	run#6	0	1	0	Existing route: production.
-client/SCBaseWork.lua	runWorkerPlanner	0	0	2	Existing owner: planner.module.
-client/SCBaseWork.lua	updateChore	0	1	0	Existing route: medical.
 client/SCChefHeat.lua	Heat.recoverLegacyOven	2	0	0	Existing kind: cook, preserve.
 client/SCCleaningSupplies.lua	C.carried	1	0	0	Existing kind: clean.
 client/SCConstructionPlanner.lua	Planner.buildSegment	0	1	0	Existing route: build.

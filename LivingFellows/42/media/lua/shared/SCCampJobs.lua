@@ -124,41 +124,8 @@ function Jobs.hasHeatCleanup(base)
     return false
 end
 
--- Dispatch policy for BaseWork's worker loop. Resolve the owners at call
--- time so a module's existing missing-owner and recovery rules still apply.
-Jobs.UPDATE_KINDS = {
-    barricade = { handler = "barricade" },
-    build = { handler = "build" },
-    chore = { handler = "chore" },
-    clean = { handler = "clean", completes = true },
-    cook = { handler = "owner", arg = "player", unavailable = "chef_work_unavailable", completes = true },
-    farm = { handler = "owner", arg = "runtime", unavailable = "farm_work_unavailable" },
-    field = { handler = "owner", arg = "player", completes = true },
-    forage = {
-        handler = "owner", arg = "player", unavailable = "forager_work_unavailable",
-        completes = true, terminalWhenUnhandled = "always",
-    },
-    gather_materials = { handler = "owner", unavailable = "gather_work_unavailable" },
-    generator_service = { handler = "owner", completes = true },
-    medical = { handler = "chore" },
-    preserve = { handler = "owner", arg = "player", unavailable = "chef_work_unavailable", completes = true },
-    production = { handler = "owner", arg = "runtime", unavailable = "production_unavailable" },
-    radio_work = {
-        handler = "owner", unavailable = "radio_work_unavailable", completes = true, requireLiveJob = true,
-    },
-    refuel_generator = { handler = "owner", unavailable = "generator_refuel_unavailable", completes = true },
-    refuel_vehicle = { handler = "owner", unavailable = "vehicle_refuel_unavailable", completes = true },
-    sort_floor = {
-        handler = "owner", unavailable = "floor_sort_unavailable", completes = true, onComplete = "floorCandidate",
-    },
-    stack_logs = { handler = "owner", completes = true },
-    transfer = { handler = "transfer" },
-    unload_vehicle = { handler = "owner", unavailable = "vehicle_unload_unavailable", completes = true },
-    vehicle_upkeep = { handler = "owner", unavailable = "vehicle_upkeep_unavailable", completes = true },
-    wash_dressings = {
-        handler = "owner", arg = "runtime", unavailable = "dressing_wash_unavailable", completes = true,
-    },
-}
+-- Routine jobs dispatch through BaseWork when no specialized update is declared.
+Jobs.choreUpdate = { owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" }
 
 local builtins = {
     barricade = {
@@ -168,7 +135,8 @@ local builtins = {
         cancelRoute = "workOrder",
         retireRoute = "command",
         affinity = { generalist = 2, guard = 4, builder = 9, maintainer = 25 },
-        update = "barricade",
+        update = { kind = "barricade", owner = "BaseWork", method = "updateBarricadeJob",
+            arg = "player_runtime" },
         constructionKind = "barricade",
         workVoiceGroup = "barricade",
     },
@@ -178,7 +146,7 @@ local builtins = {
         owner = "BaseWork",
         cancelRoute = "leasedBuild",
         affinity = { generalist = 2, builder = 10 },
-        update = "build",
+        update = { kind = "build", owner = "BaseWork", method = "updateBuildJob", arg = "player_runtime" },
         constructionKind = "build",
         workVoiceGroup = "build",
     },
@@ -194,7 +162,7 @@ local builtins = {
         checkRecipeRole = true,
         defaultRetryMs = 60000,
         affinity = { guard = 4, medic = 3, trapper = 20, forager = 6 },
-        update = "field",
+        update = { kind = "field", method = "update", arg = "player", completes = true },
         unstartedCraft = true,
     },
     clean = {
@@ -207,7 +175,8 @@ local builtins = {
         watchDuty = true,
         earlyRetryByReason = cleanRetry,
         affinity = { generalist = 3, corpsekeeper = 2, maintainer = 10 },
-        update = "clean",
+        update = { kind = "clean", owner = "BaseWork", method = "updateCleaningJob",
+            arg = "player_runtime", completes = true, selfSettles = true },
         workVoiceGroup = "clean",
     },
     cook = {
@@ -223,7 +192,8 @@ local builtins = {
         chefOnlyUnlessCleanup = true,
         watchDuty = true,
         affinity = { chef = 30 },
-        update = "cook",
+        update = { kind = "cook", method = "update", arg = "player",
+            unavailable = "chef_work_unavailable", completes = true },
         longRetryReasons = {
             { exact = "chef_restart_needs_recovery" },
             { exact = "chef_fire_recovery_required" },
@@ -247,9 +217,11 @@ local builtins = {
         requirePauseOwner = true,
         chefOnlyUnlessCleanup = true,
         affinity = { chef = 30 },
-        update = "preserve",
+        update = { kind = "preserve", method = "update", arg = "player",
+            unavailable = "chef_work_unavailable", completes = true },
     },
     craft_supply = {
+        update = { owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" },
         actorCancel = "none",
         actorCancelReason = "Downtime owns the routine action and its cancellation.",
         owner = "Downtime",
@@ -279,7 +251,7 @@ local builtins = {
         retryHook = "retryDelay",
         retryHookOwner = "AnimalWork",
         affinity = { farmer = 30 },
-        update = "farm",
+        update = { kind = "farm", method = "update", arg = "runtime", unavailable = "farm_work_unavailable" },
     },
     fetch = {
         actorCancel = "cargo",
@@ -292,7 +264,8 @@ local builtins = {
             farmer = 3, trapper = 2, forager = 2, chef = 2, angler = 3,
             maintainer = 4,
         },
-        update = "transfer",
+        update = { kind = "transfer", owner = "BaseWork", method = "updateTransferJob",
+            arg = "player_runtime" },
         workVoiceGroup = "store",
     },
     forage = {
@@ -311,7 +284,8 @@ local builtins = {
         outdoorRule = "foraging",
         defaultRetryMs = 60000,
         affinity = { forager = 30 },
-        update = "forage",
+        update = { kind = "forage", method = "update", arg = "player",
+            unavailable = "forager_work_unavailable", completes = true, terminalWhenUnhandled = "always" },
     },
     gather_materials = {
         owner = "GatherWork",
@@ -321,7 +295,7 @@ local builtins = {
         orderFamily = "gather",
         expiredWork = "goneWorker",
         affinity = { generalist = 5, guard = 1, builder = 6, quartermaster = 8, woodcutter = 8 },
-        update = "gather_materials",
+        update = { kind = "gather_materials", method = "update", unavailable = "gather_work_unavailable" },
         workVoiceGroup = "gather",
     },
     generator_service = {
@@ -330,7 +304,7 @@ local builtins = {
         cancelRoute = "baseWork",
         expiredWork = "fuelReceipt",
         reach = "generator",
-        update = "generator_service",
+        update = { kind = "generator_service", method = "update", completes = true },
     },
     haul = {
         aliasOf = "sort",
@@ -343,7 +317,8 @@ local builtins = {
         reach = "roadVehicle",
         longRetryReasons = fuelLongRetryReasons,
         upkeepPreparation = true,
-        update = "vehicle_upkeep",
+        update = { kind = "vehicle_upkeep", method = "update", unavailable = "vehicle_upkeep_unavailable",
+            completes = true },
         upkeepOrder = 1,
         upkeepMenuKey = "UI_SC_Base_InflateTires",
         workVoiceGroup = "tires",
@@ -364,7 +339,8 @@ local builtins = {
             generalist = 5, guard = 1, builder = 7, quartermaster = 4, medic = 2,
             farmer = 2, angler = 1, woodcutter = 30, corpsekeeper = 30,
         },
-        update = "production",
+        update = { kind = "production", method = "update", arg = "runtime",
+            unavailable = "production_unavailable" },
     },
     radio_work = {
         owner = "RadioWork",
@@ -375,7 +351,8 @@ local builtins = {
         cancelWork = "radio",
         watchDuty = true,
         earlyRetryByReason = radioRetry,
-        update = "radio_work",
+        update = { kind = "radio_work", method = "update", unavailable = "radio_work_unavailable",
+            completes = true, requireLiveJob = true },
     },
     refuel_generator = {
         owner = "GeneratorRefuel",
@@ -384,7 +361,8 @@ local builtins = {
         expiredWork = "fuelReceipt",
         reach = "generator",
         longRetryReasons = fuelLongRetryReasons,
-        update = "refuel_generator",
+        update = { kind = "refuel_generator", method = "update", unavailable = "generator_refuel_unavailable",
+            completes = true },
         workVoiceGroup = "generator",
     },
     refuel_vehicle = {
@@ -394,10 +372,12 @@ local builtins = {
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
         longRetryReasons = fuelLongRetryReasons,
-        update = "refuel_vehicle",
+        update = { kind = "refuel_vehicle", method = "update", unavailable = "vehicle_refuel_unavailable",
+            completes = true },
         workVoiceGroup = "fuel",
     },
     repair = {
+        update = { owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" },
         actorCancel = "none",
         actorCancelReason = "Downtime owns the routine action and its cancellation.",
         owner = "Downtime",
@@ -412,7 +392,7 @@ local builtins = {
         retireRoute = "cancel",
         watchDuty = true,
         affinity = { generalist = 2, medic = 10 },
-        update = "medical",
+        update = { kind = "medical", owner = "BaseWork", method = "updateChoreJob", arg = "player_runtime" },
     },
     sort = {
         actorCancel = "cargo",
@@ -426,7 +406,8 @@ local builtins = {
             generalist = 4, quartermaster = 10, farmer = 2, trapper = 2, forager = 2,
             chef = 2, angler = 2,
         },
-        update = "transfer",
+        update = { kind = "transfer", owner = "BaseWork", method = "updateTransferJob",
+            arg = "player_runtime" },
         workVoiceGroup = "store",
     },
     sort_floor = {
@@ -445,7 +426,8 @@ local builtins = {
             generalist = 4, quartermaster = 10, farmer = 2, trapper = 2, forager = 2,
             chef = 2, angler = 2,
         },
-        update = "sort_floor",
+        update = { kind = "sort_floor", method = "update", unavailable = "floor_sort_unavailable",
+            completes = true, onComplete = "floorCandidate" },
         workVoiceGroup = "store",
     },
     stack_logs = {
@@ -458,7 +440,7 @@ local builtins = {
         checkClaimAffinity = true,
         retryByReason = stackLogsRetry,
         affinity = { generalist = 5, quartermaster = 10, woodcutter = 30 },
-        update = "stack_logs",
+        update = { kind = "stack_logs", method = "update", completes = true },
     },
     trap = {
         roleLoss = { trapper = "cancel_assigned" },
@@ -476,7 +458,7 @@ local builtins = {
         outdoorRule = "always",
         retryByReason = trapRetry,
         affinity = { trapper = 30 },
-        update = "field",
+        update = { kind = "field", method = "update", arg = "player", completes = true },
         terminalWhenUnhandled = "trapRetry",
     },
     trap_supply = {
@@ -492,7 +474,7 @@ local builtins = {
         prioritizeAssigned = true,
         defaultRetryMs = 60000,
         affinity = { trapper = 28 },
-        update = "field",
+        update = { kind = "field", method = "update", arg = "player", completes = true },
         unstartedCraft = true,
     },
     unload_vehicle = {
@@ -502,7 +484,8 @@ local builtins = {
         cancelRoute = "baseWork",
         reach = "parking",
         affinity = { generalist = 5, quartermaster = 12 },
-        update = "unload_vehicle",
+        update = { kind = "unload_vehicle", method = "update", unavailable = "vehicle_unload_unavailable",
+            completes = true },
         workVoiceGroup = "unload",
     },
     wash_dressings = {
@@ -516,7 +499,8 @@ local builtins = {
         expiredWork = "dressings",
         earlyRetryByReason = washDressingsRetry,
         affinity = { generalist = 2, medic = 12 },
-        update = "wash_dressings",
+        update = { kind = "wash_dressings", method = "update", arg = "runtime",
+            unavailable = "dressing_wash_unavailable", completes = true },
         workVoiceGroup = "dressings",
     },
     wash_vehicle = {
@@ -527,7 +511,8 @@ local builtins = {
         reach = "roadVehicle",
         longRetryReasons = fuelLongRetryReasons,
         upkeepPreparation = true,
-        update = "vehicle_upkeep",
+        update = { kind = "vehicle_upkeep", method = "update", unavailable = "vehicle_upkeep_unavailable",
+            completes = true },
         upkeepOrder = 2,
         upkeepMenuKey = "UI_SC_Base_WashCar",
         workVoiceGroup = "wash",
@@ -539,6 +524,22 @@ Jobs.upkeepKinds = {}
 
 -- Every optional field is copied and checked against its declaration.
 -- Nested tables declare their key and element types or their named fields.
+Jobs.updateContract = {
+    kind = { type = "string", meaning = "Work classification used by policies that share behavior." },
+    owner = { type = "identifier", meaning = "Optional owner override for an update shared by different job types." },
+    method = { type = "method", meaning = "The late-bound worker update callback." },
+    arg = { type = "string", allowed = { player = true, runtime = true, player_runtime = true },
+        meaning = "Extra arguments passed to the update after actor, state and job." },
+    unavailable = { type = "string", meaning = "Existing reason when the required owner update is unavailable." },
+    completes = { type = "boolean", meaning = "Clear the worker job after successful completion." },
+    selfSettles = { type = "boolean", meaning = "The callback settles the job itself." },
+    onComplete = { type = "string", allowed = { floorCandidate = true },
+        meaning = "Worker state field cleared on completion." },
+    requireLiveJob = { type = "boolean", meaning = "Check the job still exists before completing it." },
+    terminalWhenUnhandled = { type = "string", allowed = { always = true, trapRetry = true },
+        meaning = "When an unhandled update should block the job." },
+}
+
 Jobs.contract = {
     abandonFailureReason = { type = "string", meaning = "Fallback reason when releasing cargo for abandonment fails." },
     abandonMethod = { type = "method", meaning = "Owner hook for camp abandonment, or remove after order settlement." },
@@ -620,29 +621,15 @@ Jobs.contract = {
     settleAbandon = { type = "table", key = { type = "string" }, element = { type = "method" },
         meaning = "Owner settlement hooks keyed by the blocking abandonment reason." },
     stockBatch = { type = "boolean", meaning = "Participates in batched stock sorting." },
-    terminalWhenUnhandled = { type = "string", allowed = { always = true, trapRetry = true },
-        meaning = "When an unhandled update should block the job." },
+    terminalWhenUnhandled = Jobs.updateContract.terminalWhenUnhandled,
     unstartedCraft = { type = "boolean", meaning = "Allows the worker-craft recovery rules before crafting starts." },
-    update = { type = "string", allowed = Jobs.UPDATE_KINDS, meaning = "Key of the worker update policy." },
+    update = { type = "table", fields = Jobs.updateContract, required = { "method" },
+        meaning = "Worker update hook and its invocation and completion policy." },
     upkeepMenuKey = { type = "string", meaning = "Existing context-menu text key for vehicle upkeep." },
     upkeepOrder = { type = "number", minimum = 1, integer = true, meaning = "Display rank in the vehicle upkeep menu." },
     upkeepPreparation = { type = "boolean", meaning = "Uses the retry rules for a vehicle upkeep preparation receipt." },
     watchDuty = { type = "boolean", meaning = "Allows this work under the Base Watch restriction." },
     workVoiceGroup = { type = "string", meaning = "Work voice topic group for this job." },
-}
-
-Jobs.updateContract = {
-    handler = { type = "string", allowed = {
-        barricade = true, build = true, chore = true, clean = true, owner = true, transfer = true,
-    }, meaning = "BaseWork handler or the type's owner method." },
-    arg = { type = "string", allowed = { player = true, runtime = true },
-        meaning = "Extra argument passed to an owner update." },
-    unavailable = { type = "string", meaning = "Existing reason when the required owner update is unavailable." },
-    completes = { type = "boolean", meaning = "Clear the worker job after successful completion." },
-    onComplete = { type = "string", allowed = { floorCandidate = true },
-        meaning = "Worker state field cleared on completion." },
-    requireLiveJob = { type = "boolean", meaning = "Check the job still exists before completing it." },
-    terminalWhenUnhandled = Jobs.contract.terminalWhenUnhandled,
 }
 
 local registration = { sealed = false }
@@ -697,7 +684,6 @@ end
 
 registration.noFields = {}
 registration.definition = { fields = Jobs.contract }
-registration.update = { fields = Jobs.updateContract, required = { "handler" } }
 
 function registration.refuse(kind, reason)
     local label = type(kind) == "string" and string.sub(kind, 1, 96) or "?"
@@ -706,6 +692,46 @@ function registration.refuse(kind, reason)
             .. " refused: " .. string.gsub(reason, "%c", " "))
     end
     return false, reason
+end
+
+registration.rolePlannerRows = {}
+registration.rolePlanner = {
+    required = { "name", "role", "rank", "owner", "method" },
+    fields = {
+        name = { type = "identifier" },
+        role = { type = "string" },
+        rank = { type = "number", minimum = 1, integer = true },
+        owner = { type = "identifier" },
+        method = { type = "method" },
+        methodCheck = { type = "string", allowed = { ["function"] = true, present = true } },
+        noRestriction = { type = "boolean" },
+        notWatchLeader = { type = "boolean" },
+        notOutdoorNight = { type = "boolean" },
+        earlierAdmission = { type = "boolean" },
+        actorOnly = { type = "boolean" },
+        after = { type = "identifier" },
+    },
+}
+
+function Jobs.registerRolePlanner(definition)
+    local name = type(definition) == "table" and rawget(definition, "name")
+    if registration.sealed then return registration.refuse(name, "sealed") end
+    local row, reason = registration.copyTable(definition, registration.rolePlanner, "rolePlanner")
+    if not row then return registration.refuse(name, reason) end
+    if row.after == row.name then return registration.refuse(name, "planner_cannot_follow_itself") end
+    local rows = registration.rolePlannerRows
+    for _, prior in ipairs(rows) do
+        if prior.name == row.name then return registration.refuse(name, "duplicate_role_planner") end
+        if prior.rank == row.rank then return registration.refuse(name, "duplicate_role_planner_rank") end
+    end
+    rows[#rows + 1] = row
+    table.sort(rows, function(left, right) return left.rank < right.rank end)
+    return true
+end
+
+-- Runtime iterates this preordered list without copying it.
+function Jobs.rolePlanners()
+    return registration.rolePlannerRows
 end
 
 function Jobs.seal()
@@ -758,11 +784,6 @@ function Jobs.resolveMethod(ownerName, method, raw)
 end
 
 function registration.load(rows)
-    for kind, rule in pairs(Jobs.UPDATE_KINDS) do
-        local copy, reason = registration.copyTable(rule, registration.update, "update")
-        if not copy then registration.refuse(kind, reason) end
-        Jobs.UPDATE_KINDS[kind] = copy
-    end
     for kind, entry in pairs(rows) do
         if not entry.aliasOf then Jobs.define(kind, entry) end
     end

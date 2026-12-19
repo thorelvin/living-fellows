@@ -604,4 +604,11 @@ function Forager._resetForTests()
     statuses = {}
 end
 
+if SC.CampJobs and SC.CampJobs.registerRolePlanner then
+    SC.CampJobs.registerRolePlanner {
+        name = "forager", role = "forager", rank = 40, owner = "ForagerWork",
+        method = "ensureAutomaticJob", earlierAdmission = true,
+    }
+end
+
 return Forager

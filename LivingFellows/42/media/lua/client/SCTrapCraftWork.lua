@@ -628,4 +628,16 @@ if not Custody.registered("trap-supplies", "SCTrapCraftWork") then
     }
 end
 
+if SC.CampJobs and SC.CampJobs.registerRolePlanner then
+    SC.CampJobs.registerRolePlanner {
+        name = "trapperCraft", role = "trapper", rank = 50, owner = "TrapCraftWork",
+        method = "ensureAutomaticJob", noRestriction = true, notWatchLeader = true,
+    }
+    SC.CampJobs.registerRolePlanner {
+        name = "campCraft", role = "*", rank = 60, owner = "TrapCraftWork",
+        method = "ensureCampJob", methodCheck = "present",
+        noRestriction = true, notWatchLeader = true,
+    }
+end
+
 return Work

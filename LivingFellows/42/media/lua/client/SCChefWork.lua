@@ -3419,4 +3419,11 @@ if not Custody.registered("chef-supply", "SCChefWork") then
     }
 end
 
+if SC.CampJobs and SC.CampJobs.registerRolePlanner then
+    SC.CampJobs.registerRolePlanner {
+        name = "chef", role = "chef", rank = 10, owner = "ChefWork",
+        method = "ensureAutomaticJob", methodCheck = "function",
+    }
+end
+
 return Chef

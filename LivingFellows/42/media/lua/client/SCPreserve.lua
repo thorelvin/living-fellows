@@ -867,4 +867,11 @@ if SC.Custody and not SC.Custody.registered("preservation", "SCPreserve") then
     }
 end
 
+if SC.CampJobs and SC.CampJobs.registerRolePlanner then
+    SC.CampJobs.registerRolePlanner {
+        name = "preserve", role = "chef", rank = 20, owner = "Preserve",
+        method = "ensureAutomaticJob", after = "chef", actorOnly = true,
+    }
+end
+
 return Preserve

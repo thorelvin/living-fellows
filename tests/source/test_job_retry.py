@@ -180,11 +180,12 @@ def collect_policy(inventory, lua):
             else:
                 for reason in exact_table_keys(lua, entries):
                     inventory.add(reason, CAMP_JOBS)
-    kinds = table_fields(lua, ["Jobs", ".", "UPDATE_KINDS"], "SCCampJobs UPDATE_KINDS")
-    for first, _ in kinds.values():
-        fields = named_fields(lua.tokens, ends, first)
-        if "unavailable" in fields:
-            inventory.add(field_literal(lua, fields["unavailable"]), CAMP_JOBS)
+    for definition in policy.values():
+        if "update" in definition:
+            first, _ = definition["update"]
+            fields = named_fields(lua.tokens, ends, first)
+            if "unavailable" in fields:
+                inventory.add(field_literal(lua, fields["unavailable"]), CAMP_JOBS)
     return {field_literal(lua, fields["owner"]) for fields in policy.values() if "owner" in fields}
 
 

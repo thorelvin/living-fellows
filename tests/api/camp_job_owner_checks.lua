@@ -34,9 +34,8 @@ for kind in pairs(jobs.types) do
         for reason, hook in pairs(entry.settleAbandon or {}) do
             resolve(kind, "settleAbandon." .. reason, entry.owner, hook)
         end
-        local update = jobs.UPDATE_KINDS[entry.update]
-        if entry.update then assert(update, "checked update missing for " .. kind) end
-        if update and update.handler == "owner" then resolve(kind, "update", entry.owner, "update") end
+        local update = assert(entry.update, "checked update missing for " .. kind)
+        resolve(kind, "update", update.owner or entry.owner, update.method)
         if entry.cancelRoute then
             local route = assert(routes[entry.cancelRoute], "unchecked cancel route for " .. kind)
             resolve(kind, "cancelRoute", route[1], route[2])
@@ -48,7 +47,7 @@ for kind in pairs(jobs.types) do
     end
 end
 assert(kinds == 29, "invalid definition was dropped from the 29 shipped types")
-assert(checked == 61, "expected all real dispatch, owner and route lookups")
+assert(checked == 69, "expected all real dispatch, owner and route lookups")
 local added, reason = jobs.define("test.too-late", {})
 assert(added == false and reason == "sealed" and jobs.types["test.too-late"] == nil,
     "real Bootstrap must close registration before the world is restored")

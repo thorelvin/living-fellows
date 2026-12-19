@@ -7,7 +7,7 @@ local function count(rows)
     return total
 end
 
-assert(count(jobs.contract) == 60 and count(jobs.types) == 29 and count(jobs.UPDATE_KINDS) == 22,
+assert(count(jobs.contract) == 60 and count(jobs.types) == 29 and jobs.updateContract.method.type == "method",
     "the catalog must expose the full definition and worker update contracts")
 for field, shape in pairs(jobs.contract) do
     assert(type(shape.type) == "string" and type(shape.meaning) == "string" and shape.meaning ~= "", field)
@@ -36,7 +36,9 @@ do
     refused({ owner = 12 }, "invalid_type:definition.owner")
     refused({ owner = "wrong owner" }, "invalid_value:definition.owner")
     refused({ actorCancel = "missing" }, "invalid_value:definition.actorCancel")
-    refused({ update = "missing" }, "invalid_value:definition.update")
+    refused({ update = "missing" }, "invalid_type:definition.update")
+    refused({ update = { arg = "runtime" } }, "missing_field:definition.update.method")
+    refused({ update = { method = "works", arg = "unused" } }, "invalid_value:definition.update.arg")
     refused({ watchDuty = 1 }, "invalid_type:definition.watchDuty")
     refused({ defaultRetryMs = math.huge }, "invalid_value:definition.defaultRetryMs")
     refused({ upkeepOrder = 1.5 }, "invalid_value:definition.upkeepOrder")
@@ -53,7 +55,7 @@ do
     refused({ aliasOf = "test.unavailable" }, "invalid_alias")
     refused({ aliasOf = "haul" }, "invalid_alias")
     refused({ aliasOf = "sort", watchDuty = true }, "alias_has_policy")
-    assert(logCount == 22)
+    assert(logCount == 24)
     print = originalPrint
 end
 
@@ -67,12 +69,14 @@ local spec = {
     leaveDutyCheck = { role = "porter", method = "check" },
     settleAbandon = { busy = method },
     upkeepOrder = 3,
+    update = { method = method, arg = "runtime" },
 }
 assert(jobs.define("test.fixture:porter", spec))
 local row = jobs.definition("test.fixture:porter")
 assert(jobs.types["test.fixture:porter"] and jobs.upkeepKinds[3] == "test.fixture:porter"
     and row ~= spec and row.affinity ~= spec.affinity and row.watchDuty == false
-    and row.longRetryReasons[1].blocksAutoRetry == false and row.settleAbandon.busy == method,
+    and row.longRetryReasons[1].blocksAutoRetry == false and row.settleAbandon.busy == method
+    and row.update ~= spec.update and row.update.method == method,
     "one atomic registration must publish the detached definition and all secondary indexes")
 spec.affinity.farmer = 99
 spec.longRetryReasons[1].contains = "mutated"
@@ -111,4 +115,4 @@ ok, reason = jobs.define("test.late", {})
 assert(ok == false and reason == "sealed" and not jobs.types["test.late"],
     "the irreversible seal must refuse new types atomically")
 
-SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=60 bad_definitions=22"
+SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=60 bad_definitions=24"

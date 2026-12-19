@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.398 - Per-kind camp work dispatch
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Dispatches work through each job definition and reads the role planners in their declared owner order.
+
 ## 0.27.397 - Validated camp job definitions
 
 Bridge protocol 42.22-isocompanion-41.

@@ -914,7 +914,7 @@ do
     }, function(_, row)
         local medical = SC.Medical
         SC.Medical = {replaceDirtyBandage = function() error("saved visit entered ordinary self-care") end}
-        local handled, why, terminal = workProbes.updateChore(actors[worker], {}, row)
+        local handled, why, terminal = Work.updateChoreJob(actors[worker], {}, row)
         SC.Medical = medical
         assert(handled == true and why == unavailable and terminal == false)
         return handled, why, terminal

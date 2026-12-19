@@ -136,47 +136,26 @@ def defines_owner_method(lua, owner, method):
 
 def validate_update_kinds(sources, registry):
     jobs = sources["shared/SCCampJobs.lua"]
-    work = sources["client/SCBaseWork.lua"]
-    kinds = table_fields(jobs, ["Jobs", ".", "UPDATE_KINDS"], "SCCampJobs UPDATE_KINDS")
-    updaters = table_fields(work, ["local", "jobUpdaters"], "SCBaseWork jobUpdaters")
-    ends = nesting(jobs.tokens)
-    handlers = {}
-    for kind, (first, stop) in sorted(kinds.items()):
-        if jobs.words[first] != "{" or ends[first] + 1 != stop:
-            yield f"{kind}: update kind must be a literal descriptor"
-            continue
-        fields = named_fields(jobs.tokens, ends, first)
-        handler = string_field(jobs, fields, "handler")
-        handlers[kind] = handler
-        if handler != "owner" and handler not in updaters:
-            yield f"{kind}: update kind has no valid handler"
-        elif handler in updaters:
-            first, stop = updaters[handler]
-            name = work.words[first]
-            if name != "function" and (
-                stop != first + 1 or not work.find(["local", "function", name, "("], stop=first)
-            ):
-                yield f"{kind}: internal update handler {handler!r} has no function"
-    if handlers.get("chore") != "chore":
-        yield "chore: missing internal fallback handler"
-
     owners = {Path(file).stem: lua for file, lua in sources.items()}
-    used = set()
-    for job, fields in sorted(registry.items()):
-        if "update" not in fields:
+    ends = nesting(jobs.tokens)
+    fallback = table_fields(jobs, ["Jobs", ".", "choreUpdate"], "SCCampJobs routine update")
+    for kind, definition in (*sorted(registry.items()), ("<routine>", {})):
+        if kind == "<routine>":
+            update = fallback
+        elif "aliasOf" in definition:
             continue
-        kind = string_field(jobs, fields, "update")
-        if kind not in kinds:
-            yield f"{job}: unknown update kind {kind!r}"
-        elif handlers.get(kind) == "owner":
-            used.add(kind)
-            owner = string_field(jobs, fields, "owner")
-            module = owners.get(f"SC{owner}")
-            if module is None or not defines_owner_method(module, owner, "update"):
-                yield f"{job}: owner {owner!r} does not define update for {kind!r}"
-    for kind, handler in sorted(handlers.items()):
-        if handler == "owner" and kind not in used:
-            yield f"{kind}: owner update kind has no job definition"
+        else:
+            first, stop = definition.get("update", (0, 0))
+            if jobs.words[first] != "{" or ends.get(first, -1) + 1 != stop:
+                yield f"{kind}: missing literal update hook"
+                continue
+            update = named_fields(jobs.tokens, ends, first)
+
+        owner = string_field(jobs, update, "owner") or string_field(jobs, definition, "owner")
+        method = string_field(jobs, update, "method")
+        module = owners.get(f"SC{owner}")
+        if module is None or not method or not defines_owner_method(module, owner, method):
+            yield f"{kind}: update owner {owner!r} has no method {method!r}"
 
 
 def cancel_participants(work):
