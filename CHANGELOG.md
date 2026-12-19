@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.369 - Document the expedition car controller
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Document car states, ordered pulse stages, cold restore and the distinction between saved and runtime fields.
+
 ## 0.27.368 - Split expedition car validation and settlement helpers
 
 Bridge protocol 42.22-isocompanion-41.

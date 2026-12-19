@@ -75,6 +75,33 @@ walking descriptors through the same phase assignment and preserves accepted
 original car phases. The schema table controls export and the matching restore
 handler for schema versions 1–10.
 
+### Expedition car trips
+
+The car attached to an expedition has its own state and leg. `Car.States.rows`
+in `SCExpeditionCar.lua` declares valid states, transitions and restore flags.
+Use `Car.States.set` for changes. It checks transitions under `SC_TEST`.
+`Car.active`, `Car.settled`, `Car.homeward` and `Car.recovering` let callers
+ask about the current state. The scout phase still updates at the transition
+site. For example, automatic boarding rollback keeps the previous scout
+phase, while a recall publishes the rollback phase immediately.
+
+`Car.pulse` runs within the route query reuse wrapper. Its ordered steps
+check guards, parked and held states, the outbound deadline, car loading,
+fishing return, missing and reloaded cars, then the current state handler.
+The first boolean result stops the update. The runner clears its reused
+context after each update, and a nested pulse leases a separate context.
+Native operations and diagnostic calls stay in the stage that owns them.
+
+Descriptor validation reads the persisted fields in order. Restore first
+maps interrupted motion, then applies the saved radio hold, then uses road
+or stream recovery when the radio hold does not own the trip. Verified
+gear preparation and fishing return can restore their earlier state through
+the same setter. The descriptor holds car identity, seat assignments, route
+anchors, recovery budget and committed receipts. Live car references, native
+tickets and retry timestamps are runtime fields. Active gameplay time spends
+the recovery and parking budgets. See the [state and field inventory](docs/expedition-car-states.md)
+for the save contract and legacy state and phase pairings.
+
 To add a trip type:
 
 1. Add its row and map the existing public keys and shared capabilities. Give
