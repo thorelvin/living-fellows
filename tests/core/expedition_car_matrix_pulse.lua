@@ -467,6 +467,19 @@ local function unload(F)
         { "foreign-occupant", { prepare = function(c) c.car.occupied[2] = { id = "stranger" } end } },
         { "blocked-seat", { prepare = function(c) c.seat() c.T.exitBlocked = 1 end } },
         { "site-crew-exits", { prepare = function(c) c.seat() end } },
+        { "site-retains-player-aboard-blocker", { prepare = function(c)
+            c.seat()
+            c.T.playerAboard = true
+            c.set(c.SC.Vehicle, "EXIT_ANIMATING", "vehicle_exit_animating")
+        end, run = function(c)
+            assert(c.Car.pulse(c.mission, c.now))
+            assert(c.trip.state == "unloading_site" and c.trip.blocker == "player_aboard",
+                "a player aboard must first hold the site unload")
+            c.T.playerAboard = false
+            local result = c.Car.pulse(c.mission, c.now + 1000)
+            assert(c.trip.state == "parked_at_site", "the site unload must then settle")
+            return result
+        end } },
         { "site-already-recalled", { prepare = function(c) c.trip.returnRequested = true end } },
         { "camp-home-settles", { state = "unloading_home", leg = "home", prepare = function(c) c.seat() end } },
         { "camp-save-waits", { state = "unloading_home", leg = "home", prepare = function(c)
@@ -558,8 +571,8 @@ local function staleExitBlocker(F)
 end
 
 local function activeDeadlines(F)
-    local function run(c, advance, afterExpiry)
-        local active = c.now
+    local priorPauseMs = 1000000
+    local function run(c, advance, afterExpiry, active, startedAt)
         local function pulse(activeDelta, wallDelta)
             active = active + activeDelta
             c.T.now = c.T.now + wallDelta
@@ -569,6 +582,9 @@ local function activeDeadlines(F)
         local originalState = c.trip.state
         pulse(0, 0)
         assert(c.trip.state == originalState, "the deadline must first be armed")
+        if startedAt then
+            assert(startedAt(c.trip) == active, "the timer must start on the active gameplay clock")
+        end
         pulse(0, 400001)
         assert(c.trip.state == originalState, "paused wall time consumed the expedition deadline")
         pulse(advance - 1, advance - 1)
@@ -586,10 +602,10 @@ local function activeDeadlines(F)
         { "drive-status-missing", { state = "driving_out" }, 5001, "held" },
         { "parking-settle", { state = "parking_home", prepare = function(c) c.T.ready = false end },
             10001, "held" },
-        { "parking-approach", { state = "parking_home", prepare = function(c)
+        { "parking-approach", { state = "parking_home", prepare = function(c, previousPause)
             c.car.x = 95
             c.trip.approachStage, c.trip.parkingAligning = "bay", true
-            c.trip.approachStartedAt = c.now - 1000
+            c.trip.approachStartedAt = c.now - (previousPause or 0) - 1000
             c.T.driveStatus = { phase = "approaching" }
         end }, 30001, "held" },
         { "field-parking-recheck", { state = "held", field = true, prepare = function(c)
@@ -603,31 +619,53 @@ local function activeDeadlines(F)
         { "stream-recovery", { state = "returning_to_car", prepare = missing },
             300000, "abandoned" },
     }
+    -- Compare both clocks before the first pulse. Equal starts protect the
+    -- existing pause test. Diverged starts also catch writing the wrong stamp.
+    local starts = {
+        ["generic-hold"] = function(trip) return trip.recoveryAt and trip.recoveryAt - 15000 end,
+        ["initial-car-missing"] = function(trip) return trip.missingSince end,
+        ["drive-status-missing"] = function(trip) return trip.statusMissingSince end,
+        ["parking-settle"] = function(trip) return trip.parkingSettleStartedAt end,
+        ["parking-approach"] = function(trip) return trip.approachStartedAt end,
+        ["stream-recovery"] = function(trip) return trip.recovery and trip.recovery.lastAt end,
+    }
     for _, entry in ipairs(cases) do
-        local spec, advance, afterExpiry = entry[2], entry[3], entry[4]
+        local id, spec, advance, afterExpiry = entry[1], entry[2], entry[3], entry[4]
         spec.leg = spec.state == "driving_out" and "outbound" or "home"
-        spec.run = function(c) return run(c, advance, afterExpiry) end
-        F.case("pulse/active-deadline/" .. entry[1], spec)
+        spec.run = function(c) return run(c, advance, afterExpiry, c.now) end
+        F.case("pulse/active-deadline/" .. id, spec)
+        local startedAt = starts[id]
+        if startedAt then
+            F.case("pulse/active-deadline/diverged-start/" .. id, {
+                state = spec.state, leg = spec.leg, now = 100000 + priorPauseMs,
+                prepare = spec.prepare and function(c) spec.prepare(c, priorPauseMs) end,
+                run = function(c) return run(c, advance, afterExpiry, c.now - priorPauseMs, startedAt) end,
+            })
+        end
     end
 
+    local function prepareRestart(c)
+        held(c, "interrupted_by_load", "car_not_loaded")
+        missing(c)
+    end
+    local function runRestart(c, active)
+        c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
+        assert(c.Car.pulse(c.mission, c.now))
+        assert(c.trip.recoveryAt == active + 60000, "cold restart must keep its 60-second allowance")
+        assert(c.Car.pulse(c.mission, c.now + 400001))
+        assert(c.trip.state == "held", "paused wall time consumed the restart hold")
+        active = active + 60000
+        assert(c.Car.pulse(c.mission, c.now + 460001))
+        assert(c.trip.state == "abandoned", "expired active restart hold must allow walking")
+        return true
+    end
     F.case("pulse/active-deadline/restart-hold", {
-        state = "held", leg = "home",
-        prepare = function(c)
-            held(c, "interrupted_by_load", "car_not_loaded")
-            missing(c)
-        end,
-        run = function(c)
-            local active = c.now
-            c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
-            assert(c.Car.pulse(c.mission, c.now))
-            assert(c.trip.recoveryAt == active + 60000, "cold restart must keep its 60-second allowance")
-            assert(c.Car.pulse(c.mission, c.now + 400001))
-            assert(c.trip.state == "held", "paused wall time consumed the restart hold")
-            active = active + 60000
-            assert(c.Car.pulse(c.mission, c.now + 460001))
-            assert(c.trip.state == "abandoned", "expired active restart hold must allow walking")
-            return true
-        end,
+        state = "held", leg = "home", prepare = prepareRestart,
+        run = function(c) return runRestart(c, c.now) end,
+    })
+    F.case("pulse/active-deadline/diverged-start/restart-hold", {
+        state = "held", leg = "home", prepare = prepareRestart, now = 100000 + priorPauseMs,
+        run = function(c) return runRestart(c, c.now - priorPauseMs) end,
     })
     F.case("pulse/active-deadline/recovery-cold-restore", {
         state = "returning_to_car", leg = "home", prepare = missing,
@@ -653,35 +691,39 @@ local function activeDeadlines(F)
         end,
     })
 
+    local function runBoardingClear(c, active)
+        local threatened = true
+        local function pulse(activeDelta, wallDelta)
+            active = active + activeDelta
+            c.T.now = c.T.now + wallDelta
+            assert(c.Car.pulse(c.mission, c.T.now))
+        end
+        c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
+        c.set(c.SC, "Senses", { cached = function()
+            return { valid = true, time = c.T.now, immediateCount = threatened and 1 or 0 }
+        end })
+        c.trip.boardStartedAt = active
+        pulse(0, 0)
+        assert(c.trip.boardingRally.hold, "nearby threat must hold boarding")
+        threatened = false
+        pulse(1000, 1000)
+        assert(c.trip.boardingRally.hold.clearSince == active, "the safe interval must start")
+        pulse(0, 400001)
+        assert(c.trip.boardingRally.hold, "paused wall time consumed the safe interval")
+        pulse(4999, 4999)
+        assert(c.trip.boardingRally.hold, "the safe interval ended too early")
+        pulse(1, 1000)
+        assert(not c.trip.boardingRally.hold, "a full active safe interval must release boarding")
+        assert(c.trip.boardStartedAt == active, "the board age must exclude the full safety hold")
+        return true
+    end
     F.case("pulse/active-deadline/boarding-clear", {
         state = "boarding_out", leg = "outbound",
-        run = function(c)
-            local active = c.now
-            local threatened = true
-            local function pulse(activeDelta, wallDelta)
-                active = active + activeDelta
-                c.T.now = c.T.now + wallDelta
-                assert(c.Car.pulse(c.mission, c.T.now))
-            end
-            c.set(c.SC.GameplayUtil, "activeNowMs", function() return active end)
-            c.set(c.SC, "Senses", { cached = function()
-                return { valid = true, time = c.T.now, immediateCount = threatened and 1 or 0 }
-            end })
-            c.trip.boardStartedAt = active
-            pulse(0, 0)
-            assert(c.trip.boardingRally.hold, "nearby threat must hold boarding")
-            threatened = false
-            pulse(1000, 1000)
-            assert(c.trip.boardingRally.hold.clearSince == active, "the safe interval must start")
-            pulse(0, 400001)
-            assert(c.trip.boardingRally.hold, "paused wall time consumed the safe interval")
-            pulse(4999, 4999)
-            assert(c.trip.boardingRally.hold, "the safe interval ended too early")
-            pulse(1, 1000)
-            assert(not c.trip.boardingRally.hold, "a full active safe interval must release boarding")
-            assert(c.trip.boardStartedAt == active, "the board age must exclude the full safety hold")
-            return true
-        end,
+        run = function(c) return runBoardingClear(c, c.now) end,
+    })
+    F.case("pulse/active-deadline/diverged-start/boarding-clear", {
+        state = "boarding_out", leg = "outbound", now = 100000 + priorPauseMs,
+        run = function(c) return runBoardingClear(c, c.now - priorPauseMs) end,
     })
 end
 

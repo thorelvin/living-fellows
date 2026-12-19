@@ -92,6 +92,7 @@
 ) }
 @{ Name = 'handover-shelter-radio'; Files = @(
     (Join-Path $Core 'pickup_radio_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCControlUtil.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCTaxiBooking.lua'),
@@ -206,6 +207,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'pickup_service_harness.lua')) }
 @{ Name = 'camp-pickup-radio'; Files = @(
     (Join-Path $Core 'pickup_radio_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCControlUtil.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCTaxiBooking.lua'),
@@ -951,6 +953,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCBanditsAdapter.lua'),
     (Join-Path $Gameplay 'bandits_hardening_harness.lua')) }
 @{ Name = 'external-human-fastpath'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCZombieFacts.lua'),

@@ -68,7 +68,32 @@ foreach ($test in $tests) {
     & $Python -B (Join-Path $ProjectRoot $test)
     if ($LASTEXITCODE -ne 0) { throw "Source test failed: $test" }
 }
+function Test-ModuleLayerContract {
+    # Export the resolved order used by the stock Lua harness runner.
+    $GameRoot = Join-Path $ProjectRoot 'stock-game-path-placeholder'
+    $Core = Join-Path $ProjectRoot 'tests/core'
+    $Gameplay = Join-Path $ProjectRoot 'tests/gameplay'
+    $UI = Join-Path $ProjectRoot 'tests/ui'
+    $Essential = Join-Path $ProjectRoot 'tests/essential'
+    $Shared = Join-Path $ProjectRoot 'LivingFellows/42/media/lua/shared'
+    $Client = Join-Path $ProjectRoot 'LivingFellows/42/media/lua/client'
+    . (Join-Path $Essential 'Gameplay.ps1')
+    $groups = foreach ($domain in @('Lifecycle', 'Behaviour', 'Cargo', 'Interface')) {
+        foreach ($group in @(& { param($domainFile) . $domainFile } (Join-Path $Essential "$domain.ps1"))) {
+            [pscustomobject]@{
+                id = "$domain/$($group.Name)"
+                resets = @($group.ResetLua | Where-Object { $_ })
+                files = @($group.Files | ForEach-Object { [IO.Path]::GetFullPath($_) })
+            }
+        }
+    }
+    $OutputEncoding = New-Object Text.UTF8Encoding($false)
+    $test = Join-Path $ProjectRoot 'tests/source/test_module_layers.py'
+    ConvertTo-Json -InputObject @($groups) -Compress -Depth 4 | & $Python -B $test --groups-stdin
+    if ($LASTEXITCODE -ne 0) { throw "Source test failed: $test" }
+}
 if ($Scope -ne 'Metadata') {
+    Test-ModuleLayerContract
     & (Join-Path $ProjectRoot 'tests\source\Test-CustodyLoadOrder.ps1')
     & (Join-Path $ProjectRoot 'tests\source\Test-GameLoadOrder.ps1')
 }

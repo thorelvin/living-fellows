@@ -98,6 +98,7 @@ $interfacePanelFiles = @(
 
 @{ Name = 'interface-expedition-preparation'; Files = @(
     (Join-Path $UI 'SCUIExpeditionZoomFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
@@ -140,6 +141,7 @@ $interfaceContextFiles = @(
 ) }
 
 $interfaceTerminalFiles = @((Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
@@ -520,6 +522,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCTerminalContextTests.lua')) }
 @{ Name = 'scterminal-camp-probe'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -603,6 +606,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCTerminalCampProbeTests.lua')) }
 @{ Name = 'scterminal-emma-simulation'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -659,6 +663,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCTerminalEmmaSimulation.lua')) }
 @{ Name = 'scterminal-story-simulation'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -715,6 +720,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCTerminalStorySimulation.lua')) }
 @{ Name = 'scterminal-map'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -784,6 +790,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCTerminalMapTests.lua')) }
 @{ Name = 'scbuilding-scan'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -843,6 +850,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCBuildingScanTests.lua')) }
 @{ Name = 'scterminal-scan'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -902,6 +910,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCTerminalScanTests.lua')) }
 @{ Name = 'scbuilding-scan-screen'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -971,10 +980,12 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCBuildingScanScreenTests.lua')) }
 @{ Name = 'sccontrol-inventory'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCControlUtil.lua'),
     (Join-Path $UI 'SCControlInventoryTests.lua')) }
 @{ Name = 'scterminal-radio'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -1047,6 +1058,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCGridRadioTests.lua')) }
 @{ Name = 'scgrid-control-ui'; Extended = $true; Files = @(
     (Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCTerminalLines.lua'),
@@ -1155,6 +1167,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $UI 'SCHomeTripReasonTests.lua')) }
 @{ Name = 'nickname-display'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCNames.lua'),
     (Join-Path $Client 'SCUIBridge.lua'),
     (Join-Path $Client 'SCBanter.lua'),

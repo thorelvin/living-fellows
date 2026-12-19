@@ -564,6 +564,44 @@ local function descriptorCopies(F)
     end
 end
 
+local function descriptorPrecedence(F)
+    local groups = {
+        { "header", "vehicle_invalid", function(trip) trip.script = "" end },
+        { "anchors", "vehicle_anchor_invalid", function(trip) trip.departure = {} end },
+        { "home-stop", "vehicle_field_invalid", function(trip) trip.field = true end },
+        { "road-entry", "vehicle_road_entry_invalid", function(trip) trip.homeRoadEntry = {} end },
+        { "seats", "vehicle_seat_map_invalid", function(trip) trip.seats.mate = 0 end },
+        { "drive-limits", "vehicle_fuel_invalid", function(trip) trip.departureFuel = 1001 end },
+        { "camp-receipt", "vehicle_camp_save_invalid", function(trip) trip.campSaveReceipt = {} end },
+        { "failure", "vehicle_failure_invalid", function(trip) trip.lastFailure = { reason = "" } end },
+        { "hold-and-recovery", "vehicle_recovery_invalid", function(trip) trip.recovery = { kind = "unknown" } end },
+        { "field-and-radio", "vehicle_hold_invalid", function(trip) trip.radioResumeState = "walking_to_car" end },
+    }
+    for index = 1, #groups - 1 do
+        local first, second = groups[index], groups[index + 1]
+        F.case("save/copy/precedence/" .. first[1] .. "-before-" .. second[1], {
+            state = "driving_out", leg = "outbound",
+            run = function(c)
+                local function reject(invalid, expected)
+                    local value, reason = c.Car.copyDescriptor(invalid, c.mission.roster, c.mission.leader.id)
+                    assert(value == nil and reason == expected,
+                        "expected " .. expected .. ", got " .. tostring(reason))
+                    return reason
+                end
+                local earlierOnly, laterOnly = c.clone(c.trip), c.clone(c.trip)
+                first[3](earlierOnly)
+                second[3](laterOnly)
+                c.singleFailures = { earlier = reject(earlierOnly, first[2]), later = reject(laterOnly, second[2]) }
+                first[3](c.trip)
+                second[3](c.trip)
+                local output, reason = c.Car.copyDescriptor(c.trip, c.mission.roster, c.mission.leader.id)
+                return output ~= nil, reason
+            end,
+            observe = function(c) return c.singleFailures end,
+        })
+    end
+end
+
 local function descriptorRestores(F)
     -- Invalid combinations are part of the contract because validation occurs
     -- before remapping, and its rejection order controls the returned reason.
@@ -681,6 +719,7 @@ function SC_TEST_EXPEDITION_CAR_MATRIX.entrypoints(F)
     readyAndCancel(F)
     boardingOrders(F)
     descriptorCopies(F)
+    descriptorPrecedence(F)
     descriptorRestores(F)
     transitionPhases(F)
     outsideRestore(F)

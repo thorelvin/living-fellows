@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.370 - Measure and pin the core module boundaries
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare the Lua layers, inventory their existing dependencies, and cover the three expedition car replay gaps.
+
 ## 0.27.369 - Document the expedition car controller
 
 Bridge protocol 42.22-isocompanion-41.

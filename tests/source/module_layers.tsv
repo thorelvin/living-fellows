@@ -1,0 +1,55 @@
+file	layer	reason
+client/SCActionSupervisor.lua	core	Runtime services
+client/SCActor.lua	core	Runtime services
+client/SCBackground.lua	core	Companion background data with core dependencies
+client/SCBedGeometry.lua	core	Native bed geometry with core dependencies
+client/SCBootstrap.lua	composition	Wires framework and feature modules
+client/SCCombatThreatModel.lua	core	Combat perception facts with core dependencies
+client/SCControlUtil.lua	core	Foundation and engine utility
+client/SCDriving.lua	core	Vehicle services
+client/SCGameplayUtil.lua	core	Foundation and engine utility
+client/SCInventoryIndex.lua	core	Item and companion data
+client/SCLadderNavigation.lua	core	Movement and navigation
+client/SCLocomotion.lua	core	Movement and navigation
+client/SCNames.lua	core	Item and companion data
+client/SCNativeActions.lua	core	Native action family frozen in Package L
+client/SCNativeCombatActions.lua	core	Native action family frozen in Package L
+client/SCNativeFireActions.lua	core	Native action family frozen in Package L
+client/SCNativeFishingNets.lua	core	Native action family frozen in Package L
+client/SCNativeMovementActions.lua	core	Native action family frozen in Package L
+client/SCNativeTraversalActions.lua	core	Native action family frozen in Package L
+client/SCNativeVisualActions.lua	core	Native action family frozen in Package L
+client/SCNativeWorkActions.lua	core	Native action family frozen in Package L
+client/SCNavRequest.lua	core	Movement and navigation
+client/SCNavTraffic.lua	core	Movement and navigation
+client/SCNavTraversal.lua	core	Movement and navigation
+client/SCNavigation.lua	core	Movement and navigation
+client/SCPathSearch.lua	core	Movement and navigation
+client/SCPerceptionScan.lua	core	Perception services
+client/SCPerformance.lua	core	Runtime services
+client/SCPersistence.lua	composition	Wires framework and feature modules
+client/SCRuntime.lua	composition	Wires framework and feature modules
+client/SCScheduler.lua	core	Runtime services
+client/SCSenses.lua	core	Perception services
+client/SCSpawn.lua	core	Runtime services
+client/SCSpawnSafety.lua	core	Runtime services
+client/SCStairTransition.lua	core	Movement and navigation
+client/SCSteering.lua	core	Movement and navigation
+client/SCThreatSet.lua	core	Perception services
+client/SCTopology.lua	core	Movement and navigation
+client/SCVehicle.lua	core	Vehicle services
+client/SCWorkRoutes.lua	core	Navigation route cache already loaded by Navigation
+client/SCZombieFacts.lua	core	Perception services
+shared/SCCall.lua	core	Foundation and engine utility
+shared/SCConfig.lua	core	Foundation and engine utility
+shared/SCDiagnostics.lua	core	Foundation and engine utility
+shared/SCForceEntryState.lua	core	Portable saved-order payload validation with no feature dependencies
+shared/SCLifecycle.lua	core	Runtime services
+shared/SCNamespace.lua	core	Foundation and engine utility
+shared/SCNativeList.lua	core	Foundation and engine utility
+shared/SCNet.lua	core	Foundation and engine utility
+shared/SCRegistry.lua	core	Runtime services
+shared/SCSaveSections.lua	core	Foundation and engine utility
+shared/SCStableValue.lua	core	Foundation and engine utility
+shared/SCTransaction.lua	core	Foundation and engine utility
+shared/SCVitals.lua	core	Runtime services

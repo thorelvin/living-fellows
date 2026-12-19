@@ -8,6 +8,7 @@
     (Join-Path $Client 'SCNativeTraversalActions.lua'),
     (Join-Path $Core 'ladder_native_harness.lua')) }
 @{ Name = 'behaviour.ladder-follow'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCNavTraffic.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
@@ -1084,9 +1085,11 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Core 'names_generation_harness.lua')) }
 @{ Name = 'names'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCNames.lua'),
     (Join-Path $Core 'names_harness.lua')) }
 @{ Name = 'nickname-life'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCNames.lua'),
     (Join-Path $Client 'SCNicknameLife.lua'),
     (Join-Path $Core 'nickname_life_harness.lua')) }
