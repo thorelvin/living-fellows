@@ -55,6 +55,8 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_downtime_kinds.py',
     'tests\source\test_combat_action_types.py',
     'tests\source\test_native_dispatch_routes.py',
+    'tests\source\test_native_attack_stages.py',
+    'tests\source\test_lifecycle_inventory.py',
     'tests\source\test_combat_context.py',
     'tests\source\test_expedition_phases.py',
     'tests\source\test_expedition_car_states.py',

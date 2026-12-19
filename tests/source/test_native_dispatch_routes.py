@@ -61,6 +61,7 @@ def check(source):
     scan = LayerScan(source.read_text(encoding="utf-8-sig"), source.name)
     scan.parse()
     ids, predicates, actions = [], [], {}
+    object_routes = []
     peak = 0
     for start, stop in table_entries(scan, route_table(scan)):
         if scan.words[start] != "{" or scan.ends[start] != stop - 1:
@@ -73,6 +74,8 @@ def check(source):
         if route in ids:
             raise ValueError(f"duplicate route ID {route}")
         ids.append(route)
+        if "requiresObject" in fields:
+            object_routes.append(route)
         if ("actions" in fields) == ("handles" in fields):
             raise ValueError(f"{route} must declare either an action set or a family predicate")
         if "handles" in fields:
@@ -89,6 +92,10 @@ def check(source):
         raise ValueError(f"native route order changed: {ids}")
     if predicates != ["combat", "work"]:
         raise ValueError(f"native route predicates changed: {predicates}")
+    first, second = (ids.index(route) for route in predicates)
+    for route in object_routes:
+        if not first < ids.index(route) < second:
+            raise ValueError(f"{route}.requiresObject must be between combat and work")
 
     for loader in ("buildRouteIndex", "install"):
         method = ["Dispatch", ".", loader, "("]

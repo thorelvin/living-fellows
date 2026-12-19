@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.383 - Voice, panel and lifecycle baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pin dialogue pools, line choices and companion panel observations, inventory lifecycle calls, and verify six native action boundary cases.
+
 ## 0.27.382 - Document the native action layer
 
 Bridge protocol 42.22-isocompanion-41.

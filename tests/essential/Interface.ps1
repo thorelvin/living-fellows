@@ -72,6 +72,34 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCExpeditionMapLayoutTests.lua')
 )
 @{ Name = 'interface-selected-and-cached'; Files = $interfacePanelFiles }
+@{
+    Name = 'interface.companion-panel-matrix'
+    Extended = $true
+    Golden = (Join-Path $Gameplay 'companion_panel_matrix.golden.txt')
+    Files = @(
+    (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCActionFeedback.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\ISBaseObject.lua'),
+    (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
+    (Join-Path $GameRoot 'media\lua\client\ISUI\ISTickBox.lua'),
+    (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Client 'SCUIBounds.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIPanelLayout.lua'),
+    (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCUIPixels.lua'),
+    (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Client 'SCUIHomeTrip.lua'),
+    (Join-Path $Client 'SCUIAttention.lua'),
+    (Join-Path $Client 'SCUISocial.lua'),
+    (Join-Path $Client 'SCUI.lua'),
+    (Join-Path $UI 'SCCompanionPanelMatrix.lua')
+    )
+}
 @{ Name = 'interface-profile-storage'; Files = @(
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $UI 'SCUIProfileTests.lua')

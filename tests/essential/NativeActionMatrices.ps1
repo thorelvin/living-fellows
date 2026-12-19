@@ -46,3 +46,19 @@ $matrixShared = @(
         (Join-Path $Core 'native_attack_matrix_harness.lua')
     )
 }
+@{
+    Name = 'native-review-gaps'
+    Extended = $true
+    Files = @(
+        (Join-Path $Core 'core_fixture.lua')
+        (Join-Path $Core 'native_review_gaps_fixture.lua')
+        $matrixShared
+        (Join-Path $Shared 'SCNativeList.lua')
+        foreach ($name in @('SCBedGeometry.lua', 'SCGameplayUtil.lua', 'SCTopology.lua') +
+            $matrixFamilies + @('SCNativeCareActions.lua', 'SCNativeProcedures.lua',
+                'SCNativeActions.lua', 'SCDecision.lua')) {
+            Join-Path $Client $name
+        }
+        (Join-Path $Core 'native_review_gaps_harness.lua')
+    )
+}

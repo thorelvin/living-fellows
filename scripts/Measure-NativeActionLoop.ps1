@@ -18,6 +18,7 @@ $Shared = Join-Path $ProjectRoot 'LivingFellows/42/media/lua/shared'
 $Client = Join-Path $ProjectRoot 'LivingFellows/42/media/lua/client'
 . (Join-Path $Essential 'GameLoadOrder.ps1')
 $groups = @(. (Join-Path $Essential 'NativeActionMatrices.ps1') |
+    Where-Object { $_.Golden } |
     ForEach-Object { Set-ScTestGroupGameOrder $_ })
 if ($groups.Count -ne 2) { throw 'The native timing suite requires dispatch and attack groups.' }
 

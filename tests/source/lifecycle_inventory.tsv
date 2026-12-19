@@ -1,0 +1,42 @@
+event	kind	site	role	arguments
+actor-death-detected	call	client/SCActor.lua:1634	sender	SC.Registry.idOf(actor)
+actor-death-detected	has	client/SCActor.lua:1633	guard	-
+actor-death-detected	on	client/SCInfectionCrisis.lua:2313	listener	infection-crisis
+actor-removing	on	client/SCTrade.lua:2677	listener	trade
+actor-removing	prepare	client/SCActor.lua:1584	sender	actor
+actor-retired-items	notify	client/SCActor.lua:1642	sender	actor
+actor-retired-items	on	client/SCBaseFuel.lua:339	listener	base-fuel
+actor-retired-items	on	client/SCChefWork.lua:3410	listener	chef
+actor-retired-items	on	client/SCPreserve.lua:849	listener	preservation
+actor-retiring	on	client/SCTrade.lua:2681	listener	trade
+actor-retiring	on	client/SCWorkTransport.lua:1763	listener	work-transport
+actor-retiring	prepare	client/SCActor.lua:1639	sender	actor
+actor-transfer	call	client/SCFactions.lua:3610	sender	record.actor, player
+actor-transfer	call	client/SCHandover.lua:210	sender	actor
+actor-transfer	call	client/SCPersistence.lua:5952	sender	actor
+actor-transfer	call	client/SCTraderVisits.lua:566	sender	actor, getPlayerActor()
+actor-transfer	call	client/SCTraderVisits.lua:712	sender	actor, player
+actor-transfer	has	client/SCFactions.lua:3608	guard	-
+actor-transfer	has	client/SCHandover.lua:209	guard	-
+actor-transfer	has	client/SCPersistence.lua:5951	guard	-
+actor-transfer	has	client/SCTraderVisits.lua:566	guard	-
+actor-transfer	has	client/SCTraderVisits.lua:712	guard	-
+actor-transfer	on	client/SCTrade.lua:2680	listener	trade
+bandit-prisoner-departure	call	client/SCRuntime.lua:741	sender	record
+bandit-prisoner-departure	call	client/SCRuntime.lua:874	sender	record
+bandit-prisoner-departure	has	client/SCRuntime.lua:740	guard	-
+bandit-prisoner-departure	has	client/SCRuntime.lua:873	guard	-
+bandit-prisoner-departure	on	client/SCBanditCaptivity.lua:393	listener	captivity
+companion-death	notify	client/SCRuntime.lua:764	sender	record
+companion-death	on	client/SCCommunity.lua:1486	listener	community
+companion-death	on	client/SCDiary.lua:1891	listener	diary
+death-report	call	client/SCRuntime.lua:759	sender	record.actor
+death-report	has	client/SCRuntime.lua:758	guard	-
+death-report	on	client/SCMedical.lua:3805	listener	medical
+faction-actor-death	notify	client/SCFactions.lua:3492	sender	record.id, factionId
+faction-actor-death	on	client/SCFactionRecruitment.lua:797	listener	recruitment
+household-refugee-departure	call	client/SCRuntime.lua:744	sender	record
+household-refugee-departure	call	client/SCRuntime.lua:878	sender	record
+household-refugee-departure	has	client/SCRuntime.lua:743	guard	-
+household-refugee-departure	has	client/SCRuntime.lua:877	guard	-
+household-refugee-departure	on	client/SCHouseholdRefugee.lua:118	listener	refugee
