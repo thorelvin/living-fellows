@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.367 - Split expedition car handlers and name their timers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Separate boarding, road travel, parking, recovery and unloading stages while preserving their timing and native call order.
+
 ## 0.27.366 - Run expedition car updates through ordered pulse steps
 
 Bridge protocol 42.22-isocompanion-41.
