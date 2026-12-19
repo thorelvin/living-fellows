@@ -186,6 +186,7 @@ SC.BaseWork={withdrawFromStorage=function(a,state,s,c,item) local moved,why=tran
     returnToStorage=function(a,state,s,c,item) local moved,why=transfer(a.inventory,c,item) return moved,moved and "base_supply_returned" or why end,
     depositToStorage=function(a,state,s,c,item) local moved,why=transfer(a.inventory,c,item) return moved,moved and "base_supply_returned" or why end}
 SC.Registry={byId=function(id) return id==actor.id and registry or nil end}
+SC.provideRole("orders", "Commands")
 SC.Commands={peek=function() return {commandSerial=0,order="base_duty"} end}
 SC.ExpeditionWood={outsideWorkAllowed=function() return true end,safety=function() end}
 local active

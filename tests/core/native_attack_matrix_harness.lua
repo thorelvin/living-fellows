@@ -261,6 +261,7 @@ SC.TaxiService = {
         return opt.taxiDriver == true
     end,
 }
+SC.provideRole("meleeRules", "Combat")
 SC.provideRole("rideDefense", "TaxiService")
 
 local melee, shot, shove, stomp = "attack_melee", "attack_firearm", "shove", "stomp"

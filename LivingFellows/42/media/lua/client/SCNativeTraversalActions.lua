@@ -149,7 +149,7 @@ local function considerWallClimbReaction(record, current)
     if record.phase == "completed" and outcome == "fail" then outcome = "success" end
     if outcome ~= "success" and outcome ~= "struggle" and outcome ~= "fail" then return end
 
-    local commands = SC.Commands
+    local commands = SC.role("orders")
     local state
     if type(commands) == "table" and type(commands.peek) == "function" then
         local ok, value = pcall(commands.peek, record.actor)
@@ -161,7 +161,7 @@ local function considerWallClimbReaction(record, current)
         and tonumber(SC.ActionSupervisor.Priority.COMBAT_RESCUE) or 500
     if type(token) == "table" and (tonumber(token.priority) or 0) >= critical then return end
 
-    local dialogue = SC.Dialogue
+    local dialogue = SC.role("companionSpeech")
     local utility = SC.GameplayUtil
     if type(dialogue) ~= "table" or type(dialogue.say) ~= "function"
         or type(utility) ~= "table" or type(utility.stableHash) ~= "function" then return end

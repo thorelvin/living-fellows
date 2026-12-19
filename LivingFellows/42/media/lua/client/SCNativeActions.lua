@@ -299,8 +299,8 @@ local function actorKey(actor)
 end
 
 local function commandSerial(actor)
-    if SC.Commands and type(SC.Commands.peek) == "function" then
-        local ok, state = pcall(SC.Commands.peek, actor)
+    if SC.role("orders") and type(SC.role("orders").peek) == "function" then
+        local ok, state = pcall(SC.role("orders").peek, actor)
         if ok and type(state) == "table" then return tonumber(state.commandSerial) or 0 end
     end
     return 0
@@ -392,8 +392,8 @@ local function nativeAttackRange(actor, action, intent)
     if action == "attack_melee" then
         local weapon = intent.weapon or heldWeapon(actor)
         local minimum, maximum
-        if SC.Combat and type(SC.Combat.meleeRange) == "function" then
-            local ok, minValue, maxValue = pcall(SC.Combat.meleeRange, actor, weapon)
+        if SC.role("meleeRules") and type(SC.role("meleeRules").meleeRange) == "function" then
+            local ok, minValue, maxValue = pcall(SC.role("meleeRules").meleeRange, actor, weapon)
             if ok then minimum, maximum = tonumber(minValue), tonumber(maxValue) end
         end
         if maximum == nil then
@@ -7085,7 +7085,7 @@ end
 -- A friend anywhere the turning body could swing: the arc from where it
 -- looks now round to the target, widened by the blow's own cone.
 function actions.friendInSwingArc(actor, target, action, floorAttack)
-    local combat = SC.Combat
+    local combat = SC.role("meleeRules")
     if not combat or type(combat.friendlyFireBlocked) ~= "function" then return true end
     local ok, angle = invoke(actor, "getLookAngleRadians")
     angle = ok and tonumber(angle) or nil
@@ -7169,22 +7169,22 @@ local function attack(actor, action, intent, provider)
     if target == nil then
         return false, "attack intent has no target"
     end
-    if SC.StayWithMeAdapter and SC.StayWithMeAdapter.owns(target) then
+    if SC.role("externalFollowerOwnership") and SC.role("externalFollowerOwnership").owns(target) then
         return false, "stay_with_me_target_protected"
     end
     if attackTargetDead(target) then
         return false, "attack target is dead"
     end
-    if action == "attack_firearm" and SC.Commands and type(SC.Commands.peek) == "function" then
-        local commands = SC.Commands.peek(actor)
+    if action == "attack_firearm" and SC.role("orders") and type(SC.role("orders").peek) == "function" then
+        local commands = SC.role("orders").peek(actor)
         if type(commands) == "table" and commands.holdFire == true then return false, "hold_fire" end
     end
-    if SC.BanditsAdapter and SC.BanditsAdapter.owns(target)
-        and SC.BanditsAdapter.relationship(target, actor) ~= "hostile" then
+    if SC.role("hostileNpcOwnership") and SC.role("hostileNpcOwnership").owns(target)
+        and SC.role("hostileNpcOwnership").relationship(target, actor) ~= "hostile" then
         return false, "bandits_target_not_hostile"
     end
-    if SC.ALifeAdapter and SC.ALifeAdapter.owns(target)
-        and SC.ALifeAdapter.relationship(target, actor) ~= "hostile" then
+    if SC.role("externalNpcRecognition") and SC.role("externalNpcRecognition").owns(target)
+        and SC.role("externalNpcRecognition").relationship(target, actor) ~= "hostile" then
         return false, "alife_target_not_hostile"
     end
     -- Acquire stationary combat ownership before any range/equip/model check.
@@ -7200,9 +7200,9 @@ local function attack(actor, action, intent, provider)
     if action ~= "attack_firearm" and SC.Topology
         and type(SC.Topology.strikeBarrier) == "function" then
         local doctrine = intent.combatDoctrine
-        if doctrine == nil and SC.Commands
-            and type(SC.Commands.peek) == "function" then
-            local order = SC.Commands.peek(actor)
+        if doctrine == nil and SC.role("orders")
+            and type(SC.role("orders").peek) == "function" then
+            local order = SC.role("orders").peek(actor)
             doctrine = order and order.combatDoctrine
         end
         local blocked, barrier = SC.Topology.strikeBarrier(actor, target,

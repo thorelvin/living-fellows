@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.376",
+    release = "0.27.377",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -72,7 +72,7 @@ SC.RoleContracts = SC.RoleContracts or {
     detentionState = { kind = "single", members = { "savedFacts" } },
     externalFollowerOwnership = { kind = "single", members = { "owns" } },
     externalNpcRecognition = { kind = "single", members = { "owns", "relationship" } },
-    hostileNpcOwnership = { kind = "single", members = { "owns" } },
+    hostileNpcOwnership = { kind = "single", members = { "owns", "relationship" } },
     personalOwnership = { kind = "single", members = { "personalRecord" } },
     recruitArrival = { kind = "single", members = { "attempted", "ready", "spawned", "wants" } },
     spawnPlacement = { kind = "single", members = { "chooseSpawnSquare" } },
@@ -81,6 +81,8 @@ SC.RoleContracts = SC.RoleContracts or {
     survivorGroups = { kind = "single", members = { "group", "list", "preparePartyAllyCheck", "relationshipBetween" } },
     survivorIdentity = { kind = "single", members = { "savedFacts", "savedId" } },
     terminalPower = { kind = "single", members = { "powered" } },
+    meleeRules = { kind = "single", members = { "meleeRange", "friendlyFireBlocked" } },
+    companionSpeech = { kind = "single", members = { "say", "lastSpokenAt" } },
 }
 
 SC._roleRegistry = SC._roleRegistry or {

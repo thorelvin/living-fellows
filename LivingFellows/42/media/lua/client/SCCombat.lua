@@ -8059,4 +8059,5 @@ function Combat.releaseActor(actor)
 end
 
 SC.provideRole("combatIntent", "Combat")
+SC.provideRole("meleeRules", "Combat")
 return Combat

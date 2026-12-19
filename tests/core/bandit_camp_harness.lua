@@ -176,6 +176,7 @@ SC.GameplayUtil = {
         return true, intent.action
     end,
 }
+SC.provideRole("companionSpeech", "Dialogue")
 SC.Dialogue = { say = function(_, topic) barks[#barks + 1] = topic return true end }
 SC.Navigation = {
     request = function(_, _, _, intent)

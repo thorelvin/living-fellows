@@ -698,6 +698,7 @@ local reactionTopics, reactionState = {}, {
 }
 local savedDialogue = SC.Dialogue
 local savedCommandPeek = SC.Commands.peek
+SC.provideRole("companionSpeech", "Dialogue")
 SC.Dialogue = {
     lastSpokenAt = function() return -math.huge end,
     say = function(_, topic)

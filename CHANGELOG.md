@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.377 - Route native combat and traversal through roles
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use declared combat, orders, and speech providers for native combat and wall-climb handling while preserving engine call order.
+
 ## 0.27.376 - Record native action baselines
 
 Bridge protocol 42.22-isocompanion-41.
