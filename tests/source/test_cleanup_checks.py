@@ -5,6 +5,8 @@ import argparse
 from pathlib import Path
 import re
 
+from custody_registrations import tokenize as raw_tokens
+from test_config_contract import lua_string
 from test_kahlua_headroom import LUA_ROOT, LuaScopes
 
 
@@ -17,7 +19,7 @@ ALLOWED = {
         "clear optional action presentation",
     ("client/SCNativeFireActions.lua", "cleanupPresentation", "action.stopSound"):
         "stop a fire-lighting sound",
-    ("client/SCNavRequest.lua", "traverseEdge", "SC.Banter.crowdYieldClear"):
+    ("client/SCNavRequest.lua", "traverseEdge", 'SC.role("crowdYield").crowdYieldClear'):
         "clear crowd-yield dialogue bookkeeping",
     ("client/SCPositioning.lua", "Positioning.beginConversation", "state.conversation.onCancel"):
         "notify the previous conversation during replacement",
@@ -36,6 +38,7 @@ class CleanupCalls(LuaScopes):
 
     def __init__(self, source):
         super().__init__(source)
+        self.raw = list(raw_tokens(source))
         self.calls = []
 
     def statement(self):
@@ -59,6 +62,12 @@ class CleanupCalls(LuaScopes):
         while self.peek(offset) == "." and NAME.fullmatch(self.peek(offset + 1)):
             parts.append(self.peek(offset + 1))
             offset += 2
+            if parts[0] in {"SC", "LivingFellows"} and parts[1:] == ["role"]:
+                if (self.peek(offset), self.peek(offset + 1), self.peek(offset + 2)) == ("(", "<string>", ")"):
+                    role = lua_string(self.raw[self.index + offset + 1])
+                    if role and NAME.fullmatch(role):
+                        parts[-1] = f'role("{role}")'
+                        offset += 3
         for _ in range(parentheses):
             if self.peek(offset) != ")":
                 return None
@@ -115,12 +124,14 @@ pcall(native.releaseCorpse, actor)()
 local text = "pcall(native.settleDrag, actor)"
 local function body()
     pcall((native.finishNeeds), actor)
+    pcall(SC.role('crowdYield').crowdYieldClear, actor)
     return pcall(native.settleDrag, actor)
 end
 """)
     parser.parse()
     identities = [call[:2] for call in parser.calls]
-    if identities != [("<file>", "SC.Navigation.cancel"), ("body", "native.finishNeeds")]:
+    if identities != [("<file>", "SC.Navigation.cancel"), ("body", "native.finishNeeds"),
+                      ("body", 'SC.role("crowdYield").crowdYieldClear')]:
         raise ValueError(f"cleanup scanner statement boundary regression: {identities}")
 
 

@@ -1375,3 +1375,5 @@ function Home.restoreMission(saved, context, kind)
     end
     return restored, issue
 end
+
+SC.provideRole("homeApproach", "HomeTrip")

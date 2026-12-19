@@ -36,7 +36,7 @@ function Traversal.release(object, actor)
 end
 
 local function windowJourney(actor, goal, intent)
-    local commands = SC.Commands and SC.Commands.peek and SC.Commands.peek(actor) or {}
+    local commands = SC.role("orders") and SC.role("orders").peek and SC.role("orders").peek(actor) or {}
     goal = intent and intent.windowJourneyGoal or goal
     local x, y, z = U().position(goal)
     local action = intent and (intent.followRecovery and "follow" or intent.action) or "move"

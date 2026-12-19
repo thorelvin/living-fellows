@@ -933,4 +933,5 @@ end
 
 SC.Modules = SC.Modules or {}
 SC.Modules.zombieAttack = true
+SC.provideRole("attackState", "ZombieAttack")
 return ZombieAttack

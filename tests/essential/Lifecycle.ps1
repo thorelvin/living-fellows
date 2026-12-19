@@ -52,6 +52,7 @@
 # Site surveys, shelter proofs and their bounded retries across a restart.
 @{ Name = 'expedition-restart'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCViewSession.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
@@ -924,6 +925,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'private_spawn_harness.lua')) }
 @{ Name = 'oddball-animal-spawn'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_animal_spawn_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballAnimals.lua'),
     (Join-Path $Client 'SCOddballBigChris.lua'),
     (Join-Path $Core 'oddball_animal_spawn_harness.lua')) }
@@ -963,6 +965,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
 
 @{ Name = 'expedition-note-receipts'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCViewSession.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),

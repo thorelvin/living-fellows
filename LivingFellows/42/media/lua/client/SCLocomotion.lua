@@ -465,10 +465,10 @@ function Locomotion.snapshot(actor)
         speedOverride = state.speedOverride,
         activityPhase = activityPhase, activityOwner = activityOwner, activityName = activityName,
         navigation = navigation, telemetry = telemetry, events = history,
-        positioning = SC.Positioning and type(SC.Positioning.debug) == "function"
-            and SC.Positioning.debug(actor) or nil,
-        combat = SC.Combat and type(SC.Combat.peek) == "function"
-            and SC.Combat.peek(actor) or nil,
+        positioning = SC.role("spacingDiagnostics") and type(SC.role("spacingDiagnostics").debug) == "function"
+            and SC.role("spacingDiagnostics").debug(actor) or nil,
+        combat = SC.role("combatIntent") and type(SC.role("combatIntent").peek) == "function"
+            and SC.role("combatIntent").peek(actor) or nil,
     }
 end
 

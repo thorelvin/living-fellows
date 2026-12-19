@@ -20,7 +20,7 @@ from test_kahlua_headroom import LUA_ROOT, LuaScopes
 
 LAYERS = Path(__file__).with_name("module_layers.tsv")
 CEILING = Path(__file__).with_name("module_layer_ceiling.tsv")
-CEILING_SHA256 = "d14b14c62920ef3d4cc79f3ba95de7c0a33241527bf0c4c80157dda80dba1038"
+CEILING_SHA256 = "beabcc08998a415cdc96db89b04c2a384d5a217d1fc148f3f11b9dc20021ab8d"
 LAYER_HEADER = ("file", "layer", "reason")
 CEILING_HEADER = ("file", "function", "target", "count")
 REPORT_HEADER = ("file", "function", "target", "kind", "count", "lines", "members")
@@ -605,7 +605,9 @@ def main():
             groups = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
         else:
             groups = []
-        errors.extend(group_errors(groups, consumers))
+        providers = {filename for filename, scan in scans.items()
+                     if any(access[0] == "provideRole" for access in scan.role_accesses())}
+        errors.extend(group_errors(groups, consumers | providers))
         if errors:
             for error in sorted(set(errors)):
                 print(f"MODULE_LAYERS_FAIL {error}")

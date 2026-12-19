@@ -39,8 +39,8 @@ local function method(object, name, ...)
 end
 
 local function selectedActor()
-    if SC.UI and type(SC.UI.selectedActor) == "function" then
-        local ok, actor = pcall(SC.UI.selectedActor)
+    if SC.role("companionControls") and type(SC.role("companionControls").selectedActor) == "function" then
+        local ok, actor = pcall(SC.role("companionControls").selectedActor)
         if ok and actor ~= nil and SC.Actor and type(SC.Actor.isCompanion) == "function" then
             local validOk, valid = pcall(SC.Actor.isCompanion, actor)
             if validOk and valid == true then return actor end
@@ -50,13 +50,13 @@ local function selectedActor()
 end
 
 local function configuredKey()
-    if SC.UI and type(SC.UI.steerHotkey) == "function" then
-        local ok, key = pcall(SC.UI.steerHotkey)
+    if SC.role("companionControls") and type(SC.role("companionControls").steerHotkey) == "function" then
+        local ok, key = pcall(SC.role("companionControls").steerHotkey)
         if not ok then return nil end
         key = tonumber(key)
         return key and key > 0 and key or nil
     end
-    return SC.UI and tonumber(SC.UI.DEFAULT_STEER_HOTKEY) or nil
+    return SC.role("companionControls") and tonumber(SC.role("companionControls").DEFAULT_STEER_HOTKEY) or nil
 end
 
 local function keyHeld()

@@ -44,6 +44,7 @@
 ) }
 $interfacePanelFiles = @(
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $GameRoot 'media\lua\shared\ISBaseObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
@@ -443,6 +444,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCUserOptionsTests.lua')) }
 @{ Name = 'scexpedition-map-layout'; Extended = $true; Files = @(
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $GameRoot 'media\lua\shared\ISBaseObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
@@ -1164,6 +1166,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCUIHomeTrip.lua'),
     (Join-Path $UI 'SCHomeTripUITests.lua')) }
 @{ Name = 'schome-trip-reason'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $UI 'SCHomeTripReasonTests.lua')) }
 @{ Name = 'nickname-display'; Extended = $true; Files = @(

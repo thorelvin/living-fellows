@@ -739,8 +739,8 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
                 if clearance then
                     local session, started = SC.NavTraffic.beginYield(actor, blocker,
                         state, otherState, clearance, nextSquare, requestIntent, now, not crowdChoke)
-                    if session and started and SC.Banter and type(SC.Banter.crowdYield) == "function" then
-                        pcall(SC.Banter.crowdYield, actor, blocker, now)
+                    if session and started and SC.role("crowdYield") and type(SC.role("crowdYield").crowdYield) == "function" then
+                        pcall(SC.role("crowdYield").crowdYield, actor, blocker, now)
                     end
                     operations.recordMovement(actor, "yield_requested", {
                         status = "asked:" .. tostring(utility.idOf(blocker)),
@@ -775,8 +775,8 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
     end
     if trace then trace:mark("nav.prepare_motion") end
     SC.NavTraffic.pollYield(actor, now, requestIntent.snapshot)
-    if SC.Banter and type(SC.Banter.crowdYieldClear) == "function" then
-        pcall(SC.Banter.crowdYieldClear, actor, now)
+    if SC.role("crowdYield") and type(SC.role("crowdYield").crowdYieldClear) == "function" then
+        pcall(SC.role("crowdYield").crowdYieldClear, actor, now)
     end
     state.yieldSince = nil
     state.yieldBlocker = nil
@@ -982,7 +982,7 @@ function Request.advanceRoute(operations, utility, trace, actor, state, sourceSq
                 if edge ~= "open" and edge ~= "diagonal" then return false, "shelter_route_changed" end
                 local path = { sourceSquare, nextSquare }
                 -- Judge the drift off the route as well as the step back.
-                if not SC.ExpeditionRoute.escapeRouteAllowed(returnReceipt.hazard,
+                if not SC.role("roads").escapeRouteAllowed(returnReceipt.hazard,
                     { state.path[state.pathIndex - 1] or sourceSquare, sourceSquare, nextSquare },
                     state.path[1]) then
                     return false, "shelter_route_crosses_hazard"

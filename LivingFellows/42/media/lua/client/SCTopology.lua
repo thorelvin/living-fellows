@@ -509,8 +509,8 @@ end
 
 function Topology.windowImmediateDanger(actor, intent)
     local now = U().nowMs()
-    if SC.ZombieAttack and type(SC.ZombieAttack.underAttack) == "function"
-        and SC.ZombieAttack.underAttack(actor, now) == true then return true end
+    if SC.role("attackState") and type(SC.role("attackState").underAttack) == "function"
+        and SC.role("attackState").underAttack(actor, now) == true then return true end
     local snapshot = type(intent) == "table" and intent.snapshot or nil
     if type(snapshot) ~= "table" then return false end
     local checked = 0

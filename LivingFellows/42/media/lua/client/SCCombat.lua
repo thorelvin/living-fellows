@@ -8058,4 +8058,5 @@ function Combat.releaseActor(actor)
     return true
 end
 
+SC.provideRole("combatIntent", "Combat")
 return Combat

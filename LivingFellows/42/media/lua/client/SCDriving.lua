@@ -182,10 +182,10 @@ end
 
 -- The expedition road planner's route from where the car stands to a target.
 function Driving.planRoute(actor, target)
-    if SC.ExpeditionRoute == nil or type(SC.ExpeditionRoute.plan) ~= "function" then
+    if SC.role("roads") == nil or type(SC.role("roads").plan) ~= "function" then
         return nil, "road planner is unavailable"
     end
-    return SC.ExpeditionRoute.plan(actor, target, true)
+    return SC.role("roads").plan(actor, target, true)
 end
 
 -- The bridge's route text, "x,y,width;...", from route points. Bounded.
@@ -727,7 +727,7 @@ end
 
 local function planJob(job, current)
     local route, reason, result
-    if not SC.ExpeditionRoute or not SC.ExpeditionRoute.planAvoidingAll then
+    if not SC.role("roads") or not SC.role("roads").planAvoidingAll then
         return parkResult(job, "failed", "no_route")
     end
     -- Plan from the verified road attachment, which may differ from the
@@ -738,7 +738,7 @@ local function planJob(job, current)
     local sourceX, sourceY = SC.GameplayUtil.position(job.actor)
     job.routeSourceX = origin and origin.x or finite(sourceX)
     job.routeSourceY = origin and origin.y or finite(sourceY)
-    route, reason, result = SC.ExpeditionRoute.planAvoidingAll(job.actor, job.goal, job.circles, origin)
+    route, reason, result = SC.role("roads").planAvoidingAll(job.actor, job.goal, job.circles, origin)
     if not route and reason == "NO_SAFE_ROAD_DETOUR" and job.expedition
         and current and job.attempts < 3 then
         -- A character can move while the car drives an earlier detour. A
@@ -753,7 +753,7 @@ local function planJob(job, current)
         end
         if #circles < #job.circles then
             job.attempts = job.attempts + 1
-            local retry = SC.ExpeditionRoute.planAvoidingAll(job.actor, job.goal, circles, origin)
+            local retry = SC.role("roads").planAvoidingAll(job.actor, job.goal, circles, origin)
             if retry then
                 route, job.circles = retry, circles
                 if SC.GameplayUtil and type(SC.GameplayUtil.diagnostic) == "function" then

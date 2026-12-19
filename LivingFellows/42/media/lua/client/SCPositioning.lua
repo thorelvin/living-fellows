@@ -1834,4 +1834,5 @@ function Positioning.releaseActor(actor)
     return true
 end
 
+SC.provideRole("spacingDiagnostics", "Positioning")
 return Positioning

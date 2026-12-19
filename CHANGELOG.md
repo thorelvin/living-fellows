@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.372 - Route core movement through orders and road roles
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Resolve orders, roads and the remaining movement services through their owning modules, preserving fallback and call order.
+
 ## 0.27.371 - Route core camp queries through the camp role
 
 Bridge protocol 42.22-isocompanion-41.

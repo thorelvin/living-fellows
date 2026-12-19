@@ -164,6 +164,7 @@ do
     navigation.path, navigation.pathGoalSquare, navigation.pathIndex = path, endpoint, 3
     navigation.pathStealthAvoidance = false
     local confirmed = false
+    SC.provideRole("expeditionReturn", "Expedition")
     SC.Expedition = { stalledReturnReceiptFor = function(actor, destination)
         if confirmed and actor == scout and destination == endpoint then return receipt end
     end }
@@ -785,6 +786,7 @@ N.cancel(second, "fixture_done")
 -- Repeated conflict speech is separate from routing and needs sustained clear.
 local speech = 0
 SC.Dialogue = { register = function() end, say = function() speech = speech + 1 return true, "line" end }
+SC.provideRole("orders", "Commands")
 SC.Commands = { peek = function() return { recruited = true } end }
 SC.Banter.reset()
 SC_TEST_CLOCK = 100000

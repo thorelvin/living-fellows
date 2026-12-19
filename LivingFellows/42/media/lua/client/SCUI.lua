@@ -7104,4 +7104,5 @@ end
 UI.installHooks()
 require "SCUIContext"
 
+SC.provideRole("companionControls", "UI")
 return UI

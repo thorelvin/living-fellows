@@ -354,6 +354,7 @@
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Core 'expedition_car_fixture.lua'),
     (Join-Path $Core 'expedition_car_matrix_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -447,6 +448,7 @@
 
 @{ Name = 'logging-area-progress-and-reload'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
     (Join-Path $Client 'SCExpeditionForests.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
@@ -466,6 +468,7 @@
 @{ Name = 'cargo-return-storage-retry'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Core 'expedition_integration_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCLoggingWork.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -489,6 +492,12 @@
     (Join-Path $Client 'SCTaxiFares.lua'),
     (Join-Path $Core 'taxi_fare_recovery_fixture.lua'),
     (Join-Path $Essential 'taxi_recovery_harness.lua')) }
+@{ Name = 'orders-role'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCGuardPost.lua'),
+    (Join-Path $Client 'SCCommands.lua'),
+    (Join-Path $Core 'orders_role_harness.lua')) }
+
 @{ Name = 'camp-role-navigation'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -657,6 +666,7 @@
 @{ Name = 'wood-expedition-integration'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Core 'expedition_integration_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCLoggingWork.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -692,6 +702,7 @@
     (Join-Path $Client 'SCCompanionMap.lua'),
     (Join-Path $Core 'expedition_map_targets_harness.lua')) }
 @{ Name = 'expedition-route'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
     (Join-Path $Core 'expedition_route_harness.lua')) }
 @{ Name = 'navigation-traversal-regression'; Extended = $true; Files = @(

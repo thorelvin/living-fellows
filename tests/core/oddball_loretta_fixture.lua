@@ -366,6 +366,7 @@ SC.Config._setForTests("vehicleBoardRangeSquared", 2.56)
 SC.Config._setForTests("vehicleBoardMaxSpeedKph", 0.5)
 SC.Config._setForTests("vehicleManifestLimit", 8)
 SC.Diagnostics = { report = function() end }
+SC.provideRole("orders", "Commands")
 SC.Commands = { peek = function(actor) return actor and actor.commands end }
 SC.Factions = {
     member = function(group, key) return group.members and group.members[key] end,

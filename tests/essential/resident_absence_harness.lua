@@ -64,6 +64,7 @@ local crew = {getX=function() return 200 end,getY=function() return 100 end,getZ
 records[parked] = {id=parked,actor=crew,recruited=true}
 SC.Registry.idOf = function(actor) if actor == crew then return parked end end
 SC.Handover = {KEY="roster-test-handover",isPaused=function() return false end,retired=function() return false end,bridgeReady=function() return true end}
+SC.provideRole("orders", "Commands")
 SC.Commands = {peek=function() return {order="follow",commandSerial=0} end}
 local world = ModData.getOrCreate(SC.Handover.KEY)
 world.crew = {[parked]={id=parked,serial=0,phase="sheltered",shelterReported=true,nextShelterAt=math.huge}}

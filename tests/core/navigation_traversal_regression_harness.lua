@@ -1224,6 +1224,7 @@ do
     end
     SC.BaseLife.active = function() return active end
     SC.BaseLife.isInside = function(value) return value.inside ~= false end
+    SC.provideRole("campThreats", "BaseAlert")
     SC.BaseAlert = { peek = function() return alarm end }
     local source, goal = square(400, 0), square(409, 9)
     worker.x, worker.y, worker.square = 400.5, 0.5, source

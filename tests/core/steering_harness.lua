@@ -52,6 +52,7 @@ function getCell()
     }
 end
 
+SC.provideRole("companionControls", "UI")
 SC.UI = {
     DEFAULT_STEER_HOTKEY = 27,
     steerHotkey = function() return 27 end,

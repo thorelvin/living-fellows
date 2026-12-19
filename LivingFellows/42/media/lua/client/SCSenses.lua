@@ -646,8 +646,8 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
     current = tonumber(current) or U.nowMs()
     local cohesionAnchor, currentCohesionDistance
     if player and U.isValidActor(player) and U.sameFloor(actor, player)
-        and type(SC.Commands) == "table" and type(SC.Commands.peek) == "function" then
-        local ok, commands = pcall(SC.Commands.peek, actor)
+        and type(SC.role("orders")) == "table" and type(SC.role("orders").peek) == "function" then
+        local ok, commands = pcall(SC.role("orders").peek, actor)
         local order = ok and type(commands) == "table" and commands.order or nil
         if commands and commands.recruited == true
             and (order == "follow" or order == "regroup" or order == "retreat") then

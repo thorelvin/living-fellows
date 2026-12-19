@@ -1061,4 +1061,5 @@ function Route.validDescriptor(value)
         and (value.avoidance == nil or validAvoidance(value.avoidance))
 end
 
+SC.provideRole("roads", "ExpeditionRoute")
 return Route

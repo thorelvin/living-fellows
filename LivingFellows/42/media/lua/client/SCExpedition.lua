@@ -9548,3 +9548,5 @@ Expedition.testWaypointFor = Expedition.routeWaypointFor
 Expedition.testWaypointActiveFor = Expedition.routeWaypointActiveFor
 
 if SC.SaveSections then SC.SaveSections.publish("Expedition", Expedition) end
+
+SC.provideRole("expeditionReturn", "Expedition")

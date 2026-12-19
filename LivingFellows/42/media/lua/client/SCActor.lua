@@ -1277,8 +1277,8 @@ local function finalizeSpawn(actor, profile, provider)
         end
         return nil, failure, not cleaned and actor or nil
     end
-    if SC.Commands and type(SC.Commands.restore) == "function" then
-        local restoredOk, restored, characterReason = pcall(SC.Commands.restore, actor, record)
+    if SC.role("orders") and type(SC.role("orders").restore) == "function" then
+        local restoredOk, restored, characterReason = pcall(SC.role("orders").restore, actor, record)
         if not restoredOk or restored ~= true then
             local failure = "character-depth initialization failed: "
                 .. tostring(characterReason or restored)

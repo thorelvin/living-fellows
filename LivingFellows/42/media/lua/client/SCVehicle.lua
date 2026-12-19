@@ -467,8 +467,8 @@ local function chooseSeat(vehicle, actor, requested, identity, allowDriver)
 end
 
 local function commandState(actor)
-    if SC.Commands and type(SC.Commands.peek) == "function" then
-        local ok, state = pcall(SC.Commands.peek, actor)
+    if SC.role("orders") and type(SC.role("orders").peek) == "function" then
+        local ok, state = pcall(SC.role("orders").peek, actor)
         if ok and type(state) == "table" then return state end
     end
     return nil

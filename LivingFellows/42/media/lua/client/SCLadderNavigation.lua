@@ -301,8 +301,8 @@ local function approach(actor, leg, source, intent, now, onDispatch)
         release(actor, leg, true)
         if not transientRefusal(reason) then ban(leg.state, current, now) end
         U().stop(actor)
-        if reason == "ladder_danger_below" and leg.down and SC.Dialogue and SC.Dialogue.sayNearPlayer then
-            pcall(SC.Dialogue.sayNearPlayer, actor, "ladder.danger")
+        if reason == "ladder_danger_below" and leg.down and SC.role("nearbySpeech") and SC.role("nearbySpeech").sayNearPlayer then
+            pcall(SC.role("nearbySpeech").sayNearPlayer, actor, "ladder.danger")
         end
         return transientRefusal(reason) and not intent.ladderRetreat, reason
     end
@@ -333,16 +333,16 @@ local function approach(actor, leg, source, intent, now, onDispatch)
         Traffic().markLadderStarted(current, actor, entry, start.toSquare)
         leg.phase = "climbing"
         leg.state.lastProgressAt = now
-        if SC.Dialogue and SC.Dialogue.sayNearPlayer then
-            pcall(SC.Dialogue.sayNearPlayer, actor, leg.down and "ladder.down" or "ladder.up")
+        if SC.role("nearbySpeech") and SC.role("nearbySpeech").sayNearPlayer then
+            pcall(SC.role("nearbySpeech").sayNearPlayer, actor, leg.down and "ladder.down" or "ladder.up")
         end
         return true, why or start.action
     end
     if why and type(why) == "string" and why:find("pending", 1, true) then return true, why end
     release(actor, leg, true)
     if not transientRefusal(why) then ban(leg.state, current, now) end
-    if why == "ladder_hands_full" and SC.Dialogue and SC.Dialogue.sayNearPlayer then
-        pcall(SC.Dialogue.sayNearPlayer, actor, "ladder.hands")
+    if why == "ladder_hands_full" and SC.role("nearbySpeech") and SC.role("nearbySpeech").sayNearPlayer then
+        pcall(SC.role("nearbySpeech").sayNearPlayer, actor, "ladder.hands")
     end
     return false, why or "ladder_action_rejected"
 end

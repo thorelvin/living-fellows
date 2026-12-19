@@ -1505,8 +1505,8 @@ local function stealthAvoidanceRequested(actor, movementMode, intent)
         if intent.stealthAvoidance ~= nil then return intent.stealthAvoidance == true end
     end
     if movementMode == "sneak" then return true end
-    if SC.Commands and type(SC.Commands.peek) == "function" then
-        local ok, commands = pcall(SC.Commands.peek, actor)
+    if SC.role("orders") and type(SC.role("orders").peek) == "function" then
+        local ok, commands = pcall(SC.role("orders").peek, actor)
         if ok and type(commands) == "table" then
             return commands.combatDoctrine == "stealth" or commands.weaponPriority == "quiet"
         end
@@ -2946,7 +2946,7 @@ function Navigation._routeSearchSliceBudget(job)
     end
     local loadRead, load = pcall(performance.loadLevel)
     if not loadRead or load ~= 0 then return budget(normal, "load_pressure") end
-    local base, senses, alert = SC.role("camp"), SC.Senses, SC.BaseAlert
+    local base, senses, alert = SC.role("camp"), SC.Senses, SC.role("campThreats")
     if not base or type(base.active) ~= "function" or type(base.isInside) ~= "function"
         or not senses or type(senses.cached) ~= "function"
         or type(senses.isCompleteObservation) ~= "function"
@@ -4348,7 +4348,7 @@ function Navigation._homeApproachSearchForRequest(actor, sourceSquare, requested
     if type(intent) ~= "table" or intent.expeditionHomeApproach ~= true
         or intent.action ~= "ordered_move" or intent.workCampOnly == true
         or intent.draggingBody == true or intent.stealthAvoidance == true then return false end
-    local home = SC.HomeTrip
+    local home = SC.role("homeApproach")
     if not home or type(home.current) ~= "function" or type(home.finalApproachFor) ~= "function"
         or type(home.campUnchanged) ~= "function" then return false end
     local read, active = pcall(home.current)
@@ -7089,7 +7089,7 @@ end
 -- of replacing it with an unchecked engine route to the old waypoint.
 function Navigation._adoptStalledReturnRoute(actor, state, source, goal, intent, now)
     local receipt = intent.stalledReturnReceipt
-    local expedition = SC.Expedition
+    local expedition = SC.role("expeditionReturn")
     if intent.action ~= "ordered_move" or not expedition or not expedition.stalledReturnReceiptFor
         or expedition.stalledReturnReceiptFor(actor, goal) ~= receipt then
         return false, "return_entry_owner_changed"
@@ -7114,7 +7114,7 @@ function Navigation._adoptStalledReturnRoute(actor, state, source, goal, intent,
     if state.nativeLease or state.pathSearch or now > receipt.expiresAt or source ~= receipt.source then
         return false, "return_entry_proof_lost"
     end
-    local route = SC.ExpeditionRoute
+    local route = SC.role("roads")
     if shelter then
         local room = U().call(goal, "getRoom")
         if room == nil or not U().isSquareFree(goal) then return false, "shelter_destination_changed" end

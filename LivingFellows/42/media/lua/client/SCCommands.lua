@@ -3952,4 +3952,5 @@ function Commands.reset(actor)
     end
 end
 
+SC.provideRole("orders", "Commands")
 return Commands

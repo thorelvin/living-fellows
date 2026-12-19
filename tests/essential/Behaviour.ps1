@@ -451,6 +451,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'behaviour.camp-resident-consumers'; ResetLua = 'SCUIBasePolicyFixture.lua'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'camp_resident_consumers_harness.lua'),
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIBounds.lua'), (Join-Path $Client 'SCUIAttention.lua'),
@@ -565,6 +566,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'behaviour.relationship-help'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'relationship_help_harness.lua') }
 @{ Name = 'behaviour.family-pyre'; Files = @(
     (Join-Path $Essential 'caleb_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballCaleb.lua'),
     (Join-Path $Essential 'caleb_harness.lua')) }
 
@@ -657,6 +659,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'barricade_action_harness.lua')) }
 @{ Name = 'home-integration-reach'; Extended = $true; Files = @(
     (Join-Path $Core 'expedition_integration_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -1116,6 +1119,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'oddball-camp-storyteller'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_camp_storyteller_fixture.lua'),
     (Join-Path $ProjectRoot 'LivingFellows\42\media\lua\server\SCCampStorytellerServer.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballCampStoryteller.lua'),
     (Join-Path $Core 'oddball_camp_storyteller_harness.lua')) }
 @{ Name = 'oddball-clem-purdy'; Extended = $true; Files = @(
@@ -1138,6 +1142,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_defense_league_harness.lua')) }
 @{ Name = 'oddball-dehydrated'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_dehydrated_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballDehydrated.lua'),
     (Join-Path $Core 'oddball_dehydrated_harness.lua')) }
 @{ Name = 'oddball-deputy'; Extended = $true; Files = @(
@@ -1162,6 +1167,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_elmer_harness.lua')) }
 @{ Name = 'oddball-final-four'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_final_four_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -1195,6 +1201,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'oddball_fence_threats_harness.lua')) }
 @{ Name = 'oddball-garage-rescue'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_garage_rescue_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballGarageRescue.lua'),
     (Join-Path $Core 'oddball_garage_rescue_harness.lua')) }
 @{ Name = 'oddball-hitchhiker'; Extended = $true; Files = @(
@@ -1223,10 +1230,12 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_prentice_harness.lua')) }
 @{ Name = 'oddball-pyromaniac'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_pyromaniac_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballPyromaniac.lua'),
     (Join-Path $Core 'oddball_pyromaniac_harness.lua')) }
 @{ Name = 'oddball-remaining-gaps'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_remaining_gaps_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballMerle.lua'),
     (Join-Path $Client 'SCOddballSleeper.lua'),
     (Join-Path $Core 'oddball_remaining_gaps_harness.lua')) }
@@ -1240,6 +1249,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_royce_harness.lua')) }
 @{ Name = 'oddball-sealed-and-voice'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_sealed_and_voice_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballSurvivalist.lua'),
     (Join-Path $Client 'SCOddballVoiceActor.lua'),
     (Join-Path $Core 'oddball_sealed_and_voice_harness.lua')) }
@@ -1413,6 +1423,7 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Core 'oddball_lonnie_virgil_harness.lua')) }
 @{ Name = 'oddball-milli'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_milli_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
@@ -1444,6 +1455,7 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Core 'oddball_wendell_harness.lua')) }
 @{ Name = 'strange-folk-behavior'; Extended = $true; Files = @(
     (Join-Path $Core 'strange_folk_behavior_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballRed.lua'),
     (Join-Path $Client 'SCOddballSpiffo.lua'),
     (Join-Path $Client 'SCZombieTargeting.lua'),
@@ -3349,6 +3361,7 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Gameplay 'autonomy_ground_harness.lua')) }
 @{ Name = 'user-comfort'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'user_comfort_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCTales.lua'),
     (Join-Path $Client 'SCBanter.lua'),
     (Join-Path $Client 'SCGestures.lua'),

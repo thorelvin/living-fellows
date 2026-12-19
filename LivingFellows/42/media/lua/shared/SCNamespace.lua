@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.371",
+    release = "0.27.372",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -39,6 +39,24 @@ SC.RoleContracts = SC.RoleContracts or {
             "isOutdoorSquare", "job", "noteWorkAccessChanged", "restriction", "watchMovementPermitted",
         },
     },
+    orders = { kind = "single", members = { "peek", "restore" } },
+    roads = {
+        kind = "single",
+        members = { "escapeRouteAllowed", "plan", "planAvoidingAll", "returnEntryObserved", "stalledReturnPathKey" },
+    },
+    campThreats = { kind = "single", members = { "peek" } },
+    homeApproach = { kind = "single", members = { "campUnchanged", "current", "finalApproachFor" } },
+    expeditionReturn = { kind = "single", members = { "stalledReturnReceiptFor" } },
+    crowdYield = { kind = "single", members = { "crowdYield", "crowdYieldClear" } },
+    nearbySpeech = { kind = "single", members = { "sayNearPlayer" } },
+    companionControls = {
+        kind = "single",
+        members = { "selectedActor", "steerHotkey" },
+        values = { "DEFAULT_STEER_HOTKEY" },
+    },
+    attackState = { kind = "single", members = { "underAttack" } },
+    combatIntent = { kind = "single", members = { "peek" } },
+    spacingDiagnostics = { kind = "single", members = { "debug" } },
 }
 
 SC._roleRegistry = SC._roleRegistry or {

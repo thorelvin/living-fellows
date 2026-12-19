@@ -3328,4 +3328,5 @@ function Banter._sceneStartForTests(...) return sceneStartPulse(...) end
 function Banter._sceneHostForTests() return sceneHost() end
 function Banter._routineForTests(...) return routinePulse(...) end
 
+SC.provideRole("crowdYield", "Banter")
 return Banter

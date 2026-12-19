@@ -6054,4 +6054,5 @@ end
 
 SC.Modules = SC.Modules or {}
 SC.Modules.dialogue = true
+SC.provideRole("nearbySpeech", "Dialogue")
 return Dialogue

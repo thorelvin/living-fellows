@@ -1144,4 +1144,5 @@ function Alert.reset()
     Alert.lastCleared = nil
 end
 
+SC.provideRole("campThreats", "BaseAlert")
 return Alert

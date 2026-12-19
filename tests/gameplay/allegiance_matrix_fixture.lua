@@ -27,6 +27,7 @@ function SC_TEST_ALLEGIANCE_FIXTURE()
         idOf = function(subject) return subject.id end,
         snapshot = function() return roster end,
     }
+    SC.provideRole("orders", "Commands")
     SC.Commands = {
         peek = function(subject)
             trace[#trace + 1] = "peek:" .. subject.id
