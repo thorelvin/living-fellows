@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 [CmdletBinding()]
 param(
-    [string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    [string]$ProjectRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in CmdletBinding parameter defaults.
+if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) }
 $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot)
 $Core = Join-Path $ProjectRoot 'tests\core'
 $Gameplay = Join-Path $ProjectRoot 'tests\gameplay'

@@ -2,7 +2,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$ProjectRoot = '',
     # Fault-injection cases that may run at once. 0 picks a value from the
     # machine. Set it to 1 to read a failure without interleaving.
     [int]$Jobs = 1,
@@ -11,6 +11,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in CmdletBinding parameter defaults.
+if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) }
 $ProjectRoot = [System.IO.Path]::GetFullPath($ProjectRoot)
 . (Join-Path $PSScriptRoot 'InstallerFixtures.ps1')
 . (Join-Path $ProjectRoot 'scripts\ScParallel.ps1')

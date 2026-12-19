@@ -1,6 +1,6 @@
 # Voice topics proposed for add-ons
 
-**Draft for user approval.** These candidates are ordinary gameplay speech with fixed topic IDs. The future add-on kit can expose the approved list.
+**Approved for API 1.0 on 2026-12-19.** These are ordinary gameplay speech with fixed topic IDs. The [API reference](reference.md#topics) is the published list.
 
 The owner supplies the base lines. An extension adds lines to a listed voice key while the existing speaker selection, timing and conditions still apply. Placeholder labels describe the arguments supplied by the trigger. Use a placeholder only when it is listed for that topic.
 

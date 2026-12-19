@@ -282,7 +282,7 @@ local Descriptor = {
         ["companion.died"] = { added = "1.0",
             fields = { companion = "companion ID", at = "real-time milliseconds" } },
         ["companion.left"] = { added = "1.0",
-            fields = { companion = "companion ID", reason = "departure reason" },
+            fields = { companion = "companion ID", reason = "departure reason", at = "real-time milliseconds" },
             detail = "A companion's death is followed by this event with reason retired once removal commits." },
         ["order.changed"] = { added = "1.0",
             fields = { companion = "companion ID", order = "new order", previous = "previous order or nil",

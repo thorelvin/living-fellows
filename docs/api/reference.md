@@ -1255,6 +1255,7 @@ Available since API 1.0.
 
 **Fields**
 
+- `at` — real-time milliseconds
 - `companion` — companion ID
 - `reason` — departure reason
 

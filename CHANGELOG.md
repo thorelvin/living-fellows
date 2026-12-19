@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.395 - API 1.0 review fixes
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- `companion.left` now carries the same real-time `at` timestamp as `companion.recruited` and `companion.died`.
+- The add-on text check also rejects `mod` and its forms, as Living Fellows' own lines already avoid it.
+- The add-on kit and the extended checks run in Windows PowerShell 5.1 again, and the source checks reject scripts that would not.
+
 ## 0.27.394 - Modder API 1.0 kit and examples
 
 Bridge protocol 42.22-isocompanion-41.

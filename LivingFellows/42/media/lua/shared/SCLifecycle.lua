@@ -37,7 +37,7 @@ Lifecycle.contracts = {
         senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
     ["companion.died"] = { kind = "notify", public = true, payload = { "companion", "at" },
         senders = { "SCRuntime.vitalsTask" } },
-    ["companion.left"] = { kind = "notify", public = true, payload = { "companion", "reason" },
+    ["companion.left"] = { kind = "notify", public = true, payload = { "companion", "reason", "at" },
         senders = { "SCLifecycle.Lifecycle.publishDeparture" } },
     ["order.changed"] = { kind = "notify", public = true,
         payload = { "companion", "order", "previous", "serial" },
@@ -138,7 +138,8 @@ end
 
 function Lifecycle.publishDeparture(id, reason)
     if Lifecycle.has("companion.left") then
-        Lifecycle.notify("companion.left", { companion = id, reason = reason })
+        local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
+        Lifecycle.notify("companion.left", { companion = id, reason = reason, at = at })
     end
 end
 

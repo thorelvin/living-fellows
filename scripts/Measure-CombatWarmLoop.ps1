@@ -3,12 +3,14 @@
 # Use this copy's fixtures to compare different checkouts via -ProjectRoot.
 [CmdletBinding()]
 param(
-    [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$ProjectRoot = '',
     [Parameter(Mandatory)][Alias('N')][ValidateRange(0, 1000000)][int]$Iterations,
     [Parameter(Mandatory)][string]$GameRoot
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in CmdletBinding parameter defaults.
+if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent $PSScriptRoot) }
 $FixtureRoot = Split-Path -Parent $PSScriptRoot
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path

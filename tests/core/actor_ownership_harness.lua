@@ -218,7 +218,8 @@ for _, mode in ipairs({ "false", "throw" }) do
             and SC.Actor.ownershipSnapshot().actorCleanups == 0,
         "retire retry did not release exactly once for " .. mode)
     check(#left == before + 1 and left[#left].payload.companion == id
-            and left[#left].payload.reason == "retired" and not left[#left].registered,
+            and left[#left].payload.reason == "retired" and type(left[#left].payload.at) == "number"
+            and not left[#left].registered,
         "only a committed native retirement departs after unregistering")
 end
 check(preparedDeaths == 2,

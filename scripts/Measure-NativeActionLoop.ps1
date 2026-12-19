@@ -2,12 +2,14 @@
 # Compare the real native dispatch and attack matrices in stock Kahlua.
 [CmdletBinding()]
 param(
-    [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$ProjectRoot = '',
     [Parameter(Mandatory)][string]$GameRoot,
     [ValidateRange(0, 1000000)][int]$Iterations = 2000
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in CmdletBinding parameter defaults.
+if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent $PSScriptRoot) }
 $singleSample = $PSBoundParameters.ContainsKey('Iterations')
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path

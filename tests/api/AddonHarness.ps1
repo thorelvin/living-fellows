@@ -5,7 +5,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$ProjectRoot = '',
     [string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid',
     [string[]]$AddonRoot = @(),
     [string]$Scenario,
@@ -15,6 +15,8 @@ param(
     [string]$Control = ''
 )
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in CmdletBinding parameter defaults.
+if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) }
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 $Core = Join-Path $ProjectRoot 'tests/core'

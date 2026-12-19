@@ -15,6 +15,7 @@ MAX_BYTES = 189
 WARN_WORD_COUNT = 18
 FAIL_WORDS = frozenset({
     "tile", "tiles", "moodle", "moodles", "xp", "npc", "npcs", "respawn", "respawns",
+    "mod", "mods", "modded", "modding", "modder", "modders",
 })
 WARN_WORDS = frozenset({"game", "games", "player", "players", "save", "saves", "reload", "reloads"})
 SWEARS = frozenset({

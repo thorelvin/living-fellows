@@ -1212,5 +1212,30 @@ do
 end
 
 
+do
+    -- A scheduled save whose world publication is refused must not tell add-ons
+    -- that it saved: their capture would describe a save that never committed.
+    local refusedNotices, refusedDocument = 0, { sentinel = "prior-refused" }
+    SC.Lifecycle.on("persistence-after-save", "test-scheduled-refusal", function()
+        refusedNotices = refusedNotices + 1
+    end)
+    SC_TEST_SET_WORLD_STORE(setmetatable({}, {
+        __index = function(_, key) if key == "document" then return refusedDocument end end,
+        __newindex = function() error("injected scheduled publication refusal") end,
+    }))
+    local started, startReason = SC.Persistence.requestScheduledSave(stagedPlayer)
+    local status, detail
+    for _ = 1, 10000 do
+        status, detail = SC.Persistence.pulse()
+        if status ~= "yielded" then break end
+    end
+    SC.Lifecycle.off("persistence-after-save", "test-scheduled-refusal")
+    check(started == true, "the refused publication fixture starts a scheduled save: " .. tostring(startReason))
+    check(status == "failed" and string.find(tostring(detail), "save assignment failed", 1, true) ~= nil
+            and refusedNotices == 0,
+        "a refused scheduled publication raises no after-save notice (" .. tostring(status) .. " "
+            .. tostring(detail) .. ")")
+end
+
 SC_TEST_REPORT = "PERSISTENCE_TRANSACTION_KAHLUA_PASS checks=" .. tostring(checks)
 print("PERSISTENCE_TRANSACTION_KAHLUA_PASS checks=" .. tostring(checks))

@@ -500,7 +500,8 @@ rejectReturn = false
 commands.peek(darlaActor).folk = "sleeping_it_off"
 check(recruitment.returnNow(darla, fixture.player, true) and commands.peek(darlaActor).folk == nil,
     "returning a pre-upgrade Sleeper trial also clears the old unqualified stamp")
-check(#recruits == 0 and #voluntary == 1 and voluntary[1].reason == "dismissed",
+check(#recruits == 0 and #voluntary == 1 and voluntary[1].reason == "dismissed"
+        and type(voluntary[1].at) == "number",
     "a rescinded trial publishes its departure and no permanent recruitment")
 check(#orderEvents == 2 and orderEvents[2].previous == "follow" and orderEvents[2].order == "faction_duty"
         and orderEvents[2].serial == commands.peek(darlaActor).commandSerial,

@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.0
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ProjectRoot,
@@ -13,8 +12,9 @@ $reference = Join-Path $ProjectRoot 'docs/api/reference.md'
 if ($LASTEXITCODE -ne 0) { throw 'API reference check failed.' }
 
 function Get-AddonFiles([string]$Folder) {
-    foreach ($file in Get-ChildItem -LiteralPath $Folder -Recurse -File | Sort-Object FullName) {
-        $relative = [IO.Path]::GetRelativePath($Folder, $file.FullName)
+    $root = (Resolve-Path -LiteralPath $Folder).Path.TrimEnd('\', '/')
+    foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object FullName) {
+        $relative = $file.FullName.Substring($root.Length + 1)
         "$relative $((Get-FileHash -LiteralPath $file.FullName).Hash)"
     }
 }

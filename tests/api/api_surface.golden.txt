@@ -1,5 +1,5 @@
 events	companion.died	{"added": "1.0", "fields": {"at": "real-time milliseconds", "companion": "companion ID"}}
-events	companion.left	{"added": "1.0", "detail": "A companion's death is followed by this event with reason retired once removal commits.", "fields": {"companion": "companion ID", "reason": "departure reason"}}
+events	companion.left	{"added": "1.0", "detail": "A companion's death is followed by this event with reason retired once removal commits.", "fields": {"at": "real-time milliseconds", "companion": "companion ID", "reason": "departure reason"}}
 events	companion.recruited	{"added": "1.0", "fields": {"at": "real-time milliseconds", "companion": "companion ID"}}
 events	game.ready	{"added": "1.0", "detail": "The payload is an empty table.", "fields": []}
 events	order.changed	{"added": "1.0", "fields": {"companion": "companion ID", "order": "new order", "previous": "previous order or nil", "serial": "order change sequence number"}}

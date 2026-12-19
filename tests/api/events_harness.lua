@@ -54,7 +54,7 @@ local order = {
 local payloads = {
     { companion = "sc-1", at = 100 },
     { companion = "sc-1", at = 200 },
-    { companion = "sc-1", reason = "retired" },
+    { companion = "sc-1", reason = "retired", at = 300 },
     { companion = "sc-2", order = "stay", previous = "follow", serial = 5 },
     { trip = "1:2", kind = "wood", members = { "sc-2", "sc-3" } },
     { trip = "1:2", kind = "wood", members = { "sc-2", "sc-3" }, outcome = "returned" },
@@ -136,6 +136,18 @@ events.startRuntime(tasks, function() return current end)
 assert(installed == previous, "runtime restart must restore the event task")
 installed(0, 3)
 assert(deliveries == 2, "event queued across scheduler restart is delivered once")
+
+-- An add-on that unsubscribes while its event is queued must not receive it,
+-- while another add-on keeps the channel open and still does.
+local keptTrips, droppedTrips = 0, 0
+first.events.on("trip.departed", function() droppedTrips = droppedTrips + 1 end)
+second.events.on("trip.departed", function() keptTrips = keptTrips + 1 end)
+bus.notify("trip.departed", { trip = "1:3", kind = "wood", members = { "sc-2" } })
+assert(first.events.off("trip.departed"))
+installed(0, 3)
+assert(droppedTrips == 0 and keptTrips == 1,
+    "an add-on that unsubscribes before delivery must not receive the queued event")
+assert(second.events.off("trip.departed") and not bus.has("trip.departed"))
 
 for _ = 1, 5 do
     first.events.on("order.changed", function() error("fixture callback failure") end)

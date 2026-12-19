@@ -45,7 +45,7 @@ Keep tasks small and use their `remainingMs` argument before doing expensive wor
 
 ## Test before distributing
 
-From the Living Fellows checkout, run the kit against the folder that contains `42/mod.info`. It uses the installed Project Zomboid runtime and Python 3.10 or later.
+From the Living Fellows checkout, run the kit against the folder that contains `42/mod.info`. It uses the installed Project Zomboid runtime and Python 3.10 or later, and runs in Windows PowerShell 5.1 or PowerShell 7.
 
 ```powershell
 .\scripts\Test-Addon.ps1 -AddonRoot C:\Mods\CompanionLog

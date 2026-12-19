@@ -10,7 +10,7 @@ The author kit enforces these rules.
 
 - Use printable ASCII and keep each line and clean twin within 189 bytes.
 - Supply a clean twin for a line with profanity. Keep the twin free of profanity and give both variants the same numbered placeholders.
-- Avoid game terminology that a companion would never use in-world. `tile`, `moodle`, `XP`, `NPC` and `respawn` fail the check. `game`, `player`, `save` and `reload` warn because they also have ordinary uses.
+- Avoid game terminology that a companion would never use in-world. `tile`, `moodle`, `XP`, `NPC`, `respawn` and `mod` fail the check. `game`, `player`, `save` and `reload` warn because they also have ordinary uses.
 - Keep modern terms and references out. The checker recognizes a reviewed set of post-July-1993 terms.
 - Aim for 18 words or fewer. Longer lines produce a warning.
 

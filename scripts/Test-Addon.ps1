@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.0
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -18,8 +17,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $log = [IO.Path]::GetTempFileName()
 try {
-    & (Join-Path $kit 'AddonHarness.ps1') -GameRoot $GameRoot -AddonRoot $addon -Kit |
-        Tee-Object -FilePath $log
+    # Tee-Object would write UTF-16 in Windows PowerShell 5.1; the text checker reads UTF-8.
+    $output = @(& (Join-Path $kit 'AddonHarness.ps1') -GameRoot $GameRoot -AddonRoot $addon -Kit)
+    $output
+    [IO.File]::WriteAllLines($log, [string[]]$output)
     & $python -B (Join-Path $kit 'text_rules.py') $log
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Output 'ADDON_TEST_PASS static stock_kahlua text'

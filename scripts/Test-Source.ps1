@@ -13,6 +13,38 @@ $ErrorActionPreference = 'Stop'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $Python = (Get-Command python.exe -ErrorAction Stop).Source
 $parseErrors = @()
+function Get-WindowsPowerShellProblems($Ast) {
+    $requirements = $Ast.ScriptRequirements
+    if ($requirements -and $requirements.RequiredPSVersion -and $requirements.RequiredPSVersion.Major -ge 6) {
+        "1: requires PowerShell $($requirements.RequiredPSVersion); Windows PowerShell 5.1 must run it"
+    }
+    $param = $Ast.ParamBlock
+    if ($param -and @($param.Attributes | Where-Object { $_.TypeName.Name -eq 'CmdletBinding' }).Count -gt 0) {
+        foreach ($parameter in $param.Parameters) {
+            if (-not $parameter.DefaultValue) { continue }
+            $paths = $parameter.DefaultValue.FindAll({ param($node)
+                $node -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                $node.VariablePath.UserPath -in @('PSScriptRoot', 'PSCommandPath') }, $true)
+            if (@($paths).Count -gt 0) {
+                "$($parameter.Extent.StartLineNumber): `$PSScriptRoot is empty in a CmdletBinding parameter default under Windows PowerShell 5.1"
+            }
+        }
+    }
+    foreach ($member in $Ast.FindAll({ param($node)
+            $node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+            $node.Member.Value -eq 'GetRelativePath' }, $true)) {
+        "$($member.Extent.StartLineNumber): GetRelativePath is missing from .NET Framework"
+    }
+    foreach ($command in $Ast.FindAll({ param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Tee-Object' }, $true)) {
+        $toVariable = @($command.CommandElements | Where-Object {
+            $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -like 'Var*' }).Count -gt 0
+        if (-not $toVariable) {
+            "$($command.Extent.StartLineNumber): Tee-Object writes UTF-16 files in Windows PowerShell 5.1"
+        }
+    }
+}
 if ($Scope -ne 'Content') {
 # Generated live runs can contain saves and junctions to external mods.
 $scriptFiles = @(Get-ChildItem -LiteralPath $ProjectRoot -File -Filter '*.ps1')
@@ -24,10 +56,14 @@ foreach ($sourceDirectory in @('scripts', 'tests', 'tools', '.github')) {
 }
 $scriptFiles | ForEach-Object {
     $errors = $null
-    [System.Management.Automation.Language.Parser]::ParseFile(
-        $_.FullName, [ref]$null, [ref]$errors) | Out-Null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+        $_.FullName, [ref]$null, [ref]$errors)
     foreach ($parseError in @($errors)) {
         $parseErrors += "$($_.FullName):$($parseError.Extent.StartLineNumber): $($parseError.Message)"
+    }
+    # Every script must also run in Windows PowerShell 5.1.
+    foreach ($problem in @(Get-WindowsPowerShellProblems $ast)) {
+        $parseErrors += "$($_.FullName):$($problem)"
     }
 }
 if ($parseErrors.Count -gt 0) {
@@ -40,6 +76,7 @@ if ($Scope -ne 'Content') { $tests += 'tests\source\test_release_sync.py' }
 if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_content_references.py',
     'tests\source\test_api_surface.py',
+    'tests\source\test_text_rules.py',
     'tests\source\test_persona_audit.py',
     'tests\source\test_terminal_lock_assets.py',
     'tests\source\test_no_playtest_output.py',
