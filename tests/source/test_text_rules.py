@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 
-from text_rules import VoiceLine, check_text  # noqa: E402
+from text_rules import VoiceLine, check_text, decode  # noqa: E402
 
 
 def findings(raw: str, clean: str | None = None) -> set[tuple[str, str]]:
@@ -36,17 +36,32 @@ CASES = [
 ]
 
 
+LABEL_CASES = [
+    ("Café repairs", set()),
+    ("É" * 24, set()),
+    ("É" * 25, {("ERROR", "byte_cap")}),
+    (decode(r"\ud83d\udd27"), set()),
+    (decode(r"\ud800"), {("ERROR", "non_printable")}),
+    ("Check the moodle", {("ERROR", "game_term")}),
+]
+
+
 def main() -> int:
     failures = []
     for raw, clean, expected in CASES:
         actual = findings(raw, clean)
         if actual != expected:
             failures.append(f"{raw[:40]!r} clean={clean!r}: expected {sorted(expected)}, got {sorted(actual)}")
+    for label, expected in LABEL_CASES:
+        row = VoiceLine("addon", "menu", "folk-menu", 1, label)
+        actual = {(finding.severity, finding.rule) for finding in check_text([row])}
+        if actual != expected:
+            failures.append(f"{label!a}: expected {sorted(expected)}, got {sorted(actual)}")
     for failure in failures:
         print(f"TEXT_RULES_FAIL {failure}", file=sys.stderr)
     if failures:
         return 1
-    print(f"TEXT_RULES_PASS cases={len(CASES)}")
+    print(f"TEXT_RULES_PASS cases={len(CASES) + len(LABEL_CASES)}")
     return 0
 
 

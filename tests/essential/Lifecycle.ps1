@@ -760,6 +760,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCFolkExchange.lua'),
+    (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $ProjectRoot 'tests/api/folk_exchange_harness.lua')) }
 @{ Name = 'trade-persistence-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

@@ -120,6 +120,82 @@ local function hookSearch(id, definitions, handle)
     end
 end
 
+local assetRows, folkIds = {}, {}
+
+local function noteAsset(...)
+    assetRows[table.concat({ ... }, "\t")] = true
+end
+
+local function noteFolkItems(id, purpose, items)
+    for _, item in ipairs(items or {}) do
+        noteAsset("ADDON_FOLK_ITEM", id, purpose, item)
+    end
+end
+
+local function sameItems(first, second)
+    if #first ~= #second then return false end
+    for index, item in ipairs(first) do
+        if item ~= second[index] then return false end
+    end
+    return true
+end
+
+function kit.collectFolk()
+    local SC = LivingFellows
+    local hasFolk = false
+    for _, owner in ipairs(SC.ApiHost.ordered()) do
+        local observed = assert(kit.records[owner.id], "unobserved add-on " .. owner.id)
+        for _, folk in ipairs(owner.folkDefinitions or {}) do
+            local live = assert(SC.Oddballs.definition(folk.id), "missing bound Folk: " .. folk.id)
+            local identity = live.identity
+            assert(identity.forename == folk.identity.forename and identity.surname == folk.identity.surname
+                and identity.gender == folk.identity.gender and identity.outfit == folk.identity.outfit
+                and sameItems(identity.extras or {}, folk.identity.extras)
+                and sameItems(live.kit and live.kit.items or {}, folk.kit),
+                "bound Folk identity or kit differs from its registration: " .. folk.id)
+            observed.folk[folk.id], folkIds[folk.id] = folk, true
+            hasFolk = true
+            noteAsset("ADDON_FOLK_OUTFIT", folk.id, identity.gender, identity.outfit)
+            noteFolkItems(folk.id, "extra", identity.extras)
+            noteFolkItems(folk.id, "kit", live.kit and live.kit.items)
+            for beat, lines in pairs(folk.lines) do
+                SCVoiceTextDump.pool(kit.rows, owner.id, folk.id .. "@line." .. beat, "folk-line", lines)
+            end
+            for _, choice in ipairs(folk.menu) do
+                SCVoiceTextDump.pool(kit.rows, owner.id, folk.id .. "@menu." .. choice.id, "folk-menu", choice.label)
+            end
+        end
+    end
+
+    if hasFolk then
+        local exchange = SC.FolkExchange.run
+        SC.FolkExchange.run = function(group, actor, player, result, speak)
+            local story = group and group.oddball
+            local id = story and story.id
+            if id and folkIds[id] and type(result) == "table" then
+                noteFolkItems(id, "ask", result.ask)
+                noteFolkItems(id, "give", result.give)
+            end
+            return exchange(group, actor, player, result, speak)
+        end
+    end
+end
+
+function kit.folkAssets()
+    local rows = {}
+    for row in pairs(assetRows) do rows[#rows + 1] = row end
+    table.sort(rows)
+    return rows
+end
+
+local function hookFolk(id, handle)
+    if not handle then return end
+    local define = handle.define
+    handle.define = function(spec)
+        return refusal(id .. ".folk.define", define(spec))
+    end
+end
+
 local function hookSave(id, record, handle)
     local section = handle.section
     handle.section = function(spec)
@@ -150,7 +226,7 @@ api.addon = function(spec)
     if not handle then return refusal("API.addon", handle, reason) end
     local id = spec.id
     local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {},
-        searches = {}, handle = handle }
+        searches = {}, folk = {}, handle = handle }
     kit.records[id] = record
     local voice = handle.voice
     local extend, define = voice.extend, voice.define
@@ -161,6 +237,7 @@ api.addon = function(spec)
     hookTasks(id, record, handle.tasks)
     hookSave(id, record, handle.save)
     hookSearch(id, record.searches, handle.trips)
+    hookFolk(id, handle.folk)
     hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
     hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
     return handle

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Check authored dialogue dumped by stock Kahlua."""
+"""Check authored dialogue and menu text dumped by stock Kahlua."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Iterable
 
 
 MAX_BYTES = 189
+FOLK_MENU_BYTES = 48
 WARN_WORD_COUNT = 18
 FAIL_WORDS = frozenset({
     "tile", "tiles", "moodle", "moodles", "xp", "npc", "npcs", "respawn", "respawns",
@@ -73,7 +74,9 @@ def decode(value: str) -> str:
         mark = match.group(1)
         return chr(int(mark, 16)) if mark is not None else "\\"
 
-    return WIRE_ESCAPE.sub(substitute, value)
+    # Kahlua uses UTF-16 and transports a supplementary character as two escapes.
+    units = WIRE_ESCAPE.sub(substitute, value)
+    return units.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
 
 
 def read_dump(path: Path) -> list[VoiceLine]:
@@ -125,7 +128,13 @@ def check_text(lines: Iterable[VoiceLine]) -> list[Finding]:
                 swears.add("christ")
             if not variant.strip():
                 add("ERROR", "empty_line", "line is empty")
-            if any(ord(char) < 32 or ord(char) > 126 for char in variant):
+            if row.voice == "folk-menu":
+                if any(code < 32 or 127 <= code <= 159 or code in {0x2028, 0x2029}
+                        or 0xD800 <= code <= 0xDFFF for code in map(ord, variant)):
+                    add("ERROR", "non_printable", "menu label must contain only printable text")
+                elif (size := len(variant.encode("utf-8"))) > FOLK_MENU_BYTES:
+                    add("ERROR", "byte_cap", f"{size} bytes exceeds {FOLK_MENU_BYTES}")
+            elif any(ord(char) < 32 or ord(char) > 126 for char in variant):
                 add("ERROR", "non_ascii", "line must contain only printable ASCII characters")
             elif len(variant) > MAX_BYTES:
                 add("ERROR", "byte_cap", f"{len(variant)} bytes exceeds {MAX_BYTES}")

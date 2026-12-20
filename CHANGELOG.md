@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.430 - API 1.2 examples and author kit
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Added examples for a recruitable Strange Folk trader and a named supply Search, expanded author-kit checks, and surfaced pending Folk item returns in the support report.
+
 ## 0.27.429 - API 1.2 Folk events
 
 Bridge protocol 42.22-isocompanion-41.

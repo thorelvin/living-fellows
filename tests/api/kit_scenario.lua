@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC, kit = LivingFellows, SC_ADDON_KIT
+local Folk, Search = SC_ADDON_KIT_FOLK, SC_ADDON_KIT_SEARCH
 local phase = SC_ADDON_KIT_PHASE
 local worldKey = "LF_AddonsV1"
 local seedWorld = SC_ADDON_KIT_WORLD or {}
@@ -41,7 +42,12 @@ local function jobInWorld(world, id)
     end
 end
 
+local function appendStatus(status)
+    if status then SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\n" .. status end
+end
+
 if phase == "removed" then
+    local folkStatus, searchStatus = Folk.removed(seedWorld), Search.removed(seedWorld)
     if savedOpenJob then
         local saved = assert(jobInWorld(seedWorld, savedOpenJob), "removal test requires a saved open job")
         assert(saved.type == perimeterKind and saved.state == "pending", "wrong saved job used for removal")
@@ -51,6 +57,8 @@ if phase == "removed" then
     end
     assert(equal(seed, save()), "removing the add-on changed or lost its saved data")
     SC_ADDON_HARNESS_REPORT = "ADDON_KIT_REMOVAL_PASS"
+    appendStatus(folkStatus)
+    appendStatus(searchStatus)
     if savedOpenJob then
         assert(not jobInWorld(SC_TEST_GLOBAL_MOD_DATA, savedOpenJob), "save revived the settled orphan job")
         SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_OPEN_JOB_REMOVAL_PASS"
@@ -59,6 +67,7 @@ if phase == "removed" then
 end
 
 checkRefusals()
+kit.collectFolk()
 local registered, jobs, activities, searches = 0, 0, 0, 0
 local searchItems = {}
 local function checkLabel(kind, observed)
@@ -107,6 +116,8 @@ assert(registered > 0, "the add-on did not register through API.addon during fil
 
 if phase == "restored" then
     SC_ADDON_HARNESS_REPORT = "ADDON_KIT_RESTORE_PASS"
+    appendStatus(Folk.restored(seedWorld))
+    appendStatus(Search.restored(seedWorld))
     if perimeter then
         assert(savedOpenJob and not SC.BaseLife.job(savedOpenJob), "reinstall revived the removed job")
         assert(not jobInWorld(seedWorld, savedOpenJob), "removed save still contains the open job")
@@ -199,7 +210,7 @@ end
 
 local openJob = perimeter and exercisePerimeter()
 local samples = {
-    companion = "sc-kit-companion", at = SC_TEST_CLOCK, order = "stay", previous = "follow",
+    companion = "sc-kit-companion", folk = "builtin", at = SC_TEST_CLOCK, order = "stay", previous = "follow",
     serial = 1, reason = "dismissed", trip = "kit-trip", kind = "scout",
     members = { "sc-kit-companion" }, outcome = "completed", job = "job:1",
 }
@@ -250,6 +261,26 @@ for _, record in pairs(kit.records) do
 end
 checkRefusals()
 
+local folkStatus, searchStatus = Folk.installed(kit.records), Search.installed(kit.records)
+local lynn, repair = kit.records["example.lynn-repair"], kit.records["example.repair-search"]
+if lynn or repair then
+    for _ = 1, 32 do
+        SC_TEST_CLOCK = SC_TEST_CLOCK + 1
+        SC.Scheduler.tick()
+    end
+end
+if lynn then
+    local met, recruited = lynn.events["folk.met"], lynn.events["folk.recruited"]
+    assert(met.payload.folk == "example.lynn-repair:lynn" and recruited.payload.folk == met.payload.folk
+        and string.find(recruited.payload.companion, "^sc%-kit%-folk%-"),
+        "Lynn's example did not receive the real Folk lifecycle events")
+end
+if repair then
+    local departed, returned = repair.events["trip.departed"], repair.events["trip.returned"]
+    assert(departed.payload.category == "example.repair-search:repair_supplies"
+        and returned.payload.category == departed.payload.category and returned.payload.outcome == "returned",
+        "repair supplies did not receive the real Search lifecycle events")
+end
 local store = save()
 for id, record in pairs(kit.records) do
     if record.saved then
@@ -261,6 +292,10 @@ checkRefusals()
 
 SC_ADDON_HARNESS_REPORT = SCVoiceTextDump.report(kit.rows)
     .. "\nADDON_KIT_SCENARIO_PASS events=" .. eventCount .. " tasks=" .. taskCount
+appendStatus(folkStatus)
+appendStatus(searchStatus)
+local folkAssets = kit.folkAssets()
+if #folkAssets > 0 then appendStatus(table.concat(folkAssets, "\n")) end
 if jobs > 0 or activities > 0 then
     SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_LABELS_PASS jobs=" .. jobs
         .. " activities=" .. activities

@@ -163,7 +163,15 @@ public final class AddonKahluaRunner {
         }
         if (!"server-after-init".equals(mode)) execute(fixtures.resolve("world_init.lua"));
         execute(fixtures.resolve("world_start.lua"));
-        if (!"-".equals(scenario)) execute(Path.of(scenario).toRealPath());
+        if (!"-".equals(scenario)) {
+            Path scenarioFile = Path.of(scenario).toRealPath();
+            if ("kit".equals(mode) && fixtures.resolve("kit_scenario.lua").equals(scenarioFile)) {
+                execute(fixtures.resolve("kit_world.lua"));
+                execute(fixtures.resolve("kit_folk.lua"));
+                execute(fixtures.resolve("kit_search.lua"));
+            }
+            execute(scenarioFile);
+        }
         Object observation = environment.rawget("SC_ADDON_HARNESS_REPORT");
         if (observation instanceof String report) System.out.println(report);
         if (completed.size() != loadOrder.size()) {

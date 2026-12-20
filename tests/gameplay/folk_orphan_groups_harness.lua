@@ -3,7 +3,7 @@ local SC = LivingFellows
 local O, F, U = SC.Oddballs, SC.Factions, SC.GameplayUtil
 local liveId, pendingId = "living-orphan", "waiting-orphan"
 local viewer = { x = 10, y = 30, z = 0 }
-local memberActor = { x = 30, y = 30, z = 0, seen = true }
+local memberActor = { x = 30, y = 30, z = 0, seen = true, square = { x = 30, y = 30, z = 0 } }
 local activeRecords, hiddenSquare, diagnostics, roomGuard = {}, { x = 45, y = 50, z = 0, seen = true }, {}, 0
 local removed, retiredPending, readyToRemove = 0, 0, false
 local secondary, secondarySees = {}, true
@@ -99,8 +99,34 @@ assert(O.pulseMissingAddon(active, viewer, 6500) == false)
 assert(O.pulseMissingAddon(pending, viewer, 8499) == false)
 assert(O.pulseMissingAddon(active, viewer, 8499) == false)
 readyToRemove = true
-assert(O.pulseMissingAddon(pending, viewer, 8500) == true and retiredPending == 1)
-assert(O.pulseMissingAddon(active, viewer, 8500) == true and removed == 1)
+-- Supply the one unfinished return through the Trade boundary. Real
+-- FolkExchange and orphan/faction retirement decide when it may settle.
+local item = { type = "Base.Nails" }
+local pendingReturn, returnedItem, returnReady, attempts = item, nil, false, 0
+SC.Trade = {
+    hasPendingFaction = function(id) return id == active.id and pendingReturn ~= nil end,
+    recoverPending = function(player, budget)
+        assert(player == viewer and budget == U.config("tradeRecoveryPerPulse"))
+        assert(removed == 0 and pendingReturn == item)
+        attempts = attempts + 1
+        if not returnReady then return false end
+        returnedItem, pendingReturn = pendingReturn, nil
+        return true
+    end,
+}
+assert(O.pulseMissingAddon(pending, viewer, 8500) == true and retiredPending == 1 and attempts == 0)
+local retired, reason = O.pulseMissingAddon(active, viewer, 8500)
+assert(retired == false and reason == "folk_trade_recovery_pending" and removed == 0 and attempts == 1
+    and active.lifecycle ~= "destroyed" and activeRecords[liveId] and pendingReturn == item,
+    "unseen orphan retired while its Folk item return was still pending")
+retired, reason = O.pulseMissingAddon(active, viewer, 8800)
+assert(retired == false and reason == "folk_trade_recovery_pending"
+    and removed == 0 and attempts == 2 and returnedItem == nil,
+    "unseen orphan did not stay through an unsuccessful Folk return")
+returnReady = true
+assert(O.pulseMissingAddon(active, viewer, 9000) == true and removed == 1
+    and attempts == 3 and pendingReturn == nil and returnedItem == item,
+    "unseen orphan did not retire after returning the exact item")
 assert(pending.lifecycle == "destroyed" and active.lifecycle == "destroyed")
 assert(O.pulseMissingAddon(active, viewer, 9999) == false and removed == 1)
 assert(O.export().retired[active.oddball.id] == "addon_missing"
@@ -108,4 +134,4 @@ assert(O.export().retired[active.oddball.id] == "addon_missing"
     and #diagnostics == 2 and diagnostics[1].reason == "addon_missing"
     and diagnostics[2].reason == "addon_missing" and roomGuard == 0,
     "orphan settlement did not commit one retirement per group")
-SC_TEST_REPORT = "FOLK_ORPHAN_GROUPS_PASS primary_and_secondary_visible=kept continuous_unseen_ms=2000 pending=settled native=settled hostile=idle_then_retired logs=2 room_guard=0"
+SC_TEST_REPORT = "FOLK_ORPHAN_GROUPS_PASS primary_and_secondary_visible=kept continuous_unseen_ms=2000 pending=settled native=settled trade=waited_and_returned hostile=idle_then_retired logs=2 room_guard=0"

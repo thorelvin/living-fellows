@@ -1,0 +1,4 @@
+name=Repair Supplies Search
+id=LivingFellowsRepairSuppliesSearch
+modversion=1.0.0
+require=\LivingFellows

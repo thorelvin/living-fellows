@@ -76,4 +76,38 @@ $searchOutput | Write-Output
 if ($searchResult -ne 0 -or 'ADDON_SEARCH_ITEMS_PASS exact=1' -cnotin $searchOutput) {
     throw 'API 1.2 Search fixture did not verify its exact stock item type.'
 }
-Write-Output 'API_GATE_PASS stage=1.2 examples=3 search=1'
+$oneTwo = @(
+    @{ Name = 'lynn-repair-shop'; Expected = @(
+        'ADDON_KIT_FOLK_PASS definitions=1 choices=2 trades=1 recruited=1',
+        'ADDON_KIT_FOLK_REMOVAL_PASS',
+        'ADDON_KIT_FOLK_REINSTALL_PASS'
+    ) },
+    @{ Name = 'repair-supplies-search'; Expected = @(
+        'ADDON_KIT_SEARCH_WORKFLOW_PASS categories=1 delivered=1',
+        'ADDON_KIT_SEARCH_REMOVAL_PASS',
+        'ADDON_KIT_SEARCH_REINSTALL_PASS',
+        'ADDON_SEARCH_ITEMS_PASS exact=3'
+    ) }
+)
+foreach ($case in $oneTwo) {
+    $name = $case.Name
+    $example = Join-Path $ProjectRoot "addons/examples/$name"
+    $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.2/$name"
+    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) {
+        throw "The $name example differs from its frozen API 1.2 fixture."
+    }
+    $caseOutput = @(& $kit -AddonRoot $example -GameRoot $GameRoot)
+    $caseResult = $LASTEXITCODE
+    $caseOutput | Write-Output
+    if ($caseResult -ne 0) { throw "API 1.2 example failed: $name" }
+    foreach ($expected in $case.Expected) {
+        if ($expected -cnotin $caseOutput) { throw "$name did not report: $expected" }
+    }
+    if (-not ($caseOutput -cmatch '^VOICE_TEXT_PASS lines=[1-9][0-9]* .* errors=0 warnings=0$')) {
+        throw "$name text must pass without warnings."
+    }
+    if ($name -eq 'lynn-repair-shop' -and -not ($caseOutput -cmatch '^ADDON_FOLK_ASSETS_PASS ')) {
+        throw 'The Lynn example did not validate its installed items and outfit.'
+    }
+}
+Write-Output 'API_GATE_PASS stage=1.2 examples=5 search=2'

@@ -1452,7 +1452,8 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     } elseif ($folkOrphan -eq 'recruited') {
         @((Join-Path $Client 'SCFolkIdentity.lua'))
     } else {
-        @((Join-Path $Client 'SCAllegiance.lua'), (Join-Path $Client 'SCFactionBehavior.lua'))
+        @((Join-Path $Client 'SCAllegiance.lua'), (Join-Path $Client 'SCFactionBehavior.lua'),
+            (Join-Path $Client 'SCFolkExchange.lua'))
     }
     @{ Name = "folk-orphan-$folkOrphan"; Extended = $true; Files = $folkRegistrationFiles +
         $folkRegistrationOwners + $orphanSources + @(

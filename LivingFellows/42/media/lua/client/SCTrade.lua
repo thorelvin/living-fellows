@@ -1282,6 +1282,24 @@ function Trade.pendingRecoveryCount()
     return pendingRecoveryCount()
 end
 
+function Trade.pendingFolkReturns()
+    local rows = {}
+    for _, transfer in pairs(pendingRecoveries) do
+        if transfer.folkChoice and transfer.sourceOwner.kind ~= "retired"
+            and transfer.destinationOwner.kind ~= "retired" then
+            local roots = transfer.itemState and transfer.itemState.roots
+            rows[#rows + 1] = {
+                factionId = transfer.factionId,
+                itemType = roots and roots[1] and roots[1].type,
+                attempts = transfer.attempts or 0,
+                serial = transfer.serial,
+            }
+        end
+    end
+    table.sort(rows, function(left, right) return left.serial < right.serial end)
+    return rows
+end
+
 function Trade.hasPendingFaction(factionId)
     if type(factionId) ~= "string" or factionId == "" then return false end
     for _, transfer in pairs(pendingRecoveries) do

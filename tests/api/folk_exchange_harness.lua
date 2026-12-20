@@ -169,6 +169,32 @@ check(not Trade.recoverPending(player, 1, true) and Exchange.blocked(group)
 ok = Exchange.run(group, folk, player, { stage = "escaped" })
 check(not ok and group.oddball.stage == "unmet", "unresolved custody blocks new choices")
 
+-- Keep both owners loaded so these are failed compensations, not paused
+-- owner lookups. Normal pulses must still retry beyond the ordinary cap.
+loaded = true
+local recoveryLimit = SC.GameplayUtil.config("tradeRecoveryMaxAttempts")
+local retryInterval = SC.GameplayUtil.config("tradeRecoveryRetryMaximumMs")
+for attempt = 1, recoveryLimit + 1 do
+    SC_TEST_CLOCK = SC_TEST_CLOCK + retryInterval
+    local settled = Trade.recoverPending(player, 1)
+    local pending = Trade.export().entries[1]
+    check(not settled and pending and pending.recoveryId == receiptId
+        and pending.attempts == attempt and pending.phase == "recovery_pending",
+        "loaded Folk return keeps retrying past the ordinary maximum (attempt " .. attempt .. ")")
+end
+check(Exchange.blocked(group) and group.oddball.stage == "unmet"
+    and saw.container == playerInventory and #playerInventory.items == 3
+    and saw.modData.LF_TradeRecoveryId == receiptId,
+    "pending Folk return keeps exact custody past the ordinary maximum")
+local returnLine = "Folk return pending: example.folk:mechanic (folk-choice-test) | item Base.Saw"
+    .. " | attempts " .. tostring(recoveryLimit + 1)
+local supportReport = SC.Support.summary()
+local matchStart, matchEnd = supportReport:find(returnLine, 1, true)
+check(matchStart and matchStart == supportReport:find("Folk return pending:", 1, true)
+    and not supportReport:find("Folk return pending:", matchEnd + 1, true)
+    and Trade.export().entries[1].attempts == recoveryLimit + 1,
+    "support reports the only pending Folk return without retrying it")
+
 -- Native container restore can give the same marked item a new runtime ID.
 playerInventory.refuseRemove = nil
 playerInventory:Remove(saw)
@@ -176,7 +202,6 @@ local restored = playerInventory:AddItem(item("Base.Saw", saw.modData))
 saw.modData = {}
 check(restored.nativeId ~= saw.nativeId, "fixture rehydrates a new runtime native ID")
 saw = restored
-loaded = true
 folkInventory.refuse = saw
 SC_TEST_CLOCK = SC_TEST_CLOCK + 300001
 check(not Exchange.settled(group, folk, player) and saw.container == nil
@@ -187,6 +212,8 @@ SC_TEST_CLOCK = SC_TEST_CLOCK + 300001
 check(Exchange.settled(group, folk, player) and originalOwners()
     and saw.modData.LF_TradeRecoveryId == nil and Trade.pendingRecoveryCount() == 0,
     "verified retry moves the exact marked object home, once")
+check(not SC.Support.summary():find("Folk return pending:", 1, true),
+    "a settled Folk return disappears from support")
 
 -- If the original was provably detached when the session stopped, its captured
 -- plain inventory snapshot is the only source allowed to rebuild that identity.

@@ -2,9 +2,11 @@
 
 # Living Fellows add-on API
 
-The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. API 1.0 supports voice lines, event listeners, companion snapshots, save sections and background tasks. API 1.1 adds camp snapshots, camp jobs, downtime templates and events for work and activity.
+The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. API 1.0 supports voice lines, event listeners, companion snapshots, save sections and background tasks. API 1.1 adds camp snapshots, camp jobs, downtime templates and events for work and activity. API 1.2 adds supply categories for Search expeditions and Strange Folk encounters.
 
 Start with the [Event Logger](../../addons/examples/event-logger) for a complete 1.0 add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a 1.1 camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
+
+For API 1.2, Lynn's Repair Shop demonstrates conversation, barter and permanent recruitment. Repair Supplies Search adds a list of items for the existing expedition planner. [Strange Folk guide](strange-folk.md) · [Search expeditions guide](search-trips.md)
 
 ## Set up your mod folder
 
@@ -37,7 +39,7 @@ end))
 
 Choose an add-on ID you control. It persists with the add-on's saved data independently of the Workshop title or Project Zomboid mod ID. Declare the lowest API version your add-on needs.
 
-Register `API.addon`, `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `jobs.define` and `downtime.define` at file load. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. Do work that needs a running save from an event or task. `events.on` and `events.off` can also change subscriptions at runtime.
+Register `API.addon`, `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `jobs.define`, `downtime.define`, `trips.search` and `folk.define` at file load. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. Do work that needs a running save from an event or task. `events.on` and `events.off` can also change subscriptions at runtime.
 
 Event callbacks run on later scheduler slices. Another companion can move, die or leave before a callback runs. Use the stable `sc-` companion ID from the event and treat a missing snapshot as normal. Reading all sixteen companions averaged roughly 4.4 ms in the controlled snapshot test. Read on demand or on a slow interval.
 
@@ -57,6 +59,6 @@ From the Living Fellows checkout, run the kit against the folder that contains `
 .\scripts\Test-Addon.ps1 -AddonRoot C:\Mods\CompanionLog
 ```
 
-The kit checks the layout and Lua boundary, runs the registered events and tasks in stock Kahlua, verifies save and removal round trips, and checks authored text with the same rules as Living Fellows. A nonzero exit means the check failed. Review the printed reason and test your add-on in a cloned save for game-specific interactions.
+The kit checks the layout and Lua boundary, runs the registered events and tasks in stock Kahlua, verifies save and removal round trips, and checks authored text with the same rules as Living Fellows. For API 1.2 it also checks installed item types and outfits and exercises Search and Strange Folk registrations. A nonzero exit means the check failed. Review the printed reason and test your add-on in a cloned save for game-specific interactions.
 
 See [Compatibility and saves](compatibility.md) and [Writing companion dialogue](style.md).

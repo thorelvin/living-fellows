@@ -27,6 +27,10 @@ try {
         & $python -B (Join-Path $kit 'check_search_items.py') $log $GameRoot
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
+    if ($output -cmatch '^ADDON_FOLK_(?:ITEM|OUTFIT)\t') {
+        & $python -B (Join-Path $kit 'check_folk_assets.py') $log $GameRoot
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
     Write-Output 'ADDON_TEST_PASS static stock_kahlua text'
 } finally {
     Remove-Item -LiteralPath $log -Force

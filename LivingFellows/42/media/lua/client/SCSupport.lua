@@ -371,6 +371,18 @@ function support.summary(force)
         "Persistence: " .. tostring(persistence.pendingCount or 0) .. " pending, "
             .. tostring(persistence.quarantineCount or 0) .. " quarantined",
     }
+    local folkReturns = safeCall(SC.Trade and SC.Trade.pendingFolkReturns, {})
+    for _, entry in ipairs(folkReturns) do
+        local group = safeCall(function()
+            return SC.Factions and SC.Factions.group and SC.Factions.group(entry.factionId)
+        end)
+        local folk = group and group.oddball and group.oddball.id
+        local faction = redact(entry.factionId):gsub("[%c]", "")
+        local label = folk and (redact(folk) .. " (" .. faction .. ")") or faction
+        lines[#lines + 1] = "Folk return pending: " .. label
+            .. " | item " .. redact(entry.itemType or "unknown")
+            .. " | attempts " .. tostring(entry.attempts)
+    end
     if expedition.active then
         lines[#lines + 1] = "Expedition: active"
             .. (expedition.phase and " | phase " .. tostring(expedition.phase) or "")

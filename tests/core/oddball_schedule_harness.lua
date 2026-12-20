@@ -133,4 +133,33 @@ admitted, reason = pulse()
 check(admitted == true and #created == 1,
     "an older eligible world needs no additional install grace: " .. tostring(reason))
 
+-- An added resident's absolute day refines the ordinary pool and never
+-- overrides the campaign's global availability gate.
+local addedId, addedRoom = "fixture.schedule:late_folk", "fixture-schedule-shop"
+check(O.add({
+    id = addedId, name = "Schedule Fixture", kind = "resident", archetype = "oddball_resident",
+    identity = { forename = "June", surname = "Fixture", gender = "female" },
+    rooms = { [addedRoom] = true }, firstEligibleWorldDay = 5,
+}, {}) == true, "added resident with a world day registers")
+check(O.seal() == true, "ambient pool seals before the added resident becomes eligible")
+fresh(4 * 24, addedRoom)
+admitted, reason = pulse()
+check(admitted == false and reason == "no_eligible_loaded_site" and #created == 0,
+    "added resident appeared on world day four before its firstDay")
+hours = 5 * 24
+admitted, reason = pulse()
+check(admitted == true and #created == 1 and created[1].oddball.id == addedId,
+    "the same world admits the added resident on its firstDay: " .. tostring(reason))
+
+SC.Config._setForTests("oddballFirstEligibleDay", 6)
+fresh(5 * 24, addedRoom)
+admitted, reason = pulse()
+check(admitted == false and reason == "first_day_not_reached" and #created == 0,
+    "an earlier added firstDay cannot bypass the global first day")
+hours = 6 * 24
+admitted, reason = pulse()
+check(admitted == true and #created == 1 and created[1].oddball.id == addedId,
+    "the added resident is eligible when both first-day gates have opened: " .. tostring(reason))
+SC.Config._setForTests("oddballFirstEligibleDay", nil)
+
 SC_TEST_REPORT = "Oddball schedule PASS: " .. checks .. " checks"
