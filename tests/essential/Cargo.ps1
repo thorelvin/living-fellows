@@ -705,6 +705,8 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $Core 'vehicle_key_recovery_harness.lua')) }
+@{ Name = 'camp-supply-transfer-integration'; Extended = $true; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'camp_supply_transfer_integration_harness.lua')) }
 @{ Name = 'camp-supply-search'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

@@ -510,4 +510,75 @@ do
         and overloaded.lastIntent.item==water,"a previously scanned drink that becomes tainted is skipped")
 end
 
+do
+    local life, needs, utility = SC.BaseLife, SC.Needs, SC.GameplayUtil
+    local campSquare = f.makeSquare(52, 52, 0)
+    life.reset()
+    assert(life.create(campSquare, "Water transfer camp"))
+    local bottle = f.item("Base.WaterBottle", "Item", { fluidContainer = {
+        getAmount = function() return 0.5 end,
+        isEmpty = function() return false end,
+        isWaterOnlySource = function() return true end,
+    } })
+    local source, shelf = f.containerObject(campSquare, { bottle })
+    local shelfIndex = #campSquare.objects - 1
+    function shelf:getObjectIndex() return shelfIndex end
+    local marked, row = life.registerStorage(shelf, "water", source)
+    assert(marked, tostring(row))
+
+    local native, move = SC.NativeActions, utility.move
+    local visuals = {}
+    SC.NativeActions = {
+        visualStatus = function(actor) return visuals[actor] end,
+        clearVisual = function(actor) visuals[actor] = nil end,
+    }
+    utility.move = function(actor, mode, intent)
+        if intent.action == "loot_container" and intent.container == source then
+            check(intent.item == bottle, "water fetch starts the visual for the exact bottle")
+            visuals[actor] = "active"
+            return true
+        end
+        return move(actor, mode, intent)
+    end
+
+    local commands = { recruited = true, order = "base_duty" }
+    local function begin(id)
+        local actor = f.actor(id, 52, 52, {})
+        actor.hunger, actor.thirst = 0, 0.9
+        local runtime = { snapshot = quiet }
+        local accepted, why
+        for _ = 1, 8 do
+            f.clock = f.clock + 501
+            accepted, why = needs.update(actor, player, runtime, { commands = commands })
+            if visuals[actor] then break end
+        end
+        check(accepted and why == "camp_supply_looting" and visuals[actor] == "active"
+            and source:contains(bottle) and not actor.inventory:contains(bottle),
+            "real Needs finds marked water and waits for the loot visual: " .. tostring(why)
+                .. " accepted=" .. tostring(accepted) .. " visual=" .. tostring(visuals[actor])
+                .. " source=" .. tostring(source:contains(bottle)) .. " held=" .. #actor.inventory.items)
+        return actor, runtime, #actor.inventory.items
+    end
+
+    local denied, deniedRuntime, deniedHeld = begin("essential-water-denied")
+    assert(life.setStorageCategory(row.id, "memorial"))
+    visuals[denied] = "completed"
+    local accepted, why = needs.update(denied, player, deniedRuntime, { commands = commands })
+    check(not accepted and why == "clean_water_unavailable" and #denied.inventory.items == deniedHeld
+        and not denied.inventory:contains(bottle)
+        and #source.items == 1 and source:contains(bottle) and (source.removeCalls or 0) == 0
+        and visuals[denied] == nil,
+        "water reserved for a memorial during the visual never leaves its storage")
+
+    assert(life.setStorageCategory(row.id, "water"))
+    local replacement, replacementRuntime, replacementHeld = begin("essential-water-replacement")
+    visuals[replacement] = "completed"
+    accepted, why = needs.update(replacement, player, replacementRuntime, { commands = commands })
+    check(accepted and why == "camp_supply_taken" and #source.items == 0 and source.removeCalls == 1
+        and #replacement.inventory.items == replacementHeld + 1 and replacement.inventory:contains(bottle)
+        and bottle:getContainer() == replacement.inventory,
+        "reopening storage lets another Needs caller take the original bottle once")
+    SC.NativeActions, utility.move = native, move
+end
+
 print("BEHAVIOUR_NEEDS_PASS checks=" .. tostring(f.checks()))

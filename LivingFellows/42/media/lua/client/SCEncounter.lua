@@ -709,6 +709,11 @@ local function findPlayerSupply(actor, predicate, options, state, supplyKey)
     return best,waiting
 end
 
+local function supplyAccessAllowed(supply)
+    local allowed, _, storage = Encounter.mayTakeFrom(supply.container)
+    return allowed and (not storage or storageAllows(storage, supply.item))
+end
+
 -- Transaction state is deliberately transient.  Return values are a small
 -- state machine: "taken", "in_progress", "missing", "unsafe", or "error".
 function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
@@ -779,8 +784,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
     end
 
     if options.completeSearch then
-        local allowed,_,storage=Encounter.mayTakeFrom(supply.container)
-        if not allowed or storage and not storageAllows(storage,supply.item)
+        if not supplyAccessAllowed(supply)
             or options.radius and ownerDistance(options.origin or actor,supply.owner)>options.radius then
             return rejectSupply("camp_supply_access_changed")
         end
@@ -856,6 +860,11 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         elseif visualState ~= nil then
             return rejectSupply("camp_supply_animation_" .. tostring(visualState))
         end
+    end
+
+    -- A held source can change during either the approach or the loot action.
+    if not options.completeSearch and not supplyAccessAllowed(supply) then
+        return rejectSupply("camp_supply_access_changed")
     end
 
     local destination = utility.inventory(actor)

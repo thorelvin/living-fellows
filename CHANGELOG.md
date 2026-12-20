@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.410 - Camp storage access at transfer
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Recheck camp storage access and item reserves before taking supplies, including changes made while a companion is walking or searching.
+
 ## 0.27.409 - Save-safe add-on work
 
 Bridge protocol 42.22-isocompanion-41.

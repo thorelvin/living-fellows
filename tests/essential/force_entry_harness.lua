@@ -2,6 +2,7 @@
 -- Stock ISForceOpen, deterministic native outcomes, exact actor/item boundaries.
 local SC, f = LivingFellows, LivingFellows.TestFixture
 local F, N, U = SC.ForceEntry, SC.NativeActions, SC.GameplayUtil
+local liveCamp = SC.BaseLife
 local checks = 0
 local function check(v, message) checks=checks+1; assert(v, "crowbar "..checks..": "..message) end
 ItemTag = ItemTag or {}; ItemTag.CROWBAR="CROWBAR"
@@ -104,15 +105,64 @@ U.containerHasRoom=room
 local borrower=f.actor("force-c",3,3,{}); actorSetup(borrower)
 local knownById=SC.Registry.byId
 SC.Registry.byId=function(id) if id==U.idOf(borrower) then return {actor=borrower} end return knownById(id) end
-local loan=f.item("Base.Crowbar","Weapon",{tags={CROWBAR=true}}); source:AddItem(loan)
-SC.Encounter.takePlayerSupply=function(actor,kind,predicate,options)
-    check(predicate(loan) and options.beforeTransfer(loan,source),"permitted usable stock can be claimed")
-    check(F.protected(loan) and loan:getModData().LF_ForceEntryTool.sourceId==row.id,"receipt precedes transfer")
-    check(U.transferItemVerified(source,actor:getInventory(),loan),"only the original loan item moves")
-    return "taken"
+local loan = f.item("Base.Crowbar", "Weapon", { tags = { CROWBAR = true } })
+local stock, shelf = f.containerObject(borrower:getSquare(), { loan })
+local shelfIndex = #borrower:getSquare().objects - 1
+function shelf:getObjectIndex() return shelfIndex end
+local stubCamp, move, visualStatus = SC.BaseLife, U.move, N.visualStatus
+SC.BaseLife = liveCamp
+liveCamp.reset()
+assert(liveCamp.create(borrower:getSquare(), "Crowbar receipt camp"))
+local marked, markedRow = liveCamp.registerStorage(shelf, "tools", stock)
+assert(marked, tostring(markedRow))
+local animated, persisted, checkedBeforeDebit = false, nil, false
+U.move = function(actor, mode, intent)
+    if actor == borrower and intent.action == "loot_container" then
+        check(intent.item == loan and intent.container == stock and not loan:getModData().LF_ForceEntryTool,
+            "the real camp fetch starts with the exact unclaimed crowbar")
+        animated = true
+        return true
+    end
+    return move(actor, mode, intent)
 end
-F.step(borrower,{}, {},{object=door,snapshot=quiet,borrow=true,useId="borrow",current=function() return true end})
-check(U.inventoryContains(borrower:getInventory(),loan) and not U.inventoryContains(source,loan),"camp borrowing preserves identity")
+N.visualStatus = function(actor, action)
+    if actor == borrower and action == "loot_container" and animated then return "completed" end
+    return visualStatus(actor, action)
+end
+local remove = stock.Remove
+function stock:Remove(item)
+    local receipt = item:getModData().LF_ForceEntryTool
+    check(item == loan and receipt and receipt == persisted and F.protected(item)
+        and receipt.phase == "claimed" and receipt.sourceId == markedRow.id
+        and receipt.actorId == U.idOf(borrower), "the durable claim precedes the exact storage debit")
+    checkedBeforeDebit = true
+    return remove(self, item)
+end
+local borrowed = {}
+local accepted, why = F.step(borrower, {}, borrowed, {
+    object = door, snapshot = quiet, borrow = true, useId = "borrow", current = function() return true end,
+    persist = function()
+        local receipt = loan:getModData().LF_ForceEntryTool
+        if receipt then
+            check(stock:contains(loan) and borrowed.sourceId == markedRow.id
+                and borrowed.toolId == receipt.itemId, "durable claim names the source and item before debit")
+            persisted = receipt
+        end
+    end,
+})
+local crowbars = 0
+for _, item in ipairs(borrower.inventory.items) do
+    if item:getFullType() == loan:getFullType() then
+        check(item == loan, "camp borrowing cannot recreate the crowbar")
+        crowbars = crowbars + 1
+    end
+end
+check(accepted and why == "force_crowbar_finding" and animated and checkedBeforeDebit
+    and stock.removeCalls == 1 and #stock.items == 0 and crowbars == 1
+    and U.inventoryContains(borrower.inventory, loan) and loan:getContainer() == borrower.inventory,
+    "camp borrowing preserves the exact crowbar and withdraws it once: " .. tostring(why)
+        .. " debits=" .. tostring(stock.removeCalls) .. " crowbars=" .. crowbars)
+SC.BaseLife, U.move, N.visualStatus = stubCamp, move, visualStatus
 -- A loan settles once nobody can return it: the borrower died or was
 -- dismissed, or the player took the tool off them. A load still under way
 -- and a withdrawal still in flight keep it.

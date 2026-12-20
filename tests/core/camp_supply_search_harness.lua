@@ -46,12 +46,22 @@ local function shelf(x, y, contents)
         category = "tools", container = container }
 end
 
-local rows = {}
+local rows, outside, storageReads = {}, false, 0
 SC.BaseLife = {
-    isInside = function() return true end,
-    storageRows = function() return rows end,
+    isInside = function() return not outside end,
+    storageRows = function()
+        storageReads = storageReads + 1
+        return rows
+    end,
     resolveContainer = function(storage) return storage.container end,
-    availableCount = function() return 1 end,
+    availableCount = function(storage, kind)
+        if storage.category == "memorial" or storage.withdrawals == false then return 0 end
+        local count = 0
+        for _, item in ipairs(storage.container:getItems()) do
+            if item.kind == kind then count = count + 1 end
+        end
+        return count - (storage.reserve or 0)
+    end,
 }
 SC.Navigation = { requestAny = function() return true, "moving" end }
 U.directInteractionAccess = function(_, owner)
@@ -120,5 +130,196 @@ local foundStatus,_,foundPhase=take(reader)
 check(foundStatus == "in_progress" and foundPhase~="searching",
     "a hammer at the bottom of a full crate is found on the next slice")
 E.cancelPlayerSupply(reader)
+
+-- The transfer cases keep the real verified transfer and removal checks. Only
+-- travel, animation and the storage records stand in for the game world.
+U.directInteractionAccess = function(actor, owner)
+    return actor.atSupply == true, { U.squareOf(owner) }, nil
+end
+SC.Actor = {
+    setMovement = function(actor, _, intent)
+        assert(intent.action == "loot_container" and intent.item and intent.container)
+        actor.visual = not actor.synchronous and "active" or nil
+        return true
+    end,
+}
+SC.NativeActions = {
+    visualStatus = function(actor) return actor.visual end,
+    clearVisual = function(actor)
+        actor.visual, actor.clears = nil, (actor.clears or 0) + 1
+        return true
+    end,
+    cancelVisual = function(actor)
+        actor.visual, actor.cancels = nil, (actor.cancels or 0) + 1
+        return true
+    end,
+}
+
+local fixtureX = 50
+local function transaction(synchronous, completeSearch)
+    fixtureX = fixtureX + 1
+    local hammer, nails = makeItem("Base.Hammer"), makeItem("Base.Nails")
+    local source, storage = shelf(fixtureX, 50, { hammer, nails })
+    local actor, successor = worker(fixtureX - 1, 50), worker(fixtureX - 2, 50)
+    local kept = makeItem("Base.Screwdriver")
+    local fixture = {
+        source = source, storage = storage, hammer = hammer, nails = nails,
+        actor = actor, successor = successor, kept = kept, debits = 0, receipts = 0, nativeChecks = 0,
+    }
+    actor.synchronous = synchronous
+    actor.inventory = { items = { kept } }
+    function actor:getInventory() return self.inventory end
+    function source:isRemoveItemAllowed(item)
+        check(item == hammer, "native removal checked the original item")
+        fixture.nativeChecks = fixture.nativeChecks + 1
+        return not fixture.nativeRefusal
+    end
+    function source:Remove(item)
+        fixture.debits = fixture.debits + 1
+        for index, present in ipairs(self.items) do
+            if present == item then table.remove(self.items, index) return end
+        end
+    end
+    rows, outside = { storage }, false
+    return fixture, {
+        snapshot = quiet.snapshot,
+        completeSearch = completeSearch,
+        beforeTransfer = function(item, from, to)
+            fixture.receipts = fixture.receipts + 1
+            check(fixture.nativeChecks == 1 and fixture.debits == 0,
+                "the receipt runs after native removal permission and before debit")
+            check(item == hammer and from == source and to == actor.inventory
+                and U.inventoryContains(source, hammer) and not U.inventoryContains(to, hammer),
+                "the receipt sees the exact item still in the source")
+            return not fixture.receiptRefusal
+        end,
+    }
+end
+
+local function transferSupply(fixture, options)
+    return E.takePlayerSupply(fixture.actor, "build_hammer", isHammer, options)
+end
+
+local function beginWalk(fixture, options)
+    local state, why = transferSupply(fixture, options)
+    check(state == "in_progress" and why == "moving", "a worker has a held supply while walking")
+    local otherState, otherReason = take(fixture.successor)
+    check(otherState == "in_progress" and otherReason == "camp_supply_reserved",
+        "another worker cannot claim the source before the first worker settles")
+end
+
+local function beginVisual(fixture, options)
+    fixture.actor.atSupply = true
+    local state, why = transferSupply(fixture, options)
+    check(state == "in_progress" and why == "camp_supply_looting" and fixture.actor.visual == "active",
+        "the exact supply still belongs to the source during the search animation")
+end
+
+local function sourceUnchanged(fixture, expectedNativeChecks, expectedReceipts)
+    local items, destination = fixture.source.items, fixture.actor.inventory.items
+    check(#items == 2 and items[1] == fixture.hammer and items[2] == fixture.nails
+        and #destination == 1 and destination[1] == fixture.kept,
+        "the exact source and destination inventories remain intact")
+    check(fixture.debits == 0 and fixture.nativeChecks == expectedNativeChecks
+        and fixture.receipts == expectedReceipts, "a refusal never reaches later transfer work or debits")
+    check(fixture.actor.visual == nil, "the exact search visual is released")
+end
+
+local function claimAgain(fixture)
+    fixture.storage.category = "tools"
+    fixture.storage.withdrawals, fixture.storage.reserve = nil, nil
+    rows = { fixture.storage }
+    local state, why = take(fixture.successor)
+    check(state == "in_progress" and why == "moving", "a different worker can reclaim the released source")
+    E.cancelPlayerSupply(fixture.successor)
+end
+
+local function successfulTransfer(fixture, options)
+    local status, why, item = transferSupply(fixture, options)
+    check(status == "taken" and why == "camp_supply_taken" and item == fixture.hammer,
+        "an allowed transfer gives the worker the exact hammer")
+    check(#fixture.source.items == 1 and fixture.source.items[1] == fixture.nails
+        and #fixture.actor.inventory.items == 2 and fixture.actor.inventory.items[1] == fixture.kept
+        and fixture.actor.inventory.items[2] == fixture.hammer, "only the original hammer moves")
+    check(transferSupply(fixture, options) == "missing" and fixture.debits == 1 and fixture.receipts == 1,
+        "a second call cannot debit or record the same transfer twice")
+end
+
+local allowed, allowedOptions = transaction()
+beginWalk(allowed, allowedOptions)
+beginVisual(allowed, allowedOptions)
+allowed.actor.visual = "completed"
+successfulTransfer(allowed, allowedOptions)
+check(allowed.actor.clears == 1, "the completed animation is cleared once")
+
+local revocations = {
+    { "withdrawals off", function(storage) storage.withdrawals = false end },
+    { "memorial", function(storage) storage.category = "memorial" end },
+    { "unmarked", function() rows = {} end },
+    { "reserve raised", function(storage) storage.reserve = 1 end },
+}
+local failedRevocations = {}
+for _, revocation in ipairs(revocations) do
+    local name, revoke = revocation[1], revocation[2]
+    for _, moment in ipairs({ "walking", "visual" }) do
+        local fixture, options = transaction()
+        beginWalk(fixture, options)
+        if moment == "visual" then beginVisual(fixture, options) end
+        revoke(fixture.storage)
+        local before = storageReads
+        local state = transferSupply(fixture, options)
+        check(state == "in_progress" and storageReads == before,
+            name .. " during " .. moment .. " does not rescan on an unfinished step")
+        if moment == "walking" then beginVisual(fixture, options) end
+        fixture.actor.visual = "completed"
+        local result, reason = transferSupply(fixture, options)
+        if result ~= "error" or reason ~= "camp_supply_access_changed" then
+            failedRevocations[#failedRevocations + 1] = name .. " during " .. moment .. " returned " .. tostring(result)
+        else
+            sourceUnchanged(fixture, 0, 0)
+            check(fixture.actor.clears == 1 and not fixture.actor.cancels, "the completed visual was cleared once")
+            claimAgain(fixture)
+        end
+    end
+end
+check(#failedRevocations == 0, table.concat(failedRevocations, ", "))
+
+local sync, syncOptions = transaction(true)
+beginWalk(sync, syncOptions)
+sync.storage.withdrawals, sync.actor.atSupply = false, true
+local syncResult, syncReason = transferSupply(sync, syncOptions)
+check(syncResult == "error" and syncReason == "camp_supply_access_changed", "synchronous transfer rechecks the held source")
+sourceUnchanged(sync, 0, 0)
+claimAgain(sync)
+
+local outsideSource, outsideOptions = transaction(true)
+outside, rows = true, {}
+check(E.markPlayerOpened(outsideSource.source), "the player has opened the outside source")
+outsideSource.actor.atSupply = true
+successfulTransfer(outsideSource, outsideOptions)
+
+local reserved, reservedOptions = transaction(false, true)
+beginWalk(reserved, reservedOptions)
+beginVisual(reserved, reservedOptions)
+reserved.storage.withdrawals = false
+local reservedState, reservedReason = transferSupply(reserved, reservedOptions)
+check(reservedState == "error" and reservedReason == "camp_supply_access_changed",
+    "complete search keeps its early permission check")
+sourceUnchanged(reserved, 0, 0)
+check(reserved.actor.cancels == 1 and not reserved.actor.clears,
+    "early complete-search denial cancels its still-active visual")
+claimAgain(reserved)
+
+for _, refusal in ipairs({ "native", "receipt" }) do
+    local fixture, options = transaction(true)
+    beginWalk(fixture, options)
+    fixture.actor.atSupply = true
+    fixture.nativeRefusal, fixture.receiptRefusal = refusal == "native", refusal == "receipt"
+    local state, reason = transferSupply(fixture, options)
+    local expected = refusal == "native" and "source_item_rejected" or "camp_supply_receipt_rejected"
+    check(state == "error" and reason == expected, refusal .. " refusal keeps its original reason")
+    sourceUnchanged(fixture, 1, refusal == "native" and 0 or 1)
+    claimAgain(fixture)
+end
 
 SC_TEST_REPORT = "CAMP_SUPPLY_SEARCH_PASS checks=" .. checks
