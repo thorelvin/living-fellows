@@ -3,6 +3,8 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
+if not SC.SearchDefinition and type(require) == "function" then require "SCSearchDefinition" end
+local Definition = SC.SearchDefinition
 local Categories = {}
 SC.SupplyCategories = Categories
 
@@ -71,12 +73,6 @@ local stock = {
         weight = { 5, 10, 3, 5, 3, 3 } },
 }
 
-local storageNames = {
-    "food", "fresh_food", "preservation_supplies", "preserved_reserve", "water", "medical",
-    "tools", "construction", "crafting", "literature", "weapons", "ammunition", "clothing",
-    "valuables", "general", "output", "memorial", "farming", "milk", "manure",
-}
-
 -- Build 42 weapon-bearing rooms and their most likely containers.
 Categories.weaponRoomTokens = {
     "gun", "knife", "tool", "hunting", "army", "military", "pawn", "camping", "outdoor",
@@ -101,7 +97,7 @@ local byId = {}
 local addedCount, sealed = 0, false
 
 local storageLabel = {}
-for index, id in ipairs(storageNames) do
+for index, id in ipairs(Definition.storageNames) do
     local key = "UI_SC_Base_Storage_" .. id
     Categories.storageIds[id], storageLabel[id] = true, key
     Categories.storageOptions[index] = { id = id, key = key }
@@ -146,77 +142,16 @@ function Categories.seal()
     return true
 end
 
-local function text(value)
-    return type(value) == "string" and #value <= 160 and value:find("%S") ~= nil
-        and value:find("%c") == nil
-end
-
-local function copyStrings(source, limit)
-    if type(source) ~= "table" or getmetatable(source) ~= nil then return nil end
-    local count, copy = 0, {}
-    for index, value in pairs(source) do
-        if type(index) ~= "number" or index < 1 or index > limit or index ~= math.floor(index)
-            or not text(value) then return nil end
-        copy[index] = value
-        count = count + 1
-    end
-    for index = 1, count do
-        if copy[index] == nil then return nil end
-    end
-    return copy
-end
-
-local function matchKeys(items)
-    local types, tags = {}, nil
-    for _, entry in ipairs(items) do
-        local tag = entry:match("^tag:(.+)$")
-        if tag then
-            tag = tag:lower()
-            if not tag:find(":", 1, true) then tag = "base:" .. tag end
-            if not tag:match("^[%w_.%-]+:[%w_./%-]+$") then return nil end
-            tags = tags or {}
-            tags[tag] = true
-        elseif entry:match("^[%w_%-]+%.[%w_%-]+$") then
-            types[entry] = true
-        else
-            return nil
-        end
-    end
-    return types, tags
-end
-
 function Categories.add(spec)
     if sealed then return false, "api_sealed" end
-    if type(spec) ~= "table" or getmetatable(spec) ~= nil then return false, "trip_definition_invalid" end
-    local id, label = spec.id, spec.label
-    if not SC.StableValue.isAddonKind(id) or not text(label) then
-        return false, "trip_definition_invalid"
-    end
+    if not Definition.validHeader(spec) then return false, "trip_definition_invalid" end
+    local id = spec.id
     if byId[id] then return false, "trip_name_taken" end
-    if addedCount >= 16 then return false, "trip_limit_reached" end
-    local destination = spec.storage == nil and "general" or spec.storage
-    local quantity = spec.maxQuantity == nil and 8 or spec.maxQuantity
-    if type(destination) ~= "string" or not Categories.storageIds[destination] or type(quantity) ~= "number"
-        or quantity < 1 or quantity > 16 or quantity ~= math.floor(quantity) then
-        return false, "trip_definition_invalid"
-    end
-    local rooms
-    if spec.roomContains ~= nil then
-        rooms = copyStrings(spec.roomContains, 16)
-        if not rooms then return false, "trip_definition_invalid" end
-        for index, room in ipairs(rooms) do rooms[index] = room:lower() end
-    end
-    local items = copyStrings(spec.items, 64)
-    if not items or #items == 0 then return false, "trip_items_invalid" end
-    local types, tags = matchKeys(items)
-    if not types then return false, "trip_items_invalid" end
-
-    local row = {
-        id = id, label = label, added = true, items = items, roomContains = rooms,
-        storage = destination, maxQuantity = quantity, itemTypes = types, itemTags = tags,
-    }
+    if addedCount >= Definition.maxAdded then return false, "trip_limit_reached" end
+    local row, reason = Definition.copyOptions(spec)
+    if not row then return false, reason end
     byId[id], Categories.added[id], Categories.requestIds[id] = row, row, true
-    Categories.searchOptions[#Categories.searchOptions + 1] = { value = id, label = label }
+    Categories.searchOptions[#Categories.searchOptions + 1] = { value = id, label = row.label }
     addedCount = addedCount + 1
     return true
 end

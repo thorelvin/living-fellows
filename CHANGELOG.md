@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.427 - API 1.2 add-on Search
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Register named add-on supply searches in the existing planner and carry their category through departure and return, including when an add-on is removed.
+
 ## 0.27.425 - Recover saves when add-ons are removed
 
 Bridge protocol 42.22-isocompanion-41.

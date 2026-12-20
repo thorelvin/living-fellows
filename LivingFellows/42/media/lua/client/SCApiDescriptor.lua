@@ -5,7 +5,7 @@ LivingFellows = LivingFellows or {}
 
 local Descriptor = {
     properties = {
-        ["API.version"] = { added = "1.0", type = "string", value = "1.1" },
+        ["API.version"] = { added = "1.0", type = "string", value = "1.2" },
         ["API.deprecated"] = { added = "1.0", type = "table" },
         ["lf.voice"] = { added = "1.0", type = "VoiceHandle" },
         ["lf.events"] = { added = "1.0", type = "EventHandle" },
@@ -14,6 +14,7 @@ local Descriptor = {
         ["lf.camp"] = { added = "1.1", type = "CampHandle" },
         ["lf.jobs"] = { added = "1.1", type = "JobHandle" },
         ["lf.downtime"] = { added = "1.1", type = "DowntimeHandle" },
+        ["lf.trips"] = { added = "1.2", type = "TripHandle" },
     },
     functions = {
         ["API.addon"] = {
@@ -49,6 +50,13 @@ local Descriptor = {
             reasons = { "api_sealed", "invalid_name", "duplicate_kind", "invalid_family", "unknown_pose",
                 "pose_unavailable_for_place", "invalid_downtime_definition" },
             detail = "Collects an ambient downtime activity at file load. Living Fellows assigns its namespace and manages selection, safe approach, interruption and per-companion cooldown.",
+        },
+        ["lf.trips.search"] = {
+            added = "1.2", arguments = { "definition:SearchDefinition" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_sealed", "trip_definition_invalid", "trip_name_taken",
+                "trip_items_invalid", "trip_limit_reached" },
+            detail = "Queues a copied add-on category for Search for supplies under Supplies to find. Living Fellows qualifies its name with the owner's add-on ID and binds categories in add-on ID order at seal. Up to 16 categories bind globally.",
         },
         ["lf.tasks.every"] = {
             added = "1.0", arguments = { "definition:TaskDefinition" },
@@ -122,6 +130,19 @@ local Descriptor = {
         },
     },
     records = {
+        TripHandle = { added = "1.2", fields = { search = "function" } },
+        SearchDefinition = {
+            added = "1.2",
+            fields = {
+                name = "string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes",
+                label = "nonblank printable ASCII string, at most 48 bytes",
+                items = "dense array of 1–64 exact script item types or tag references, 160 bytes per entry",
+                roomContains = "optional list of up to 16 literal case-insensitive room fragments, 160 bytes per entry",
+                storage = "optional stock storage category ID, defaults to general",
+                maxQuantity = "optional integer from 1 to 16, defaults to 8",
+            },
+            detail = "Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.",
+        },
         CampHandle = { added = "1.1", fields = { get = "function" } },
         CampPoint = { added = "1.1", fields = { x = "number", y = "number", z = "number" } },
         CampArea = { added = "1.1", fields = {
@@ -216,7 +237,8 @@ local Descriptor = {
         AddonHandle = {
             added = "1.0",
             fields = { isActive = "function", camp = "CampHandle", jobs = "JobHandle", downtime = "DowntimeHandle", voice = "VoiceHandle",
-                events = "EventHandle", companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle" },
+                events = "EventHandle", companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle",
+                trips = "TripHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },
@@ -378,11 +400,17 @@ local Descriptor = {
         ["order.changed"] = { added = "1.0",
             fields = { companion = "companion ID", order = "new order", previous = "previous order or nil",
                 serial = "order change sequence number" } },
-        ["trip.departed"] = { added = "1.0",
-            fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs" } },
-        ["trip.returned"] = { added = "1.0",
+        ["trip.departed"] = { added = "1.0", payload = { "trip", "kind", "members", "category" },
+            optional = { "category" },
             fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs",
-                outcome = "return outcome" } },
+                category = "optional exact namespaced add-on Search category, added in API 1.2" },
+            detail = "An add-on Search reports kind search and includes its category. Stock trips omit category." },
+        ["trip.returned"] = { added = "1.0", payload = { "trip", "kind", "members", "outcome", "category" },
+            optional = { "category" },
+            fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs",
+                outcome = "return outcome",
+                category = "optional exact namespaced add-on Search category, added in API 1.2" },
+            detail = "An add-on Search keeps the departed kind and category when it returns, including after removal of the add-on. Stock trips omit category." },
         ["game.ready"] = { added = "1.0", fields = {}, detail = "The payload is an empty table." },
         ["job.started"] = { added = "1.1", payload = { "companion", "kind", "job" },
             fields = { companion = "companion ID", kind = "JobKind or exact namespaced add-on job ID",

@@ -113,6 +113,8 @@ local function copyPayload(name, source)
             if not id(value) then return end
         elseif field == "at" or field == "serial" then
             if type(value) ~= "number" or value ~= value or value < 0 or value == math.huge then return end
+        elseif field == "category" then
+            if value ~= nil and (source.kind ~= "search" or not SC.StableValue.isAddonKind(value)) then return end
         elseif field ~= "previous" or value ~= nil then
             if type(value) ~= "string" or #value == 0 or #value > 96 then return end
         end

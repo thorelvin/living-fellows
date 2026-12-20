@@ -73,6 +73,7 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
             $fixtures.Add(@{ Path = $file; Name = $name; Slot = $production.Count })
         }
     }
+    $needsSupplyCategories = $production.Name -cmatch '^SC(?:BaseLife|Bootstrap|Encounter|Expedition(?:Kinds|Integration)?|Logistics|UI(?:Context|Expeditions|ExpeditionPresets|HomeTrip)?)\.lua$'
     $providers = @(
         if (!$Group.NoConfig -and $production.Count -gt 0) {
             'LivingFellows/42/media/lua/shared/SCConfig.lua'
@@ -90,8 +91,11 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Combat|GuardPost|MeleeKiting)\.lua$') {
             'LivingFellows/42/media/lua/client/SCCombatActionTypes.lua'
         }
-        if ($production.Name -cmatch '^SC(?:BaseLife|Bootstrap|Encounter|Expedition(?:Kinds|Integration)?|Logistics|UI(?:Context|Expeditions|ExpeditionPresets|HomeTrip)?)\.lua$') {
+        if ($needsSupplyCategories -or $production.Name -cmatch '^(?:LivingFellowsAPI|SCSearchDefinition|SCSupplyCategories)\.lua$') {
             'LivingFellows/42/media/lua/shared/SCStableValue.lua'
+            'LivingFellows/42/media/lua/shared/SCSearchDefinition.lua'
+        }
+        if ($needsSupplyCategories) {
             'LivingFellows/42/media/lua/client/SCSupplyCategories.lua'
         }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Persistence|FolkSaves)\.lua$') {

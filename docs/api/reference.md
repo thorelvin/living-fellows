@@ -22,7 +22,7 @@ Available since API 1.0.
 
 **Value**
 
-`1.1`
+`1.2`
 
 ### `lf.camp`
 
@@ -71,6 +71,14 @@ Available since API 1.0.
 **Type**
 
 `SaveHandle`
+
+### `lf.trips`
+
+Available since API 1.2.
+
+**Type**
+
+`TripHandle`
 
 ### `lf.voice`
 
@@ -314,6 +322,31 @@ Available since API 1.0.
 - `task_callback_invalid`
 - `task_name_taken`
 
+### `lf.trips.search`
+
+Available since API 1.2.
+
+**Arguments**
+
+- `definition:SearchDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `trip_definition_invalid`
+- `trip_name_taken`
+- `trip_items_invalid`
+- `trip_limit_reached`
+
+**Detail**
+
+`Queues a copied add-on category for Search for supplies under Supplies to find. Living Fellows qualifies its name with the owner's add-on ID and binds categories in add-on ID order at seal. Up to 16 categories bind globally.`
+
 ### `lf.voice.define`
 
 Available since API 1.0.
@@ -434,6 +467,7 @@ Available since API 1.0.
 - `jobs` — JobHandle
 - `save` — SaveHandle
 - `tasks` — Tasks
+- `trips` — TripHandle
 - `voice` — VoiceHandle
 
 ### `AddonSummary`
@@ -689,6 +723,23 @@ Available since API 1.0.
 
 `The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.`
 
+### `SearchDefinition`
+
+Available since API 1.2.
+
+**Fields**
+
+- `items` — dense array of 1–64 exact script item types or tag references, 160 bytes per entry
+- `label` — nonblank printable ASCII string, at most 48 bytes
+- `maxQuantity` — optional integer from 1 to 16, defaults to 8
+- `name` — string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes
+- `roomContains` — optional list of up to 16 literal case-insensitive room fragments, 160 bytes per entry
+- `storage` — optional stock storage category ID, defaults to general
+
+**Detail**
+
+`Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.`
+
 ### `TaskDefinition`
 
 Available since API 1.0.
@@ -707,6 +758,14 @@ Available since API 1.0.
 **Fields**
 
 - `every` — function
+
+### `TripHandle`
+
+Available since API 1.2.
+
+**Fields**
+
+- `search` — function
 
 ### `VoiceArguments`
 
@@ -1690,22 +1749,55 @@ Available since API 1.0.
 
 Available since API 1.0.
 
+**Payload**
+
+- `trip`
+- `kind`
+- `members`
+- `category`
+
+**Optional**
+
+- `category`
+
 **Fields**
 
+- `category` — optional exact namespaced add-on Search category, added in API 1.2
 - `kind` — expedition kind
 - `members` — array of companion IDs
 - `trip` — trip ID
+
+**Detail**
+
+`An add-on Search reports kind search and includes its category. Stock trips omit category.`
 
 ### `trip.returned`
 
 Available since API 1.0.
 
+**Payload**
+
+- `trip`
+- `kind`
+- `members`
+- `outcome`
+- `category`
+
+**Optional**
+
+- `category`
+
 **Fields**
 
+- `category` — optional exact namespaced add-on Search category, added in API 1.2
 - `kind` — expedition kind
 - `members` — array of companion IDs
 - `outcome` — return outcome
 - `trip` — trip ID
+
+**Detail**
+
+`An add-on Search keeps the departed kind and category when it returns, including after removal of the add-on. Stock trips omit category.`
 
 ## Snapshot
 

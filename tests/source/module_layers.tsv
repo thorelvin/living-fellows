@@ -59,6 +59,7 @@ shared/SCNativeList.lua	core	Foundation and engine utility
 shared/SCNet.lua	core	Foundation and engine utility
 shared/SCRegistry.lua	core	Runtime services
 shared/SCSaveSections.lua	core	Foundation and engine utility
+shared/SCSearchDefinition.lua	core	Plain Search definition validation and category data
 shared/SCStableValue.lua	core	Foundation and engine utility
 shared/SCTransaction.lua	core	Foundation and engine utility
 shared/SCVitals.lua	core	Runtime services

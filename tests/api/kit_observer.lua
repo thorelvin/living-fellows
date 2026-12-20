@@ -104,6 +104,22 @@ local function hookWork(id, definitions, handle, surface, callbackName)
     end
 end
 
+local function hookSearch(id, definitions, handle)
+    if not handle then return end
+    local search = handle.search
+    handle.search = function(spec)
+        local accepted, reason = search(spec)
+        if accepted then
+            local kind = id .. ":" .. spec.name
+            local observed = { label = spec.label, items = {} }
+            for index, item in ipairs(spec.items) do observed.items[index] = item end
+            definitions[kind] = observed
+            SCVoiceTextDump.pool(kit.rows, id, kind .. "@label", "search", observed.label)
+        end
+        return refusal(id .. ".trips.search", accepted, reason)
+    end
+end
+
 local function hookSave(id, record, handle)
     local section = handle.section
     handle.section = function(spec)
@@ -133,7 +149,8 @@ api.addon = function(spec)
     local handle, reason = addon(spec)
     if not handle then return refusal("API.addon", handle, reason) end
     local id = spec.id
-    local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {}, handle = handle }
+    local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {},
+        searches = {}, handle = handle }
     kit.records[id] = record
     local voice = handle.voice
     local extend, define = voice.extend, voice.define
@@ -143,6 +160,7 @@ api.addon = function(spec)
     hookEvents(id, record, handle.events)
     hookTasks(id, record, handle.tasks)
     hookSave(id, record, handle.save)
+    hookSearch(id, record.searches, handle.trips)
     hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
     hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
     return handle

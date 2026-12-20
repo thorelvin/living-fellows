@@ -134,6 +134,26 @@
     (Join-Path $Client 'SCExpeditionKinds.lua'),
     (Join-Path $Gameplay 'expedition_templates_harness.lua')) }
 
+@{ Name = 'api-trip-search-events'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSearchDefinition.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCSupplyCategories.lua'),
+    (Join-Path $Client 'SCExpeditionPhases.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Client 'SCForceEntry.lua'),
+    (Join-Path $Client 'SCExpeditionTrapLine.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'trip_event_harness.lua')) }
+
 @{ Name = 'expedition-orphan-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Core 'expedition_integration_fixture.lua'),

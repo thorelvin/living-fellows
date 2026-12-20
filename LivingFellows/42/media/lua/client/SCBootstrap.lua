@@ -689,6 +689,9 @@ local function onInitGlobalModData(isNewGame)
         if SC.ApiHost.bindDowntime and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindDowntime(SC.Downtime)
         end
+        if SC.ApiHost.bindSearch and SC.ApiHost.hasAddons() then
+            SC.ApiHost.bindSearch(SC.SupplyCategories.add)
+        end
         SC.ApiHost.seal()
     end
     SC.SupplyCategories.seal()

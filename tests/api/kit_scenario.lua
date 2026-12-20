@@ -59,11 +59,12 @@ if phase == "removed" then
 end
 
 checkRefusals()
-local registered, jobs, activities = 0, 0, 0
+local registered, jobs, activities, searches = 0, 0, 0, 0
+local searchItems = {}
 local function checkLabel(kind, observed)
     local label = observed.label
     assert(type(label) == "string" and #label <= 48 and string.find(label, "%S")
-        and not string.find(label, "[^ -~]"), "invalid work label for " .. kind)
+        and not string.find(label, "[^ -~]"), "invalid add-on label for " .. kind)
 end
 
 local perimeter = kit.records[perimeterId]
@@ -83,6 +84,18 @@ for id, record in pairs(kit.records) do
         checkLabel(kind, observed)
         assert(SC.DowntimeActivities.forRequest(kind), "missing registered downtime: " .. kind)
         activities = activities + 1
+    end
+    for kind, observed in pairs(record.searches) do
+        checkLabel(kind, observed)
+        local category = SC.SupplyCategories.byId(kind)
+        assert(category and category.added and category.label == observed.label and equal(category.items, observed.items),
+            "missing exact registered Search category: " .. kind)
+        searches = searches + 1
+        for _, item in ipairs(observed.items) do
+            if string.sub(item, 1, 4) ~= "tag:" then
+                searchItems[#searchItems + 1] = table.concat({ "ADDON_SEARCH_ITEM", kind, item }, "\t")
+            end
+        end
     end
     if phase == "restored" and record.restored then
         local entry = seed and seed.addons[id]
@@ -207,10 +220,13 @@ for name in pairs(events) do names[#names + 1] = name end
 table.sort(names)
 for _, name in ipairs(names) do
     local contract = assert(SC.ApiDescriptor.events[name], "missing public event descriptor: " .. name)
-    local payload = {}
+    local payload, optional = {}, {}
+    for _, key in ipairs(contract.optional or {}) do optional[key] = true end
     for key in pairs(contract.fields) do
         local value = key == "kind" and workKinds[name] or samples[key]
-        payload[key] = assert(value, "missing kit sample for " .. name .. "." .. key)
+        if value ~= nil or not optional[key] then
+            payload[key] = assert(value, "missing kit sample for " .. name .. "." .. key)
+        end
     end
     SC.Lifecycle.notify(name, payload)
 end
@@ -248,6 +264,13 @@ SC_ADDON_HARNESS_REPORT = SCVoiceTextDump.report(kit.rows)
 if jobs > 0 or activities > 0 then
     SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_LABELS_PASS jobs=" .. jobs
         .. " activities=" .. activities
+end
+if searches > 0 then
+    SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_SEARCH_PASS categories=" .. searches
+    if #searchItems > 0 then
+        table.sort(searchItems)
+        SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\n" .. table.concat(searchItems, "\n")
+    end
 end
 if openJob then
     local saved = assert(jobInWorld(SC_TEST_GLOBAL_MOD_DATA, openJob), "actual save omitted the open perimeter job")

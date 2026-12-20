@@ -23,6 +23,10 @@ try {
     [IO.File]::WriteAllLines($log, [string[]]$output)
     & $python -B (Join-Path $kit 'text_rules.py') $log
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($output -cmatch '^ADDON_SEARCH_ITEM\t') {
+        & $python -B (Join-Path $kit 'check_search_items.py') $log $GameRoot
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
     Write-Output 'ADDON_TEST_PASS static stock_kahlua text'
 } finally {
     Remove-Item -LiteralPath $log -Force

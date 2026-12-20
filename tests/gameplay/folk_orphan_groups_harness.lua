@@ -2,7 +2,7 @@
 local SC = LivingFellows
 local O, F, U = SC.Oddballs, SC.Factions, SC.GameplayUtil
 local liveId, pendingId = "living-orphan", "waiting-orphan"
-local viewer = { x = 10, y = 10, z = 0 }
+local viewer = { x = 10, y = 30, z = 0 }
 local memberActor = { x = 30, y = 30, z = 0, seen = true }
 local activeRecords, hiddenSquare, diagnostics, roomGuard = {}, { x = 45, y = 50, z = 0, seen = true }, {}, 0
 local removed, retiredPending, readyToRemove = 0, 0, false
@@ -12,6 +12,7 @@ function getSpecificPlayer(index) if index == 0 then return viewer end return se
 U.isDead = function(value) return value == nil end
 U.canSee = function(observer, target)
     return (observer == viewer and target.seen == true)
+        or (observer == memberActor and target == viewer and memberActor.seen)
         or (observer == secondary and target == hiddenSquare and secondarySees)
 end
 U.position = function(value) return value and value.x, value and value.y, value and value.z end
@@ -25,6 +26,7 @@ end
 U.isClearActorSpawnSquare = function(square) return square ~= nil end
 U.isSafeSpawnSquare = U.isClearActorSpawnSquare
 SC.Registry = { byId = function(id) return activeRecords[id] end, records = function() return {} end,
+    idOf = function(actor) if actor == memberActor then return liveId end end,
     isValidId = function(value) return type(value) == "string" end }
 SC.Actor = { remove = function(actor)
     assert(actor == memberActor and readyToRemove == true, "removed a visible or foreign actor")
@@ -64,6 +66,7 @@ end
 
 local pending = newGroup("waiting", 30, 42, pendingId)
 local active = newGroup("living", 30, 30, liveId)
+assert(F.forceStanding(active.id, "Hostile"))
 local prepared = assert(F.export())
 assert(F.restore(prepared))
 pending, active = assert(F.group(pending.id)), assert(F.group(active.id))
@@ -71,6 +74,12 @@ activeRecords[liveId] = { id = liveId, actor = memberActor, recruited = false, f
 
 assert(O.isMissingAddon(pending) and O.isMissingAddon(active))
 assert(O.intentFor(memberActor, viewer, {}, active) == nil)
+assert(active.standing == "Hostile" and active.lifecycle == "hostile"
+    and assert(F.hostileTargetFor(memberActor, viewer)).actor == viewer,
+    "cold restored hostile orphan needs a visible human target for this control")
+local fallback = assert(SC.FactionBehavior.intentFor(memberActor, viewer, { threatCount = 0 }))
+assert(fallback.mode == "oddball_idle" and fallback.humanThreat == nil,
+    "hostile missing add-on group must idle instead of attacking the visible player")
 assert(O.pulseGroup(active, viewer, 0) == false)
 assert(O.spawned(active, memberActor) == true and roomGuard == 0)
 assert(O.pulseMissingAddon(pending, viewer, 0) == false)
@@ -99,4 +108,4 @@ assert(O.export().retired[active.oddball.id] == "addon_missing"
     and #diagnostics == 2 and diagnostics[1].reason == "addon_missing"
     and diagnostics[2].reason == "addon_missing" and roomGuard == 0,
     "orphan settlement did not commit one retirement per group")
-SC_TEST_REPORT = "FOLK_ORPHAN_GROUPS_PASS primary_and_secondary_visible=kept continuous_unseen_ms=2000 pending=settled native=settled logs=2 room_guard=0"
+SC_TEST_REPORT = "FOLK_ORPHAN_GROUPS_PASS primary_and_secondary_visible=kept continuous_unseen_ms=2000 pending=settled native=settled hostile=idle_then_retired logs=2 room_guard=0"

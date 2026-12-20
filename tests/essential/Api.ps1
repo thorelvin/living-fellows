@@ -69,4 +69,11 @@ foreach ($expected in @(
 if (-not ($perimeterOutput -cmatch '^VOICE_TEXT_PASS lines=[1-9][0-9]* .* errors=0 warnings=0$')) {
     throw 'Perimeter voice text must pass without warnings.'
 }
-Write-Output 'API_GATE_PASS stage=1.1 examples=3'
+$searchRoot = Join-Path $ProjectRoot 'tests/api/fixtures/search-kit'
+$searchOutput = @(& $kit -AddonRoot $searchRoot -GameRoot $GameRoot)
+$searchResult = $LASTEXITCODE
+$searchOutput | Write-Output
+if ($searchResult -ne 0 -or 'ADDON_SEARCH_ITEMS_PASS exact=1' -cnotin $searchOutput) {
+    throw 'API 1.2 Search fixture did not verify its exact stock item type.'
+}
+Write-Output 'API_GATE_PASS stage=1.2 examples=3 search=1'

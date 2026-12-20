@@ -96,6 +96,13 @@ function Host.appendSupportSummary(lines)
             and reportPerformance.systemMinuteRate("api.jobs." .. record.id) or 0
         lines[#lines + 1] = string.format("API work %s: %d jobs, %d activities, plan %.3f ms/game minute",
             record.id, record.boundJobs or 0, record.boundActivities or 0, planRate)
+        if record.tripSearches then
+            lines[#lines + 1] = string.format("API Search %s: %d bound of %d",
+                record.id, record.boundSearches or 0, #record.tripSearches)
+            for _, refusal in ipairs(record.tripSearchRefusals or {}) do
+                lines[#lines + 1] = "API Search refused: " .. refusal
+            end
+        end
         for _, task in ipairs(record.tasks or {}) do
             local metric = "scheduler." .. task.schedulerName
             local rate = reportPerformance and reportPerformance.systemMinuteRate(metric) or 0

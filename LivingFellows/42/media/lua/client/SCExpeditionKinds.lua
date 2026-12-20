@@ -1547,6 +1547,17 @@ function Kinds.searchWork(itinerary)
     return itinerary[templates.search.block]
 end
 
+function Kinds.eventIdentity(definition, itinerary, orphan)
+    local search = byMission.search
+    -- Missing add-on work uses the Scout return controller. Keep the same
+    -- public Search identity that listeners saw at departure.
+    if orphan then return search.id, orphan.id end
+    local work = definition == search and itinerary and Kinds.searchWork(itinerary)
+    local request = work and work.request
+    local category = request and SC.SupplyCategories.byId(request.category)
+    return (definition or byMission.scout).id, category and category.added and category.id or nil
+end
+
 function Kinds.hasSpecializedWork(itinerary)
     local searchBlock = templates.search.block
     for _, row in ipairs(Kinds.rows) do

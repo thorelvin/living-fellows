@@ -1708,9 +1708,10 @@ function Expedition.start(records, plan, stampWorkTrip)
         if work then work.tripId = launched.radioSession end
     end
     if SC.Lifecycle and SC.Lifecycle.has("trip.departed") then
+        local eventKind, category = TripKinds.eventIdentity(tripType, scout)
         SC.Lifecycle.notify("trip.departed", {
-            trip = launched.radioSession, kind = tripType and tripType.id or "scout",
-            members = tripEventMembers(launched),
+            trip = launched.radioSession, kind = eventKind,
+            members = tripEventMembers(launched), category = category,
         })
     end
     return true, launched
@@ -8744,10 +8745,11 @@ end
 
 function Expedition._publishTripReturned(active, outcome)
     if SC.Lifecycle and SC.Lifecycle.has("trip.returned") then
-        local kind = TripKinds.forActive(active.scout)
+        local definition = TripKinds.forActive(active.scout)
+        local eventKind, category = TripKinds.eventIdentity(definition, active.scout, active.orphanedTrip)
         SC.Lifecycle.notify("trip.returned", {
-            trip = active.radioSession, kind = kind and kind.id or "scout",
-            members = tripEventMembers(active), outcome = outcome,
+            trip = active.radioSession, kind = eventKind,
+            members = tripEventMembers(active), outcome = outcome, category = category,
         })
     end
 end

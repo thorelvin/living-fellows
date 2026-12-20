@@ -22,7 +22,7 @@ CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
-EXTENSION_STAGES = ("b2", "b3", "b4")
+EXTENSION_STAGES = ("b2", "b3", "b4", "u1")
 
 
 class Literal:
@@ -107,6 +107,11 @@ def load_descriptor(path):
                     or len(payload) != len(set(payload)) or not isinstance(entry.get("fields"), dict)
                     or set(payload) != set(entry["fields"])):
                 raise ValueError(f"{kind} {name}: payload order must list every field once")
+            optional = entry.get("optional")
+            if optional is not None and (not isinstance(payload, list) or not isinstance(optional, list)
+                    or not optional or not all(isinstance(field, str) and field in payload for field in optional)
+                    or len(optional) != len(set(optional))):
+                raise ValueError(f"{kind} {name}: optional fields must be a unique subset of the payload")
             result[kind, name] = entry
     for (kind, name), entry in result.items():
         if kind != "deprecated":
@@ -293,7 +298,8 @@ def check_history(frozen, current):
 
 
 def extension_path(golden, stage):
-    return golden.with_name(f"api_surface_1_1_{stage}.golden.txt")
+    version = "1_2" if stage.startswith("u") else "1_1"
+    return golden.with_name(f"api_surface_{version}_{stage}.golden.txt")
 
 
 def published_surface(golden=GOLDEN):
@@ -354,7 +360,7 @@ def main():
     parser.add_argument("--catalog", type=Path, default=SHARED)
     parser.add_argument("--update", action="store_true", help="generate the shared catalog and requested artifact")
     parser.add_argument("--write-extension", choices=EXTENSION_STAGES,
-                        help="create the next immutable API 1.1 descriptor fragment")
+                        help="create the next immutable minor API descriptor fragment")
     parser.add_argument("--reference", type=Path, help="generate the reference after validation")
     parser.add_argument("--check-reference", type=Path, help="verify the shipped reference is current")
     args = parser.parse_args()

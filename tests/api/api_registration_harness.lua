@@ -15,7 +15,7 @@ end
 
 assert(API.version == SC.ApiDescriptor.properties["API.version"].value)
 for _ in pairs(API.deprecated) do error("A1 declares no deprecated methods") end
-assert(API.supports("1.0") and API.supports("1.1") and not API.supports("1.2")
+assert(API.supports("1.0") and API.supports("1.1") and API.supports("1.2") and not API.supports("1.3")
     and not API.supports("2.0") and not API.supports("1.00") and not API.supports(nil), "API version comparison")
 for key, values in pairs({
     jobKinds = SC.ApiDescriptor.records.JobKind.values,
@@ -45,9 +45,9 @@ local duplicate, duplicateReason = API.addon(definition("alpha-addon"))
 assert(not duplicate and duplicateReason == "addon_id_taken", "accepted a taken add-on id")
 assert(type(zeta.isActive) == "function" and zeta.isActive() == false and #Host.ordered() == 0)
 
-local _, higher = API.addon(definition("future.addon", "1.2"))
-assert(higher == "needs API 1.2; this Living Fellows provides 1.1")
-API.addon(definition("future.addon", "1.2"))
+local _, higher = API.addon(definition("future.addon", "1.3"))
+assert(higher == "needs API 1.3; this Living Fellows provides 1.2")
+API.addon(definition("future.addon", "1.3"))
 assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true), "version refusal logs once")
 local scan = API.addons()
 assert(#scan == 2 and scan[1].id == "alpha-addon" and scan[2].id == "zeta.addon"

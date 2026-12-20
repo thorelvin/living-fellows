@@ -2,7 +2,8 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
-local version = "1.1"
+if not SC.SearchDefinition and type(require) == "function" then require "SCSearchDefinition" end
+local version = "1.2"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host
@@ -583,6 +584,40 @@ local function registerDowntime(record, definition)
     return true
 end
 
+local searchFields = { name = true, label = true, items = true, roomContains = true,
+    storage = true, maxQuantity = true }
+
+local function registerSearch(record, definition)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    if type(definition) ~= "table" or getmetatable(definition) ~= nil then
+        return false, "trip_definition_invalid"
+    end
+    for field in pairs(definition) do
+        if not searchFields[field] then return false, "trip_definition_invalid" end
+    end
+    local name, label = definition.name, definition.label
+    if not workDefinition.validName(name) or not workDefinition.validLabel(label) then
+        return false, "trip_definition_invalid"
+    end
+    local id = record.id .. ":" .. name
+    if record.tripSearchIds and record.tripSearchIds[id] then return false, "trip_name_taken" end
+    local schema = SC.SearchDefinition
+    if record.tripSearches and #record.tripSearches >= schema.maxAdded then
+        return false, "trip_limit_reached"
+    end
+    local entry, why = schema.copyOptions {
+        id = id, label = label, items = definition.items, roomContains = definition.roomContains,
+        storage = definition.storage, maxQuantity = definition.maxQuantity,
+    }
+    if not entry then return false, why end
+    record.tripSearches = record.tripSearches or {}
+    record.tripSearchIds = record.tripSearchIds or {}
+    record.tripSearches[#record.tripSearches + 1] = entry
+    record.tripSearchIds[id] = true
+    return true
+end
+
 function API.addon(definition)
     if sealed or collectionClosed then return nil, "api_sealed" end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
@@ -623,6 +658,7 @@ function API.addon(definition)
         end },
         jobs = { define = function(specification) return registerJob(record, specification) end },
         downtime = { define = function(specification) return registerDowntime(record, specification) end },
+        trips = { search = function(specification) return registerSearch(record, specification) end },
     }
 end
 
@@ -691,6 +727,29 @@ function Host.guardOnce(record, surface, name, callback, ...)
     return callbackResult(record, surface, name, true, pcall(callback, ...))
 end
 
+local addSearchCategory
+
+function Host.bindSearch(add)
+    addSearchCategory = add
+end
+
+Host.bindAtSeal("trips", function(record, summary)
+    local definitions = record.tripSearches
+    if not definitions then return true end
+    if type(addSearchCategory) ~= "function" then return false end
+    local bound, refusals = 0, {}
+    for _, entry in ipairs(definitions) do
+        local accepted, reason = addSearchCategory(entry)
+        if accepted == true then
+            bound = bound + 1
+        else
+            refusals[#refusals + 1] = entry.id .. " (" .. (reason or "trip_definition_invalid") .. ")"
+        end
+    end
+    summary.searches, record.tripSearchRefusals = bound, refusals
+    return true
+end)
+
 local function bindRecord(record)
     record.bound = true
     local summary = { lines = 0, listeners = 0 }
@@ -699,6 +758,7 @@ local function bindRecord(record)
         if not okay or accepted == false then Host.disable(record, binder.surface, "bind_failed") end
     end
     record.boundJobs, record.boundActivities = summary.jobs, summary.activities
+    record.boundSearches = summary.searches
     return summary.lines, summary.listeners
 end
 
@@ -713,8 +773,15 @@ function Host.seal()
         ordered[#ordered + 1] = record
         local lines, listeners = 0, 0
         if not multiplayer then lines, listeners = bindRecord(record) end
-        log(id .. " " .. record.version .. ": " .. lines .. (lines == 1 and " line, " or " lines, ")
-            .. listeners .. (listeners == 1 and " listener" or " listeners"))
+        local summary = id .. " " .. record.version .. ": " .. lines .. (lines == 1 and " line, " or " lines, ")
+            .. listeners .. (listeners == 1 and " listener" or " listeners")
+        if record.tripSearches then
+            summary = summary .. ", " .. (record.boundSearches or 0) .. "/" .. #record.tripSearches .. " Searches bound"
+            if record.tripSearchRefusals and #record.tripSearchRefusals > 0 then
+                summary = summary .. ", refused: " .. table.concat(record.tripSearchRefusals, ", ")
+            end
+        end
+        log(summary)
     end
     return true
 end

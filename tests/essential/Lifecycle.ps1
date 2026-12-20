@@ -17,6 +17,15 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
         )
     }
 }
+@{ Name = 'api-search-registration'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSearchDefinition.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Client 'SCSupplyCategories.lua'),
+    (Join-Path $Client 'SCApiTasks.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_search_registration_harness.lua'))
+}
 @{ Name = 'api-events'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),

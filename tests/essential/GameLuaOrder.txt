@@ -1,5 +1,7 @@
-livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/scnamespace.lua
+livingfellows/42/media/lua/shared/scstablevalue.lua
+livingfellows/42/media/lua/shared/scsearchdefinition.lua
+livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/sccall.lua
 livingfellows/42/media/lua/shared/sccampjobs.lua
 livingfellows/42/media/lua/shared/scconfig.lua
@@ -13,7 +15,6 @@ livingfellows/42/media/lua/shared/scforceentrystate.lua
 livingfellows/42/media/lua/shared/sclifecycle.lua
 livingfellows/42/media/lua/shared/scnativelist.lua
 livingfellows/42/media/lua/shared/scnet.lua
-livingfellows/42/media/lua/shared/scstablevalue.lua
 livingfellows/42/media/lua/shared/sctransaction.lua
 livingfellows/42/media/lua/shared/scregistry.lua
 livingfellows/42/media/lua/shared/scsavesections.lua
