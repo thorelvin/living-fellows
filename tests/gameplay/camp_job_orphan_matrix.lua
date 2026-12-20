@@ -163,6 +163,16 @@ assert(Life.restore(otherWorld))
 local dormant, dormantData = newItem("SC_PreservationJob", "job:84")
 assert(Custody.live(dormant, "SC_PreservationJob") and dormantData.SC_PreservationJob == "job:84")
 F.record(rows, "inactive-camp-job", F.tuple(Custody.live(dormant, "SC_PreservationJob")))
+-- Every job-linked mark stays protected while its job lives in another saved
+-- camp, including marks whose owner has no liveness rule of its own.
+for _, row in ipairs(jobMarks) do
+    local mark = row[2]
+    local item, data = newItem(mark, row[3] and row[3]("job:84") or "job:84")
+    local held, why = Custody.check("orphan:" .. mark, item)
+    assert(held and why == "item_owner_unavailable" and data[mark] ~= nil,
+        "an inactive camp's job must keep its item protected: " .. mark)
+    F.record(rows, "inactive-camp:" .. mark, F.tuple(held, why))
+end
 otherWorld.bases[base.id].jobs[1].id = "job:84"
 assert(Life.restore(otherWorld))
 assert(Life.jobCustodyState("job:84") == nil and Custody.live(dormant, "SC_PreservationJob"))

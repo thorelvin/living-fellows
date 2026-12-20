@@ -3308,22 +3308,29 @@ local workerStages = {
     end },
     { name = "rolePlanners", run = function(ctx)
         if ctx.job then return end
-        local previous, invoked, planned
         local planners = SC.CampJobs.rolePlanners()
+        -- A follower reads its named planner's outcome from this pass, so a
+        -- planner ranked between the two cannot change whether it runs.
+        local outcomes = ctx.plannerOutcomes
+        if not outcomes then
+            outcomes = {}
+            ctx.plannerOutcomes = outcomes
+        end
+        for index = 1, #planners do outcomes[planners[index].name] = nil end
         for index = 1, #planners do
             local planner = planners[index]
             local eligible
             if planner.after then
-                eligible = previous == planner.after and invoked and planned ~= true
+                eligible = outcomes[planner.after] == "open"
             elseif planner.earlierAdmission then
                 eligible = ctx.canPlanForage and not ctx.nightRestricted
             else
                 -- A callback can change the current role before the next planner.
                 eligible = planner.role == "*" or ctx.resident.role == planner.role
             end
-            if eligible then invoked, planned = runWorkerPlanner(ctx, planner)
-            else invoked, planned = nil, nil end
-            previous = planner.name
+            local invoked, planned
+            if eligible then invoked, planned = runWorkerPlanner(ctx, planner) end
+            outcomes[planner.name] = invoked and planned ~= true and "open" or "closed"
         end
     end },
     { name = "quietPause", run = function(ctx)

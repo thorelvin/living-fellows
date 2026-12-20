@@ -271,6 +271,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCTrapperWork.lua'),
     (Join-Path $Client 'SCTrapCraftWork.lua'),
     (Join-Path $Client 'SCForagerWork.lua'),
+    (Join-Path $Gameplay 'camp_worker_loop_inert_planner.lua'),
     (Join-Path $Gameplay 'camp_worker_loop_stages.lua'),
     (Join-Path $Gameplay 'camp_worker_loop_dispatch.lua'),
     (Join-Path $Gameplay 'camp_worker_loop_cancel.lua'),

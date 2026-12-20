@@ -129,6 +129,26 @@ assert(jobs.resolveMethod("ContractFixture", "check") == method
     "late owner replacement, missing owners and direct callbacks must keep caller arguments")
 local ok, reason = jobs.define("test.fixture:porter", { watchDuty = true })
 assert(ok == false and reason == "duplicate_kind" and jobs.definition("test.fixture:porter") == row)
+-- A follower planner must rank after the planner it names, whichever registers first.
+local function planner(name, rank, after)
+    return { name = name, role = "fixture", rank = rank, owner = "FixtureWork", method = "plan", after = after }
+end
+assert(jobs.registerRolePlanner(planner("testLead", 110)))
+local plannerOk, plannerReason = jobs.registerRolePlanner(planner("testEarly", 105, "testLead"))
+assert(plannerOk == false and plannerReason == "planner_must_rank_after_its_target",
+    "a follower ranked before its registered target must be refused")
+assert(jobs.registerRolePlanner(planner("testFollow", 130, "testLead")))
+assert(jobs.registerRolePlanner(planner("testBetween", 120)), "a planner may rank between a pair")
+assert(jobs.registerRolePlanner(planner("testTail", 150, "testHead")))
+plannerOk, plannerReason = jobs.registerRolePlanner(planner("testHead", 155))
+assert(plannerOk == false and plannerReason == "planner_must_rank_after_its_target",
+    "a target ranked after its already registered follower must be refused")
+assert(jobs.registerRolePlanner(planner("testHead", 140)))
+local plannerNames = {}
+for _, row in ipairs(jobs.rolePlanners()) do plannerNames[#plannerNames + 1] = row.name end
+assert(table.concat(plannerNames, ",") == "testLead,testBetween,testFollow,testHead,testTail",
+    "planners run in rank order: " .. table.concat(plannerNames, ","))
+
 assert(not jobs.isSealed())
 jobs.seal()
 jobs.seal()
@@ -137,4 +157,4 @@ ok, reason = jobs.define("test.late", {})
 assert(ok == false and reason == "sealed" and not jobs.types["test.late"],
     "the irreversible seal must refuse new types atomically")
 
-SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=69 bad_definitions=33"
+SC_TEST_REPORT = "CAMP_JOB_CONTRACT_PASS kinds=29 fields=69 bad_definitions=33 planners=5"

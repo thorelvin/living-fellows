@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.402 - Package J review fixes
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The Preservation planner follows the Chef planner by name, so a planner ranked between them can no longer switch it off. A planner must rank after the planner it follows.
+- Tests cover every job-linked item mark held by a job in another saved camp.
+
 ## 0.27.401 - Safe unknown job settlement
 
 Bridge protocol 42.22-isocompanion-41.

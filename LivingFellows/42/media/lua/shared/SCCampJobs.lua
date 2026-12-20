@@ -838,6 +838,11 @@ function Jobs.registerRolePlanner(definition)
     for _, prior in ipairs(rows) do
         if prior.name == row.name then return registration.refuse(name, "duplicate_role_planner") end
         if prior.rank == row.rank then return registration.refuse(name, "duplicate_role_planner_rank") end
+        -- A follower runs after its named planner in the same pass, whichever loads first.
+        if row.after == prior.name and prior.rank > row.rank
+            or prior.after == row.name and row.rank > prior.rank then
+            return registration.refuse(name, "planner_must_rank_after_its_target")
+        end
     end
     rows[#rows + 1] = row
     table.sort(rows, function(left, right) return left.rank < right.rank end)
