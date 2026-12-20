@@ -160,4 +160,110 @@ assert(host.disabledReason(byId["writer.first"], "events") and not bus.has("orde
 accepted, reason = first.events.on("order.changed", function() end)
 assert(not accepted and reason == "addon_disabled")
 
+local jobOwner, activityOwner = byId["writer.second"], byId["writer.late"]
+local jobKind, activityKind = "writer.second:patrol", "writer.late:whittle"
+local job = { id = "job:14", kind = jobKind, companion = "sc-2", target = { point = { x = 44 } } }
+local function unexpectedFinish() error("unexpected finish callback") end
+
+assert(not events.defer({ id = jobOwner.id, bound = true }, "jobs", jobKind, unexpectedFinish, job, "completed"))
+assert(not events.defer(jobOwner, "events", jobKind, unexpectedFinish, job, "completed"))
+assert(not events.defer(jobOwner, "jobs", "writer.second-other:patrol", unexpectedFinish, job, "completed"))
+assert(not events.defer(jobOwner, "jobs", jobKind, unexpectedFinish, job, "blocked"))
+assert(not events.defer(activityOwner, "downtime", activityKind, unexpectedFinish, { id = "sc-2" }, "completed"))
+local cyclic = {}
+cyclic.self = cyclic
+local unsafe = { id = job.id, kind = job.kind, target = cyclic }
+assert(not events.defer(jobOwner, "jobs", jobKind, unexpectedFinish, unsafe, "completed"))
+unsafe.target = setmetatable({}, {})
+assert(not events.defer(jobOwner, "jobs", jobKind, unexpectedFinish, unsafe, "completed"))
+assert(installed == nil, "refused finish callbacks must not schedule delivery")
+
+local finished = {}
+local function note(value) finished[#finished + 1] = value end
+events.startRuntime(nil)
+SC.State.active = false
+job.worker = jobOwner
+assert(events.defer(jobOwner, "jobs", jobKind, function(data, outcome)
+    assert(data ~= job and data.id == "job:14" and data.kind == jobKind and data.companion == "sc-2")
+    assert(data.target.point.x == 44 and data.worker == nil, "capture only a plain, detached snapshot")
+    data.target.point.x = 66
+    note(outcome)
+    assert(events.defer(activityOwner, "downtime", activityKind, function(companion, result)
+        assert(companion == "sc-2")
+        note(result)
+    end, "sc-2", "cancelled"))
+end, job, "completed"))
+job.target.point.x = 99
+assert(#finished == 0 and installed == nil, "enqueue must not call an add-on or require a scheduler")
+events.startRuntime(tasks, function() return current end)
+assert(installed, "private work wakes on runtime setup with no public listeners")
+installed(0, 3)
+assert(#finished == 0 and installed, "inactive runtime preserves private work")
+installed = nil
+events.startRuntime(tasks, function() return current end)
+SC.State.active = true
+installed(0, 3)
+assert(#finished == 1 and finished[1] == "completed" and job.target.point.x == 99,
+    "the original finish arrives once after restart and the reentrant finish waits a slice")
+installed(0, 3)
+assert(table.concat(finished, ",") == "completed,cancelled" and installed == nil,
+    "a drained private-only queue unregisters")
+
+finished = {}
+second.events.on("order.changed", function(data) note(data.serial) end)
+bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = 261 })
+assert(events.defer(jobOwner, "jobs", jobKind, function(data, outcome)
+    assert(data.companion == nil and data.target == nil, "an unclaimed job has no companion")
+    note(outcome)
+end, { id = job.id, kind = jobKind }, "cancelled"))
+bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = 262 })
+assert(#finished == 0, "mixed queues are asynchronous")
+installed(0, 3)
+assert(table.concat(finished, ",") == "261,cancelled,262", "public and private sends share causal order")
+bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = 263 })
+assert(events.defer(activityOwner, "downtime", activityKind, function(_, outcome) note(outcome) end,
+    "sc-2", "completed"))
+assert(second.events.off("order.changed") and installed)
+installed(0, 3)
+assert(table.concat(finished, ",") == "261,cancelled,262,completed" and installed == nil,
+    "detaching the last public listener preserves queued private work and retires the task after delivery")
+
+finished = {}
+second.events.on("order.changed", function(data) note(data.serial) end)
+local priorDrops = events.dropped()
+assert(events.defer(activityOwner, "downtime", activityKind, unexpectedFinish, "sc-2", "cancelled"))
+for serial = 1, 256, 2 do
+    bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = serial })
+    local even = serial + 1
+    assert(events.defer(activityOwner, "downtime", activityKind, function() note(even) end, "sc-2", "completed"))
+end
+assert(events.dropped() == priorDrops + 1, "both kinds of work use the same 256-entry ring")
+installed(0, 3)
+assert(#finished == 16, "a frame shares sixteen deliveries across both kinds of work")
+for _ = 2, 16 do installed(0, 3) end
+assert(#finished == 256 and activityOwner.errors.downtime == nil)
+for serial = 1, 256 do
+    assert(finished[serial] == serial, "public and private delivery stays FIFO across ring overflow")
+end
+assert(second.events.off("order.changed"))
+
+local attempts, publicAndDowntime = 0, 0
+local function otherSurface() publicAndDowntime = publicAndDowntime + 1 end
+late.events.on("game.ready", otherSurface)
+for _ = 1, 6 do
+    assert(events.defer(activityOwner, "jobs", "writer.late:patrol", function()
+        attempts = attempts + 1
+        error("fixture finish failure")
+    end, { id = "job:15", kind = "writer.late:patrol" }, "failed"))
+end
+assert(events.defer(activityOwner, "downtime", activityKind, otherSurface, "sc-2", "completed"))
+bus.notify("game.ready", {})
+installed(0, 3)
+assert(attempts == 5 and host.disabledReason(activityOwner, "jobs") == "callback_errors")
+assert(publicAndDowntime == 2 and host.disabledReason(activityOwner, "events") == nil
+    and host.disabledReason(activityOwner, "downtime") == nil, "finish errors disable only their own surface")
+assert(not events.defer(activityOwner, "jobs", "writer.late:patrol", unexpectedFinish,
+    { id = "job:15", kind = "writer.late:patrol" }, "failed"))
+assert(late.events.off("game.ready") and installed == nil)
+
 print("API_EVENTS_PASS events=7 overflow=256 causal=true")

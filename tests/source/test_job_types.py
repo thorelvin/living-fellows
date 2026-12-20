@@ -390,6 +390,19 @@ def validate(inventory, sources):
         else:
             errors.append(f"{name}: declared type has no creator or legacy evidence")
 
+    # The add-on adapter uses the sealed API planner's exact namespaced kind.
+    # Keep this separate from the finite, generated built-in inventory.
+    addon_file = "client/SCApiJobs.lua"
+    if addon_file in sources:
+        match_site(sources, {"file": addon_file, "function": "planOne",
+                            "anchor": "local entry = planners[cursor]"}, errors, "add-on planner binding")
+        match_site(sources, {"file": addon_file, "function": "validateAdmission",
+                            "anchor": "local entry = registered[spec.type]"}, errors, "add-on admission")
+        _, matches = match_site(sources, {"file": addon_file, "function": "planOne",
+                                         "anchor": "enqueueJob({ type = entry.kind, target = target })"},
+                                errors, "add-on job creator")
+        calls.update((addon_file, match) for match in matches)
+
     for file, lua in sources.items():
         for name, line in job_type_literals(lua):
             references[name] += 1

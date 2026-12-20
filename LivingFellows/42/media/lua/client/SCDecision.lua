@@ -4136,9 +4136,17 @@ function OwnedActivity.supervised(ctx)
     local serialChanged = token.owner == "downtime"
         and type(token.metadata) == "table"
         and tonumber(token.metadata.commandSerial) ~= (tonumber(commands.commandSerial) or 0)
-    if urgent or serialChanged then
+    -- Job IDs belong to BaseLife. Other work-step owners use their own IDs.
+    local workStepsJob = token.action == "api_work_steps" and type(token.targetKey) == "string"
+        and string.sub(token.targetKey, 1, 4) == "job:"
+    local jobReleased = workStepsJob and not urgent
+        and (commands.order ~= "base_duty" or commands.expeditionMoving
+            or select(1, U().call(actor, "getVehicle")) ~= nil
+            or not (SC.BaseWork and type(SC.BaseWork.ownsWorkSteps) == "function"
+                and SC.BaseWork.ownsWorkSteps(actor, token.targetKey)))
+    if urgent or serialChanged or jobReleased then
         local cancelled, cancelReason = SC.ActionSupervisor.cancel(actor,
-            urgent and "survival_priority" or "command_changed",
+            urgent and "survival_priority" or jobReleased and "base_job_released" or "command_changed",
             urgent and SC.ActionSupervisor.Priority.SURVIVAL
                 or SC.ActionSupervisor.Priority.PLAYER, false)
         if cancelled == true then
@@ -4162,6 +4170,10 @@ function OwnedActivity.supervised(ctx)
     end
 
     ctx.token = token
+    if workStepsJob and not token.rollbackObligation then
+        ctx.ownerEntry = OwnedActivity.BASE_WORK_POLL
+        return OwnedActivity.delegateOwner
+    end
     for _, entry in ipairs(DECISION_OWNERS) do
         if (not entry.owner or entry.owner == token.owner) and entry.applies(ctx) then
             ctx.ownerEntry = entry
@@ -4244,6 +4256,12 @@ function OwnedActivity.pollBaseWork(ctx)
     return SC.BaseWork.update, ctx.actor, ctx.player, ctx.rootRuntime or {}
 end
 
+OwnedActivity.BASE_WORK_POLL = {
+    applies = OwnedActivity.baseWorkApplies, label = "base-work", poll = OwnedActivity.pollBaseWork,
+    current = "base_work", currentKey = "base_work",
+    intent = "owned_work_polled", failedIntent = "owned_work_poll_failed",
+}
+
 function OwnedActivity.fieldWorkApplies(ctx)
     return ctx.commands.order == "follow" and SC.FieldWork
         and type(SC.FieldWork.wants) == "function" and SC.FieldWork.wants(ctx.actor, ctx.player, ctx.commands)
@@ -4266,11 +4284,7 @@ OwnedActivity.NATIVE_WORK_POLLS = {
         current = "wood", currentKey = "wood",
         intent = "owned_wood_work_polled", failedIntent = "owned_wood_work_poll_failed",
     },
-    {
-        applies = OwnedActivity.baseWorkApplies, label = "base-work", poll = OwnedActivity.pollBaseWork,
-        current = "base_work", currentKey = "base_work",
-        intent = "owned_work_polled", failedIntent = "owned_work_poll_failed",
-    },
+    OwnedActivity.BASE_WORK_POLL,
     {
         applies = OwnedActivity.fieldWorkApplies, label = "field-work", poll = OwnedActivity.pollFieldWork,
         current = "field_work", currentKey = "field_work",

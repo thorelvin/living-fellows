@@ -12,7 +12,7 @@ sys.path.insert(0, str(PROJECT / "tests/source"))
 
 from custody_registrations import tokenize
 from test_config_contract import lua_string
-from test_api_surface import DESCRIPTOR, GOLDEN, check_history, load_descriptor, load_frozen
+from test_api_surface import DESCRIPTOR, check_history, load_descriptor, published_surface
 
 
 PHASES = {"shared", "client", "server"}
@@ -91,7 +91,7 @@ def main():
         root = args.root.resolve(strict=True)
         if not root.is_dir():
             raise ValueError("add-on root must be a directory")
-        check_history(load_frozen(GOLDEN), load_descriptor(DESCRIPTOR))
+        check_history(published_surface(), load_descriptor(DESCRIPTOR))
         errors = list(inspect(root))
     except (OSError, TypeError, ValueError) as error:
         errors = [str(error)]

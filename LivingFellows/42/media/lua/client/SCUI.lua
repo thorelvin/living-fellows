@@ -1248,12 +1248,21 @@ function UI.distanceText(value)
     return UI.text("UI_SC_Value_Distance", numericText(value, 1))
 end
 
+local function actionTitle(action)
+    if action.action == "api_work_steps" and type(action.targetLabel) == "string"
+        and action.targetLabel ~= "" then
+        return action.targetLabel, true
+    end
+    return UI.stateText(action.action), false
+end
+
 function UI.actionSummaryText(summary)
     if type(summary) ~= "table" then return UI.text("UI_SC_Value_Unknown") end
     if summary.active ~= true then return UI.text("UI_SC_ActionState_Idle") end
-    local value = UI.stateText(summary.action) .. " - " .. UI.stateText(summary.phase)
-    if type(summary.targetLabel) == "string" and summary.targetLabel ~= "" then
-        value = value .. " | " .. tostring(summary.targetLabel)
+    local title, usesTarget = actionTitle(summary)
+    local value = title .. " - " .. UI.stateText(summary.phase)
+    if not usesTarget and type(summary.targetLabel) == "string" and summary.targetLabel ~= "" then
+        value = value .. " | " .. summary.targetLabel
     end
     local progress = summary.progress
     if type(progress) == "table" then
@@ -1270,11 +1279,11 @@ function UI.actionFailureText(summary)
     if SC.ActionFeedback then
         local feedback = SC.ActionFeedback.failure(summary)
         if not feedback then return nil end
-        return UI.stateText(feedback.action) .. ": " .. SC.ActionFeedback.describe(feedback)
+        return actionTitle(feedback) .. ": " .. SC.ActionFeedback.describe(feedback)
     end
     local failure = type(summary) == "table" and summary.lastFailure or nil
     if type(failure) ~= "table" then return nil end
-    local value = UI.stateText(failure.action) .. ": " .. UI.stateText(failure.reason)
+    local value = actionTitle(failure) .. ": " .. UI.stateText(failure.reason)
     local retry = summary.retry
     if type(retry) == "table" and (tonumber(retry.remainingMs) or 0) > 0 then
         value = value .. " | " .. UI.text("UI_SC_ActionState_RetryIn",
@@ -3907,7 +3916,7 @@ function SCUIDetail:buildStatus(panel, row)
                 for index = #recent, 1, -1 do
                     local event = recent[index]
                     if event.event == "failed" or event == row.actionSummary.lastFailure then
-                        y = self:addInformationLine(panel, y, "UI_SC_Info_Message", UI.stateText(event.action)
+                        y = self:addInformationLine(panel, y, "UI_SC_Info_Message", actionTitle(event)
                             .. ": " .. SC.ActionFeedback.describe(SC.ActionFeedback.reason(event.reason)))
                         shown = shown + 1
                         if shown == 3 then break end
@@ -4351,7 +4360,8 @@ function SCUIDetail:buildBase(panel, row)
                 UI.text("UI_SC_Base_StalledHint"))
             for _, job in ipairs(stalled) do
                 if UI._focusAttention == job.id then self.scAttentionScroll = y; UI._focusAttention = nil end
-                local kind = job.type == "preserve" and UI.text("UI_SC_Base_Preserve")
+                local kind = SC.CampJobs.label and SC.CampJobs.label(job.type)
+                    or job.type == "preserve" and UI.text("UI_SC_Base_Preserve")
                     or UI.humanize(job.kind or job.type)
                 local definition = SC.CampJobs.definition(job.type)
                 local worker = job.assignedId and residentNames[job.assignedId]
@@ -4493,7 +4503,8 @@ function SCUIDetail:buildBase(panel, row)
                         and UI.text("UI_SC_Base_StateRestricted",
                             UI.humanize(residentRow.restriction))
                         or residentRow.guarding and UI.text("UI_SC_Base_StateGuard")
-                        or residentRow.job and UI.humanize(residentRow.job)
+                        or residentRow.job and (SC.CampJobs.label and SC.CampJobs.label(residentRow.job)
+                            or UI.humanize(residentRow.job))
                         or residentRow.duty and UI.text("UI_SC_Base_StateAvailable")
                         or UI.text("UI_SC_Base_StateOffDuty")))
             local crisis = crisisByResident[residentRow.id]

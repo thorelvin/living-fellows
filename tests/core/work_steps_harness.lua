@@ -123,6 +123,9 @@ check(Steps.run(walker, "job:1", journey, owner) == "completed"
     and Steps.status(run) == "completed" and speechCalls == 1 and not Steps.hasActive()
     and Supervisor.peekOwner(walker) == nil, "a refused line still completes the job and releases the token")
 
+check(Steps.copy({ { "say", ".example:all_clear" }, { "say", "-example:all_clear" } }),
+    "say admits the same punctuation-led add-on namespaces as the voice API")
+
 local longOwner = string.rep("a", 48)
 local sleepy = actor()
 status, reason, run = Steps.run(sleepy, "job:long", { { "wait", 100 } }, longOwner)

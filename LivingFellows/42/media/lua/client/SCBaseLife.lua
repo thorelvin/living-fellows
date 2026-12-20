@@ -15,11 +15,7 @@ local BaseLife = SC.BaseLife
 
 BaseLife.VERSION = 1
 BaseLife.WORK_VERSION = 1
-BaseLife.ROLES = {
-    generalist = true, guard = true, builder = true, quartermaster = true, medic = true,
-    farmer = true, angler = true, trapper = true, forager = true, chef = true,
-    woodcutter = true, corpsekeeper = true, maintainer = true,
-}
+BaseLife.ROLES = SC.CampJobs.roles
 -- Watch permits indoor duty. Quarantine and exile suspend work, never care.
 BaseLife.RESTRICTIONS = { watch = true, quarantine = true, exiled = true }
 BaseLife.ZONE_TYPES = {
@@ -214,6 +210,13 @@ function operations.reset(base)
     for _, storage in ipairs(base and base.storages or {}) do
         operations.rows[storage] = true
     end
+    if operations.resetAddonJobAttempts then operations.resetAddonJobAttempts() end
+end
+
+function BaseLife.bindAddonJobReset(reset)
+    if type(reset) ~= "function" or operations.resetAddonJobAttempts then return false end
+    operations.resetAddonJobAttempts = reset
+    return true
 end
 
 -- Record only matched native endpoints. The timeout still covers changes
@@ -3959,6 +3962,32 @@ local function residentPresent(id, needRecord)
     return true
 end
 
+function BaseLife.campSnapshot()
+    local base = activeBase()
+    if not base then return nil end
+    local core = base.core
+    local areas, residents = {}, {}
+    for _, zone in ipairs(base.zones) do
+        if zone.kind == "area" then
+            areas[#areas + 1] = { x1 = zone.x1, y1 = zone.y1, x2 = zone.x2, y2 = zone.y2, z = zone.z }
+        end
+    end
+    for id, resident in pairs(ensure().residents) do
+        if resident.baseId == base.id and residentPresent(id) then
+            residents[#residents + 1] = { companion = id, role = resident.role, onDuty = resident.duty == true }
+        end
+    end
+    table.sort(residents, function(left, right) return left.companion < right.companion end)
+    return {
+        id = base.id,
+        active = true,
+        center = { x = core.x, y = core.y, z = core.z },
+        areas = areas,
+        residents = residents,
+        outdoorWorkAllowed = not BaseLife.outdoorNightRestricted(),
+    }
+end
+
 function BaseLife.hasDutyAngler()
     local base = activeBase()
     if not base then return false end
@@ -5491,11 +5520,21 @@ end
 function BaseLife.outdoorJob(job)
     local base = activeBase()
     if not base or type(job) ~= "table" then return false end
-    local rule = SC.CampJobs.definition(job.type).outdoorRule
+    local policy = SC.CampJobs.definition(job.type)
+    local rule = policy.outdoorRule
     if rule == "always" then return true end
     -- Putting finds away is storage work; only the pick is out in the field.
     if rule == "foraging" then return type(job.target) ~= "table" or job.target.store ~= true end
     local target = type(job.target) == "table" and job.target or nil
+    if policy.owner == "ApiJobs" then
+        -- The anchor is only the first waypoint. Indoor duty must also cover later
+        -- steps and release a worker who is outside when the policy changes.
+        for _, step in ipairs(target and target.steps or {}) do
+            if step[1] == "moveTo" and BaseLife.isOutdoorSquare(step) ~= false then return true end
+        end
+        local worker = job.reservedBy and U().resolveActor and U().resolveActor(job.reservedBy)
+        if worker and BaseLife.isOutdoorSquare(worker) == true then return true end
+    end
     if target and target.x ~= nil and target.y ~= nil then
         local outside = BaseLife.isOutdoorSquare(target)
         if outside ~= nil then return outside end
@@ -7487,7 +7526,7 @@ end
 function operations.isUnknownSavedJob(row)
     -- A future or removed owner's row still has the ordinary saved job envelope.
     return type(row) == "table" and validId(row.id, "job:") and type(row.type) == "string"
-        and not BaseLife.JOB_TYPES[row.type] and string.match(row.type, "^[%w_][%w_:%.%-]*$") ~= nil
+        and not BaseLife.JOB_TYPES[row.type] and SC.CampJobs.validKind(row.type)
 end
 
 local function validBaseSource(source, id, path)

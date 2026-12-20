@@ -227,6 +227,15 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
             (Join-Path $Gameplay "camp_job_$($campJobMatrix)_matrix.lua")) }
 }
 
+@{ Name = 'api-jobs'; Extended = $true; Files = @(
+    (Join-Path $Gameplay 'api_jobs_attempt_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiJobs.lua'),
+    (Join-Path $Client 'SCApiViews.lua'),
+    (Join-Path $Client 'SCWorkSteps.lua'),
+    (Join-Path $Gameplay 'api_jobs_harness.lua')) }
+
 @{ Name = 'camp-job-orphans'; Extended = $true
     Golden = (Join-Path $Gameplay 'camp_job_orphan_matrix.golden.txt')
     Files = $campJobMatrixFiles + @(

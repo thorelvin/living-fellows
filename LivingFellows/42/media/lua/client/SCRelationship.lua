@@ -1037,6 +1037,7 @@ local doingPrefixes = {
 -- lines such as "working on logistics pack near Bukser". The activity itself
 -- is the useful answer here and remains grammatical in every generic variant.
 local targetlessDoingActions = {
+    api_work_steps = true,
     logistics_pack = true,
     logistics_deposit = true,
     logistics_drop = true,
@@ -1065,6 +1066,14 @@ local function idleAction(state)
         base_duty = "waiting for the next camp job",
     }
     return labels[order] or "keeping watch"
+end
+
+local function doingJobTitle(line, action)
+    local label = action.targetLabel
+    if action.action == "api_work_steps" and type(label) == "string" and label ~= "" then
+        return line .. " " .. U().text("UI_SC_Base_ProductionOperationSelector", label, label)
+    end
+    return line
 end
 
 local function doingResponse(actor, state, description)
@@ -1098,33 +1107,34 @@ local function doingResponse(actor, state, description)
                 { patientName, action }, state), "yes", false
         end
         if summary.phase == "recovering" then
-            return varied(actor, "doing.recovering",
-                "That route failed. I'm finding another way. Still %1.", { action }, state),
-                "undecided", false
+            local line = varied(actor, "doing.recovering",
+                "That route failed. I'm finding another way. Still %1.", { action }, state)
+            return doingJobTitle(line, summary), "undecided", false
         end
         -- Watching an active program uses the waiting phase for its duration.
         if summary.phase == "cooling_down"
             or summary.phase == "waiting" and actionKey ~= "tv_watch" then
-            return varied(actor, "doing.waiting",
-                "I'm waiting before I can finish %1.", { action }, state),
-                "undecided", false
+            local line = varied(actor, "doing.waiting",
+                "I'm waiting before I can finish %1.", { action }, state)
+            return doingJobTitle(line, summary), "undecided", false
         end
         if not targetlessDoingActions[actionKey]
             and type(summary.targetLabel) == "string" and summary.targetLabel ~= "" then
             return varied(actor, "doing.target", "I'm %1 at %2.",
                 { action, summary.targetLabel }, state), "yes", false
         end
-        return varied(actor, "doing.active", "I'm %1 right now.",
-            { action }, state), "yes", false
+        local line = varied(actor, "doing.active", "I'm %1 right now.", { action }, state)
+        return doingJobTitle(line, summary), "yes", false
     end
     local failure = type(summary.lastFailure) == "table" and summary.lastFailure or nil
     local retry = type(summary.retry) == "table" and summary.retry or nil
     if failure and retry and (tonumber(retry.remainingMs) or 0) > 0 then
         local seconds = math.max(1, math.ceil((tonumber(retry.remainingMs) or 0) / 1000))
         local duration = tostring(seconds) .. (seconds == 1 and " second" or " seconds")
-        return varied(actor, "doing.failed",
+        local line = varied(actor, "doing.failed",
             "I couldn't finish %1. I'll try again in about %2.",
-            { readableAction(failure.action), duration }, state), "undecided", false
+            { readableAction(failure.action), duration }, state)
+        return doingJobTitle(line, failure), "undecided", false
     end
     return varied(actor, "doing.idle", "Nothing urgent. I'm %1.",
         { idleAction(state) }, state), "shrug", false

@@ -385,6 +385,8 @@ That 30-second rule covers every job type, and other shared rules answer some re
 | `wash_vehicle` | `SCVehicleUpkeep` | `SCVehicleUpkeep.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
 <!-- END GENERATED CAMP JOB TYPES -->
 
+The add-on planner enqueues namespaced kinds from its sealed registry. Those jobs share the camp queue and its existing capacity, lease and retry checks.
+
 ### Camp job retries
 
 `SCCampJobs.RETRY_RULES` declares precedence for each retry decision. The

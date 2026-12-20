@@ -157,6 +157,7 @@ $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions
 @{ Name = 'bridge-editions'; Files = @($lifecycleOwnerFiles) + @(
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Client 'SCPerformance.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $Core 'bridge_editions_harness.lua')) }
 @{ Name = 'booked-ride-roles'; Files = @(

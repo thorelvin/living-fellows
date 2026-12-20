@@ -511,9 +511,11 @@ function support.summary(force)
                 .. ", failure " .. tostring(logistics.failure or "none")
         end
         if type(actor.baseJob) == "table" then
+            local kind = actor.baseJob.type
+            local label = SC.CampJobs and SC.CampJobs.label and SC.CampJobs.label(kind)
             lines[#lines + 1] = "Companion base job " .. tostring(actor.id)
                 .. ": " .. tostring(actor.baseJob.id or "unknown")
-                .. "/" .. tostring(actor.baseJob.type or "unknown")
+                .. "/" .. tostring(kind or "unknown") .. (label and " (" .. label .. ")" or "")
                 .. "/" .. tostring(actor.baseJob.state or "unknown")
         end
         local failure = current.lastFailure

@@ -6,6 +6,12 @@ local SC = LivingFellows
 local Jobs = {}
 SC.CampJobs = Jobs
 
+Jobs.roles = {
+    generalist = true, guard = true, builder = true, quartermaster = true, medic = true,
+    farmer = true, angler = true, trapper = true, forager = true, chef = true,
+    woodcutter = true, corpsekeeper = true, maintainer = true,
+}
+
 -- Reasons that let a player settle a blocked action, and reasons for leaving
 -- the camp in place until its current state is safe to settle.
 Jobs.PLAYER_ACTION_REASONS = {
@@ -881,9 +887,15 @@ function Jobs.zoneRules(zoneKind)
     return registration.zoneRules[zoneKind] or registration.noFields
 end
 
+function Jobs.validKind(kind)
+    if type(kind) ~= "string" then return false end
+    return string.match(kind, "^[%w_][%w_:%.%-]*$") ~= nil
+        or string.match(kind, "^[%.%-][a-z0-9.%-]*:[a-z0-9_%-]+$") ~= nil
+end
+
 function Jobs.define(kind, definition)
     if registration.sealed then return registration.refuse(kind, "sealed") end
-    if type(kind) ~= "string" or not string.match(kind, "^[%w_][%w_:%.%-]*$") then
+    if not Jobs.validKind(kind) then
         return registration.refuse(kind, "invalid_kind")
     end
     if definitions[kind] then return registration.refuse(kind, "duplicate_kind") end
@@ -920,6 +932,27 @@ function Jobs.define(kind, definition)
 end
 
 -- Named methods stay late-bound so replacing an owner also replaces its hooks.
+-- Add-on labels are display data associated with a successfully bound kind.
+-- They never become another save field or replace a built-in translation.
+function Jobs.defineAddon(kind, definition, label)
+    if type(label) ~= "string" or #label == 0 or #label > 48 or string.find(label, "[^ -~]") then
+        return false, "invalid_job_definition"
+    end
+    local accepted, reason = Jobs.define(kind, definition)
+    if accepted ~= true then return false, reason end
+    registration.addonLabels = registration.addonLabels or {}
+    registration.addonLabels[kind] = label
+    return true
+end
+
+function Jobs.label(kind)
+    return registration.addonLabels and registration.addonLabels[kind] or nil
+end
+
+function Jobs.isAddonKind(kind)
+    return Jobs.label(kind) ~= nil
+end
+
 function Jobs.resolveMethod(ownerName, method, raw)
     if type(method) == "function" then return method end
     local owner = SC[ownerName]

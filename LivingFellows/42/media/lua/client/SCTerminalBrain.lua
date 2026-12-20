@@ -938,7 +938,9 @@ local function personState(person)
     if person.away == true then return "out on the expedition" end
     local parts = {}
     if person.where and person.where ~= "" then parts[#parts + 1] = person.where end
-    if person.doing and person.doing ~= "" then parts[#parts + 1] = string.lower(person.doing) end
+    if person.doing and person.doing ~= "" then
+        parts[#parts + 1] = person.authoredDoing and person.doing or string.lower(person.doing)
+    end
     if #parts == 0 then return "location unknown" end
     return table.concat(parts, ", ")
 end
@@ -1498,8 +1500,9 @@ function H.person(session, reply, turn, world)
     end
     addTemplate(reply, "person", { who = person.name,
         health = math.floor((tonumber(person.health) or 0) + 0.5), extra = healthExtra(person),
-        doing = capitalize(person.doing and person.doing ~= "" and string.lower(person.doing)
-            or "activity unknown") })
+        doing = person.authoredDoing and person.doing
+            or capitalize(person.doing and person.doing ~= "" and string.lower(person.doing)
+                or "activity unknown") })
     if person.where and person.where ~= "" then
         addTemplate(reply, "person_where", { who = person.name, where = person.where })
     end
@@ -1537,7 +1540,8 @@ function H.jobs(session, reply, turn, world)
     for _, row in ipairs(jobs.rows or {}) do
         if row.who and row.who ~= "" and shown < 6 then
             shown = shown + 1
-            addTemplate(reply, "jobs_row", { who = row.who, job = string.lower(tostring(row.job or "work")) })
+            local job = tostring(row.job or "work")
+            addTemplate(reply, "jobs_row", { who = row.who, job = row.authoredLabel and job or string.lower(job) })
         end
     end
     if (jobs.active or 0) == 0 and shown == 0 then addPool(session, reply, "jobs_idle") end

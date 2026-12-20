@@ -34,5 +34,31 @@ function detail:addCommandSelector(_, y, _, _, options, command, field)
 end
 detail:buildOrders(ISPanel:new(0,0,450,400))
 assert(roleOption == "UI_SC_Base_JobRole_trapper", "Orders exposes the ordinary Trapper assignment")
-SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+2)
+local label = "Guard 100% of Camp"
+local failure = { event = "failed", action = "api_work_steps", targetLabel = label, reason = "unreachable" }
+local action = { active = true, action = "api_work_steps", phase = "walking", targetLabel = label }
+local ui = SC.UI
+assert(ui.actionSummaryText(action) == label .. " - " .. ui.stateText("walking"),
+    "Status shows the authored title in place of the step runner name")
+SC.ActionFeedback = {
+    failure = function(value) return value.lastFailure end,
+    describe = function() return "No clear route." end,
+    reason = function(value) return value end,
+}
+assert(ui.actionFailureText({ lastFailure = failure }) == label .. ": No clear route.",
+    "Status keeps the title after the action fails")
+ui._recentProblems = true
+ISButton = { new = function() return { initialise = function() end } end }
+local historyLine
+detail.addTalkLink = function(_, _, y) return y end
+function detail:addInformationLine(_, y, key, line)
+    if key == "UI_SC_Info_Message" and type(line) == "string" then historyLine = line end
+    return y
+end
+detail:buildStatus(ISPanel:new(0, 0, 450, 400), {
+    recruited = true, actionSummary = { lastFailure = failure },
+})
+assert(historyLine == label .. ": No clear route.", "Recent Problems keeps the title too")
+
+SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+5)
 SC_TEST_STAFFING_VIEW,SC_TEST_ROSTER_CHECKS=nil,nil

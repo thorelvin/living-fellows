@@ -6,7 +6,7 @@ SC.WorkSteps = Steps
 
 -- Stock work never enters this module. The map contains only owned companion runs.
 local active, activeCount = nil, 0
-local speech
+local speech, jobCancellation
 local poseActions = {
     work_hands = "api_work_hands",
     search = "api_work_search",
@@ -41,7 +41,7 @@ end
 -- Copy and validate at admission. Restore can check shape before the camp has
 -- been published. The executor always rechecks live reach before moving.
 function Steps.copy(steps, requireReach)
-    if type(steps) ~= "table" then return nil, "invalid_steps" end
+    if type(steps) ~= "table" or getmetatable(steps) ~= nil then return nil, "invalid_steps" end
     local count = 0
     for key in pairs(steps) do
         if not wholeNumber(key, 1, 1000000) then return nil, "invalid_steps" end
@@ -52,7 +52,7 @@ function Steps.copy(steps, requireReach)
     local result = {}
     for index = 1, count do
         local step = steps[index]
-        local name = type(step) == "table" and step[1] or nil
+        local name = type(step) == "table" and getmetatable(step) == nil and step[1] or nil
         local keys = stepKeys[name]
         if not keys then return nil, "invalid_steps" end
         for key in pairs(step) do
@@ -74,7 +74,7 @@ function Steps.copy(steps, requireReach)
         else
             local topic = step[2]
             if type(topic) ~= "string" or #topic > 112
-                or not string.match(topic, "^[%w_][%w_:%.%-]*$") then
+                or not string.match(topic, "^[%w_%.%-][%w_:%.%-]*$") then
                 return nil, "invalid_steps"
             end
             result[index] = { name, topic }
@@ -87,6 +87,12 @@ end
 function Steps.bindSpeech(say)
     if type(say) ~= "function" or speech then return false end
     speech = say
+    return true
+end
+
+function Steps.bindJobCancellation(observer)
+    if type(observer) ~= "function" or jobCancellation then return false end
+    jobCancellation = observer
     return true
 end
 
@@ -126,6 +132,9 @@ local function cancelOwned(actor, reason, token)
         or reason == "actor_unload" then
         forget(actor, run)
     end
+    if released and jobCancellation then
+        SC.Call.checked("work-steps", "cancelled", jobCancellation, actor, run.id, reason)
+    end
     return released, why
 end
 
@@ -133,9 +142,9 @@ function Steps.hasActive()
     return activeCount > 0
 end
 
-function Steps.owns(actor)
+function Steps.owns(actor, runId)
     local run = active and actor and active[actor]
-    return run ~= nil and SC.ActionSupervisor.isCurrent(run.token)
+    return run ~= nil and (runId == nil or run.id == runId) and SC.ActionSupervisor.isCurrent(run.token)
 end
 
 -- Internal callers can keep the handle while higher-priority game work
@@ -156,6 +165,12 @@ function Steps.cancelActor(actor, reason)
         return cancelOwned(actor, reason or "work_steps_cancelled", run.token)
     end
     return supervisor.cancel(actor, reason or "work_steps_cancelled")
+end
+
+function Steps.cancel(actor, runId, reason)
+    local run = active and actor and active[actor]
+    if not run or run.id ~= runId then return true end
+    return Steps.cancelActor(actor, reason)
 end
 
 function Steps.cancelAll(reason)
@@ -206,9 +221,33 @@ end
 
 local function moveTo(actor, run, step, now)
     if now - run.startedAt >= moveTimeoutMs then return failRun(actor, run, "work_step_move_timeout") end
+    local camp, watch = SC.BaseLife, SC.BaseWatch
+    local indoorReason
+    if run.campJob then
+        if watch and type(watch.isLeader) == "function" and watch.isLeader(actor) == true then
+            indoorReason = "base_watch_indoor_duty"
+        elseif camp and camp.outdoorNightRestricted and camp.outdoorNightRestricted() == true then
+            indoorReason = "outdoor_night"
+        end
+    end
+    local indoorOnly = indoorReason ~= nil
+    if (run.moveIntent.workIndoorOnly == true) ~= indoorOnly then
+        -- A reused search or installed path may still carry its previous policy.
+        local released, why = releaseRoute(actor, run, "indoor_work_policy_changed")
+        if released ~= true then return "running", why end
+        run.moveIntent.workIndoorOnly, run.nextPollAt = indoorOnly, now
+    end
     local arrived = SC.GameplayUtil.arrived(actor, step, arrival)
     if not arrived and now < run.nextPollAt then return "running" end
     if not reachable(step) then return failRun(actor, run, "addon_target_out_of_reach") end
+    if indoorOnly then
+        if camp.isOutdoorSquare(step) ~= false then
+            local cancelled, why = Steps.cancel(actor, run.id, indoorReason)
+            if cancelled == true then return Steps.status(run) end
+            return "running", why
+        end
+        arrived = arrived and camp.isOutdoorSquare(actor) == false
+    end
     if arrived then return finishStep(actor, run) end
     run.nextPollAt = now + routeIntervalMs
     local square = SC.GameplayUtil.gridSquare(step.x, step.y, step.z)
@@ -309,7 +348,7 @@ local function advance(actor, run)
     return finishStep(actor, run)
 end
 
-function Steps.run(actor, runId, steps, owner)
+function Steps.run(actor, runId, steps, owner, label)
     if not actor then return "failed", "invalid_companion" end
     local run = active and active[actor]
     if run then
@@ -317,7 +356,7 @@ function Steps.run(actor, runId, steps, owner)
     else
         if type(runId) ~= "string" or #runId == 0 or #runId > 120
             or type(owner) ~= "string" or #owner < 3 or #owner > 48
-            or not string.match(owner, "^[a-z0-9][a-z0-9%.%-]*$") then
+            or not string.match(owner, "^[a-z0-9%.%-]+$") then
             return "failed", "invalid_work_step_owner"
         end
         local utility, supervisor = SC.GameplayUtil, SC.ActionSupervisor
@@ -329,13 +368,15 @@ function Steps.run(actor, runId, steps, owner)
         local validated, why = Steps.copy(steps, true)
         if not validated then return "failed", why end
         local token = supervisor.begin(actor, {
-            owner = "api.work:" .. owner, action = "api_work_steps", targetKey = runId,
+            owner = "api.work:" .. owner, action = "api_work_steps",
+            targetKey = runId, targetLabel = label,
             priority = supervisor.Priority.WORK, onCancel = cancelOwned, ignoreRetry = true,
             allowedMovementPhases = movementPhases, deadlines = timeouts,
         })
         if not token then return "failed", "actor_busy" end
         run = {
             id = runId, owner = owner, steps = validated, index = 1, token = token,
+            campJob = string.sub(runId, 1, 4) == "job:",
             candidates = {},
             moveIntent = {
                 action = "move", arrivalDistance = 0.75, supervisorToken = token,

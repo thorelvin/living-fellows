@@ -884,6 +884,28 @@ do
     check(world.jobs().rows[1].reason == Lines.T.job_reason_unknown,
         "a missing UI formatter cannot expose raw reason codes")
     SC.UI.baseFailureReason, SC.BaseLife.summary = formatter, summary
+
+    local label, kind = "Guard 100% of LF Camp", "example.perimeter:walk"
+    local stockJobs, stockDescribe = SC.CampJobs, SC.UI.describeEntry
+    SC.CampJobs = { label = function(value) if value == kind then return label end end }
+    SC.BaseLife.summary = function() return { jobs = { active = 1 }, rows = {
+        { id = "job-5", type = kind, state = "active", reservedBy = "sc-1" },
+    } } end
+    SC.UI.describeEntry = function(value)
+        local row = stockDescribe(value)
+        if value.id == "sc-1" then
+            row.actionSummary = { active = true, action = "api_work_steps", targetLabel = label }
+        end
+        return row
+    end
+    local terminal = Brain.newSession({ roll = firstRoll })
+    check(has(Brain.respond(terminal, "what is everyone doing", world), "Kate Miller .... " .. label),
+        "crew job reports retain the exact registered label")
+    check(has(Brain.respond(terminal, "who is here", world), ", " .. label),
+        "the roster retains the exact active job label")
+    check(has(Brain.respond(terminal, "how is kate", world), label .. "."),
+        "the companion report retains the exact active job label")
+    SC.CampJobs, SC.UI.describeEntry, SC.BaseLife.summary = stockJobs, stockDescribe, summary
     check(byId["sc-1"].wounds[1] == "Left forearm: deep wound, bleeding; unbandaged"
         and byId["sc-1"].hunger == .45 and byId["sc-1"].skills[1].level == 4,
         "plain medical, need and native skill readings are carried to the brain")

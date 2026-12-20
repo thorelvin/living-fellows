@@ -24,6 +24,14 @@ Available since API 1.0.
 
 `1.0`
 
+### `lf.camp`
+
+Available since API 1.1.
+
+**Type**
+
+`CampHandle`
+
 ### `lf.companions`
 
 Available since API 1.0.
@@ -39,6 +47,14 @@ Available since API 1.0.
 **Type**
 
 `EventHandle`
+
+### `lf.jobs`
+
+Available since API 1.1.
+
+**Type**
+
+`JobHandle`
 
 ### `lf.save`
 
@@ -101,6 +117,18 @@ Available since API 1.0.
 **Returns**
 
 - `supported:boolean`
+
+### `lf.camp.get`
+
+Available since API 1.1.
+
+**Returns**
+
+- `snapshot:CampSnapshot|nil`
+
+**Detail**
+
+`Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.`
 
 ### `lf.companions.get`
 
@@ -178,6 +206,32 @@ Available since API 1.0.
 **Returns**
 
 - `active:boolean`
+
+### `lf.jobs.define`
+
+Available since API 1.1.
+
+**Arguments**
+
+- `definition:JobDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `invalid_name`
+- `duplicate_kind`
+- `invalid_affinity`
+- `invalid_job_definition`
+- `job_limit`
+
+**Detail**
+
+`Collects a camp job at file load. The namespace is added by Living Fellows.`
 
 ### `lf.save.section`
 
@@ -337,9 +391,11 @@ Available since API 1.0.
 
 **Fields**
 
+- `camp` — CampHandle
 - `companions` — CompanionHandle
 - `events` — EventHandle
 - `isActive` — function
+- `jobs` — JobHandle
 - `save` — SaveHandle
 - `tasks` — Tasks
 - `voice` — VoiceHandle
@@ -353,6 +409,66 @@ Available since API 1.0.
 - `id` — string
 - `name` — string
 - `version` — string
+
+### `CampArea`
+
+Available since API 1.1.
+
+**Fields**
+
+- `x1` — number
+- `x2` — number
+- `y1` — number
+- `y2` — number
+- `z` — number
+
+### `CampHandle`
+
+Available since API 1.1.
+
+**Fields**
+
+- `get` — function
+
+### `CampPoint`
+
+Available since API 1.1.
+
+**Fields**
+
+- `x` — number
+- `y` — number
+- `z` — number
+
+### `CampResident`
+
+Available since API 1.1.
+
+**Fields**
+
+- `companion` — stable companion ID
+- `onDuty` — boolean
+- `role` — CampRole
+
+### `CampRole`
+
+Available since API 1.1.
+
+**Values**
+
+- `generalist`
+- `guard`
+- `builder`
+- `quartermaster`
+- `medic`
+- `farmer`
+- `angler`
+- `trapper`
+- `forager`
+- `chef`
+- `woodcutter`
+- `corpsekeeper`
+- `maintainer`
 
 ### `CompanionHandle`
 
@@ -371,6 +487,54 @@ Available since API 1.0.
 
 - `off` — function
 - `on` — function
+
+### `JobDefinition`
+
+Available since API 1.1.
+
+**Fields**
+
+- `affinity` — CampRole to number, 0–25 with at least one positive weight
+- `finish` — optional function(JobRun, WorkOutcome), called on the deferred delivery slice
+- `intervalMs` — integer, at least 30000
+- `label` — printable ASCII string, at most 48 bytes
+- `limit` — integer, 1–3 open jobs of this kind, 8 total per add-on
+- `name` — string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes
+- `outdoor` — optional boolean, marks the entire job as outdoor work
+- `plan` — function(CampSnapshot): JobPlan or nil
+- `retryMs` — integer, at least 30000
+
+### `JobHandle`
+
+Available since API 1.1.
+
+**Fields**
+
+- `define` — function
+
+### `JobPlan`
+
+Available since API 1.1.
+
+**Fields**
+
+- `steps` — WorkStep[]
+- `target` — plain data table with up to 64 values, including the root
+
+**Detail**
+
+`The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include invalid_steps, step_limit, unknown_pose, addon_target_out_of_reach, job_limit, and camp_unavailable.`
+
+### `JobRun`
+
+Available since API 1.1.
+
+**Fields**
+
+- `companion` — string
+- `id` — string
+- `kind` — string
+- `target` — plain data table
 
 ### `SaveHandle`
 
@@ -463,6 +627,43 @@ Available since API 1.0.
 **Definitionname**
 
 `1–48 lowercase letters, digits, dots, underscores or dashes, starting with a letter or digit`
+
+### `WorkOutcome`
+
+Available since API 1.1.
+
+**Values**
+
+- `completed`
+- `cancelled`
+- `failed`
+
+### `WorkPose`
+
+Available since API 1.1.
+
+**Values**
+
+- `work_hands`
+- `search`
+- `kneel`
+- `read`
+- `look_around`
+
+### `WorkStep`
+
+Available since API 1.1.
+
+**Values**
+
+- `moveTo`
+- `pose`
+- `wait`
+- `say`
+
+**Detail**
+
+`At most 16 steps. Use { "moveTo", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.`
 
 ## Topics
 
@@ -1334,6 +1535,19 @@ Available since API 1.0.
 - `away`
 - `unavailable`
 - `other`
+
+### `CampSnapshot`
+
+Available since API 1.1.
+
+**Fields**
+
+- `active` — boolean
+- `areas` — CampArea[]
+- `center` — CampPoint
+- `id` — stable camp ID
+- `outdoorWorkAllowed` — boolean, from the active camp policy at the current game hour
+- `residents` — CampResident[] sorted by companion ID
 
 ### `CompanionSnapshot`
 

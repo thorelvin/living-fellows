@@ -403,7 +403,12 @@ function World.new(player, object)
                     person.bleeding = (tonumber(call(body, "getNumPartsBleeding")) or 0) > 0
                     local summary = row.actionSummary
                     if type(summary) == "table" and summary.active == true and SC.UI then
-                        person.doing = SC.UI.stateText(summary.action)
+                        if summary.action == "api_work_steps" and type(summary.targetLabel) == "string"
+                            and summary.targetLabel ~= "" then
+                            person.doing, person.authoredDoing = summary.targetLabel, true
+                        else
+                            person.doing = SC.UI.stateText(summary.action)
+                        end
                     elseif SC.UI and (row.activity or row.order) then
                         person.doing = SC.UI.stateText(row.activity or row.order)
                     end
@@ -447,7 +452,7 @@ function World.new(player, object)
         }
         for index, row in ipairs(summary.rows or {}) do
             if index > World.JOB_ROWS then break end
-            local job = humanize(row.kind or row.type or "work")
+            local addonLabel = SC.CampJobs and SC.CampJobs.label and SC.CampJobs.label(row.type)
             local reason
             if row.blocker then
                 reason = SC.ActionFeedback and SC.ActionFeedback.describe(SC.ActionFeedback.reason(row.blocker))
@@ -462,7 +467,8 @@ function World.new(player, object)
             result.rows[#result.rows + 1] = {
                 id = row.id,
                 state = row.state,
-                job = job,
+                job = addonLabel or humanize(row.kind or row.type or "work"),
+                authoredLabel = addonLabel and true or nil,
                 who = row.reservedBy and personName(row.reservedBy, nil) or nil,
                 reason = reason,
                 autoRetry = autoRetry,

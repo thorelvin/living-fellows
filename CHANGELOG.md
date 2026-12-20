@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.405 - Add-on camp snapshots and jobs
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Add the camp snapshot and scheduled add-on jobs with bounded work steps, saved targets, and deferred completion.
+
 ## 0.27.404 - Supervised add-on work steps
 
 Bridge protocol 42.22-isocompanion-41.

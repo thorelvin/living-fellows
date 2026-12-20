@@ -135,6 +135,21 @@ local publicCatalog = {
         ["trip.departed"] = true,
         ["trip.returned"] = true,
     },
+    campRoles = {
+        ["angler"] = true,
+        ["builder"] = true,
+        ["chef"] = true,
+        ["corpsekeeper"] = true,
+        ["farmer"] = true,
+        ["forager"] = true,
+        ["generalist"] = true,
+        ["guard"] = true,
+        ["maintainer"] = true,
+        ["medic"] = true,
+        ["quartermaster"] = true,
+        ["trapper"] = true,
+        ["woodcutter"] = true,
+    },
 }
 -- END GENERATED API CATALOG
 
@@ -335,6 +350,10 @@ function Host.startRuntime(scheduler, performance)
         local okay = pcall(Host.events.startRuntime, scheduler, performance and performance.preciseNowMs)
         if not okay then log("event scheduler unavailable") end
     end
+    if Host.jobs then
+        local okay = pcall(Host.jobs.startRuntime, scheduler, performance)
+        if not okay then log("job scheduler unavailable") end
+    end
     if Host.views then Host.views.setPerformance(performance) end
     if Host.tasks then
         local okay, reason = pcall(Host.tasks.startRuntime, scheduler, performance)
@@ -368,6 +387,71 @@ local function registerTask(record, definition)
     record.tasks[#record.tasks + 1] = {
         name = name, intervalMs = math.floor(intervalMs), lane = lane, run = run,
         schedulerName = "addon." .. record.id .. "." .. name,
+    }
+    return true
+end
+
+local jobDefinition = {
+    fields = {
+        name = true, label = true, affinity = true, outdoor = true, intervalMs = true,
+        limit = true, retryMs = true, plan = true, finish = true,
+    },
+    validInterval = function(value)
+        return type(value) == "number" and value >= 30000 and value < 9007199254740992
+            and value == math.floor(value)
+    end,
+    copyAffinity = function(weights)
+        if type(weights) ~= "table" or getmetatable(weights) ~= nil then return nil end
+        local copy, positive = {}, false
+        for role, weight in pairs(weights) do
+            if type(role) ~= "string" or not publicCatalog.campRoles[role]
+                or type(weight) ~= "number" or weight < 0
+                or weight > 25 or weight ~= weight then return nil end
+            copy[role] = weight
+            positive = positive or weight > 0
+        end
+        return positive and copy or nil
+    end,
+}
+
+local function registerJob(record, definition)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    if type(definition) ~= "table" or getmetatable(definition) ~= nil then
+        return false, "invalid_job_definition"
+    end
+    for field in pairs(definition) do
+        if not jobDefinition.fields[field] then return false, "invalid_job_definition" end
+    end
+    local name, label = definition.name, definition.label
+    if type(name) ~= "string" or #name > 47 or not string.match(name, "^[a-z0-9][a-z0-9_%-]*$") then
+        return false, "invalid_name"
+    end
+    local kind = record.id .. ":" .. name
+    if record.jobNames and record.jobNames[kind] then return false, "duplicate_kind" end
+    if not validText(label, 48) or string.find(label, "[^ -~]") then
+        return false, "invalid_job_definition"
+    end
+    local affinity = jobDefinition.copyAffinity(definition.affinity)
+    if not affinity then return false, "invalid_affinity" end
+    local limit = definition.limit
+    if type(limit) ~= "number" or not (limit == 1 or limit == 2 or limit == 3) then
+        return false, "job_limit"
+    end
+    if not jobDefinition.validInterval(definition.intervalMs) or not jobDefinition.validInterval(definition.retryMs)
+        or definition.outdoor ~= nil and type(definition.outdoor) ~= "boolean"
+        or type(definition.plan) ~= "function"
+        or definition.finish ~= nil and type(definition.finish) ~= "function" then
+        return false, "invalid_job_definition"
+    end
+
+    record.jobNames = record.jobNames or {}
+    record.jobDefinitions = record.jobDefinitions or {}
+    record.jobNames[kind] = true
+    record.jobDefinitions[#record.jobDefinitions + 1] = {
+        kind = kind, label = label, affinity = affinity, outdoor = definition.outdoor == true,
+        intervalMs = definition.intervalMs, limit = limit, retryMs = definition.retryMs,
+        plan = definition.plan, finish = definition.finish,
     }
     return true
 end
@@ -406,6 +490,11 @@ function API.addon(definition)
         companions = companionHandle(record),
         tasks = { every = function(definition) return registerTask(record, definition) end },
         save = saveHandle(record),
+        camp = { get = function()
+            if Host.isActive(record) and Host.views then return Host.views.camp() end
+            return nil
+        end },
+        jobs = { define = function(specification) return registerJob(record, specification) end },
     }
 end
 

@@ -52,7 +52,8 @@ function A.update(force)
             local reason = SC.ActionFeedback.reason(job.blocker)
             updated[#updated + 1] = { id = id, jobId = job.id,
                 subjectId = job.reservedBy or job.assignedId,
-                title = SC.UI and SC.UI.stateText(job.type) or text("work", "Camp work"),
+                title = SC.CampJobs and SC.CampJobs.label and SC.CampJobs.label(job.type)
+                    or SC.UI and SC.UI.stateText(job.type) or text("work", "Camp work"),
                 body = SC.ActionFeedback.describe(reason), revision = revision,
                 urgent = false,
                 unread = acknowledged[id] ~= revision }

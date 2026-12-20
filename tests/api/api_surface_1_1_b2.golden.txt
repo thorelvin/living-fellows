@@ -1,0 +1,18 @@
+functions	lf.camp.get	{"added": "1.1", "arguments": [], "detail": "Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.", "returns": ["snapshot:CampSnapshot|nil"]}
+functions	lf.jobs.define	{"added": "1.1", "arguments": ["definition:JobDefinition"], "detail": "Collects a camp job at file load. The namespace is added by Living Fellows.", "reasons": ["api_sealed", "invalid_name", "duplicate_kind", "invalid_affinity", "invalid_job_definition", "job_limit"], "returns": ["accepted:boolean", "reason?:string"]}
+properties	lf.camp	{"added": "1.1", "type": "CampHandle"}
+properties	lf.jobs	{"added": "1.1", "type": "JobHandle"}
+records	AddonHandle	{"added": "1.0", "fields": {"camp": "CampHandle", "companions": "CompanionHandle", "events": "EventHandle", "isActive": "function", "jobs": "JobHandle", "save": "SaveHandle", "tasks": "Tasks", "voice": "VoiceHandle"}}
+records	CampArea	{"added": "1.1", "fields": {"x1": "number", "x2": "number", "y1": "number", "y2": "number", "z": "number"}}
+records	CampHandle	{"added": "1.1", "fields": {"get": "function"}}
+records	CampPoint	{"added": "1.1", "fields": {"x": "number", "y": "number", "z": "number"}}
+records	CampResident	{"added": "1.1", "fields": {"companion": "stable companion ID", "onDuty": "boolean", "role": "CampRole"}}
+records	CampRole	{"added": "1.1", "values": ["generalist", "guard", "builder", "quartermaster", "medic", "farmer", "angler", "trapper", "forager", "chef", "woodcutter", "corpsekeeper", "maintainer"]}
+records	JobDefinition	{"added": "1.1", "fields": {"affinity": "CampRole to number, 0–25 with at least one positive weight", "finish": "optional function(JobRun, WorkOutcome), called on the deferred delivery slice", "intervalMs": "integer, at least 30000", "label": "printable ASCII string, at most 48 bytes", "limit": "integer, 1–3 open jobs of this kind, 8 total per add-on", "name": "string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes", "outdoor": "optional boolean, marks the entire job as outdoor work", "plan": "function(CampSnapshot): JobPlan or nil", "retryMs": "integer, at least 30000"}}
+records	JobHandle	{"added": "1.1", "fields": {"define": "function"}}
+records	JobPlan	{"added": "1.1", "detail": "The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include invalid_steps, step_limit, unknown_pose, addon_target_out_of_reach, job_limit, and camp_unavailable.", "fields": {"steps": "WorkStep[]", "target": "plain data table with up to 64 values, including the root"}}
+records	JobRun	{"added": "1.1", "fields": {"companion": "string", "id": "string", "kind": "string", "target": "plain data table"}}
+records	WorkOutcome	{"added": "1.1", "values": ["completed", "cancelled", "failed"]}
+records	WorkPose	{"added": "1.1", "values": ["work_hands", "search", "kneel", "read", "look_around"]}
+records	WorkStep	{"added": "1.1", "detail": "At most 16 steps. Use { \"moveTo\", x = x, y = y, z = z }, { \"pose\", WorkPose, milliseconds }, { \"wait\", milliseconds }, or { \"say\", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.", "values": ["moveTo", "pose", "wait", "say"]}
+snapshot	CampSnapshot	{"added": "1.1", "fields": {"active": "boolean", "areas": "CampArea[]", "center": "CampPoint", "id": "stable camp ID", "outdoorWorkAllowed": "boolean, from the active camp policy at the current game hour", "residents": "CampResident[] sorted by companion ID"}}

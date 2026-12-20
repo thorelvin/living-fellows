@@ -3435,6 +3435,19 @@ local workerStages = {
     end },
 }
 
+function BaseWork.ownsWorkSteps(actor, jobId)
+    local state = actor and states[actor]
+    local steps = SC.WorkSteps
+    if not state or state.jobId ~= jobId or not steps or not steps.owns(actor, jobId) then return false end
+    local id = actorId(actor)
+    local job = SC.BaseLife.job(jobId)
+    if not job or job.reservedBy ~= id or (job.state ~= "reserved" and job.state ~= "active") then
+        return false
+    end
+    local resident = SC.BaseLife.resident(id)
+    return resident ~= nil and resident.duty == true
+end
+
 function BaseWork.update(actor, player, runtime)
     local id, state = actorId(actor), stateFor(actor)
     -- Borrow a context from the current worker state. Nested updates
@@ -4484,6 +4497,9 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
         return false, "base_work_cancel_unavailable"
     end
     local policy = SC.CampJobs.definition(job.type)
+    if SC.CampJobs.isAddonKind and SC.CampJobs.isAddonKind(job.type) then
+        return SC.CampJobs.runSettlement(SC.CampJobs.retireHook(policy), job, ownerId)
+    end
     local target = type(job.target) == "table" and job.target or nil
     if policy.expiredWork == "field" then
         if BaseWork.workerUnregistered(ownerId) and not U().resolveActor(ownerId)

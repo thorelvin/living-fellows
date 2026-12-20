@@ -146,9 +146,15 @@ local function prepareTarget(window, proposal, base)
     elseif kind == "retry_job" then
         for index, job in ipairs(base.jobs or {}) do
             if index > 256 then break end
-            if job.state == "blocked" and matches(query, tostring(job.id) .. " " .. tostring(job.type):gsub("_", " ")) then
-                rows[#rows + 1] = { kind = kind, actor = job, id = job.id,
-                    label = tostring(job.type):gsub("_", " ") .. " (#" .. tostring(job.id) .. ")" }
+            if job.state == "blocked" then
+                local kindName = tostring(job.type):gsub("_", " ")
+                local label = SC.CampJobs and SC.CampJobs.label and SC.CampJobs.label(job.type)
+                local queryText = tostring(job.id) .. " " .. kindName
+                if label then queryText = queryText .. " " .. label end
+                if matches(query, queryText) then
+                    rows[#rows + 1] = { kind = kind, actor = job, id = job.id,
+                        label = (label or kindName) .. " (#" .. tostring(job.id) .. ")" }
+                end
             end
         end
     else return nil, "I cannot submit that type of request." end

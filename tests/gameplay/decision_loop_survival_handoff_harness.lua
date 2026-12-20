@@ -77,8 +77,84 @@ assert(result[1] and result[2] and urgent.state.current == "logistics"
 assert(releasedKey == "urgent_reassessment" and not kinds[releasedKey],
     "the release key cannot collide with a selectable decision kind")
 
+local function workStepsCase(target)
+    local worker = fixture()
+    supervisor.reset()
+    worker.commands.order = "base_duty"
+    worker.lease, worker.polls = true, 0
+    worker.nativePhase = "none"
+    worker:spy("ActionSupervisor.current", supervisor.current)
+    worker:spy("ActionSupervisor.cancel", supervisor.cancel)
+    worker:spy("ActionSupervisor.queueUrgent", supervisor.queueUrgent)
+    worker:spy("NativeActions.activityStatus", function()
+        return worker.nativePhase, "visual", "api_work_hands"
+    end)
+    worker:spy("BaseWork.ownsWorkSteps", function(actor, id)
+        assert(actor == worker.actor and id == target)
+        return worker.lease
+    end)
+    worker:spy("BaseWork.update", function(actor, player)
+        assert(actor == worker.actor and player == worker.player)
+        worker.polls = worker.polls + 1
+        return true, "step_polled"
+    end)
+    worker.token = assert(supervisor.begin(worker.actor, {
+        owner = "api.work:fixture", action = "api_work_steps", targetKey = target,
+        priority = supervisor.Priority.WORK,
+        onCancel = function(_, reason)
+            worker.cancelReason = reason
+            if worker.refuseCancel then return false, "visual_still_active" end
+            worker.nativePhase = "none"
+            return true
+        end,
+    }))
+    worker.nativePhase = "active"
+    function worker:hold()
+        return SC.Decision._holdOwnedActivityOrPacingForTests(self.actor, self.player,
+            self.snapshot, self.assessment, self.needs, self.commands, self.state,
+            self.current, self.runtime)
+    end
+    return worker
+end
+
+local worker = workStepsCase("job:21")
+for _, phase in ipairs({ "active", "result_pending", "none" }) do
+    worker.nativePhase = phase
+    local held, why = worker:hold()
+    assert(held and why == "step_polled" and worker.state.current == "base_work"
+        and supervisor.isCurrent(worker.token), "an exact camp job advances through native phase " .. phase)
+end
+assert(worker.polls == 3, "one job update per decision beat")
+
+local outsideJob = workStepsCase("activity:21")
+local held, why = outsideJob:hold()
+assert(held and why == "visual:api_work_hands" and outsideJob.polls == 0,
+    "another step owner cannot update a camp job")
+
+for _, interrupt in ipairs({ "combat", "needs", "lease", "order", "vehicle" }) do
+    local subject = workStepsCase("job:21")
+    local emergency = interrupt == "combat" or interrupt == "needs"
+    if interrupt == "combat" then subject:contact(true) end
+    if interrupt == "needs" then subject.needs.emergency = true end
+    if interrupt == "lease" then subject.lease = false end
+    if interrupt == "order" then subject.commands.order = "follow" end
+    if interrupt == "vehicle" then subject.actor.vehicle = { id = "car" } end
+    assert(not subject:hold() and subject.polls == 0 and subject.token.phase == "cancelled"
+        and subject.cancelReason == (emergency and "survival_priority" or "base_job_released"),
+        interrupt .. " releases the exact camp job before another decision")
+end
+
+local refused = workStepsCase("job:21")
+refused:contact(true)
+refused.refuseCancel = true
+held, why = refused:hold()
+local queuedSurvival = supervisor.urgentStatus(refused.actor)
+assert(held and why == "urgent_queued" and refused.polls == 0
+    and supervisor.isCurrent(refused.token) and queuedSurvival and queuedSurvival.state == "queued",
+    "urgent work waits for the exact job's unconfirmed native release")
+
 supervisor.reset()
 assert(SC_TEST_DECISION_LOOP_RESTORE)()
 SC_TEST_REPORT = "DECISION_SURVIVAL_HANDOFF_PASS exit_intent=" .. shown
     .. " exit_timestamp=90000 release_key=" .. releasedKey
-    .. " release_timestamp=0 next=logistics logistics_score=92 follow_score=48"
+    .. " release_timestamp=0 next=logistics logistics_score=92 follow_score=48 work_steps=10"

@@ -1,2 +1,3 @@
-# Scope/literal | Why this is not a separate outcome
+# Scope/literal | Reason for coverage outside the golden
 hold/: | Separator in the native owner and action labels.
+hold/base_job_released | The decision loop survival handoff harness asserts this add-on reason for stale leases, changed orders and vehicle boarding.

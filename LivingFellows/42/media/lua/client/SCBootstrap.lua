@@ -680,7 +680,12 @@ local function onSave()
 end
 
 local function onInitGlobalModData(isNewGame)
-    if SC.ApiHost then SC.ApiHost.seal() end
+    if SC.ApiHost then
+        if SC.ApiHost.bindCampWork and SC.ApiHost.hasAddons() then
+            SC.ApiHost.bindCampWork(SC.CampJobs, SC.BaseLife, SC.WorkSteps)
+        end
+        SC.ApiHost.seal()
+    end
     if SC.CampJobs then SC.CampJobs.seal() end
     if SC.DowntimeActivities then SC.DowntimeActivities.seal() end
     -- Old-world teardown can still report failures after leaving play.

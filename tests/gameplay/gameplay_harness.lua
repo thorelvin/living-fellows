@@ -251,6 +251,30 @@ do
     check(posture == "yes" and string.find(doing:lower(), "watching television", 1, true),
         "settled TV watch describes the program as in progress")
 
+    local label = "Guard 100% of Camp"
+    local stockGetText = getText
+    getText = function(key, value, ...)
+        if key == "UI_SC_Base_ProductionOperationSelector" then return "Job: " .. value end
+        if stockGetText then return stockGetText(key, value, ...) end
+        return key
+    end
+    for _, phase in ipairs({ "performing", "waiting", "recovering" }) do
+        doing, posture = SC.Relationship.respond("doing", sitter, player, SC.Commands.peek(sitter), {
+            actionSummary = { active = true, action = "api_work_steps", phase = phase, targetLabel = label },
+        })
+        check(doing:sub(-#label - 5) == "Job: " .. label
+                and not string.find(doing, " at " .. label, 1, true),
+            "the job title is a literal title during " .. phase)
+    end
+    doing = SC.Relationship.respond("doing", sitter, player, SC.Commands.peek(sitter), {
+        actionSummary = {
+            lastFailure = { action = "api_work_steps", targetLabel = label },
+            retry = { remainingMs = 1000 },
+        },
+    })
+    check(doing:sub(-#label - 5) == "Job: " .. label, "the title is kept during retry")
+    getText = stockGetText
+
     downtime.peek, downtime.update = oldPeek, oldUpdate
     navigation.conversationAccess, actorService.stop = oldAccess, oldStop
     SC.ActionSupervisor.reset(sitter)

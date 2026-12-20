@@ -21,6 +21,7 @@ CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
+EXTENSION_STAGES = ("b2", "b3", "b4")
 
 
 class Literal:
@@ -143,6 +144,25 @@ def voice_catalog(declarations):
         lines.append("    events = {")
         lines.extend(f"        [{quote(name)}] = true," for name in events)
         lines.append("    },")
+    roles = declarations.get(("records", "CampRole"), {}).get("values")
+    if roles is not None:
+        if not isinstance(roles, list) or not roles or len(set(roles)) != len(roles):
+            raise ValueError("invalid or duplicate camp affinity role")
+        camp_jobs = PROJECT / "LivingFellows/42/media/lua/shared/SCCampJobs.lua"
+        role_source = camp_jobs.read_text(encoding="utf-8").split("Jobs.roles = {", 1)[1].split("}", 1)[0]
+        real_roles = set(re.findall(r"\b([a-z]+)\s*=\s*true", role_source))
+        if real_roles != set(roles):
+            raise ValueError("public camp affinity roles differ from the existing camp roles")
+        lines.append("    campRoles = {")
+        lines.extend(f"        [{quote(role)}] = true," for role in sorted(roles))
+        lines.append("    },")
+    poses = declarations.get(("records", "WorkPose"), {}).get("values")
+    if poses is not None:
+        steps = PROJECT / "LivingFellows/42/media/lua/client/SCWorkSteps.lua"
+        native_map = steps.read_text(encoding="utf-8").split("local poseActions = {", 1)[1].split("}", 1)[0]
+        real_poses = set(re.findall(r'(?m)^\s*(\w+)\s*=\s*"[^"]+"', native_map))
+        if not isinstance(poses, list) or len(poses) != len(real_poses) or set(poses) != real_poses:
+            raise ValueError("public work poses differ from the native pose map")
     lines.extend(("}", CATALOG_END))
     return "\n".join(lines)
 
@@ -213,6 +233,33 @@ def check_history(frozen, current):
         raise ValueError(f"{kind} {name}: published API surface changed without deprecation")
 
 
+def extension_path(golden, stage):
+    return golden.with_name(f"api_surface_1_1_{stage}.golden.txt")
+
+
+def published_surface(golden=GOLDEN):
+    published = load_frozen(golden)
+    if golden.resolve() != GOLDEN.resolve():
+        return published
+    missing = False
+    for stage in EXTENSION_STAGES:
+        path = extension_path(golden, stage)
+        if not path.is_file():
+            missing = True
+            continue
+        if missing:
+            raise ValueError(f"{path.name}: an earlier API fragment is missing")
+        delta = load_frozen(path)
+        if not delta or canonical_rows(delta) != path.read_text(encoding="utf-8"):
+            raise ValueError(f"{path.name}: expected a canonical additive fragment")
+        extended = {**published, **delta}
+        check_history(published, extended)
+        if any(published.get(key) == entry for key, entry in delta.items()):
+            raise ValueError(f"{path.name}: fragment repeats an unchanged declaration")
+        published = extended
+    return published
+
+
 def markdown(records):
     lines = ["# Living Fellows add-on API reference", "",
              "Generated from SCApiDescriptor.lua.", ""]
@@ -243,20 +290,35 @@ def main():
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
     parser.add_argument("--golden", type=Path, default=GOLDEN)
     parser.add_argument("--catalog", type=Path, default=SHARED)
-    parser.add_argument("--update", action="store_true", help="write an additive descriptor update")
+    parser.add_argument("--update", action="store_true", help="generate the shared catalog and requested artifact")
+    parser.add_argument("--write-extension", choices=EXTENSION_STAGES,
+                        help="create the next immutable API 1.1 descriptor fragment")
     parser.add_argument("--reference", type=Path, help="generate the reference after validation")
     parser.add_argument("--check-reference", type=Path, help="verify the shipped reference is current")
     args = parser.parse_args()
     try:
         declarations = load_descriptor(args.descriptor)
-        if args.golden.exists():
-            check_history(load_frozen(args.golden), declarations)
-        enforce_catalog(args.catalog, declarations, args.update)
-        rows = canonical_rows(declarations)
-        if args.update:
-            args.golden.write_text(rows, encoding="utf-8", newline="\n")
-        elif args.golden.read_text(encoding="utf-8") != rows:
-            raise ValueError("descriptor and golden disagree")
+        published = published_surface(args.golden) if args.golden.exists() else {}
+        check_history(published, declarations)
+        if args.write_extension:
+            if not args.update or args.golden.resolve() != GOLDEN.resolve():
+                raise ValueError("an API extension requires --update and the stock 1.0 golden")
+            destination = extension_path(args.golden, args.write_extension)
+            prior_stages = EXTENSION_STAGES[:EXTENSION_STAGES.index(args.write_extension)]
+            if destination.exists() or any(not extension_path(args.golden, stage).is_file() for stage in prior_stages):
+                raise ValueError("published fragments are immutable and must be added in release order")
+            delta = {key: entry for key, entry in declarations.items() if published.get(key) != entry}
+            if not delta:
+                raise ValueError("API extension contains no new declarations")
+            enforce_catalog(args.catalog, declarations, args.update)
+            destination.write_text(canonical_rows(delta), encoding="utf-8", newline="\n")
+        elif args.update and args.golden.resolve() != GOLDEN.resolve():
+            enforce_catalog(args.catalog, declarations, args.update)
+            args.golden.write_text(canonical_rows(declarations), encoding="utf-8", newline="\n")
+        else:
+            if published != declarations:
+                raise ValueError("descriptor and published golden fragments disagree")
+            enforce_catalog(args.catalog, declarations, args.update)
         if args.reference:
             args.reference.write_text(markdown(declarations), encoding="utf-8", newline="\n")
         if args.check_reference and args.check_reference.read_text(encoding="utf-8") != markdown(declarations):

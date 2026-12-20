@@ -11,6 +11,8 @@ local Descriptor = {
         ["lf.events"] = { added = "1.0", type = "EventHandle" },
         ["lf.companions"] = { added = "1.0", type = "CompanionHandle" },
         ["lf.save"] = { added = "1.0", type = "SaveHandle" },
+        ["lf.camp"] = { added = "1.1", type = "CampHandle" },
+        ["lf.jobs"] = { added = "1.1", type = "JobHandle" },
     },
     functions = {
         ["API.addon"] = {
@@ -28,6 +30,17 @@ local Descriptor = {
         },
         ["API.addons"] = {
             added = "1.0", arguments = {}, returns = { "addons:AddonSummary[]" },
+        },
+        ["lf.camp.get"] = {
+            added = "1.1", arguments = {}, returns = { "snapshot:CampSnapshot|nil" },
+            detail = "Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.",
+        },
+        ["lf.jobs.define"] = {
+            added = "1.1", arguments = { "definition:JobDefinition" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_sealed", "invalid_name", "duplicate_kind", "invalid_affinity",
+                "invalid_job_definition", "job_limit" },
+            detail = "Collects a camp job at file load. The namespace is added by Living Fellows.",
         },
         ["lf.tasks.every"] = {
             added = "1.0", arguments = { "definition:TaskDefinition" },
@@ -101,6 +114,43 @@ local Descriptor = {
         },
     },
     records = {
+        CampHandle = { added = "1.1", fields = { get = "function" } },
+        CampPoint = { added = "1.1", fields = { x = "number", y = "number", z = "number" } },
+        CampArea = { added = "1.1", fields = {
+            x1 = "number", y1 = "number", x2 = "number", y2 = "number", z = "number",
+        } },
+        CampResident = { added = "1.1", fields = {
+            companion = "stable companion ID", role = "CampRole", onDuty = "boolean",
+        } },
+        CampRole = { added = "1.1", values = {
+            "generalist", "guard", "builder", "quartermaster", "medic", "farmer", "angler",
+            "trapper", "forager", "chef", "woodcutter", "corpsekeeper", "maintainer",
+        } },
+        JobHandle = { added = "1.1", fields = { define = "function" } },
+        JobDefinition = {
+            added = "1.1", fields = {
+                name = "string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes",
+                label = "printable ASCII string, at most 48 bytes",
+                affinity = "CampRole to number, 0–25 with at least one positive weight",
+                outdoor = "optional boolean, marks the entire job as outdoor work",
+                intervalMs = "integer, at least 30000",
+                limit = "integer, 1–3 open jobs of this kind, 8 total per add-on",
+                retryMs = "integer, at least 30000",
+                plan = "function(CampSnapshot): JobPlan or nil",
+                finish = "optional function(JobRun, WorkOutcome), called on the deferred delivery slice",
+            },
+        },
+        JobPlan = {
+            added = "1.1", fields = { target = "plain data table with up to 64 values, including the root", steps = "WorkStep[]" },
+            detail = "The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include invalid_steps, step_limit, unknown_pose, addon_target_out_of_reach, job_limit, and camp_unavailable.",
+        },
+        JobRun = { added = "1.1", fields = {
+            id = "string", kind = "string", companion = "string", target = "plain data table",
+        } },
+        WorkStep = { added = "1.1", values = { "moveTo", "pose", "wait", "say" },
+            detail = "At most 16 steps. Use { \"moveTo\", x = x, y = y, z = z }, { \"pose\", WorkPose, milliseconds }, { \"wait\", milliseconds }, or { \"say\", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run." },
+        WorkPose = { added = "1.1", values = { "work_hands", "search", "kneel", "read", "look_around" } },
+        WorkOutcome = { added = "1.1", values = { "completed", "cancelled", "failed" } },
         Tasks = {
             added = "1.0", fields = { every = "function" },
         },
@@ -124,8 +174,8 @@ local Descriptor = {
         },
         AddonHandle = {
             added = "1.0",
-            fields = { isActive = "function", voice = "VoiceHandle", events = "EventHandle",
-                companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle" },
+            fields = { isActive = "function", camp = "CampHandle", jobs = "JobHandle", voice = "VoiceHandle",
+                events = "EventHandle", companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },
@@ -295,6 +345,11 @@ local Descriptor = {
         ["game.ready"] = { added = "1.0", fields = {}, detail = "The payload is an empty table." },
     },
     snapshot = {
+        CampSnapshot = { added = "1.1", fields = {
+            id = "stable camp ID", active = "boolean", center = "CampPoint",
+            areas = "CampArea[]", residents = "CampResident[] sorted by companion ID",
+            outdoorWorkAllowed = "boolean, from the active camp policy at the current game hour",
+        } },
         CompanionSnapshot = { added = "1.0",
             detail = "inVehicle is omitted while the companion is unavailable or their actor details are private.",
             fields = {
