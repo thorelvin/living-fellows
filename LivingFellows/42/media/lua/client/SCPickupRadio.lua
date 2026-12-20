@@ -17,6 +17,7 @@ local function close(a,b)
     return x and bx and math.floor(z)==math.floor(bz) and (x-bx)^2+(y-by)^2<=100
 end
 
+-- The third result gives ownership of a newly issued endpoint.
 function R.caller(player,source)
     local api=endpoints()
     if not api or not player or call(player,"isDead")==true then return nil,"radio_source_invalid" end
@@ -26,8 +27,14 @@ function R.caller(player,source)
         return source
     end
     local endpoint,reason=api.portable(player,source)
-    if not endpoint or not api.ready(endpoint) then return nil,reason or "radio_unavailable" end
-    return endpoint
+    if not endpoint then return nil,reason or "radio_unavailable" end
+    local called,ready=pcall(api.ready,endpoint)
+    if not called or not ready then
+        api.release(endpoint)
+        if not called then error(ready,0) end
+        return nil,reason or "radio_unavailable"
+    end
+    return endpoint,nil,true
 end
 
 -- Readiness for the orders panel does not allocate a portable capability.
@@ -49,18 +56,30 @@ function R.driver(actor)
     return endpoints().portable(actor,item)
 end
 
+function R.releaseAll(owned)
+    if not owned then return end
+    local api=endpoints()
+    for _,endpoint in ipairs(owned) do api.release(endpoint) end
+end
+
 function R.stations(player,baseId)
     local result={}
-    for _,object in ipairs(SC.TerminalHardware and SC.TerminalHardware.radioStations() or {}) do
-        local endpoint=endpoints().campStation(player,object,baseId)
-        if endpoint then result[#result+1]=endpoint end
-    end
-    table.sort(result,function(a,b)
-        local ax,ay=endpoints().origin(a)
-        local bx,by=endpoints().origin(b)
-        if ax~=bx then return ax<bx end
-        return ay<by
+    local okay,reason=pcall(function()
+        for _,object in ipairs(SC.TerminalHardware and SC.TerminalHardware.radioStations() or {}) do
+            local endpoint=endpoints().campStation(player,object,baseId)
+            if endpoint then result[#result+1]=endpoint end
+        end
+        table.sort(result,function(a,b)
+            local ax,ay=endpoints().origin(a)
+            local bx,by=endpoints().origin(b)
+            if ax~=bx then return ax<bx end
+            return ay<by
+        end)
     end)
+    if not okay then
+        R.releaseAll(result)
+        error(reason,0)
+    end
     return result
 end
 
@@ -123,13 +142,23 @@ function R.send(source,target,text,guid,codes)
     return called and delivered==true,called and reason or "radio_unavailable"
 end
 
-function R.path(ctx,actor,source)
-    local caller,reason=R.caller(ctx.player or getSpecificPlayer(0),source)
+local function findPath(ctx,actor,source,owned)
+    local player=ctx.player or getSpecificPlayer(0)
+    local caller,reason,ownedCaller=R.caller(player,source)
     if not caller then return nil,reason end
+    if ownedCaller then owned[#owned+1]=caller end
     local handset=R.driver(actor)
-    if handset and endpoints().link(caller,handset) then return {caller,handset} end
+    if handset then
+        owned[#owned+1]=handset
+        if endpoints().link(caller,handset) then return {caller,handset} end
+    end
     local inside=SC.BaseLife and SC.BaseLife.isInside(actor)
-    for _,station in ipairs(ctx.stations or R.stations(ctx.player or getSpecificPlayer(0),ctx.camp.id)) do
+    local stations=ctx.stations
+    if not stations then
+        stations=R.stations(player,ctx.camp.id)
+        for _,station in ipairs(stations) do owned[#owned+1]=station end
+    end
+    for _,station in ipairs(stations) do
         if endpoints().link(caller,station) then
             if inside then return {caller,station} end
             if handset and endpoints().link(station,handset) then return {caller,station,handset} end
@@ -138,14 +167,17 @@ function R.path(ctx,actor,source)
     return nil,"pickup_no_radio_contact"
 end
 
-function R.deliver(ctx,actor,source,action,allowLocal)
-    local human=ctx.player or getSpecificPlayer(0)
-    if allowLocal and (call(human,"getVehicle")~=nil
-        and call(human,"getVehicle")==call(actor,"getVehicle") or close(human,actor)) then
-        return true,{requestId=ctx.requestId,action=action,localContact=true}
-    end
-    local path,reason=R.path(ctx,actor,source)
-    if not path then return false,reason end
+-- A successful caller releases the owned list after its last use of the path.
+function R.path(ctx,actor,source)
+    local owned={}
+    local called,path,reason=pcall(findPath,ctx,actor,source,owned)
+    if called and path then return path,nil,owned end
+    R.releaseAll(owned)
+    if not called then error(path,0) end
+    return nil,reason
+end
+
+local function deliverPath(ctx,actor,path,action)
     for index=2,#path do
         local okay,why=R.exchange(path[index-1],path[index],ctx.requestId,action)
         if not okay then return false,why end
@@ -153,6 +185,20 @@ function R.deliver(ctx,actor,source,action,allowLocal)
     if #path==2 and path[2].kind=="camp_station" and not SC.BaseLife.isInside(actor)
         then return false,"pickup_no_radio_contact" end
     return true,{requestId=ctx.requestId,action=action,sequence=sequence}
+end
+
+function R.deliver(ctx,actor,source,action,allowLocal)
+    local human=ctx.player or getSpecificPlayer(0)
+    if allowLocal and (call(human,"getVehicle")~=nil
+        and call(human,"getVehicle")==call(actor,"getVehicle") or close(human,actor)) then
+        return true,{requestId=ctx.requestId,action=action,localContact=true}
+    end
+    local path,reason,owned=R.path(ctx,actor,source)
+    if not path then return false,reason end
+    local called,okay,receipt=pcall(deliverPath,ctx,actor,path,action)
+    R.releaseAll(owned)
+    if not called then error(okay,0) end
+    return okay,receipt
 end
 
 function R.localContact(player,actor)

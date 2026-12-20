@@ -263,6 +263,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCPickupService.lua'),
     (Join-Path $Client 'SCPickupJournal.lua'),
+    (Join-Path $Client 'SCPickupUI.lua'),
     (Join-Path $Core 'pickup_service_harness.lua')) }
 @{ Name = 'camp-pickup-radio'; Files = @(
     (Join-Path $Core 'pickup_radio_fixture.lua'),

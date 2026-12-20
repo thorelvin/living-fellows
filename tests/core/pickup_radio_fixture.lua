@@ -51,6 +51,7 @@ local function station(id,x,y,camp)
     F.computers[id]=o
     return o
 end
+F.station=station
 F.callerPC=station("caller",100,100,false) F.campPC=station("camp",800,800,true)
 SC.GameplayUtil={nowMs=function() F.clock=F.clock+1 return F.clock end,
     call=function(o,name,...) if o and o[name] then return o[name](o,...),true end return nil,false end,
@@ -66,15 +67,17 @@ SC.Terminal={near=function(player,pc) return (player.x-pc.x)^2+(player.y-pc.y)^2
     isComputer=function(pc) return pc.computer end,peekState=function(pc) return {locked=pc.locked==true} end}
 SC.TerminalHardware={state=function(pc) return {generation=pc.generation} end,
     receiver=function(pc) return pc.receiver,pc.data,pc.item end,powered=function(pc) return pc.on end,
-    radioStations=function() return {F.callerPC,F.campPC} end}
+    radioStations=function() return F.stationObjects or {F.callerPC,F.campPC} end}
 SC.EmmaJump={active=function(_,pc) return pc.borrowed==true end}
 Events={OnDeviceText={Add=function(fn) F.hooks[fn]=true end,Remove=function(fn) F.hooks[fn]=nil end}}
 SCBridge={}
 SC.Call={static=function(_,name,recipient,receiver,x,y,channel,text,guid,codes,range)
     F.transmissions=F.transmissions+1
+    if F.packets then F.packets[#F.packets+1]={receiver=receiver,codes=codes,guid=guid,text=text} end
+    if F.throwTransmit then error("fixture threw during native transmit") end
     if F.mutate then F.mutate() end
     for fn in pairs(F.hooks) do
-        if F.receive~=false then
+        if F.receive~=false and not (F.dropAck and string.sub(codes,1,4)=="ACK-") then
             fn(F.wrongGuid and "stale" or guid,F.wrongCodes and "stale" or codes,
                 x,y,0,F.distorted and "static" or text,F.wrongDevice and {} or receiver)
         end

@@ -16,6 +16,21 @@ end
 local function D() return SC.PickupDispatch end
 local function J() return SC.PickupJourney end
 local function R() return SC.PickupRadio end
+local function releaseCaller(ctx)
+    local source=ctx.sourceOwned and ctx.source
+    ctx.source,ctx.sourceOwned=nil,nil
+    if source then R().releaseAll({source}) end
+end
+local function releaseStations(ctx)
+    local stations=ctx.stations
+    ctx.stations=nil
+    R().releaseAll(stations)
+end
+local function releaseRadio(ctx)
+    if not ctx then return end
+    releaseCaller(ctx)
+    releaseStations(ctx)
+end
 local function human() return getSpecificPlayer and getSpecificPlayer(0) end
 local function now() return U().nowMs() end
 local function call(object,name,...)
@@ -129,26 +144,32 @@ function S.beginPreview(player,source)
     local available,reason=S.available()
     if not available then return false,reason end
     if player~=human() or call(player,"getVehicle")~=nil then return false,"pickup_caller_on_foot_required" end
-    local endpoint,why=R().caller(player,source)
+    local endpoint,why,owned=R().caller(player,source)
     if not endpoint then return false,why end
-    local base=SC.BaseLife.active()
-    local camp,reason=SC.HomeTrip.captureCamp(base)
-    if not camp then return false,reason end
-    local at=D().point(player)
-    if not at or at.z~=0 then return false,"pickup_ground_floor_required" end
-    sequence=sequence+1
-    local ctx={requestId="pickup-"..tostring(now()).."-"..sequence,phase="preview",
-        phaseAt=now(),camp=camp,player=player,source=endpoint,target=at,
-        candidateIds=D().ids(camp.id),party=D().party(player),
-        preferredDriver=preferred and preferred.driverId,preferredCar=preferred and preferred.carSqlId}
-    local reserved,why=J().reserve(ctx)
-    if not reserved then return false,why end
-    preview=ctx
-    return true,ctx
+    local called,okay,result=pcall(function()
+        local base=SC.BaseLife.active()
+        local camp,reason=SC.HomeTrip.captureCamp(base)
+        if not camp then return false,reason end
+        local at=D().point(player)
+        if not at or at.z~=0 then return false,"pickup_ground_floor_required" end
+        sequence=sequence+1
+        local ctx={requestId="pickup-"..tostring(now()).."-"..sequence,phase="preview",
+            phaseAt=now(),camp=camp,player=player,source=endpoint,sourceOwned=owned,target=at,
+            candidateIds=D().ids(camp.id),party=D().party(player),
+            preferredDriver=preferred and preferred.driverId,preferredCar=preferred and preferred.carSqlId}
+        local reserved,reserveReason=J().reserve(ctx)
+        if not reserved then return false,reserveReason end
+        preview=ctx
+        return true,ctx
+    end)
+    if not (called and okay) and owned then R().releaseAll({endpoint}) end
+    if not called then error(okay,0) end
+    return okay,result
 end
 function S.select(driverId,carSqlId)
     if not preview then return false,"pickup_loading_camp" end
     if preview.contacting then return false,"pickup_radio_busy" end
+    releaseStations(preview)
     preview.selectedDriver,preview.selectedCar=driverId,carSqlId
     preview.plan,preview.pickup,preview.ready,preview.search=nil,nil,nil,nil
     preview.drivers,preview.driverOptions,preview.lastReason,preview.retryScanAt=nil,nil,nil,nil
@@ -156,16 +177,21 @@ function S.select(driverId,carSqlId)
     return true
 end
 function S.closePreview()
-    if not preview then return true end
-    if preview.contacting then return false,"pickup_radio_busy" end
-    preview.closing=true
-    local okay,reason=J().closePreview(preview)
-    if okay then preview=nil end
+    local ctx=preview
+    if not ctx then return true end
+    if ctx.contacting then return false,"pickup_radio_busy" end
+    ctx.closing=true
+    local okay,reason=J().closePreview(ctx)
+    if okay then
+        releaseRadio(ctx)
+        if preview==ctx then preview=nil end
+    end
     return okay,reason
 end
 local function scan(ctx)
     if ctx.retryScanAt then
         if now()<ctx.retryScanAt then return end
+        releaseStations(ctx)
         ctx.drivers,ctx.cars,ctx.search,ctx.lastReason,ctx.retryScanAt=nil,nil,nil,nil,nil
     end
     if not ctx.drivers then
@@ -196,8 +222,9 @@ local function scan(ctx)
         local stop,reason,search=SC.TaxiService.findRoadsideStop(ctx.target,ctx.search,function(candidate)
             local plan,why=D().plan(ctx,driver,car,candidate)
             if not plan then return false,why end
-            local path,why=R().path(ctx,driver.actor,ctx.source)
+            local path,why,owned=R().path(ctx,driver.actor,ctx.source)
             if not path then return false,why end
+            R().releaseAll(owned)
             selectedPlan=plan
             return true
         end)
@@ -245,7 +272,9 @@ function S.request(player,source)
     ctx.actor=driver
     ctx.commandSerial=commandSerial
     ctx.ack=receipt
-    ctx.drivers,ctx.driverOptions,ctx.cars,ctx.source,ctx.search,ctx.ready=nil,nil,nil,nil,nil,nil
+    releaseCaller(ctx)
+    -- Active contacts still use the station cache on this same context.
+    ctx.drivers,ctx.driverOptions,ctx.cars,ctx.search,ctx.ready=nil,nil,nil,nil,nil
     active,preview=ctx,nil
     phase(ctx,"acquire")
     durable()
@@ -418,6 +447,7 @@ local function releaseEnded(ctx,result)
     J().clearCarSave(ctx)
     SC.Vehicle.releaseService(ctx.requestId)
     outcome={requestId=ctx.requestId,driverId=ctx.driverId,carId=ctx.carSqlId,result=result}
+    releaseRadio(ctx)
     active=nil
     durable()
     return true
@@ -540,6 +570,7 @@ local function finish(ctx,car)
     J().clearCarSave(ctx)
     outcome=integration
     preferred={driverId=ctx.driverId,carSqlId=ctx.carSqlId}
+    releaseRadio(ctx)
     active=nil
     durable()
 end
@@ -762,6 +793,8 @@ function S.prepareReset()
 end
 function S.reset()
     if active then SC.Vehicle.releaseService(active.requestId) end
+    releaseRadio(active)
+    releaseRadio(preview)
     active,preview,outcome,preferred=nil,nil,nil,nil
     sequence=0
     J().reset() R().reset()

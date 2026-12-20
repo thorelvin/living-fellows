@@ -135,7 +135,7 @@ SC.PickupJourney={available=function() return true end,
 SC.PickupRadio={caller=function(player,source) return source end,stations=function() return {} end,
     path=function() if F.deliver then return {{},{}} end return nil,"pickup_no_radio_contact" end,
     deliver=function() log("radio") return F.deliver,"pickup_no_radio_contact" end,
-    localContact=function() return true end,reset=function() end}
+    localContact=function() return true end,releaseAll=function() end,reset=function() end}
 SCSplitScreenProbe={canReleaseJoinedLeader=function() return F.near==true end,
     primaryRetainsHomeVehicle=function() return F.near==true end,
     persistJoinedLeaderSlotForReuse=function() return 2 end,releaseJoinedLeader=function() return true end}

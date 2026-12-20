@@ -1,6 +1,144 @@
 -- SPDX-License-Identifier: MIT
 local F,SC=PICKUP,LivingFellows
 local S,check=SC.PickupService,PICKUP.check
+
+local known, live, lastPathHandles = {}, {}, nil
+local function issue(kind)
+    local handle = { kind = kind }
+    known[handle], live[handle] = true, true
+    return handle
+end
+local function liveCount()
+    local count = 0
+    for _ in pairs(live) do count = count + 1 end
+    return count
+end
+local function stationsLive(stations, expected)
+    if not stations or #stations ~= 2 then return false end
+    for _, station in ipairs(stations) do
+        if (live[station] == true) ~= expected then return false end
+    end
+    return true
+end
+
+local radio = SC.PickupRadio
+radio.caller = function(_, source)
+    if known[source] then
+        if live[source] then return source, nil, false end
+        return nil, "radio_source_invalid"
+    end
+    if not source then return nil, "radio_source_invalid" end
+    return issue("caller"), nil, true
+end
+radio.stations = function() return { issue("station"), issue("station") } end
+radio.path = function(_, _, source)
+    if not F.deliver then return nil, "pickup_no_radio_contact" end
+    assert(live[source], "roadside check lost its caller before contact")
+    local handset = issue("driver")
+    lastPathHandles = { handset, issue("fallback_station") }
+    return { source, handset }, nil, lastPathHandles
+end
+radio.releaseAll = function(handles)
+    for _, handle in ipairs(handles or {}) do
+        assert(live[handle], "pickup released an already released or foreign radio handle")
+        live[handle] = nil
+    end
+end
+
+do
+    local raw = { radio = true }
+    local borrowed = issue("borrowed")
+    local menu = { options = 0 }
+    function menu:addOption() self.options = self.options + 1 end
+    check(SC.PickupUI.fillInventory(menu, F.player, raw) and menu.options == 1 and liveCount() == 1,
+        "inventory option probing frees the owned caller immediately")
+    check(SC.PickupUI.fillInventory(menu, F.player, borrowed) and menu.options == 2 and live[borrowed],
+        "inventory option probing leaves a borrowed caller valid")
+
+    local capture, reserve = SC.HomeTrip.captureCamp, SC.PickupJourney.reserve
+    local refusal = function() return nil, "pickup_camp_changed" end
+    SC.HomeTrip.captureCamp = refusal
+    local function refuses(source, reason)
+        local accepted, why = S.beginPreview(F.player, source)
+        check(not accepted and why == reason and S.previewCurrent() == nil
+            and liveCount() == 1 and live[borrowed], "preview setup refusal settles owned handles: " .. reason)
+    end
+    refuses(raw, "pickup_camp_changed")
+    refuses(borrowed, "pickup_camp_changed")
+    SC.HomeTrip.captureCamp = capture
+    F.player.z = 1
+    refuses(raw, "pickup_ground_floor_required")
+    F.player.z = 0
+    SC.PickupJourney.reserve = function() return false, "pickup_other_trip_active" end
+    refuses(raw, "pickup_other_trip_active")
+    SC.PickupJourney.reserve = function() error("fixture reserve threw", 0) end
+    local called, failure = pcall(S.beginPreview, F.player, raw)
+    check(not called and failure == "fixture reserve threw" and S.previewCurrent() == nil
+        and live[borrowed] and liveCount() == 1, "thrown setup preserves its error and frees the owned caller")
+    SC.PickupJourney.reserve = reserve
+
+    local opened, preview = S.beginPreview(F.player, raw)
+    check(opened and live[preview.source], "preview retains its owned caller")
+    local rawCaller = preview.source
+    F.detached = F.driver.id
+    F.tick()
+    local unavailable = preview.stations
+    check(stationsLive(unavailable, true) and not preview.ready, "preview retains one station list while waiting")
+    F.tick()
+    check(preview.stations == unavailable and liveCount() == 4, "retry delay does not allocate replacements")
+    F.detached = nil
+    F.time = F.time + 2001
+    F.tick()
+    local rechecked = preview.stations
+    check(preview.ready and rechecked ~= unavailable and stationsLive(unavailable, false)
+        and stationsLive(rechecked, true) and live[rawCaller] and liveCount() == 4,
+        "due retry replaces its station cache and disposes temporary roadside handles")
+    check(lastPathHandles and not live[lastPathHandles[1]] and not live[lastPathHandles[2]],
+        "roadside preview releases even unused temporary handles")
+
+    check(S.select(F.driver.id, 77) and stationsLive(rechecked, false) and live[rawCaller],
+        "selection drops the stale station cache while preserving the caller")
+    F.tick()
+    local currentStations = preview.stations
+    F.deliver = false
+    local accepted, why = S.request(F.player)
+    check(not accepted and why == "pickup_no_radio_contact" and S.previewCurrent() == preview
+        and stationsLive(currentStations, true) and live[rawCaller],
+        "refused delivery retains the preview and its radio ownership")
+    F.deliver = true
+
+    local close = SC.PickupJourney.closePreview
+    SC.PickupJourney.closePreview = function() return false, "pickup_loader_release_pending" end
+    accepted, why = S.closePreview()
+    check(not accepted and why == "pickup_loader_release_pending" and S.previewCurrent() == preview
+        and stationsLive(currentStations, true) and live[rawCaller],
+        "refused close keeps the context handles until native release succeeds")
+    SC.PickupJourney.closePreview = close
+    F.tick()
+    check(S.previewCurrent() == nil and stationsLive(currentStations, false) and not live[rawCaller]
+        and liveCount() == 1, "successful close retry releases the preview-owned handles")
+
+    opened, preview = S.beginPreview(F.player, borrowed)
+    check(opened and preview.source == borrowed, "preview borrows the caller unchanged")
+    F.tick()
+    local cached = preview.stations
+    check(S.request(F.player) and S.current() == preview and stationsLive(cached, true) and live[borrowed],
+        "promotion retains the shared context cache and does not close a borrowed caller")
+    local release = SC.PickupJourney.releaseLocal
+    SC.PickupJourney.releaseLocal = function() return true end
+    check(S.endHere() and S.current() == nil and stationsLive(cached, false) and live[borrowed],
+        "ending a pickup in person releases its station cache and preserves borrowed caller")
+    SC.PickupJourney.releaseLocal = release
+
+    opened, preview = S.beginPreview(F.player, raw)
+    check(opened, "raw preview is available for reset")
+    F.tick()
+    rawCaller, cached = preview.source, preview.stations
+    check(S.reset() and S.previewCurrent() == nil and not live[rawCaller] and stationsLive(cached, false)
+        and live[borrowed] and liveCount() == 1, "world reset releases preview-owned handles only")
+    radio.releaseAll({ borrowed })
+end
+
 local followerState=SC.Commands.peek(F.follower)
 F.follower.z=1
 check(#SC.PickupDispatch.party(F.player)==1,"nearby party eligibility uses horizontal distance across floors")
@@ -80,6 +218,9 @@ check(not okay and reason=="pickup_no_radio_contact" and S.current()==nil and F.
 F.deliver=true
 check(S.request(F.player,{radio=true}),"acknowledged dispatch")
 local ctx=S.current()
+local activeStations = ctx.stations
+check(stationsLive(activeStations, true) and liveCount() == 2,
+    "dispatch releases its owned caller and carries only the cached stations into the active journey")
 check(ctx.driverId=="sc-driver" and ctx.carSqlId==77 and ctx.seats["sc-follower"]==2 and ctx.playerSeat==1,"exact pair and party seats")
 F.tick() check(ctx.phase=="board_driver","view acquired before driver boards")
 S.step(F.driver,F.player,{}) F.tick() F.tick()
@@ -171,6 +312,7 @@ check(S.current() and S.current().phase=="finish" and F.detached=="sc-driver","n
 F.missing=true
 F.tick()
 check(S.current()==nil and F.claim==nil and F.reservation==nil,"remote completion releases all service authority")
+check(stationsLive(activeStations, false) and liveCount() == 0, "remote finish releases the active station cache")
 F.missing=false
 check(S.export().outcome.result=="returned" and S.export().preferred.carSqlId==77,"successful pair remembered")
 local idle=S.export()
@@ -196,7 +338,9 @@ check(F.drive==manualDrive and S.step(F.driver,F.player,{})==nil
     and not S.ownsSeat(F.driver,F.car),"held pickup never stops or owns a later manual journey")
 local relinquished=S.export()
 check(relinquished.active.relinquished==true,"manual takeover survives the journal")
+local resetStations = S.current().stations
 S.prepareReset() S.reset() F.drive=manualDrive
+check(stationsLive(resetStations, false) and liveCount() == 0, "world reset releases active context radio handles")
 check(S.restore(relinquished),"manual takeover journal restores") F.tick()
 check(S.current().relinquished and F.drive==manualDrive,"restoring relinquished view does not require or move the old car")
 SC_TEST_REPORT="PICKUP_SERVICE_PASS checks="..tostring(F.checks)

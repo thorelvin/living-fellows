@@ -311,8 +311,11 @@ function R.campStation(player,computer,baseId)
     local source={kind="camp_station",owner=player,computer=computer,receiver=receiver,
         data=data,item=item,generation=state.generation,reference=reference,baseId=baseId}
     issued[source]=true
-    local okay,reason=R.validate(player,source)
-    return okay and source or nil,reason
+    local called,okay,reason=pcall(R.validate,player,source)
+    if called and okay then return source,reason end
+    R.release(source)
+    if not called then error(okay,0) end
+    return nil,reason
 end
 function R.ready(source)
     if not R.isEndpoint(source) then return false,"radio_source_invalid" end

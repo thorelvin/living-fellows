@@ -269,7 +269,11 @@ function UI.open(player,source)
     return true
 end
 function UI.fillInventory(context,player,item)
-    if not SC.PickupService.available() or not SC.PickupRadio.caller(player,item) then return false end
+    if not SC.PickupService.available() then return false end
+    local radio=SC.PickupRadio
+    local endpoint,_,owned=radio.caller(player,item)
+    if not endpoint then return false end
+    if owned then radio.releaseAll({endpoint}) end
     context:addOption("Camp pickup...",nil,function() UI.open(player,item) end)
     return true
 end

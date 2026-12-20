@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.411 - Release temporary pickup radio handles
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Release temporary camp pickup radio handles after checks and calls, and release cached station handles when their pickup context ends.
+
 ## 0.27.410 - Camp storage access at transfer
 
 Bridge protocol 42.22-isocompanion-41.
