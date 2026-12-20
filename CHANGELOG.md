@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.414 - Check expedition search eligibility once
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Build expedition search orders with one eligibility check per projection, keeping the existing squad selection and cargo rules.
+
 ## 0.27.413 - Release gift Stay on dialog failure
 
 Bridge protocol 42.22-isocompanion-41.

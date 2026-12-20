@@ -79,23 +79,19 @@ local function commandState(actor)
     if SC.Commands and type(SC.Commands.peek) == "function" then
         local ok, value = pcall(SC.Commands.peek, actor)
         if ok and type(value) == "table" then
-            if SC.Expedition
-                and type(SC.Expedition.testSearchFor) == "function"
-                and SC.Expedition.testSearchFor(actor) then
+            local expedition = SC.Expedition
+            if expedition and type(expedition.searchOrderFor) == "function" then
+                local eligible, target, category, missionId, site, radius = expedition.searchOrderFor(actor)
+                if not eligible then return value end
                 local missionView = {}
                 for key, entry in pairs(value) do missionView[key] = entry end
                 missionView.order = "stay"
                 missionView.scavenge = true
-                missionView.scavengeTargetContainer =
-                    SC.Expedition.testSearchTargetFor(actor)
-                missionView.scavengeRequestedCategory =
-                    SC.Expedition.testSearchCategoryFor(actor)
-                missionView.scavengeMissionId =
-                    SC.Expedition.testSearchMissionIdFor(actor)
-                missionView.scavengeSite =
-                    SC.Expedition.searchSiteFor(actor)
-                missionView.scavengeSiteRadius =
-                    SC.Expedition.searchSiteRadiusFor(actor)
+                missionView.scavengeTargetContainer = target
+                missionView.scavengeRequestedCategory = category
+                missionView.scavengeMissionId = missionId
+                missionView.scavengeSite = site
+                missionView.scavengeSiteRadius = radius
                 return missionView
             end
             return value

@@ -113,6 +113,64 @@ local function modules()
     }
 end
 
+do
+    modules()
+    local oldRescue, oldCommands = SC.HandoverRescue, SC.Commands
+    local companion = person("search-order-provider", 0)
+    local original = order("follow")
+    local oldSite = { x = 1, y = 2, z = 0 }
+    original.scavenge, original.scavengeTargetContainer = true, "old-container"
+    original.scavengeRequestedCategory, original.scavengeMissionId = "old-category", "old-trip"
+    original.scavengeSite, original.scavengeSiteRadius = oldSite, 50
+    SC.Commands = { effective = function() return original end }
+    local projected, reads, eligible, phase
+    SC.HandoverRescue = { commands = function(_, _, commands) projected = commands return commands end }
+    local expedition = SC.Expedition
+    local site = { x = 6, y = 8, z = 0, buildingId = "current-site" }
+    expedition.current = function() return { scout = { phase = phase } } end
+    expedition.isMember = function(who) return who == companion end
+    expedition.isFollower = function() return true end
+    expedition.followDistanceFor = function() end
+    expedition.roadFormationFor = function() end
+    expedition.routeWaypointFor = function() end
+    expedition.routeWaypointActiveFor = function() return false end
+    local function canSearch() reads = reads + 1 return eligible end
+    expedition.testSearchFor = canSearch
+    expedition.testSearchTargetFor = function() if canSearch() then return "current-container" end end
+    expedition.testSearchCategoryFor = function() if canSearch() then return "medicine" end end
+    expedition.testSearchMissionIdFor = function() if canSearch() then return "current-trip" end end
+    expedition.searchSiteFor = function() if canSearch() then return site end end
+    expedition.searchSiteRadiusFor = function() if expedition.searchSiteFor() then return 9 end end
+    expedition.searchOrderFor = function()
+        if not canSearch() then return false end
+        return true, "current-container", "medicine", "current-trip", site, 9
+    end
+    local function update(searchEnabled, currentPhase)
+        reads, eligible, phase = 0, searchEnabled, currentPhase
+        clock = clock + 1000
+        D.update(companion, player, { snapshot = quiet() }, clock)
+        check(projected ~= nil and reads == 1, "decision search projection evaluated eligibility " .. reads .. " times")
+    end
+    update(true, "searching")
+    check(projected ~= original and projected.order == "stay" and projected.scavenge == true
+        and projected.scavengeTargetContainer == "current-container"
+        and projected.scavengeRequestedCategory == "medicine" and projected.scavengeMissionId == "current-trip"
+        and projected.scavengeSite == site and projected.scavengeSiteRadius == 9,
+        "a searching follower gets the six current fields on a copy")
+    update(true, "walking")
+    check(projected.order == "follow" and projected.scavenge == true,
+        "probe eligibility without a searching phase does not stop the follower")
+    update(false, "searching")
+    check(projected.order == "follow" and projected.scavenge == false
+        and projected.scavengeTargetContainer == nil and projected.scavengeRequestedCategory == nil
+        and projected.scavengeMissionId == nil and projected.scavengeSite == nil
+        and projected.scavengeSiteRadius == nil, "ineligible projection clears all stale search fields")
+    check(original.scavenge == true and original.order == "follow"
+        and original.scavengeTargetContainer == "old-container" and original.scavengeSite == oldSite,
+        "decision projection leaves the original order intact")
+    SC.HandoverRescue, SC.Commands = oldRescue, oldCommands
+end
+
 -- Selection and dispatch are both exercised. This is a wiring matrix, rather
 -- than only calling each module directly and assuming Decision can reach it.
 local rows = {
@@ -688,9 +746,7 @@ do
     local expedition = SC.Expedition
     expedition.current = function() return staging end
     expedition.isMember = function(value) return value == carrier end
-    for _, method in ipairs({ "isFollower", "routeWaypointActiveFor", "routeWaypointFor",
-        "testSearchFor", "testSearchTargetFor", "testSearchCategoryFor", "testSearchMissionIdFor",
-        "searchSiteFor", "searchSiteRadiusFor" }) do
+    for _, method in ipairs({ "isFollower", "routeWaypointActiveFor", "routeWaypointFor", "searchOrderFor" }) do
         expedition[method] = function() end
     end
     expedition.fuelRequestFor = function() return {} end
@@ -723,8 +779,7 @@ do
     expedition.isMember = function(value) return value == scout end
     expedition.routeWaypointFor = function() return waypoint end
     expedition.routeWaypointActiveFor = function() return true end
-    for _, method in ipairs({ "isFollower", "testSearchFor", "testSearchTargetFor",
-        "testSearchCategoryFor", "testSearchMissionIdFor", "searchSiteFor", "searchSiteRadiusFor" }) do
+    for _, method in ipairs({ "isFollower", "searchOrderFor" }) do
         expedition[method] = function() end
     end
     SC.Commands = { effective = function() return order("stay") end }

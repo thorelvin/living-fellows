@@ -224,8 +224,11 @@ local function commandsFor(actor)
                 end
                 local follower = SC.Expedition.isFollower(actor)
                 local expedition = SC.Expedition.current()
-                local searching = SC.Expedition.testSearchFor(actor)
-                    and expedition and expedition.scout
+                missionOrder.scavenge, missionOrder.scavengeTargetContainer,
+                    missionOrder.scavengeRequestedCategory, missionOrder.scavengeMissionId,
+                    missionOrder.scavengeSite, missionOrder.scavengeSiteRadius =
+                        SC.Expedition.searchOrderFor(actor)
+                local searching = missionOrder.scavenge and expedition and expedition.scout
                     and expedition.scout.phase == "searching"
                 local regroup = follower and expedition
                     and expedition.cohesionHold ~= nil
@@ -240,17 +243,6 @@ local function commandsFor(actor)
                 end
                 missionOrder.expeditionCohesionHold = regroup == true
                 missionOrder.anchor = nil
-                missionOrder.scavenge = SC.Expedition.testSearchFor(actor)
-                missionOrder.scavengeTargetContainer =
-                    SC.Expedition.testSearchTargetFor(actor)
-                missionOrder.scavengeRequestedCategory =
-                    SC.Expedition.testSearchCategoryFor(actor)
-                missionOrder.scavengeMissionId =
-                    SC.Expedition.testSearchMissionIdFor(actor)
-                missionOrder.scavengeSite =
-                    SC.Expedition.searchSiteFor(actor)
-                missionOrder.scavengeSiteRadius =
-                    SC.Expedition.searchSiteRadiusFor(actor)
                 missionOrder.tacticalTarget = nil
                 missionOrder.pendingInteraction = nil
                 local rally, arriving

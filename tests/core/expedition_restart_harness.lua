@@ -40,6 +40,56 @@ local function check(ok, message)
     assert(ok, "expedition restart check " .. tostring(checks) .. ": " .. message)
 end
 
+-- This fixture already reaches Kahlua's outer local limit.
+function SC_TEST_CHECK_SEARCH_PROJECTION(actor, expected, label, showBaseline)
+    local function oldSearchProjection(candidate)
+        return expedition.testSearchFor(candidate), expedition.testSearchTargetFor(candidate),
+            expedition.testSearchCategoryFor(candidate), expedition.testSearchMissionIdFor(candidate),
+            expedition.searchSiteFor(candidate), expedition.searchSiteRadiusFor(candidate)
+    end
+    local eligibility = expedition.testSearchFor
+    local calls = 0
+    expedition.testSearchFor = function(candidate)
+        calls = calls + 1
+        check(candidate == actor, label .. " checks the same exact actor")
+        return eligibility(candidate)
+    end
+    local baseline = ""
+    if showBaseline and not expedition.searchOrderFor then
+        oldSearchProjection(actor)
+        local encounterCalls = calls
+        calls = 0
+        expedition.testSearchFor(actor)
+        oldSearchProjection(actor)
+        baseline = " (old Decision=" .. tostring(calls)
+            .. ", Encounter=" .. tostring(encounterCalls) .. ")"
+        check(calls == 7 and encounterCalls == 6,
+            "the exact parent has seven Decision and six Encounter checks per eligible projection")
+        calls = 0
+    end
+    local project = expedition.searchOrderFor or oldSearchProjection
+    local eligible, target, category, mission, site, radius = project(actor)
+    expedition.testSearchFor = eligibility
+    check(calls == 1, label .. " evaluates eligibility exactly once, calls=" .. tostring(calls)
+        .. baseline)
+    local oldEligible, oldTarget, oldCategory, oldMission, oldSite, oldRadius =
+        oldSearchProjection(actor)
+    check(eligible == expected and eligible == oldEligible,
+        label .. " preserves eligibility")
+    check(target == oldTarget and category == oldCategory and mission == oldMission
+            and radius == oldRadius,
+        label .. " preserves target identity, category, mission and radius")
+    check(site == nil and oldSite == nil or site and oldSite
+            and site.x == oldSite.x and site.y == oldSite.y and site.z == oldSite.z
+            and site.buildingId == oldSite.buildingId,
+        label .. " preserves the site's coordinates and building identity")
+    if not eligible then
+        check(target == nil and category == nil and mission == nil and site == nil and radius == nil,
+            label .. " leaves all five optional fields empty")
+    end
+    return target, category, mission, site, radius
+end
+
 check(SC.ExpeditionPrototype == expedition, "the legacy namespace aliases the expedition controller")
 check(expedition.stageTestWaypoint == expedition.stageRouteWaypoint
         and expedition.clearTestWaypoint == expedition.clearRouteWaypoint
@@ -281,6 +331,18 @@ check(expedition.followDistanceFor(follower) == 5,
 policyMission.scout.phase = "inbound"
 check(expedition.followDistanceFor(follower) == 2,
     "the return leg resumes close travel spacing")
+do
+    local container = {}
+    check(expedition.stageTestSearch(leader, container, "construction"),
+        "the leader can stage the fixed-container probe outside the searching phase")
+    local target, category, mission, site, radius =
+        SC_TEST_CHECK_SEARCH_PROJECTION(leader, true, "fixed-container leader probe", true)
+    check(target == container and category == "construction"
+            and mission == nil and site == nil and radius == nil,
+        "the leader probe carries the exact container without reporting site search")
+    SC_TEST_CHECK_SEARCH_PROJECTION(follower, false, "fixed-container probe excludes escort")
+    check(expedition.clearTestSearch(leader), "the leader probe releases cleanly")
+end
 local caught = { id = "fish-1", modData = { fishing_FishSize = 18 } }
 function caught:getModData() return self.modData end
 function caught:getFullType() return "Base.SmallmouthBass" end
@@ -300,6 +362,17 @@ check(expedition.testSearchFor(leader) == false
         and expedition.fishingRequestFor(leader).remaining == 2
         and expedition.fishingRequestFor(leader).catchRadius == 27,
     "fishing mission keeps the squad out of container search")
+SC_TEST_CHECK_SEARCH_PROJECTION(leader, false, "fishing excludes container search")
+do
+    local scout = policyMission.scout
+    scout.search.request.category = "useful"
+    scout.trapLine = { action = "check" }
+    SC_TEST_CHECK_SEARCH_PROJECTION(leader, false, "trap line excludes container search")
+    scout.trapLine, scout.forage = nil, {}
+    SC_TEST_CHECK_SEARCH_PROJECTION(leader, false, "foraging excludes container search")
+    scout.forage = nil
+    scout.search.request.category = "fish"
+end
 check(expedition.noteFishCaught(leader, caught, { x = 140, y = 100, z = 0 }) == false,
     "fish from outside the destination search radius do not count")
 check(expedition.noteFishCaught(leader, caught, { x = 101, y = 100, z = 0 }) == true
@@ -1786,6 +1859,23 @@ siteSearch.survivors.gamma = nil
 local scopedSite = expedition.searchSiteFor(reserve)
 check(siteSearchStarted and scopedSite.buildingId == place.id,
     "the selected building identity reaches the Search scan")
+do
+    local target, category, mission, site, radius =
+        SC_TEST_CHECK_SEARCH_PROJECTION(reserve, true, "building search before reload")
+    check(target == nil and category == "construction" and mission == siteSearch.radioSession
+            and site.buildingId == place.id and radius == siteSearch.scout.search.radius,
+        "the real search projects its building, live session and exact scan radius")
+    local saved = expedition.export()
+    check(expedition.prepareReset() and expedition.reset() and expedition.restore(saved)
+            and expedition.pulse(),
+        "the active building search restores its leader and request")
+    siteSearch = expedition.current()
+    local _, restoredCategory, restoredMission, restoredSite, restoredRadius =
+        SC_TEST_CHECK_SEARCH_PROJECTION(reserve, true, "building search after reload")
+    check(restoredCategory == category and restoredMission == mission
+            and restoredSite.buildingId == site.buildingId and restoredRadius == radius,
+        "reload preserves all persisted search fields through the real projection")
+end
 ;(function()
     local util = SC.GameplayUtil
     local oldCall, oldSquare = util.call, util.squareOf
@@ -1960,11 +2050,31 @@ check(teamArrived and #departures > beforeArrivalSpeech
 check(teamArrived and math.abs(teamSearch.scout.search.deadlineHour
         - teamSearch.scout.search.startedHour - 1.25) < 0.0001,
     "a three-carrier request gets enough Search time for separate approaches")
+do
+    local supportUntil = scoutClock + 3000
+    teamSearch.support = { actor = reserve, responders = { ["search-mate-1"] = true },
+        untilAt = supportUntil }
+    SC_TEST_CHECK_SEARCH_PROJECTION(reserve, false, "active support caller pauses searching")
+    SC_TEST_CHECK_SEARCH_PROJECTION(scouts[1], false, "active support responder pauses searching")
+    SC_TEST_CHECK_SEARCH_PROJECTION(scouts[2], true, "uninvolved escort keeps searching")
+    scoutClock = supportUntil
+    SC_TEST_CHECK_SEARCH_PROJECTION(reserve, true, "expired support resumes caller search")
+    SC_TEST_CHECK_SEARCH_PROJECTION(scouts[1], true, "expired support resumes responder search")
+    teamSearch.support = nil
+end
 for _, actor in ipairs({ reserve, scouts[1], scouts[2] }) do
     check(expedition.testSearchFor(actor)
             and expedition.testSearchCategoryFor(actor) == "useful"
             and expedition.searchSiteFor(actor) ~= nil,
         "each living member receives the same site-scoped Search")
+
+    local target, category, mission, site, radius =
+        SC_TEST_CHECK_SEARCH_PROJECTION(actor, true, "large-request member")
+    local scout = teamSearch.scout
+    check(target == nil and category == "useful" and mission == teamSearch.radioSession
+            and site.x == scout.destination.x and site.y == scout.destination.y
+            and site.z == scout.destination.z and radius == scout.search.radius,
+        "all large-request members see the same live destination and scan radius")
 end
 local teamSession = teamSearch.radioSession
 for index, actor in ipairs({ reserve, scouts[1], scouts[2] }) do
@@ -1999,7 +2109,13 @@ for index, actor in ipairs({ reserve, scouts[1], scouts[2] }) do
         check(expedition.testSearchFor(scouts[1])
                 and not expedition.testSearchFor(reserve),
             "empty searchers rejoin fairly after their bounded retry pause")
-        scoutClock = scoutClock + 60001
+        local quietAt = teamSearch.scout.search.lastAcquisitionAt
+        scoutClock = quietAt + 59999
+        SC_TEST_CHECK_SEARCH_PROJECTION(reserve, false, "prior carrier at 59,999 ms")
+        SC_TEST_CHECK_SEARCH_PROJECTION(scouts[1], true, "unfilled escort at 59,999 ms")
+        scoutClock = quietAt + 60000
+        SC_TEST_CHECK_SEARCH_PROJECTION(reserve, true, "prior carrier at 60,000 ms")
+        scoutClock = scoutClock + 30002
         check(expedition.testSearchFor(reserve),
             "a quiet search lets a previous carrier resume after sixty seconds")
     end
@@ -2048,14 +2164,22 @@ check(expedition.testSearchFor(reserve)
         and not expedition.testSearchFor(scouts[1])
         and not expedition.testSearchFor(scouts[2]),
     "one requested item assigns one searcher instead of crowding the room")
+SC_TEST_CHECK_SEARCH_PROJECTION(reserve, true, "one-item request favors leader")
+SC_TEST_CHECK_SEARCH_PROJECTION(scouts[1], false, "one-item request withholds first escort")
+SC_TEST_CHECK_SEARCH_PROJECTION(scouts[2], false, "one-item request withholds second escort")
 check(expedition.noteSearchWorkerFailure(reserve,
         narrowSearch.radioSession, "approach_timeout")
         and not expedition.testSearchFor(reserve)
         and expedition.testSearchFor(scouts[1]),
     "a blocked container approach passes the search turn to an escort")
+SC_TEST_CHECK_SEARCH_PROJECTION(reserve, false, "one-item request blocks cooling leader")
+SC_TEST_CHECK_SEARCH_PROJECTION(scouts[1], true, "one-item request rotates to first escort")
+SC_TEST_CHECK_SEARCH_PROJECTION(scouts[2], false, "one-item request withholds next escort")
 scoutClock = scoutClock + 30001
 check(expedition.testSearchFor(reserve),
     "a previously blocked searcher becomes eligible after cooldown")
+SC_TEST_CHECK_SEARCH_PROJECTION(reserve, true, "one-item request restores leader priority")
+SC_TEST_CHECK_SEARCH_PROJECTION(scouts[1], false, "one-item request ends escort turn on cooldown")
 check(expedition.prepareReset() and expedition.reset(),
     "the one-item assignment releases cleanly")
 end
@@ -4541,4 +4665,5 @@ end
         "distant marked parking starts a walking return leg toward the camp core")
 end)()
 
+SC_TEST_CHECK_SEARCH_PROJECTION = nil
 print("EXPEDITION_RESTART_KAHLUA_PASS checks=" .. tostring(checks))

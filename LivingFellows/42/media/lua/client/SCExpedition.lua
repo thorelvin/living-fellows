@@ -4816,6 +4816,19 @@ function Expedition.fishingUnable(actor, reason)
     return true
 end
 
+function Expedition.searchOrderFor(actor)
+    if not Expedition.testSearchFor(actor) then return false end
+    local target
+    if mission.testSearch == true then target = mission.testSearchTarget end
+    local itinerary = mission.scout
+    local search = TripKinds.searchingWork(itinerary)
+    if not search then return true, target, mission.testSearchCategory end
+    local destination = itinerary.destination
+    local site = { x = destination.x, y = destination.y, z = destination.z,
+        buildingId = itinerary.site and itinerary.site.id or nil }
+    return true, target, search.request.category, mission.radioSession, site, search.radius
+end
+
 function Expedition.testSearchTargetFor(actor)
     if Expedition.testSearchFor(actor) and mission.testSearch == true then
         return mission.testSearchTarget
@@ -4836,9 +4849,7 @@ function Expedition.testSearchCategoryFor(actor)
 end
 
 function Expedition.testSearchMissionIdFor(actor)
-    if Expedition.testSearchFor(actor) and mission.scout
-        and mission.scout.phase == "searching"
-        and mission.scout.search then
+    if Expedition.testSearchFor(actor) and TripKinds.searchingWork(mission.scout) then
         return mission.radioSession
     end
     return nil

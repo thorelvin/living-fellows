@@ -60,7 +60,6 @@ SCExpedition.lua	Expedition.startHome	1	0	0	0	Existing shared expedition path st
 SCExpedition.lua	Expedition.startWoodCollection	0	2	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchCategoryFor	0	2	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchFor	0	3	1	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	Expedition.testSearchMissionIdFor	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.updateDeparturePreparation	3	7	1	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	Expedition.updateFuel	0	2	0	0	Counted from 0.27.338, which also reads work blocks on mission, record, context, value, delivery and debrief receivers.
 SCExpedition.lua	Expedition.woodMarkerLive	0	1	0	0	Existing shared expedition path still names an individual trip type.
@@ -160,6 +159,7 @@ SCExpeditionKinds.lua	Kinds.forageOf	0	1	0	0	Existing named row fallback or shar
 SCExpeditionKinds.lua	Kinds.hasRadioStatus	0	4	0	0	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionKinds.lua	Kinds.plannerTrapTask	0	0	0	3	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionKinds.lua	Kinds.preparationPending	0	0	0	3	Existing named row fallback or shared policy outside trip definition declarations.
+SCExpeditionKinds.lua	Kinds.searchingWork	0	1	0	0	The trip owner reads its active Search block for both the existing mission accessor and the combined order.
 SCExpeditionKinds.lua	Kinds.trapLineOf	0	1	0	0	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionRoute.lua	Route.allowInteriorAccess	1	0	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionTargets.lua	T.resolveAtPoint	2	0	0	0	Existing cross-module trip-type dependency outside the feature owner.

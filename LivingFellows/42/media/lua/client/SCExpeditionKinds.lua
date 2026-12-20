@@ -1522,6 +1522,10 @@ function Kinds.forActive(scout)
     if scout then return scout.tripType or Kinds.of(scout) end
 end
 
+function Kinds.searchingWork(itinerary)
+    if itinerary and itinerary.phase == "searching" then return itinerary.search end
+end
+
 function Kinds.workOf(itinerary, id)
     return itinerary[byId[id].block]
 end
