@@ -88,7 +88,7 @@ function F.actor(x, y, z)
     function actor:setPerkLevelDebug(perk, level)
         self.perks[perk] = level
     end
-    function actor:setPerkLevel(perk, level) self.perks[perk] = level end
+    function actor:setPerkLevelDebug(perk, level) self.perks[perk] = level end
     function actor:getTraits() return self.traits end
     function actor:getCharacterTraits() return self.traits end
     function actor.traits:add(trait) self[trait] = true end

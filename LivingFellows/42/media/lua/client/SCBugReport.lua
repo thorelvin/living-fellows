@@ -101,8 +101,6 @@ local function gameBuild()
             return first
         end
     end
-    local gotBuild, build = SC.Call.method(core, "getGameAndBuildVersion")
-    if gotBuild and version(build) ~= "unavailable" then return build end
     local family = version(readString(getGameVersion), true)
     if family:match(familyVersion) then return family .. " (patch unavailable)" end
     return family

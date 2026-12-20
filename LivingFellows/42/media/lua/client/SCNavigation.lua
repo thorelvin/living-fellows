@@ -519,7 +519,7 @@ local function objectLocked(object)
     if ok and value == true then return true end
     value, ok = utility.call(object, "isPermaLocked")
     if ok and value == true then return true end
-    for _, methodName in ipairs({ "isLockedByKey", "isLockedByPadlock", "isLockedByCode" }) do
+    for _, methodName in ipairs({ "isLockedByKey", "isLockedByPadlock" }) do
         value, ok = utility.call(object, methodName)
         if ok and value == true then return true end
     end
@@ -711,8 +711,6 @@ local function squareHasStairs(square)
     end
     local utility = U()
     local value, ok = utility.call(square, "HasStairs")
-    if ok then return value == true end
-    value, ok = utility.call(square, "hasStairs")
     if ok then return value == true end
     local found = false
     utility.squareObjects(square, function(object)

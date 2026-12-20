@@ -204,8 +204,7 @@ end
 local function drainableUses(item)
     local value, ok = invoke(item, "getCurrentUses")
     if ok and tonumber(value) then return math.max(0, math.floor(value)) end
-    value, ok = invoke(item, "getDrainableUsesFloat")
-    return ok and tonumber(value) and math.max(0, math.floor(value)) or 0
+    return 0
 end
 
 local function waterUses(item)

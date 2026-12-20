@@ -103,7 +103,7 @@ function S.pump(object)
     if IsoPropertyType and IsoPropertyType.FUEL_AMOUNT then
         return call(properties,"has",IsoPropertyType.FUEL_AMOUNT)==true
     end
-    return call(properties,"has","fuelAmount")==true or call(properties,"Is","fuelAmount")==true
+    return call(properties,"has","fuelAmount")==true
 end
 function S.powered(pump)
     local square=call(pump,"getSquare")

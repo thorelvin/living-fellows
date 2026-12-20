@@ -71,7 +71,6 @@ local function injuryState(actor)
     local fracture = number(select(1, U().call(part, "getFractureTime")), 0)
     local factor = number(select(1, U().call(part, "getSplintFactor")), 0)
     local bandaged = select(1, U().call(part, "bandaged")) == true
-        or select(1, U().call(part, "isBandaged")) == true
     return part, fracture > 0 and factor > 0, bandaged
 end
 local function hasPlayerSupplies(player)

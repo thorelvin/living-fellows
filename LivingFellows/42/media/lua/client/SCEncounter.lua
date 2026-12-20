@@ -1577,8 +1577,6 @@ local function isZombieCorpse(object)
     if animalOk and animal == true then return false end
     local zombie, zombieOk = U().call(object, "isZombie")
     if zombieOk then return zombie == true end
-    local wasZombie, wasZombieOk = U().call(object, "wasZombie")
-    if wasZombieOk then return wasZombie == true end
     return false
 end
 

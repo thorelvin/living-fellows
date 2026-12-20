@@ -833,8 +833,7 @@ function U.squareOccupyingObject(square, ignoredObjects)
         -- property while all three IsoObject accessors above report empty.
         local sprite = select(1, U.call(object, "getSprite"))
         local properties = select(1, U.call(sprite, "getProperties"))
-        local surface = select(1, U.call(properties, "Val", "Surface"))
-        if surface == nil then surface = select(1, U.call(properties, "get", "Surface")) end
+        local surface = select(1, U.call(properties, "get", "Surface"))
         if (offsetOk and (tonumber(offset) or 0) > 0)
             or (moveableOk and moveable == true)
             or (containerOk and container ~= nil)

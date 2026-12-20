@@ -1588,21 +1588,12 @@ local function furnitureKind(object)
         local loweredSprite = spriteNameOk and restFurnitureText(spriteName) or ""
         local properties, propertiesOk = utility.call(sprite, "getProperties")
         if propertiesOk and properties then
-            local customName, customNameOk = utility.call(properties, "Val", "CustomName")
-            if not customNameOk or customName == nil then
-                customName, customNameOk = utility.call(properties, "get", "CustomName")
-            end
-            local groupName, groupNameOk = utility.call(properties, "Val", "GroupName")
-            if not groupNameOk or groupName == nil then
-                groupName, groupNameOk = utility.call(properties, "get", "GroupName")
-            end
+            local customName, customNameOk = utility.call(properties, "get", "CustomName")
+            local groupName, groupNameOk = utility.call(properties, "get", "GroupName")
             -- Build 42 also gives bed-like properties to chairs and couches.
             -- Use explicit object/tile semantics to identify a physical bed;
             -- otherwise SeatingManager is the authoritative seating catalogue.
             local bedType = select(1, utility.call(properties, "get", "BedType"))
-            if bedType == nil then
-                bedType = select(1, utility.call(properties, "Val", "BedType"))
-            end
             namedBed = namedBed or isNamedBed(customNameOk and customName or nil)
                 or isNamedBed(groupNameOk and groupName or nil)
                 or string.find(loweredSprite, "furniture_bedding", 1, true) ~= nil

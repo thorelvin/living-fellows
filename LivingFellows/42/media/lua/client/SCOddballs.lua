@@ -1621,7 +1621,6 @@ local function nearbyTruck(house)
     local okay, cell = pcall(getCell)
     if not okay or cell == nil then return nil end
     local vehicles, called = U().call(cell, "getVehicles")
-    if not called then vehicles, called = U().call(cell, "getVehicleList") end
     if not called or vehicles == nil then return nil end
     local bounds = house.bounds
     local anchor = house.anchor

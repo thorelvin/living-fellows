@@ -1317,7 +1317,7 @@ end
 function Positioning.playerMoveMode(player)
     if not player then return "walk" end
     if booleanState(player, "isSneaking", "isSneaking")
-        or booleanState(player, "isCrouching", "isCrouching") then
+        or U().call(player, "getVariableBoolean", "isCrouching") == true then
         return "sneak"
     end
     if booleanState(player, "isSprinting", "isSprinting")

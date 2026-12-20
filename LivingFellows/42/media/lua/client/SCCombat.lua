@@ -1155,7 +1155,7 @@ local function weaponRecord(item)
     local conditionMax = math.max(1, numberCall(item, "getConditionMax", 100))
     local conditionRatio = utility.clamp(condition / conditionMax, 0, 1)
     local ammo = numberCall(item, "getCurrentAmmoCount", -1)
-    if ammo < 0 then ammo = numberCall(item, "getAmmoCount", ranged and 0 or 1) end
+    if ammo < 0 then ammo = ranged and 0 or 1 end
     local maxAmmo = numberCall(item, "getMaxAmmo", ranged and 1 or 1)
     local chambered = ranged and boolCall(item, "isRoundChambered") or false
     local needsRack = ranged and boolCall(item, "haveChamber") and not chambered and ammo > 0

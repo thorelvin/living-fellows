@@ -246,9 +246,9 @@ local function inspectPart(part, index, factFlags, factName)
         bullet = hasBodyFlag(factFlags, 1024)
         glass = hasBodyFlag(factFlags, 2048)
     else
-        bleeding = booleanMethod(part, { "bleeding", "isBleeding" })
+        bleeding = booleanMethod(part, { "bleeding" })
             or numberMethod(part, { "getBleedingTime" }, 0) > 0
-        bitten = booleanMethod(part, { "bitten", "isBitten" })
+        bitten = booleanMethod(part, { "bitten" })
     -- Local, treatable WOUND infection only -- never the character's Knox (zombie)
     -- infection. BodyPart.IsInfected() returns the Knox flag, which the engine
     -- propagates to EVERY body part, so a Knox-infected companion read every part as
@@ -256,11 +256,11 @@ local function inspectPart(part, index, factFlags, factName)
     -- forever, filling its work queue and locking it in place. Knox is assessed
     -- separately at the character level (knoxInfected).
         infected = booleanMethod(part, { "isInfectedWound" })
-        bandaged = booleanMethod(part, { "bandaged", "isBandaged" })
+        bandaged = booleanMethod(part, { "bandaged" })
     -- Native isBandageDirty() only checks bandageLife <= 0, which is also
     -- true for every completely unbandaged healthy body part.
         dirtyBandage = bandaged and booleanMethod(part, { "isBandageDirty" })
-        scratched = booleanMethod(part, { "scratched", "isScratched" })
+        scratched = booleanMethod(part, { "scratched" })
         cut = booleanMethod(part, { "isCut" })
         deep = booleanMethod(part, { "deepWounded", "isDeepWounded" })
         burned = numberMethod(part, { "getBurnTime" }, 0) > 0
@@ -282,7 +282,7 @@ local function inspectPart(part, index, factFlags, factName)
     cut = cut or (cutTime or 0) > 0
     deep = deep or (deepTime or 0) > 0
     local stitched = factFlags ~= nil and hasBodyFlag(factFlags, 4096)
-        or booleanMethod(part, { "stitched", "isStitched" }) or (stitchTime or 0) > 0
+        or booleanMethod(part, { "stitched" }) or (stitchTime or 0) > 0
     local lodged = bullet or glass
     local splintFactor = numberMethod(part, { "getSplintFactor" }, 0)
     local splinted = factFlags ~= nil and hasBodyFlag(factFlags, 8192)
@@ -1122,7 +1122,7 @@ local function stopBleeding(wound)
     if part == nil then return false end
     utility.call(part, "setBleeding", false)
     utility.call(part, "setBleedingTime", 0)
-    return booleanMethod(part, { "bleeding", "isBleeding" }) ~= true
+    return booleanMethod(part, { "bleeding" }) ~= true
         and numberMethod(part, { "getBleedingTime" }, 0) <= 0
 end
 Medical._stopBleedingForTests = stopBleeding
@@ -1168,7 +1168,7 @@ local function commitBandage(patient, assessment, wound, bandage, inventory,
     -- item then would silently waste it. Verify the postcondition here -- in the
     -- shared commit -- so both the companion and player-care callers get one
     -- verified result, and roll back (never consume) when it is unmet.
-    if booleanMethod(wound.part, { "bandaged", "isBandaged" }) ~= true then
+    if booleanMethod(wound.part, { "bandaged" }) ~= true then
         local nativeRestored = restoreBandage(assessment.bodyDamage, wound, previous)
         local rolledBack = rollbackEmergencyBandage(inventory, emergencyTransaction) and nativeRestored
         return false, rolledBack and "native_bandage_unverified" or "treatment_rollback_failed"

@@ -10,6 +10,7 @@
 *.txt text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+tests/source/engine_*.tsv text eol=lf
 
 *.png binary
 *.jpg binary

@@ -121,7 +121,7 @@ do
         "a partial table is not a valid standing tile for guard or window watch")
     local stoolSide = square(81, 80)
     local stoolProperties = {}
-    function stoolProperties:Val(name)
+    function stoolProperties:get(name)
         if name == "Surface" then return "28" end
     end
     local stoolSprite = {}

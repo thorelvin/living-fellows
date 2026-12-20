@@ -147,6 +147,10 @@ function Invoke-EssentialLua([string]$Domain) {
 }
 function Invoke-EssentialBuild {
     Invoke-EssentialScript 'source' (Join-Path $PSScriptRoot 'Test-Source.ps1') @('-Scope', 'Metadata')
+    $python = (Get-Command python.exe -ErrorAction Stop).Source
+    $engineNames = Join-Path $ProjectRoot 'tests\source\test_engine_call_names.py'
+    Invoke-ScTestCommand -FilePath $python -Arguments @('-B', $engineNames, '--verify', '--game-root', $GameRoot) `
+        -LogPath (Join-Path $logs 'engine-call-names.log') -WorkingDirectory $ProjectRoot
     $lua = @(Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'LivingFellows\42\media\lua') `
         -Recurse -File -Filter '*.lua' | Sort-Object FullName | ForEach-Object FullName)
     $inputKey = Get-ScLuaCompilationKey $ProjectRoot $GameRoot

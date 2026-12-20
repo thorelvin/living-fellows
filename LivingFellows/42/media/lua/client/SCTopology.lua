@@ -347,7 +347,7 @@ end
 function Topology.doorOpensFromInside(actor, object, fromSquare)
     if not U().instanceOf(actor, "IsoPlayer")
         or not U().instanceOf(object, "IsoDoor") then return false end
-    if callBoolean(object, "isPermaLocked") or callBoolean(object, "isLockedByCode") then
+    if callBoolean(object, "isPermaLocked") then
         return false
     end
     local code, codeKnown = U().call(object, "getLockedByCode")
@@ -409,7 +409,7 @@ end
 function Topology.actorCanUnlock(actor, object, fromSquare)
     if actor == nil or object == nil then return false end
     if Topology.doorOpensFromInside(actor, object, fromSquare) then return true end
-    if callBoolean(object, "isPermaLocked") or callBoolean(object, "isLockedByCode") then
+    if callBoolean(object, "isPermaLocked") then
         return false
     end
     local code, codeOk = U().call(object, "getLockedByCode")
@@ -440,7 +440,7 @@ function Topology.objectLocked(object)
     if ok and value == true then return true end
     value, ok = U().call(object, "isPermaLocked")
     if ok and value == true then return true end
-    for _, methodName in ipairs({ "isLockedByKey", "isLockedByPadlock", "isLockedByCode" }) do
+    for _, methodName in ipairs({ "isLockedByKey", "isLockedByPadlock" }) do
         value, ok = U().call(object, methodName)
         if ok and value == true then return true end
     end
@@ -489,7 +489,7 @@ function Topology.windowProtected(object)
     if callBoolean(object, "isPermaLocked") then return true end
     local data = U().modData(object)
     if type(data) == "table" and data.CustomLock == true then return true end
-    for _, method in ipairs({ "isLockedByKey", "isLockedByPadlock", "isLockedByCode" }) do
+    for _, method in ipairs({ "isLockedByKey", "isLockedByPadlock" }) do
         if callBoolean(object, method) then return true end
     end
     local code = select(1, U().call(object, "getLockedByCode"))
@@ -579,8 +579,6 @@ end
 local function probeSquareStairs(square)
     if square == nil then return false end
     local value, ok = U().call(square, "HasStairs")
-    if ok then return value == true end
-    value, ok = U().call(square, "hasStairs")
     if ok then return value == true end
     local found = false
     U().squareObjects(square, function(object)

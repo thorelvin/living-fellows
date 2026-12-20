@@ -87,7 +87,6 @@ local function loadedVehicles()
     local okay, cell = pcall(getCell)
     if not okay or not cell then return nil end
     local list, called = U().call(cell, "getVehicles")
-    if not called then list, called = U().call(cell, "getVehicleList") end
     return called and list or nil
 end
 

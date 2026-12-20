@@ -334,9 +334,6 @@ local function seedSkills(actor, value)
         if not read then return false, "vanilla_perk_unreadable:" .. name end
         if number(current) ~= target then
             local _, set = U().call(actor, "setPerkLevelDebug", perk, target)
-            if not set then
-                _, set = U().call(actor, "setPerkLevel", perk, target)
-            end
             if not set then return false, "vanilla_perk_set_failed:" .. name end
         end
         -- Same XP floor as a generated companion's skills.

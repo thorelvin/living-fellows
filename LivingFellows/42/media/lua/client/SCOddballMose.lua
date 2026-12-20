@@ -38,9 +38,6 @@ local function stealthApproach(player)
         return false
     end
     local sneaking = select(1, U().call(player, "isSneaking"))
-    if sneaking ~= true then
-        sneaking = select(1, U().call(player, "isCrouching"))
-    end
     return sneaking == true
 end
 

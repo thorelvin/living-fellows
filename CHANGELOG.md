@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.416 - Check engine method names
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Validate string-named engine calls against Build 42.23.0 and remove obsolete fallbacks while keeping their working paths.
+
 ## 0.27.415 - Open companion Status once
 
 Bridge protocol 42.22-isocompanion-41.
