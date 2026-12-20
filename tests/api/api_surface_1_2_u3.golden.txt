@@ -1,0 +1,2 @@
+events	folk.met	{"added": "1.2", "detail": "Queued once when a Strange Folk group is first discovered through contact.", "fields": {"folk": "builtin for stock Strange Folk or the exact namespaced add-on Folk ID"}, "payload": ["folk"]}
+events	folk.recruited	{"added": "1.2", "detail": "Queued after companion.recruited when a Strange Folk companion joins permanently.", "fields": {"companion": "committed companion ID", "folk": "builtin for stock Strange Folk or the exact namespaced add-on Folk ID"}, "payload": ["folk", "companion"]}

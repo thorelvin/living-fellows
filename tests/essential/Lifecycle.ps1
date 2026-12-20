@@ -41,6 +41,30 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'events_harness.lua'))
 }
+@{ Name = 'api-folk-event-payload'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $ProjectRoot 'tests/api/folk_event_payload_harness.lua'))
+}
+@{ Name = 'api-folk-met'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $ProjectRoot 'tests/api/folk_met_harness.lua'))
+}
 @{ Name = 'api-work-event-queue'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),

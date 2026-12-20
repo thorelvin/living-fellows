@@ -53,6 +53,14 @@ local hooks = {
         if fn then Lifecycle.on("activity.finished", "api", fn)
         else Lifecycle.off("activity.finished", "api") end
     end,
+    ["folk.met"] = function(fn)
+        if fn then Lifecycle.on("folk.met", "api", fn)
+        else Lifecycle.off("folk.met", "api") end
+    end,
+    ["folk.recruited"] = function(fn)
+        if fn then Lifecycle.on("folk.recruited", "api", fn)
+        else Lifecycle.off("folk.recruited", "api") end
+    end,
     ["game.ready"] = function(fn)
         if fn then Lifecycle.on("game.ready", "api", fn)
         else Lifecycle.off("game.ready", "api") end
@@ -113,6 +121,8 @@ local function copyPayload(name, source)
             if not id(value) then return end
         elseif field == "at" or field == "serial" then
             if type(value) ~= "number" or value ~= value or value < 0 or value == math.huge then return end
+        elseif field == "folk" then
+            if value ~= "builtin" and not SC.StableValue.isAddonKind(value) then return end
         elseif field == "category" then
             if value ~= nil and (source.kind ~= "search" or not SC.StableValue.isAddonKind(value)) then return end
         elseif field ~= "previous" or value ~= nil then

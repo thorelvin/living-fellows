@@ -549,7 +549,10 @@ local function joinPlayer(group, state, record, player)
         say(group, member, "faction.recruit.join", "IGUI_SC_FactionRecruit_Join",
             "I have made my choice. I am staying with you.", origin.folk and record or nil)
     end
-    if SC.Lifecycle then SC.Lifecycle.publishRecruitment(record.id) end
+    if SC.Lifecycle then
+        local story = group.oddball
+        SC.Lifecycle.publishRecruitment(record.id, type(story) == "table" and story.id or nil)
+    end
     publishTrialOrder(record, previous)
     return true, "joined_permanently"
 end

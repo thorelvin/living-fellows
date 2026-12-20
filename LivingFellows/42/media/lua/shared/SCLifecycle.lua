@@ -36,6 +36,10 @@ Lifecycle.contracts = {
         senders = { "SCPersistence.notifyRestored" } },
     ["companion.recruited"] = { kind = "notify", public = true, payload = { "companion", "at" },
         senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
+    ["folk.met"] = { kind = "notify", public = true, payload = { "folk" },
+        senders = { "SCOddballKit.SC.Oddballs.markMet" } },
+    ["folk.recruited"] = { kind = "notify", public = true, payload = { "folk", "companion" },
+        senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
     ["companion.died"] = { kind = "notify", public = true, payload = { "companion", "at" },
         senders = { "SCRuntime.vitalsTask" } },
     ["companion.left"] = { kind = "notify", public = true, payload = { "companion", "reason", "at" },
@@ -140,10 +144,24 @@ function Lifecycle.call(event, ...)
     return handlers[1].fn(...)
 end
 
-function Lifecycle.publishRecruitment(id)
+function Lifecycle.folkEventId(definitionId)
+    if type(definitionId) ~= "string" or #definitionId > 96 then return end
+    if definitionId:find(":", 1, true) then
+        local stable = SC.StableValue
+        if stable and stable.isAddonKind(definitionId) then return definitionId end
+    elseif definitionId:match("^[a-z0-9][a-z0-9_%-]*$") then
+        return "builtin"
+    end
+end
+
+function Lifecycle.publishRecruitment(id, definitionId)
     if Lifecycle.has("companion.recruited") then
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
         Lifecycle.notify("companion.recruited", { companion = id, at = at })
+    end
+    if definitionId and Lifecycle.has("folk.recruited") then
+        local folk = Lifecycle.folkEventId(definitionId)
+        if folk then Lifecycle.notify("folk.recruited", { folk = folk, companion = id }) end
     end
 end
 

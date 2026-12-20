@@ -1875,6 +1875,40 @@ Available since API 1.0.
 - `at` — real-time milliseconds
 - `companion` — companion ID
 
+### `folk.met`
+
+Available since API 1.2.
+
+**Payload**
+
+- `folk`
+
+**Fields**
+
+- `folk` — builtin for stock Strange Folk or the exact namespaced add-on Folk ID
+
+**Detail**
+
+`Queued once when a Strange Folk group is first discovered through contact.`
+
+### `folk.recruited`
+
+Available since API 1.2.
+
+**Payload**
+
+- `folk`
+- `companion`
+
+**Fields**
+
+- `companion` — committed companion ID
+- `folk` — builtin for stock Strange Folk or the exact namespaced add-on Folk ID
+
+**Detail**
+
+`Queued after companion.recruited when a Strange Folk companion joins permanently.`
+
 ### `game.ready`
 
 Available since API 1.0.

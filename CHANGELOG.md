@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.429 - API 1.2 Folk events
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Added queued folk.met and folk.recruited for first meetings and permanent recruitment, using stable Folk and companion IDs.
+
 ## 0.27.428 - API 1.2 add-on Strange Folk
 
 Bridge protocol 42.22-isocompanion-41.

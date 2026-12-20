@@ -22,7 +22,7 @@ CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
-EXTENSION_STAGES = ("b2", "b3", "b4", "u1", "u2")
+EXTENSION_STAGES = ("b2", "b3", "b4", "u1", "u2", "u3")
 
 
 class Literal:
