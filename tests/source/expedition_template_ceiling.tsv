@@ -1,0 +1,9 @@
+kind	template	max_overrides
+scout	ordinary	19
+search	search	3
+fishing	search	17
+forage	search	28
+trap_line	search	30
+wood	ordinary	31
+fuel	ordinary	32
+home	ordinary	18

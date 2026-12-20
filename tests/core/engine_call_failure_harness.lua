@@ -58,13 +58,19 @@ if SC_TEST_ENGINE_RETURNS_ONLY ~= true then
     assert(#output == 1 and output[1] == "[LivingFellows][engine] failure threw: first exception",
         "same name must emit only the first message, without extra lines")
 
+    function actor.valueFailure() error("value exception\nsecond line", 0) end
+    Call.value(actor, "valueFailure")
+    Call.value(actor, "valueFailure")
+    assert(#output == 2 and output[2] == "[LivingFellows][engine] valueFailure threw: value exception",
+        "Call.value must log its own first exception exactly once")
+
     for index = 1, 257 do
         local name = "fixtureFailure" .. index
         actor[name] = actor.failure
         local called = Call.method(actor, name)
         assert(called == false)
     end
-    assert(#output == 256 and output[256] == "[LivingFellows][engine] fixtureFailure255 threw: another exception",
+    assert(#output == 256 and output[256] == "[LivingFellows][engine] fixtureFailure254 threw: another exception",
         "engine exception logger did not stop at 256 distinct names")
 end
 

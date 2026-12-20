@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.420 - Share stock trip templates
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Extract ordinary and Search trip templates and verify engine error logging and gift cancellation during dialog opening.
+
 ## 0.27.419 - Freeze Search and Strange Folk baselines
 
 Bridge protocol 42.22-isocompanion-41.

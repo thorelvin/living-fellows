@@ -128,6 +128,7 @@ LivingFellows.UI = {
         offers[#offers + 1] = { item = item, token = held }
         if faults.refuseOpen then return false, "fixture UI refused" end
         dialog = item
+        if faults.cancelVisibleDialog then faults.cancelVisibleDialog(item) end
         if faults.throwOpen then error("fixture open threw after exposing the dialog") end
         return true
     end,
@@ -230,6 +231,32 @@ local function sameItem(item, owner, other)
     local count = 0
     for _, value in ipairs(owner.items) do if value == item then count = count + 1 end end
     return count == 1 and not other:contains(item) and item:getContainer() == owner
+end
+
+do
+    stage()
+    local dayBefore, playerDayBefore = state.care.lastSocialGiftDay, player.data.SC_LastSocialGiftDay
+    local closesBefore, releasesBefore, savesBefore, movesBefore = closeCalls, #releases, #saves, moves
+    local visible
+    -- Cancel while the dialog is visible and Ready is still running. On a
+    -- successful return Positioning drops the conversation's cancel callback.
+    faults.cancelVisibleDialog = function(item)
+        local offer = gifts.current()
+        visible = dialog == item and offer and offer.item == item and held ~= nil
+        LivingFellows.Positioning.cancelConversation(actor, "conversation_interrupted_by_danger")
+    end
+    assert(not arrive(), "a cancelled opening cannot report a valid arrival")
+    faults.cancelVisibleDialog = nil
+    local cancelled = offers[#offers]
+    assert(visible and conversation == nil and gifts.current() == nil
+        and dialog == nil and closeCalls == closesBefore + 1
+        and held == nil and #releases == releasesBefore + 1
+        and releases[#releases].token == cancelled.token,
+        "cancelling a visible gift must close its dialog and release its exact Stay")
+    assert(sameItem(cancelled.item, actor.inventory, player.inventory) and moves == movesBefore
+        and #saves == savesBefore and state.care.lastSocialGiftDay == dayBefore
+        and player.data.SC_LastSocialGiftDay == playerDayBefore,
+        "cancelling a visible gift must preserve the item and leave both cooldowns unchanged")
 end
 
 stage()
@@ -385,4 +412,4 @@ assert(gifts.accept(actor, player) and not gifts.accept(actor, player) and moves
     and sameItem(live.item, player.inventory, actor.inventory) and held == nil and dialog == nil,
     "the newer gift completes its one exact transfer after both stale callbacks")
 gifts.reset()
-SC_TEST_REPORT = "COMPANION_GIFTS_PASS exact custody, save rollback, dialog faults, and stale callbacks"
+SC_TEST_REPORT = "COMPANION_GIFTS_PASS exact custody, save rollback, dialog faults, live cancellation, and stale callbacks"

@@ -9,13 +9,14 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from custody_registrations import nesting, tokenize
+from custody_registrations import literal_token, members, named_fields, nesting, tokenize
 from test_config_contract import lua_string
 from test_kahlua_headroom import BINARY, LuaScopes, UNARY
 
 CLIENT = Path(__file__).resolve().parents[2] / "LivingFellows/42/media/lua/client"
 EXCEPTIONS = Path(__file__).with_name("expedition_kind_exceptions.tsv")
 CEILING = Path(__file__).with_name("expedition_kind_ceiling.tsv")
+TEMPLATE_CEILING = Path(__file__).with_name("expedition_template_ceiling.tsv")
 REGISTRY = "SCExpeditionKinds.lua"
 FAMILY = (
     "SCExpedition.lua", "SCUIExpeditions.lua", "SCExpeditionIntegration.lua",
@@ -377,6 +378,51 @@ def render(actual, reasons=None):
     return "\n".join(rows) + "\n"
 
 
+def template_override_counts(source):
+    tokens = list(tokenize(source))
+    words = [token.text for token in tokens]
+    ends = nesting(tokens)
+    row_openings = [index + 4 for index in range(len(words))
+                    if words[index:index + 5] == ["Kinds", ".", "rows", "=", "{"]]
+    if len(row_openings) != 1:
+        raise ValueError("expected one Kinds.rows declaration")
+    result = {}
+    for first, stop in members(tokens, ends, row_openings[0]):
+        if (words[first:first + 4] != ["Kinds", ".", "template", "("]
+                or words[first + 5:first + 7] != [",", "{"]
+                or ends.get(first + 3) != stop - 1 or ends.get(first + 6) != stop - 2):
+            raise ValueError("each stock trip row needs Kinds.template and literal overrides")
+        template = lua_string(tokens[first + 4])
+        fields = named_fields(tokens, ends, first + 6)
+        kind = lua_string(literal_token(tokens, fields.get("id"), "trip template row id"))
+        if not template or not kind or kind in result:
+            raise ValueError(f"invalid or duplicate trip template row {kind!r}")
+        result[kind] = (template, len(fields))
+    return result
+
+
+def check_template_ceiling(source, path):
+    header, *lines = path.read_text(encoding="utf-8-sig").splitlines()
+    if header != "kind\ttemplate\tmax_overrides":
+        raise ValueError(f"{path.name}: unexpected override ceiling header")
+    ceiling = {}
+    for line in lines:
+        kind, template, limit = line.split("\t")
+        if not kind or not template or not limit.isdecimal() or int(limit) < 1 or kind in ceiling:
+            raise ValueError(f"{path.name}: invalid override ceiling row {line!r}")
+        ceiling[kind] = (template, int(limit))
+    observed = template_override_counts(source)
+    if observed.keys() != ceiling.keys():
+        raise ValueError("trip template rows differ from the override ceiling")
+    for kind, (template, overrides) in observed.items():
+        expected_template, limit = ceiling[kind]
+        if template != expected_template or overrides > limit:
+            raise ValueError(f"{kind}: {template} has {overrides} overrides, "
+                             f"expected {expected_template} with at most {limit}")
+    return observed
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--client", type=Path, default=CLIENT)
@@ -386,6 +432,9 @@ def main():
     mode.add_argument("--reduce", action="store_true", help="Record decreases in the current inventory")
     args = parser.parse_args()
     try:
+        templates = check_template_ceiling(
+            (args.client / REGISTRY).read_text(encoding="utf-8-sig"), TEMPLATE_CEILING
+        )
         found = counts(args.client)
         actual = Counter({location: len(lines) for location, lines in found.items()})
         if args.report:
@@ -411,7 +460,9 @@ def main():
         return 1
     counts_by_form = {form: sum(value for key, value in actual.items() if key[2] == form) for form in FORMS}
     fields = " ".join(f"{form}={total}" for form, total in counts_by_form.items())
+    override_counts = ",".join(f"{kind}:{count}" for kind, (_, count) in templates.items())
     print(f"EXPEDITION_KINDS_RATCHET_PASS exceptions={actual.total()} functions={len(reasons)} {fields}")
+    print(f"EXPEDITION_TEMPLATE_CEILING_PASS overrides={override_counts}")
     return 0
 
 

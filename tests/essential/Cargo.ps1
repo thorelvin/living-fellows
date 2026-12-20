@@ -126,6 +126,14 @@
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Client 'SCLogYard.lua'),
     (Join-Path $Essential 'camp_resident_work_harness.lua')) }
 
+@{ Name = 'expedition-template-compatibility'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCExpeditionPhases.lua'),
+    (Join-Path $Gameplay 'expedition_templates_0418.lua'),
+    (Join-Path $Gameplay 'expedition_templates_fixture.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Gameplay 'expedition_templates_harness.lua')) }
+
 @{ Name = 'expedition-kinds-contract'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
