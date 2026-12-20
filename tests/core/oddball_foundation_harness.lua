@@ -135,7 +135,9 @@ end
 -- may make a building eligible as an encounter site.
 do
     local originalGridSquare, originalSquareOf = U.gridSquare, U.squareOf
-    local originalInstanceof = instanceof
+    local originalInstanceof, originalFlagType = instanceof, IsoFlagType
+    local burntOut = {}
+    IsoFlagType = { burntOut = burntOut }
     local building = {}
     function building:getDef()
         return {
@@ -154,7 +156,7 @@ do
         function value:getObjects() return self.objects end
         function value:getRoom() return nil end
         function value:isSeen() return false end
-        function value:isBurntOut() return false end
+        function value:has(flag) return flag == burntOut and self.burned == true end
         squares[key(x, y, 0)] = value
         return value
     end
@@ -207,6 +209,14 @@ do
             and not recognized["302:302:0"]
             and not recognized["302:302:1"],
         "only real loaded exterior north/west openings qualify")
+    local burnedSquare = squares[key(303, 303, 0)]
+    burnedSquare.burned = true
+    local burnedHouse, burnedReason = SC.Factions.oddballHouseAt(
+        squares[key(300, 300, 0)], player, true)
+    check(burnedHouse == nil and burnedReason == "house_burned",
+        "native burntOut floor makes an otherwise eligible house unavailable")
+    burnedSquare.burned = nil
+    IsoFlagType = originalFlagType
     squares[key(300, 300, 0)].objects = {}
     squares[key(300, 302, 0)].objects = {}
     squares[key(302, 300, 0)].objects = {}

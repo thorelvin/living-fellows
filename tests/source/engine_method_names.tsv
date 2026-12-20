@@ -33,6 +33,7 @@ IsFood	jar
 IsInfected	jar
 IsInventoryContainer	jar
 IsOpen	jar
+IsWeapon	jar
 JustTookPill	jar
 Kill	jar
 MeasureStringX	jar

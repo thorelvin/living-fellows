@@ -607,7 +607,7 @@ U.distanceSq = function(...)
     elapsed = elapsed + 0.2
     return savedDistanceSq(...)
 end
-local bushProperties = { has = function() return true end }
+local bushProperties = { has = function(_, name) return name == "canBeCut" end }
 local bushSprite = { getProperties = function() return bushProperties end }
 square(20, 0).objects = { { getSprite = function() return bushSprite end } }
 local completionClassify = SC.Topology.classifyEdge
@@ -1319,18 +1319,19 @@ do
     -- tile carries the property that makes the game treat it as a tree.
     local modded = square(24, 3)
     function modded:HasTree() return false end
-    local trunk = {}
-    function trunk:getSprite()
-        return { getProperties = function()
-            return { Is = function(_, name) return name == "tree" end }
-        end }
+    function modded:getTree() return nil end
+    local function spriteObject(tree)
+        local properties = { has = function(_, name) return name == "tree" and tree end }
+        local sprite = { getProperties = function() return properties end }
+        return { getSprite = function() return sprite end }
     end
-    modded.objects[#modded.objects + 1] = trunk
+    modded.objects[#modded.objects + 1] = spriteObject(true)
     check(SC.Topology.squareHasTree(modded) == true,
-        "a tree supplied by a mod is still a tree")
+        "a native tree property identifies a generic modded sprite")
     local bare = square(26, 3)
     function bare:HasTree() return false end
-    check(SC.Topology.squareHasTree(bare) == false, "open ground is not a tree")
+    bare.objects[#bare.objects + 1] = spriteObject(false)
+    check(SC.Topology.squareHasTree(bare) == false, "a sprite without the tree property is not a tree")
 
     -- A forest is undergrowth as well as trunks.
     local leafySquare = square(31, 3)

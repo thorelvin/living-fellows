@@ -31,6 +31,24 @@ providers, declared members and test load order. Its empty pinned ceiling
 rejects direct core-to-feature references, including in the native family.
 The [module layer inventory](docs/module-layers.md) records both migrations.
 
+## Engine calls
+
+`SCCall` owns protected method lookup and invocation. Use `Call.method` for
+receiver calls, `Call.static` for static calls, and `SC.GameplayUtil.call`
+when the caller needs the value-first tuple. `SC.ControlUtil.call` delegates
+through GameplayUtil for building and terminal services.
+
+The [engine method name gate](tests/source/test_engine_call_names.py) checks
+literal names at those helpers and at local functions that forward a name.
+It accepts public bridge methods, Living Fellows Lua methods, and a manifest
+of the used names from the pinned game jar and stock Lua. It counts dynamic
+name sites separately. Build verifies the manifest against the installed game.
+
+A resolved call that throws records its first message under
+`[LivingFellows][engine]`, with up to 256 method names per session. Unavailable
+methods keep their existing return values and stay quiet. See the
+[game update checks](CONTRIBUTING.md#engine-method-names) for manifest refresh.
+
 ## Native action layer
 
 `SCNativeActions` owns timed-action receipts, queue ownership, interruption

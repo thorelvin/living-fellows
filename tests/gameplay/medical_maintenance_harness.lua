@@ -252,12 +252,69 @@ local nativeRemove=errored.body.parts[1].setStitched
 errored.body.parts[1].setStitched=function(self,enabled) nativeRemove(self,enabled);error('error after actual native effect') end
 okay,reason=M.replaceDirtyBandage(errored)
 check(okay and reason=='stitches_removed' and errored.body.parts[1].removals==1,'verified native removal remains committed when setter reports an error afterward')
-local rollback=actor(part({isBandaged=true,stitchTime=45,bandageType='Base.AlcoholBandage',bandageLife=17,bandageAlcoholic=true}),{F.item('Base.Bandage','Medical')})
-rollback.body.parts[1].setStitched=function() error('error before effect') end
-okay,reason=M.replaceDirtyBandage(rollback)
-check(not okay and rollback.body.parts[1].isBandaged and rollback.body.parts[1].bandageLife==17
-    and rollback.body.parts[1].bandageAlcoholic and rollback.body.parts[1].bandageType=='Base.AlcoholBandage',
-    'pre-removal failure restores exact dressing life alcohol and type')
+do
+    local previousScripts = getScriptManager
+    local entries = {
+        ["Base.AlcoholBandage"] = true,
+        ["Base.Bandage"] = false,
+        ["Example.Dressing"] = true,
+    }
+    local manager = {}
+    function manager:FindItem(kind)
+        if entries[kind] == nil then return nil end
+        return {
+            getFullName = function() return kind end,
+            isAlcoholic = function() return entries[kind] end,
+        }
+    end
+    getScriptManager = function() return manager end
+
+    local rollback = actor(part({
+        isBandaged = true, stitchTime = 45, bandageType = "Base.AlcoholBandage",
+        bandageLife = 17, bandageAlcoholic = true,
+    }), {F.item("Base.Bandage", "Medical")})
+    local previous = rollback.body.parts[1]
+    previous.setStitched = function() error("error before effect") end
+    local removed = M.replaceDirtyBandage(rollback)
+    check(not removed and previous.isBandaged and previous.bandageLife == 17
+        and previous.bandageAlcoholic == true and previous.bandageType == "Base.AlcoholBandage",
+        "pre-removal failure restores the exact dressing life, alcohol and type")
+
+    for _, dressing in ipairs({"Example.Dressing", "Base.Bandage", "Example.UnknownDressing"}) do
+        local covered = part({
+            isBandaged = true, bandageType = dressing, bandageLife = 8,
+            bandageAlcoholic = entries[dressing] == true,
+        })
+        local subject = actor(covered)
+        local helper = actor(part({}))
+        local before = Care.uncover(helper, {
+            patient = subject, procedurePlan = {kind = "remove_bullet"},
+        }, {part = covered, index = 0})
+        check(before and not covered.isBandaged, "covered procedure releases the dressing before its effect")
+        Care.restoreCover(covered, before)
+        check(covered.isBandaged and covered.bandageType == dressing and covered.bandageLife == 8
+            and covered.bandageAlcoholic == (entries[dressing] == true),
+            "cancelled procedure restores the script alcohol flag for " .. dressing)
+    end
+
+    local covered = part({
+        isBandaged = true, dirty = true, isScratched = true, scratchTime = 9, bandageType = "Base.AlcoholBandage",
+        bandageLife = 0, bandageAlcoholic = true,
+    })
+    local subject = actor(covered)
+    local fresh = F.item("Base.Bandage", "Medical")
+    local helper = actor(part({}), {fresh})
+    helper.inventory.rejectRemoveItem = fresh
+    local playerCare, native = SC.PlayerCare, SC.NativeActions
+    SC.PlayerCare, SC.NativeActions = nil, nil
+    local applied, reason = M.applyPlayerBandage(subject, helper)
+    SC.PlayerCare, SC.NativeActions = playerCare, native
+    check(not applied and reason == "bandage_consume_failed" and helper.inventory:contains(fresh)
+        and covered.isBandaged and covered.bandageType == "Base.AlcoholBandage"
+        and covered.bandageLife == 0 and covered.bandageAlcoholic == true,
+        "failed inventory debit preserves the exact fresh item and the alcoholic covering")
+    getScriptManager = previousScripts
+end
 local guardedFresh=F.item('Base.Bandage','Medical')
 local guarded=actor(part({isBandaged=true,stitchTime=45,bandageType='Base.Bandage',bandageLife=12}),{guardedFresh})
 local protectedNow=false;local originalProtected=SC.PersonalItems.isProtected

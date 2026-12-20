@@ -235,10 +235,8 @@ local function spriteIsTree(object)
     if not spriteOk or sprite == nil then return false end
     local properties, propertiesOk = U().call(sprite, "getProperties")
     if not propertiesOk or properties == nil then return false end
-    local value, valueOk = U().call(properties, "Is", "tree")
-    if valueOk and value == true then return true end
-    value, valueOk = U().call(properties, "Val", "tree")
-    return valueOk and value ~= nil and tostring(value) ~= ""
+    local tree, treeOk = U().call(properties, "has", "tree")
+    return treeOk and tree == true
 end
 
 local function probeSquareTree(square)

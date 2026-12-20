@@ -126,7 +126,7 @@ local function itemCategory(item)
         or string.find(itemType, "alcoholwipes", 1, true)
         or string.find(itemType, "firstaid", 1, true)
         or string.find(category, "medical", 1, true) then return "medicine" end
-    local weaponOk, weapon = invoke(item, "isWeapon")
+    local weaponOk, weapon = invoke(item, "IsWeapon")
     if weaponOk and weapon == true then return "weapon" end
     if string.find(itemType, "hammer", 1, true) or string.find(itemType, "saw", 1, true)
         or string.find(itemType, "screwdriver", 1, true) then return "tools" end

@@ -60,6 +60,13 @@ getFileWriter=function(path)
     return {write=function(_,line) disk[path]=disk[path]..line end,close=function() end}
 end
 local G=SC.Guidance
+do
+    function player:isPerformingAttackAnimation() return self.swinging == true end
+    player.swinging = true
+    check(G.inDanger(player, {}) == true, "a native attack animation pauses guidance without aiming")
+    player.swinging = false
+    check(G.inDanger(player, {}) == false, "guidance can resume when the native swing ends")
+end
 check(not G.load(),"missing install memory starts a dismissible tutorial")
 G.pulse(player,clock)
 check(G.view().id=="meet","fresh player starts at meeting a survivor")

@@ -324,7 +324,6 @@ local function bodyPart(options)
     function value:haveBullet() return self.bullet == true end
     function value:haveGlass() return self.glass == true end
     function value:getBandageLife() return self.bandageLife or 0 end
-    function value:isAlcoholicBandage() return self.bandageAlcoholic == true end
     function value:getBandageType() return self.bandageType end
 
     -- Wound mutation surface, mirroring the 42.20.4 BodyPart methods

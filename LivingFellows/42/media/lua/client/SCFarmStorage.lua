@@ -11,7 +11,7 @@ local function S() return SC.FarmWork.animalSupport end
 local function now() return U().nowMs() end
 
 function F.isManure(item)
-    return value(item,"isDung")==true or string.match(U().itemType(item) or "","^Base%.Dung_")~=nil
+    return string.match(U().itemType(item) or "","^Base%.Dung_")~=nil
 end
 function F.manureCount(storage)
     local container=SC.BaseLife.resolveContainer(storage)
@@ -65,7 +65,7 @@ function F.milkDestination(actor,item,job,excluded)
             local fc,object=SC.BaseLife.resolveFluidContainer(storage)
             local target=object and F.milkInfo(object)
             if fc and target and (target.amount<0.0001 or target.fluid==donor.fluid)
-                and value(fc,"isInputLocked")==false and value(donor.container,"isOutputLocked")~=true
+                and value(fc,"isInputLocked")==false
                 and target.capacity-target.amount>0.0001
                 and value(fc,"canAddFluid",Fluid[donor.fluid])==true
                 and SC.BaseLife.withinWorkReach(object)==true then return storage,object,target end

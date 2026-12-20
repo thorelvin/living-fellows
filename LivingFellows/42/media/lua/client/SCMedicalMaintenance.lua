@@ -37,6 +37,13 @@ end
 local function flag(value, method)
     return (call(value, method)) == true
 end
+function Care.isAlcoholicDressing(itemType)
+    if type(itemType) ~= "string" or itemType == "" or type(getScriptManager) ~= "function" then
+        return false
+    end
+    local item = call(getScriptManager(), "FindItem", itemType)
+    return item ~= nil and (call(item, "getFullName")) == itemType and flag(item, "isAlcoholic")
+end
 local function sync(part, mask)
     if type(syncBodyPart)=="function" then pcall(syncBodyPart,part,mask) end
 end
@@ -531,8 +538,14 @@ function Care.uncover(helper,state,wound)
     local count=0;for _ in pairs(obligations) do count=count+1 end
     if count>=128 then return nil,"medical_recovery_capacity" end
     local part=wound.part
-    local previous={bandaged=flag(part,"bandaged"),life=verifiedNumber(part,"getBandageLife"),
-        alcoholic=flag(part,"isAlcoholicBandage"),kind=select(1,call(part,"getBandageType"))}
+    local bandaged = flag(part, "bandaged")
+    local kind = (call(part, "getBandageType"))
+    local previous = {
+        bandaged = bandaged,
+        life = verifiedNumber(part, "getBandageLife"),
+        alcoholic = bandaged and Care.isAlcoholicDressing(kind),
+        kind = kind,
+    }
     if previous.bandaged then
         if previous.life==nil then return nil,"medical_procedure_unverified" end
         call(part,"setBandaged",false,0,false,nil)
@@ -658,7 +671,7 @@ local function commit(helper,state,wound,applyDressing)
             end
             local oldType=(call(part,"getBandageType"))
             local oldLife=number(part,"getBandageLife")
-            local oldAlcoholic=flag(part,"isAlcoholicBandage")
+            local oldAlcoholic = covered and Care.isAlcoholicDressing(oldType)
             if covered then
                 local _,okay=call(part,"setBandaged",false,0,false,nil)
                 if flag(part,"bandaged") then return false,"medical_maintenance_unverified" end

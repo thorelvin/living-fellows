@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.418 - Restore stock engine method calls
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Fix native weapon, burn, tree, recipe, intoxication, light, attack and starter checks, and recover the alcohol flag from the saved dressing type during rollback.
+
 ## 0.27.417 - Log resolved engine call exceptions once
 
 Bridge protocol 42.22-isocompanion-41.

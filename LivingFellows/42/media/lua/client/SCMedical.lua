@@ -1058,16 +1058,17 @@ end
 Medical._chooseWoundForTests = chooseWound
 
 local function bandageSnapshot(wound)
-    local previous = {
-        bandaged = wound.bandaged == true,
+    local bandageType = (U().call(wound.part, "getBandageType"))
+    local maintenance = SC.MedicalMaintenance
+    local bandaged = wound.bandaged == true
+    return {
+        bandaged = bandaged,
         dirty = wound.dirtyBandage == true,
         life = numberMethod(wound.part, { "getBandageLife" }, 0),
-        alcoholic = booleanMethod(wound.part, { "isAlcoholicBandage" }),
-        bandageType = nil,
+        alcoholic = bandaged and maintenance and type(maintenance.isAlcoholicDressing) == "function"
+            and maintenance.isAlcoholicDressing(bandageType) or false,
+        bandageType = bandageType,
     }
-    local bandageType, typeOk = U().call(wound.part, "getBandageType")
-    if typeOk then previous.bandageType = bandageType end
-    return previous
 end
 
 local function restoreBandage(body, wound, previous)

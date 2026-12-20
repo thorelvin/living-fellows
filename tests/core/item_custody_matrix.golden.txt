@@ -8177,7 +8177,7 @@ taxi_fares.protected_call_site|floor-sort:stack-sibling|other|default -> false|n
 taxi_fares.protected_call_site|forage:role-changed|other|default -> false|nil|
 taxi_fares.protected_call_site|force-entry:borrower-gone|other|default -> false|nil|
 taxi_fares.protected_call_site|fuel:other+refuel-stale|other|default -> false|nil|
-taxi_fares.protected_call_site|native-quest-flag|other|default -> true|nil|
+taxi_fares.protected_call_site|native-quest-flag|other|default -> false|nil|
 taxi_fares.protected_call_site|no-mod-data|other|default -> true|nil|
 taxi_fares.protected_call_site|nonempty-bag|other|default -> false|nil|
 taxi_fares.protected_call_site|personal:work-transport-missing|other|default -> true|nil|

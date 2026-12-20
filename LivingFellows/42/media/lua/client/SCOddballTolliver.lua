@@ -34,7 +34,7 @@ local function playerHasLight(player)
         local item = select(1, U().call(player, getter))
         local active = item and select(1, U().call(item, "isActivated"))
         local emits = item and select(1,
-            U().call(item, "isLightSource"))
+            U().call(item, "isEmittingLight"))
         if active == true and emits == true then return true end
     end
     return false

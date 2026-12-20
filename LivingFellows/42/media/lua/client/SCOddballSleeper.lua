@@ -136,7 +136,8 @@ function Sleeper.onSpawn(group, actor)
         if bottle then value.bottleCarried = true end
     end
     local stats = select(1, U().call(actor, "getStats"))
-    if stats then U().call(stats, "setDrunkenness", 40) end
+    local intoxication = CharacterStat and CharacterStat.INTOXICATION
+    if stats and intoxication then U().call(stats, "set", intoxication, 40) end
     return true, "hungover_dancer_in_bedroom"
 end
 

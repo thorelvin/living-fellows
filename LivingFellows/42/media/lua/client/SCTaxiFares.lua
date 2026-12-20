@@ -107,7 +107,6 @@ end
 Custody.define("taxi-fare", {
     { steps = {
         { check = function(item) return call(item, "isFavorite") == true end },
-        { check = function(item) return call(item, "isQuestItem") == true end },
         { name = "personal-record", variant = "taxi", fallback = WorkChecks.personalOwnerMarker },
         { name = "trade-recovery", variant = "taxi", fallback = WorkChecks.tradeRecoveryTaxi },
         { name = "vehicle-unload", variant = "taxi", fallback = WorkChecks.carUnloadMarker },

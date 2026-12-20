@@ -581,7 +581,7 @@ function Heat.supplyKind(item, kind)
     if kind == "tinder" then
         return tinderTypes[itemType] == true
             and (tonumber(call(item, "getLvlSkillTrained")) or -1) <= 0
-            and U().listSize(call(item, "getTeachedRecipes")) == 0
+            and U().listSize(call(item, "getLearnedRecipes")) == 0
             and stockPredicate("isValidTinder", item)
     end
     return false

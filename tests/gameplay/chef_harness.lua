@@ -5,6 +5,22 @@ local chef, baseLife, util = SC.ChefWork, SC.BaseLife, SC.GameplayUtil
 assert(baseLife.ROLES.chef and baseLife.JOB_TYPES.cook,
     "Chef must survive role and job normalization")
 
+do
+    local oldCamping = ISCampingMenu
+    local magazine, newspaper = {}, {}
+    function magazine:getFullType() return "Base.Magazine" end
+    function magazine:getLearnedRecipes()
+        return { size = function() return 1 end, get = function() return "LearnedRecipe" end }
+    end
+    function newspaper:getFullType() return "Base.Newspaper" end
+    function newspaper:getLearnedRecipes() return { size = function() return 0 end } end
+    ISCampingMenu = { isValidTinder = function(item) return item == magazine or item == newspaper end }
+    local magazineAllowed = SC.ChefHeat.supplyKind(magazine, "tinder")
+    local newspaperAllowed = SC.ChefHeat.supplyKind(newspaper, "tinder")
+    ISCampingMenu = oldCamping
+    assert(magazineAllowed == false and newspaperAllowed == true,
+        "Chef preserves an otherwise eligible magazine that teaches a recipe")
+end
 local nextFoodId = 0
 local containers = {}
 local function food(kind, flags)

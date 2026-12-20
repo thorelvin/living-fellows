@@ -1256,6 +1256,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballMerle.lua'),
     (Join-Path $Client 'SCOddballSleeper.lua'),
+    (Join-Path $Client 'SCOddballTolliver.lua'),
     (Join-Path $Core 'oddball_remaining_gaps_harness.lua')) }
 @{ Name = 'oddball-rivals'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),

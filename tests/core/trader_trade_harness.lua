@@ -122,6 +122,16 @@ local function merchant(role, tag, day, number)
     return caller, visit
 end
 
+do
+    local customer = actor("weapon-flag-test")
+    local weapon = customer.inventory:AddItem("Base.LFProbeA")
+    local other = customer.inventory:AddItem("Base.LFProbeB")
+    function weapon:IsWeapon() return true end
+    local rows = assert(Trade.playerCatalog(customer))
+    check(#rows == 2 and rows[1].item == weapon and rows[1].category == "weapon"
+        and rows[2].item == other and rows[2].category ~= "weapon",
+        "trade classifies the exact stock weapon flag without a weapon name heuristic")
+end
 local player = actor("player")
 local hester, visit = merchant("hester", "hester-v1", 10, 1)
 local hesterCount = #hester.inventory.items

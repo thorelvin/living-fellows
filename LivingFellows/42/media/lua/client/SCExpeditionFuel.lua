@@ -219,7 +219,7 @@ local function approach(actor,object,state)
 end
 local function stopped(car)
     return car and SC.Vehicle.isStationary(car)==true and call(car,"isEngineRunning")~=true
-        and call(car,"isEngineStarted")~=true and call(car,"isEngineStarting")~=true
+        and call(car,"isEngineStarted")~=true and call(car,"isStarting")~=true
 end
 local function rowFor(fuel,id)
     for _,row in ipairs(fuel.acquisitions) do if row.id==id then return row end end

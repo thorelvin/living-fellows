@@ -262,6 +262,15 @@ local fuel=F.create({mode="count",quantity=2},{site},true)
 fuel.tripId="trip" fuel.workerId=actor.id fuel.preparation=true
 active={radioSession="trip",homeBaseId="camp",roster={registry},commandSerials={[actor.id]=0},
     scout={fuel=fuel,kind="fuel",phase="walking_to_car",vehicle={sqlId=41}}}
+do
+    function car:isStarting() return self.starting == true end
+    car.starting = true
+    local accepted, reason, complete = F.prepare(active, actor, {})
+    check(accepted == false and reason == "fuel_car_not_stopped" and complete == false
+        and #fuel.acquisitions == 0 and #cargo.items == 0 and first.container == shelves,
+        "a stationary car spinning its starter cannot begin fuel preparation")
+    car.starting = false
+end
 local prepared=false
 local preparationWhy={}
 for i=1,30 do

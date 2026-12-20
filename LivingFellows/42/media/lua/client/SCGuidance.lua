@@ -162,7 +162,7 @@ end
 function G.inDanger(player, records)
     if not player or U().isDead(player) then return true end
     if select(1,U().call(player,"isAiming"))==true
-        or select(1,U().call(player,"isAttackAnim"))==true
+        or select(1,U().call(player,"isPerformingAttackAnimation"))==true
         or SC.ZombieAttack and SC.ZombieAttack.isGrabbed(player) then return true end
     local moodles=select(1,U().call(player,"getMoodles"))
     if MoodleType and MoodleType.Panic and (tonumber((U().call(moodles,"getMoodleLevel",MoodleType.Panic))) or 0)>0 then return true end

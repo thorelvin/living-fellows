@@ -37,25 +37,7 @@ NAME_HEADER = ("name", "source")
 EXCEPTION_HEADER = ("file", "function", "name", "kind", "reason")
 EXCEPTION_KINDS = {"dead_pending_g2", "fallback"}
 # These verified G2 call sites can be retired but new exceptions are rejected.
-EXCEPTION_CEILING = frozenset({
-    ("client/SCChefHeat.lua", "Heat.supplyKind", "getTeachedRecipes", "dead_pending_g2"),
-    ("client/SCExpeditionFuel.lua", "stopped", "isEngineStarting", "dead_pending_g2"),
-    ("client/SCFactions.lua", "squareBurned", "isBurned", "dead_pending_g2"),
-    ("client/SCFactions.lua", "squareBurned", "isBurntOut", "dead_pending_g2"),
-    ("client/SCFarmStorage.lua", "F.isManure", "isDung", "dead_pending_g2"),
-    ("client/SCFarmStorage.lua", "F.milkDestination", "isOutputLocked", "dead_pending_g2"),
-    ("client/SCGameplayUtil.lua", "U.squareOccupyingObject/<anonymous>#1", "isMoveAble", "dead_pending_g2"),
-    ("client/SCGuidance.lua", "G.inDanger", "isAttackAnim", "dead_pending_g2"),
-    ("client/SCMedical.lua", "bandageSnapshot", "isAlcoholicBandage", "dead_pending_g2"),
-    ("client/SCMedicalMaintenance.lua", "Care.uncover", "isAlcoholicBandage", "dead_pending_g2"),
-    ("client/SCMedicalMaintenance.lua", "commit", "isAlcoholicBandage", "dead_pending_g2"),
-    ("client/SCOddballSleeper.lua", "Sleeper.onSpawn", "setDrunkenness", "dead_pending_g2"),
-    ("client/SCOddballTolliver.lua", "playerHasLight", "isLightSource", "dead_pending_g2"),
-    ("client/SCTaxiFares.lua", "check#2", "isQuestItem", "dead_pending_g2"),
-    ("client/SCTopology.lua", "spriteIsTree", "Is", "dead_pending_g2"),
-    ("client/SCTopology.lua", "spriteIsTree", "Val", "dead_pending_g2"),
-    ("client/SCTrade.lua", "itemCategory", "isWeapon", "dead_pending_g2"),
-})
+EXCEPTION_CEILING = frozenset()
 
 
 @dataclass(frozen=True)

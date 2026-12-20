@@ -63,7 +63,6 @@ local function scene(wide)
             local piece = { square = tiles[key(x + gx, y + gy)] }
             function piece:getSquare() return self.square end
             function piece:getSprite() return sprite end
-            function piece:isMoveAble() return true end
             function piece:getSurfaceOffset() return 30 end
             function piece:setSatChair(value) self.sat = value end
             piece.square.bed, piece.square.blocked = true, false
@@ -161,7 +160,7 @@ for _, obstruction in ipairs({ "floor", "unloaded", "stairs", "vehicle", "body",
     elseif obstruction == "stairs" then foot.stairs = true
     elseif obstruction == "vehicle" then foot.vehicle = {}
     elseif obstruction == "body" then foot.moving = { { isCollidable = function() return true end } }
-    else foot.objects[#foot.objects + 1] = { isMoveAble = function() return true end } end
+    else foot.objects[#foot.objects + 1] = { getSurfaceOffset = function() return 30 end } end
     check(not SC.NativeActions.leaveSeating(f.actor) and f.count() == 0,
         "a bed segment with " .. obstruction .. " is never a recovery corridor")
 end
@@ -246,8 +245,7 @@ do
     local f = scene()
     local tableTile, clearSide = f.tiles["11:10"], f.exit
     tableTile.blocked, clearSide.blocked = false, false
-    tableTile.objects = { { getSurfaceOffset = function() return 30 end,
-        isMoveAble = function() return true end } }
+    tableTile.objects = { { getSurfaceOffset = function() return 30 end } }
     local targets, touching = SC.BedGeometry.exitTargets(f.pieces[1], f.actor)
     check(touching and #targets == 1 and targets[1] == clearSide,
         "a bedside table blocks its exit side while the other mattress end remains usable")
@@ -306,7 +304,7 @@ do
     f.exit.blocked = false
     startExit(f)
     f.actor.px, f.actor.py, f.actor.square = 10.5, 12.05, f.exit
-    f.exit.objects = { { isMoveAble = function() return true end } }
+    f.exit.objects = { { getSurfaceOffset = function() return 30 end } }
     f.tiles["11:12"].blocked = false
     check(not SC.NativeActions.leaveSeating(f.actor) and f.count() == 0,
         "the aisle recovery does not cross unrelated furniture at its source")

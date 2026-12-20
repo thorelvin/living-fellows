@@ -1,18 +1,1 @@
 file	function	name	kind	reason
-client/SCChefHeat.lua	Heat.supplyKind	getTeachedRecipes	dead_pending_g2	Recipe magazine getter replacement is pending G2.
-client/SCExpeditionFuel.lua	stopped	isEngineStarting	dead_pending_g2	Native engine-start state replacement is pending G2.
-client/SCFactions.lua	squareBurned	isBurned	dead_pending_g2	Stock burned-square flag replacement is pending G2.
-client/SCFactions.lua	squareBurned	isBurntOut	dead_pending_g2	Stock burned-square flag replacement is pending G2.
-client/SCFarmStorage.lua	F.isManure	isDung	dead_pending_g2	Unavailable manure probe removal is pending G2.
-client/SCFarmStorage.lua	F.milkDestination	isOutputLocked	dead_pending_g2	Unavailable output-lock probe removal is pending G2.
-client/SCGameplayUtil.lua	U.squareOccupyingObject/<anonymous>#1	isMoveAble	dead_pending_g2	Unavailable occupying-object probe removal is pending G2.
-client/SCGuidance.lua	G.inDanger	isAttackAnim	dead_pending_g2	Native attack-animation state replacement is pending G2.
-client/SCMedical.lua	bandageSnapshot	isAlcoholicBandage	dead_pending_g2	Stock BodyPart has no public alcohol flag getter.
-client/SCMedicalMaintenance.lua	Care.uncover	isAlcoholicBandage	dead_pending_g2	Stock BodyPart has no public alcohol flag getter.
-client/SCMedicalMaintenance.lua	commit	isAlcoholicBandage	dead_pending_g2	Stock BodyPart has no public alcohol flag getter.
-client/SCOddballSleeper.lua	Sleeper.onSpawn	setDrunkenness	dead_pending_g2	Native intoxication stat replacement is pending G2.
-client/SCOddballTolliver.lua	playerHasLight	isLightSource	dead_pending_g2	Native light-emission probe replacement is pending G2.
-client/SCTaxiFares.lua	check#2	isQuestItem	dead_pending_g2	Unavailable fare custody probe removal is pending G2.
-client/SCTopology.lua	spriteIsTree	Is	dead_pending_g2	Stock tree sprite property replacement is pending G2.
-client/SCTopology.lua	spriteIsTree	Val	dead_pending_g2	Stock tree sprite property replacement is pending G2.
-client/SCTrade.lua	itemCategory	isWeapon	dead_pending_g2	Stock weapon flag replacement is pending G2.

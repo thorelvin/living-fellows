@@ -832,15 +832,13 @@ function U.squareOccupyingObject(square, ignoredObjects)
         if U.instanceOf(object, "IsoWorldInventoryObject") then return end
         -- Something a person can put a mug on is something a person walks into.
         local offset, offsetOk = U.call(object, "getSurfaceOffset")
-        local moveable, moveableOk = U.call(object, "isMoveAble")
         local container, containerOk = U.call(object, "getContainer")
         -- Build 42's stools can have collision geometry and a Surface sprite
-        -- property while all three IsoObject accessors above report empty.
+        -- property while the IsoObject accessors above report empty.
         local sprite = select(1, U.call(object, "getSprite"))
         local properties = select(1, U.call(sprite, "getProperties"))
         local surface = select(1, U.call(properties, "get", "Surface"))
         if (offsetOk and (tonumber(offset) or 0) > 0)
-            or (moveableOk and moveable == true)
             or (containerOk and container ~= nil)
             or (tonumber(surface) or 0) > 0 then
             found = object

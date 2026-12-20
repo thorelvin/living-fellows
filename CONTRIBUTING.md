@@ -40,6 +40,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Standalone.p
 
 The standalone builder must pass its isolated install/uninstall transaction, including byte-equivalent restoration of the synthetic launcher configuration.
 
+## Engine method names
+
+When updating the pinned game build or adding a named stock call, set
+`$GameRoot` to the matching installation and run the name checker from the
+repository root.
+
+```powershell
+python -B ./tests/source/test_engine_call_names.py --refresh --game-root $GameRoot
+python -B ./tests/source/test_engine_call_names.py --verify --game-root $GameRoot
+```
+
+`--refresh` writes the used-name manifest from the installed jar and stock Lua,
+then lists calls whose names are missing. Update those calls against the new
+stock API and run refresh again. Review the manifest diff and commit only the
+used names. `--verify` compares the checked-in manifest with the installation.
+`Test-Source.ps1` runs the offline check and `Test-Project.ps1` runs installed
+verification in Build.
+
 ## Runtime conventions
 
 - Native actions use explicit ownership: select, reserve, approach, settle, animate, commit, verify, and resume.

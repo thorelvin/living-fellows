@@ -654,9 +654,9 @@ local function squareSeen(square)
 end
 
 local function squareBurned(square)
-    local ok, burned = invoke(square, "isBurntOut")
-    if ok and burned == true then return true end
-    ok, burned = invoke(square, "isBurned")
+    local burntOut = IsoFlagType and IsoFlagType.burntOut
+    if not burntOut then return false end
+    local ok, burned = invoke(square, "has", burntOut)
     return ok and burned == true
 end
 

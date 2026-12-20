@@ -184,7 +184,23 @@ residents.helper = nil
 local dancer = actor("dancer", 10, 10)
 local dancerGroup = { id = "dancer-scene", members = { { actorId = "dancer" } },
     oddball = { id = "sleeping_it_off", stage = "sleeping" } }
-add(dancer.inv, "Base.BeerEmpty")
+do
+    local oldCharacterStat = CharacterStat
+    local intoxication = {}
+    CharacterStat = { INTOXICATION = intoxication }
+    local stats = { value = 0, writes = 0 }
+    function stats:set(stat, value)
+        if stat ~= intoxication then return end
+        self.value, self.writes = value, self.writes + 1
+    end
+    function dancer:getStats() return stats end
+    local spawned, reason = SC.OddballSleeper.onSpawn(dancerGroup, dancer)
+    CharacterStat = oldCharacterStat
+    check(spawned and reason == "hungover_dancer_in_bedroom"
+        and stats.value == 40 and stats.writes == 1
+        and dancerGroup.oddball.bottleCarried == true,
+        "dancer starts with stock intoxication and an empty bottle")
+end
 local wakeOptions = SC.OddballSleeper.menuOptions(dancerGroup, player)
 check(#wakeOptions == 2 and wakeOptions[2].id == "wake_rough",
     "loud wake is offered next to gentle wake")
@@ -213,4 +229,28 @@ now = now + 3100
 SC.OddballSleeper.pulse(secondDancerGroup, player, now)
 check(secondDancerGroup.oddball.stage == "bag_quest",
     "expired startle never traps dancer in combat")
+do
+    local oldTime = getGameTime
+    getGameTime = function() return { getTimeOfDay = function() return 22 end } end
+    local leader, fellow = actor("tolliver-leader", 10, 10), actor("tolliver-fellow", 11, 11)
+    actors[fellow.id].recruited = true
+    local farm = { id = "tolliver-light-check", members = { { actorId = leader.id } },
+        oddball = { id = "tolliver_farm_siege", stage = "siege", greeted = true } }
+    local light = { on = true }
+    function light:isActivated() return self.on end
+    function light:isEmittingLight() return self.on end
+    function player:getPrimaryHandItem() return light end
+    check(SC.OddballTolliver.pulse(farm, player) and not farm.oddball.darkWarning,
+        "the Tollivers recognize the player with a native lit flashlight")
+    light.on = false
+    check(SC.OddballTolliver.pulse(farm, player) and farm.oddball.darkWarning,
+        "a held unlit flashlight does not prevent the dark warning")
+    check(SC.OddballTolliver.pulse(farm, player) and standings[farm.id] == "Hostile",
+        "the unwelcome dark approach still warns before hostility")
+    light.on = true
+    check(SC.OddballTolliver.pulse(farm, player) and standings[farm.id] == "Wary"
+        and not farm.oddball.mistakenHostile,
+        "turning on the flashlight ends mistaken hostility")
+    getGameTime = oldTime
+end
 print("ODDBALL_REMAINING_GAPS_PASS checks=" .. checks)
