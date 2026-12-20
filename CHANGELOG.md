@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.404 - Supervised add-on work steps
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Adds supervised movement, native poses, bounded waits and spoken lines for the upcoming camp job and downtime API.
+
 ## 0.27.403 - API 1.1 baselines
 
 Bridge protocol 42.22-isocompanion-41.

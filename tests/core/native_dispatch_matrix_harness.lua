@@ -324,8 +324,11 @@ for _, spec in ipairs({
         expectedCall = "family.work(@actor," .. spec[1] .. ",@intent,@direct)" })
 end
 for _, name in ipairs(sortedKeys(A.visualActionSpecs)) do
-    add("route/" .. name, name, { expected = "provider:animate",
-        expectedCall = "provider.animate(@provider,@actor," .. name .. ",@intent)" })
+    -- The frozen matrix covers the stock action set.
+    if not A.visualActionSpecs[name].apiPose then
+        add("route/" .. name, name, { expected = "provider:animate",
+            expectedCall = "provider.animate(@provider,@actor," .. name .. ",@intent)" })
+    end
 end
 add("route/hand_signal", "hand_signal", { intent = { emote = "salute" }, expected = "provider:emote",
     expectedCall = "provider.emote(@provider,@actor,salutecasual,@intent)" })

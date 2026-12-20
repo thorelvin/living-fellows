@@ -277,12 +277,18 @@ local function cancelEntryTicket(id, entry, context)
     return true
 end
 
+local function cancelWorkSteps(reason)
+    local steps = SC.WorkSteps
+    if steps and steps.hasActive() then return steps.cancelAll(reason) end
+    return true
+end
+
 local function preparePendingCancellation(context)
     for _, id in ipairs(sortedKeys(pending)) do
         local cancelled, reason = cancelEntryTicket(id, pending[id], context)
         if not cancelled then return false, reason end
     end
-    return true
+    return cancelWorkSteps("restore_boundary")
 end
 
 local function copyList(source, limit, path)
@@ -2304,6 +2310,10 @@ local function requestScheduledSave(player, onComplete, remoteCamp, campReturn)
     if store == nil or saveBlockedReason ~= nil then
         return false, reason or saveBlockedReason
     end
+    if not remoteCamp then
+        local settled, workReason = cancelWorkSteps("save_boundary")
+        if not settled then return false, workReason end
+    end
     local records, _, deadlineMs, hardDeadlineMs = scheduledRecordsAndAllowance()
     -- Every tracked actor adds its own capture allowance, within the active
     -- capture cap. Time during which the background lane is not scheduled is
@@ -2707,6 +2717,10 @@ local function commitScheduled(job, outgoing)
     -- A remote draft contains only passive data. Keep the live save assigned
     -- and let the arrival callback re-export current state before using it.
     if job.remoteCamp then return true end
+    -- A worker may start new steps during a staged capture. Settle those
+    -- steps before checking that the staged ownership is still current.
+    local settled, workReason = cancelWorkSteps("save_boundary")
+    if not settled then return false, workReason end
     -- The staged copies span frames, but publication is guarded by one final
     -- main-thread ownership barrier. No game/container mutation can interleave
     -- between this exact revalidation and the assignment below.
@@ -3100,6 +3114,8 @@ local function saveWorld(arrival)
     if saveBlockedReason ~= nil then
         return false, "save document is preserved without overwrite: " .. saveBlockedReason
     end
+    local settled, workReason = cancelWorkSteps("save_boundary")
+    if not settled then return false, workReason end
     local draft = arrival and arrival.transaction.owner == "camp" and activeRemoteCampDraft or nil
     if draft and (draft.store ~= store or draft.priorDocument ~= store.document) then draft = nil end
     local buildStarted = arrival and remoteSaveClock() or nil

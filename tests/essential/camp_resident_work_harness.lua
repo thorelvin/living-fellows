@@ -372,4 +372,72 @@ do
         "an already-restored resident does not publish another order")
 end
 
+local function verifyWorkStepDuty()
+    camp()
+    f.registry[alive] = { id = alive, actor = actor, recruited = true }
+    local state = SC.Commands.peek(actor)
+    state.order = "base_duty"
+    local priorSteps = SC.WorkSteps
+    local accepts, calls = false, {}
+    SC.WorkSteps = {
+        cancelActor = function(worker, reason)
+            check(worker == actor, "step cancellation uses the exact worker")
+            calls[#calls + 1] = reason
+            if not accepts then return false, "fixture_step_cancel_pending" end
+            return true
+        end,
+        pauseJob = function(job, worker, reason)
+            check(job.reservedBy == worker and worker == alive,
+                "role loss settles its exact job lease before releasing it")
+            return SC.WorkSteps.cancelActor(actor, reason)
+        end,
+    }
+
+    local changed, why = SC.Commands.stayAtExpeditionCamp(actor, state.commandSerial)
+    check(not changed and why == "fixture_step_cancel_pending" and B.resident(alive).duty
+        and state.order == "base_duty" and calls[1] == "left_base_duty",
+        "leaving duty keeps the existing order when step cleanup refuses")
+    accepts = true
+    check(SC.Commands.stayAtExpeditionCamp(actor, state.commandSerial) == true and not B.resident(alive).duty
+        and state.order == "stay" and calls[2] == "left_base_duty", "leaving duty cancels the actor's steps")
+
+    camp()
+    local kind = "fixture.step:work"
+    check(SC.CampJobs.define(kind, {
+        owner = "WorkSteps",
+        affinity = { generalist = 10 },
+        pauseOnRelease = true,
+        requirePauseOwner = true,
+        roleLoss = { ["*"] = "cancel_assigned_release_leased" },
+        cancel = { arg = "jobWorker", method = function(job, worker)
+            check(job.type == kind and worker == alive, "the job settlement keeps the exact worker and kind")
+            return SC.WorkSteps.cancelActor(actor, "job_cancelled")
+        end },
+    }) == true, "test job uses the existing settlement and lease hooks")
+    local queued, job = B.enqueueJob({ type = kind })
+    check(queued and B.claimJob(alive, function(candidate) return candidate == job end) == job,
+        "the test job acquires an ordinary camp lease")
+    accepts = false
+    changed, why = B.assign(alive, "maintainer", true)
+    check(changed == false and why == "fixture_step_cancel_pending" and job.reservedBy == alive
+        and B.resident(alive).role == "generalist", "role loss waits for the old worker to settle its steps")
+    accepts = true
+    check(B.assign(alive, "maintainer", true) == true and not job.reservedBy and job.state == "pending",
+        "role loss releases the lease after the steps stop")
+
+    check(B.assign(alive, "generalist", true) == true
+        and B.claimJob(alive, function(candidate) return candidate == job end) == job,
+        "the same job may be leased again after a role change")
+    accepts = false
+    local cancelled
+    cancelled, why = B.cancelJob(job.id)
+    check(cancelled == false and why == "fixture_step_cancel_pending" and B.job(job.id) == job,
+        "explicit job cancellation keeps the job when cleanup refuses")
+    accepts = true
+    check(B.cancelJob(job.id) == true and B.job(job.id) == nil and calls[#calls] == "job_cancelled",
+        "explicit job cancellation releases the steps before removing the job")
+    SC.WorkSteps = priorSteps
+end
+verifyWorkStepDuty()
+
 SC_TEST_REPORT = "CAMP_RESIDENT_WORK_PASS checks=" .. checks

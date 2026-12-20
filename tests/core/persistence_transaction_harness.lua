@@ -22,6 +22,98 @@ local function deepEqual(left, right, seen)
 end
 
 local SC = LivingFellows
+local function verifyWorkStepBoundaries()
+    local persistence, baseLife = SC.Persistence, SC.BaseLife
+    local originalStore = SC_TEST_GLOBAL_MOD_DATA[SC.Identity.worldSaveKey]
+    local previousSteps, originalExport, originalRestore = SC.WorkSteps, baseLife.export, baseLife.restore
+    local store = SC_TEST_SET_WORLD_STORE({})
+    check(persistence.restore({}) == true, "step save fixture starts with a committed empty world")
+    check(baseLife.create({ x = 100, y = 100, z = 0 }) == true, "step save fixture establishes a real camp")
+
+    local active, refuses, startDuringCapture = false, false, false
+    local calls = {}
+    SC.WorkSteps = {
+        hasActive = function() return active end,
+        cancelAll = function(reason)
+            calls[#calls + 1] = reason
+            if refuses then return false, "fixture_step_cancel_pending" end
+            active = false
+            return true
+        end,
+    }
+    baseLife.export = function()
+        check(not active, "step ownership is settled before the camp snapshot")
+        if startDuringCapture then
+            startDuringCapture, active = false, true
+        end
+        return originalExport()
+    end
+    baseLife.restore = function(source)
+        check(not active, "step ownership is settled before applying camp state")
+        return originalRestore(source)
+    end
+
+    active = true
+    check(persistence.save({}) == true and not active and calls[1] == "save_boundary",
+        "ordinary world save interrupts active steps")
+    local oldDocument = store.document
+    active = true
+    check(persistence.requestRemoteCampSave({}) == true and active and #calls == 1
+        and store.document == oldDocument, "an unpublished remote draft leaves live steps alone")
+    persistence.cancelPendingSave("fixture remote draft")
+    startDuringCapture = true
+    check(persistence.requestScheduledSave({}) == true and not active and calls[2] == "save_boundary"
+        and store.document == oldDocument, "scheduled capture interrupts steps before staging")
+    local function finishCapture()
+        for _ = 1, 100 do
+            local status, reason = persistence.pulse()
+            if status ~= "yielded" then return status, reason end
+        end
+    end
+    local status = finishCapture()
+    check(status == "complete" and not active and #calls == 3 and calls[3] == "save_boundary"
+        and store.document ~= oldDocument, "scheduled publication interrupts steps that started during capture")
+
+    oldDocument, active, refuses = store.document, true, true
+    local saved, reason = persistence.save({})
+    check(saved == false and reason == "fixture_step_cancel_pending" and active and store.document == oldDocument,
+        "a refused cleanup keeps the assigned save document")
+    local requested
+    requested, reason = persistence.requestScheduledSave({})
+    check(requested == false and reason == "fixture_step_cancel_pending" and active and store.document == oldDocument,
+        "a refused cleanup prevents scheduled capture from starting")
+    active, startDuringCapture = false, true
+    check(persistence.requestScheduledSave({}) == true, "an idle camp can start another scheduled save")
+    status, reason = finishCapture()
+    check(status == "failed" and reason == "fixture_step_cancel_pending" and active and store.document == oldDocument,
+        "a refused cleanup at scheduled publication preserves the last complete save")
+
+    local originalCamp = baseLife.active()
+    local restored
+    restored, reason = persistence.restore({})
+    check(restored == false and reason == "fixture_step_cancel_pending" and active and baseLife.active() == originalCamp,
+        "a refused cleanup keeps the previous camp before world restore")
+    refuses = false
+    check(persistence.restore({}) == true and not active and calls[#calls] == "restore_boundary"
+        and baseLife.active() ~= originalCamp, "restoring a world interrupts active steps")
+
+    active, refuses = true, true
+    originalCamp = baseLife.active()
+    local abandoned
+    abandoned, reason = baseLife.abandon()
+    check(abandoned == false and reason == "fixture_step_cancel_pending" and active and baseLife.active() == originalCamp,
+        "a refused cleanup keeps the camp active")
+    refuses = false
+    check(baseLife.abandon() == true and not active and calls[#calls] == "camp_abandoned" and baseLife.active() == nil,
+        "abandoning the camp interrupts remaining steps")
+
+    baseLife.export, baseLife.restore, SC.WorkSteps = originalExport, originalRestore, previousSteps
+    check(persistence.reset() == true, "step save fixture resets persistence")
+    baseLife.reset()
+    SC_TEST_SET_WORLD_STORE(originalStore)
+end
+verifyWorkStepBoundaries()
+
 local function playerFor(document)
     local data = SC_TEST_SET_WORLD_STORE({ document = document })
     return { getModData = function() return data end }, data

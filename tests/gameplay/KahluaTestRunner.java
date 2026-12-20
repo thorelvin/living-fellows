@@ -93,7 +93,7 @@ public final class KahluaTestRunner {
         rawset.invoke(environment, "SC_TEST_BOXED_FLOAT", Float.valueOf(0.75f));
         rawset.invoke(environment, "SC_TEST_JAVA_OBJECT", new Object());
         if (expand) rawset.invoke(environment, "SC_TEST_MATRIX_RAW", true);
-        if (benchmark && name.equals("camp-worker-loop")) {
+        if (benchmark && (name.equals("camp-worker-loop") || name.equals("work-steps"))) {
             long epoch = System.nanoTime();
             rawset.invoke(environment, "SC_TEST_NANO_TIME", benchmarkCounter(() -> System.nanoTime() - epoch));
             if (!(ManagementFactory.getThreadMXBean() instanceof ThreadMXBean allocation)

@@ -4028,6 +4028,8 @@ local cancelParticipants = {
             return true
         end,
     },
+    { name = "workSteps", module = "WorkSteps", fn = "cancelActor", guard = "function",
+        failure = "refuse", when = "always" },
     { name = "preserve", module = "Preserve", fn = "cancelActor", failure = "refuse", when = "always" },
     { name = "chef", module = "ChefWork", fn = "cancelActor", guard = "function",
         failure = "refuse", when = "always" },

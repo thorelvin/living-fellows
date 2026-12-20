@@ -1,0 +1,291 @@
+-- SPDX-License-Identifier: MIT
+
+local SC = LivingFellows
+local Steps, Supervisor = SC.WorkSteps, SC.ActionSupervisor
+local checks = 0
+local function check(value, detail)
+    checks = checks + 1
+    assert(value, detail)
+end
+
+local function actor()
+    return { id = "sc-work-steps", x = 100, y = 100, z = 0, dx = 1, dy = 0 }
+end
+
+local campOpen = true
+local dispatches = 0
+local speechCalls = 0
+SC.BaseLife = {
+    withinWorkReach = function(point) return campOpen and point.x <= 115 end,
+}
+SC.GameplayUtil = {
+    nowMs = function() return SC_TEST_CLOCK end,
+    isCompanion = function(subject) return subject.companion ~= false end,
+    isDead = function(subject) return subject.dead == true end,
+    position = function(subject) return subject.x, subject.y, subject.z end,
+    gridSquare = function(x, y, z) return { x = x, y = y, z = z } end,
+    arrived = function(subject, point, policy)
+        local dx, dy = subject.x - point.x, subject.y - point.y
+        return subject.z == point.z and dx * dx + dy * dy <= policy.distance * policy.distance
+    end,
+    call = function(subject, method)
+        if method == "getForwardDirectionX" then return subject.dx, true end
+        if method == "getForwardDirectionY" then return subject.dy, true end
+    end,
+    move = function(subject, _, intent)
+        assert(Supervisor.isCurrent(intent.supervisorToken))
+        assert(Supervisor.movementPermission(subject, intent.action, intent))
+        dispatches = dispatches + 1
+        if intent.action == "room_sweep" then
+            local side = intent.sweepSide == "left" and 1 or -1
+            subject.dx, subject.dy = -intent.sweepForwardY * side, intent.sweepForwardX * side
+        else
+            subject.visual = { name = intent.action, duration = intent.durationMs }
+            if subject.admitVisual == false then return false, "native_enqueue_rejected" end
+        end
+        return true
+    end,
+}
+SC.Navigation = {
+    peek = function(subject) return subject.route end,
+    requestAny = function(subject, targets, mode, intent)
+        assert(Supervisor.isCurrent(intent.supervisorToken)
+            and Supervisor.movementPermission(subject, intent.action, intent))
+        assert(intent.workCampOnly and intent.workReach and mode == "walk" and #targets == 1)
+        subject.route = { actionTokenSerial = intent.supervisorToken.serial }
+        subject.moving = true
+        dispatches = dispatches + 1
+        return true, "path_pending"
+    end,
+    cancel = function(subject)
+        if subject.finishLadder then return true, "ladder_finishing" end
+        subject.route, subject.moving = nil, nil
+        return true
+    end,
+}
+SC.NativeActions = {
+    activityStatus = function() return "none" end,
+    visualToken = function(subject, name)
+        local visual = subject.visual
+        return visual and (not name or visual.name == name) and visual or nil
+    end,
+    visualCompleted = function(subject, visual, name)
+        return visual == subject.visual and visual.name == name and visual.completed == true
+    end,
+    visualStarted = function(subject, visual, name)
+        return visual == subject.visual and visual.name == name and visual.started == true
+    end,
+    visualStatus = function(subject) return subject.visual and "active" or "none" end,
+    cancelVisualOwned = function(subject, visual)
+        if subject.visual ~= visual then return true end
+        if subject.holdVisual then return false, "visual_still_queued" end
+        subject.visual = nil
+        return true
+    end,
+}
+assert(Steps.bindSpeech(function(owner, subject, topic)
+    check(owner == "example.perimeter" and subject.id == "sc-work-steps"
+        and topic == "example.perimeter:all_clear", "say keeps the trusted LF speech route")
+    speechCalls = speechCalls + 1
+    return false, "speech_budget"
+end))
+
+local owner = "example.perimeter"
+local journey = { { "moveTo", x = 106, y = 100, z = 0 }, { "pose", "search", 2000 },
+    { "wait", 300 }, { "say", "example.perimeter:all_clear" } }
+local walker = actor()
+local status, reason, run = Steps.run(walker, "job:1", journey, owner)
+check(status == "running" and Steps.owns(walker) and walker.moving and run.index == 1,
+    "first update starts one supervised route")
+local token = run.token
+check(token.owner == "api.work:example.perimeter", "supervisor label preserves the add-on id")
+journey[2][2] = "not_registered"
+walker.x = 104.55
+check(Steps.run(walker, "job:1", journey, owner) == "running"
+    and run.index == 2 and walker.route == nil and not walker.moving and walker.visual == nil,
+    "arrival within 1.5 metres stops the route and advances only the current step")
+check(Steps.run(walker, "job:1", journey, owner) == "running"
+    and walker.visual.name == "api_work_search" and run.token == token,
+    "admission copies the plain steps and reuses the one token")
+walker.visual.completed = true
+check(Steps.run(walker, "job:1", journey, owner) == "running"
+    and run.index == 3 and not walker.visual and run.token == token,
+    "exact completed native visual is released before the wait")
+local beforeWait = dispatches
+check(Steps.run(walker, "job:1", journey, owner) == "running", "wait retains its own phase")
+SC_TEST_CLOCK = SC_TEST_CLOCK + 299
+check(Steps.run(walker, "job:1", journey, owner) == "running"
+    and run.index == 3 and dispatches == beforeWait, "wait schedules no native work")
+SC_TEST_CLOCK = SC_TEST_CLOCK + 1
+check(Steps.run(walker, "job:1", journey, owner) == "running" and run.index == 4,
+    "wait expires without advancing the next step on the same update")
+check(Steps.run(walker, "job:1", journey, owner) == "completed"
+    and Steps.status(run) == "completed" and speechCalls == 1 and not Steps.hasActive()
+    and Supervisor.peekOwner(walker) == nil, "a refused line still completes the job and releases the token")
+
+local longOwner = string.rep("a", 48)
+local sleepy = actor()
+status, reason, run = Steps.run(sleepy, "job:long", { { "wait", 100 } }, longOwner)
+check(status == "running" and Supervisor.peekOwner(sleepy) == "api.work:" .. longOwner,
+    "the full maximum-length add-on id is present in native ownership")
+check(Steps.cancelActor(sleepy, "job_cancelled") and Steps.status(run) == "cancelled"
+    and Supervisor.peekOwner(sleepy) == nil and not Steps.hasActive(), "explicit cancellation releases its token")
+
+local mover = { { "moveTo", x = 106, y = 100, z = 0 } }
+for _, cause in ipairs({ "worker_retired", "role_changed", "off_duty", "camp_abandoned",
+    "save", "restore", "death roster cleanup", "explicit actor removal" }) do
+    local subject = actor()
+    status, reason, run = Steps.run(subject, cause, mover, owner)
+    assert(status == "running" and subject.moving)
+    if cause == "death roster cleanup" or cause == "explicit actor removal" then
+        assert(Supervisor.releaseActor(subject, cause))
+    elseif cause == "camp_abandoned" or cause == "save" or cause == "restore" then
+        assert(Steps.cancelAll(cause))
+    else
+        assert(Steps.cancelActor(subject, cause))
+    end
+    status, reason = Steps.status(run)
+    check(status == "cancelled" and reason == cause and not subject.moving and not subject.route
+        and not Supervisor.peekOwner(subject) and not Steps.hasActive(), cause .. " releases the exact route and owner")
+end
+
+for _, cause in ipairs({ "combat", "vehicle_boarding" }) do
+    local subject = actor()
+    status, reason, run = Steps.run(subject, cause, mover, owner)
+    assert(status == "running")
+    local nextOwner = assert(Supervisor.begin(subject, {
+        owner = cause, action = "interrupt", priority = Supervisor.Priority.TRAVEL,
+    }))
+    check(Steps.status(run) == "cancelled" and not subject.moving and not subject.route
+        and Supervisor.isCurrent(nextOwner) and not Steps.hasActive(), cause .. " takes over after exact cancellation")
+    check(Steps.run(subject, "job:after", mover, owner) == "failed"
+        and Supervisor.isCurrent(nextOwner), "a busy actor keeps its current owner")
+    assert(Supervisor.complete(nextOwner))
+end
+
+do
+    local subject = actor()
+    status, reason, run = Steps.run(subject, "job:old", mover, owner)
+    assert(status == "running")
+    subject.route = { actionTokenSerial = run.token.serial + 1 }
+    check(Steps.cancelActor(subject, "replaced") and subject.route and subject.moving,
+        "old work must never stop another owner's route")
+end
+
+do
+    local subject = actor()
+    local look = { { "pose", "look_around", 1000 } }
+    status, reason, run = Steps.run(subject, "look", look, owner)
+    check(status == "running" and subject.dy == 1, "look around starts a native-facing request left")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 500
+    check(Steps.run(subject, "look", look, owner) == "running" and subject.dy == -1,
+        "look around verifies left and requests the other side")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 500
+    check(Steps.run(subject, "look", look, owner) == "completed" and not Steps.owns(subject),
+        "facing both sides finishes without a native item action")
+end
+
+do
+    local subject = actor()
+    local pose = { { "pose", "work_hands", 3000 } }
+    status, reason, run = Steps.run(subject, "pose", pose, owner)
+    check(status == "running" and subject.visual.name == "api_work_hands", "pose is a native visual intent")
+    subject.holdVisual = true
+    check(not Steps.cancelActor(subject, "native_busy") and Steps.owns(subject),
+        "an unconfirmed native rollback keeps exact ownership for retry")
+    subject.holdVisual = nil
+    check(Steps.cancelActor(subject, "pose_interrupted") and not subject.visual
+        and Steps.status(run) == "cancelled", "confirmed rollback clears the animation and token")
+end
+
+do
+    local subject = actor()
+    local pose = { { "pose", "read", 20 } }
+    status, reason, run = Steps.run(subject, "timeout", pose, owner)
+    assert(status == "running")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 20
+    status, reason = Steps.run(subject, "timeout", pose, owner)
+    check(status == "failed" and reason == "work_step_pose_timeout" and not subject.visual
+        and not Supervisor.peekOwner(subject), "visual duration is a bounded hard timeout")
+    local started = actor()
+    status, reason = Steps.run(started, "pose-deadline", pose, owner)
+    assert(status == "running")
+    started.visual.started = true
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 20
+    check(Steps.run(started, "pose-deadline", pose, owner) == "completed" and not started.visual,
+        "a verified playing visual is stopped on the public duration boundary")
+    local reject = actor()
+    reject.admitVisual = false
+    status, reason = Steps.run(reject, "reject", pose, owner)
+    check(status == "failed" and reason == "native_enqueue_rejected" and not reject.visual
+        and not Supervisor.peekOwner(reject), "partial native admission rolls back its exact visual")
+end
+
+do
+    local subject = actor()
+    local outside = { { "moveTo", x = 116, y = 100, z = 0 } }
+    status, reason = Steps.run(subject, "outside", outside, owner)
+    check(status == "failed" and reason == "addon_target_out_of_reach"
+        and not Supervisor.peekOwner(subject) and not subject.moving, "outside camp is refused before native work")
+    status, reason, run = Steps.run(subject, "changed", mover, owner)
+    assert(status == "running")
+    campOpen = false
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 250
+    status, reason = Steps.run(subject, "changed", mover, owner)
+    check(status == "failed" and reason == "addon_target_out_of_reach" and not subject.moving,
+        "a changed camp also bounds already admitted movement")
+    campOpen = true
+end
+
+do
+    local invalid = {
+        { { { "take", "Base.Nails" } }, "invalid_steps" },
+        { { { "pose", "unregistered", 200 } }, "unknown_pose" },
+        { { { "wait", 30001 } }, "invalid_steps" },
+        { { [2] = { "wait", 100 } }, "invalid_steps" },
+        { { [17] = { "say", "foo" } }, "step_limit" },
+        { { { "moveTo", x = 110, y = 100, z = 0, extra = true } }, "invalid_steps" },
+    }
+    for _, entry in ipairs(invalid) do
+        local result, why = Steps.copy(entry[1], true)
+        check(result == nil and why == entry[2], "invalid or non-light step rejects atomically")
+    end
+    local nonCompanion = actor()
+    nonCompanion.companion = false
+    check(Steps.run(nonCompanion, "job:invalid", mover, owner) == "failed"
+        and not Supervisor.peekOwner(nonCompanion), "native work is restricted to companions")
+end
+
+do
+    local subject = actor()
+    local pose = { { "pose", "read", 200 } }
+    assert(Steps.run(subject, "unload", pose, owner) == "running")
+    subject.holdVisual = true
+    assert(Supervisor.releaseActor(subject, "actor_unload"))
+    check(not Steps.hasActive() and not Supervisor.peekOwner(subject),
+        "native actor teardown cannot leave runner state behind after a refused rollback")
+end
+
+SC_TEST_REPORT = "WORK_STEPS_PASS checks=" .. checks
+
+if SC_TEST_THREAD_ALLOCATED_BYTES then
+    local probe = actor()
+    local waiting = { { "wait", 30000 } }
+    assert(Steps.run(probe, "worker-probe", waiting, owner) == "running")
+    local iterations = 6000
+    local allocation = SC_TEST_THREAD_ALLOCATED_BYTES
+    local samples = {}
+    for round = -2, 7 do
+        local before = allocation()
+        for _ = 1, iterations do
+            assert(Steps.run(probe, "worker-probe", waiting, owner) == "running")
+        end
+        local meanBytes = (allocation() - before) / iterations
+        if round > 0 then samples[round] = meanBytes end
+    end
+    assert(Steps.cancelActor(probe, "benchmark_complete"))
+    table.sort(samples)
+    SC_TEST_GOLDEN = SC_TEST_REPORT
+    SC_TEST_REPORT = SC_TEST_REPORT .. string.format(
+        "\nWORK_STEPS_ALLOCATION rounds=7 calls=%d median_bytes=%.3f", iterations, samples[4])
+end

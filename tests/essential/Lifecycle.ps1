@@ -664,6 +664,14 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCBanditCaptivity.lua'),
     (Join-Path $Client 'SCHouseholdRefugee.lua'),
     (Join-Path $Core 'character_depth_persistence_harness.lua')) }
+@{ Name = 'work-steps'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCWorkSteps.lua'),
+    (Join-Path $Core 'work_steps_harness.lua')) }
 @{ Name = 'trade-persistence-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

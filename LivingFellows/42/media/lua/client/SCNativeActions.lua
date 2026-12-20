@@ -199,6 +199,13 @@ local ladderActions = { climb_ladder = true, climb_down_ladder = true }
 -- timed action has demonstrably entered the actor's native action queue.  Using
 -- the real transfer/medical/craft actions here would apply each effect twice.
 local visualActionSpecs = {
+    -- Light add-on work uses stock clips without native item transactions.
+    -- SharpenStake has standing, furniture and ground-sitting graph nodes.
+    api_work_hands = { animation = "SharpenStake", apiPose = true, ticks = 120 },
+    api_work_search = { animation = "Loot", lootPosition = "Mid", apiPose = true, ticks = 120 },
+    api_work_kneel = { animation = "Loot", lootPosition = "Low", apiPose = true, ticks = 120 },
+    api_work_read = { animation = "Read", animationEnum = true, event = "EventRead",
+        readType = "book", apiPose = true, ticks = 120 },
     loot_container = { animation = "Loot", event = "EventLootItem", lootPosition = "", ticks = 180,
         sound = "RummageInInventory" },
     remove_broken_glass = { animation = "Loot", event = "EventLootItem",
@@ -1599,7 +1606,7 @@ local function visualActionClass()
         endActionSounds(self, true)
         endFitnessPose(self)
         if self.reading then invoke(self.character, "setReading", false) end
-        if SC.InventoryIndex and type(SC.InventoryIndex.touch) == "function" then
+        if not self.apiPose and SC.InventoryIndex and type(SC.InventoryIndex.touch) == "function" then
             SC.InventoryIndex.touch(self.character)
         end
         ISBaseTimedAction.perform(self)
@@ -1608,6 +1615,7 @@ local function visualActionClass()
     function class:new(character, actionName, spec, intent)
         local value = ISBaseTimedAction.new(self, character)
         value.actionName = actionName
+        value.apiPose = spec.apiPose
         value.animation = spec.animation
         value.animationEnum = spec.animationEnum == true
         value.event = spec.event
@@ -1659,8 +1667,8 @@ local function visualActionClass()
             local typeOk, readType = invoke(intent.item, "getReadType")
             value.readType = typeOk and tostring(readType or "book") or "book"
             value.reading = true
-        elseif actionName == "write_diary" then
-            value.readType = "book"
+        elseif actionName == "write_diary" or spec.readType then
+            value.readType = spec.readType or "book"
             value.reading = true
         end
         if actionName == "kneel_treat" or actionName == "replace_bandage"
@@ -1707,8 +1715,8 @@ local function visualActionClass()
         if requestedTicks == nil and tonumber(intent.durationMs) then
             requestedTicks = tonumber(intent.durationMs) * 60 / 1000
         end
-        local minimum = SC.Config.get("actionVisualMinTicks")
-        local maximum = tonumber(spec.maxTicks)
+        local minimum = value.apiPose and 1 or SC.Config.get("actionVisualMinTicks")
+        local maximum = value.apiPose and 1800 or tonumber(spec.maxTicks)
             or SC.Config.get("actionVisualMaxTicks")
         value.maxTime = math.max(minimum, math.min(maximum,
             math.floor((requestedTicks or spec.ticks or 90) + 0.5)))
@@ -1798,7 +1806,7 @@ local function removeRejectedVisual(queue, timedAction)
     cancelOwnedTimedAction(queue, timedAction)
 end
 
-local function retireNativeLoot(timedAction)
+local function retireNativeVisual(timedAction)
     local actor, nativeAction = timedAction.character, timedAction.action
     if not actor or not nativeAction then return end
     local listOk, list = invoke(actor, "getCharacterActions")
@@ -1808,7 +1816,7 @@ local function retireNativeLoot(timedAction)
 
     -- forceStop is only a flag until the native actor processes the action.
     -- The Lua queue can already be gone at that point. Remove only this
-    -- exact BaseAction so an interrupted Loot cannot hold locomotion.
+    -- exact BaseAction so an interrupted visual cannot hold locomotion.
     local sizeOk, size = invoke(list, "size")
     if sizeOk and size == 1 then invoke(nativeAction, "stopTimedActionAnim") end
     invoke(list, "removeElement", nativeAction)
@@ -2017,12 +2025,16 @@ local function startVerifiedVisual(actor, actionName, intent, provider)
     if not created or timedAction == nil then
         return false, created and "visual timed action was not created" or tostring(timedAction)
     end
-    local record = { actionName = actionName, timedAction = timedAction, startedAt = nowMs() }
+    local record = { actionName = actionName, timedAction = timedAction, startedAt = nowMs(),
+        apiPose = spec.apiPose }
     -- Even a rejected enqueue can leave an exact native instance behind.
-    if actionName == "loot_container" then activeVisual[actor] = record end
+    local trackBeforeEnqueue = actionName == "loot_container" or spec.apiPose == true
+    if trackBeforeEnqueue then activeVisual[actor] = record end
     local queued, failure = pcall(ISTimedActionQueue.add, timedAction)
     if not queued then
-        if actionName == "loot_container" then actions.cancelVisual(actor, "loot_enqueue_failed") end
+        if trackBeforeEnqueue then
+            actions.cancelVisual(actor, spec.apiPose and "api_pose_enqueue_failed" or "loot_enqueue_failed")
+        end
         return false, tostring(failure)
     end
 
@@ -2037,8 +2049,11 @@ local function startVerifiedVisual(actor, actionName, intent, provider)
         and contained == true and startedOk and started == true
     nativeStarted = nativeStarted or (pendingOk and pending == true)
     if not retained or not nativeStarted then
-        if actionName == "loot_container" then actions.cancelVisual(actor, "loot_start_rejected")
-        else removeRejectedVisual(queue, timedAction) end
+        if trackBeforeEnqueue then
+            actions.cancelVisual(actor, spec.apiPose and "api_pose_start_rejected" or "loot_start_rejected")
+        else
+            removeRejectedVisual(queue, timedAction)
+        end
         return false, "native visual timed action did not start"
     end
     activeVisual[actor] = record
@@ -2088,34 +2103,36 @@ end
 
 local function trackedActionIsActive(actor, record)
     if type(record) ~= "table" then return false end
-    local tracked = type(record.actions) == "table" and record.actions
-        or { record.timedAction }
+    local tracked = type(record.actions) == "table" and record.actions or nil
     local queue = type(ISTimedActionQueue) == "table"
         and type(ISTimedActionQueue.getTimedActionQueue) == "function"
         and ISTimedActionQueue.getTimedActionQueue(actor) or nil
-    for _, timedAction in ipairs(tracked) do
-        if timedAction ~= nil then
-            if type(queue) == "table" then
-                if queue.current == timedAction then return true end
-                if type(queue.indexOf) == "function" then
-                    local ok, index = pcall(queue.indexOf, queue, timedAction)
-                    if ok and tonumber(index) and tonumber(index) >= 0 then return true end
-                elseif type(queue.queue) == "table" then
-                    for _, queued in ipairs(queue.queue) do
-                        if queued == timedAction then return true end
-                    end
+    local slot, timedAction = 1, record.timedAction
+    if tracked then timedAction = tracked[slot] end
+    while timedAction ~= nil do
+        if type(queue) == "table" then
+            if queue.current == timedAction then return true end
+            if type(queue.indexOf) == "function" then
+                local ok, index = pcall(queue.indexOf, queue, timedAction)
+                if ok and tonumber(index) and tonumber(index) >= 0 then return true end
+            elseif type(queue.queue) == "table" then
+                for _, queued in ipairs(queue.queue) do
+                    if queued == timedAction then return true end
                 end
             end
-            local nativeOk, nativeActions = invoke(actor, "getCharacterActions")
-            local containedOk, contained = invoke(nativeActions, "contains", timedAction.action)
-            if nativeOk and containedOk and contained == true then return true end
-            if (record.actionName == "loot_container" or record.kind == "first_aid" or record.kind == "weapon_equip"
-                or record.kind == "camp_fire_action" or record.kind == "fishing_net")
-                and timedAction.action ~= nil then
-                local pendingOk, pending = invoke(actor, "isCompanionActionStartPending", timedAction.action)
-                if pendingOk and pending == true then return true end
-            end
         end
+        local nativeOk, nativeActions = invoke(actor, "getCharacterActions")
+        local containedOk, contained = invoke(nativeActions, "contains", timedAction.action)
+        if nativeOk and containedOk and contained == true then return true end
+        if (record.actionName == "loot_container" or record.kind == "first_aid" or record.kind == "weapon_equip"
+            or record.kind == "camp_fire_action" or record.kind == "fishing_net" or record.apiPose)
+            and timedAction.action ~= nil then
+            local pendingOk, pending = invoke(actor, "isCompanionActionStartPending", timedAction.action)
+            if pendingOk and pending == true then return true end
+        end
+        if not tracked then break end
+        slot = slot + 1
+        timedAction = tracked[slot]
     end
     return false
 end
@@ -7866,6 +7883,15 @@ function actions.visualToken(actor, expectedAction)
     return record.timedAction
 end
 
+-- Deferred queue admission is not playback. The stock timed-action callback
+-- sets scSoundsStarted only after applying the animation, even for quiet poses.
+function actions.visualStarted(actor, token, expectedAction)
+    local record = actor and activeVisual[actor] or nil
+    return record ~= nil and record.timedAction == token and type(token) == "table"
+        and token.character == actor and token.actionName == expectedAction
+        and token.scSoundsStarted == true and token.scStopped ~= true and token.scCancelled ~= true
+end
+
 function actions.visualCompleted(actor, token, expectedAction)
     return type(token) == "table" and token.character == actor
         and token.actionName == expectedAction and token.scCompleted == true
@@ -8134,8 +8160,9 @@ function actions.clearVisual(actor)
         return cleared
     end
     local record = activeVisual[actor]
-    if record and record.actionName == "loot_container" and trackedActionIsActive(actor, record) then
-        return actions.cancelVisual(actor, "loot_visual_cleared")
+    if record and (record.actionName == "loot_container" or record.apiPose)
+        and trackedActionIsActive(actor, record) then
+        return actions.cancelVisual(actor, record.apiPose and "api_pose_cleared" or "loot_visual_cleared")
     end
     activeVisual[actor] = nil
     return true
@@ -8149,7 +8176,9 @@ function actions.cancelVisual(actor, reason)
             and type(ISTimedActionQueue.getTimedActionQueue) == "function"
             and ISTimedActionQueue.getTimedActionQueue(actor) or nil
         removeRejectedVisual(queue, record.timedAction)
-        if record.actionName == "loot_container" then retireNativeLoot(record.timedAction) end
+        if record.actionName == "loot_container" or record.apiPose then
+            retireNativeVisual(record.timedAction)
+        end
         if trackedActionIsActive(actor, record) then
             return false, "native visual action remained queued after cancellation"
         end
@@ -8166,7 +8195,7 @@ function actions.cancelVisual(actor, reason)
     endActionSounds(record.timedAction, false)
     endFitnessPose(record.timedAction)
     local keepModel = false
-    if record.actionName == "loot_container" then
+    if record.actionName == "loot_container" or record.apiPose then
         local known, list = invoke(actor, "getCharacterActions")
         keepModel = known and nativeListSize(list) > 0
     end
@@ -8510,6 +8539,7 @@ local Dispatch = {
     seatedActivities = {
         read = true, repair = true, craft_supply = true, ext_gesture = true,
         write_diary = true, computer_use = true,
+        api_work_hands = true, api_work_search = true, api_work_read = true,
     },
 }
 
@@ -8592,14 +8622,20 @@ function Dispatch.activity(actor, action, normalized, intent, urgent)
     return nil, nil, serviceWalk
 end
 
-function Dispatch.visual(actor, action, urgent)
+function Dispatch.visual(actor, action, urgent, intent)
     -- A visual timed action owns the actor's pose until vanilla has removed it
     -- from the native queue.  Without this gate, a follow/movement decision can
     -- advance the IsoPlayer while Loot/Bandage is still kneeling, producing the
     -- visible "kneeling moonwalk". Survival-critical actions may interrupt it;
     -- ordinary movement waits, and completed effects get a short claim window
     -- so the gameplay subsystem can commit its inventory/body transaction.
-    if visualActionSpecs[action] == nil then
+    local spec = visualActionSpecs[action]
+    if spec and spec.apiPose then
+        local supervisor, token = SC.ActionSupervisor, intent.supervisorToken
+        if type(token) ~= "table" or token.actor ~= actor or not supervisor or not supervisor.isCurrent(token) then
+            return false, "api_pose_owner_required"
+        end
+    elseif not spec then
         local visualState, visualName, visualStartedAt = actions.visualStatus(actor)
         if visualState == "active" then
             if not urgent then
@@ -8849,7 +8885,7 @@ function Dispatch.install()
 
         local handled, outcome, serviceWalk = activity(actor, action, normalized, intent, urgent)
         if handled ~= nil then return handled, outcome end
-        allowed, reason = visual(actor, action, urgent)
+        allowed, reason = visual(actor, action, urgent, intent)
         if not allowed then return false, reason end
         allowed, reason = seating(actor, action)
         if not allowed then return false, reason end

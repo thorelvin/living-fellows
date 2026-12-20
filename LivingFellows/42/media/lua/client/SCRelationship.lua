@@ -731,6 +731,8 @@ local function backgroundResponse(actor,state)
 end
 
 local doingLabels = {
+    api_work_steps = "busy with a job",
+    move = "moving as ordered",
     approach_player_cautiously = "approaching someone cautiously",
     approach_trap = "checking the trap line",
     approach_trap_workbench = "getting ready to make a trap",

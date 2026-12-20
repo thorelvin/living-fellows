@@ -821,7 +821,7 @@ end
 
 function Supervisor.begin(actor, spec)
     if actor == nil or type(spec) ~= "table" then return nil, "invalid_action_spec" end
-    local owner = clean(spec.owner, 48)
+    local owner = clean(spec.owner, spec.action == "api_work_steps" and 57 or 48)
     local action = clean(spec.action, 80)
     if not owner or owner == "" or not action or action == "" then
         return nil, "action_owner_or_name_missing"

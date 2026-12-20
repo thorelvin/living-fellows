@@ -6182,6 +6182,11 @@ operations.abandonSteps = {
         return true
     end,
     function(base, state)
+        local steps = SC.WorkSteps
+        if steps and steps.hasActive() then
+            local settled, reason = steps.cancelAll("camp_abandoned")
+            if settled ~= true then return false, reason end
+        end
         local leaving = {}
         for id, resident in pairs(state.residents) do
             if resident.baseId == base.id then leaving[#leaving + 1] = id end

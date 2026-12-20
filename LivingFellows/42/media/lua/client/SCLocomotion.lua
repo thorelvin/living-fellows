@@ -23,6 +23,7 @@ local interactionActions = {
     stress_bottle_smash = true, stress_furniture_hit = true,
     ambient_eat = true, ambient_drink = true, study_corpse = true, pay_respects = true,
     workout = true, write_diary = true, computer_use = true,
+    api_work_hands = true, api_work_search = true, api_work_kneel = true, api_work_read = true,
     sit = true, sit_ground = true, stand_ground = true,
     barricade = true, remove_barricade = true, dismantle = true,
     bash_door = true, force_open = true,
