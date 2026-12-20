@@ -94,6 +94,10 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
             'LivingFellows/42/media/lua/shared/SCStableValue.lua'
             'LivingFellows/42/media/lua/client/SCSupplyCategories.lua'
         }
+        if ($production.Name -cmatch '^SC(?:Bootstrap|Persistence|FolkSaves)\.lua$') {
+            'LivingFellows/42/media/lua/shared/SCStableValue.lua'
+            'LivingFellows/42/media/lua/client/SCFolkSaves.lua'
+        }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Car)?|HomeTrip)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionPhases.lua'
         }

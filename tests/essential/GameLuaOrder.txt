@@ -92,6 +92,7 @@ livingfellows/42/media/lua/client/scuseroptions.lua
 livingfellows/42/media/lua/client/scnames.lua
 livingfellows/42/media/lua/client/scperformance.lua
 livingfellows/42/media/lua/client/scscheduler.lua
+livingfellows/42/media/lua/client/scfolksaves.lua
 livingfellows/42/media/lua/client/scvehicle.lua
 livingfellows/42/media/lua/client/scspawn.lua
 livingfellows/42/media/lua/client/scspawnsafety.lua

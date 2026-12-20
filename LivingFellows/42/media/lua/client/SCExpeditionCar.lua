@@ -2094,7 +2094,15 @@ local function clearTrapLineApproach(mission)
     SC.Expedition.clearRouteWaypoint(actor)
 end
 
-function TripOperations.recallHeld(_mission, scout, trip, _now, reason)
+function TripOperations.recallHeld(mission, scout, trip, _now, reason)
+    if mission.orphanedTrip and reason == "addon_missing" and (trip.state == "interrupted_by_load"
+        or trip.state == "held" and trip.resumeState == "interrupted_by_load") then
+        -- The stock cold-start boarding checks still prove the car, crew and
+        -- keys before driving. When ready, they must choose the home road.
+        recordReturnIntent(scout, reason)
+        trip.leg = "home"
+        return true, "returning_by_car"
+    end
     if trip.state == "held" and trip.recovery and trip.recovery.kind == "road" then
         recordReturnIntent(scout, reason)
         trip.leg = "home"

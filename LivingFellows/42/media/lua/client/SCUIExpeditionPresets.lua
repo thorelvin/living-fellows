@@ -44,7 +44,7 @@ function Presets.create(options)
     rules.wood.quantity = options.woodQuantities
     rules.fuel.quantity = options.fuelQuantities
 
-    local function validSettings(row)
+    local function validSettings(row, missingAddon)
         local rule = rules[row.kind]
         if not rule or not includes(options.hours, row.hours)
             or not includes(options.styles, row.style)
@@ -55,9 +55,14 @@ function Presets.create(options)
             return false
         end
         if rule.category then
-            if not includes(rule.category, row.category) then return false end
+            if not missingAddon and not includes(rule.category, row.category) then return false end
         elseif row.category ~= nil then
             return false
+        end
+        if missingAddon then
+            local quantity = row.quantity
+            return type(quantity) == "number" and quantity >= 1 and quantity <= 16
+                and quantity == math.floor(quantity)
         end
         local quantities = row.kind == "search" and options.searchQuantityOptions
             and options.searchQuantityOptions(row.category) or rule.quantity
@@ -79,9 +84,10 @@ function Presets.create(options)
         return lines
     end
 
+    local reported = {}
     local function decode(lines)
         if #lines > Presets.limit then return nil end
-        local rows, names = {}, {}
+        local rows, names, missing = {}, {}, {}
         for _, line in ipairs(lines) do
             local fields = SC.UIProfile.fields(line)
             if #fields ~= 8 or (fields[6] ~= "1" and fields[6] ~= "0") then return nil end
@@ -91,9 +97,18 @@ function Presets.create(options)
                 hours = tonumber(fields[4]), style = fields[5], restockBaseDuty = fields[6] == "1",
                 category = fields[7] ~= "" and fields[7] or nil,
                 quantity = fields[8] ~= "" and (tonumber(fields[8]) or fields[8]) or nil }
-            if not validSettings(row) then return nil end
+            local orphan = row.kind == "search" and options.isMissingSearchCategory
+                and options.isMissingSearchCategory(row.category)
+            if not validSettings(row, orphan) then return nil end
             names[name:lower()] = true
-            rows[#rows + 1] = row
+            if orphan then missing[row.category] = true
+            else rows[#rows + 1] = row end
+        end
+        for category in pairs(missing) do
+            if not reported[category] then
+                reported[category] = true
+                print("[LivingFellows/expedition] Dropped preset for missing Search category " .. category)
+            end
         end
         table.sort(rows, alphabetize)
         return rows

@@ -3713,6 +3713,42 @@ function Factions.hibernateOddballRoamer(groupId, player)
     return hibernateMember(group, member, player)
 end
 
+-- The caller has already verified the shared unseen interval. Recheck
+-- actor ownership and leave pending/active rows intact when retirement cannot
+-- be confirmed. No movement order is needed for an off-screen departure.
+function Factions.retireMissingOddball(group, player)
+    if not SC.Oddballs or not SC.Oddballs.isMissingAddon(group) or groups[group.id] ~= group then
+        return false, "oddball_group_unavailable"
+    end
+    if spawnEntry and spawnEntry.groupId == group.id then return false, "oddball_spawn_active" end
+    for _, member in ipairs(group.members or {}) do
+        local id = member.actorId
+        local record = id and SC.Registry.byId(id) or nil
+        if record and (record.recruited == true or record.factionId ~= group.id
+            or not record.actor or (not actorHiddenFromPlayer(record.actor, player, record.runtime)
+                and not detachedMemberSafeToHibernate(record, player))) then
+            return false, "oddball_actor_not_safe_to_retire"
+        end
+    end
+    for _, member in ipairs(group.members or {}) do
+        local id = member.actorId
+        local record = id and SC.Registry.byId(id) or nil
+        if record then
+            if SC.Lifecycle and SC.Lifecycle.has("actor-transfer") then
+                local called, released, reason = pcall(SC.Lifecycle.call, "actor-transfer", record.actor, player)
+                if not called or released ~= true then return false, called and reason or released end
+            end
+            local removed, reason = SC.Actor.remove(record.actor)
+            if removed ~= true then return false, reason end
+        end
+        if id then
+            local retired, reason = SC.Persistence.retirePendingFactionActor(id, group.id)
+            if retired ~= true then return false, reason end
+        end
+    end
+    return Factions.retireOddballMembers(group, "addon_missing")
+end
+
 local function wakeMember(group, member, player)
     if member.waking == true then return false, "wake_already_queued" end
     if not member.hibernated or type(member.snapshot) ~= "table" then return false end
@@ -4514,7 +4550,11 @@ local function pulseBackground(player, current, remainingBudget)
         local incomplete
         if group then
             local live = Factions.isActiveGroup(group)
-            if pulse.groupPhase == 1 then
+            if group.oddball and SC.Oddballs and type(SC.Oddballs.isMissingAddon) == "function"
+                and SC.Oddballs.isMissingAddon(group) then
+                SC.Oddballs.pulseMissingAddon(group, player, current)
+                pulse.groupPhase = 5
+            elseif pulse.groupPhase == 1 then
                 local _, _, more = lifecyclePulse(group, player, remainingBudget, pulse.lifecycle)
                 incomplete = more
             elseif pulse.groupPhase == 2 and live and group.oddball == nil
@@ -4599,6 +4639,8 @@ function Factions.pulse(player, current, remainingBudget)
     if not okay then error(result, 0) end
     return result, reason, pending
 end
+
+function Factions.savedGroupLimit() return MAX_SAVED_GROUPS end
 
 function Factions.export()
     local orderCopy, orderReason = stableCopy(groupOrder, 3, { count = 256 })

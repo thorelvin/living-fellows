@@ -1008,6 +1008,7 @@ local scanSerial = 0
 local pendingSetups = {}
 local backgroundPulse
 local groupPulses = setmetatable({}, { __mode = "k" })
+local unseenOrphans, orphanNotices = setmetatable({}, { __mode = "k" }), {}
 local seedPersonalKit
 
 local function copyTemplateData(value, budget, depth)
@@ -1145,9 +1146,18 @@ local function roomGuard(method, ...)
     return called and result ~= false, called and reason or tostring(result)
 end
 
+local function missingAddonId(id)
+    return byId[id] == nil and SC.StableValue and SC.StableValue.isAddonKind(id)
+end
+
+function Oddballs.isMissingAddon(group)
+    local story = type(group) == "table" and group.oddball or nil
+    return type(story) == "table" and missingAddonId(story.id) == true
+end
+
 local function usesRoomGuard(story)
     local definition = byId[story.id]
-    return not definition or definition.roomGuard ~= false
+    return not missingAddonId(story.id) and (not definition or definition.roomGuard ~= false)
 end
 
 local function worldDay()
@@ -3050,7 +3060,7 @@ local function unresolvedCount()
         and SC.Factions.list(false) or {}
     for _, group in ipairs(groups) do
         if type(group.oddball) == "table" and group.lifecycle ~= "destroyed"
-            and state.retired[group.oddball.id] == nil then
+            and state.retired[group.oddball.id] == nil and not Oddballs.isMissingAddon(group) then
             count = count + 1
         end
     end
@@ -3068,13 +3078,14 @@ local function reconcileGroups(candidate)
         local story = type(group.oddball) == "table" and group.oddball or nil
         if story and byId[story.id] then
             if group.lifecycle == "destroyed" then
-                candidate.retired[story.id] = candidate.retired[story.id] or "resolved"
+                if candidate.retired[story.id] == nil then candidate.retired[story.id] = "resolved" end
             elseif story.spawned == true or (type(group.members) == "table"
                 and group.members[1] and group.members[1].actorId ~= nil) then
-                candidate.seeded[story.id] = candidate.seeded[story.id] or {
-                    groupId = group.id, day = tonumber(group.createdDay) or 0 }
-                candidate.lastSeedDay = math.max(tonumber(candidate.lastSeedDay)
-                    or -math.huge, candidate.seeded[story.id].day)
+                local day = tonumber(group.createdDay) or 0
+                local seeded = candidate.seeded[story.id]
+                if seeded == nil then candidate.seeded[story.id] = { groupId = group.id, day = day } end
+                if type(seeded) == "table" and type(seeded.day) == "number" then day = seeded.day end
+                candidate.lastSeedDay = math.max(tonumber(candidate.lastSeedDay) or -math.huge, day)
                 story.spawned = true
             else
                 candidate.pending = { id = story.id, groupId = group.id }
@@ -3232,7 +3243,8 @@ function Oddballs.groupForActor(actor)
             and type(SC.FactionRecruitment.originForActor) == "function"
             and SC.FactionRecruitment.originForActor(actorId) or nil
         group = origin and origin.group or nil
-        if group and group.oddball and addonBehaviors[group.oddball.id] then return nil end
+        if group and group.oddball and (addonBehaviors[group.oddball.id]
+            or Oddballs.isMissingAddon(group)) then return nil end
     end
     return group and type(group.oddball) == "table" and group or nil
 end
@@ -3355,7 +3367,91 @@ local function secureAuthoredScene(group, player)
     end
 end
 
+function Oddballs.noteMissingRecruited(folk, actorId)
+    if not missingAddonId(folk) or type(actorId) ~= "string" then return false end
+    if not orphanNotices[actorId] and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+        orphanNotices[actorId] = true
+        SC.Diagnostics.report("oddballs", actorId, "missing add-on Folk remains a companion", folk)
+    end
+    return true
+end
+
+local function sceneViewers(player)
+    local viewers = {}
+    if player and not U().isDead(player) then viewers[1] = player end
+    if type(getSpecificPlayer) == "function" then
+        local count = type(getNumActivePlayers) == "function" and getNumActivePlayers() or 1
+        for index = 0, math.min(4, count) - 1 do
+            local other = getSpecificPlayer(index)
+            if other and other ~= player and not U().isDead(other) then
+                viewers[#viewers + 1] = other
+            end
+        end
+    end
+    return viewers
+end
+
+local function orphanSeen(group, player)
+    local viewers = sceneViewers(player)
+    for _, member in ipairs(group.members or {}) do
+        local id = member.actorId
+        local record = id and SC.Registry and SC.Registry.byId(id)
+        local target = record and record.actor
+        if not target then
+            local x, y, z
+            if id and SC.Persistence and type(SC.Persistence.pendingFactionPosition) == "function" then
+                x, y, z = SC.Persistence.pendingFactionPosition(id, group.id)
+            end
+            if x == nil then
+                local site = group.oddball.site
+                local position = member.snapshot and member.snapshot.position or site and (site.wake or site.spawn)
+                if position then x, y, z = position.x, position.y, position.z end
+            end
+            if x ~= nil then target = U().gridSquare(math.floor(x), math.floor(y), math.floor(z or 0)) end
+        end
+        for _, observer in ipairs(viewers) do
+            if target and U().canSee(observer, target) == true then return true end
+        end
+    end
+    return false
+end
+
+function Oddballs.pulseMissingAddon(group, player, current)
+    if not Oddballs.isMissingAddon(group) then return false, "not_missing_addon" end
+    local story, recruitment = group.oddball, group.recruitment
+    if type(recruitment) == "table" and recruitment.status == "joined" then
+        Oddballs.noteMissingRecruited(story.id, recruitment.joinedActorId)
+        return true, "recruited"
+    end
+    if type(recruitment) == "table" and recruitment.status == "trial" then
+        local actorId = recruitment.actorId
+        local record = actorId and SC.Registry and SC.Registry.byId(actorId)
+        if record and record.recruited == true then
+            Oddballs.noteMissingRecruited(story.id, actorId)
+            local completed = SC.Factions.completeMemberRecruitment(group.id, recruitment.candidateKey, actorId)
+            if completed == true then
+                recruitment.status, recruitment.joinedActorId, recruitment.actorId = "joined", actorId, nil
+            end
+        end
+        return true, "recruited"
+    end
+    if group.lifecycle == "destroyed" or player == nil then return false, "orphan_inactive" end
+    local since, ready = U().unseenDepartureDelay(orphanSeen(group, player),
+        unseenOrphans[group], tonumber(current) or U().nowMs())
+    unseenOrphans[group] = since
+    if not ready then return false, "orphan_waiting_unseen" end
+    local retired, reason = SC.Factions.retireMissingOddball(group, player)
+    if retired == true then
+        unseenOrphans[group] = nil
+        if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+            SC.Diagnostics.report("oddballs", group.id, "missing add-on Folk retired", "addon_missing")
+        end
+    end
+    return retired, reason
+end
+
 function Oddballs.pulseGroup(group, player, current, remainingBudget)
+    if Oddballs.isMissingAddon(group) then return false, "addon_missing", false end
     if type(group) ~= "table" or type(group.oddball) ~= "table"
         or group.lifecycle == "destroyed" then
         if type(group) == "table" then groupPulses[group] = nil end
@@ -3646,21 +3742,6 @@ local function difficultyBonus()
     return (density * start > 1 and 2 or 0) + (sprinters and 2 or 0)
 end
 
-local function sceneViewers(player)
-    local viewers = {}
-    if player and not U().isDead(player) then viewers[1] = player end
-    if type(getSpecificPlayer) == "function" then
-        local count = type(getNumActivePlayers) == "function" and getNumActivePlayers() or 1
-        for index = 0, math.min(4, count) - 1 do
-            local other = getSpecificPlayer(index)
-            if other and other ~= player and not U().isDead(other) then
-                viewers[#viewers + 1] = other
-            end
-        end
-    end
-    return viewers
-end
-
 local function canClearSceneZombie(zombie, group, viewers, x, y, z)
     if not SC.SpawnSafety.canClear(zombie, viewers[1])
         or select(1, U().call(zombie, "isReanimatedPlayer")) == true
@@ -3787,6 +3868,7 @@ end
 
 function Oddballs.spawned(group, actor)
     local story = Oddballs.state(group)
+    if Oddballs.isMissingAddon(group) then return true, "addon_missing" end
     if not story or not byId[story.id] then return false, "unknown_oddball" end
     local day = worldDay()
     if state.seeded[story.id] == nil then
@@ -3856,7 +3938,9 @@ function Oddballs.retire(group, reason)
     if usesRoomGuard(story) then roomGuard("release", group.id) end
     callModule(group, "onRetire", group, reason)
     pendingSetups[group.id] = nil
-    state.retired[story.id] = tostring(reason or "resolved")
+    if not missingAddonId(story.id) or state.retired[story.id] == nil then
+        state.retired[story.id] = tostring(reason or "resolved")
+    end
     if state.pending and state.pending.groupId == group.id then state.pending = nil end
     local definition = byId[story.id]
     if definition and definition.keeperDeathStage and story.keeperDead == true then
@@ -4454,27 +4538,22 @@ function Oddballs.restore(document)
             state.disabled = true
             return false, "invalid_oddball_last_seed_day"
         end
-        local seededCount, retiredCount = 0, 0
         for id, entry in pairs(copy.seeded) do
-            seededCount = seededCount + 1
-            if not byId[id] or type(entry) ~= "table"
+            if not SC.StableValue.isAddonKind(id) and (not byId[id] or type(entry) ~= "table"
                 or type(entry.groupId) ~= "string"
-                or type(entry.day) ~= "number" then
+                or type(entry.day) ~= "number") then
                 state.disabled = true
                 return false, "invalid_oddball_seeded_record"
             end
         end
         for id, reasonText in pairs(copy.retired) do
-            retiredCount = retiredCount + 1
-            if not byId[id] or type(reasonText) ~= "string" then
+            if not SC.StableValue.isAddonKind(id) and (not byId[id] or type(reasonText) ~= "string") then
                 state.disabled = true
                 return false, "invalid_oddball_retired_record"
             end
         end
-        if seededCount > #definitions or retiredCount > #definitions then
-            state.disabled = true
-            return false, "oddball_state_exceeds_character_count"
-        end
+        if type(copy.pending) == "table" and missingAddonId(copy.pending.id)
+            and type(copy.pending.groupId) == "string" then copy.pending = nil end
         if copy.pending ~= nil and (type(copy.pending) ~= "table"
             or not byId[copy.pending.id]
             or type(copy.pending.groupId) ~= "string") then
@@ -4487,6 +4566,7 @@ function Oddballs.restore(document)
     roomGuard("reset")
     candidate.disabled = nil
     state = candidate
+    unseenOrphans, orphanNotices = setmetatable({}, { __mode = "k" }), {}
     pendingSetups = {}
     backgroundPulse, groupPulses = nil, setmetatable({}, { __mode = "k" })
     nextScanAt, nextRecruitedPulseAt, scanSerial = 0, 0, 0
@@ -4503,6 +4583,7 @@ function Oddballs.reset()
         SC.OddballSurvivalist.remove()
     end
     state = freshState()
+    unseenOrphans, orphanNotices = setmetatable({}, { __mode = "k" }), {}
     pendingSetups = {}
     backgroundPulse, groupPulses = nil, setmetatable({}, { __mode = "k" })
     nextScanAt, nextRecruitedPulseAt, scanSerial = 0, 0, 0

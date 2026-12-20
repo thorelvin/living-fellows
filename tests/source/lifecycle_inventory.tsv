@@ -12,11 +12,13 @@ actor-retiring	on	client/SCTrade.lua:2681	listener	trade
 actor-retiring	on	client/SCWorkTransport.lua:1763	listener	work-transport
 actor-retiring	prepare	client/SCActor.lua:1639	sender	actor
 actor-transfer	call	client/SCFactions.lua:3610	sender	record.actor, player
+actor-transfer	call	client/SCFactions.lua:3738	sender	record.actor, player
 actor-transfer	call	client/SCHandover.lua:210	sender	actor
 actor-transfer	call	client/SCPersistence.lua:5952	sender	actor
 actor-transfer	call	client/SCTraderVisits.lua:566	sender	actor, getPlayerActor()
 actor-transfer	call	client/SCTraderVisits.lua:712	sender	actor, player
 actor-transfer	has	client/SCFactions.lua:3608	guard	-
+actor-transfer	has	client/SCFactions.lua:3737	guard	-
 actor-transfer	has	client/SCHandover.lua:209	guard	-
 actor-transfer	has	client/SCPersistence.lua:5951	guard	-
 actor-transfer	has	client/SCTraderVisits.lua:566	guard	-

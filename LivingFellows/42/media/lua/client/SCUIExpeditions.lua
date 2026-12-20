@@ -89,6 +89,7 @@ local presets = SC.UIExpeditionPresets.create({
     tasks = TASKS, traps = TRAP_TASKS, styles = STYLES, hours = TIMES,
     travel = TRAVEL, trapTravel = TRAP_TRAVEL, categories = CATEGORIES, forageCategories = FORAGE_FOCUS,
     quantities = QUANTITIES, searchQuantityOptions = searchQuantityOptions,
+    isMissingSearchCategory = SC.SupplyCategories.isMissingAddon,
     woodQuantities = WOOD_QUANTITIES, fuelQuantities = FUEL_QUANTITIES,
 })
 
@@ -1814,7 +1815,27 @@ local function beginLaunch(detail, dispatch, finish, review)
     detail:rebuild(false)
 end
 
+local reportedMissingDraft = {}
+local function discardMissingDraft(detail)
+    local draft = detail.expeditionDraft
+    local policy = draft and Kinds.plannerPolicy(draft.kind)
+    local field = policy and policy.categoryField
+    local category = field and draft[field]
+    if not SC.SupplyCategories.isMissingAddon(category) then return false end
+    Planner.cancelLaunch(detail)
+    detail.expeditionDraft = nil
+    if not reportedMissingDraft[category] then
+        reportedMissingDraft[category] = true
+        print("[LivingFellows/expedition] Dropped draft for missing Search category " .. category)
+    end
+    return true
+end
+
 function Planner.onButton(detail, button)
+    if discardMissingDraft(detail) then
+        detail:rebuild(false)
+        return
+    end
     local draft = detail.expeditionDraft
     local policy = draft and Kinds.plannerPolicy(draft.kind)
     local action = button.scExpeditionAction
@@ -2403,6 +2424,7 @@ function Planner.build(detail, panel)
             return initialY
         end
     end
+    discardMissingDraft(detail)
     local draft = detail.expeditionDraft
     if not draft then
         draft = newDraft(detail)

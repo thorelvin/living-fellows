@@ -20,7 +20,6 @@ local THUMB_MS = 15000
 local RIDE_LINE_MS = 30000
 local BOARD_TIMEOUT_MS = 60000
 local VEHICLE_LOST_MS = 5000
-local UNSEEN_MS = 2000
 local CORPSE_SEARCH_MS = 60000
 local BODY_SPAWN_ATTEMPTS = 3
 local CORPSE_SCAN_LIMIT = 128
@@ -212,12 +211,10 @@ end
 
 local function departUnseen(group, value, player, current, nextStage)
     local actor = actorFor(group)
-    if actor and player and U().canSee(player, actor) == true then
-        value.unseenSince = nil
-        return false
-    end
-    value.unseenSince = number(value.unseenSince) or current
-    if current - value.unseenSince < UNSEEN_MS then return false end
+    local unseenSince, ready = U().unseenDepartureDelay(
+        actor and player and U().canSee(player, actor) == true, number(value.unseenSince), current)
+    value.unseenSince = unseenSince
+    if not ready then return false end
     local member = group.members and group.members[1]
     local gone = member and member.hibernated == true
     if not gone and SC.Factions and type(SC.Factions.hibernateOddballRoamer) == "function" then

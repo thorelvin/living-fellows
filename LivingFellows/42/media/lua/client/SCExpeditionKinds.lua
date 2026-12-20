@@ -1543,6 +1543,22 @@ function Kinds.workOf(itinerary, id)
     return itinerary[byId[id].block]
 end
 
+function Kinds.searchWork(itinerary)
+    return itinerary[templates.search.block]
+end
+
+function Kinds.hasSpecializedWork(itinerary)
+    local searchBlock = templates.search.block
+    for _, row in ipairs(Kinds.rows) do
+        if row.block and row.block ~= searchBlock and itinerary[row.block] ~= nil then return true end
+    end
+    return false
+end
+
+function Kinds.validOrphanRoute(itinerary)
+    return Kinds.of(itinerary) == byMission.scout and not Kinds.hasSpecializedWork(itinerary)
+end
+
 function Kinds.stopWorkOnLeaderLoss(active, expedition)
     for _, stop in ipairs(leaderLossHooks) do
         local stopped, reason = stop(active, expedition)

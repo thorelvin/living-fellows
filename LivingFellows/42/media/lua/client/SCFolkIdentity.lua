@@ -36,6 +36,7 @@ function Folk.known(folk)
     if type(folk) ~= "string" or #folk > 128 then return false end
     local id, member = folk:match("^([%w_]+)/([%w_%-]+)$")
     if not id then id = folk:match("^([%w_]+)$") end
+    if not id and SC.StableValue and SC.StableValue.isAddonKind(folk) then id = folk end
     local definition = id and SC.Oddballs and SC.Oddballs.definition
         and SC.Oddballs.definition(id)
     if not definition or definition.recruitment ~= true then return false end

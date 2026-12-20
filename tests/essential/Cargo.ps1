@@ -134,6 +134,28 @@
     (Join-Path $Client 'SCExpeditionKinds.lua'),
     (Join-Path $Gameplay 'expedition_templates_harness.lua')) }
 
+@{ Name = 'expedition-orphan-recovery'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Core 'expedition_integration_fixture.lua'),
+    (Join-Path $Gameplay 'expedition_orphan_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCSupplyCategories.lua'),
+    (Join-Path $Client 'SCExpeditionPhases.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Client 'SCForceEntry.lua'),
+    (Join-Path $Client 'SCExpeditionTrapLine.lua'),
+    (Join-Path $Client 'SCExpeditionTargets.lua'),
+    (Join-Path $Client 'SCExpeditionNotes.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Gameplay 'expedition_orphan_harness.lua')) }
+
 @{ Name = 'expedition-kinds-contract'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

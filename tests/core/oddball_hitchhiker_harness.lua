@@ -62,6 +62,7 @@ SC.NativeList = {
 }
 
 SC.GameplayUtil = {
+    unseenDepartureDelay = SC.GameplayUtil.unseenDepartureDelay,
     nowMs = function() return now end,
     isValidActor = function(value) return value ~= nil end,
     isDead = function(value) return value == nil or value.dead == true end,

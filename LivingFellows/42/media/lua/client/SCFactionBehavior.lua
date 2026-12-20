@@ -1090,7 +1090,9 @@ function Behavior.intentFor(actor, player, snapshot)
                 factionId = group.id }
         end
         if type(authored) == "table" then return authored end
-        if group.standing == "Hostile" or group.lifecycle == "hostile" then
+        if (group.standing == "Hostile" or group.lifecycle == "hostile")
+            and not (SC.Oddballs and type(SC.Oddballs.isMissingAddon) == "function"
+                and SC.Oddballs.isMissingAddon(group)) then
             local humanThreat = rememberHumanThreat(actor, player, stateFor(actor))
             if humanThreat then
                 return { priority = humanThreat.visible and 110 or 90,

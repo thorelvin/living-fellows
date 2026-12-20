@@ -136,6 +136,11 @@ function Categories.byId(id)
     return byId[id]
 end
 
+function Categories.isMissingAddon(id)
+    local stable = SC.StableValue
+    return byId[id] == nil and stable and stable.isAddonKind(id) == true
+end
+
 function Categories.seal()
     sealed = true
     return true

@@ -1114,6 +1114,14 @@ function U.edgeBlocked(fromSquare, toSquare)
     return false
 end
 
+-- Departure waits for a continuous off-screen interval. A new sighting
+-- clears the timer and gives the observer a full two seconds again.
+function U.unseenDepartureDelay(seen, priorMs, now)
+    if seen then return nil, false end
+    local since = priorMs or now
+    return since, now - since >= 2000
+end
+
 function U.canSee(observer, target)
     if not observer or not target then return false end
     local observerSquare = U.squareOf(observer)

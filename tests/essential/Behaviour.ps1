@@ -1224,6 +1224,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_garage_rescue_harness.lua')) }
 @{ Name = 'oddball-hitchhiker'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballHitchhiker.lua'),
     (Join-Path $Core 'oddball_hitchhiker_harness.lua')) }
 @{ Name = 'oddball-kris'; Extended = $true; Files = @(
@@ -1445,6 +1446,17 @@ $folkRegistrationFiles = @(
 $folkRegistrationOwners = @(
     (Join-Path $Client 'SCOddballs.lua'),
     (Join-Path $Client 'SCOddballKit.lua'))
+foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
+    $orphanSources = if ($folkOrphan -eq 'ledger') {
+        @((Join-Path $Client 'SCFolkSaves.lua'))
+    } elseif ($folkOrphan -eq 'recruited') {
+        @((Join-Path $Client 'SCFolkIdentity.lua'))
+    } else { @() }
+    @{ Name = "folk-orphan-$folkOrphan"; Extended = $true; Files = $folkRegistrationFiles +
+        $folkRegistrationOwners + $orphanSources + @(
+            (Join-Path $Gameplay ('folk_orphan_{0}_harness.lua' -f $folkOrphan))) }
+}
+
 @{ Name = 'folk-registration'; Extended = $true
     Files = $folkRegistrationFiles + $folkRegistrationOwners + @(
         (Join-Path $Gameplay 'folk_registration_harness.lua')) }

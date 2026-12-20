@@ -334,13 +334,15 @@ function Integration._homeCargo(_, scout)
     return { request = { quantity = 1 }, acquisitions = scout[homeType.block].cargo or {} }
 end
 
-local function missionDeliveryType(mission, scout, tripType)
-    if scout[fuelType.block] then return fuelType end
-    if tripType == woodType then return woodType end
-    if scout[trapType.block] then return trapType end
-    if scout[forageType.block] then return forageType end
-    if tripType == scoutType and mission.returnCamp then return scoutType end
-    if tripType == homeType then return homeType end
+local function missionDeliveryType(mission, scout, tripType, recoveryCargo)
+    if not recoveryCargo then
+        if scout[fuelType.block] then return fuelType end
+        if tripType == woodType then return woodType end
+        if scout[trapType.block] then return trapType end
+        if scout[forageType.block] then return forageType end
+        if tripType == scoutType and mission.returnCamp then return scoutType end
+        if tripType == homeType then return homeType end
+    end
     return searchType
 end
 
@@ -348,13 +350,16 @@ function Integration.create(mission)
     local scout = mission and mission.scout
     if not scout then return nil end
     local tripType = Kinds.forActive(scout)
-    local recordType = missionDeliveryType(mission, scout, tripType)
+    local orphan = mission.orphanedTrip
+    local recoveryCargo = orphan and #orphan.cargo > 0 and orphan.cargo or nil
+    local recordType = missionDeliveryType(mission, scout, tripType, recoveryCargo)
     local create = recordType.integration.create
     if create then return create(mission) end
     local wood, home = tripType == woodType, tripType == homeType
     local cargo = tripType and tripType.integration.cargo
-    local search = wood and scout[woodType.block] or scout[searchType.block]
-        or cargo and cargo(mission, scout)
+    local search = recoveryCargo and { request = { quantity = #recoveryCargo },
+            acquisitions = recoveryCargo }
+        or wood and scout[woodType.block] or scout[searchType.block] or cargo and cargo(mission, scout)
     if not search then return nil end
     local base = SC.BaseLife and SC.BaseLife.active()
     local request = search.request or {}
@@ -365,7 +370,8 @@ function Integration.create(mission)
     local record = { version = wood and 2 or 1, kind = recordType.deliveryKind or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
-        supplyCategory = category and category.added and category.id or nil,
+        supplyCategory = category and category.added and category.id
+            or recoveryCargo and orphan.id or nil,
         retryRemainingMs = wood and 0 or nil,
         woodWork = wood and SC.ExpeditionWood and SC.ExpeditionWood.copy(search) or nil,
         baseId = mission.homeBaseId or base and base.id or nil,

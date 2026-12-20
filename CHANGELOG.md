@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.425 - Recover saves when add-ons are removed
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep recruited Strange Folk and preserve stock encounters while missing add-on groups retire unseen and affected expeditions return safely.
+
 ## 0.27.424 - Add four Strange Folk movement styles
 
 Bridge protocol 42.22-isocompanion-41.

@@ -2014,6 +2014,12 @@ local function worldData()
     return store
 end
 
+local function savedActor(document, bucket, id)
+    if SC.FolkSaves then return SC.FolkSaves.savedActor(document, bucket, id) end
+    local records = type(document) == "table" and document[bucket] or nil
+    return type(records) == "table" and records[id] or nil
+end
+
 local function handoverExcluded(id)
     return SC.Handover and SC.Handover.retired and SC.Handover.retired(id)==true or false
 end
@@ -2450,11 +2456,8 @@ local function scheduledActor(job, record)
     if proof.inactive then
         local previous = record.runtime.lastStableSnapshot
             or (pending[record.id] and (pending[record.id].raw or pending[record.id].record))
-            or (type(job.priorDocument) == "table"
-                and type(job.priorDocument[bucket]) == "table"
-                and job.priorDocument[bucket][record.id])
-            or (type(lastDocument) == "table" and type(lastDocument[bucket]) == "table"
-                and lastDocument[bucket][record.id])
+            or savedActor(job.priorDocument, bucket, record.id)
+            or savedActor(lastDocument, bucket, record.id)
         local preserved, reason = stableCopy(previous, documentDepthLimit(),
             documentEntryLimit(), "$." .. bucket .. "[" .. tostring(record.id) .. "]")
         if type(preserved) ~= "table" then return false, reason or "no stable snapshot" end
@@ -2694,6 +2697,7 @@ local function notifySaved()
 end
 
 local function assignSaveDocument(store, outgoing, priorDocument)
+    if SC.FolkSaves then SC.FolkSaves.pack(outgoing) end
     local assigned, assignmentReason = pcall(function() store.document = outgoing end)
     if not assigned then
         local rolledBack, rollbackReason = pcall(function() store.document = priorDocument end)
@@ -3189,12 +3193,8 @@ local function saveWorld(arrival)
                 local previous = record.runtime.lastStableSnapshot
                     or (pending[record.id]
                         and (pending[record.id].raw or pending[record.id].record))
-                    or (type(priorDocument) == "table"
-                        and type(priorDocument[priorBucket]) == "table"
-                        and priorDocument[priorBucket][record.id])
-                    or (type(lastDocument) == "table"
-                        and type(lastDocument[priorBucket]) == "table"
-                        and lastDocument[priorBucket][record.id])
+                    or savedActor(priorDocument, priorBucket, record.id)
+                    or savedActor(lastDocument, priorBucket, record.id)
                 local preserved, preserveReason = stableCopy(previous,
                     documentDepthLimit(), documentEntryLimit(),
                     "$." .. priorBucket .. "[" .. tostring(record.id) .. "]")
@@ -3313,6 +3313,7 @@ local function saveWorld(arrival)
         -- inventory transfers and subsystem state while cleanup is retrying.
         outgoing.expedition,outgoing.viewSlot = transaction.document.expedition,transaction.document.viewSlot
         for _,member in ipairs(transaction.members) do outgoing.companions[member.id] = member.raw end
+        if SC.FolkSaves then SC.FolkSaves.pack(outgoing) end
         for _,key in ipairs(sortedKeys(transaction.document)) do transaction.document[key] = nil end
         for key,value in pairs(outgoing) do transaction.document[key] = value end
         lastDocument = transaction.document
@@ -5459,7 +5460,8 @@ function persistence.restore(player)
 
     -- Prove that the complete raw envelope is preservable before any subsystem
     -- receives state. Subsystem validators never see caller-owned save tables.
-    local candidateDocument, documentReason = stableCopy(document,
+    local restoreSource = SC.FolkSaves and SC.FolkSaves.restoreView(document) or document
+    local candidateDocument, documentReason = stableCopy(restoreSource,
         documentDepthLimit(), documentEntryLimit(), "$")
     if candidateDocument == nil then
         return blockSave(document, "SC_WorldV1 cannot be preserved completely: "
@@ -5671,6 +5673,14 @@ function persistence.restore(player)
     saveBlockedReason = nil
     restoreCommitted = true
     restoreFailureReason = nil
+    if SC.Oddballs and type(SC.Oddballs.noteMissingRecruited) == "function" then
+        for id, entry in pairs(candidatePending) do
+            local record = entry.record
+            if record.recruited == true and record.folk ~= nil then
+                SC.Oddballs.noteMissingRecruited(record.folk, id)
+            end
+        end
+    end
 
     -- Activation is deliberately outside the import transaction. A pulse
     -- exception cannot turn an accepted raw document into a destructive load
@@ -5694,6 +5704,11 @@ function persistence.hasWorldHistory()
     if not lastDocument then return false end
     for _ in pairs(lastDocument.companions or {}) do return true end
     for _ in pairs(lastDocument.factionActors or {}) do return true end
+    local added = lastDocument.addedFolk
+    local actors = type(added) == "table" and added.factionActors
+    if type(actors) == "table" then
+        for _ in pairs(actors) do return true end
+    end
     return false
 end
 
@@ -5704,6 +5719,19 @@ end
 local function ownedFactionRecord(record, id, groupId)
     return type(record) == "table" and record.id == id and record.factionId == groupId
         and (record.recruited == nil or record.recruited == false)
+end
+
+-- Visibility for retirement uses the actor's own saved square, before
+-- touching the pending record. The inventory never leaves its save owner.
+function persistence.pendingFactionPosition(id, groupId)
+    local entry = pending[id]
+    local quarantine = quarantined.factionActors[id]
+    local record = entry and entry.record or quarantine and quarantine.raw
+    if not ownedFactionRecord(record, id, groupId) then return nil end
+    local position = record.position
+    if type(position) ~= "table" or not SC.StableValue.isFinite(position.x)
+        or not SC.StableValue.isFinite(position.y) or not SC.StableValue.isFinite(position.z) then return nil end
+    return position.x, position.y, position.z
 end
 
 -- A story calls this after verifying permanent departure. The exact current

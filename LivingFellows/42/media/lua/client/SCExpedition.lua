@@ -516,8 +516,42 @@ function Expedition._acceptRepeatPlan(active, plan)
     })
 end
 
+-- Completed Search reports describe work that already happened. Their
+-- bounded snapshot does not need the original category to remain installed.
+function Expedition._validHistoricalRequest(value)
+    if type(value) == "table" and SC.StableValue.isAddonKind(value.category) then
+        return value.focus == nil and type(value.quantity) == "number"
+            and value.quantity >= 1 and value.quantity <= 16 and value.quantity == math.floor(value.quantity)
+    end
+    return validRequest(value)
+end
+
+local orphanLogs = {}
+function Expedition._logMissingAddon(topic, tripId, id, action)
+    if type(tripId) ~= "string" or #tripId < 1 or #tripId > 128 then return end
+    local key = topic .. ":" .. tripId .. ":" .. id
+    if orphanLogs[key] then return end
+    orphanLogs[key] = true
+    local diagnostics = SC.Diagnostics
+    if diagnostics and type(diagnostics.report) == "function" then
+        diagnostics.report(topic, tripId .. ":" .. id, action, "missing=" .. id)
+    elseif SC.GameplayUtil and type(SC.GameplayUtil.diagnostic) == "function" then
+        SC.GameplayUtil.diagnostic(topic, nil, "id=" .. id .. " trip=" .. tripId .. " action=" .. action)
+    end
+end
+
+function Expedition._noteDroppedRepeat(value)
+    if type(value) ~= "table" then return end
+    local category = type(value.request) == "table" and value.request.category
+    local missing = SC.SupplyCategories.isMissingAddon(category) and category
+        or SC.StableValue.isAddonKind(value.kind) and not TripKinds.byPlanner(value.kind) and value.kind
+    if missing then
+        Expedition._logMissingAddon("expedition-orphan-repeat", value.tripId, missing, "discard_repeat_plan")
+    end
+end
+
 local debriefContext = {
-    validRequest = validRequest, copyRequest = copyRequest,
+    validRequest = Expedition._validHistoricalRequest, copyRequest = copyRequest,
     validWoodRequest = validWoodRequest, copyWoodRequest = copyWoodRequest,
 }
 
@@ -574,6 +608,7 @@ local function copyDebrief(value, omitNotesReceipt)
 end
 
 function Expedition._restoreDebrief(value)
+    if type(value) == "table" then Expedition._noteDroppedRepeat(value.repeatPlan) end
     local debrief = copyDebrief(value)
     if debrief and debrief.notesReceipt and SC.ExpeditionNotes then
         SC.ExpeditionNotes.publishReceipt(debrief.notesReceipt)
@@ -2680,6 +2715,7 @@ function Expedition.export()
         restockBaseDuty = mission.restockBaseDuty,
         returnCamp = Expedition._copyReturnCamp(mission.returnCamp, mission.homeBaseId),
         repeatPlan = Expedition.copyRepeatPlan(mission.repeatPlan, mission.radioSession),
+        orphanedTrip = Restore.copyOrphanedTrip(mission.orphanedTrip),
         commandSerials = mission.commandSerials,
         integration = mission.integration and SC.ExpeditionIntegration
             and SC.ExpeditionIntegration.copy(mission.integration) or nil,
@@ -2760,6 +2796,43 @@ function Restore.withScout(saved, schema)
     shared.schema = schema
     shared.scout = Restore.shallow(saved.scout)
     return shared
+end
+
+function Restore.copyOrphanedTrip(value)
+    if type(value) ~= "table" or not SC.StableValue.isAddonKind(value.id)
+        or type(value.pendingReturn) ~= "boolean" or not validReceipts(value.cargo) then
+        return nil
+    end
+    return { id = value.id, pendingReturn = value.pendingReturn, cargo = copyReceipts(value.cargo) }
+end
+
+function Restore.stageMissingAddon(saved)
+    local scout = type(saved) == "table" and saved.scout
+    if type(scout) ~= "table" or saved.orphanedTrip ~= nil then return saved end
+    local search = TripKinds.searchWork(scout)
+    local category = type(search) == "table" and type(search.request) == "table"
+        and search.request.category
+    local id = SC.SupplyCategories.isMissingAddon(category) and category
+        or SC.StableValue.isAddonKind(scout.kind) and not TripKinds.byId(scout.kind) and scout.kind
+    if not id then return saved end
+
+    -- Future added kinds are Search templates. Preserve the validated common
+    -- trip and car descriptors, while detaching addon work and map metadata.
+    local schema = saved.schema
+    if schema == 8 then schema = saved.baseSchema end
+    if schema ~= 3 and schema ~= 4 and schema ~= 5 and schema ~= 6 then return saved end
+    if TripKinds.hasSpecializedWork(scout) or not Phases.byId(scout.phase) or search ~= nil
+        and (type(search) ~= "table" or not validReceipts(search.acquisitions)) then return saved end
+    local recovery = Restore.withScout(saved, schema == 4 and 3 or schema)
+    recovery.baseSchema, recovery.progressReport = nil, nil
+    recovery.orphanedTrip = { id = id, pendingReturn = true,
+        cargo = search and copyReceipts(search.acquisitions) or {} }
+    local returnScout = recovery.scout
+    returnScout.kind, returnScout.search, returnScout.observation = "scout", nil, nil
+    returnScout.mapTarget, returnScout.mapObservations, returnScout.site = nil, nil, nil
+    returnScout.fishingPreparation, returnScout.forceEntry = nil, nil
+    if scout.phase == "searching" then Phases.restore(returnScout, "outbound") end
+    return recovery, id
 end
 
 function Restore.stageWork(descriptor, kind, category, begun, endReason)
@@ -2901,6 +2974,8 @@ function Restore.validEnvelope(saved)
                 or #saved.homeBaseId < 1 or #saved.homeBaseId > 128))
         or (saved.restockBaseDuty ~= nil
             and type(saved.restockBaseDuty) ~= "boolean")
+        or (saved.orphanedTrip ~= nil and (not Restore.copyOrphanedTrip(saved.orphanedTrip)
+            or not TripKinds.validOrphanRoute(saved.scout)))
         or (saved.integration ~= nil and (not SC.ExpeditionIntegration
             or not SC.ExpeditionIntegration.valid(saved.integration)))
         or not validDeliveryList(saved.deliveries)
@@ -3177,6 +3252,7 @@ function Restore.publish(saved, scout, roster, survivors)
         restockBaseDuty = saved.restockBaseDuty == true,
         returnCamp = Expedition._restoreReturnCamp(saved, scout),
         repeatPlan = Expedition.copyRepeatPlan(saved.repeatPlan, saved.radioSession),
+        orphanedTrip = Restore.copyOrphanedTrip(saved.orphanedTrip),
         commandSerials = saved.commandSerials or {},
         integration = saved.integration and SC.ExpeditionIntegration.copy(
             saved.integration) or nil,
@@ -3187,6 +3263,7 @@ function Restore.publish(saved, scout, roster, survivors)
     reusableSlotSqlId = saved.slotSqlId
     pendingDeliveries = copyDeliveryList(saved.deliveries)
     lastDebrief = Expedition._restoreDebrief(saved.debrief)
+    Expedition._noteDroppedRepeat(saved.repeatPlan)
     if saved.slotSqlId and SC.ViewSession.slotSqlId() == nil then
         SC.ViewSession.rememberSlotSqlId(saved.slotSqlId)
     end
@@ -3241,7 +3318,12 @@ local function cacheRestoredTripType(accepted, ...)
 end
 
 function Expedition.restore(saved)
-    return cacheRestoredTripType(restoreSaved(saved))
+    local recovery, missing = Restore.stageMissingAddon(saved)
+    local accepted, reason = cacheRestoredTripType(restoreSaved(recovery))
+    if accepted and missing then
+        Expedition._logMissingAddon("expedition-orphan-trip", recovery.radioSession, missing, "return_without_report")
+    end
+    return accepted, reason
 end
 
 function Expedition._restoreReturnCamp(saved, scout)
@@ -3302,7 +3384,8 @@ end
 local function homecomingRecord()
     if mission == nil or mission.scout == nil
         or (mission.scout.search == nil and mission.scout.wood == nil and mission.scout.fuel == nil
-            and not (mission.scout.kind == "scout" and mission.returnCamp))
+            and not (mission.scout.kind == "scout" and (mission.returnCamp
+                or mission.orphanedTrip and #mission.orphanedTrip.cargo > 0)))
         or mission.scout.phase ~= "awaiting_player"
         or (mission.scout.kind == "home" and mission.scout.home.recalling)
         or mission.integration ~= nil
@@ -8631,7 +8714,7 @@ function Expedition._returnDebrief(camp)
     local pendingDebrief
     if kind and kind.deliversToCamp then pendingDebrief = kind.debrief.finish(kind, mission, debriefContext) end
     local scoutKind = "scout"
-    if pendingDebrief and mission.integration
+    if pendingDebrief and mission.integration and not mission.orphanedTrip
         and (pendingDebrief.kind ~= scoutKind or mission.integration.kind == scoutKind) then
         SC.ExpeditionIntegration.refresh(mission.integration)
         pendingDebrief.integration = SC.ExpeditionIntegration.copy(
@@ -8648,7 +8731,7 @@ function Expedition._returnDebrief(camp)
         pendingDebrief.returnCamp = camp
         -- The remote arrival checkpoint exports this finished report before
         -- native release. A cold reload can replay the same receipt once.
-        if SC.ExpeditionNotes then
+        if SC.ExpeditionNotes and not mission.orphanedTrip then
             pendingDebrief.notesReceipt = SC.ExpeditionNotes.makeReceipt(
                 mission.radioSession, mission.scout, mission.leader and mission.leader.name)
             pendingDebrief.notesTripId = pendingDebrief.notesReceipt and pendingDebrief.notesReceipt.tripId
@@ -9409,6 +9492,20 @@ function ExpeditionPulse.retainCorpses()
 end
 
 function ExpeditionPulse.runLiveLeader()
+    local orphan = mission.orphanedTrip
+    if orphan and orphan.pendingReturn then
+        local scout = mission.scout
+        if scout.phase == "inbound" or scout.phase == "awaiting_player"
+            or scout.vehicle and scout.vehicle.leg == "home" then
+            scout.endReason = "addon_missing"
+            orphan.pendingReturn = false
+        else
+            local accepted, why = Expedition._requestReturn("addon_missing")
+            if accepted ~= true then return false, why end
+            orphan.pendingReturn = false
+            return true, why
+        end
+    end
     updateSupportCall()
     updateWaypointCohesion()
     pulseScout()
