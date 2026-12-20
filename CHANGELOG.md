@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.419 - Freeze Search and Strange Folk baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Record stock supply classification, Search planner choices and the Strange Folk definition and module contract before extending them.
+
 ## 0.27.418 - Restore stock engine method calls
 
 Bridge protocol 42.22-isocompanion-41.
