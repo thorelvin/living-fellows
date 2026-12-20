@@ -52,6 +52,9 @@ local function bridge(name,...)
     if not fn then return nil end
     local okay,value=pcall(fn,...)
     if okay then return value end
+    if type(fn) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(name, value)
+    end
 end
 local function pack(item)
     local blob=bridge("packTerminalItem",item)

@@ -18,6 +18,9 @@ function NativeList.size(value)
         if called and tonumber(count) then
             return math.max(0, math.floor(tonumber(count)))
         end
+        if not called and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure("size", count)
+        end
         return 0
     end
     return type(value) == "table" and #value or 0
@@ -31,6 +34,9 @@ function NativeList.get(value, index)
         SC.Call.traceResolved("get", isNative)
         local called, child = pcall(callback, value, index)
         if called then return child, true end
+        if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure("get", child)
+        end
         return nil, false
     end
     if type(value) == "table" then return value[index + 1], true end
@@ -54,7 +60,12 @@ function NativeList.each(value, callback, maximum)
         elseif type(value) == "table" then
             child, available = value[index + 1], true
         end
-        if not available then return false, "list item is unavailable at " .. tostring(index) end
+        if not available then
+            if resolved and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+                SC.Call.logEngineFailure("get", child)
+            end
+            return false, "list item is unavailable at " .. tostring(index)
+        end
         local ok, result = pcall(callback, child, index)
         if not ok then return false, tostring(result) end
         if result == false then return true, index + 1 end

@@ -98,9 +98,12 @@ end
 local function numberMethod(object, methodName)
     local method = object and object[methodName] or nil
     if type(method) ~= "function" then return nil end
-    local ok, value = pcall(method, object)
-    value = ok and tonumber(value) or nil
+    local ok, result = pcall(method, object)
+    local value = ok and tonumber(result) or nil
     if value == nil or value ~= value or value == math.huge or value == -math.huge then
+        if not ok and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(methodName, result)
+        end
         return nil
     end
     return value
@@ -110,7 +113,12 @@ local function safeMethod(object, methodName, ...)
     local method = object and object[methodName] or nil
     if type(method) ~= "function" then return nil, false end
     local ok, value = pcall(method, object, ...)
-    if not ok then return nil, false end
+    if not ok then
+        if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(methodName, value)
+        end
+        return nil, false
+    end
     return value, true
 end
 

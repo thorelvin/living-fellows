@@ -7,8 +7,15 @@ local SC=LivingFellows
 local UI={} SC.EmmaTerminal=UI
 local function call(object,key)
     if not object then return nil end
-    local okay,value=pcall(function() return object[key](object) end)
+    local callback
+    local okay, value = pcall(function()
+        callback = object[key]
+        return callback(object)
+    end)
     if okay then return value end
+    if type(callback) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(key, value)
+    end
 end
 local function bucket(player)
     local data=call(player,"getModData")

@@ -17,6 +17,9 @@ local function native(name, ...)
     local method = SCSplitScreenProbe[name]
     if not method then return false, "pickup_bridge_unavailable" end
     local okay, result = pcall(method, ...)
+    if not okay and type(method) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(name, result)
+    end
     return okay and result ~= false and result ~= nil, result
 end
 local function player() return getSpecificPlayer and getSpecificPlayer(0) end

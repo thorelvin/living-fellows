@@ -19,6 +19,9 @@ local function invoke(object, name, fallback, ...)
     end
     local ok, value = pcall(method, object, ...)
     if not ok then
+        if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(name, value)
+        end
         return fallback
     end
     return value
@@ -105,6 +108,9 @@ local function setRequired(object, name, ...)
     end
     local applied, reason = pcall(callback, object, ...)
     if not applied then
+        if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(name, reason)
+        end
         return false, "native setter failed: " .. tostring(name) .. ": " .. tostring(reason)
     end
     return true

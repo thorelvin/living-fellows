@@ -14,6 +14,9 @@ local function call(object, method, ...)
     if not indexed or type(fn) ~= "function" then return nil end
     local okay, value = pcall(fn, object, ...)
     if okay then return value end
+    if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(method, value)
+    end
 end
 
 local function ownedRetiredPanel(panel, primary, secondary)

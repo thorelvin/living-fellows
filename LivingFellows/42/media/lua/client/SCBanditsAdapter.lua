@@ -47,6 +47,9 @@ local function call(actor, key, ...)
     if not callback then return nil end
     local result = pack(pcall(callback, actor, ...))
     if result[1] then return result[2] end
+    if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(key, result[2])
+    end
 end
 local function now()
     return type(getTimestampMs) == "function" and getTimestampMs() or 0

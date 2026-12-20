@@ -9,7 +9,15 @@ local function read(fn,...)
 end
 local function call(object,method,...)
     if not object then return nil end
-    return read(function(...) return object[method](object,...) end,...)
+    local callback
+    local okay, value = pcall(function(...)
+        callback = object[method]
+        return callback(object, ...)
+    end, ...)
+    if okay then return value end
+    if type(callback) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(method, value)
+    end
 end
 local function now() return SC.GameplayUtil.nowMs() end
 function UI.active(w)

@@ -15,6 +15,12 @@ local function call(object, method, ...)
     local okay, fn = pcall(function() return object[method] end)
     if not okay or type(fn) ~= "function" then return nil, false end
     local invoked, value = pcall(fn, object, ...)
+    if not invoked then
+        local adapter = LivingFellows and LivingFellows.Call
+        if adapter and type(adapter.logEngineFailure) == "function" then
+            adapter.logEngineFailure(method, value)
+        end
+    end
     return invoked and value or nil, invoked
 end
 

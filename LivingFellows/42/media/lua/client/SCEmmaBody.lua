@@ -5,8 +5,15 @@ local SC=LivingFellows
 local B={} SC.EmmaBody=B
 local function call(object,key,...)
     if not object then return nil end
-    local okay,value=pcall(function(...) return object[key](object,...) end,...)
+    local callback
+    local okay, value = pcall(function(...)
+        callback = object[key]
+        return callback(object, ...)
+    end, ...)
     if okay then return value end
+    if type(callback) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(key, value)
+    end
 end
 local function number(value,lo,hi)
     local n=tonumber(value)

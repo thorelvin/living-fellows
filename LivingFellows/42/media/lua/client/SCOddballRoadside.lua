@@ -19,8 +19,12 @@ end
 
 local function native(api, method, ...)
     if not api or not api[method] then return nil end
-    local ok, result = pcall(api[method], ...)
+    local callback = api[method]
+    local ok, result = pcall(callback, ...)
     if ok then return result end
+    if type(callback) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(method, result)
+    end
 end
 
 local function integer(n, max)

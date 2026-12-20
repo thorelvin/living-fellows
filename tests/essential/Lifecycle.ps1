@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: MIT
 # These are ordered source lists, consumed by the shared fresh-environment runner.
 & {
+@{ Name = 'engine-call-failures'; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Core 'engine_call_failure_harness.lua'))
+}
 foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     @{
         Name = "api-$apiCase"

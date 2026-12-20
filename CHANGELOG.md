@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.417 - Log resolved engine call exceptions once
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Report the first thrown invocation per engine method name while preserving missing-method silence and call results.
+
 ## 0.27.416 - Check engine method names
 
 Bridge protocol 42.22-isocompanion-41.

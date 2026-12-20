@@ -23,6 +23,9 @@ local function call(object, method, ...)
     if not readable or type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, object, ...)
     if ok then return value end
+    if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(method, value)
+    end
 end
 
 local function position(actor)

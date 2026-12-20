@@ -123,7 +123,12 @@ function U.call(obj, methodName, ...)
     local okMethod, method = pcall(function() return obj[methodName] end)
     if not okMethod or type(method) ~= "function" then return nil, false end
     local ok, a, b, c, d = pcall(method, obj, ...)
-    if not ok then return nil, false, tostring(a) end
+    if not ok then
+        if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(methodName, a)
+        end
+        return nil, false, tostring(a)
+    end
     return a, true, b, c, d
 end
 

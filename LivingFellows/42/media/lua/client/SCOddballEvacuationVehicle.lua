@@ -31,8 +31,12 @@ end
 
 local function native(method, ...)
     if not SCSplitScreenProbe then return nil end
-    local okay, value = pcall(SCSplitScreenProbe[method], ...)
+    local callback = SCSplitScreenProbe[method]
+    local okay, value = pcall(callback, ...)
     if okay then return value end
+    if type(callback) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(method, value)
+    end
 end
 
 function Vehicle.available()

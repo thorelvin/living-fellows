@@ -552,7 +552,11 @@ local tinderTypes = { ["Base.Newspaper"] = true, ["Base.Magazine"] = true,
 
 local function stockPredicate(name, item)
     if not ISCampingMenu or not ISCampingMenu[name] then return false end
-    local success, accepted = pcall(ISCampingMenu[name], item)
+    local predicate = ISCampingMenu[name]
+    local success, accepted = pcall(predicate, item)
+    if not success and type(predicate) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(name, accepted)
+    end
     return success and accepted == true
 end
 

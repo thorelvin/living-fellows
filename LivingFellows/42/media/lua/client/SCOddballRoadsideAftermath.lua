@@ -17,6 +17,9 @@ local function native(name, ...)
     local method = bridge and bridge[name]
     if type(method) ~= "function" then return false end
     local ok, result = pcall(method, ...)
+    if not ok and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(name, result)
+    end
     return ok and result == true
 end
 

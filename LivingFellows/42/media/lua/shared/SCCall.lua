@@ -15,6 +15,29 @@ local nativeCallTracer = nil
 local nextCleanupLog = {}
 local cleanupLogCooldownMs = 60000
 
+local engineFailures = {}
+local engineFailureCount = 0
+
+local function printEngineFailure(name, message)
+    local firstLine = tostring(message):match("^[^\r\n]*")
+    print("[LivingFellows][engine] " .. name .. " threw: " .. firstLine)
+end
+
+local function logEngineFailure(name, message)
+    if type(name) ~= "string" or engineFailures[name] or engineFailureCount >= 256 then return end
+    engineFailures[name] = true
+    engineFailureCount = engineFailureCount + 1
+    pcall(printEngineFailure, name, message)
+end
+
+Call.logEngineFailure = logEngineFailure
+
+-- Observe the protected status without packing or truncating the result.
+local function engineResult(name, ok, ...)
+    if not ok then logEngineFailure(name, ...) end
+    return ok, ...
+end
+
 local function lookupMember(object, name)
     return object[name]
 end
@@ -176,43 +199,15 @@ end
 function Call.method(object, name, ...)
     local resolved, callback, isNative = resolveMethod(object, name)
     if not resolved then return false, callback end
-    traceNative(name, isNative)
-    local count = select("#", ...)
-    if count == 0 then return pcall(callback, object) end
-    if count == 1 then
-        local a = ...
-        return pcall(callback, object, a)
-    end
-    if count == 2 then
-        local a, b = ...
-        return pcall(callback, object, a, b)
-    end
-    if count == 3 then
-        local a, b, c = ...
-        return pcall(callback, object, a, b, c)
-    end
-    return pcall(callback, object, ...)
+    if isNative and nativeCallTracer ~= nil then nativeCallTracer(name) end
+    return engineResult(name, pcall(callback, object, ...))
 end
 
 function Call.static(object, name, ...)
     local resolved, callback, isNative = resolveStatic(object, name)
     if not resolved then return false, callback end
-    traceNative(name, isNative)
-    local count = select("#", ...)
-    if count == 0 then return pcall(callback) end
-    if count == 1 then
-        local a = ...
-        return pcall(callback, a)
-    end
-    if count == 2 then
-        local a, b = ...
-        return pcall(callback, a, b)
-    end
-    if count == 3 then
-        local a, b, c = ...
-        return pcall(callback, a, b, c)
-    end
-    return pcall(callback, ...)
+    if isNative and nativeCallTracer ~= nil then nativeCallTracer(name) end
+    return engineResult(name, pcall(callback, ...))
 end
 
 -- Value-first adapter used by gameplay code. Its ordering and fixed four-value
@@ -234,7 +229,10 @@ function Call.value(object, name, ...)
         local x, y, z = ...
         ok, a, b, c, d = pcall(callback, object, x, y, z)
     else ok, a, b, c, d = pcall(callback, object, ...) end
-    if not ok then return nil, false, tostring(a) end
+    if not ok then
+        logEngineFailure(name, a)
+        return nil, false, tostring(a)
+    end
     return a, true, b, c, d
 end
 

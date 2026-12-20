@@ -297,6 +297,9 @@ local function safeMethod(object, methodName, ...)
     end
     local ok, value, second = pcall(method, object, ...)
     if not ok then
+        if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(methodName, value)
+        end
         return nil
     end
     return value, second

@@ -20,6 +20,9 @@ local function call(actor, key, ...)
     if not okay or type(callback) ~= "function" then return nil end
     local success, value = pcall(callback, actor, ...)
     if success then return value, true end
+    if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(key, value)
+    end
 end
 
 local function api(owner, key, actor)

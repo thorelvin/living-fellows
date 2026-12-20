@@ -35,7 +35,12 @@ function Lamp.health(player)
     local function read(object,method)
         if SC.GameplayUtil then return (SC.GameplayUtil.call(object,method)) end
         if not object or type(object[method])~="function" then return nil end
-        local okay,value=pcall(object[method],object) if okay then return value end
+        local callback = object[method]
+        local okay, value = pcall(callback, object)
+        if okay then return value end
+        if type(callback) == "function" and SC.Call and type(SC.Call.logEngineFailure) == "function" then
+            SC.Call.logEngineFailure(method, value)
+        end
     end
     local body = read(player, "getBodyDamage")
     return { health = tonumber(read(body, "getOverallBodyHealth")),

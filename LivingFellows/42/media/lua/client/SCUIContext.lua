@@ -58,6 +58,9 @@ local function safeMethod(object, methodName, ...)
     if ok then
         return value
     end
+    if SC.Call and type(SC.Call.logEngineFailure) == "function" then
+        SC.Call.logEngineFailure(methodName, value)
+    end
     return nil
 end
 
