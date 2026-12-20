@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+local Lifecycle = SC.Lifecycle or {}
 local Host = SC.ApiHost
 local Jobs = {}
 Host.jobs = Jobs
@@ -78,6 +79,7 @@ local function onCancelled(actor, id, reason)
     attempt.cancelled, attempt.actor, attempt.handle = true, nil, nil
     job.target.failures = 0
     recordFinish(job, attempt, "cancelled")
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
 end
 
 local function settle(job, worker, reason)
@@ -138,7 +140,7 @@ local function update(actor, _, job)
         end
         if job.target.failures >= 3 then
             attempt.dropping = true
-            local cancelled, why = camp.cancelJob(job.id)
+            local cancelled, why = camp.cancelJob(job.id, "failed")
             if not cancelled then return true, why end
             recordFinish(job, attempt, "failed")
         else

@@ -47,7 +47,7 @@ end
 function Tasks.startRuntime(scheduler, performance)
     local priorityByLane
     local bound = false
-    reportPerformance = nil
+    reportPerformance = performance
     for _, record in ipairs(Host.ordered()) do
         if record.bound and not Host.disabledReason(record, "tasks") then
             for _, task in ipairs(record.tasks or {}) do
@@ -61,10 +61,7 @@ function Tasks.startRuntime(scheduler, performance)
             end
         end
     end
-    if bound then
-        performance.startSystemMinuteRates()
-        reportPerformance = performance
-    end
+    if bound then performance.startSystemMinuteRates() end
 end
 
 Host.onDisable("tasks", function(record)
@@ -95,6 +92,10 @@ function Host.appendSupportSummary(lines)
     for _, record in ipairs(Host.ordered()) do
         known[record.id] = true
         lines[#lines + 1] = "API add-on " .. record.id .. " " .. record.version .. ": " .. reportState(record)
+        local planRate = reportPerformance and reportPerformance.systemMinuteRate
+            and reportPerformance.systemMinuteRate("api.jobs." .. record.id) or 0
+        lines[#lines + 1] = string.format("API work %s: %d jobs, %d activities, plan %.3f ms/game minute",
+            record.id, record.boundJobs or 0, record.boundActivities or 0, planRate)
         for _, task in ipairs(record.tasks or {}) do
             local metric = "scheduler." .. task.schedulerName
             local rate = reportPerformance and reportPerformance.systemMinuteRate(metric) or 0

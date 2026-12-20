@@ -6,7 +6,7 @@ if SC.Lifecycle then return SC.Lifecycle end
 local Lifecycle = {}
 SC.Lifecycle = Lifecycle
 
--- Positional arguments are internal. Payload fields are draft API 1.0 names.
+-- Positional arguments are internal. Public fields follow the versioned API.
 Lifecycle.contracts = {
     ["actor-death-detected"] = { kind = "call", public = false, args = { "id" },
         senders = { "SCActor.actorService.retireDead" } },
@@ -46,6 +46,15 @@ Lifecycle.contracts = {
         senders = { "SCExpedition.Expedition.start" } },
     ["trip.returned"] = { kind = "notify", public = true, payload = { "trip", "kind", "members", "outcome" },
         senders = { "SCExpedition.Expedition._publishTripReturned" } },
+    ["job.started"] = { kind = "notify", public = true, payload = { "companion", "kind", "job" },
+        senders = { "SCLifecycle.Lifecycle.publishJobStarted" } },
+    ["job.finished"] = { kind = "notify", public = true,
+        payload = { "companion", "kind", "job", "outcome" },
+        senders = { "SCLifecycle.Lifecycle.publishJobFinished" } },
+    ["activity.started"] = { kind = "notify", public = true, payload = { "companion", "kind" },
+        senders = { "SCLifecycle.Lifecycle.publishActivityStarted" } },
+    ["activity.finished"] = { kind = "notify", public = true, payload = { "companion", "kind", "outcome" },
+        senders = { "SCLifecycle.Lifecycle.publishActivityFinished" } },
     ["game.ready"] = { kind = "notify", public = true, payload = {},
         senders = { "SCRuntime.runtime.start" } },
 }
@@ -140,6 +149,30 @@ function Lifecycle.publishDeparture(id, reason)
     if Lifecycle.has("companion.left") then
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
         Lifecycle.notify("companion.left", { companion = id, reason = reason, at = at })
+    end
+end
+
+function Lifecycle.publishJobStarted(companion, kind, job)
+    if Lifecycle.has("job.started") then
+        Lifecycle.notify("job.started", { companion = companion, kind = kind, job = job })
+    end
+end
+
+function Lifecycle.publishJobFinished(companion, kind, job, outcome)
+    if Lifecycle.has("job.finished") then
+        Lifecycle.notify("job.finished", { companion = companion, kind = kind, job = job, outcome = outcome })
+    end
+end
+
+function Lifecycle.publishActivityStarted(companion, kind)
+    if Lifecycle.has("activity.started") then
+        Lifecycle.notify("activity.started", { companion = companion, kind = kind })
+    end
+end
+
+function Lifecycle.publishActivityFinished(companion, kind, outcome)
+    if Lifecycle.has("activity.finished") then
+        Lifecycle.notify("activity.finished", { companion = companion, kind = kind, outcome = outcome })
     end
 end
 

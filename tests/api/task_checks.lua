@@ -64,8 +64,9 @@ end }
 local report = SC.Support.summary()
 SC.ApiHost.events, SC.ApiHost.save = savedEvents, savedStore
 for _, line in ipairs({
-    "Living Fellows API 1.0",
+    "Living Fellows API 1.1",
     "API add-on fixture.tasks 1.0.0: bound",
+    "API work fixture.tasks: 0 jobs, 0 activities, plan 0.000 ms/game minute",
     "API task addon.fixture.tasks.overrun: 4.000 ms/game minute",
     "API task addon.fixture.tasks.broken: 0.000 ms/game minute (bind failed)",
     "API events.dropped: 7",

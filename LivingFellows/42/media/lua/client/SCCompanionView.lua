@@ -99,6 +99,10 @@ local publicActionOwners = {
     SCWorkTransport = "working",
 }
 
+function View.activityId(activity)
+    return publicActivities[activity] or "other"
+end
+
 local function publicActivity(row)
     if row.expeditionAway == true then return "away" end
     local activity = publicActivities[row.activity]

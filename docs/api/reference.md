@@ -22,7 +22,7 @@ Available since API 1.0.
 
 **Value**
 
-`1.0`
+`1.1`
 
 ### `lf.camp`
 
@@ -605,6 +605,42 @@ Available since API 1.1.
 **Fields**
 
 - `define` — function
+
+### `JobKind`
+
+Available since API 1.1.
+
+**Values**
+
+- `barricade`
+- `build`
+- `camp_craft`
+- `clean`
+- `cook`
+- `craft_supply`
+- `farm`
+- `fetch`
+- `forage`
+- `gather_materials`
+- `generator_service`
+- `haul`
+- `inflate_tires`
+- `maintain`
+- `preserve`
+- `production`
+- `radio_work`
+- `refuel_generator`
+- `refuel_vehicle`
+- `repair`
+- `replace_bandage`
+- `sort`
+- `sort_floor`
+- `stack_logs`
+- `trap`
+- `trap_supply`
+- `unload_vehicle`
+- `wash_dressings`
+- `wash_vehicle`
 
 ### `JobPlan`
 
@@ -1535,6 +1571,36 @@ Available since API 1.0.
 
 ## Events
 
+### `activity.finished`
+
+Available since API 1.1.
+
+**Payload**
+
+- `companion`
+- `kind`
+- `outcome`
+
+**Fields**
+
+- `companion` — companion ID
+- `kind` — ActivityId or exact namespaced add-on activity ID
+- `outcome` — WorkOutcome
+
+### `activity.started`
+
+Available since API 1.1.
+
+**Payload**
+
+- `companion`
+- `kind`
+
+**Fields**
+
+- `companion` — companion ID
+- `kind` — ActivityId or exact namespaced add-on activity ID
+
 ### `companion.died`
 
 Available since API 1.0.
@@ -1574,6 +1640,40 @@ Available since API 1.0.
 **Detail**
 
 `The payload is an empty table.`
+
+### `job.finished`
+
+Available since API 1.1.
+
+**Payload**
+
+- `companion`
+- `kind`
+- `job`
+- `outcome`
+
+**Fields**
+
+- `companion` — companion ID
+- `job` — stable camp job ID
+- `kind` — JobKind or exact namespaced add-on job ID
+- `outcome` — WorkOutcome
+
+### `job.started`
+
+Available since API 1.1.
+
+**Payload**
+
+- `companion`
+- `kind`
+- `job`
+
+**Fields**
+
+- `companion` — companion ID
+- `job` — stable camp job ID
+- `kind` — JobKind or exact namespaced add-on job ID
 
 ### `order.changed`
 

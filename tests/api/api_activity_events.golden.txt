@@ -1,0 +1,10 @@
+sc-unobserved	no-events
+sc-refused	no-events
+sc-stock-completed	resting	started	finished	completed
+sc-stock-cancelled	resting	started	finished	cancelled
+sc-stock-failed	resting	started	finished	failed
+sc-addon-refused-pose	activity.fixture:whittle	started	finished	failed
+sc-addon-completed	activity.fixture:whittle	started	finished	completed
+sc-medical-cancel	personal_care	started	finished	cancelled
+sc-medical-timeout	personal_care	started	finished	failed
+sc-medical-completed	personal_care	started	finished	completed

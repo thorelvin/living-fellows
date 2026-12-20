@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+local CoreLifecycle = SC.Lifecycle or {}
 if not SC.Custody and type(require) == "function" then require "SCCustody" end
 local Custody = SC.Custody
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
@@ -3469,6 +3470,10 @@ local function releaseDowntimeResources(actor, state, activity, reason, outcome)
     releaseActivity(actor, activity, reason)
     if effects and effects.after then effects.after(actor, activity) end
     if state and state.active == activity then state.active = nil end
+    if CoreLifecycle.activityEvents then
+        CoreLifecycle.activityEvents.endActivity(actor, activity, outcome
+            or (activity.activityFailurePending and "failed" or AddonActivity.cancelOutcome(reason)))
+    end
     if activity.addon then AddonActivity.report(activity, outcome or "cancelled") end
     return true, reason or "cancelled"
 end
@@ -3518,7 +3523,10 @@ local function failActivity(actor, state, reason, detail, unstarted)
     else
         if activity.addon then activity.addonFailure = reason or "addon_downtime_failed" end
         local released, releaseReason = releaseDowntimeResources(actor, state, activity, reason, "failed")
-        if released ~= true then return true, releaseReason or "native_care_release_pending" end
+        if released ~= true then
+            if CoreLifecycle.activityEvents then activity.activityFailurePending = true end
+            return true, releaseReason or "native_care_release_pending"
+        end
     end
     state.nextEvaluationAt = U().nowMs() + (U().config("downtimeIntervalMs"))
     local service = supervisor()
@@ -4671,8 +4679,17 @@ do
         end
         local begin = definition and definition.begin or Begin.startShared
         local result, reason = begin(actor, state, activity, commands, now)
-        if result ~= nil then return result, reason end
+        if result ~= nil then
+            if CoreLifecycle.activityEvents and result == true and state.active == activity
+                and not activity.activityFailurePending then
+                CoreLifecycle.activityEvents.beginActivity(actor, activity.kind, activity)
+            end
+            return result, reason
+        end
         state.active = activity
+        if CoreLifecycle.activityEvents then
+            CoreLifecycle.activityEvents.beginActivity(actor, activity.kind, activity)
+        end
         if activity.followPause and not activity.recoveryRest
             and not (activity.fact and activity.fact.seatingFor) then
             state.followSitCooldownUntil = now + (U().config("followSitCooldownMs"))
@@ -4947,6 +4964,10 @@ function Completion.release(actor, state, activity, now)
         completed = service.complete(activity.supervisorToken, "completed", {
             activity = activity.kind, verified = true,
         })
+    end
+    if CoreLifecycle.activityEvents then
+        local succeeded = completed == true or (not activity.addon and activity.supervisorToken == nil)
+        CoreLifecycle.activityEvents.endActivity(actor, activity, succeeded and "completed" or "failed")
     end
     if activity.addon then AddonActivity.report(activity, completed and "completed" or "failed") end
     debugTrace(actor, "finish", activity, "completed")

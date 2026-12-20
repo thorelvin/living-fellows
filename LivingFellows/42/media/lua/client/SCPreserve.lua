@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+local Lifecycle = SC.Lifecycle or {}
 if SC.Preserve then return SC.Preserve end
 pcall(require, "SCPreserveRack")
 pcall(require, "SCPreserveJar")
@@ -831,6 +832,7 @@ function Preserve.retireWorker(job, id)
     if target.phase == "review" then
         job.state, job.blocker = "blocked", "preserve_needs_review"
     end
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true
 end
 

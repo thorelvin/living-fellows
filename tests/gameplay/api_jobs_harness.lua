@@ -164,12 +164,18 @@ local schedule = {
     end,
     unregister = function(name) available[name] = nil return true end,
 }
+local nowMs, metricCost = 0, {}
 Host.startRuntime(schedule, {
-    preciseNowMs = function() return 0 end,
-    startSystemMinuteRates = function() end,
-    record = function(system)
-        assert(string.sub(system, 1, 9) == "api.jobs.")
+    preciseNowMs = function()
+        nowMs = nowMs + 2
+        return nowMs
     end,
+    startSystemMinuteRates = function() end,
+    record = function(system, _, ms)
+        assert(string.sub(system, 1, 9) == "api.jobs.")
+        metricCost[system] = (metricCost[system] or 0) + ms
+    end,
+    systemMinuteRate = function(system) return (metricCost[system] or 0) / 2 end,
 })
 local function planOnce()
     assert(available["api.jobs"])(now, 100)
@@ -187,6 +193,11 @@ local competitorOkay, competitor = Life.enqueueJob(rawJob(".perimeter:cap1", { {
 assert(competitorOkay)
 for _ = 1, 5 do planOnce() end
 check(#Life.active().jobs == 2 and #planInputs == 1, "planning enqueues one exact kind in a background slice")
+local workReport = {}
+Host.appendSupportSummary(workReport)
+check(metricCost["api.jobs..perimeter"] == 8 and string.find(table.concat(workReport, "\n"),
+    "API work .perimeter: 4 jobs, 0 activities, plan 4.000 ms/game minute", 1, true),
+    "jobs-only add-ons report bound jobs and planner cost over two game minutes")
 local afterPlan = plannable.camp.get()
 check(planMatches[1] and planInputs[1].center.x == -200 and afterPlan.center.x == workerCamp.x
     and afterPlan.areas[1].x1 ~= -200 and afterPlan.residents[1].role ~= "mutation",
@@ -219,6 +230,11 @@ for _ = 1, 6 do
 end
 check(failedPlans == 5 and Host.disabledReason(Host.ordered()[2], "jobs") == "callback_errors",
     "only five planner errors run before that add-on's job surface is disabled")
+workReport = {}
+Host.appendSupportSummary(workReport)
+check(string.find(table.concat(workReport, "\n"),
+    "API add-on broken.plan 1: bound, jobs disabled (callback_errors)", 1, true),
+    "support reports disabled jobs for the affected add-on")
 check(#planInputs > 1 and planInputs[1] ~= planInputs[2] and planMatches[2],
     "the planner receives fresh camp facts on subsequent attempts")
 extraPlans = false

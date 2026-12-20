@@ -2,6 +2,7 @@
 -- Scheduling and scoped patient holds for camp care. Medical owns every effect.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+local Lifecycle = SC.Lifecycle or {}
 SC.MedicalVisits = SC.MedicalVisits or {}
 local V = SC.MedicalVisits
 local holds = setmetatable({}, { __mode = 'k' })
@@ -244,6 +245,7 @@ function V.releaseGoneMedic(job, id)
     job.assignedId,job.reservedBy,job.state,job.leaseUntil=job.target.patientId,nil,'pending',0
     job.retryAt,job.blocker=0,nil
     changed()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true
 end
 function V.update(helper, _, job, helperRuntime)
@@ -388,6 +390,7 @@ function V.auditOpenJobs(base, budget, scan)
                 if okay then
                     job.assignedId,job.reservedBy,job.state,job.leaseUntil=job.target.patientId,nil,'pending',0
                     job.retryAt,job.blocker,entry.selfFallback=0,nil,true; changed()
+                    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
                 end
                 return true,'medical_visit_medic_left'
             elseif entry.selfFallback~=true and now()>=(tonumber(entry.waitUntil) or 0)
@@ -399,6 +402,7 @@ function V.auditOpenJobs(base, budget, scan)
                         job.assignedId,job.reservedBy,job.state,job.leaseUntil=job.target.patientId,nil,'pending',0
                         job.retryAt,job.blocker=0,nil
                         entry.selfFallback,entry.phase=true,'waiting'; changed()
+                        if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
                         return true,'medical_visit_self_fallback'
                     end
                 end

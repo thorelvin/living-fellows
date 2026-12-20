@@ -15,8 +15,21 @@ end
 
 assert(API.version == SC.ApiDescriptor.properties["API.version"].value)
 for _ in pairs(API.deprecated) do error("A1 declares no deprecated methods") end
-assert(API.supports("1.0") and not API.supports("1.1") and not API.supports("2.0")
-    and not API.supports("1.00") and not API.supports(nil), "API version comparison")
+assert(API.supports("1.0") and API.supports("1.1") and not API.supports("1.2")
+    and not API.supports("2.0") and not API.supports("1.00") and not API.supports(nil), "API version comparison")
+for key, values in pairs({
+    jobKinds = SC.ApiDescriptor.records.JobKind.values,
+    activityIds = SC.ApiDescriptor.snapshot.ActivityId.values,
+    outcomes = SC.ApiDescriptor.records.WorkOutcome.values,
+}) do
+    local lookup = Host.eventValues[key]
+    local count = 0
+    for _ in pairs(lookup) do count = count + 1 end
+    assert(count == #values, "unexpected entry in event values " .. key)
+    for _, value in ipairs(values) do
+        assert(lookup[value] == true, "public event value missing " .. value)
+    end
+end
 assert(not Host.hasAddons() and #API.addons() == 0)
 assert(API.addon(setmetatable({}, {})) == nil, "registration does not use foreign metamethods")
 for _, id in ipairs({ "ab", "Example.addon", "example_addon", "example:addon", string.rep("x", 49) }) do
@@ -24,7 +37,7 @@ for _, id in ipairs({ "ab", "Example.addon", "example_addon", "example:addon", s
     assert(not handle and reason == "addon_id_invalid", "accepted a bad add-on id " .. id)
 end
 
-local descriptor = definition("zeta.addon")
+local descriptor = definition("zeta.addon", "1.1")
 local zeta = assert(API.addon(descriptor))
 descriptor.version = "edited"
 local alpha = assert(API.addon(definition("alpha-addon")))
@@ -32,9 +45,9 @@ local duplicate, duplicateReason = API.addon(definition("alpha-addon"))
 assert(not duplicate and duplicateReason == "addon_id_taken", "accepted a taken add-on id")
 assert(type(zeta.isActive) == "function" and zeta.isActive() == false and #Host.ordered() == 0)
 
-local _, higher = API.addon(definition("future.addon", "2.0"))
-assert(higher == "needs API 2.0; this Living Fellows provides 1.0")
-API.addon(definition("future.addon", "2.0"))
+local _, higher = API.addon(definition("future.addon", "1.2"))
+assert(higher == "needs API 1.2; this Living Fellows provides 1.1")
+API.addon(definition("future.addon", "1.2"))
 assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true), "version refusal logs once")
 local scan = API.addons()
 assert(#scan == 2 and scan[1].id == "alpha-addon" and scan[2].id == "zeta.addon"

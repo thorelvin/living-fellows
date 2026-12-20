@@ -37,6 +37,22 @@ local hooks = {
         if fn then Lifecycle.on("trip.returned", "api", fn)
         else Lifecycle.off("trip.returned", "api") end
     end,
+    ["job.started"] = function(fn)
+        if fn then Lifecycle.on("job.started", "api", fn)
+        else Lifecycle.off("job.started", "api") end
+    end,
+    ["job.finished"] = function(fn)
+        if fn then Lifecycle.on("job.finished", "api", fn)
+        else Lifecycle.off("job.finished", "api") end
+    end,
+    ["activity.started"] = function(fn)
+        if fn then Lifecycle.on("activity.started", "api", fn)
+        else Lifecycle.off("activity.started", "api") end
+    end,
+    ["activity.finished"] = function(fn)
+        if fn then Lifecycle.on("activity.finished", "api", fn)
+        else Lifecycle.off("activity.finished", "api") end
+    end,
     ["game.ready"] = function(fn)
         if fn then Lifecycle.on("game.ready", "api", fn)
         else Lifecycle.off("game.ready", "api") end
@@ -45,6 +61,30 @@ local hooks = {
 
 local function id(value)
     return type(value) == "string" and #value <= 96 and string.sub(value, 1, 3) == "sc-"
+end
+
+local Work = {
+    kindByEvent = {
+        ["job.started"] = "jobKinds", ["job.finished"] = "jobKinds",
+        ["activity.started"] = "activityIds", ["activity.finished"] = "activityIds",
+    },
+    jobEvents = {}, activityEvents = {}, jobSerial = 0,
+}
+
+function Work.jobId(value)
+    return type(value) == "string" and #value >= 5 and #value <= 96
+        and string.sub(value, 1, 4) == "job:"
+end
+
+function Work.validPayload(name, source, category)
+    local values = Host.eventValues
+    if not values then return false end
+    if category == "jobKinds" and not Work.jobId(source.job) then return false end
+    if (name == "job.finished" or name == "activity.finished") and not values.outcomes[source.outcome] then
+        return false
+    end
+    local kind = source.kind
+    return type(kind) == "string" and (values[category][kind] == true or SC.StableValue.isAddonKind(kind))
 end
 
 local function membersCopy(source)
@@ -61,6 +101,8 @@ end
 
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
+    local category = Work.kindByEvent[name]
+    if category and not Work.validPayload(name, source, category) then return end
     local copy = {}
     for _, field in ipairs(Lifecycle.contracts[name].payload) do
         local value = source[field]
@@ -184,8 +226,7 @@ function Events.defer(record, surface, kind, callback, first, outcome)
     local payload = first
     if surface == "jobs" then
         if type(first) ~= "table" or getmetatable(first) ~= nil
-            or type(first.id) ~= "string" or #first.id < 5 or #first.id > 96
-            or string.sub(first.id, 1, 4) ~= "job:" or first.kind ~= kind
+            or not Work.jobId(first.id) or first.kind ~= kind
             or first.companion ~= nil and not id(first.companion)
             or first.target ~= nil and type(first.target) ~= "table" then
             return false, "finish_payload_invalid"
@@ -201,6 +242,67 @@ function Events.defer(record, surface, kind, callback, first, outcome)
         callback = callback, data = payload, outcome = outcome })
     if wake then adjustSchedule() end
     return true
+end
+
+-- Stock code sees a nil adapter when neither event in its pair is watched.
+-- Attempts are session-local and retain only the exact active row or token.
+function Work.jobEvents.beginJob(job, companion)
+    if Work.jobAttempts[job] or not id(companion) or not Work.jobId(job.id) then return end
+    Work.jobSerial = Work.jobSerial + 1
+    Work.jobAttempts[job] = { companion = companion, kind = job.type, job = job.id, serial = Work.jobSerial }
+    Lifecycle.publishJobStarted(companion, job.type, job.id)
+end
+
+function Work.jobEvents.endJob(job, outcome)
+    local attempt = Work.jobAttempts[job]
+    if not attempt then return end
+    Work.jobAttempts[job] = nil
+    Lifecycle.publishJobFinished(attempt.companion, attempt.kind, attempt.job, outcome)
+end
+
+function Work.jobEvents.endAllJobs()
+    local ordered = {}
+    for _, attempt in pairs(Work.jobAttempts) do ordered[#ordered + 1] = attempt end
+    Work.jobAttempts, Work.jobSerial = {}, 0
+    table.sort(ordered, function(a, b) return a.serial < b.serial end)
+    for _, attempt in ipairs(ordered) do
+        Lifecycle.publishJobFinished(attempt.companion, attempt.kind, attempt.job, "cancelled")
+    end
+end
+
+function Work.activityEvents.beginActivity(npc, kind, token)
+    if not token or Work.activityAttempts[token] then return end
+    local companion = SC.Registry.idOf(npc)
+    if not id(companion) then return end
+    if not SC.StableValue.isAddonKind(kind) then kind = SC.CompanionView.activityId(kind) end
+    Work.activityAttempts[token] = { actor = npc, companion = companion, kind = kind }
+    Lifecycle.publishActivityStarted(companion, kind)
+end
+
+function Work.activityEvents.endActivity(npc, token, outcome)
+    local attempt = Work.activityAttempts[token]
+    if not attempt or attempt.actor ~= npc then return end
+    Work.activityAttempts[token] = nil
+    Lifecycle.publishActivityFinished(attempt.companion, attempt.kind, outcome)
+end
+
+function Work.updateAdapter(name)
+    local category = Work.kindByEvent[name]
+    if category == "jobKinds" then
+        if listeners["job.started"] or listeners["job.finished"] then
+            if not Work.jobAttempts then Work.jobAttempts = {} end
+            Lifecycle.jobEvents = Work.jobEvents
+        else
+            Lifecycle.jobEvents, Work.jobAttempts, Work.jobSerial = nil, nil, 0
+        end
+    elseif category == "activityIds" then
+        if listeners["activity.started"] or listeners["activity.finished"] then
+            if not Work.activityAttempts then Work.activityAttempts = {} end
+            Lifecycle.activityEvents = Work.activityEvents
+        else
+            Lifecycle.activityEvents, Work.activityAttempts = nil, nil
+        end
+    end
 end
 
 local function attach(record, name, callback)
@@ -220,6 +322,7 @@ local function attach(record, name, callback)
     if #ordered == 0 then
         hooks[name](nil)
         listeners[name] = nil
+        Work.updateAdapter(name)
         attached = attached - 1
         if attached == 0 and privateCount == 0 and not deliveringPrivate then
             ring, head, count = {}, 1, 0
@@ -227,6 +330,7 @@ local function attach(record, name, callback)
         end
     elseif opening then
         hooks[name](function(payload) enqueue(name, payload) end)
+        Work.updateAdapter(name)
         attached = attached + 1
         if attached == 1 and privateCount == 0 and not deliveringPrivate then adjustSchedule() end
     end

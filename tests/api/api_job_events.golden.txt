@@ -1,0 +1,41 @@
+unclaimed cancel | sort | absent | -
+claim and heartbeat | sort | active | start
+refused completion | sort | active | -
+completion | sort | absent | finish:completed
+refused native cancellation | sort | reserved | start
+release after cancellation refusal | sort | absent | finish:cancelled
+reserved cancel | repair | absent | start,finish:cancelled
+build stage ends the lease | build | pending | start,finish:completed
+player takes over the next build stage | build | manual | start,finish:cancelled
+player releases an unclaimed build | build | absent | -
+block and repeated block | sort | blocked | start,finish:failed
+blocked job reclaims same id | sort | absent | start,finish:completed
+reserve to expire | sort | reserved | start
+reserved lease expires | sort | pending | finish:cancelled
+start recovered lease | sort | active | start
+active lease expiry refuses | sort | active | -
+active expiry and reclaim same beat | sort | reserved | finish:cancelled,start
+ordinary release | sort | pending | finish:cancelled
+released row removal | sort | absent | -
+refused camp restore | sort | reserved | start
+restore cancels old row | sort | pending | finish:cancelled
+restored row owns a fresh attempt | sort | absent | start,finish:completed
+add-on begins | event.worker:patrol | active | start
+add-on native save cancellation | event.worker:patrol | active | finish:cancelled
+add-on lease release deduplicates native cancellation | event.worker:patrol | pending | -
+add-on failure 1 | event.worker:patrol | blocked | start,finish:failed
+add-on failure 2 | event.worker:patrol | blocked | start,finish:failed
+add-on failure 3 | event.worker:patrol | absent | start,finish:failed
+gather parent pauses | gather_materials | pending | start,finish:cancelled
+gather worker removal journal is a cancellation | gather_materials | absent | start,finish:cancelled
+gather parent completes verified delivery | gather_materials | absent | start,finish:completed
+production parent pauses | production | pending | start,finish:cancelled
+production parent cancels | production | absent | start,finish:cancelled
+production parent completes | production | absent | start,finish:completed
+medical worker fallback | replace_bandage | pending | start,finish:cancelled
+preservation retirement parks saved work | preserve | blocked | start,finish:cancelled
+only finish channel watched | sort | absent | finish:completed
+worker retirement | repair | absent | finish:cancelled
+companion leaves camp duty | repair | pending | finish:cancelled
+camp abandon | repair | absent | finish:cancelled
+no job watchers | sort | absent | -

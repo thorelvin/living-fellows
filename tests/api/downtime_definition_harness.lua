@@ -167,6 +167,12 @@ for _, record in ipairs(Host.ordered()) do byId[record.id] = record end
 check(thrown == 5 and Host.disabledReason(byId["faulty.candidate"], "downtime") == "callback_errors"
     and Host.disabledReason(byId["faulty.candidate"], "events") == nil,
     "only five candidate errors run and only the downtime surface is disabled")
+local summary = {}
+Host.appendSupportSummary(summary)
+local report = table.concat(summary, "\n")
+check(string.find(report, "API work .camp.habits: 0 jobs, 13 activities, plan 0.000 ms/game minute", 1, true)
+    and string.find(report, "bound, downtime disabled (callback_errors)", 1, true),
+    "support reports bound activities and disabled downtime")
 
 check(seat.finish(companionId, "completed") == true and installed and #finishes == 0,
     "the trusted finish is deferred through the private event queue")

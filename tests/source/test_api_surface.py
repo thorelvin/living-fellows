@@ -11,6 +11,7 @@ import sys
 
 from custody_registrations import tokenize
 from test_config_contract import lua_string
+from test_job_types import LuaSource, registry_entries
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -100,6 +101,12 @@ def load_descriptor(path):
                 raise ValueError(f"{kind} {name}: expected a declaration")
             if not isinstance(entry.get("added"), str) or not VERSION.fullmatch(entry["added"]):
                 raise ValueError(f"{kind} {name}: missing API version")
+            payload = entry.get("payload")
+            if payload is not None and (kind != "events" or not isinstance(payload, list)
+                    or not all(isinstance(field, str) for field in payload)
+                    or len(payload) != len(set(payload)) or not isinstance(entry.get("fields"), dict)
+                    or set(payload) != set(entry["fields"])):
+                raise ValueError(f"{kind} {name}: payload order must list every field once")
             result[kind, name] = entry
     for (kind, name), entry in result.items():
         if kind != "deprecated":
@@ -140,6 +147,19 @@ def runtime_catalog(declarations):
         lines.append(f"        [{quote(name)}] = {{ voices = {{ {keys} }}, placeholders = {{ {slots} }} }},")
     lines.append("    },")
     events = sorted(name for kind, name in declarations if kind == "events")
+    ordered_events = {name: declarations["events", name]["payload"] for name in events
+                      if "payload" in declarations["events", name]}
+    if ordered_events:
+        lifecycle = PROJECT / "LivingFellows/42/media/lua/shared/SCLifecycle.lua"
+        source = LuaSource(lifecycle.read_text(encoding="utf-8-sig"))
+        contracts = source.find(["Lifecycle", ".", "contracts", "=", "{"])
+        if len(contracts) != 1:
+            raise ValueError("expected one SCLifecycle contract table")
+        runtime_events = Literal(source.tokens, contracts[0] + 4).table()
+        for name, payload in ordered_events.items():
+            event = runtime_events.get(name, {})
+            if event.get("public") is not True or event.get("payload") != payload:
+                raise ValueError(f"{name}: public payload order differs from SCLifecycle")
     if events:
         lines.append("    events = {")
         lines.extend(f"        [{quote(name)}] = true," for name in events)
@@ -185,6 +205,22 @@ def runtime_catalog(declarations):
             keys = " ".join(f"[{quote(pose)}] = true," for pose in sorted(allowed))
             value = "{ " + keys + " }" if keys else "{}"
             lines.append(f"        [{quote(place)}] = {value},")
+        lines.append("    },")
+    job_kinds = declarations.get(("records", "JobKind"), {}).get("values")
+    if job_kinds is not None:
+        camp_jobs = PROJECT / "LivingFellows/42/media/lua/shared/SCCampJobs.lua"
+        real_kinds = registry_entries(LuaSource(camp_jobs.read_text(encoding="utf-8-sig")))
+        if not isinstance(job_kinds, list) or len(job_kinds) != len(real_kinds) or set(job_kinds) != set(real_kinds):
+            raise ValueError("public job kinds differ from the built-in camp job save IDs")
+        lines.append("    eventValues = {")
+        for group, values in (
+            ("jobKinds", job_kinds),
+            ("activityIds", declarations["snapshot", "ActivityId"]["values"]),
+            ("outcomes", declarations["records", "WorkOutcome"]["values"]),
+        ):
+            lines.append(f"        {group} = {{")
+            lines.extend(f"            [{quote(value)}] = true," for value in sorted(values))
+            lines.append("        },")
         lines.append("    },")
     lines.extend(("}", CATALOG_END))
     return "\n".join(lines)

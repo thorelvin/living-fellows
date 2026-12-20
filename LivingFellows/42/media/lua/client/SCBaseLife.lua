@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+local Lifecycle = SC.Lifecycle or {}
 if not SC.CampJobs and type(require) == "function" then require "SCCampJobs" end
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
@@ -2217,6 +2218,7 @@ function BaseLife.removeZone(id)
                 local job = base.jobs[jobIndex]
                 if job.type == rule.kind and type(job.target) == "table" and job.target.zoneId == id then
                     table.remove(base.jobs, jobIndex)
+                    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
                 end
             end
         end
@@ -3215,6 +3217,9 @@ local function removeGatherJobs(base, orderId, result, actorId)
                 while #base.completed > 24 do table.remove(base.completed, 1) end
             end
             table.remove(base.jobs, index)
+            if Lifecycle.jobEvents then
+                Lifecycle.jobEvents.endJob(job, result ~= nil and actorId == nil and "completed" or "cancelled")
+            end
             removed = removed + 1
         end
     end
@@ -3342,6 +3347,7 @@ function BaseLife.pauseGatherOrder(id, reason)
         if job.type == "gather_materials" and type(job.target) == "table"
             and job.target.orderId == id then
             job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
+            if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
         end
     end
     return true, order
@@ -3832,6 +3838,7 @@ local function removeProductionJobs(base, orderId, result, actorId)
               table.remove(base.jobs, index)
               removed = removed + 1
             end
+            if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, result ~= nil and "completed" or "cancelled") end
         end
     end
     return removed
@@ -4497,6 +4504,7 @@ function BaseLife.pauseProductionOrder(id, reason)
         if job.type == "production" and type(job.target) == "table"
             and job.target.orderId == id then
             job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
+            if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
         end
     end
     bumpWorkConsistencyRevision()
@@ -5175,6 +5183,7 @@ function BaseLife.advanceBuildStage(id, actorId)
     job.recipeId = stages[job.stageIndex]
     job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
     job.blocker, job.retryAt, job.updatedAt = nil, 0, now()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "completed") end
     return true, job
 end
 
@@ -5196,6 +5205,7 @@ function BaseLife.takeOverBuild(id)
     end
     job.state, job.reservedBy, job.leaseUntil = "manual", nil, 0
     job.blocker, job.updatedAt = nil, now()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true, job
 end
 
@@ -5334,6 +5344,7 @@ function BaseLife.releaseGoneWorkerJob(job, index, base)
         retireOrderWorker(base, job.type, operations.orderByFamily(base, policy.orderFamily, orderId), owner)
     end
     bumpWorkConsistencyRevision()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true, "expired_job_worker_gone"
 end
 
@@ -5381,6 +5392,7 @@ local function retireResidentJob(base, job, index, id)
         if policy.retireManaged and job.assignedId and job.assignedId ~= id then
             -- Preserve a different worker's explicit assignment and receipt.
             job.reservedBy, job.leaseUntil, job.state = nil, 0, "pending"
+            if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
             return true
         end
         if BaseLife.releaseGoneWorkerJob(job, index, base) then return true end
@@ -5398,11 +5410,13 @@ local function retireResidentJob(base, job, index, id)
             if job.assignedId == id then job.assignedId = nil end
             job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
             job.attempts, job.retryAt, job.blocker, job.updatedAt = 0, 0, nil, now()
+            if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
             return true
         end
     end
     job.state, job.reservedBy, job.leaseUntil, job.updatedAt = "cancelled", nil, 0, now()
     table.remove(base.jobs, index)
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true
 end
 
@@ -5455,6 +5469,7 @@ local function releaseExpiredJob(job)
         job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
         job.updatedAt = now()
         bumpWorkConsistencyRevision()
+        if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
         return true
     end
     if job.state ~= "active" then return false, "job_not_active" end
@@ -5473,6 +5488,7 @@ local function releaseExpiredJob(job)
     job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
     job.updatedAt, job.blocker = now(), nil
     bumpWorkConsistencyRevision()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true
 end
 
@@ -5712,6 +5728,7 @@ function BaseLife.claimJob(actorId, accept)
                 and job.target.toolReturnOnly and job.target.productionTools
             if not returningTools and (not order or orderIsTerminal(order) or not assigned) then
                 table.remove(base.jobs, index)
+                if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
                 staleRemoved = true
             end
         end
@@ -5778,6 +5795,7 @@ function BaseLife.claimJob(actorId, accept)
     if SC.WorkVoice and type(SC.WorkVoice.jobEvent) == "function" then
         pcall(SC.WorkVoice.jobEvent, "start", best, actorId)
     end
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.beginJob(best, actorId) end
     return best, "job_claimed"
 end
 
@@ -5878,6 +5896,7 @@ function BaseLife.releaseJob(id, actorId, reason)
     job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
     job.blocker = reason and cleanText(reason, "released", 160) or nil
     job.updatedAt = now()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true, job, retainedCargo
 end
 
@@ -6002,6 +6021,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
             "blocked " .. tostring(job.type), worker ~= nil
                 and job.blocker .. " worker=" .. tostring(worker) or job.blocker)
     end
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "failed") end
     return true, job
 end
 
@@ -6040,10 +6060,11 @@ function BaseLife.completeJob(id, actorId, result)
     if SC.WorkVoice and type(SC.WorkVoice.jobEvent) == "function" then
         pcall(SC.WorkVoice.jobEvent, "done", job, actorId)
     end
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "completed") end
     return true, job
 end
 
-function BaseLife.cancelJob(id)
+function BaseLife.cancelJob(id, outcome)
     local base = activeBase()
     local job, index
     if base then job, index = findById(base.jobs, id) end
@@ -6067,6 +6088,7 @@ function BaseLife.cancelJob(id)
     job.state, job.reservedBy, job.leaseUntil = "cancelled", nil, 0
     job.updatedAt = now()
     table.remove(base.jobs, index)
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, outcome == "failed" and "failed" or "cancelled") end
     return true, job
 end
 
@@ -6137,6 +6159,7 @@ function operations.settleAbandonedJob(base, job, reason)
     if current ~= job then return false, "camp_job_changed_during_pause" end
     job.state, job.reservedBy, job.leaseUntil, job.updatedAt = "cancelled", nil, 0, now()
     table.remove(base.jobs, index)
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
     return true
 end
 
@@ -6203,6 +6226,7 @@ operations.abandonSteps = {
             if policy and (policy.abandonMethod or policy.removeOnAbandon) then
                 -- Orders and camp-wide receipts were settled in the earlier steps.
                 table.remove(base.jobs, index)
+                if Lifecycle.jobEvents then Lifecycle.jobEvents.endJob(job, "cancelled") end
             elseif job and job.state ~= "completed" and job.state ~= "cancelled" then
                 local okay, reason = BaseLife.cancelJob(id)
                 if okay ~= true then
@@ -7841,6 +7865,7 @@ function BaseLife.restore(source)
         autoFloorScan, autoFloorLinks = nil, {}
         refreshRestoredProtection(priorRestrictions, document.restrictions)
         operations.jobCustodyCommitted = true
+        if Lifecycle.jobEvents then Lifecycle.jobEvents.endAllJobs() end
         return true, document
     end
     local stable, reason = stableCopy(source, 24, { count = 65536 })
@@ -7864,6 +7889,7 @@ function BaseLife.restore(source)
     refreshRestoredProtection(priorRestrictions, document.restrictions)
     operations.jobCustodyCommitted = true
     operations.reportOrphanJobs(stable)
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endAllJobs() end
     return true, document
 end
 
@@ -7877,6 +7903,7 @@ function BaseLife.reset()
     autonomousWorkerCursor, autonomousRetryAt = 0, {}
     autoFloorScan, autoFloorLinks = nil, {}
     bumpWorkConsistencyRevision()
+    if Lifecycle.jobEvents then Lifecycle.jobEvents.endAllJobs() end
 end
 
 BaseLife.reset()

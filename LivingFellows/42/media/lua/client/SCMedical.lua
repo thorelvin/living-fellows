@@ -3,6 +3,7 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
+local CoreLifecycle = SC.Lifecycle or {}
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Dialogue and type(require) == "function" then pcall(require, "SCDialogue") end
 if not SC.MedicalProcedures and type(require) == "function" then pcall(require, "SCMedicalProcedures") end
@@ -1339,11 +1340,32 @@ function FirstAid.release(helper, state, reason)
     return true
 end
 
-local function releaseTreatmentResources(helper, state, reason)
+-- Downtime proposes replacement, but the treatment state owns it through
+-- removal, redressing and any native token handoff.
+function FirstAid.activityStarted(helper, state)
+    if state.dirtyOnly and state.patient == helper then
+        CoreLifecycle.activityEvents.beginActivity(helper, "replace_bandage", state)
+    end
+end
+
+function FirstAid.activityEnded(helper, state, outcome, reason)
+    if not (state and state.dirtyOnly and state.patient == helper) then return end
+    if outcome == nil then
+        local failed = state.activityFailurePending or reason == "protected_pose_moved"
+            or type(reason) == "string" and string.find(reason, "phase_timeout:", 1, true) == 1
+        outcome = failed and "failed" or "cancelled"
+    end
+    CoreLifecycle.activityEvents.endActivity(helper, state, outcome)
+end
+
+local function releaseTreatmentResources(helper, state, reason, activityOutcome)
     state = state or treatmentState[helper]
     if not state then return true, reason or "no_treatment" end
     local stopped, stopReason = FirstAid.release(helper, state, reason or "medical_cancelled")
-    if not stopped then return false, stopReason or "medical_cancellation_pending" end
+    if not stopped then
+        if CoreLifecycle.activityEvents and activityOutcome == "failed" then state.activityFailurePending = true end
+        return false, stopReason or "medical_cancellation_pending"
+    end
     local rolledBack = rollbackEmergencyBandage(state.inventory,
         state.emergencyTransaction)
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function" then
@@ -1365,6 +1387,7 @@ local function releaseTreatmentResources(helper, state, reason)
         state.emergencyTransaction = nil
         Medical.releasePatient(helper)
         treatmentState[helper] = nil
+        if CoreLifecycle.activityEvents then FirstAid.activityEnded(helper, state, activityOutcome, reason) end
     end
     return rolledBack, rolledBack and (reason or "cancelled")
         or "treatment_rollback_failed"
@@ -1382,7 +1405,7 @@ local function clearTreatment(helper, state, reason, detail)
         end
         retries[state.patient] = U().nowMs() + 5000
     end
-    local rolledBack, finalReason = releaseTreatmentResources(helper, state, reason)
+    local rolledBack, finalReason = releaseTreatmentResources(helper, state, reason, "failed")
     if not rolledBack and state and state.firstAidToken then
         -- A transient custody read must not abandon the stock queue owner.
         local owner = supervisor()
@@ -1395,7 +1418,8 @@ local function clearTreatment(helper, state, reason, detail)
         finalReason = "treatment_rollback_failed"
         if state then state.emergencyTransaction = nil end
         Medical.releasePatient(helper)
-    treatmentState[helper] = nil
+        treatmentState[helper] = nil
+        if CoreLifecycle.activityEvents then FirstAid.activityEnded(helper, state, "failed") end
     end
     local service = supervisor()
     local token = state and state.supervisorToken
@@ -1430,6 +1454,7 @@ local function startRipAnimation(helper, state)
     })
     if transitioned ~= true then return clearTreatment(helper, state,
         transitionReason or "animation_phase_rejected") end
+    if CoreLifecycle.activityEvents then FirstAid.activityStarted(helper, state) end
     return true, "ripping_emergency_bandage"
 end
 
@@ -1674,6 +1699,7 @@ function FirstAid.start(helper, state, assessment, wound, clinical)
         accepted, reason = FirstAid.queue(helper, state, wound, kind)
     end
     if not accepted then return clearTreatment(helper, state, reason) end
+    if CoreLifecycle.activityEvents then FirstAid.activityStarted(helper, state) end
     treatmentSpeech(helper, state, assessment, wound)
     return true, reason
 end
@@ -1740,6 +1766,7 @@ local function startBandageAnimation(helper, state)
     })
     if transitioned ~= true then return clearTreatment(helper, state,
         transitionReason or "animation_phase_rejected") end
+    if CoreLifecycle.activityEvents then FirstAid.activityStarted(helper, state) end
     if wound or state.medicineKind then treatmentSpeech(helper, state, assessment, wound) end
     return true, "treatment_animation_started"
 end
@@ -1854,7 +1881,7 @@ local function finishEmergencyRip(helper, state, startVisual)
         parentToken and parentToken.serial or nil)
     if began ~= true then
         local rolledBack = releaseTreatmentResources(helper, state,
-            beginReason or "emergency_apply_owner_rejected")
+            beginReason or "emergency_apply_owner_rejected", "failed")
         return false, rolledBack and (beginReason or "emergency_apply_owner_rejected")
             or "treatment_rollback_failed"
     end
@@ -2075,6 +2102,7 @@ function FirstAid.finish(helper, state, wound)
         if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
             service.fail(state.supervisorToken, verifyReason or "verification_failed")
         end
+        if CoreLifecycle.activityEvents then FirstAid.activityEnded(helper, state, "failed") end
         return false, verifyReason or "verification_failed"
     end
     local verifiedAssessment = Medical.assess(state.patient)
@@ -2094,6 +2122,7 @@ function FirstAid.finish(helper, state, wound)
                 woundIndex = wound.index,
             })
         end
+        if CoreLifecycle.activityEvents then FirstAid.activityEnded(helper, state, "failed") end
         return false, "verification_failed"
     end
     -- Record the actual patient result once per completed treatment. In
@@ -2138,12 +2167,17 @@ function FirstAid.finish(helper, state, wound)
         })
     end
     local service = supervisor()
+    local completed
     if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
-        service.complete(state.supervisorToken,
+        completed = service.complete(state.supervisorToken,
             state.splintOnly and "splinted" or "bandaged", {
             woundIndex = wound.index, patientId = U().idOf(state.patient), verified = true,
             native = state.firstAidKind ~= nil,
         })
+    end
+    if CoreLifecycle.activityEvents then
+        local succeeded = completed == true or state.supervisorToken == nil
+        FirstAid.activityEnded(helper, state, succeeded and "completed" or "failed")
     end
     -- Only a verified dressing reaches a private diary, with its real helper.
     if not state.splintOnly and SC.Diary
@@ -2383,6 +2417,7 @@ local function immediateTreatment(helper, patient, assessment, wound, bandage,
     }
     state.bandage = bandage
     state.emergencyTransaction = emergencyTransaction
+    if CoreLifecycle.activityEvents then FirstAid.activityStarted(helper, state) end
     return finishTreatment(helper, state)
 end
 
@@ -3759,6 +3794,9 @@ function Medical.reset(actor)
             elseif state then
                 releaseTreatmentResources(helper, state, "medical_reset_all")
             end
+            if CoreLifecycle.activityEvents and state and treatmentState[helper] == state then
+                FirstAid.activityEnded(helper, state)
+            end
         end
         downed = setmetatable({}, { __mode = "k" })
         treatmentState = setmetatable({}, { __mode = "k" })
@@ -3791,8 +3829,10 @@ function Medical.releaseActor(actor)
         elseif state then
             releaseTreatmentResources(helper, state, "medical_actor_released")
         end
+        local pending = treatmentState[helper]
         Medical.releasePatient(helper)
-    treatmentState[helper] = nil
+        treatmentState[helper] = nil
+        if CoreLifecycle.activityEvents and pending then FirstAid.activityEnded(helper, pending) end
     end
     downed[actor] = nil
     if SC.MedicalMaintenance then SC.MedicalMaintenance.releaseActor(actor) end

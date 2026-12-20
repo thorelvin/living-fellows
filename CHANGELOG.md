@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.407 - Public work events
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Adds API 1.1 job and downtime events and reports each add-on's registered work and planning cost.
+
 ## 0.27.406 - Add-on downtime templates
 
 Bridge protocol 42.22-isocompanion-41.

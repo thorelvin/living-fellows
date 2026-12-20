@@ -2,7 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
-local version = "1.0"
+local version = "1.1"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host
@@ -127,10 +127,14 @@ local publicCatalog = {
         ["voice.wood.timber"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
     },
     events = {
+        ["activity.finished"] = true,
+        ["activity.started"] = true,
         ["companion.died"] = true,
         ["companion.left"] = true,
         ["companion.recruited"] = true,
         ["game.ready"] = true,
+        ["job.finished"] = true,
+        ["job.started"] = true,
         ["order.changed"] = true,
         ["trip.departed"] = true,
         ["trip.returned"] = true,
@@ -173,8 +177,63 @@ local publicCatalog = {
         ["point"] = { ["kneel"] = true, ["look_around"] = true, ["read"] = true, ["search"] = true, ["work_hands"] = true, },
         ["seat"] = { ["read"] = true, ["search"] = true, ["work_hands"] = true, },
     },
+    eventValues = {
+        jobKinds = {
+            ["barricade"] = true,
+            ["build"] = true,
+            ["camp_craft"] = true,
+            ["clean"] = true,
+            ["cook"] = true,
+            ["craft_supply"] = true,
+            ["farm"] = true,
+            ["fetch"] = true,
+            ["forage"] = true,
+            ["gather_materials"] = true,
+            ["generator_service"] = true,
+            ["haul"] = true,
+            ["inflate_tires"] = true,
+            ["maintain"] = true,
+            ["preserve"] = true,
+            ["production"] = true,
+            ["radio_work"] = true,
+            ["refuel_generator"] = true,
+            ["refuel_vehicle"] = true,
+            ["repair"] = true,
+            ["replace_bandage"] = true,
+            ["sort"] = true,
+            ["sort_floor"] = true,
+            ["stack_logs"] = true,
+            ["trap"] = true,
+            ["trap_supply"] = true,
+            ["unload_vehicle"] = true,
+            ["wash_dressings"] = true,
+            ["wash_vehicle"] = true,
+        },
+        activityIds = {
+            ["away"] = true,
+            ["combat"] = true,
+            ["following"] = true,
+            ["guarding"] = true,
+            ["idle"] = true,
+            ["moving"] = true,
+            ["other"] = true,
+            ["personal_care"] = true,
+            ["resting"] = true,
+            ["scavenging"] = true,
+            ["social"] = true,
+            ["unavailable"] = true,
+            ["vehicle"] = true,
+            ["working"] = true,
+        },
+        outcomes = {
+            ["cancelled"] = true,
+            ["completed"] = true,
+            ["failed"] = true,
+        },
+    },
 }
 -- END GENERATED API CATALOG
+Host.eventValues = publicCatalog.eventValues
 
 local voiceDataLimits = { depth = 5, entries = 8192, stringBytes = 189 }
 
@@ -639,6 +698,7 @@ local function bindRecord(record)
         local okay, accepted = pcall(binder.callback, record, summary)
         if not okay or accepted == false then Host.disable(record, binder.surface, "bind_failed") end
     end
+    record.boundJobs, record.boundActivities = summary.jobs, summary.activities
     return summary.lines, summary.listeners
 end
 

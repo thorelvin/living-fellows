@@ -234,6 +234,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCApiJobs.lua'),
     (Join-Path $Client 'SCApiViews.lua'),
     (Join-Path $Client 'SCWorkSteps.lua'),
+    (Join-Path $Client 'SCApiTasks.lua'),
     (Join-Path $Gameplay 'api_jobs_harness.lua')) }
 
 @{ Name = 'api-downtime-runtime'; Extended = $true; Files = @(Get-ScGameplayFiles) + @(
@@ -244,6 +245,31 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCApiViews.lua'),
     (Join-Path $Client 'SCWorkSteps.lua'),
     (Join-Path $Gameplay 'api_downtime_harness.lua')) }
+
+@{ Name = 'api-job-events'; Extended = $true
+    Golden = (Join-Path $ProjectRoot 'tests/api/api_job_events.golden.txt')
+    Files = @(Get-ScGameplayFiles) + @(
+        (Join-Path $Shared 'LivingFellowsAPI.lua'),
+        (Join-Path $Client 'SCApiDescriptor.lua'),
+        (Join-Path $Client 'SCApiEvents.lua'),
+        (Join-Path $Client 'SCApiJobs.lua'),
+        (Join-Path $Client 'SCApiViews.lua'),
+        (Join-Path $Client 'SCWorkSteps.lua'),
+        (Join-Path $Client 'SCPreserve.lua'),
+        (Join-Path $ProjectRoot 'tests/api/api_job_events.lua')) }
+
+@{ Name = 'api-activity-events'; Extended = $true
+    Golden = (Join-Path $ProjectRoot 'tests/api/api_activity_events.golden.txt')
+    Files = @(Get-ScGameplayFiles) + @(
+        (Join-Path $Shared 'LivingFellowsAPI.lua'),
+        (Join-Path $Client 'SCApiDescriptor.lua'),
+        (Join-Path $Client 'SCApiEvents.lua'),
+        (Join-Path $Client 'SCCompanionView.lua'),
+        (Join-Path $Client 'SCApiDowntime.lua'),
+        (Join-Path $Client 'SCApiViews.lua'),
+        (Join-Path $Client 'SCWorkSteps.lua'),
+        (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
+        (Join-Path $ProjectRoot 'tests/api/api_activity_events.lua')) }
 
 @{ Name = 'camp-job-orphans'; Extended = $true
     Golden = (Join-Path $Gameplay 'camp_job_orphan_matrix.golden.txt')

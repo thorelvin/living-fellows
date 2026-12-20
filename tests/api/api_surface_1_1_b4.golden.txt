@@ -1,0 +1,6 @@
+events	activity.finished	{"added": "1.1", "fields": {"companion": "companion ID", "kind": "ActivityId or exact namespaced add-on activity ID", "outcome": "WorkOutcome"}, "payload": ["companion", "kind", "outcome"]}
+events	activity.started	{"added": "1.1", "fields": {"companion": "companion ID", "kind": "ActivityId or exact namespaced add-on activity ID"}, "payload": ["companion", "kind"]}
+events	job.finished	{"added": "1.1", "fields": {"companion": "companion ID", "job": "stable camp job ID", "kind": "JobKind or exact namespaced add-on job ID", "outcome": "WorkOutcome"}, "payload": ["companion", "kind", "job", "outcome"]}
+events	job.started	{"added": "1.1", "fields": {"companion": "companion ID", "job": "stable camp job ID", "kind": "JobKind or exact namespaced add-on job ID"}, "payload": ["companion", "kind", "job"]}
+properties	API.version	{"added": "1.0", "type": "string", "value": "1.1"}
+records	JobKind	{"added": "1.1", "values": ["barricade", "build", "camp_craft", "clean", "cook", "craft_supply", "farm", "fetch", "forage", "gather_materials", "generator_service", "haul", "inflate_tires", "maintain", "preserve", "production", "radio_work", "refuel_generator", "refuel_vehicle", "repair", "replace_bandage", "sort", "sort_floor", "stack_logs", "trap", "trap_supply", "unload_vehicle", "wash_dressings", "wash_vehicle"]}

@@ -5,7 +5,7 @@ LivingFellows = LivingFellows or {}
 
 local Descriptor = {
     properties = {
-        ["API.version"] = { added = "1.0", type = "string", value = "1.0" },
+        ["API.version"] = { added = "1.0", type = "string", value = "1.1" },
         ["API.deprecated"] = { added = "1.0", type = "table" },
         ["lf.voice"] = { added = "1.0", type = "VoiceHandle" },
         ["lf.events"] = { added = "1.0", type = "EventHandle" },
@@ -159,6 +159,13 @@ local Descriptor = {
             detail = "At most 16 steps. Use { \"moveTo\", x = x, y = y, z = z }, { \"pose\", WorkPose, milliseconds }, { \"wait\", milliseconds }, or { \"say\", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run." },
         WorkPose = { added = "1.1", values = { "work_hands", "search", "kneel", "read", "look_around" } },
         WorkOutcome = { added = "1.1", values = { "completed", "cancelled", "failed" } },
+        JobKind = { added = "1.1", values = {
+            "barricade", "build", "camp_craft", "clean", "cook", "craft_supply", "farm", "fetch",
+            "forage", "gather_materials", "generator_service", "haul", "inflate_tires", "maintain",
+            "preserve", "production", "radio_work", "refuel_generator", "refuel_vehicle", "repair",
+            "replace_bandage", "sort", "sort_floor", "stack_logs", "trap", "trap_supply", "unload_vehicle",
+            "wash_dressings", "wash_vehicle",
+        } },
         DowntimeHandle = { added = "1.1", fields = { define = "function" } },
         DowntimeFamily = { added = "1.1", values = {
             "chores", "habits", "media", "other", "reading_and_writing", "rest", "the_dead", "washing",
@@ -377,6 +384,17 @@ local Descriptor = {
             fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs",
                 outcome = "return outcome" } },
         ["game.ready"] = { added = "1.0", fields = {}, detail = "The payload is an empty table." },
+        ["job.started"] = { added = "1.1", payload = { "companion", "kind", "job" },
+            fields = { companion = "companion ID", kind = "JobKind or exact namespaced add-on job ID",
+                job = "stable camp job ID" } },
+        ["job.finished"] = { added = "1.1", payload = { "companion", "kind", "job", "outcome" },
+            fields = { companion = "companion ID", kind = "JobKind or exact namespaced add-on job ID",
+                job = "stable camp job ID", outcome = "WorkOutcome" } },
+        ["activity.started"] = { added = "1.1", payload = { "companion", "kind" },
+            fields = { companion = "companion ID", kind = "ActivityId or exact namespaced add-on activity ID" } },
+        ["activity.finished"] = { added = "1.1", payload = { "companion", "kind", "outcome" },
+            fields = { companion = "companion ID", kind = "ActivityId or exact namespaced add-on activity ID",
+                outcome = "WorkOutcome" } },
     },
     snapshot = {
         CampSnapshot = { added = "1.1", fields = {
