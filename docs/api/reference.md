@@ -56,6 +56,14 @@ Available since API 1.0.
 
 `EventHandle`
 
+### `lf.folk`
+
+Available since API 1.2.
+
+**Type**
+
+`FolkHandle`
+
 ### `lf.jobs`
 
 Available since API 1.1.
@@ -241,6 +249,30 @@ Available since API 1.0.
 **Detail**
 
 `Receives only future events on a background scheduler slice. Registering again replaces this add-on's listener for the event.`
+
+### `lf.folk.define`
+
+Available since API 1.2.
+
+**Arguments**
+
+- `definition:FolkDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `folk_definition_invalid`
+- `folk_name_taken`
+- `folk_limit_reached`
+
+**Detail**
+
+`Queues a copied Strange Folk template under the owner's add-on ID. Up to 32 added definitions bind in add-on ID order and share the normal Strange Folk spawn pool.`
 
 ### `lf.isActive`
 
@@ -463,6 +495,7 @@ Available since API 1.0.
 - `companions` — CompanionHandle
 - `downtime` — DowntimeHandle
 - `events` — EventHandle
+- `folk` — FolkHandle
 - `isActive` — function
 - `jobs` — JobHandle
 - `save` — SaveHandle
@@ -615,6 +648,156 @@ Available since API 1.0.
 
 - `off` — function
 - `on` — function
+
+### `FolkChoiceResult`
+
+Available since API 1.2.
+
+**Fields**
+
+- `ask` — optional list of up to eight exact item types taken from the player
+- `give` — optional list of up to eight exact item types handed over by the Folk member
+- `say` — optional beat ID from this template's lines
+- `stage` — optional nonblank stage value, up to 64 bytes
+
+**Detail**
+
+`Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.`
+
+### `FolkContext`
+
+Available since API 1.2.
+
+**Fields**
+
+- `day` — integer world day
+- `hour` — world hour from 0 up to 24
+- `near` — boolean
+- `standing` — FolkStanding
+
+### `FolkDefinition`
+
+Available since API 1.2.
+
+**Fields**
+
+- `canRecruit` — optional function(FolkStory):boolean, only true allows the normal recruitment checks
+- `firstDay` — optional nonnegative whole world day, with the global first eligible day as a minimum
+- `identity` — FolkIdentity
+- `kit` — optional dense array of up to eight distinct exact item types, seeded once at spawn
+- `lines` — optional FolkLines
+- `menu` — optional ordered array of up to eight FolkMenuChoice rows with distinct IDs
+- `moves` — FolkMovement that fits the placement
+- `name` — local ID, 1–47 ASCII bytes, starts with a lowercase letter or digit, followed by lowercase letters, digits, underscores or dashes
+- `voice` — optional FolkVoice, defaults to practical and applies to Dialogue after recruitment
+- `where` — FolkPlacement, exactly one selector
+
+### `FolkHandle`
+
+Available since API 1.2.
+
+**Fields**
+
+- `define` — function
+
+### `FolkIdentity`
+
+Available since API 1.2.
+
+**Detail**
+
+`For non-ASCII text in quoted Lua source, use decimal UTF-8 escapes or a translated string.`
+
+**Fields**
+
+- `extras` — optional dense array of up to eight exact clothing or appearance item types, up to 160 bytes per entry
+- `forename` — nonblank printable text, up to 48 UTF-8 bytes
+- `gender` — female or male
+- `outfit` — native outfit ID, up to 160 bytes
+- `surname` — nonblank printable text, up to 48 UTF-8 bytes
+
+### `FolkLines`
+
+Available since API 1.2.
+
+**Detail**
+
+`Up to 16 local beat IDs with one to four lines each. Lines are printable ASCII and at most 189 bytes. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.`
+
+### `FolkMenuChoice`
+
+Available since API 1.2.
+
+**Fields**
+
+- `choose` — function(FolkStory, FolkContext):FolkChoiceResult or nil
+- `enabled` — optional function(FolkStory, FolkContext):boolean, defaults to normal availability
+- `id` — unique local choice ID, same format as a Folk name
+- `label` — nonblank printable text, up to 48 UTF-8 bytes
+
+**Detail**
+
+`A click revalidates the current actor interaction and passes fresh plain data to the guarded callbacks. A nil result declines the choice.`
+
+### `FolkMovement`
+
+Available since API 1.2.
+
+**Values**
+
+- `post`
+- `pace`
+- `landmark`
+- `roadside`
+
+### `FolkPlacement`
+
+Available since API 1.2.
+
+**Fields**
+
+- `landmark` — one of four selectors, true
+- `roadside` — one of four selectors, true
+- `roomContains` — one of four selectors, dense array of 1–16 case-insensitive literal room fragments
+- `rooms` — one of four selectors, dense array of 1–16 case-insensitive exact room names
+
+**Detail**
+
+`Each room name or fragment is at most 160 bytes. Post and Pace use a room selector. Roadside and Landmark each require the matching outside selector.`
+
+### `FolkStanding`
+
+Available since API 1.2.
+
+**Values**
+
+- `Wary`
+- `Tolerated`
+- `Trusted`
+- `Hostile`
+
+### `FolkStory`
+
+Available since API 1.2.
+
+**Fields**
+
+- `stage` — current stage, starts at unmet
+
+**Detail**
+
+`A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.`
+
+### `FolkVoice`
+
+Available since API 1.2.
+
+**Values**
+
+- `brave`
+- `caring`
+- `cautious`
+- `practical`
 
 ### `JobDefinition`
 

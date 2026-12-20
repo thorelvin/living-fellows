@@ -128,6 +128,8 @@ require "SCOddballElmer"
 require "SCOddballBigChris"
 require "SCOddballTommy"
 require "SCOddballExchange"
+require "SCFolkExchange"
+require "SCAddonFolk"
 require "SCOddballGordon"
 require "SCOddballMorton"
 require "SCOddballMien"
@@ -691,6 +693,9 @@ local function onInitGlobalModData(isNewGame)
         end
         if SC.ApiHost.bindSearch and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindSearch(SC.SupplyCategories.add)
+        end
+        if SC.ApiHost.bindFolk and SC.ApiHost.hasAddons() then
+            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard))
         end
         SC.ApiHost.seal()
     end

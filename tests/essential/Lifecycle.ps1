@@ -26,6 +26,15 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiTasks.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_search_registration_harness.lua'))
 }
+@{ Name = 'api-folk-registration'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSearchDefinition.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Client 'SCApiTasks.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_folk_registration_harness.lua'))
+}
 @{ Name = 'api-events'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
@@ -337,6 +346,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCBanditRaidLoot.lua'),
     (Join-Path $Client 'SCBanditRaids.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCAddonFolk.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'bootstrap_lifecycle_harness.lua')
 ) }
@@ -707,6 +717,26 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCWorkSteps.lua'),
     (Join-Path $Core 'work_steps_harness.lua')) }
+@{ Name = 'folk-choice-exchange'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCVitals.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCTrade.lua'),
+    (Join-Path $Client 'SCFolkExchange.lua'),
+    (Join-Path $ProjectRoot 'tests/api/folk_exchange_harness.lua')) }
 @{ Name = 'trade-persistence-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

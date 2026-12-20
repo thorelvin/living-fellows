@@ -1,0 +1,4 @@
+name=Folk Behavior Fixture
+id=LFFolkBehaviorFixture
+modversion=1.0.0
+require=\LivingFellows

@@ -24,7 +24,7 @@ assert(API.version == "1.2" and API.supports("1.0") and API.supports("1.1") and 
 local zeta = addOn("zeta.example", "1.2")
 local alpha = addOn("alpha.example", "1.2")
 local legacy = addOn("legacy.example", "1.1")
-assert(type(legacy.trips.search) == "function" and legacy.folk == nil, "approved staged handle")
+assert(type(legacy.trips.search) == "function", "approved Search handle")
 
 expectRefusal(alpha, false, "trip_definition_invalid")
 expectRefusal(alpha, setmetatable(spec("meta"), {}), "trip_definition_invalid")

@@ -393,8 +393,15 @@ function Recruitment.startTrial(groupOrId, player, forced)
         return false, "recruitment_origin_copy_failed:" .. tostring(originCopyReason)
     end
     local previous = observePreviousOrder(record.actor)
+    -- Keep the accepted speech preference on the trial receipt. The
+    -- ordinary companion gets it only when the trial completes.
+    local trialOrigin = stableOrigin
+    if stableOrigin.folkFacts and stableOrigin.folkFacts.voice then
+        trialOrigin = U().copyShallow(stableOrigin)
+        trialOrigin.folkFacts = nil
+    end
     local transitioned, transitionReason = SC.Commands.beginFactionTrial(
-        record.actor, stableOrigin, player)
+        record.actor, trialOrigin, player)
     if not transitioned then
         SC.Factions.restoreMemberFromRecruitment(group.id, candidate.key, record.id,
             "transition_rollback")

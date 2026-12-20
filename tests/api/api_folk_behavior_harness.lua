@@ -1,0 +1,158 @@
+-- SPDX-License-Identifier: MIT
+local SC = LivingFellows
+local U, O, F, fixture = SC.GameplayUtil, SC.Oddballs, SC.Factions, FolkBehaviorFixture
+local prefix = "fixture.folk-behavior:"
+local tile = { x = 100, y = 100, z = 0 }
+local room = { getName = function() return "garage" end }
+function tile:getRoom() return room end
+local point = { x = tile.x, y = tile.y, z = tile.z }
+local actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "u2-folk-actor" }
+local data = { SC_Id = actor.id }
+function actor:getModData() return data end
+local player = { x = 101, y = 100, z = 0, square = tile }
+local record = { id = actor.id, actor = actor, recruited = false }
+local age = 3 * 24 + 6
+function getGameTime()
+    return { getWorldAgeHours = function() return age end, getTimeOfDay = function() return 13.5 end }
+end
+local visible, speechAccepted, spoken = true, true, {}
+U.canSee = function() return visible end
+U.gridSquare = function() return tile end
+U.isClearActorSpawnSquare = function(square) return square == tile end
+U.say = function(speaker, line)
+    assert(speaker == actor)
+    if not speechAccepted then return false end
+    spoken[#spoken + 1] = line
+    return true
+end
+local byId, idOf = SC.Registry.byId, SC.Registry.idOf
+SC.Registry.byId = function(id) return id == actor.id and record or byId(id) end
+SC.Registry.idOf = function(value) return value == actor and actor.id or idOf(value) end
+SC.Config._setForTests("factionRecruitmentEnabled", true)
+
+local template = assert(O.definition(prefix .. "post"))
+assert(template.firstEligibleWorldDay == 5 and template.rooms.garage
+    and template.kit.items[1] == "Base.Hammer" and template.roomGuard == false)
+assert(O.definition(prefix .. "pace").roomContains[1] == "workshop")
+local group = assert(F.createOddballGroup({
+    kind = "resident", room = "garage", spawn = point,
+    house = { id = "folk-behavior-fixture-house", anchor = point, interior = { point },
+        openings = {}, bounds = { x1 = 100, y1 = 100, x2 = 102, y2 = 102, z = 0 } },
+}, template))
+group.members[1].actorId = actor.id
+group.standing = "Wary"
+record.factionId = group.id
+assert(group.oddball.stage == "unmet" and not O.canRecruit(group)
+    and group.oddball.stage == "unmet" and fixture.recruit == 1)
+
+-- An unseen visitor does not greet. The eventual greeting uses real Dialogue
+-- and does not advance its receipt twice.
+visible = false
+assert(O.pulseGroup(group, player, 5000) and not group.discovered and #spoken == 0)
+visible = true
+assert(O.pulseGroup(group, player, 5500) and group.discovered and spoken[1] == "Mind the step.")
+assert(O.pulseGroup(group, player, 9000) and #spoken == 1 and group.oddball.greeted)
+
+local function option(id)
+    for _, row in ipairs(O.menuOptions(group, player, actor)) do
+        if row.id == id then return row end
+    end
+end
+assert(option("ask").enabled and option(":recruitment_ask") == nil)
+local testedEnabled = fixture.enabled
+player.z = 1
+assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
+player.z = 0
+visible = false
+assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
+visible = true
+player.x = 115
+assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
+player.x = 101
+fixture.allowed = false
+assert(O.storyAction(group.id, "ask", player) == false and fixture.choose == 0)
+fixture.allowed = true
+for _, mode in ipairs({ "decline", "invalid", "throw" }) do
+    fixture.mode = mode
+    assert(O.storyAction(group.id, "ask", player) == false
+        and group.oddball.stage == "unmet" and #spoken == 1, mode .. " committed a choice")
+end
+fixture.mode = nil
+speechAccepted = false
+assert(O.storyAction(group.id, "ask", player) == false and group.oddball.stage == "unmet"
+    and group.oddball.lines.answer == nil and #spoken == 1, "refused speech advanced the story")
+speechAccepted = true
+assert(O.storyAction(group.id, "ask", player) == true and group.oddball.stage == "traded"
+    and spoken[2] == "I reckon I can.")
+assert(O.storyAction(group.id, "ask", player) == true and spoken[3] == "See how the day goes.")
+assert(option(":recruitment_ask").enabled, "approved recruitment missing from Talk choices")
+assert(O.storyAction(group.id, ":recruitment_ask", player) == true
+    and group.recruitment.status == "candidate", "Talk did not invoke ordinary recruitment")
+assert(option(":recruitment_trial").enabled)
+
+local began, trialReason = O.storyAction(group.id, ":recruitment_trial", player)
+assert(began == true and group.recruitment.status == "trial", tostring(trialReason))
+local state = SC.Commands.peek(actor)
+assert(state.factionId == nil and state.recruited == true and state.folk == prefix .. "post"
+    and SC.FolkIdentity.recruitedVoice(state) == nil and data.SC_FolkFacts == nil,
+    "the real trial applied the permanent speech preference")
+assert(group.recruitment.origin.folkFacts.voice == "caring", "trial receipt lost the verified preference")
+assert(#O.menuOptions(group, player, actor) == 0 and not O.canRecruit(group))
+age = age + 24
+local joined, joinReason = SC.FactionRecruitment.decide(group, player, "join")
+assert(joined == true and group.recruitment.status == "joined"
+    and group.members[1].departedActorId == actor.id, tostring(joinReason))
+state = SC.Commands.peek(actor)
+assert(SC.FolkIdentity.recruitedVoice(state) == "caring" and data.SC_FolkFacts.voice == "caring"
+    and record.state.folkFacts.voice == "caring", "ordinary join did not persist the preference")
+assert(#O.menuOptions(group, player, actor) == 0 and O.groupForActor(actor) == nil)
+
+local source = { brave = { "Brave voice." }, caring = { "Caring voice." } }
+assert(SC.Dialogue.choose(actor, "fixture.after_join", source, nil, { state = state }) == "Caring voice.",
+    "ordinary Dialogue ignored the recruited voice preference")
+local definition = O.definition
+O.definition = function(id) if id ~= prefix .. "post" then return definition(id) end end
+local persisted = SC.FolkIdentity.savedFacts(state.folk, state.folkFacts)
+assert(persisted and persisted.voice == "caring" and SC.FolkIdentity.recruitedVoice(state) == "caring",
+    "removing the add-on altered the saved companion speech preference")
+O.definition = definition
+
+-- A second exact actor starts a trial, then the encounter goes missing.
+actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "u2-folk-orphan" }
+data = { SC_Id = actor.id }
+function actor:getModData() return data end
+record = { id = actor.id, actor = actor, recruited = false }
+local orphan = assert(F.createOddballGroup({
+    kind = "resident", room = "workshop", spawn = point,
+    house = { id = "folk-behavior-orphan-house", anchor = point, interior = { point },
+        openings = {}, bounds = { x1 = 100, y1 = 100, x2 = 102, y2 = 102, z = 0 } },
+}, O.definition(prefix .. "pace")))
+orphan.members[1].actorId, record.factionId = actor.id, orphan.id
+assert(O.storyAction(orphan.id, ":recruitment_ask", player) == true)
+assert(O.storyAction(orphan.id, ":recruitment_trial", player) == true and data.SC_FolkFacts == nil)
+local missing = O.isMissingAddon
+O.isMissingAddon = function(group) return group == orphan or missing(group) end
+O.definition = function(id) if id ~= prefix .. "pace" then return definition(id) end end
+assert(O.pulseMissingAddon(orphan, player, 10000) == true and orphan.recruitment.status == "joined")
+assert(data.SC_FolkFacts and data.SC_FolkFacts.voice == "cautious"
+    and SC.FolkIdentity.recruitedVoice(SC.Commands.peek(actor)) == "cautious",
+    "the absent add-on lost the durable trial speech preference")
+O.isMissingAddon, O.definition = missing, definition
+
+for _, row in ipairs({
+    { "post", true, "at_folk_post" }, { "pace", true, "folk_pace_paused" },
+    { "landmark", false, "folk_landmark_paused" }, { "roadside", false, "waiting_roadside" },
+}) do
+    room = row[2] and { getName = function() return "fixture" end } or nil
+    local movementGroup = {
+        id = "fixture-" .. row[1], standing = "Wary", lifecycle = "active",
+        oddball = { id = prefix .. row[1], stage = "unmet", site = { spawn = point } },
+    }
+    local intent = assert(O.intentFor(actor, player, { threatCount = 0 }, movementGroup))
+    assert(intent.mode == "folk_" .. row[1], "registered template lost its stock " .. row[1] .. " intent")
+    local handled, reason = O.update(actor, player, {}, intent, movementGroup)
+    assert(handled == true and reason == row[3],
+        "registered template did not dispatch stock " .. row[1] .. " movement: " .. tostring(reason))
+end
+
+SC_ADDON_HARNESS_REPORT = "API_FOLK_BEHAVIOR_PASS movement=4 greeting=once clicks=live recruitment=stock voice=saved"

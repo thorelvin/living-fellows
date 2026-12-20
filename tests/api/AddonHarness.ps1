@@ -133,6 +133,10 @@ try {
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_checks.lua') @((Join-Path $fixtures 'save'))
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'save_missing_checks.lua') @()
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'task_checks.lua') @((Join-Path $fixtures 'tasks'))
+                    Invoke-AddonBoot 'kit' (Join-Path $PSScriptRoot 'folk_u2_boot_checks.lua') @(
+                        (Join-Path $fixtures 'folk-u2'))
+                    Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'api_folk_behavior_harness.lua') @(
+                        (Join-Path $fixtures 'folk-behavior'))
                     $groups = @(Get-AddonGoldenGroups)
                     if ($groups.Count -eq 0) { throw 'No frozen golden replays found.' }
                     Invoke-AddonGoldens $groups 'baseline' ''

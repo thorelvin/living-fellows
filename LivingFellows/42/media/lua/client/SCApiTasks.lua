@@ -103,6 +103,13 @@ function Host.appendSupportSummary(lines)
                 lines[#lines + 1] = "API Search refused: " .. refusal
             end
         end
+        if record.folkDefinitions then
+            lines[#lines + 1] = string.format("API Folk %s: %d bound of %d",
+                record.id, record.boundFolk or 0, #record.folkDefinitions)
+            for _, refusal in ipairs(record.folkRefusals or {}) do
+                lines[#lines + 1] = "API Folk refused: " .. refusal
+            end
+        end
         for _, task in ipairs(record.tasks or {}) do
             local metric = "scheduler." .. task.schedulerName
             local rate = reportPerformance and reportPerformance.systemMinuteRate(metric) or 0

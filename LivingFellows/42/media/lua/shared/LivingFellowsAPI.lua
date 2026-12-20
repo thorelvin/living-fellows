@@ -3,6 +3,7 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.SearchDefinition and type(require) == "function" then require "SCSearchDefinition" end
+if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 local version = "1.2"
 local API = { version = version, deprecated = {} }
 local Host = {}
@@ -618,6 +619,23 @@ local function registerSearch(record, definition)
     return true
 end
 
+local function registerFolk(record, definition)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    local schema = SC.FolkDefinition
+    local entry = schema.copy(definition, record.id)
+    if not entry then return false, "folk_definition_invalid" end
+    if record.folkIds and record.folkIds[entry.id] then return false, "folk_name_taken" end
+    if record.folkDefinitions and #record.folkDefinitions >= schema.maxAdded then
+        return false, "folk_limit_reached"
+    end
+    record.folkDefinitions = record.folkDefinitions or {}
+    record.folkIds = record.folkIds or {}
+    record.folkDefinitions[#record.folkDefinitions + 1] = entry
+    record.folkIds[entry.id] = true
+    return true
+end
+
 function API.addon(definition)
     if sealed or collectionClosed then return nil, "api_sealed" end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
@@ -659,6 +677,7 @@ function API.addon(definition)
         jobs = { define = function(specification) return registerJob(record, specification) end },
         downtime = { define = function(specification) return registerDowntime(record, specification) end },
         trips = { search = function(specification) return registerSearch(record, specification) end },
+        folk = { define = function(specification) return registerFolk(record, specification) end },
     }
 end
 
@@ -750,6 +769,29 @@ Host.bindAtSeal("trips", function(record, summary)
     return true
 end)
 
+local addFolk
+
+function Host.bindFolk(add)
+    addFolk = add
+end
+
+Host.bindAtSeal("folk", function(record, summary)
+    local definitions = record.folkDefinitions
+    if not definitions then return true end
+    if type(addFolk) ~= "function" then return false end
+    local bound, refusals = 0, {}
+    for _, entry in ipairs(definitions) do
+        local accepted, reason = addFolk(record, entry)
+        if accepted == true then
+            bound = bound + 1
+        else
+            refusals[#refusals + 1] = entry.id .. " (" .. (reason or "folk_definition_invalid") .. ")"
+        end
+    end
+    summary.folk, record.folkRefusals = bound, refusals
+    return true
+end)
+
 local function bindRecord(record)
     record.bound = true
     local summary = { lines = 0, listeners = 0 }
@@ -758,7 +800,7 @@ local function bindRecord(record)
         if not okay or accepted == false then Host.disable(record, binder.surface, "bind_failed") end
     end
     record.boundJobs, record.boundActivities = summary.jobs, summary.activities
-    record.boundSearches = summary.searches
+    record.boundSearches, record.boundFolk = summary.searches, summary.folk
     return summary.lines, summary.listeners
 end
 
@@ -779,6 +821,12 @@ function Host.seal()
             summary = summary .. ", " .. (record.boundSearches or 0) .. "/" .. #record.tripSearches .. " Searches bound"
             if record.tripSearchRefusals and #record.tripSearchRefusals > 0 then
                 summary = summary .. ", refused: " .. table.concat(record.tripSearchRefusals, ", ")
+            end
+        end
+        if record.folkDefinitions then
+            summary = summary .. ", " .. (record.boundFolk or 0) .. "/" .. #record.folkDefinitions .. " Folk bound"
+            if record.folkRefusals and #record.folkRefusals > 0 then
+                summary = summary .. ", refused: " .. table.concat(record.folkRefusals, ", ")
             end
         end
         log(summary)

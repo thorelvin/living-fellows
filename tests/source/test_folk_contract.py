@@ -412,6 +412,11 @@ def observe(lua, check_contract=False):
         callbacks, tables, modes = shape[owner]
         rows.append("|".join(("definition", folk_id, owner, ",".join(fields),
                               ",".join(sorted(callbacks)), ",".join(sorted(tables)), ",".join(sorted(modes)))))
+    if not check_contract:
+        # The frozen replay covers stock Folk. The live descriptor check
+        # below it still validates the add-on-only callers.
+        reaches = {row for row in reaches if not row[2].startswith("SCAddonFolk.")
+                   and row[2] != "SCOddballs.Oddballs.pulseMissingAddon"}
     rows += ["|".join(("reach", *row)) for row in sorted(reaches)]
     return rows
 

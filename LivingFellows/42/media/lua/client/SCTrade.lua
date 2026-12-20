@@ -871,6 +871,7 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
             transfer.attempts = 0
             transfer.nextAttemptAt = transfer.recordedAt
             transfer.phase = "recovery_pending"
+            transfer.folkChoice = transfer.folkSnapshot ~= nil and true or nil
             transfer.reconstructionPartial, transfer.partialNativeId = nil, nil
             transfer.detachedProof = detachedIdentityVerified(transfer)
             transfer.sourceOwner = transfer.stashOwner or ownerDescriptor(transfer.sourceActor, player)
@@ -892,8 +893,9 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
                     and type(SC.Persistence.captureDetachedItem) == "function"
                     and SC.Persistence.captureDetachedItem or nil
                 local snapshot, snapshotReason
-                if transfer.stashSnapshot and (transfer.stashOwner or transfer.stashDestination) then
-                    snapshot = transfer.stashSnapshot
+                if transfer.folkSnapshot or (transfer.stashSnapshot
+                    and (transfer.stashOwner or transfer.stashDestination)) then
+                    snapshot = transfer.folkSnapshot or transfer.stashSnapshot
                     local item = snapshot.roots[1]
                     item.modData = item.modData or {}
                     item.modData[recoveryMarker] = transfer.recoveryId
@@ -1021,7 +1023,7 @@ local function recoverTransfer(transfer, player)
                 if not addIdentity(sourceInventory, item)
                     or not placementVerifiedIn(sourceInventory, item, transfer.recoveryId)
                     or containerMembership(container, item) ~= false then
-                    if exactNativeId then
+                    if exactNativeId or transfer.folkChoice then
                         transfer.item = item
                         transfer.detachedProof = detachedItemVerified(item, container, sourceInventory)
                     end
@@ -1095,7 +1097,7 @@ local function recoverTransfer(transfer, player)
             return false, "household_stash_item_placed_elsewhere"
         end
         if not addIdentity(sourceInventory, candidate) then
-            if exactNativeId then
+            if exactNativeId or transfer.folkChoice then
                 transfer.detachedProof = detachedItemVerified(candidate, sourceInventory, destinationInventory)
             end
             return false, "source_restore_unverified"
@@ -1173,6 +1175,7 @@ local function pruneQuarantined(current, restoring)
     local rows = {}
     for id, transfer in pairs(pendingRecoveries) do
         if transfer.phase == "recovery_quarantined" and not worldTransfer(transfer)
+            and not transfer.folkChoice
             and not (restoring and recoveryTraderId(transfer)) and not retainedTrader(transfer) then
             rows[#rows + 1] = { id = id, transfer = transfer,
                 at = tonumber(transfer.quarantinedAt) or current }
@@ -1235,7 +1238,7 @@ function Trade.recoverPending(player, maximum, force)
         recoveryCursorSerial = math.max(0, math.floor(tonumber(record.serial) or 0))
         local age = math.max(0, now - (tonumber(record.recordedAt) or now))
         local stash, trader = worldTransfer(record), retainedTrader(record)
-        local durable = stash or trader
+        local durable = stash or trader or record.folkChoice
         if force == true or (not durable and age >= maximumAge)
             or now >= (tonumber(record.nextAttemptAt) or 0) then
             processed = processed + 1
@@ -1248,7 +1251,8 @@ function Trade.recoverPending(player, maximum, force)
                 local stashWaiting = stash and (unavailable or reason == "household_stash_unloaded"
                     or reason == "household_stash_missing" or reason == "household_stash_group_unavailable"
                     or reason == "household_stash_unavailable")
-                if stashWaiting or (unavailable and (trader or (force ~= true and age < maximumAge))) then
+                if stashWaiting or (unavailable and (trader or record.folkChoice
+                    or (force ~= true and age < maximumAge))) then
                     -- Dormant companions commonly spawn after persistence is
                     -- restored. Missing runtime owners are not failed item
                     -- reconstruction attempts while the restored bounded
@@ -1256,7 +1260,8 @@ function Trade.recoverPending(player, maximum, force)
                     -- still owns the outstanding exchange.
                     record.attempts = math.max(0, record.attempts - 1)
                     record.nextAttemptAt = now + retryMaximum
-                elseif record.attempts >= maximumAttempts or (not durable and age >= maximumAge) then
+                elseif not record.folkChoice
+                    and (record.attempts >= maximumAttempts or (not durable and age >= maximumAge)) then
                     quarantineRecovery(record, reason or "recovery_limit_reached")
                 else
                     local delay = math.min(retryMaximum,
@@ -1281,7 +1286,9 @@ function Trade.hasPendingFaction(factionId)
     if type(factionId) ~= "string" or factionId == "" then return false end
     for _, transfer in pairs(pendingRecoveries) do
         if transfer.factionId == factionId
-            and (transfer.phase == "recovery_pending" or retainedTrader(transfer)) then
+            and (transfer.phase == "recovery_pending" or retainedTrader(transfer)
+                or (transfer.folkChoice and transfer.sourceOwner.kind ~= "retired"
+                    and transfer.destinationOwner.kind ~= "retired")) then
             return true
         end
     end
@@ -1550,6 +1557,20 @@ local function transaction(group, player, playerRows, factionRows, options)
     local journal = {}
     journalRows(playerRows, player, factionInventory, trader, journal)
     journalRows(factionRows, trader, playerInventory, player, journal)
+    if options.folkChoice then
+        -- Snapshot before native mutation so a verified detached item can be
+        -- recovered even when its source cannot accept it during rollback.
+        local persistence = SC.Persistence
+        for _, transfer in ipairs(journal) do
+            if type(U().modData(transfer.item)) ~= "table" or not persistence
+                or type(persistence.captureDetachedItem) ~= "function" then
+                return false, "folk_choice_recovery_unavailable"
+            end
+            local called, snapshot = pcall(persistence.captureDetachedItem, transfer.item)
+            if not called or not snapshot then return false, "folk_choice_recovery_unavailable" end
+            transfer.folkSnapshot = snapshot
+        end
+    end
     local stashTrade
     if stash then
         local prepared, stashReason
@@ -1684,6 +1705,58 @@ function Trade.giveToActor(actor, player, row, options)
         members = { { actorId = id, role = "leader" } },
     }
     return transaction(context, player, { row }, {}, options)
+end
+
+-- Add-on choices reserve existing items on both sides before touching either
+-- inventory. Native validation, capacity checks and recovery stay in transaction.
+function Trade.exchangeFolk(group, actor, player, ask, give, finalize)
+    local function currentActor()
+        return SC.Factions and SC.Factions.group(group.id) == group
+            and actorForGroup(group) == actor
+    end
+    if actor == player or not currentActor() then return false, "trade_actor_unavailable" end
+
+    local function selectItems(owner, types)
+        if #types == 0 then return {} end
+        local inventory = actorInventory(owner)
+        if not inventory then return nil, "inventory_unavailable" end
+        local requested = {}
+        for _, itemType in ipairs(types) do
+            requested[itemType] = (requested[itemType] or 0) + 1
+        end
+        local rows, selected, used = {}, {}, {}
+        collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") })
+        for _, row in ipairs(rows) do
+            local itemType = fullType(row.item)
+            local remaining = requested[itemType]
+            if remaining and remaining > 0 and not used[row.item] and not hasContents(row.item)
+                and not protected(owner, row.item) then
+                selected[#selected + 1] = row
+                requested[itemType] = remaining - 1
+                used[row.item] = true
+                if #selected == #types then return selected end
+            end
+        end
+        return nil, "folk_choice_items_missing"
+    end
+
+    local payment, reason = selectItems(player, ask)
+    if not payment then return false, reason end
+    local stock
+    stock, reason = selectItems(actor, give)
+    if not stock then return false, reason end
+    local context = {
+        id = group.id, standing = group.standing, lifecycle = group.lifecycle,
+        members = { { actorId = U().idOf(actor), role = "leader" } },
+    }
+    return transaction(context, player, payment, stock, {
+        folkChoice = true,
+        finalize = finalize,
+        validate = function(_, _, actual)
+            if actual == actor and currentActor() then return true end
+            return false, "trade_selection_changed"
+        end,
+    })
 end
 
 -- A traveling merchant is an exact actor. Keep the recovery journal and both
@@ -2549,6 +2622,7 @@ function Trade.export()
             recoveryId = transfer.recoveryId,
             serial = transfer.serial,
             factionId = transfer.factionId,
+            folkChoice = transfer.folkChoice,
             reason = transfer.reason,
             rollbackReason = transfer.rollbackReason,
             recordedAt = transfer.recordedAt,
@@ -2617,6 +2691,16 @@ function Trade.restore(source)
         end
         local stashSource = sourceOwner.kind == "stash"
         local stashDestination = destinationOwner.kind == "stash"
+        if entry.folkChoice ~= nil then
+            local owner = sourceOwner.kind == "player" and destinationOwner
+                or destinationOwner.kind == "player" and sourceOwner
+            if entry.folkChoice ~= true or type(entry.factionId) ~= "string"
+                or entry.factionId == "" or #entry.factionId > 96 or not owner
+                or (owner.kind ~= "actor"
+                    and (owner.kind ~= "retired" or phase ~= "recovery_quarantined")) then
+                return false, "invalid Folk choice recovery identity"
+            end
+        end
         if stashSource or stashDestination then
             local stash = stashSource and sourceOwner or destinationOwner
             local payer = stashSource and destinationOwner or sourceOwner
@@ -2629,6 +2713,7 @@ function Trade.restore(source)
         candidate[recoveryId] = {
             recoveryId = recoveryId, serial = serial,
             factionId = type(entry.factionId) == "string" and entry.factionId or nil,
+            folkChoice = entry.folkChoice,
             reason = tostring(entry.reason or "transaction_failed"),
             rollbackReason = tostring(entry.rollbackReason or "ownership_unverified"),
             recordedAt = phase == "recovery_pending" and restoredAt

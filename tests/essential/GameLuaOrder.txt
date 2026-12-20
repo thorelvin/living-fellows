@@ -1,6 +1,7 @@
 livingfellows/42/media/lua/shared/scnamespace.lua
 livingfellows/42/media/lua/shared/scstablevalue.lua
 livingfellows/42/media/lua/shared/scsearchdefinition.lua
+livingfellows/42/media/lua/shared/scfolkdefinition.lua
 livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/sccall.lua
 livingfellows/42/media/lua/shared/sccampjobs.lua
@@ -35,6 +36,7 @@ livingfellows/42/media/lua/client/scnativemovementactions.lua
 livingfellows/42/media/lua/client/scnativeactions.lua
 livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
+livingfellows/42/media/lua/client/scaddonfolk.lua
 livingfellows/42/media/lua/client/scalifeadapter.lua
 livingfellows/42/media/lua/client/scallegiance.lua
 livingfellows/42/media/lua/client/scanimalshearing.lua
@@ -181,6 +183,7 @@ livingfellows/42/media/lua/client/scoddballelmer.lua
 livingfellows/42/media/lua/client/scoddballbigchris.lua
 livingfellows/42/media/lua/client/scoddballtommy.lua
 livingfellows/42/media/lua/client/scoddballexchange.lua
+livingfellows/42/media/lua/client/scfolkexchange.lua
 livingfellows/42/media/lua/client/scoddballgordon.lua
 livingfellows/42/media/lua/client/scoddballmorton.lua
 livingfellows/42/media/lua/client/scoddballmien.lua

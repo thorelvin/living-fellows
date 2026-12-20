@@ -82,6 +82,13 @@ local definition = {
         "False for all three Folk profiles."),
 }
 
+local templateDefinition = {
+    firstEligibleWorldDay = field("number", "Absolute earliest world day for a registered Folk.",
+        "Use the global Folk start day.", true),
+    recruitedVoice = field("string", "Dialogue style carried into ordinary companion life.",
+        "No dedicated speech preference.", true),
+}
+
 local callbacks = {
     action = hook("group, action, player, payload", "true or false, reason",
         "Oddballs.storyAction submits a context or dialogue choice.",
@@ -145,7 +152,7 @@ local callbacks = {
         "No authored drag ownership."),
     pulse = hook("group, player, current", "false, reason to refuse, otherwise handled",
         "Oddballs.pulseGroup advances the authored story within its budget.",
-        "Count as handled and continue the group pulse."),
+        "Count as handled and continue the group pulse.", true),
     pulseRecruited = hook("group, actor, player, current", "ignored",
         "Oddballs.pulse advances the subset of stock stories that continue after recruitment.",
         "No former Folk behavior after recruitment."),
@@ -515,6 +522,7 @@ local auxiliary = {
 
 SC.OddballContract = {
     definition = definition,
+    templateDefinition = templateDefinition,
     callbacks = callbacks,
     ownerCallbacks = ownerCallbacks,
     exports = {

@@ -1,0 +1,197 @@
+-- SPDX-License-Identifier: MIT
+local SC = LivingFellows
+local AddonFolk = {}
+SC.AddonFolk = AddonFolk
+
+local ASK_TO_JOIN = ":recruitment_ask"
+local START_TRIAL = ":recruitment_trial"
+local TALK_RADIUS = 6
+local GREETING_RETRY_MS = 2000
+
+local function activeStory(group, id)
+    local story = SC.OddballKit.story(group, id)
+    if not story or group.lifecycle == "destroyed" then return nil end
+    local recruitment = group.recruitment
+    local status = recruitment and recruitment.status
+    if status == "trial" or status == "joined" or status == "dead" then return nil end
+    return story
+end
+
+local function interaction(group, player, id, sourceActor)
+    local story = activeStory(group, id)
+    if not story or not player or group.standing == "Hostile"
+        or group.lifecycle == "hostile" or group.permanentHostility == true then return nil end
+    local actor = SC.OddballKit.livingActor(group)
+    if not actor or (sourceActor and sourceActor ~= actor) then return nil end
+    local utility = SC.GameplayUtil
+    local _, _, playerZ = utility.position(player)
+    local _, _, actorZ = utility.position(actor)
+    if playerZ == nil or playerZ ~= actorZ or utility.isDead(player)
+        or not SC.OddballKit.seenWithin(actor, player, TALK_RADIUS) then return nil end
+    return story, actor
+end
+
+local function snapshot(story)
+    -- Stage is the public story. Placement, setup, and recovery receipts stay
+    -- with their owners even when the add-on mutates the callback argument.
+    return { stage = story.stage or "unmet" }
+end
+
+local function context(group)
+    local age = SC.OddballKit.ageHours() or 0
+    local time = type(getGameTime) == "function" and getGameTime() or nil
+    local hour = time and select(1, SC.GameplayUtil.call(time, "getTimeOfDay"))
+    if not SC.StableValue.isFinite(age) or age < 0 then age = 0 end
+    if not SC.StableValue.isFinite(hour) or hour < 0 or hour >= 24 then hour = age % 24 end
+    local standing = group.standing
+    if standing ~= "Tolerated" and standing ~= "Trusted" and standing ~= "Hostile" then
+        standing = "Wary"
+    end
+    return { near = true, day = math.floor(age / 24), hour = hour, standing = standing }
+end
+
+local function speak(id, beat, pool, story, actor)
+    local counters = story.lines or {}
+    local next = { lines = { [beat] = counters[beat] } }
+    local line = SC.OddballKit.nextLine(pool, next, beat)
+    local accepted, reason = SC.Oddballs.say(actor, line, { id = id, beat = beat })
+    if accepted then
+        story.lines = counters
+        counters[beat] = next.lines[beat]
+    end
+    return accepted, reason
+end
+
+local function reportChoice(id, group, choice, reason)
+    local diagnostics = SC.Diagnostics
+    if diagnostics and type(diagnostics.report) == "function" then
+        diagnostics.report("oddballs", group.id, "add-on Folk choice rejected",
+            id .. "." .. choice .. " " .. tostring(reason))
+    end
+end
+
+local function template(definition)
+    local where = definition.where
+    local rooms
+    if where.rooms then
+        rooms = {}
+        for _, name in ipairs(where.rooms) do rooms[name] = true end
+    end
+    local outside = where.landmark == true or where.roadside == true
+    local identity = definition.identity
+    return {
+        id = definition.id,
+        name = identity.forename .. " " .. identity.surname,
+        identity = identity,
+        archetype = outside and "oddball_roamer" or "oddball_resident",
+        kind = outside and "roamer" or "resident",
+        rooms = rooms, roomContains = where.roomContains, outdoorSite = outside,
+        firstEligibleWorldDay = definition.firstDay,
+        recruitment = definition.canRecruit ~= nil, recruitedVoice = definition.voice,
+        kit = #definition.kit > 0 and { items = definition.kit } or nil,
+    }
+end
+
+function AddonFolk.binder(guard)
+    return function(record, definition)
+        local id = definition.id
+        local moves = SC.FolkMoves.style(definition.moves)
+        if not moves then return false, "folk_movement_unavailable" end
+        local choices = {}
+        for _, choice in ipairs(definition.menu) do choices[choice.id] = choice end
+        local nextGreeting = setmetatable({}, { __mode = "k" })
+        local behavior = { siteFor = moves.siteFor }
+
+        local function allows(choice, story, group)
+            if not choice.enabled then return true end
+            local ok, available = guard(record, "folk", id .. "." .. choice.id .. ".enabled",
+                choice.enabled, snapshot(story), context(group))
+            return ok and available == true
+        end
+
+        function behavior.intentFor(actor, player, perception, group)
+            if activeStory(group, id) then return moves.intentFor(actor, player, perception, group) end
+        end
+
+        function behavior.update(actor, player, runtime, intent, group)
+            if not activeStory(group, id) then return false, "folk_inactive" end
+            return moves.update(actor, player, runtime, intent, group)
+        end
+
+        function behavior.canRecruit(group)
+            local story = activeStory(group, id)
+            if not story or not definition.canRecruit or SC.FolkExchange.blocked(group) then return false end
+            local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, snapshot(story))
+            return ok and allowed == true
+        end
+
+        function behavior.menuOptions(group, player, sourceActor)
+            local story = interaction(group, player, id, sourceActor)
+            if not story or SC.FolkExchange.blocked(group) then return {} end
+            local options = {}
+            for _, choice in ipairs(definition.menu) do
+                options[#options + 1] = {
+                    id = choice.id, label = choice.label, enabled = allows(choice, story, group) == true,
+                }
+            end
+            local recruitment = definition.canRecruit and SC.FactionRecruitment.summary(group)
+            if recruitment and recruitment.canAsk then
+                options[#options + 1] = { id = ASK_TO_JOIN, enabled = true,
+                    label = SC.GameplayUtil.text("UI_SC_Faction_RecruitmentAsk") }
+            elseif recruitment and recruitment.canStartTrial then
+                options[#options + 1] = { id = START_TRIAL, enabled = true,
+                    label = SC.GameplayUtil.text("UI_SC_Faction_RecruitmentStartTrial") }
+            end
+            return options
+        end
+
+        function behavior.action(group, choiceId, player)
+            local story, actor = interaction(group, player, id)
+            if not story then return false, "folk_unreachable" end
+            local exchange = SC.FolkExchange
+            if not exchange.settled(group, actor, player) then return false, "folk_trade_recovery_pending" end
+            if choiceId == ASK_TO_JOIN then return SC.FactionRecruitment.ask(group, player, false) end
+            if choiceId == START_TRIAL then return SC.FactionRecruitment.startTrial(group, player, false) end
+            local choice = choices[choiceId]
+            if not choice or not allows(choice, story, group) then return false, "folk_choice_unavailable" end
+            local ok, raw = guard(record, "folk", id .. "." .. choice.id .. ".choose",
+                choice.choose, snapshot(story), context(group))
+            if not ok then return false, raw end
+            local result, reason = SC.FolkDefinition.choiceResult(raw, definition.lines)
+            if not result then
+                if reason then reportChoice(id, group, choice.id, reason) end
+                return false, reason or "folk_choice_declined"
+            end
+            local accepted, detail = exchange.run(group, actor, player, result, result.say and function()
+                return speak(id, result.say, definition.lines[result.say], story, actor)
+            end or nil)
+            if accepted == true then SC.Oddballs.markMet(group, "faction")
+            else reportChoice(id, group, choice.id, detail) end
+            return accepted, detail
+        end
+
+        function behavior.pulse(group, player, current)
+            local exchange = SC.FolkExchange
+            local blocked = exchange.blocked(group)
+            local story = activeStory(group, id)
+            local greet = story and definition.lines.greet and story.greeted ~= true
+            if not story or (group.discovered == true and not greet and not blocked) then return true end
+            local _, actor = interaction(group, player, id)
+            if not actor then return true end
+            if blocked and not exchange.settled(group, actor, player) then return true end
+            if group.discovered ~= true then SC.Oddballs.markMet(group, "faction") end
+            if greet
+                and current >= (nextGreeting[group] or 0) then
+                nextGreeting[group] = current + GREETING_RETRY_MS
+                if speak(id, "greet", definition.lines.greet, story, actor) then
+                    story.greeted, nextGreeting[group] = true, nil
+                end
+            end
+            return true
+        end
+
+        return SC.Oddballs.add(template(definition), behavior)
+    end
+end
+
+return AddonFolk

@@ -3750,19 +3750,29 @@ end
 -- Persist the same command serial and options as the previously saved actor.
 function Commands.rememberFolk(actor, folk, folkFacts)
     local identity = SC.FolkIdentity
-    if not identity or not identity.known(folk) then return false, "unknown_folk" end
+    if not identity then return false, "unknown_folk" end
+    local known = identity.known(folk)
+    local savedFacts = identity.savedFacts(folk, folkFacts)
+    if not known and (not savedFacts or not savedFacts.voice) then return false, "unknown_folk" end
     local id = U().idOf(actor)
     local entry = id and SC.Registry and SC.Registry.byId(id)
     local current = entry and stateFor(actor, entry)
     if not current or current.recruited ~= true or current.factionId ~= nil then
         return false, "folk_actor_not_recruited"
     end
-    if current.folk ~= nil and not identity.canUpgrade(current.folk, folk) then
+    -- A saved orphan trial can finish after its definition has gone. Only
+    -- supplement the preference of the exact already-attributed companion.
+    local savedVoice = current.folk == folk and savedFacts and savedFacts.voice
+    local currentVoice = current.folkFacts and current.folkFacts.voice
+    if savedVoice and savedVoice == currentVoice then return true end
+    local supplementVoice = savedVoice and not currentVoice
+    if not known and not supplementVoice then return false, "unknown_folk" end
+    if not supplementVoice and current.folk ~= nil and not identity.canUpgrade(current.folk, folk) then
         return current.folk == folk
     end
     local staged, reason = copyCommandState(current)
     if not staged then return false, reason end
-    staged.folk, staged.folkFacts = folk, identity.savedFacts(folk, folkFacts)
+    staged.folk, staged.folkFacts = folk, savedFacts
     local storage = snapshotStorage(actor, entry)
     local saved, saveReason = pcall(writeStable, actor, entry, staged)
     if not saved then

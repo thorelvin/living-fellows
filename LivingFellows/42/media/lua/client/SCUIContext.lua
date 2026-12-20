@@ -729,11 +729,16 @@ local function oddballStoryAction(_target, groupId, action, player, payload, sou
             if candidate.id == groupId then reachable = true break end
         end
     end
-    local available = false
-    for _, choice in ipairs(memberCurrent and reachable and group and group.lifecycle ~= "destroyed"
-        and SC.Oddballs and SC.Oddballs.menuOptions
-        and SC.Oddballs.menuOptions(group, player, sourceRow and sourceRow.actor) or {}) do
-        if choice.id == action and choice.enabled == true then available = true break end
+    local live = memberCurrent and reachable and group and group.lifecycle ~= "destroyed"
+    local oddballs = SC.Oddballs
+    -- The registered owner's action revalidates its own choice against live
+    -- range, sight and enabled state. Menu rendering must not call it twice.
+    local available = live and oddballs and oddballs.isAdded and oddballs.isAdded(group)
+    if not available then
+        for _, choice in ipairs(live and oddballs and oddballs.menuOptions
+            and oddballs.menuOptions(group, player, sourceRow and sourceRow.actor) or {}) do
+            if choice.id == action and choice.enabled == true then available = true break end
+        end
     end
     if not available then
         safeMethod(player, "setHaloNote", text("UI_SC_Oddball_ChoiceChanged"))

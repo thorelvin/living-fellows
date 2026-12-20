@@ -946,6 +946,7 @@ local sealed = false
 local function definitionFields(definition, template)
     for name, value in pairs(definition) do
         local field = contract.definition[name]
+            or (template and contract.templateDefinition[name])
         if not field or type(value) ~= field.type or (template and not field.templateSafe) then
             return false, name
         end
@@ -1051,6 +1052,8 @@ end
 
 local function templatePlacementField(definition)
     if definition.roomGuard == true then return "roomGuard" end
+    local firstDay = definition.firstEligibleWorldDay
+    if firstDay and (firstDay < 0 or firstDay % 1 ~= 0) then return "firstEligibleWorldDay" end
     if definition.firstEligibleOffsetDays and definition.firstEligibleOffsetDays < 0 then
         return "firstEligibleOffsetDays"
     end
@@ -3416,11 +3419,23 @@ local function orphanSeen(group, player)
     return false
 end
 
+local function rememberMissingVoice(folk, recruitment, actorId)
+    local origin = recruitment.origin
+    if type(origin) ~= "table" or origin.folk ~= folk or type(origin.folkFacts) ~= "table"
+        or not origin.folkFacts.voice or not SC.Commands or not SC.Commands.rememberFolk then return end
+    local record = actorId and SC.Registry and SC.Registry.byId(actorId)
+    if record and record.actor and record.recruited == true
+        and SC.Commands.rememberFolk(record.actor, folk, origin.folkFacts) == true then
+        origin.folkFacts = nil
+    end
+end
+
 function Oddballs.pulseMissingAddon(group, player, current)
     if not Oddballs.isMissingAddon(group) then return false, "not_missing_addon" end
     local story, recruitment = group.oddball, group.recruitment
     if type(recruitment) == "table" and recruitment.status == "joined" then
         Oddballs.noteMissingRecruited(story.id, recruitment.joinedActorId)
+        rememberMissingVoice(story.id, recruitment, recruitment.joinedActorId)
         return true, "recruited"
     end
     if type(recruitment) == "table" and recruitment.status == "trial" then
@@ -3431,6 +3446,7 @@ function Oddballs.pulseMissingAddon(group, player, current)
             local completed = SC.Factions.completeMemberRecruitment(group.id, recruitment.candidateKey, actorId)
             if completed == true then
                 recruitment.status, recruitment.joinedActorId, recruitment.actorId = "joined", actorId, nil
+                rememberMissingVoice(story.id, recruitment, actorId)
             end
         end
         return true, "recruited"
@@ -3440,6 +3456,11 @@ function Oddballs.pulseMissingAddon(group, player, current)
         unseenOrphans[group], tonumber(current) or U().nowMs())
     unseenOrphans[group] = since
     if not ready then return false, "orphan_waiting_unseen" end
+    local exchange = SC.FolkExchange
+    if exchange and exchange.blocked(group)
+        and not exchange.settled(group, SC.OddballKit.livingActor(group), player) then
+        return false, "folk_trade_recovery_pending"
+    end
     local retired, reason = SC.Factions.retireMissingOddball(group, player)
     if retired == true then
         unseenOrphans[group] = nil
@@ -3668,6 +3689,11 @@ function Oddballs.sealedDoorGroup(object, player)
         end
     end
     return nil
+end
+
+function Oddballs.isAdded(group)
+    return type(group) == "table" and type(group.oddball) == "table"
+        and addonBehaviors[group.oddball.id] ~= nil
 end
 
 function Oddballs.menuOptions(group, player, sourceActor)
@@ -3992,6 +4018,7 @@ local function ambientEligible(definition, currentDay, firstDay, freeSlots)
         and state.retired[definition.id] == nil
         and (definition.kind ~= "rival_pair" or freeSlots >= 2)
         and currentDay >= firstDay + (definition.firstEligibleOffsetDays or 0)
+        and (definition.firstEligibleWorldDay == nil or currentDay >= definition.firstEligibleWorldDay)
 end
 
 local function ambientCooldown(currentDay)

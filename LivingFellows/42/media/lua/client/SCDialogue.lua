@@ -5271,7 +5271,10 @@ end
 local function styleFor(state, options, fallbackVoice)
     options = type(options) == "table" and options or {}
     local profile = type(state.personalityProfile) == "table" and state.personalityProfile or {}
-    local voice = tostring(options.voice or fallbackVoice or profile.archetype or state.personality or "practical")
+    local folk = SC.FolkIdentity
+    local preference = folk and folk.recruitedVoice and folk.recruitedVoice(state)
+    local voice = tostring(options.voice or preference or fallbackVoice
+        or profile.archetype or state.personality or "practical")
     if voice ~= "brave" and voice ~= "cautious" and voice ~= "caring" and voice ~= "practical" then
         voice = "practical"
     end

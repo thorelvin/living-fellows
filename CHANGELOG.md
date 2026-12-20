@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.428 - API 1.2 add-on Strange Folk
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Register add-on Strange Folk with native placement and movement, guarded dialogue and recruitment, and verified item exchange.
+
 ## 0.27.427 - API 1.2 add-on Search
 
 Bridge protocol 42.22-isocompanion-41.

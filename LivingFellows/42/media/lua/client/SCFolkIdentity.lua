@@ -57,9 +57,15 @@ function Folk.savedId(value)
         and not value:find("[%c]") then return value end
 end
 
+local styles = { brave = true, caring = true, cautious = true, practical = true }
+
 function Folk.savedFacts(folk, facts)
+    if type(facts) ~= "table" then return nil end
+    if SC.StableValue and SC.StableValue.isAddonKind(folk) and styles[facts.voice] then
+        return { voice = facts.voice }
+    end
     local keys = savedFacts[folk]
-    if not keys or type(facts) ~= "table" then return nil end
+    if not keys then return nil end
     local result
     for _, key in ipairs(keys) do
         if type(facts[key]) == "boolean" then
@@ -99,7 +105,10 @@ end
 function Folk.snapshot(group, folk)
     local story = group and group.oddball
     if type(story) ~= "table" or story.id ~= folk then return nil end
-    if folk == "duelist_clem_sutter" then
+    if SC.StableValue and SC.StableValue.isAddonKind(folk) then
+        local definition = SC.Oddballs and SC.Oddballs.definition(folk)
+        return definition and Folk.savedFacts(folk, { voice = definition.recruitedVoice }) or nil
+    elseif folk == "duelist_clem_sutter" then
         return Folk.savedFacts(folk, {
             clem_lost_duel = story.duelEnded == true
                 and story.duelResult == "clem_wounded" or nil,
@@ -110,6 +119,14 @@ function Folk.snapshot(group, folk)
             feud_settled = (story.stage == "mediated" or story.stage == "victory") and true or nil,
         })
     end
+end
+
+-- The persistent preference remains available when its add-on is removed.
+function Folk.recruitedVoice(state)
+    if state.recruited ~= true or state.factionId ~= nil then return nil end
+    local facts = state.folkFacts
+    if type(facts) == "table" and styles[facts.voice]
+        and SC.StableValue and SC.StableValue.isAddonKind(state.folk) then return facts.voice end
 end
 
 -- A completed trial clears the faction member's live ID. Trust both saved

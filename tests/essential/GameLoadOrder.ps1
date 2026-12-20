@@ -98,6 +98,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($needsSupplyCategories) {
             'LivingFellows/42/media/lua/client/SCSupplyCategories.lua'
         }
+        if ($production.Name -cmatch '^(?:LivingFellowsAPI|SCAddonFolk)\.lua$') {
+            'LivingFellows/42/media/lua/shared/SCFolkDefinition.lua'
+        }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Persistence|FolkSaves)\.lua$') {
             'LivingFellows/42/media/lua/shared/SCStableValue.lua'
             'LivingFellows/42/media/lua/client/SCFolkSaves.lua'

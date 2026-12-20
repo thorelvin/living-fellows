@@ -15,6 +15,7 @@ local Descriptor = {
         ["lf.jobs"] = { added = "1.1", type = "JobHandle" },
         ["lf.downtime"] = { added = "1.1", type = "DowntimeHandle" },
         ["lf.trips"] = { added = "1.2", type = "TripHandle" },
+        ["lf.folk"] = { added = "1.2", type = "FolkHandle" },
     },
     functions = {
         ["API.addon"] = {
@@ -57,6 +58,12 @@ local Descriptor = {
             reasons = { "api_sealed", "trip_definition_invalid", "trip_name_taken",
                 "trip_items_invalid", "trip_limit_reached" },
             detail = "Queues a copied add-on category for Search for supplies under Supplies to find. Living Fellows qualifies its name with the owner's add-on ID and binds categories in add-on ID order at seal. Up to 16 categories bind globally.",
+        },
+        ["lf.folk.define"] = {
+            added = "1.2", arguments = { "definition:FolkDefinition" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_sealed", "folk_definition_invalid", "folk_name_taken", "folk_limit_reached" },
+            detail = "Queues a copied Strange Folk template under the owner's add-on ID. Up to 32 added definitions bind in add-on ID order and share the normal Strange Folk spawn pool.",
         },
         ["lf.tasks.every"] = {
             added = "1.0", arguments = { "definition:TaskDefinition" },
@@ -130,6 +137,78 @@ local Descriptor = {
         },
     },
     records = {
+        FolkHandle = { added = "1.2", fields = { define = "function" } },
+        FolkDefinition = {
+            added = "1.2",
+            fields = {
+                name = "local ID, 1–47 ASCII bytes, starts with a lowercase letter or digit, followed by lowercase letters, digits, underscores or dashes",
+                identity = "FolkIdentity",
+                where = "FolkPlacement, exactly one selector",
+                firstDay = "optional nonnegative whole world day, with the global first eligible day as a minimum",
+                moves = "FolkMovement that fits the placement",
+                kit = "optional dense array of up to eight distinct exact item types, seeded once at spawn",
+                voice = "optional FolkVoice, defaults to practical and applies to Dialogue after recruitment",
+                lines = "optional FolkLines",
+                menu = "optional ordered array of up to eight FolkMenuChoice rows with distinct IDs",
+                canRecruit = "optional function(FolkStory):boolean, only true allows the normal recruitment checks",
+            },
+        },
+        FolkIdentity = {
+            added = "1.2",
+            detail = "For non-ASCII text in quoted Lua source, use decimal UTF-8 escapes or a translated string.",
+            fields = {
+                forename = "nonblank printable text, up to 48 UTF-8 bytes",
+                surname = "nonblank printable text, up to 48 UTF-8 bytes",
+                gender = "female or male",
+                outfit = "native outfit ID, up to 160 bytes",
+                extras = "optional dense array of up to eight exact clothing or appearance item types, up to 160 bytes per entry",
+            },
+        },
+        FolkPlacement = {
+            added = "1.2",
+            fields = {
+                rooms = "one of four selectors, dense array of 1–16 case-insensitive exact room names",
+                roomContains = "one of four selectors, dense array of 1–16 case-insensitive literal room fragments",
+                roadside = "one of four selectors, true",
+                landmark = "one of four selectors, true",
+            },
+            detail = "Each room name or fragment is at most 160 bytes. Post and Pace use a room selector. Roadside and Landmark each require the matching outside selector.",
+        },
+        FolkMovement = { added = "1.2", values = { "post", "pace", "landmark", "roadside" } },
+        FolkVoice = { added = "1.2", values = { "brave", "caring", "cautious", "practical" } },
+        FolkLines = {
+            added = "1.2",
+            detail = "Up to 16 local beat IDs with one to four lines each. Lines are printable ASCII and at most 189 bytes. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.",
+        },
+        FolkMenuChoice = {
+            added = "1.2",
+            fields = {
+                id = "unique local choice ID, same format as a Folk name",
+                label = "nonblank printable text, up to 48 UTF-8 bytes",
+                enabled = "optional function(FolkStory, FolkContext):boolean, defaults to normal availability",
+                choose = "function(FolkStory, FolkContext):FolkChoiceResult or nil",
+            },
+            detail = "A click revalidates the current actor interaction and passes fresh plain data to the guarded callbacks. A nil result declines the choice.",
+        },
+        FolkStory = {
+            added = "1.2", fields = { stage = "current stage, starts at unmet" },
+            detail = "A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.",
+        },
+        FolkContext = {
+            added = "1.2", fields = { near = "boolean", day = "integer world day", hour = "world hour from 0 up to 24",
+                standing = "FolkStanding" },
+        },
+        FolkStanding = { added = "1.2", values = { "Wary", "Tolerated", "Trusted", "Hostile" } },
+        FolkChoiceResult = {
+            added = "1.2",
+            fields = {
+                say = "optional beat ID from this template's lines",
+                stage = "optional nonblank stage value, up to 64 bytes",
+                ask = "optional list of up to eight exact item types taken from the player",
+                give = "optional list of up to eight exact item types handed over by the Folk member",
+            },
+            detail = "Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.",
+        },
         TripHandle = { added = "1.2", fields = { search = "function" } },
         SearchDefinition = {
             added = "1.2",
@@ -238,7 +317,7 @@ local Descriptor = {
             added = "1.0",
             fields = { isActive = "function", camp = "CampHandle", jobs = "JobHandle", downtime = "DowntimeHandle", voice = "VoiceHandle",
                 events = "EventHandle", companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle",
-                trips = "TripHandle" },
+                trips = "TripHandle", folk = "FolkHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },

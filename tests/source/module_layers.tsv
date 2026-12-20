@@ -59,6 +59,7 @@ shared/SCNativeList.lua	core	Foundation and engine utility
 shared/SCNet.lua	core	Foundation and engine utility
 shared/SCRegistry.lua	core	Runtime services
 shared/SCSaveSections.lua	core	Foundation and engine utility
+shared/SCFolkDefinition.lua	core	Plain add-on Folk definition and choice validation
 shared/SCSearchDefinition.lua	core	Plain Search definition validation and category data
 shared/SCStableValue.lua	core	Foundation and engine utility
 shared/SCTransaction.lua	core	Foundation and engine utility
