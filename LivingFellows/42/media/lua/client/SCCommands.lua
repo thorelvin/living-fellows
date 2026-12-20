@@ -1640,7 +1640,7 @@ local function callUI(methodName, ...)
     if type(method) ~= "function" then return false end
     local ok, result = pcall(method, ...)
     if not ok then ok, result = pcall(method, ui, ...) end
-    return ok and result == true
+    return ok and (result == true or methodName == "showStatus" and type(result) == "table")
 end
 
 local function handleOpenInventory(actor, entry, state, payload, player)
@@ -2385,7 +2385,11 @@ local function showConversation(actor, entry, state, id, action, player)
             if emitted and speechReceipt and SC.Recall then SC.Recall.note(actor,speechReceipt) end
             if emitted and speechReceipt and SC.DeepBackground then SC.DeepBackground.commit(actor,speechReceipt) end
         end
-        if SC.UI and type(SC.UI.refresh) == "function" then SC.UI.refresh() end
+        if action == "status" and accepted then
+            callUI("refreshTalk", id)
+        elseif SC.UI and type(SC.UI.refresh) == "function" then
+            SC.UI.refresh()
+        end
         return accepted == true
     end
     local function onCancel(reason)

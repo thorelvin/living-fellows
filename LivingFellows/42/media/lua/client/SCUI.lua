@@ -7047,6 +7047,18 @@ function UI.onKeyPressed(key)
     if tonumber(key) == layout then UI.toggleBaseLayout() end
 end
 
+function UI.refreshTalk(companionId)
+    local root = UI.instance
+    if not root or not root:isVisible() or root.selectedTab ~= "talk"
+        or root.selectedId ~= companionId or not root.detail then return false end
+    if root:isUserInteracting() then
+        root.refreshPending = true
+        return false
+    end
+    root.detail:rebuild(false)
+    return true
+end
+
 function UI.refresh()
     UI._scheduledRefreshJob = nil
     if UI.instance and UI.instance:isVisible() then

@@ -339,5 +339,78 @@ do
         "a failed gift dialog neither transfers the exact item nor records a cooldown")
     SC.UI, f.clock = oldUi, oldClock
 end
+do
+    local oldUi, oldClock = SC.UI, f.clock
+    local quiet = { allies = {}, threats = {}, threatCount = 0, immediateCount = 0, player = { danger = 0 } }
+    local sequence = 0
+    local function askStatus(mode, tab)
+        sequence = sequence + 1
+        local x = 26 + sequence
+        local listener = f.actor("status-listener-" .. sequence, x, 27,
+            { className = "IsoPlayer", recruited = false })
+        local speaker = f.actor("status-speaker-" .. sequence, x - 1, 27, {})
+        f.registry[speaker.id] = speaker
+        local root = { selectedTab = tab or "orders", selectedId = "previous-selection" }
+        local opens, rosters, details, showCalls = {}, 0, 0, 0
+        local ui = { instance = root }
+        function ui.open(view, id, description)
+            opens[#opens + 1] = view
+            rosters = rosters + 1
+            root.selectedTab, root.selectedId = "status", id
+            check(id == speaker.id and description.id == speaker.id,
+                "opening Status addresses the actual conversation companion")
+            return root
+        end
+        if mode ~= "missing" then
+            function ui.showStatus(description)
+                showCalls = showCalls + 1
+                if mode == "refused" then return false end
+                if mode == "unsupported" then return "not a panel" end
+                local result = ui.open("status", description.id, description)
+                if mode == "boolean" then return true end
+                return result
+            end
+        end
+        function ui.refresh() rosters = rosters + 1 end
+        function ui.refreshTalk(id)
+            if root.selectedTab == "talk" then
+                check(id == speaker.id, "the Talk detail refresh targets this conversation")
+                details = details + 1
+            end
+        end
+        SC.UI = ui
+        if mode == "unavailable" then SC.UI = nil end
+        f.clock = f.clock + 2000
+        local staged, startReason = SC.Commands.conversation(speaker.id, "status", listener)
+        check(staged, "the real Status conversation stages: " .. tostring(startReason))
+        local handled, reason = SC.Positioning.updateConversation(speaker, quiet)
+        local conversation = SC.Positioning.activeConversation(speaker)
+        check(handled == true and conversation and conversation.onReady == nil,
+            "the real Status conversation delivers its reply before the finishing pose: " .. tostring(reason))
+        SC.Positioning.cancelConversation(speaker, "test_finished")
+        local interaction = SC.Interaction.state(speaker.id)
+        check(interaction and #interaction.lines > 0, "the Status reply reaches the conversation transcript")
+        return { opens = opens, rosters = rosters, details = details, show = showCalls, root = root }
+    end
+    local result = askStatus("table")
+    check(#result.opens == 1 and result.opens[1] == "status" and result.show == 1,
+        "a live table return opens Status once, observed " .. #result.opens .. " opens")
+    check(result.rosters == 1 and result.details == 0 and result.root.selectedTab == "status",
+        "a successful Status command refreshes the roster once")
+    result = askStatus("boolean")
+    check(#result.opens == 1 and result.rosters == 1 and result.show == 1, "literal success retains the original path")
+    for _, mode in ipairs({ "refused", "unsupported", "missing" }) do
+        result = askStatus(mode)
+        check(#result.opens == 1 and result.opens[1] == "Overview" and result.rosters == 1
+            and result.show == (mode == "missing" and 0 or 1), "Status uses one fallback for " .. mode)
+    end
+    result = askStatus("table", "talk")
+    check(#result.opens == 0 and result.rosters == 0 and result.details == 1 and result.show == 0
+        and result.root.selectedTab == "talk", "Talk updates the reply without opening Status or refreshing the roster")
+    result = askStatus("unavailable")
+    check(#result.opens == 0 and result.rosters == 0 and result.details == 0 and result.show == 0,
+        "Status still answers when there is no panel")
+    SC.UI, f.clock = oldUi, oldClock
+end
 player.square = startingSquare
 print("BEHAVIOUR_NAVIGATION_PASS checks=" .. tostring(f.checks()))
