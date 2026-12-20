@@ -6064,7 +6064,7 @@ function BaseLife.completeJob(id, actorId, result)
     return true, job
 end
 
-function BaseLife.cancelJob(id, outcome)
+function BaseLife.cancelJob(id, outcome, cancelReason)
     local base = activeBase()
     local job, index
     if base then job, index = findById(base.jobs, id) end
@@ -6082,7 +6082,7 @@ function BaseLife.cancelJob(id, outcome)
     local hook = SC.CampJobs.cancelHook(job)
     if hook then
         if hook.ownsRemoval then return SC.CampJobs.runSettlement(hook, job) end
-        local settled, reason = SC.CampJobs.runSettlement(hook, job, job.reservedBy)
+        local settled, reason = SC.CampJobs.runSettlement(hook, job, job.reservedBy, cancelReason)
         if settled ~= true then return false, reason or hook.fallback end
     end
     job.state, job.reservedBy, job.leaseUntil = "cancelled", nil, 0

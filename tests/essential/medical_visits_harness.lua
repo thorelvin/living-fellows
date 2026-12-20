@@ -334,6 +334,178 @@ for _,kind in ipairs({'take_painkillers','take_antibiotics'}) do
     check(SC.BaseLife.cancelJob(row.id),'medicine visit cancellation succeeds')
 end
 
+
+-- Follow the real lease from BaseWork's dispatch to the maintenance sweep.
+-- Simulate a stale saved assignment that still names a different, busy medic.
+local function checkDepartedVisits()
+    local life, work = SC.BaseLife, SC.BaseWork
+    local function auditedMedic(id, x)
+        local helper = f.actor(id, x, 4, {})
+        f.registry[id] = { id=id, actor=helper, recruited=true }
+        helper.modData.SC_Order = 'base_duty'
+        check(life.assign(id,'medic',true), 'the audit medic is on duty')
+        return helper
+    end
+    local medic, other = auditedMedic('visit-audit-medic', 5), auditedMedic('visit-audit-other', 6)
+    local observedState, attemptedCancels, clinicalCancels = {}, {}, {}
+    local visitUpdate, visitCancel, cancelCare = V.update, V.cancel, M.cancelCare
+    V.update = function(helper, state, ...)
+        observedState[helper] = state
+        return visitUpdate(helper, state, ...)
+    end
+    V.cancel = function(helper, row, reason)
+        attemptedCancels[#attemptedCancels + 1] = { helper = helper, row = row, reason = reason }
+        return visitCancel(helper, row, reason)
+    end
+    M.cancelCare = function(helper, subject, key, reason, force)
+        clinicalCancels[#clinicalCancels + 1] = { helper=helper, subject=subject, key=key, reason=reason, force=force }
+        return cancelCare(helper, subject, key, reason, force)
+    end
+    local function safeVisit(actor)
+        local context = U.actorState(actor)
+        context.snapshot = { valid=true, time=f.clock, threatCount=0, closeThreatCount=0, immediateCount=0 }
+        return context
+    end
+    local function newVisit(id, x, worker)
+        local part = f.bodyPart({ isScratched=true, isBandaged=true, dirty=true })
+        local subject = f.actor(id, x, 4, { body=f.bodyDamage(100,{part}) })
+        f.registry[id] = { id=id, actor=subject, recruited=true }
+        subject.modData.SC_Order = 'base_duty'
+        check(life.assign(id,'generalist',true), 'the added patient is on duty')
+        local queuedJob, row = life.enqueueJob({type='replace_bandage',assignedId=worker.id,
+            target={patientId=id,x=x,y=4,z=0}})
+        check(queuedJob, 'the exact visiting row is enqueued')
+        return subject, row
+    end
+    local function beginOwnedCare(helper, subject, row)
+        local dressing = f.item('Base.Bandage','Medical',{})
+        helper.inventory:AddItem(dressing)
+        safeVisit(subject)
+        local began, why = work.update(helper, f.player, safeVisit(helper))
+        local treatment = M.peek(helper)
+        check(began and observedState[helper] and observedState[helper].jobId == row.id
+            and treatment and treatment.patient == subject and treatment.supervisorToken
+            and service.isCurrent(treatment.supervisorToken) and service.isReserved(dressing),
+            'base worker owns the exact visit, dressing, and active approach: '..tostring(why))
+        return dressing,treatment.supervisorToken
+    end
+    U.move=function() return true end; U.stop=function() return true end
+    other.modData.SC_Order = 'base_duty'
+    local departed, departingRow = newVisit('visit-owned-departed', 9, medic)
+    local unrelated, unrelatedRow = newVisit('visit-owned-unrelated', 10, other)
+    local exactDressing, ownerToken = beginOwnedCare(medic, departed, departingRow)
+    local otherDressing, otherToken = beginOwnedCare(other, unrelated, unrelatedRow)
+    local beforeDebits = medic.inventory.removeCalls or 0
+    local otherDebits = other.inventory.removeCalls or 0
+    local medicItemCount, otherItemCount = #medic.inventory.items, #other.inventory.items
+
+    -- A retained registry record represents a temporarily unloaded actor. The
+    -- ordinary sweep must leave the exact lease and clinical state reachable.
+    local unloaded = f.registry[departed.id]
+    unloaded.actor = nil
+    f.clock = f.clock + 1001
+    local prior = #attemptedCancels
+    V.auditOpenJobs(base, function() return math.huge end)
+    check(#attemptedCancels == prior and life.job(departingRow.id) == departingRow
+        and departingRow.target.medicalVisit.owner == medic.id and departingRow.reservedBy == medic.id
+        and service.isCurrent(ownerToken) and service.isReserved(exactDressing),
+        'streamed-out patient causes no cancel and preserves the exact held dressing and worker')
+    unloaded.actor = departed
+
+    -- The public job owner must settle the clinical owner once, even if older
+    -- assignment and lease metadata point to another medic with active work.
+    departingRow.assignedId, departingRow.reservedBy = other.id, other.id
+    life.resident(departed.id).duty = false
+    f.clock = f.clock + 1001
+    local swept, sweepReason = V.auditOpenJobs(base, function() return math.huge end)
+    local firstAttempt, secondAttempt = attemptedCancels[prior+1], attemptedCancels[prior+2]
+    check(swept and sweepReason == 'medical_visit_patient_left' and #attemptedCancels == prior+1
+        and firstAttempt.helper == medic and firstAttempt.row == departingRow
+        and firstAttempt.reason == 'medical_visit_patient_left' and #clinicalCancels == 1
+        and clinicalCancels[1].subject == departed and clinicalCancels[1].reason == 'medical_visit_patient_left',
+        'departed visit uses one cancellation with the exact clinical owner and reason (attempts='
+            ..(#attemptedCancels-prior)..', first='..tostring(firstAttempt and firstAttempt.helper and firstAttempt.helper.id)
+            ..', next='..tostring(secondAttempt and secondAttempt.helper and secondAttempt.helper.id)
+            ..', reason='..tostring(firstAttempt and firstAttempt.reason)..')')
+    check(life.job(departingRow.id) == nil and observedState[medic].jobId == nil
+        and M.peek(medic) == nil and not service.isCurrent(ownerToken) and not service.isReserved(exactDressing)
+        and medic.inventory:contains(exactDressing) and #medic.inventory.items == medicItemCount
+        and (medic.inventory.removeCalls or 0) == beforeDebits,
+        'removal clears only the matching worker state and leaves one exact unused dressing')
+    check(life.job(unrelatedRow.id) == unrelatedRow and observedState[other].jobId == unrelatedRow.id
+        and M.peek(other).patient == unrelated and service.isCurrent(otherToken) and service.isReserved(otherDressing)
+        and other.inventory:contains(otherDressing) and #other.inventory.items == otherItemCount
+        and (other.inventory.removeCalls or 0) == otherDebits,
+        'the differently assigned worker keeps its own unrelated visit, token, and unspent dressing')
+    check(life.cancelJob(unrelatedRow.id), 'retire the unrelated visit after the ownership check')
+    -- Confirmed native death while still registered goes through the same job
+    -- owner and an exact, scoped clinical retirement.
+    local deathMedic = auditedMedic('visit-audit-death-medic', 5)
+    local dying, deathRow = newVisit('visit-audit-native-death', 9, deathMedic)
+    local deathDressing, deathToken = beginOwnedCare(deathMedic, dying, deathRow)
+    local countBeforeDeath = #deathMedic.inventory.items
+    local previousDebits = deathMedic.inventory.removeCalls or 0
+    local visitsBeforeDeath, careBeforeDeath = #attemptedCancels, #clinicalCancels
+    local deathKey = deathRow.target.medicalVisit.careKey
+    dying.dead = true
+    f.clock = f.clock + 1001
+    check(V.auditOpenJobs(base, function() return math.huge end), 'sweep observes a real death before Registry detaches the patient')
+    local deathAttempt, deathCare = attemptedCancels[#attemptedCancels], clinicalCancels[#clinicalCancels]
+    check(f.registry[dying.id].actor == dying and life.job(deathRow.id) == nil
+        and #attemptedCancels == visitsBeforeDeath + 1 and deathAttempt.row == deathRow
+        and deathAttempt.helper == deathMedic and deathAttempt.reason == 'medical_visit_patient_left'
+        and #clinicalCancels == careBeforeDeath + 1 and deathCare.subject == dying and deathCare.key == deathKey
+        and deathCare.reason == 'medical_visit_patient_gone' and deathCare.force == true,
+        'native death settles one visit and one exact forced clinical cancellation')
+    check(observedState[deathMedic].jobId == nil and not service.isCurrent(deathToken)
+        and not service.isReserved(deathDressing) and deathMedic.inventory:contains(deathDressing)
+        and #deathMedic.inventory.items == countBeforeDeath and (deathMedic.inventory.removeCalls or 0) == previousDebits,
+        'native death leaves its unused supplies exactly once and clears the matching worker')
+
+    -- A verified completed dose represents committed treatment, even if the
+    -- native patient dies before the visit closes. The sweep retires only the pin.
+    local medicated, medicineRow = newVisit('visit-audit-dose-debt', 9, medic)
+    check(life.claimJob(medic.id) == medicineRow and life.touchJob(medicineRow.id,medic.id,'active'),
+        'the committed dose belongs to one exact leased visit')
+    local pills = f.item('Base.Pills','Medical',{uses=1})
+    local doseUses, originalUse = 0, pills.Use
+    function pills:Use() doseUses = doseUses + 1 return originalUse(self) end
+    function pills:getID() return 86921 end
+    medic.inventory:AddItem(pills)
+    local medicineKey = SC.MedicalMedicines.key(medicated,'take_painkillers')
+    local dose = {version=1,kind='take_painkillers',patientId=medicated.id,helperId=medic.id,
+        itemId=pills:getID(),itemType='Base.Pills',hours=getGameTime():getWorldAgeHours(),
+        attempted=true,effectVerified=true,debitVerified=true,quarantined=false,terminalQuarantine=false,
+        usesBefore=2,usesAfter=1,effectBefore=0,deltaBefore=0,reductionBefore=0,effectAfter=5400,deltaAfter=0.45}
+    local procedures = SC.MedicalProcedures
+    check(procedures.writeCare(medicated,'medicalMedicineRecovery',dose),'the committed dose is stored through the real procedure API')
+    medicineRow.target.medicalVisit={owner=medic.id,baseId=base.id,phase='recovery',careKey=medicineKey,careKind=dose.kind}
+    local retireDose, settledDoses = SC.MedicalMedicines.retireVisit, 0
+    SC.MedicalMedicines.retireVisit = function(id, key, nativePatient)
+        local saved = procedures.readCare(nativePatient,'medicalMedicineRecovery')
+        check(id == medicated.id and key == medicineKey and nativePatient == medicated
+            and saved and saved.effectVerified and saved.debitVerified and saved.itemId == pills:getID(),
+            'only the exact committed dose reaches the real retirement handler')
+        settledDoses = settledDoses + 1
+        return retireDose(id,key,nativePatient)
+    end
+    medicated.dead=true
+    f.clock = f.clock + 1001
+    local beforeDoseAudit, dosesBeforeAudit = #attemptedCancels, #medic.inventory.items
+    local debitsBeforeAudit = medic.inventory.removeCalls or 0
+    check(V.auditOpenJobs(base, function() return math.huge end), 'the committed dead-patient receipt reaches the maintenance sweep')
+    check(#attemptedCancels == beforeDoseAudit + 1 and settledDoses == 1 and life.job(medicineRow.id) == nil
+        and procedures.readCare(medicated,'medicalMedicineRecovery') == nil
+        and procedures.readCare(medicated,'medicalMedicineQuarantines') == nil
+        and medic.inventory:contains(pills) and pills:getUses() == 1 and doseUses == 0
+        and #medic.inventory.items == dosesBeforeAudit and (medic.inventory.removeCalls or 0) == debitsBeforeAudit,
+        'the dead-patient sweep retires the completed dose once without redosing or returning supplies')
+    SC.MedicalMedicines.retireVisit = retireDose
+    V.update,V.cancel,M.cancelCare = visitUpdate,visitCancel,cancelCare
+    U.move,U.stop = move,stop
+end
+checkDepartedVisits()
+
 dead,liveJob=pinnedRecovery('abandon')
 f.registry[dead.id]=nil
 check(SC.BaseLife.abandon() and not SC.BaseLife.active(), 'camp abandon succeeds directly on a pinned dead-patient visit')

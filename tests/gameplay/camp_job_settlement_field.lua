@@ -301,3 +301,175 @@ end)
 F.case("radio_work", "saved-quiet-result", { role = "quartermaster", assigned = true }, function(ctx)
     radio(ctx, "finishing", "quiet")
 end)
+
+local function verifyDepartedPatientSweep()
+    local ctx = F.new({ options = { role = "medic" } })
+    local visits, host = SC.MedicalVisits, SC.ApiHost
+    local function verify()
+        local function medicId(oldId, id)
+            local byId = SC.Registry.byId
+            local record = assert(byId(oldId))
+            local resident = assert(Life.resident(oldId))
+            assert(Life.restoreResident(id, { present = true, value = resident }))
+            assert(Life.restoreResident(oldId, { present = false }))
+            record.id, record.actor.id, record.actor.data.SC_Id = id, id, id
+            ctx.override(SC.Registry, "byId", function(candidate)
+                if candidate == id then return record end
+                return byId(candidate)
+            end)
+            return id, record.actor
+        end
+        local assigned, assignee = medicId(ctx.worker, "sc-visit-assigned")
+        local pinned, helper = medicId(ctx.successor, "sc-visit-pinned")
+        ctx.override(SC, "State", { active = true })
+        ctx.override(SC.Commands, "peek", function(actor)
+            local record = SC.Registry.byId(U.idOf(actor))
+            return record and { recruited = record.recruited, order = "base_duty" }
+        end)
+
+        local finished, delivery = {}, nil
+        local addon = assert(SC.API.addon {
+            id = "fixture.departing-patients", name = "Departing patients fixture", version = "1.0.0", api = "1.1",
+        })
+        local function finishedJob(event)
+            finished[#finished + 1] = { payload = event, removed = Life.job(event.job) == nil }
+        end
+        assert(addon.events.on("job.finished", finishedJob))
+        assert(host.seal())
+        host.startRuntime({
+            lowestStockPriority = function() return 2 end,
+            register = function(name, _, _, callback)
+                assert(name == "api.events")
+                delivery = callback
+                return true
+            end,
+            unregister = function(name)
+                assert(name == "api.events")
+                delivery = nil
+                return true
+            end,
+        }, { preciseNowMs = function() return 0 end })
+
+        local function claim(job, worker)
+            local claimed, reason = Life.claimJob(worker, function(candidate) return candidate == job end)
+            assert(claimed == job, "medical job claim failed: " .. tostring(reason))
+            assert(Life.touchJob(job.id, worker, "active"))
+        end
+        local careKey = "ForeArm_L:bandage"
+        local function enqueue(patient, worker, owner)
+            local queued, job = Life.enqueueJob {
+                type = "replace_bandage", priority = 5, assignedId = worker,
+                target = {
+                    patientId = patient, x = 100, y = 100, z = 0,
+                    medicalVisit = {
+                        baseId = ctx.base.id, medicId = worker, owner = owner,
+                        phase = "recovery", waitUntil = U.nowMs() + 20000,
+                        careKind = "replace_bandage", careKey = careKey, woundIndex = 0,
+                    },
+                },
+            }
+            assert(queued, job)
+            claim(job, worker)
+            return job
+        end
+
+        local first = enqueue("guard", assigned, pinned)
+        local second = enqueue("chef", pinned, assigned)
+        assert(ctx.base.jobs[1] == first and ctx.base.jobs[2] == second)
+        ctx.actors.guard.square, ctx.actors.chef.square = ctx.square(500, 500), ctx.square(501, 500)
+        local blocker, refusal = "medical_visit_owner_busy", "medical_visit_recovery_pending"
+        first.blocker = blocker
+        local dressing = ctx.item("Base.Bandage", {}, helper:getInventory())
+        local medicine = ctx.item("Base.Pills", {}, assignee:getInventory())
+
+        local refused, attempts, cancellations = true, {}, {}
+        local cancelJob, settle, cancelVisit = Life.cancelJob, SC.CampJobs.runSettlement, visits.cancel
+        ctx.override(Life, "cancelJob", function(id, ...)
+            attempts[#attempts + 1] = id
+            return cancelJob(id, ...)
+        end)
+        ctx.override(SC.CampJobs, "runSettlement", function(hook, job, ...)
+            -- The real queue declines final removal before the owning medic runs.
+            if job.id == first.id and refused then return false, refusal end
+            return settle(hook, job, ...)
+        end)
+        ctx.override(visits, "cancel", function(medic, job, reason)
+            cancellations[#cancellations + 1] = { medic = medic, job = job, reason = reason }
+            return cancelVisit(medic, job, reason)
+        end)
+
+        local function sweep(base)
+            SC_TEST_CLOCK = SC_TEST_CLOCK + 1000
+            return visits.auditOpenJobs(base, nil, {})
+        end
+        local function expectEvent(index, job, companion)
+            local event = assert(finished[index], "missing public job.finished for " .. job.id)
+            local payload = event.payload
+            assert(#finished == index and event.removed and payload.job == job.id and payload.companion == companion
+                and payload.kind == "replace_bandage" and payload.outcome == "cancelled",
+                "job.finished must publish once, with the claimed medic, after the removal commits")
+        end
+        local function expectPin(job)
+            local visit = assert(job.target.medicalVisit)
+            assert(job.assignedId == assigned and job.blocker == blocker
+                and visit.owner == pinned and visit.medicId == assigned and visit.baseId == ctx.base.id
+                and visit.phase == "recovery" and visit.careKind == "replace_bandage"
+                and visit.careKey == careKey and visit.woundIndex == 0,
+                "refused cancellation must preserve the assigned and pinned medics, blocker, and care receipt")
+        end
+
+        assert(sweep(ctx.base))
+        assert(attempts[1] == first.id and #attempts == 1 and Life.job(first.id) == first and Life.job(second.id) == second)
+        assert(delivery)(U.nowMs(), 100)
+        assert(#finished == 0, "a refused removal emitted job.finished")
+
+        assert(sweep(ctx.base))
+        assert(Life.job(second.id) == nil, "a refused first visit starved the next departed patient's cancellation")
+        assert(attempts[2] == second.id and #attempts == 2 and Life.job(first.id) == first)
+        assert(first.state == "active" and first.reservedBy == assigned and first.leaseUntil > U.nowMs())
+        expectPin(first)
+        assert(#cancellations == 1 and cancellations[1].job == second and cancellations[1].medic == assignee
+            and cancellations[1].reason == "medical_visit_patient_left",
+            "the removed visit must settle once with its exact pinned medic and departure reason")
+        assert(#finished == 0, "job.finished ran inline")
+        assert(delivery)(U.nowMs(), 100)
+        expectEvent(1, second, pinned)
+
+        local saved = assert(Life.export())
+        -- A cold process has no active event attempts. Attach a fresh observer
+        -- after import so it records only the new lease.
+        assert(addon.events.off("job.finished"))
+        Life.reset()
+        assert(Life.restore(saved))
+        ctx.base = assert(Life.active())
+        local restored = assert(Life.job(first.id))
+        assert(restored ~= first and restored.state == "pending" and restored.reservedBy == nil and restored.leaseUntil == 0
+            and #ctx.base.jobs == 1 and not Life.job(second.id), "reload should restore only the refused visit without its lease")
+        expectPin(restored)
+
+        assert(addon.events.on("job.finished", finishedJob))
+        claim(restored, assigned)
+        refused = false
+        assert(sweep(ctx.base))
+        assert(not Life.job(first.id) and attempts[3] == first.id and #attempts == 3)
+        assert(#cancellations == 2 and cancellations[2].job == restored and cancellations[2].medic == helper
+            and cancellations[2].reason == "medical_visit_patient_left",
+            "the retry must settle the restored visit once through the original pinned medic")
+        assert(#finished == 1, "the retry published job.finished before deferred delivery")
+        assert(delivery)(U.nowMs(), 100)
+        expectEvent(2, restored, assigned)
+        sweep(ctx.base)
+        assert(delivery)(U.nowMs(), 100)
+        assert(#attempts == 3 and #cancellations == 2 and #finished == 2, "later sweeps repeated a settled visit")
+        assert(U.inventoryContains(helper:getInventory(), dressing)
+            and U.inventoryContains(assignee:getInventory(), medicine)
+            and #helper:getInventory():getItems() == 1 and #assignee:getInventory():getItems() == 1,
+            "visit settlement moved or duplicated the medics' exact supplies")
+        assert(addon.events.off("job.finished") and not delivery)
+    end
+    local okay, problem = pcall(verify)
+    ctx.cleanup()
+    assert(okay, problem)
+end
+
+verifyDepartedPatientSweep()

@@ -382,8 +382,12 @@ function V.auditOpenJobs(base, budget, scan)
             if missing then
                 -- Streaming absence is not departure and cannot erase proof.
             elseif not residentValid(patient,base) then
-                local okay=V.cancel(helper,job,'medical_visit_patient_left')
-                if okay then SC.BaseLife.cancelJob(job.id); scan.visitJobIndex=scan.visitJobIndex-1 end
+                local okay, reason = SC.BaseLife.cancelJob(job.id, nil, 'medical_visit_patient_left')
+                if not SC.BaseLife.job(job.id) then
+                    scan.visitJobIndex = scan.visitJobIndex - 1
+                elseif not okay and not job.blocker then
+                    job.blocker = reason
+                end
                 return true,'medical_visit_patient_left'
             elseif entry.owner and not residentValid(helper,base) then
                 local okay=V.cancel(helper,job,'medical_visit_medic_left')

@@ -972,13 +972,13 @@ function Jobs.retireHook(policy)
     return policy.retire or settlements.retireWorker
 end
 
-function Jobs.runSettlement(hook, job, worker)
+function Jobs.runSettlement(hook, job, worker, reason)
     local ownerName = hook.owner or Jobs.definition(job.type).owner
     local method, owner = Jobs.resolveMethod(ownerName, hook.method, hook.raw)
     if not method and (not hook.raw or not owner and hook.unavailable) then
         return hook.unavailable == nil, hook.unavailable
     end
-    return settlements.arguments[hook.arg](method, job, worker, hook.reason)
+    return settlements.arguments[hook.arg](method, job, worker, reason or hook.reason)
 end
 
 function registration.load(rows)
