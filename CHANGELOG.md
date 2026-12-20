@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.422 - Define the Strange Folk contract
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Document Folk fields and callbacks, and centralize first meetings while preserving existing encounter discovery effects.
+
 ## 0.27.421 - Unify Search supply categories
 
 Bridge protocol 42.22-isocompanion-41.

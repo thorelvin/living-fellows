@@ -537,7 +537,7 @@ function Firecracker.pulse(group, player, current)
     if value.stage == "approach" and U().distance(actor, player) <= GREET_DISTANCE
         and U().sameFloor(actor, player) and U().canSee(actor, player) == true then
         value.stage = "harass"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(actor, value, "greet")
         local entry = runtimeFor(actor)
         entry.nextThrowAt = current + 2500

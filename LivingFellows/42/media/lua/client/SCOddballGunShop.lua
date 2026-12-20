@@ -380,7 +380,7 @@ function GunShop.pulse(group, player, current)
             and U().distance(actor, player) <= GREET_DISTANCE
             and U().canSee(actor, player) == true then
             value.stage = "greeted"
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             if SC.Relationship and type(SC.Relationship.playEmote) == "function" then
                 SC.Relationship.playEmote(actor, "freeze")
             end

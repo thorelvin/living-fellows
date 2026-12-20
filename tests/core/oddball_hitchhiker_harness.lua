@@ -148,6 +148,7 @@ SC.Registry = {
 }
 SC.Oddballs = {
     say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
     setZombieShelter = function(actor, wanted) actor.shelter = wanted return true end,
     retire = function(group, reason) retiredReason = reason return true end,
     secureScene = function(group, player, options)

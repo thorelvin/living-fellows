@@ -44,7 +44,7 @@ function R.complete(w,winner)
     local r=w.system.lock.rival r.winner=winner
     local group=R.group(w.system) local p=R.position(group)
     if group and group.lifecycle~="destroyed" and p then
-        group.discovered=true
+        SC.Oddballs.markMet(group, "direct")
         local definition=SC.Oddballs.definition(group.oddball.id)
         local name=definition and definition.identity and definition.identity.forename or "someone"
         name=tostring(name):sub(1,16)

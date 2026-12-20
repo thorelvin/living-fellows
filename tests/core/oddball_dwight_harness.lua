@@ -63,14 +63,18 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     hibernations = hibernations + 1
     return true
 end, forceStanding = function() return true end }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, findKnightSite = function(_, stage, previous)
-    searches[#searches + 1] = stage
-    local x = stage * 70
-    return { room = stage == 2 and "bedroom" or "basement",
-        spawn = { x = x, y = 0, z = stage == 3 and -1 or 0 },
-        house = { id = "scene" .. stage,
-            anchor = { x = x, y = 0, z = 0 }, bounds = {} } }
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    findKnightSite = function(_, stage, previous)
+        searches[#searches + 1] = stage
+        local x = stage * 70
+        return { room = stage == 2 and "bedroom" or "basement",
+            spawn = { x = x, y = 0, z = stage == 3 and -1 or 0 },
+            house = { id = "scene" .. stage,
+                anchor = { x = x, y = 0, z = 0 }, bounds = {} } }
+    end,
+}
 local Dwight = SC.OddballDwight
 assert(Dwight.onSpawn(group, knight))
 assert(knight.inv.items[1].kind == "Base.Sword")

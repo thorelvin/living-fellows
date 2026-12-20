@@ -154,7 +154,7 @@ function Rivals.pulse(group, player)
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, value.id == PEST
             and "Vermin, vermin everywhere. And the worst wears a cape."
             or "Justice never sleeps. Justice naps. Briefly. Heroically.", { id = value.id, beat = "greet" })

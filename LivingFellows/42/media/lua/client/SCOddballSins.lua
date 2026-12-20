@@ -153,7 +153,7 @@ function Sins.pulse(group, player, current)
     if not value then return false, "wrong_oddball" end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         say(group, kind, "greet")
     end
     if kind == "wrath" and value.stage == "duel" then

@@ -304,7 +304,7 @@ local function reveal(group, actor, reason)
     releaseMannequin(actor)
     if SC.Navigation then SC.Navigation.cancel(actor, "kevin_revealed") end
     syncImmunity(group, actor)
-    if SC.Factions then SC.Factions.markDiscovered(group.id) end
+    SC.Oddballs.markMet(group, "faction")
     say(actor, "reveal", "I can't talk. The Secret Shopper could be anyone. Could be you.")
     return true
 end

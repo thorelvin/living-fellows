@@ -978,7 +978,7 @@ function Loretta.pulse(group, player, current)
         and (Loretta.canTalkFromVehicle(group, player)
             or U().canSee(player, actor) == true) then
         value.firstSeenHour = hour
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "Don't shout. They can't see me if I don't move.",
             { id = ID, beat = "trapped" })
         fellowReaction(group, player,

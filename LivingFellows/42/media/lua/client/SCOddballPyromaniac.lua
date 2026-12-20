@@ -205,7 +205,7 @@ local function ignite(group, actor, current, openingAlreadyShouted)
     value.ignitedAt = current
     value.nextLaughAt = current
     value.clearSince = nil
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     if not openingAlreadyShouted then SC.Oddballs.say(actor, LAUGHS[1], { id = ID, beat = "opening" }) end
     value.laughIndex = openingAlreadyShouted and 0 or 1
     value.nextLaughAt = current + 5500
@@ -238,14 +238,14 @@ function Pyro.pulse(group, player, current)
             local index = ((tonumber(value.threatIndex) or 0) % #THREATS) + 1
             value.threatIndex = index
             value.nextThreatAt = current + 38000
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             SC.Oddballs.say(actor, THREATS[index], { id = ID, beat = "threats" })
         end
         local thief = stolenCan(group, player)
         if thief then
             value.stage = "warning"
             value.igniteAt = current + 1800
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             local index = (U().stableHash(group.id) % #CURSES) + 1
             SC.Oddballs.say(actor, CURSES[index], { id = ID, beat = "curses" })
         end
@@ -335,7 +335,7 @@ function Pyro.action(group, action, player)
             local current = U().nowMs()
             value.stage = "warning"
             value.igniteAt = current
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             if value.attackTriggered ~= true then
                 value.attackTriggered = true
                 local index = (U().stableHash(group.id) % #ATTACK_SHOUTS) + 1

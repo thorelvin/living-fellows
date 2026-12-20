@@ -117,11 +117,15 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     group.members[1].hibernated = true
     return true
 end }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(value, reason)
-    assert(value == group)
-    retiredReason = reason
-    return true
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    retire = function(value, reason)
+        assert(value == group)
+        retiredReason = reason
+        return true
+    end,
+}
 getGameTime = function() return {} end
 -- The game's own trap class, as vanilla thrown-object code builds it.
 local trapClass = { new = function(actor, item, cell, square)

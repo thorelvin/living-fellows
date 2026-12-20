@@ -129,7 +129,7 @@ function Dwight.pulse(group, player, current)
     if value.stage == "sleeping" and near(group, player)
         and value.discoveredVisit ~= value.visit then
         value.discoveredVisit = value.visit
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, value.visit == 3
             and "Mmph. Five more minutes, then glory."
             or "Quiet, friend. A knight must contemplate.",

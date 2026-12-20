@@ -67,7 +67,7 @@ function Goatman.pulse(group, player, current)
                 (name .. "! Help! Over here! I can't move my leg!")
                 or "Help! Over here! I can't move my leg!",
                 { id = ID, beat = "lure" })
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
         end
     elseif value.nightAggression == true and value.permanentHostile ~= true then
         value.nightAggression = false
@@ -77,7 +77,7 @@ function Goatman.pulse(group, player, current)
             { id = ID, beat = "dusk" })
     elseif near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "By daylight I'm just a man with too many bones. Don't come by after dark.",
             { id = ID, beat = "daylight" })
     end

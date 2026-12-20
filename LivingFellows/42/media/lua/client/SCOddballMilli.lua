@@ -791,7 +791,7 @@ function Milli.pulse(group, player, current)
     if interrupted and value.startled ~= true then
         value.startled = true
         value.stage = "met"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         releaseGuard(group, value)
         stand(actor)
         local weapon = itemsOf(actor, value.weapon or "Base.HobbyHorse")[1]

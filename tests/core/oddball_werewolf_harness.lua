@@ -25,10 +25,14 @@ SC.Actor = { remove = function(actor)
     removed = removed + 1
     return true
 end }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(_, reason)
-    assert(reason == "turned")
-    return true
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    retire = function(_, reason)
+        assert(reason == "turned")
+        return true
+    end,
+}
 SC.Factions = { forceStanding = function(id, standing)
     assert(id == group.id)
     group.standing = standing

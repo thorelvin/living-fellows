@@ -67,11 +67,15 @@ SC.Actor = { endLife = function(actor)
     actor.dead = true
     return true
 end }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(value, reason)
-    assert(value == group)
-    retired = reason
-    return true
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    retire = function(value, reason)
+        assert(value == group)
+        retired = reason
+        return true
+    end,
+}
 getGameTime = function() return {} end
 
 local Mose = SC.OddballMose

@@ -159,7 +159,7 @@ function Ebb.pulse(group, player, current)
     if value.stage == "waiting" then stockVisit(group, actor, value) end
     if near(group, player) and value.greetedVisit ~= value.visitSerial then
         value.greetedVisit = value.visitSerial
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         say(group, value.priceMultiplier > 1 and "struck" or "greet")
     end
     local visible = player and U().canSee(player, actor) == true

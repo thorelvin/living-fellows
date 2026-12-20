@@ -87,7 +87,7 @@ function Mose.pulse(group, player, current)
     if player and U().distance(actor, player) <= 40
         and value.firstSeenDay == nil then
         value.firstSeenDay = day
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
     end
     if value.stage == "dying" then
         local dead = select(1, U().call(actor, "isDead"))

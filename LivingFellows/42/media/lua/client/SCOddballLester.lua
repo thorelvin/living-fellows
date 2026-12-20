@@ -156,13 +156,13 @@ function Lester.pulse(group, player)
         and value.revealed ~= true then
         value.revealed = true
         value.stage = "revealed"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(wife, "Lester died before you arrived. I kept the slot moving. Somebody had to.",
             { id = ID, beat = "lester_died" })
     elseif player and Lester.canTalkThroughSlot(group, player)
         and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(wife, "Put it in the slot. Slowly. I can hear you breathing.",
             { id = ID, beat = "slot_greeting" })
     end

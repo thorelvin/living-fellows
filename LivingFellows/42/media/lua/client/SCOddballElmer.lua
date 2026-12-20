@@ -106,7 +106,7 @@ function Elmer.pulse(group, player, current)
         and current >= (tonumber(value.nextLineAt) or 0) then
         local index = value.line
         speak(actor, index)
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         value.line = index + 1
         local hash = U().stableHash and U().stableHash(
             group.id .. ":story:" .. tostring(index)) or 0

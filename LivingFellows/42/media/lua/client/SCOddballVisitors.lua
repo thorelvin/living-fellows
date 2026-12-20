@@ -192,7 +192,7 @@ function Visitors.pulse(group, player, current)
     if value.stage == "unmet" then value.stage = "waiting" end
     if leader and near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(leader,
             "They came for the Suttons in '55. They're coming back for us.", { id = ID, beat = "greet" })
     end
@@ -220,7 +220,7 @@ function Visitors.pulse(group, player, current)
         and value.site and value.site.woods
         and U().distance(player, value.site.woods) <= 12 then
         value.playerFollowed = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
     end
     if value.stage == "vigil" and value.playerFollowed ~= true
         and current - (tonumber(value.vigilStartedAt) or current) >= 120000 then

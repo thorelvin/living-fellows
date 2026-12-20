@@ -103,11 +103,15 @@ SC.Registry = {
     end,
     living = function() return { hershel, fellow } end,
 }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, setZombieShelter = function(actor, wanted)
-    assert(actor == hershel)
-    hershel.shelter = wanted
-    return true
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    setZombieShelter = function(actor, wanted)
+        assert(actor == hershel)
+        hershel.shelter = wanted
+        return true
+    end,
+}
 SC.Actor = { endLife = function(actor)
     assert(actor == hershel)
     hershel.ended = hershel.ended + 1

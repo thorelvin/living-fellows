@@ -62,13 +62,17 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     return true
 end, forceStanding = function() return true end }
 local townSerial = 1
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, findRoamerLandmark = function()
-    townSerial = townSerial + 1
-    local x = (townSerial - 1) * 400
-    return { spawn = { x = x, y = 0, z = 0 },
-        house = { id = "town" .. townSerial,
-            anchor = { x = x + 2, y = 1, z = 0 }, bounds = {} } }
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    findRoamerLandmark = function()
+        townSerial = townSerial + 1
+        local x = (townSerial - 1) * 400
+        return { spawn = { x = x, y = 0, z = 0 },
+            house = { id = "town" .. townSerial,
+                anchor = { x = x + 2, y = 1, z = 0 }, bounds = {} } }
+    end,
+}
 getGameTime = function() return {} end
 instanceItem = function(kind)
     assert(kind == "Base.LetterHandwritten")

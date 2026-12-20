@@ -194,7 +194,7 @@ function Evacuation.pulse(group, player, current)
     if ready and story.stage == "unmet" and joy and SC.OddballKit.livingActor(group, 2)
         and story.injurySeeded and story.rewardItems and #story.rewardItems == #REWARDS then
         story.stage = "awaiting_car"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(joy, text("Request"), { id = ID, beat = "payment_request" })
     end
     return true, reason or story.stage

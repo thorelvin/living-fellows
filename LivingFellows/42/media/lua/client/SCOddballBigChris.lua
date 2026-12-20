@@ -181,7 +181,7 @@ function Chris.pulse(group, player, current)
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "This here's Rascal. He's my best friend and my business partner. Everything's trash, but some trash is useful.",
             { id = ID, beat = "greeting" })

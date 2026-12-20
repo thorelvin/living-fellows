@@ -103,7 +103,8 @@ local function release(group, layout)
 end
 
 local function complete(group, story, actor)
-    story.rescued, story.stage, group.discovered = true, "rescued", true
+    story.rescued, story.stage = true, "rescued"
+    SC.Oddballs.markMet(group, "direct")
     runtime[group] = nil
     SC.Factions.forceStanding(group.id, "Trusted")
     SC.Oddballs.say(actor, "I was counting fence posts to stay calm. Glad I don't have to count them again.",
@@ -117,7 +118,8 @@ local function refresh(group, story, actor, player, state)
     if not layout then return false, reason or "fenced_site_unloaded" end
 
     if layout.opening then
-        story.stage, group.discovered = "escaping", true
+        story.stage = "escaping"
+        SC.Oddballs.markMet(group, "direct")
         local square = U().squareOf(actor)
         if not square then return false, "fenced_survivor_square_unavailable" end
         if not site().contains(story.site, square) then
@@ -143,7 +145,7 @@ local function refresh(group, story, actor, player, state)
     story.stage = "trapped"
     if callOut(actor, player, story, state, "warned",
         "Otto Bryant. The gate's locked. Take a panel down where they can't reach you.") then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
     end
     return true, "fenced_survivor_waiting"
 end

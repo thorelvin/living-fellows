@@ -214,7 +214,7 @@ function Caleb.pulse(group, player, current)
         end
         value.met, value.stage, value.taleStep = true, "telling", 1
         value.nextLineAt = current + 6500
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         release(actor)
         value.workPhase = nil
         SC.Oddballs.say(actor, TALE[1], { id = ID, beat = "greeting" })

@@ -86,6 +86,8 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_config_contract.py',
     'tests\source\test_folk_registry.py',
     'tests\source\test_folk_contract.py',
+    'tests\source\test_folk_contract_descriptor.py',
+    'tests\source\test_folk_meeting.py',
     'tests\source\test_voice_registry.py',
     'tests\source\test_cleanup_checks.py',
     'tests\source\test_decision_priorities.py',

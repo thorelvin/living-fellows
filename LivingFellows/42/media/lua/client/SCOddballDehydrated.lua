@@ -336,7 +336,7 @@ function Dehydrated.pulse(group, player, current)
             value.stage = value.waterReceived and "recovering" or "waiting"
             if SC.OddballRoomGuard then SC.OddballRoomGuard.release(group.id) end
             syncShelter(actor, false)
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             sayIndex(actor, value, OPEN_LINES, "openLineIndex", "open_door")
             value.nextWaitLineAt = current + 30000
         else
@@ -376,7 +376,7 @@ function Dehydrated.pulse(group, player, current)
         and current >= (number(value.nextWaitLineAt) or 0) then
         sayIndex(actor, value, WAIT_LINES, "waitLineIndex", "waiting_for_water")
         value.nextWaitLineAt = current + 32000
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
     end
     return true, value.stage
 end
@@ -410,7 +410,7 @@ function Dehydrated.radioRespond(group, player)
     if not value then return false, "wrong_oddball" end
     if value.recovered == true then return false, "nate_already_recovered" end
     value.radioAnswered = true
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     local reply = value.opened == true
         and "Copy. I'm still on the floor. Bring clean water and give me time to stand."
         or "Copy. The door's shut. I'm on the floor inside. Bring clean water, please."
@@ -503,7 +503,7 @@ function Dehydrated.action(group, action, player)
     if action == "call_through_door" and value.opened ~= true then
         SC.Oddballs.say(actor, "Nate Duvall. I locked the room. Please, water first. Questions after.",
             { id = ID, beat = "introduction" })
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         return true, "nate_answered_door"
     elseif action == "ask_story" then
         if value.waterReceived ~= true then

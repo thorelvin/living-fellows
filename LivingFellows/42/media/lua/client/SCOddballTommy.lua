@@ -62,7 +62,7 @@ function Tommy.pulse(group, player, current)
     end
     if near(group, player, 8) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Seen a horse? Any horse? Fourteen years a jockey, and I'm training Belle instead.",
             { id = ID, beat = "greet" })

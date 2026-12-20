@@ -125,7 +125,7 @@ local function startShow(group, player, state, current)
     state.showSession = SESSION_KEY
     state.midpointSpoken = false
     state.autoShowUsed = true
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     local actor = Rusty.actor(group)
     if actor then
         -- Base.Whistle's verified ShoutType is BlowWhistle. Play its real

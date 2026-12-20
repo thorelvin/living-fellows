@@ -96,13 +96,13 @@ function Gordon.pulse(group, player)
     if not actor then return false, "bunker_unloaded" end
     if Gordon.canTalkThroughSlot(group, player) and not v.greeted then
         v.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Twenty years I prepped for the bomb. They sent dead people. Decontaminate first!",
             { id = ID, beat = "greeting" })
     elseif near(group, player) and not v.metInside then
         v.metInside = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "Canned goods, alphabetised, rotated monthly. Most prepared man in Kentucky.",
             { id = ID, beat = "inventory" })
     end

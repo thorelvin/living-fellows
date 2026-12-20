@@ -93,7 +93,7 @@ function Amos.pulse(group, player, current)
     local actor = actorFor(group)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "Come, come, my children! Ha! Come and be shriven!",
             { id = ID, beat = "shriving" })
     end

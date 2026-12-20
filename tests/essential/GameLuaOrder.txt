@@ -125,6 +125,7 @@ livingfellows/42/media/lua/client/sctaxibooking.lua
 livingfellows/42/media/lua/client/sctaxicab.lua
 livingfellows/42/media/lua/client/sctaxifares.lua
 livingfellows/42/media/lua/client/sctaxiservice.lua
+livingfellows/42/media/lua/client/scoddballcontract.lua
 livingfellows/42/media/lua/client/scoddballs.lua
 livingfellows/42/media/lua/client/scoddballcaleb.lua
 livingfellows/42/media/lua/client/scoddballred.lua

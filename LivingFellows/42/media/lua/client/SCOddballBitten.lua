@@ -297,7 +297,7 @@ function Bitten.pulse(group, player, current)
         if close then
             value.stage = "pleading"
             value.introStep = 0
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             speak(actor, value, "greet")
             value.nextTalkAt = current + INTRO_GAP_MS
         end
@@ -410,7 +410,7 @@ function Bitten.action(group, action, player)
     local current = U().nowMs()
     if value.stage == "waiting" or value.stage == "left" then value.stage = "pleading" end
     value.introStep = 2
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     if action == "ask_hershel_bite" then
         speak(actor, value, "bite")
     elseif action == "ask_hershel_count" then

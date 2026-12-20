@@ -160,7 +160,7 @@ function Gale.pulse(group, player, current)
     if value.stage == "hostile" then return true, "store_hostile" end
     if value.stage == "unmet" and insideShop(group, player) then
         value.stage = "open"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
     elseif value.stage == "open" and insideShop(group, player)
         and current >= (nextRemarkAt[group.id] or 0) then

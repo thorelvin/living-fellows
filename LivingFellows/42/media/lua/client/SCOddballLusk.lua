@@ -116,7 +116,7 @@ function Lusk.pulse(group, player, current)
     local actor = actorFor(group)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "They signal each other. Lights on, lights off. Morse, I'm sure of it.",
             { id = ID, beat = "greeting" })
     end

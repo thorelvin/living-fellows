@@ -100,7 +100,7 @@ function Hollis.pulse(group, player, current)
     if not value then return false, "wrong_oddball" end
     if value.stage == "unmet" and near(group, player, 12) then
         value.stage = "met"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
     end
     local animalState, duchess = SC.OddballAnimals.status(group, 1, player)

@@ -146,7 +146,7 @@ function Clem.pulse(group, player, current)
     local actor = Clem.actor(group)
     if not actor then return true, "clem_unloaded" end
     if state.stage == "unmet" and near(group, player) then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         state.stage = "challenged"
         speak(group, "greet")
     end

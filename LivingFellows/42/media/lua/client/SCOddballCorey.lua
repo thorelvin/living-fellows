@@ -165,7 +165,7 @@ function Corey.pulse(group, player)
     if value.greeted ~= true and U().distance(actor, player) <= SPEAK_DISTANCE
         and U().canSee(actor, player) == true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "I saw what you did back there. Incredible. I'm writing it down.",
             { id = ID, beat = "witnessed_kill" })
     end

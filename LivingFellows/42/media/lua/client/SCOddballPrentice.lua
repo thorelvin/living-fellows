@@ -147,7 +147,7 @@ function Prentice.pulse(group, player, current)
     if near(group, player) and value.metThisVisit ~= value.visitSerial then
         value.metThisVisit = value.visitSerial
         value.meetings = math.min(5, (tonumber(value.meetings) or 0) + 1)
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, clues[value.meetings], { id = ID, beat = "clue" })
         if value.meetings >= 2 then fellowReaction(player) end
         if value.meetings == 5 then placeNote(group, value) end

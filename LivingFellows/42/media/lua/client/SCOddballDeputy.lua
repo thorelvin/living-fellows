@@ -108,7 +108,7 @@ local function startCheckpoint(group, player, state, now)
     state.checkpointSession = SESSION_KEY
     state.lawSpoken = false
     state.checkpointWarned = false
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     speak(group, "challenge")
     companionReaction(player)
     return true

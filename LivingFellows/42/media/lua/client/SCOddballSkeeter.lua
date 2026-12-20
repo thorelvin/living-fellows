@@ -49,7 +49,7 @@ function Skeeter.pulse(group, player)
     local actor = actorFor(group)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Ten grand, man. Ten grand and a trip to California. You're on camera.",
             { id = ID, beat = "greet" })

@@ -129,6 +129,19 @@ local function recruitedSpeaker(actor)
 end
 
 SC.Oddballs = SC.Oddballs or {}
+
+-- Direct contact makes the encounter visible. Faction-backed contact also
+-- records the day and nearest street, including on later contacts.
+function SC.Oddballs.markMet(group, how)
+    if how == "direct" then
+        group.discovered = true
+        return true
+    elseif how == "faction" and SC.Factions then
+        return SC.Factions.markDiscovered(group.id)
+    end
+    return false
+end
+
 function SC.Oddballs.say(actor, entry, options)
     if type(options) ~= "table" then return false, "invalid_folk_speech_topic" end
     local id, beat = options.id, options.beat

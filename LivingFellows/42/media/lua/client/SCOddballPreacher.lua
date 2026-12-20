@@ -721,7 +721,7 @@ function Preacher.pulse(group, player, current)
         and U().distance(actor, player) <= NEAR_DISTANCE
         and (U().canSee(actor, player) == true or Preacher.canTalkFromVehicle(group, player)) then
         value.met = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, LINES.greet[1], { id = ID, beat = "greet" })
         value.pendingGreet = current + 2500
     end

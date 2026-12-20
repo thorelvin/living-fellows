@@ -148,7 +148,7 @@ function Merle.pulse(group, player)
     if value.digStarted then finishDig(group, actor) end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Granddaddy buried it under the third oak. Or the fourth. Lend a hand if you fancy gold.",
             { id = ID, beat = "greet" })

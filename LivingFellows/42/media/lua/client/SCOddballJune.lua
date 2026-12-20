@@ -267,7 +267,7 @@ function June.pulse(group, player, current)
     local day, hour = dayHour()
     if value.stage == "unmet" and near(group, player, 12) then
         value.stage = "met"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
     end
     if value.stage == "hostile" then return true, "june_hostile" end

@@ -517,7 +517,7 @@ function Red.pulse(group, player, current)
     if actor and player and value.stage == "unmet"
         and U().distance(actor, player) <= 12 and U().canSee(player, actor) then
         value.stage = "met"
-        if SC.Factions then SC.Factions.markDiscovered(group.id) end
+        SC.Oddballs.markMet(group, "faction")
         speak(actor, "first_sight", "Hush. They think I'm kin.")
     end
     local cover = cloak(group)
@@ -810,7 +810,7 @@ function Red.action(group, action, player, payload)
         return true, "red_fleeing_to_horde"
     elseif action == "greet" then
         value.stage = value.stage == "unmet" and "met" or value.stage
-        if SC.Factions then SC.Factions.markDiscovered(group.id) end
+        SC.Oddballs.markMet(group, "faction")
         speak(actor, "greet", "Smell is all they've got. Faces are for the living.")
         return true, "red_greeted"
     elseif action == "offer_shelter" then

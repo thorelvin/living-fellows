@@ -266,7 +266,7 @@ function Morton.pulse(g,p,current)
     local a=actorFor(g)
     if not a then return false,"performer_unloaded" end
     if near(g,p) then
-        g.discovered=true
+        SC.Oddballs.markMet(g, "direct")
         if not v.greeted then
             v.greeted=true
             sayBuster(a, "buster_greet", "Well, look what the dead dragged in. Two of 'em.")

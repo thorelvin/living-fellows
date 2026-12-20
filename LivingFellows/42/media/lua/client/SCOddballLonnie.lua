@@ -393,7 +393,7 @@ function Lonnie.action(group, action, player, payload)
     end
     if not near(group, player) then return false, "lonnie_too_far" end
     if action == "greet" then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
         if value.reactionSpoken ~= true then
             value.reactionSpoken = true

@@ -514,7 +514,7 @@ function Virgil.action(group, action, player, payload)
         or value.stage == "recruited" then return false, "story_finished" end
     if not near(group, player) then return false, "virgil_too_far" end
     if action == "greet" then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
         if value.reactionSpoken ~= true then
             value.reactionSpoken = true

@@ -3,9 +3,11 @@ if type(require) == "function" then require "SCBedGeometry" end
 
 local SC = LivingFellows
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
+if not SC.OddballContract and type(require) == "function" then require "SCOddballContract" end
 SC.Oddballs = SC.Oddballs or {}
 
 local Oddballs = SC.Oddballs
+Oddballs.contract = SC.OddballContract
 local VERSION = 1
 local SAMPLE_BUDGET = 96
 local MAX_UNRESOLVED = 2

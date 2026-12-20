@@ -232,7 +232,7 @@ function Royce.pulse(group, player, current)
     if not actor then return true, "royce_unloaded" end
     if near(group, player) and value.metVisit ~= value.visit then
         value.metVisit = value.visit
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, value.visit == 1
             and "Friend! Got a sweet little spot just over here. Trust me."
             or value.visit == 2

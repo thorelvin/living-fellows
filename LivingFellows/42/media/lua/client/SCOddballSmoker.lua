@@ -415,7 +415,7 @@ function Smoker.pulse(group, player, current)
     if value.stage == "hostile" then return true, "smoker_hostile" end
     if near(group, player, 8) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         value.nextAmbientAt = current + 45000
         SC.Oddballs.say(actor, lineFor(group, OPENING, "hello"), { id = ID, beat = "hello" })
         return true, "smoker_greeted"
@@ -554,7 +554,7 @@ function Smoker.action(group, action, player)
             value.smokeActionActive = false
             value.stage = "hostile"
             value.attackedAt = U().nowMs()
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             group.permanentHostility = true
             if actor and SC.NativeActions
                 and type(SC.NativeActions.leaveSeating) == "function" then
@@ -582,7 +582,7 @@ function Smoker.action(group, action, player)
         local key = action == "ask_view" and "view"
             or action == "ask_past" and "past" or "belief"
         value.asked[key] = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, lineFor(group, lines, action), { id = ID, beat = action })
         value.nextAmbientAt = U().nowMs() + 55000
         maybeTrust(group, value)

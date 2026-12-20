@@ -120,7 +120,7 @@ function Wade.radioRespond(group)
     if not story or story.stage ~= "unmet" or story.radioAnswered then
         return false, "wade_call_closed"
     end
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     return true, "wade_bank_marked", TEXT.reply
 end
 
@@ -145,7 +145,7 @@ function Wade.action(group, action, player)
         return false, getText("UI_SC_Wade_TradeUnavailable")
     end
     story.lineId, story.playerSlot, story.stage = id, tonumber(read(player, "getPlayerNum")) or 0, "accepted"
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     return true, getText("UI_SC_Wade_LineAccepted")
 end
 
@@ -292,7 +292,8 @@ function Wade.pulse(group, player, now)
     end
     if story.stage == "unmet" then
         if not story.greeted and nearby(actor, player, 5) and not threatened(actor) then
-            story.greeted, group.discovered = true, true
+            story.greeted = true
+            SC.Oddballs.markMet(group, "direct")
             speech(state, actor, "meet", now)
         end
         if not story.greeted and not story.radioAnswered and now >= (state.radioAt or 0) then

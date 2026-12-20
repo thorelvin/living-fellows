@@ -73,7 +73,7 @@ function Velma.pulse(group, player)
     if not value then return false, "wrong_oddball" end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actorFor(group), "Sit. Cut the deck. No, the other way.", { id = ID, beat = "greet" })
     end
     return true, value.stage

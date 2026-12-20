@@ -73,7 +73,7 @@ function Tupelo.pulse(group, player, current)
     local leader = actorFor(group, 1)
     if leader and near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(leader,
             "Thank you. Thank you very much. Now state your business.", { id = ID, beat = "greet" })
     end

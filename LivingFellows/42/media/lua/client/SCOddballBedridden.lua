@@ -643,7 +643,7 @@ function Bedridden.pulse(group, player, current)
     local close = inRoom and near(group, player, 6)
     if value.stage == "waiting" and close then
         value.stage = "pleading"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "I am Arthur Hale. The pain will not stop. Please, give me a kind ending.",
             { id = ID, beat = "plea" })
         value.nextPleaAt = current + 22000
@@ -1030,14 +1030,14 @@ function Bedridden.action(group, action, player)
     end
     if action == "ask_arthur" then
         value.stage = "pleading"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "The doctor called it a long illness. Now each breath cuts like wire. Evelyn went first. I am tired of counting the hours after her.",
             { id = ID, beat = "illness" })
         return true, "arthur_explained"
     elseif action == "stay_arthur" then
         value.stage = "pleading"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Then stay until the room goes quiet. Tell me something ordinary. Tell me if the rain has stopped.",
             { id = ID, beat = "vigil" })
@@ -1061,7 +1061,7 @@ function Bedridden.action(group, action, player)
             return false, reason
         end
         if value.deathConfirmed ~= true then value.stage = "dying" end
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         if SC.OddballRoomGuard then
             SC.OddballRoomGuard.release(group.id)
         end

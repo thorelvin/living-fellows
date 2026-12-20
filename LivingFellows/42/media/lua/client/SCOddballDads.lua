@@ -351,7 +351,7 @@ function Dads.advance(group, player, current)
     if not playerNear(group, player) then return true, "dads_without_an_audience" end
     if value.stage == "waiting" then
         value.stage = "contest"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         sayPool(group, value, "gary", "garyGreet")
         queuePool(group, value, "ron", "ronGreet", current, QUEUED_LINE_GAP_MS)
         queuePool(group, value, "gary", "garyRules", current, 0)

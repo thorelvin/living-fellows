@@ -93,7 +93,7 @@ function Tolliver.pulse(group, player)
     if not leader then return false, "farm_defenders_unloaded" end
     if near(group, player, 12) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(leader,
             "They come up to the windows. Little faces, big eyes. Every night.", { id = ID, beat = "greet" })
     end

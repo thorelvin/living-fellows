@@ -83,7 +83,7 @@ function Mien.pulse(g,p,current)
     current=tonumber(current) or U().nowMs()
     if near(g,p) and not v.greeted then
         v.greeted=true
-        g.discovered=true
+        SC.Oddballs.markMet(g, "direct")
         SC.Oddballs.say(a, LINES[1], { id = ID, beat = "greet" })
     end
     if near(g,p) and current>=(tonumber(v.nextRivalCheckAt) or 0) then

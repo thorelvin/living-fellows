@@ -251,7 +251,7 @@ function Rescue.radioRespond(group, player)
     if not post then return false, "garage_location_unavailable" end
     value.radioAnswered = true
     value.stage = "rescue_requested"
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     local reply = "Eli Rourke: Copy you. Garage near "
         .. tostring(math.floor(post.x)) .. ", "
         .. tostring(math.floor(post.y))
@@ -281,7 +281,7 @@ function Rescue.pulse(group, player, current)
     if doorOpen and value.doorOpened ~= true then
         value.doorOpened = true
         value.stage = "reached"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         if SC.OddballRoomGuard then SC.OddballRoomGuard.release(group.id) end
         SC.Oddballs.say(actor, "Easy on the threshold. I can't get to you without the splint.",
             { id = ID, beat = "threshold" })
@@ -347,7 +347,7 @@ function Rescue.pulse(group, player, current)
     end
     if nearby(actor, player, 5)
         and current >= number(value.nextLocalLineAt, 0) then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         local index = (number(value.painIndex, 0) % #PAIN) + 1
         value.painIndex = index
         value.nextLocalLineAt = current + 42000

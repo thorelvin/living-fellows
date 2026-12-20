@@ -183,7 +183,7 @@ function League.pulse(group, player, current)
     end
     if value.stage == "unmet" and near(group, player) then
         value.stage = "inspection"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         say(group, "challenge")
         local fellows = party(player)
         if fellows[1] then

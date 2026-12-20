@@ -59,9 +59,13 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     group.oddball.site.wake = { x = merchant.x, y = merchant.y, z = 0 }
     return true
 end }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, findEbbSite = function()
-    return { spawn = { x = 200, y = 0, z = 0 }, room = "bait shop" }
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    findEbbSite = function()
+        return { spawn = { x = 200, y = 0, z = 0 }, room = "bait shop" }
+    end,
+}
 getGameTime = function() return {} end
 
 local Ebb = SC.OddballEbb

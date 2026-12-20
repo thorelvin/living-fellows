@@ -265,7 +265,7 @@ function Auxiliary.pulse(group, player)
     local leader = actorFor(group, 1)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(leader, "Wipe your feet. We didn't survive the end of the world for mud.",
             { id = ID, beat = "greeting" })
     end

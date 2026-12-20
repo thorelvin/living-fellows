@@ -105,7 +105,7 @@ function Butch.pulse(group, player, current)
     if value.stage == "hostile" then return true, "butch_hostile" end
     if value.stage == "unmet" and distanceToPlayer(group, player) <= 12 then
         value.stage = "welcoming"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
     end
     if value.stage ~= "following_back" and inBackRoom(group, player) then

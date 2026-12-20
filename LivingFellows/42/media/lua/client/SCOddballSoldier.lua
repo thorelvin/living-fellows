@@ -265,12 +265,12 @@ function Soldier.pulse(group, player, current)
         and U().canSee(actor, player) == true then
         if value.invited == true and value.met ~= true then
             value.met, value.seen = true, true
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             SC.Oddballs.say(actor, LINES.invited[1], { id = ID, beat = "invited" })
             fellowLine(group, player, value, nextLine(value, "fellow"))
         elseif value.invited ~= true and value.seen ~= true then
             value.seen = true
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             SC.Oddballs.say(actor, LINES.uninvited[1], { id = ID, beat = "uninvited" })
             value.pendingVoice = { text = LINES.frequency[1], at = current + 3000 }
             fellowLine(group, player, value, nextLine(value, "fellow"))

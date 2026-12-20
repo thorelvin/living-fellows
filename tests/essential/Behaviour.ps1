@@ -1401,6 +1401,32 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Client 'SCOddballs.lua')) + $folkRegistryModules + @(
     (Join-Path $Gameplay 'folk_registry_harness.lua')) }
 
+@{ Name = 'folk-meeting'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Gameplay 'folk_meeting_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCOddballVelma.lua'),
+    (Join-Path $Gameplay 'folk_meeting_harness.lua')) }
+
+@{ Name = 'folk-contract-descriptor'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballContract.lua'),
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Gameplay 'folk_contract_descriptor_harness.lua')) }
+
 @{ Name = 'oddball-random-selection'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

@@ -138,7 +138,7 @@ function Ashby.pulse(group, player)
     if value.stage == "research" and near(group, player)
         and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         say(group, "greet")
     end
     return true, value.stage

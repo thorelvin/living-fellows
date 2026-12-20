@@ -487,7 +487,7 @@ function Purdy.pulse(group, player, current)
         state.stage = "warned"
         state.warnedAt = now
         state.warningSession = SESSION
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "warn")
     elseif state.stage == "warned" and distance <= 25 then
         if state.warningSession ~= SESSION or now < (tonumber(state.warnedAt) or now) then

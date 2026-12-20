@@ -326,7 +326,7 @@ function Hitchhiker.pulse(group, player, current)
         if distance <= THUMB_DISTANCE and U().canSee(player, actor) == true
             and current >= (number(entry.nextThumbAt) or 0) then
             entry.nextThumbAt = current + THUMB_MS
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             if SC.Relationship and type(SC.Relationship.playEmote) == "function" then
                 SC.Relationship.playEmote(actor, "thumbsup")
             end

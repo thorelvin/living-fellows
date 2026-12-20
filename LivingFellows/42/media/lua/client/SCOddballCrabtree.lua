@@ -83,7 +83,7 @@ function Crabtree.pulse(group, player, current)
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actorFor(group, 2),
             "Six sheep, one drunk and the end of the world. Guess who I feed first.",
             { id = ID, beat = "greeting" })

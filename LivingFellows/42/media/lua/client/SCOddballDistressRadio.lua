@@ -200,7 +200,7 @@ local function commitReceipt(expected)
     story.radioSourceX = expected.x
     story.radioSourceY = expected.y
     story.radioSourceZ = expected.z
-    expected.group.discovered = true
+    SC.Oddballs.markMet(expected.group, "direct")
     U().call(expected.player, "setHaloNote", expected.text)
     return true
 end

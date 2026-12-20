@@ -123,7 +123,7 @@ function Silas.onZombieDead(group, zombie, attacker, player)
     if state.sleeperKills == 0 then
         state.sleeperKills = 1
         state.stage = "warned"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "warning")
         return true, "sermon_warning"
     end
@@ -296,7 +296,7 @@ function Silas.pulse(group, player, current)
     end
     if state.stage == "unmet" and nearby(group, player) then
         state.stage = "met"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
         if SC.Registry and type(SC.Registry.living) == "function" then
             for _, fellow in ipairs(SC.Registry.living()) do

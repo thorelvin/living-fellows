@@ -262,7 +262,7 @@ function Camp.pulse(group, player, current)
     end
     if near(group, player, 8) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         local anchor = value.site and value.site.anchor or {}
         local greeting = (math.abs((number(anchor.x) or 0)
             + (number(anchor.y) or 0)) % #GREETINGS) + 1
@@ -375,7 +375,7 @@ function Camp.action(group, action, player)
         value.storyChoice = choice
         value.storyBeat = 1
         value.nextStoryAt = U().nowMs()
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         nextBeat(group, player, value.nextStoryAt)
         return true, "story_started"
     end

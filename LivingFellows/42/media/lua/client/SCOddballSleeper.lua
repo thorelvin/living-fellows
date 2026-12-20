@@ -165,7 +165,7 @@ function Sleeper.pulse(group, player, current)
             value.nextMumbleAt = current + 45000
             SC.Oddballs.say(actor,
                 "Mmh. Five more minutes. Tell the DJ five more minutes.", { id = ID, beat = "drowsy" })
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
         end
     elseif value.stage == "wander_off" and player
         and U().canSee(player, actor) ~= true
@@ -328,7 +328,7 @@ function Sleeper.action(group, action, player)
     if action == "wake_gently" and value.stage == "sleeping" then
         wake(actor)
         value.stage = "bag_quest"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Whoa. Whose bed is this? Everybody's what? Eating each other? Coffee first, then I panic.",
             { id = ID, beat = "explain_outbreak" })

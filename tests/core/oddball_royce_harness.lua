@@ -83,13 +83,17 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     member.hibernated = true
     return true
 end, forceStanding = function() return true end }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, findRoamerLandmark = function()
-    siteSerial = siteSerial + 1
-    local x = siteSerial * 200
-    return { spawn = { x = x, y = 0, z = 0 },
-        house = { id = "road" .. siteSerial,
-            anchor = { x = x, y = 0, z = 0 }, bounds = {} } }
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    findRoamerLandmark = function()
+        siteSerial = siteSerial + 1
+        local x = siteSerial * 200
+        return { spawn = { x = x, y = 0, z = 0 },
+            house = { id = "road" .. siteSerial,
+                anchor = { x = x, y = 0, z = 0 }, bounds = {} } }
+    end,
+}
 addZombiesInOutfit = function(x, y, z)
     local zombie = { x = x, y = y, z = z, zombie = true, data = {} }
     spawned[#spawned + 1] = zombie

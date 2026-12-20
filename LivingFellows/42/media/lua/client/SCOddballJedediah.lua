@@ -92,7 +92,7 @@ function Jedediah.pulse(group, player, current)
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actorFor(group),
             "Cholera's bad this year. Worst since '79. Louisville by Sunday, if the trail holds.",
             { id = ID, beat = "greeting" })

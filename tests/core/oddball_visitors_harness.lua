@@ -43,10 +43,14 @@ SC.Factions = {
         return true
     end,
 }
-SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(_, reason)
-    assert(reason == "vanished_in_woods")
-    return true
-end }
+SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
+    markMet = SC.Oddballs and SC.Oddballs.markMet,
+    retire = function(_, reason)
+        assert(reason == "vanished_in_woods")
+        return true
+    end,
+}
 SC.Navigation = { request = function(_, square, _, intent)
     assert(square and intent.action == "faction_visitors_woods")
     lastTarget = square

@@ -464,7 +464,7 @@ function Wendell.pulse(group, player, current)
         if distance <= 18 and state.stage == "unmet" then
             state.stage = "warned"
             state.firstWarnedHour = hour
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
             speak(group, "warning")
             if not warningShot(group) then state.warningShotPending = true end
         end

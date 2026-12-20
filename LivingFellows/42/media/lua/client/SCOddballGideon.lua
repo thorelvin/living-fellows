@@ -131,7 +131,7 @@ function Gideon.pulse(group, player, current)
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor,
             "Mister Buttons says you can stay. She clucked twice. That means north. Or batteries.",
             { id = ID, beat = "greeting" })

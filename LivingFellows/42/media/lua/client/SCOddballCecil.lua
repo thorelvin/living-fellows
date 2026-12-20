@@ -124,7 +124,7 @@ function Cecil.pulse(group, player, current)
     end
     if value.stage == "unmet" then
         value.stage = "open"
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, "greet")
     end
     local violation = range <= 4 or range <= 6 and armed(player)

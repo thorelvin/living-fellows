@@ -120,7 +120,7 @@ function Werewolf.pulse(group, player)
         and U().canSee(player, actor) == true
         and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "A raccoon bit me. Full moon Friday. Lock it from outside.",
             { id = ID, beat = "greet" })
     end

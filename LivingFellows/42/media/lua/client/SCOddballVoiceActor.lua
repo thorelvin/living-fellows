@@ -53,7 +53,7 @@ function VoiceActor.pulse(group, player, current)
     end
     local distance = U().distance(actor, player)
     if distance <= 13 and current >= (tonumber(value.nextVoiceAt) or 0) then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         local index = ((tonumber(value.voiceIndex) or 0) % #VOICES) + 1
         value.voiceIndex = index
         local _, played = U().call(actor, "playSound", VOICES[index])
@@ -116,7 +116,7 @@ function VoiceActor.action(group, action, player)
         value.lineIndex = 1
         value.nextLineAt = U().nowMs()
         value.nextVoiceAt = U().nowMs() + 65000
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, STORY[1], { id = ID, beat = "story" })
         value.lineIndex = 2
         value.nextLineAt = U().nowMs() + 9500

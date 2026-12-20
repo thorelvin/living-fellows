@@ -168,7 +168,7 @@ local function reveal(group, value, reason, speakerIndex)
     value.armedCount = armed
     value.unarmedCount = missing
     group.permanentHostility = true
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     local line = REVEAL[(U().stableHash(group.id) % #REVEAL) + 1]
     speak(group, speakerIndex or 1, "reveal", line)
     if actorFor(group, 3) then
@@ -242,7 +242,7 @@ function Pack.pulse(group, player, current)
         value.stage = "luring"
         value.invitedAt = current
         value.nextBanterAt = current + 12000
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         speak(group, speakerIndex, "invite", INVITATIONS[(U().stableHash(group.id)
             % #INVITATIONS) + 1])
         value.lastStorySpeechAt = current
@@ -324,7 +324,7 @@ function Pack.action(group, action, player)
         if value.stage == "unmet" then
             value.stage = "luring"
             value.invitedAt = U().nowMs()
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
         end
         speak(group, 4, "costumes",
             "We were going to a costume show. Now the den is all we have.")
@@ -335,7 +335,7 @@ function Pack.action(group, action, player)
         if value.stage == "unmet" then
             value.stage = "luring"
             value.invitedAt = U().nowMs()
-            group.discovered = true
+            SC.Oddballs.markMet(group, "direct")
         end
         speak(group, 1, "join_game",
             "Then step into the den. Every story needs a lost traveler.")

@@ -140,7 +140,7 @@ function Kris.pulse(group, player, current)
     if value.stage == "list" and near(group, player)
         and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         say(group, "greet")
     end
     if value.stage == "naughty" and value.elvesReleased ~= true

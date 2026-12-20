@@ -82,7 +82,7 @@ function Renfro.pulse(group, player, current)
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         SC.Oddballs.say(actor, "Every kingdom needs subjects. Mine have tails.", { id = ID, beat = "greet" })
     end
     local alive, dead = 0, 0

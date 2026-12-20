@@ -11,7 +11,8 @@ getGameTime=function() return {getWorldAgeHours=function() return T.hours end,ge
 SandboxVars={LivingFellows={LockedComputerPercent=100,LockRealItems=false}}
 Perks={Electricity="Electricity"}
 local groups={} SC.Factions={list=function() return groups end,group=function(id) for _,g in ipairs(groups) do if g.id==id then return g end end end}
-SC.Oddballs={definition=function(id) return id=="real" and {recruitment=true,identity={forename="June"}} or {recruitment=false} end}
+SC.Oddballs={markMet=old.oddballs.markMet,
+    definition=function(id) return id=="real" and {recruitment=true,identity={forename="June"}} or {recruitment=false} end}
 local group={id="native-shaped-group",oddball={id="real"},location={coordinates={x=900,y=950,z=0}},lifecycle="active",members={{}}}
 check(#V.candidates()==0,"no group means no fictional USER2")
 groups={group}

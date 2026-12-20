@@ -84,7 +84,7 @@ local function flee(group, player, line)
     local actor = actorFor(group)
     value.retreat = actor and retreatPost(actor, player) or nil
     if actor then SC.Oddballs.say(actor, line or "I told you. I'm leaving!", { id = ID, beat = "flee" }) end
-    group.discovered = true
+    SC.Oddballs.markMet(group, "direct")
     return true
 end
 
@@ -235,7 +235,7 @@ function Survivalist.pulse(group, player, current)
     end
     if actor and player and near(group, player, 8)
         and current >= (tonumber(value.nextWarningAt) or 0) then
-        group.discovered = true
+        SC.Oddballs.markMet(group, "direct")
         local index = ((tonumber(value.warningIndex) or 0) % #WARNINGS) + 1
         value.warningIndex = index
         SC.Oddballs.say(actor, WARNINGS[index], { id = ID, beat = "warn" })

@@ -8,6 +8,7 @@ foreach ($path in [IO.File]::ReadLines((Join-Path $PSScriptRoot 'GameLuaOrder.tx
 $script:ScFixtureAfter = @{
     'cleaning_mixtures_harness.lua' = @('SCCleaningSupplies.lua', 'SCNativeActions.lua')
     'gameplay_fixture.lua' = @('SCGameplayUtil.lua')
+    'folk_meeting_fixture.lua' = @('SCGameplayUtil.lua')
     'faction_lifecycle_fixture.lua' = @('SCConfig.lua')
     'subsystem_restore_integrity_fixture.lua' = @('SCConfig.lua')
     'strict_copy_boundary_fixture.lua' = @('SCConfig.lua')
@@ -19,6 +20,7 @@ $script:ScFixtureAfter = @{
     'needs_priority_harness.lua' = @('SCNeeds.lua')
     'interface_commands.lua' = @('SCUI.lua')
     'SCTerminalLockCardTests.lua' = @('SCTerminal.lua', 'SCControlUtil.lua')
+    'SCTerminalLockPhase3Tests.lua' = @('SCOddballKit.lua')
     'SCUIBasePolicyTests.lua' = @('SCUI.lua')
     'SCUIFormatTests.lua' = @('SCUIFormat.lua')
     'SCUIBridgeTests.lua' = @('SCUIBridge.lua')
@@ -34,6 +36,7 @@ $script:ScFixtureAfter = @{
 }
 $script:ScFixtureBefore = @{
     'base_work_fixture.lua' = @('SCBaseWork.lua')
+    'folk_meeting_fixture.lua' = @('SCFactions.lua')
     'base_guard_patrol_fixture.lua' = @('SCBaseWork.lua')
     'work_transport_fixture.lua' = @('SCBaseWork.lua')
     'production_fixture.lua' = @('SCBaseWork.lua')
@@ -110,8 +113,13 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -contains 'SCUI.lua') {
             'LivingFellows/42/media/lua/client/SCCompanionView.lua'
         }
+        if ($production.Name -contains 'SCOddballs.lua') {
+            'LivingFellows/42/media/lua/client/SCOddballContract.lua'
+        }
         if ($production.Name -cmatch '^SCOddball[A-Z].*\.lua$') {
             'LivingFellows/42/media/lua/client/SCDialogue.lua'
+        }
+        if ($production.Name -cmatch '^(?:SCOddball[A-Z].*|SCOddballs|SCTerminalLockRival)\.lua$') {
             'LivingFellows/42/media/lua/client/SCOddballKit.lua'
         }
     )
