@@ -1452,6 +1452,21 @@ $folkRegistrationOwners = @(
     Files = $folkRegistrationFiles + @((Join-Path $Gameplay 'folk_registration_refusal_fixture.lua')) +
         $folkRegistrationOwners + @((Join-Path $Gameplay 'folk_registration_refusal_harness.lua')) }
 
+@{ Name = 'folk-moves'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCFolkMoves.lua'),
+    (Join-Path $Gameplay 'folk_moves_harness.lua')) }
+
+@{ Name = 'folk-velma-move'; Extended = $true; NoConfig = $true
+    Golden = (Join-Path $Gameplay 'folk_velma_move.golden.txt'); Files = @(
+        (Join-Path $Core 'core_fixture.lua'),
+        (Join-Path $Shared 'SCNamespace.lua'),
+        (Join-Path $Client 'SCOddballKit.lua'),
+        (Join-Path $Client 'SCFolkMoves.lua'),
+        (Join-Path $Client 'SCOddballVelma.lua'),
+        (Join-Path $Gameplay 'folk_velma_move_trace.lua')) }
+
 @{ Name = 'oddball-random-selection'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

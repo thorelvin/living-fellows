@@ -152,6 +152,7 @@ livingfellows/42/media/lua/client/scoddballkris.lua
 livingfellows/42/media/lua/client/scoddballebb.lua
 livingfellows/42/media/lua/client/scoddballprentice.lua
 livingfellows/42/media/lua/client/scoddballlusk.lua
+livingfellows/42/media/lua/client/scfolkmoves.lua
 livingfellows/42/media/lua/client/scoddballvelma.lua
 livingfellows/42/media/lua/client/scoddballcorey.lua
 livingfellows/42/media/lua/client/scoddballdwight.lua

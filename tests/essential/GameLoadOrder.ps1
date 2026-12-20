@@ -115,6 +115,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -contains 'SCUI.lua') {
             'LivingFellows/42/media/lua/client/SCCompanionView.lua'
         }
+        if ($production.Name -contains 'SCOddballVelma.lua') {
+            'LivingFellows/42/media/lua/client/SCFolkMoves.lua'
+        }
         if ($production.Name -contains 'SCOddballs.lua') {
             'LivingFellows/42/media/lua/client/SCOddballContract.lua'
         }

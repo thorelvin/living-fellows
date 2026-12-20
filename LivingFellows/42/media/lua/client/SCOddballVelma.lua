@@ -3,6 +3,7 @@
 -- Her weather line reads the game's forecaster rather than inventing rain.
 
 local SC = LivingFellows
+if not SC.FolkMoves and type(require) == "function" then require "SCFolkMoves" end
 SC.OddballVelma = SC.OddballVelma or {}
 local Velma = SC.OddballVelma
 local ID = "seer_aunt_velma_crisp"
@@ -79,34 +80,13 @@ function Velma.pulse(group, player)
     return true, value.stage
 end
 
-function Velma.intentFor(actor, player, snapshot, group)
-    if not story(group) then return nil end
-    if group.standing == "Hostile" then
-        return { mode = "hostile", priority = 110 }
-    end
-    local threats = type(snapshot) == "table"
-        and (tonumber(snapshot.threatCount) or #(snapshot.threats or {})) or 0
-    if threats > 0 then return { mode = "zombie_defense", priority = 18 } end
-    return { mode = "velma_home", priority = 30 }
-end
-
-function Velma.update(actor, player, runtime, intent, group)
-    if not intent or intent.mode ~= "velma_home" then return false end
-    local post = story(group).site and story(group).site.spawn
-    if not post then return true, "motel_room_unavailable" end
-    local x, y, z = U().position(actor)
-    if x and z == (post.z or 0)
-        and (x - post.x) ^ 2 + (y - post.y) ^ 2 <= 2.25 then
-        return true, "reading_cards"
-    end
-    local square = U().gridSquare(post.x, post.y, post.z or 0)
-    if not square then return true, "motel_unloaded" end
-    if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-        return false, "navigation_unavailable"
-    end
-    return SC.Navigation.request(actor, square, "walk", {
-        action = "faction_home", arrivalDistance = 1.5 })
-end
+local postMovement = SC.FolkMoves.style("post", {
+    story = story, post = function(group) return story(group).site and story(group).site.spawn end,
+    mode = "velma_home", stockRoutePolling = true,
+    missingReason = "motel_room_unavailable", unloadedReason = "motel_unloaded",
+    arrivedReason = "reading_cards",
+})
+Velma.intentFor, Velma.update = postMovement.intentFor, postMovement.update
 
 function Velma.canRecruit(group)
     local value = story(group)

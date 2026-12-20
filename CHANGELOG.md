@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.424 - Add four Strange Folk movement styles
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Share post, room pacing, landmark roaming and roadside waiting, and preserve Velma movement with a frozen stock trace.
+
 ## 0.27.423 - Validate and seal Strange Folk registration
 
 Bridge protocol 42.22-isocompanion-41.

@@ -2686,6 +2686,10 @@ local function siteForEbb(square, player, allowSeen, ignoreClock)
     return { kind = "roamer", room = room, house = house,
         anchor = start, spawn = start }
 end
+function Oddballs.roadsidePost(square, player, allowSeen)
+    return siteForEbb(square, player, allowSeen, true)
+end
+
 Oddballs._siteForEbbForTests = siteForEbb
 
 local function siteForBigChris(square, player, allowSeen)
@@ -2926,8 +2930,9 @@ function Oddballs.notePlayerKill(player, zombie)
     return false, "no_safe_witness_post"
 end
 
-function Oddballs.findRoamerLandmark(player, previous, requireDusk, minSeparation)
+function Oddballs.findRoamerLandmark(player, previous, requireDusk, minSeparation, candidate, allowSeen)
     if not player then return nil end
+    if candidate then return siteForEbb(candidate, player, allowSeen, requireDusk ~= true) end
     local px, py, pz = U().position(player)
     if not px or pz ~= 0 then return nil end
     minSeparation = tonumber(minSeparation) or 160

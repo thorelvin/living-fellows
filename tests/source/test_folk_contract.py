@@ -65,6 +65,7 @@ class FolkSource(LuaCalls):
         self.getters = return_aliases(self.words, modules)
         self.values = {}
         self.initializers = {}
+        self.assignments = []
         self.receivers = {}
         self.reaches = set()
 
@@ -114,6 +115,10 @@ class FolkSource(LuaCalls):
     def expressions(self, names=()):
         spans = self.read_initializers(names)
         if names:
+            self.assignments.extend(
+                (self.current.identity, name, span) for name, span in zip(names, spans)
+                if name and "." in name
+            )
             self.save_initializers(names, spans)
 
     def expression_receiver(self, start, end):
@@ -246,7 +251,7 @@ def owner_aliases(parsed, owner):
     return names
 
 
-def owner_exports(parsed, owner):
+def owner_exports(parsed, owner, movement):
     words, raw = parsed.words, parsed.raw
     aliases = owner_aliases(parsed, owner)
     functions = list(named_functions(raw))
@@ -278,12 +283,58 @@ def owner_exports(parsed, owner):
         if resolved <= callbacks:
             break
         callbacks.update(resolved)
+    if movement is not None:
+        shared = movement_exports(parsed, aliases)
+        callbacks.update(shared)
+        if "intentFor" in shared:
+            modes.update(shared_intent_modes(movement, shared["intentFor"]))
     if "intentFor" not in callbacks or not modes:
         raise ValueError(f"{owner}: no authored intentFor modes found")
     return callbacks, tables, modes
 
 
-def intent_modes(parsed, start, end, function):
+def movement_exports(parsed, aliases):
+    """Resolve exported aliases from an explicit FolkMoves style factory."""
+    modes = {}
+    words = parsed.words
+    factory = ["SC", ".", "FolkMoves", ".", "style", "("]
+    for (scope, binding), (start, stop) in parsed.initializers.items():
+        if (scope != "<file>" or words[start:start + len(factory)] != factory
+                or parsed.ends.get(start + 5) != stop - 1):
+            continue
+        name = lua_string(parsed.raw[start + 6])
+        if name is None or words[start + 7:start + 9] != [",", "{"]:
+            raise ValueError("delegated Folk movement requires a literal style and mode")
+        fields = named_fields(parsed.raw, parsed.ends, start + 8)
+        mode = lua_string(literal_token(parsed.raw, fields.get("mode"), "Folk movement mode"))
+        if mode is None:
+            raise ValueError("delegated Folk movement has no literal mode")
+        modes[binding] = mode
+    exports = {}
+    for scope, assignment, (start, stop) in parsed.assignments:
+        receiver, _, method = assignment.rpartition(".")
+        if scope != "<file>" or receiver not in aliases:
+            continue
+        value = words[start:stop]
+        if len(value) == 3 and value[0] in modes and value[1:] == [".", method]:
+            exports[method] = modes[value[0]]
+    return exports
+
+
+def shared_intent_modes(parsed, configured_mode):
+    routines = {name: (start, end) for start, end, name in named_functions(parsed.raw)}
+    start, end = routines["FolkMoves.style"]
+    # Follow the factory's public intent function to its implementation and
+    # substitute the literal mode supplied by the authored wrapper.
+    forward = ["return", "intentFor", "(", "settings", ".", "mode", ","]
+    if not any(parsed.words[index:index + len(forward)] == forward
+               for index in range(start, end)):
+        raise ValueError("FolkMoves style no longer forwards its configured intent mode")
+    start, end = routines["intentFor"]
+    return intent_modes(parsed, start, end, "intentFor", {"mode": configured_mode})
+
+
+def intent_modes(parsed, start, end, function, bound_modes=None):
     modes = set()
     for index in range(start, end - 1):
         if parsed.words[index] != "return":
@@ -300,7 +351,11 @@ def intent_modes(parsed, start, end, function):
         first, stop = span
         if stop == first + 1 and parsed.raw[first].kind == "name":
             # Two stock owners use a local and/or selector before returning an intent.
-            span = parsed.initializers.get((function, parsed.words[first]))
+            key = parsed.words[first]
+            if bound_modes and key in bound_modes:
+                modes.add(bound_modes[key])
+                continue
+            span = parsed.initializers.get((function, key))
             if span is None:
                 raise ValueError(f"{function}: dynamic intent mode")
             first, stop = span
@@ -332,6 +387,12 @@ def observe(lua, check_contract=False):
         if Path(file).stem.startswith("SCOddball") and Path(file).stem != REGISTRY
     }
     shape, reaches = {}, set()
+    movement = None
+    for file, source in sources:
+        if Path(file).stem == "SCFolkMoves":
+            movement = FolkSource(source, "SCFolkMoves", modules)
+            movement.parse()
+            break
     for file, source in sources:
         if "Oddball" not in source:
             continue
@@ -340,7 +401,7 @@ def observe(lua, check_contract=False):
         try:
             parsed.parse()
             if stem[2:] in owners:
-                shape[stem[2:]] = owner_exports(parsed, stem[2:])
+                shape[stem[2:]] = owner_exports(parsed, stem[2:], movement)
             reaches.update(parsed.reaches)
         except ValueError as error:
             raise ValueError(f"{file}: {error}") from None
