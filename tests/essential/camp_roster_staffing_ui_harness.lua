@@ -34,10 +34,20 @@ function detail:addCommandSelector(_, y, _, _, options, command, field)
 end
 detail:buildOrders(ISPanel:new(0,0,450,400))
 assert(roleOption == "UI_SC_Base_JobRole_trapper", "Orders exposes the ordinary Trapper assignment")
+local ui = SC.UI
 local label = "Guard 100% of Camp"
 local failure = { event = "failed", action = "api_work_steps", targetLabel = label, reason = "unreachable" }
 local action = { active = true, action = "api_work_steps", phase = "walking", targetLabel = label }
-local ui = SC.UI
+local working = { activity = "base_work", actionSummary = action }
+assert(ui.activityText(working) == label, "the roster uses the authored name of an active add-on job")
+assert(ui.activityText(working, "thirst") == ui.stateText("thirst"), "an explicit stock intent keeps its name")
+local whittling = { activity = "example.perimeter:whittle", actionSummary = {
+    active = true, action = "example.perimeter:whittle", targetLabel = "Whittling",
+} }
+assert(ui.activityText(whittling) == "Whittling", "the roster uses the authored name of an active add-on activity")
+whittling.activity = "rest_floor"
+assert(ui.activityText(whittling) == ui.stateText("rest_floor"), "an old action label cannot replace a new activity")
+
 assert(ui.actionSummaryText(action) == label .. " - " .. ui.stateText("walking"),
     "Status shows the authored title in place of the step runner name")
 SC.ActionFeedback = {
@@ -72,5 +82,5 @@ detail:buildStatus(ISPanel:new(0, 0, 450, 400), {
 })
 assert(historyLine == label .. ": No clear route.", "Recent Problems retains the downtime title")
 
-SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+8)
+SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+12)
 SC_TEST_STAFFING_VIEW,SC_TEST_ROSTER_CHECKS=nil,nil

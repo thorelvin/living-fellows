@@ -47,4 +47,26 @@ foreach ($expected in @(
     if ($expected -cnotin $emptyOutput) { throw "Empty API 1.1 fixture did not report: $expected" }
 }
 Write-Output 'API_EMPTY_FIXTURE_PASS kit=1.1'
-Write-Output 'API_GATE_PASS stage=1.0 examples=2'
+$perimeter = Join-Path $ProjectRoot 'addons/examples/perimeter-walk'
+$frozenPerimeter = Join-Path $ProjectRoot 'tests/api/fixtures/1.1/perimeter-walk'
+if (((Get-AddonFiles $frozenPerimeter) -join "`n") -cne ((Get-AddonFiles $perimeter) -join "`n")) {
+    throw 'The perimeter example differs from its frozen API 1.1 fixture.'
+}
+$perimeterOutput = @(& $kit -AddonRoot $perimeter -GameRoot $GameRoot)
+$perimeterResult = $LASTEXITCODE
+$perimeterOutput | Write-Output
+if ($perimeterResult -ne 0) { throw 'Perimeter example failed.' }
+foreach ($expected in @(
+    'ADDON_KIT_SCENARIO_PASS events=1 tasks=0',
+    'ADDON_KIT_LABELS_PASS jobs=1 activities=1',
+    'ADDON_KIT_PERIMETER_PASS rounds=1 open_job=1',
+    'ADDON_KIT_OPEN_JOB_REMOVAL_PASS',
+    'ADDON_KIT_OPEN_JOB_REINSTALL_PASS',
+    'ADDON_TEST_PASS static stock_kahlua text'
+)) {
+    if ($expected -cnotin $perimeterOutput) { throw "Perimeter example did not report: $expected" }
+}
+if (-not ($perimeterOutput -cmatch '^VOICE_TEXT_PASS lines=[1-9][0-9]* .* errors=0 warnings=0$')) {
+    throw 'Perimeter voice text must pass without warnings.'
+}
+Write-Output 'API_GATE_PASS stage=1.1 examples=3'

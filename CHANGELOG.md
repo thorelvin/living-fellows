@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.408 - Perimeter Walk API example
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Ships the API 1.1 Perimeter Walk example with three camp stops, seated whittling, saved rounds, and add-on removal and reopen checks.
+
 ## 0.27.407 - Public work events
 
 Bridge protocol 42.22-isocompanion-41.

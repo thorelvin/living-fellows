@@ -15,3 +15,11 @@ The author kit enforces these rules.
 - Aim for 18 words or fewer. Longer lines produce a warning.
 
 Living Fellows checks the line's shape and chooses the clean variant when profanity is disabled. It uses the runtime speech budget for lines you explicitly request. A refused request is a normal outcome when the speaker is asleep, when the party already spoke or while your add-on is on cooldown. Let the next ordinary cue provide another chance.
+
+## Job and activity labels
+
+A `label` is the name players see in camp job lists, companion activity and saved summaries. Write a short action phrase such as **Walk the perimeter** for a job and **Whittling** for downtime. A label works best when a player can recognize it on its own in the camp panel or in a report. Use sentence case and skip trailing punctuation.
+
+Use a separate `name` for the stable identifier. The example registers the name `perimeter_walk`, which Living Fellows publishes as `example.perimeter:perimeter_walk`. Keep that identifier stable when you revise its display label.
+
+Living Fellows accepts printable ASCII labels up to 48 bytes. The author kit also checks the wording against the companion text rules above. Run it after changing a label or a line. [API reference](reference.md)

@@ -1257,6 +1257,17 @@ local function actionTitle(action)
     return UI.stateText(action.action), false
 end
 
+function UI.activityText(row, value)
+    value = value or row.activity
+    local action = row.actionSummary
+    if type(action) == "table" and action.active == true
+        and (action.action == value or action.action == "api_work_steps" and value == row.activity) then
+        local label, authored = actionTitle(action)
+        if authored or action.action == value then return label end
+    end
+    return UI.stateText(value)
+end
+
 function UI.actionSummaryText(summary)
     if type(summary) ~= "table" then return UI.text("UI_SC_Value_Unknown") end
     if summary.active ~= true then return UI.text("UI_SC_ActionState_Idle") end
@@ -1315,7 +1326,7 @@ local function summaryTooltip(row)
         UI.text("UI_SC_Roster_Health", UI.healthText(row.health)),
         UI.text("UI_SC_Roster_Distance", UI.distanceText(row.distance)),
         UI.text("UI_SC_Roster_Order", UI.stateText(row.order)),
-        UI.text("UI_SC_Roster_Activity", UI.stateText(row.activity)),
+        UI.text("UI_SC_Roster_Activity", UI.activityText(row)),
     }, "\n")
 end
 
@@ -1414,7 +1425,7 @@ function SCUIRoster:doDrawItem(y, item, alternate)
         away and 0.56 or 0.78, away and 0.60 or 0.80,
         away and 0.59 or 0.73, 1, UIFont.Small)
     lineY = lineY + metrics.lineHeight
-    self:drawText(fitText(UIFont.Small, UI.text("UI_SC_Roster_Activity", UI.stateText(row.activity)), maximumWidth), 8, lineY,
+    self:drawText(fitText(UIFont.Small, UI.text("UI_SC_Roster_Activity", UI.activityText(row)), maximumWidth), 8, lineY,
         away and 0.54 or 0.67, away and 0.58 or 0.72,
         away and 0.57 or 0.68, 1, UIFont.Small)
     item.tooltip = row.tooltip
@@ -3787,7 +3798,7 @@ function SCUIDetail:buildTalk(panel, row)
     end
     for _, value in ipairs({
         row.name or unknownValue(),
-        UI.text("UI_SC_Roster_Activity", UI.stateText(row.activity)),
+        UI.text("UI_SC_Roster_Activity", UI.activityText(row)),
         UI.text("UI_SC_Info_CurrentNeed", UI.stateText(row.currentNeed)),
         UI.text("UI_SC_Info_Relationship", UI.stateText(row.relationshipTier)),
     }) do
@@ -3929,7 +3940,7 @@ function SCUIDetail:buildStatus(panel, row)
             selectedRowValue(self, function(value) return UI.stateText(value.order) end))
         y = self:addInformationLine(panel, y, "UI_SC_Info_Intent",
             selectedRowValue(self, function(value)
-                return UI.stateText(value.intent or value.activity)
+                return UI.activityText(value, value.intent)
             end))
         if row.combatPlan then
             y = self:addInformationLine(panel, y, "UI_SC_Info_CombatPlan",

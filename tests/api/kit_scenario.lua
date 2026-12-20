@@ -2,7 +2,12 @@
 local SC, kit = LivingFellows, SC_ADDON_KIT
 local phase = SC_ADDON_KIT_PHASE
 local worldKey = "LF_AddonsV1"
-local seed = SC_ADDON_KIT_WORLD and SC_ADDON_KIT_WORLD[worldKey]
+local seedWorld = SC_ADDON_KIT_WORLD or {}
+local seed = seedWorld[worldKey]
+local perimeterId, worker = "example.perimeter", "sc-kit-perimeter"
+local perimeterKind, whittleKind = perimeterId .. ":perimeter_walk", perimeterId .. ":whittle"
+local openJobKey = "SC_ADDON_KIT_PERIMETER_OPEN_JOB"
+local savedOpenJob = seedWorld[openJobKey]
 
 local function equal(left, right)
     if type(left) ~= type(right) then return false end
@@ -26,19 +31,58 @@ local function checkRefusals()
     assert(#kit.refused == 0, "add-on refused registration or callback: " .. table.concat(kit.refused, "; "))
 end
 
+local function jobInWorld(world, id)
+    local store = world[SC.Identity.worldSaveKey]
+    local camp = store and store.document and store.document.baseLife
+    local active = camp and camp.bases[camp.activeBaseId]
+    assert(active, "perimeter camp missing from the world save")
+    for _, job in ipairs(active.jobs) do
+        if job.id == id then return job end
+    end
+end
+
 if phase == "removed" then
+    if savedOpenJob then
+        local saved = assert(jobInWorld(seedWorld, savedOpenJob), "removal test requires a saved open job")
+        assert(saved.type == perimeterKind and saved.state == "pending", "wrong saved job used for removal")
+        assert(not SC.CampJobs.isAddonKind(perimeterKind) and not SC.DowntimeActivities.forRequest(whittleKind),
+            "removed add-on work definitions are still bound")
+        assert(SC.BaseLife.active() and not SC.BaseLife.job(savedOpenJob), "cold restore retained the orphan job")
+    end
     assert(equal(seed, save()), "removing the add-on changed or lost its saved data")
     SC_ADDON_HARNESS_REPORT = "ADDON_KIT_REMOVAL_PASS"
+    if savedOpenJob then
+        assert(not jobInWorld(SC_TEST_GLOBAL_MOD_DATA, savedOpenJob), "save revived the settled orphan job")
+        SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_OPEN_JOB_REMOVAL_PASS"
+    end
     return
 end
 
 checkRefusals()
-local registered = 0
+local registered, jobs, activities = 0, 0, 0
+local function checkLabel(kind, observed)
+    local label = observed.label
+    assert(type(label) == "string" and #label <= 48 and string.find(label, "%S")
+        and not string.find(label, "[^ -~]"), "invalid work label for " .. kind)
+end
+
+local perimeter = kit.records[perimeterId]
 for id, record in pairs(kit.records) do
     registered = registered + 1
     assert(record.handle.isActive(), "add-on inactive after startup: " .. id)
     for topic in pairs(record.definitions) do
         assert(SC.Dialogue.has(topic), "missing defined voice topic: " .. topic)
+    end
+    for kind, observed in pairs(record.jobs) do
+        checkLabel(kind, observed)
+        assert(SC.CampJobs.isAddonKind(kind) and SC.CampJobs.label(kind) == observed.label,
+            "missing exact registered job: " .. kind)
+        jobs = jobs + 1
+    end
+    for kind, observed in pairs(record.activities) do
+        checkLabel(kind, observed)
+        assert(SC.DowntimeActivities.forRequest(kind), "missing registered downtime: " .. kind)
+        activities = activities + 1
     end
     if phase == "restored" and record.restored then
         local entry = seed and seed.addons[id]
@@ -50,6 +94,14 @@ assert(registered > 0, "the add-on did not register through API.addon during fil
 
 if phase == "restored" then
     SC_ADDON_HARNESS_REPORT = "ADDON_KIT_RESTORE_PASS"
+    if perimeter then
+        assert(savedOpenJob and not SC.BaseLife.job(savedOpenJob), "reinstall revived the removed job")
+        assert(not jobInWorld(seedWorld, savedOpenJob), "removed save still contains the open job")
+        local store = save()
+        assert(equal(seed.addons[perimeterId], store.addons[perimeterId]),
+            "reinstall did not restore the perimeter count")
+        SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_OPEN_JOB_REINSTALL_PASS"
+    end
     return
 end
 
@@ -63,10 +115,84 @@ SC.Scheduler.tick()
 SC_TEST_CLOCK = SC_TEST_CLOCK + 1
 SC.Scheduler.tick()
 
+local function exercisePerimeter()
+    local life = SC.BaseLife
+    local planner = assert(perimeter.jobs[perimeterKind], "example perimeter job must use its published kind")
+    local activity = assert(perimeter.activities[whittleKind], "example downtime must use its published kind")
+    local finished = assert(perimeter.events["job.finished"], "example must subscribe to the public job event")
+    assert(planner.label == "Walk the perimeter" and activity.label == "Whittling", "approved labels changed")
+    assert(life.create({ x = 100, y = 100, z = 0 }, "Kit camp"))
+    assert(life.assign(worker, "generalist", true))
+
+    -- Supply one resident fact to the real camp view without creating an actor
+    -- the stock Lua host cannot persist. The job ledger still owns the lease.
+    local previousLookup, previousTime = SC.Registry.byId, getGameTime
+    local resident, hour = { id = worker, recruited = true }, 22
+    SC.Registry.byId = function(id)
+        if id == worker then return resident end
+        return previousLookup(id)
+    end
+    getGameTime = function()
+        local time = previousTime()
+        local function hourOfDay() return hour end
+        time.getHour, time.getTimeOfDay = hourOfDay, hourOfDay
+        return time
+    end
+    assert(life.setPolicy("workOutsideAtNight", false))
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1001
+    SC.Scheduler.tick()
+    assert(#life.active().jobs == 0, "perimeter planner scheduled outdoor work during quiet hours")
+    hour = 12
+
+    local function nextJob(delay)
+        SC_TEST_CLOCK = SC_TEST_CLOCK + delay
+        SC.Scheduler.tick()
+        local base = life.active()
+        assert(#base.jobs == 1 and base.jobs[1].type == perimeterKind, "real planner did not enqueue the perimeter job")
+        return base.jobs[1]
+    end
+
+    local started = nextJob(1001)
+    local moves, poses, speech = 0, 0, 0
+    local visited = {}
+    for _, step in ipairs(started.target.steps) do
+        if step[1] == "moveTo" then
+            local point = tostring(step.x) .. ":" .. tostring(step.y) .. ":" .. tostring(step.z)
+            assert(not visited[point] and life.withinWorkReach(step), "perimeter step must visit a distinct reachable point")
+            visited[point], moves = true, moves + 1
+        elseif step[1] == "pose" and step[2] == "look_around" then
+            poses = poses + 1
+        elseif step[1] == "say" then
+            assert(perimeter.definitions[step[2]], "perimeter planner must use its registered voice topic")
+            speech = speech + 1
+        end
+    end
+    assert(moves == 3 and poses > 0 and speech > 0 and planner.calls > 0, "perimeter plan must walk, look and speak")
+    local claimed, why = life.claimJob(worker)
+    assert(claimed == started and why == "job_claimed", "camp did not lease the perimeter job")
+    assert(life.completeJob(started.id, worker))
+    assert(finished.calls == 0 and not life.job(started.id), "job.finished must follow committed settlement")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1
+    SC.Scheduler.tick()
+    local payload = finished.payload
+    assert(finished.calls == 1 and payload and payload.companion == worker and payload.kind == perimeterKind
+        and payload.job == started.id and payload.outcome == "completed", "actual perimeter completion did not reach the listener")
+
+    local open = nextJob(planner.interval + 1001)
+    assert(open.id ~= started.id and open.state == "pending", "removal test needs a second, open job")
+    SC.Registry.byId, getGameTime = previousLookup, previousTime
+    return open.id
+end
+
+local openJob = perimeter and exercisePerimeter()
 local samples = {
     companion = "sc-kit-companion", at = SC_TEST_CLOCK, order = "stay", previous = "follow",
     serial = 1, reason = "dismissed", trip = "kit-trip", kind = "scout",
-    members = { "sc-kit-companion" }, outcome = "completed",
+    members = { "sc-kit-companion" }, outcome = "completed", job = "job:1",
+}
+local workKinds = {
+    ["job.started"] = "sort", ["job.finished"] = "sort",
+    ["activity.started"] = "resting", ["activity.finished"] = "resting",
 }
 local events, intervals = {}, 1
 for _, record in pairs(kit.records) do
@@ -83,7 +209,8 @@ for _, name in ipairs(names) do
     local contract = assert(SC.ApiDescriptor.events[name], "missing public event descriptor: " .. name)
     local payload = {}
     for key in pairs(contract.fields) do
-        payload[key] = assert(samples[key], "missing kit sample for " .. name .. "." .. key)
+        local value = key == "kind" and workKinds[name] or samples[key]
+        payload[key] = assert(value, "missing kit sample for " .. name .. "." .. key)
     end
     SC.Lifecycle.notify(name, payload)
 end
@@ -118,3 +245,15 @@ checkRefusals()
 
 SC_ADDON_HARNESS_REPORT = SCVoiceTextDump.report(kit.rows)
     .. "\nADDON_KIT_SCENARIO_PASS events=" .. eventCount .. " tasks=" .. taskCount
+if jobs > 0 or activities > 0 then
+    SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_LABELS_PASS jobs=" .. jobs
+        .. " activities=" .. activities
+end
+if openJob then
+    local saved = assert(jobInWorld(SC_TEST_GLOBAL_MOD_DATA, openJob), "actual save omitted the open perimeter job")
+    assert(saved.type == perimeterKind and saved.state == "pending", "actual save changed the open perimeter lease")
+    local entry = assert(store and store.addons[perimeterId], "perimeter save section was missing")
+    assert(equal(entry.data, { rounds = { [worker] = 1 } }), "completion must count just one walk for its companion")
+    SC_TEST_GLOBAL_MOD_DATA[openJobKey] = openJob
+    SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_PERIMETER_PASS rounds=1 open_job=1"
+end

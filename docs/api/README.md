@@ -2,9 +2,9 @@
 
 # Living Fellows add-on API
 
-API 1.0 lets a Project Zomboid Build 42 add-on contribute voice lines, listen to events, read companion snapshots, save its own data and schedule background work. It runs in Living Fellows single-player saves.
+The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. API 1.0 supports voice lines, event listeners, companion snapshots, save sections and background tasks. API 1.1 adds camp snapshots, camp jobs, downtime templates and events for work and activity.
 
-Start with the [Event Logger](../../addons/examples/event-logger) for a complete add-on. The [Voice Pack](../../addons/examples/voice-pack) registers two additions to companion chatter and one topic of its own. The [API reference](reference.md) lists the published names, types, reasons and limits.
+Start with the [Event Logger](../../addons/examples/event-logger) for a complete 1.0 add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a 1.1 camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
 
 ## Set up your mod folder
 
@@ -37,11 +37,17 @@ end))
 
 Choose an add-on ID you control. It persists with the add-on's saved data independently of the Workshop title or Project Zomboid mod ID. Declare the lowest API version your add-on needs.
 
-Call `API.addon`, `voice.extend`, `voice.define`, `tasks.every` and `save.section` at file load. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. Do work that needs a running save from an event or task. `events.on` and `events.off` can also change subscriptions at runtime.
+Register `API.addon`, `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `jobs.define` and `downtime.define` at file load. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. Do work that needs a running save from an event or task. `events.on` and `events.off` can also change subscriptions at runtime.
 
-Event callbacks run on later scheduler slices. Another companion can move, die or leave before a callback runs. Use the stable `sc-` companion ID from the event and treat a missing snapshot as normal. Reading all sixteen companions averaged roughly 4.4 ms in the controlled snapshot test. Read on demand or on a slow interval. The API exposes no settings in 1.0.
+Event callbacks run on later scheduler slices. Another companion can move, die or leave before a callback runs. Use the stable `sc-` companion ID from the event and treat a missing snapshot as normal. Reading all sixteen companions averaged roughly 4.4 ms in the controlled snapshot test. Read on demand or on a slow interval.
 
 Keep tasks small and use their `remainingMs` argument before doing expensive work. Return `"pending"` to continue on another tick. Mod-scoped file writes from your callback use your add-on's file storage in Build 42.23.
+
+## Walk through a camp job
+
+Perimeter Walk uses the camp snapshot that Living Fellows provides to its planner. The planner chooses three points in camp work reach and returns steps to `moveTo` each point. At the last stop it requests the `look_around` pose and an all-clear through `say`. Living Fellows chooses an available worker and runs the steps. [Perimeter Walk example](../../addons/examples/perimeter-walk)
+
+The `job.finished` listener increments the count for `event.companion` when `event.kind` is `example.perimeter:perimeter_walk` and `event.outcome` is `completed`. Its save section stores `{ rounds = { [companionId] = count } }`.
 
 ## Test before distributing
 

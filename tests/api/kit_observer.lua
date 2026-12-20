@@ -49,7 +49,10 @@ local function hookEvents(id, record, handle)
     handle.on = function(name, callback)
         if type(callback) ~= "function" then return refusal(id .. ".events.on", on(name, callback)) end
         local event = { name = id .. ".events." .. tostring(name), calls = 0 }
-        local accepted, reason = on(name, observe(event, callback))
+        local accepted, reason = on(name, observe(event, function(payload)
+            event.payload = LivingFellows.ApiHost.copyData(payload, { entries = 32, depth = 3, stringBytes = 189 })
+            return callback(payload)
+        end))
         if accepted then record.events[name] = event end
         return refusal(id .. ".events.on", accepted, reason)
     end
@@ -73,6 +76,31 @@ local function hookTasks(id, record, handle)
         local accepted, reason = every(passed)
         if accepted then record.tasks[spec.name] = task end
         return refusal(id .. ".tasks.every", accepted, reason)
+    end
+end
+
+local function hookWork(id, definitions, handle, surface, callbackName)
+    if not handle then return end
+    local define = handle.define
+    handle.define = function(spec)
+        if type(spec) ~= "table" or getmetatable(spec) ~= nil then
+            return refusal(id .. "." .. surface .. ".define", define(spec))
+        end
+        local passed = {}
+        for key, value in pairs(spec) do passed[key] = value end
+        local observed = { name = id .. "." .. surface .. "." .. callbackName, calls = 0 }
+        if type(spec[callbackName]) == "function" then
+            passed[callbackName] = observe(observed, spec[callbackName])
+        end
+        if type(spec.finish) == "function" then
+            passed.finish = observe({ name = id .. "." .. surface .. ".finish", calls = 0 }, spec.finish)
+        end
+        local accepted, reason = define(passed)
+        if accepted then
+            observed.label, observed.interval = spec.label, spec.intervalMs
+            definitions[id .. ":" .. spec.name] = observed
+        end
+        return refusal(id .. "." .. surface .. ".define", accepted, reason)
     end
 end
 
@@ -105,7 +133,7 @@ api.addon = function(spec)
     local handle, reason = addon(spec)
     if not handle then return refusal("API.addon", handle, reason) end
     local id = spec.id
-    local record = { events = {}, tasks = {}, definitions = {}, handle = handle }
+    local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {}, handle = handle }
     kit.records[id] = record
     local voice = handle.voice
     local extend, define = voice.extend, voice.define
@@ -115,5 +143,7 @@ api.addon = function(spec)
     hookEvents(id, record, handle.events)
     hookTasks(id, record, handle.tasks)
     hookSave(id, record, handle.save)
+    hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
+    hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
     return handle
 end
