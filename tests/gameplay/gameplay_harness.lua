@@ -287,5 +287,57 @@ do
     navigation.conversationAccess, actorService.stop = oldAccess, oldStop
     SC.ActionSupervisor.reset(sitter)
 end
+do
+    local U, commands, gifts, positioning = SC.GameplayUtil, SC.Commands,
+        SC.CompanionGifts, SC.Positioning
+    local recipient = f.actor("gift-conversation-player", 25, 25,
+        { className = "IsoPlayer", recruited = false })
+    local gift = f.item("Base.ToyBear", "Item")
+    local donor = f.actor("gift-conversation-donor", 24, 25,
+        { inventory = f.inventory({ gift }) })
+    f.registry[donor.id] = donor
+    local state = commands.peek(donor)
+    state.order, state.trust, state.bond = "follow", 85, 85
+    check(SC.BaseLife.create(recipient.square, "Gift test camp"),
+        "the gift approach uses a real camp")
+    local quiet = { allies = {}, threats = {}, threatCount = 0,
+        immediateCount = 0, player = { danger = 0 } }
+    U.actorState(donor).senses = { current = quiet }
+
+    local oldClock, oldUi = f.clock, SC.UI
+    local day = 30
+    while U.stableHash(U.nameOf(recipient) .. ":social-gift:" .. day) % 12 ~= 0 do
+        day = day + 1
+        check(day < 90, "the deterministic gift roll has an eligible day")
+    end
+    f.clock = (day - 10) * 86400000 + 100000
+
+    local offeredActor, offeredItem, offeredTo, heldAtOpen
+    SC.UI = {
+        canOpenGiftOffer = function() return true end,
+        openGiftOffer = function(actor, item, target)
+            offeredActor, offeredItem, offeredTo = actor, item, target
+            heldAtOpen = commands.isTemporaryStay(donor)
+            error("injected gift dialog open failure")
+        end,
+        closeGiftOffer = function() end,
+    }
+    local record = { id = donor.id, actor = donor, recruited = true }
+    local staged, stageReason = gifts.pulse(recipient, { record })
+    check(staged and positioning.activeConversation(donor),
+        "the gift stages a real Positioning conversation: " .. tostring(stageReason))
+    local delivered, reason = positioning.updateConversation(donor, quiet)
+    check(delivered == false and reason == "conversation_rejected"
+            and offeredActor == donor and offeredItem == gift and offeredTo == recipient
+            and heldAtOpen and not positioning.activeConversation(donor),
+        "Positioning cancels the real approach after the gift dialog throws: " .. tostring(reason))
+    check(not commands.isTemporaryStay(donor) and gifts.current() == nil
+            and commands.peek(donor).order == "follow",
+        "Positioning cancellation releases the exact gift Stay and clears the broken offer")
+    check(donor.inventory:contains(gift) and not recipient.inventory:contains(gift)
+            and recipient.modData.SC_LastSocialGiftDay == nil,
+        "a failed gift dialog neither transfers the exact item nor records a cooldown")
+    SC.UI, f.clock = oldUi, oldClock
+end
 player.square = startingSquare
 print("BEHAVIOUR_NAVIGATION_PASS checks=" .. tostring(f.checks()))

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.413 - Release gift Stay on dialog failure
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Release the exact temporary Stay when a gift offer fails, preserve accepted gifts through a dialog error, and save the cooldown on the current command state.
+
 ## 0.27.412 - Settle medical visits once
 
 Bridge protocol 42.22-isocompanion-41.

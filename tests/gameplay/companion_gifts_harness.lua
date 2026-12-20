@@ -29,6 +29,11 @@ end
 local state = { recruited = true, order = "base_duty", trust = 85,
     bond = 85, care = {} }
 local speech, dialog, conversation, held = {}, nil, nil, nil
+local faults, saves, releases, reports, offers = {}, {}, {}, {}, {}
+local moves, closeCalls, staySerial = 0, 0, 0
+LivingFellows.Diagnostics = { report = function(...)
+    reports[#reports + 1] = { ... }
+end }
 LivingFellows.GameplayUtil = {
     isValidActor = function(value) return value == actor or value == player end,
     call = function(value, name, ...)
@@ -44,7 +49,10 @@ LivingFellows.GameplayUtil = {
     nameOf = function() return "Player" end,
     idOf = function(value) return value.id end,
     inventory = function(value) return value.inventory end,
-    inventoryItemsDeep = function(value) return value.items end,
+    inventoryItemsDeep = function(value)
+        if faults.itemChoice then error("fixture item choice") end
+        return value.items
+    end,
     itemType = function(value) return value.fullType end,
     itemName = function(value) return value.fullType end,
     containerContainsIdentity = function(container, item) return container:contains(item) end,
@@ -63,6 +71,7 @@ LivingFellows.GameplayUtil = {
         end
         destination.items[#destination.items + 1] = item
         item.container = destination
+        moves = moves + 1
         return true, "transferred"
     end,
 }
@@ -77,15 +86,26 @@ end }
 LivingFellows.Relationship = { score = function() return 85 end }
 LivingFellows.Commands = {
     peek = function() return state end,
-    persist = function() return true end,
+    persist = function()
+        saves[#saves + 1] = { state = state, day = state.care.lastSocialGiftDay,
+            playerDay = player.data.SC_LastSocialGiftDay }
+        if faults.stateDuringSave then state = faults.stateDuringSave end
+        if faults.throwSave then error("fixture save threw") end
+        if faults.refuseSave then return false, "fixture save refused" end
+        return true
+    end,
     isTemporaryStay = function() return held ~= nil end,
-    beginTemporaryStay = function()
-        assert(held == nil, "gift tried to replace an existing hold")
-        held = { reason = "companion_gift" }
+    beginTemporaryStay = function(_, reason)
+        if held then return held, "already_held" end
+        staySerial = staySerial + 1
+        held = { actor = actor, serial = staySerial, reason = reason, originalOrder = state.order }
         return held, "temporary_stay"
     end,
     endTemporaryStay = function(_, token)
-        assert(token == held, "gift released a different hold")
+        assert(token ~= nil, "gift tried to clear every kind of Stay")
+        releases[#releases + 1] = { token = token, held = held }
+        if not held then return true, "superseded_by_command" end
+        if token ~= held then return false, "temporary_stay_token_mismatch" end
         held = nil
         return true
     end,
@@ -105,15 +125,24 @@ LivingFellows.Positioning = {
 LivingFellows.UI = {
     canOpenGiftOffer = function() return dialog == nil end,
     openGiftOffer = function(_, item)
+        offers[#offers + 1] = { item = item, token = held }
+        if faults.refuseOpen then return false, "fixture UI refused" end
         dialog = item
+        if faults.throwOpen then error("fixture open threw after exposing the dialog") end
         return true
     end,
-    closeGiftOffer = function() dialog = nil end,
+    closeGiftOffer = function()
+        closeCalls = closeCalls + 1
+        dialog = nil
+        if faults.throwClose then error("fixture close threw") end
+        return true
+    end,
 }
 LivingFellows.Dialogue = {
     lastSpokenAt = function() return -math.huge end,
     say = function(_, topic)
         speech[#speech + 1] = topic
+        if faults.speech then error("fixture speech threw") end
         return true
     end,
 }
@@ -174,4 +203,186 @@ assert(gifts.accept(actor, player) == true
     and player.inventory:contains(bagGift) and not bag:contains(bagGift),
     "the same donor may gift an item moved between their own bags")
 gifts.reset()
-SC_TEST_REPORT = "Companion gifts: exact acceptance, donor ownership, bag transfer, decline and cooldown"
+-- Match the real Positioning callback order, including the rejected callback
+-- asking the original conversation to release itself. The dedicated gameplay
+-- integration also drives the native-facing Positioning controller.
+local function arrive()
+    local callback = assert(conversation.onReady)
+    conversation.onReady = nil
+    local called, accepted = pcall(callback)
+    if not called or accepted ~= true then
+        LivingFellows.Positioning.cancelConversation(actor, "conversation_rejected")
+        return false
+    end
+    conversation.onCancel = nil
+    return true
+end
+
+local function stage()
+    assert(gifts.current() == nil and dialog == nil and held == nil, "prior gift did not settle")
+    day = day + 21
+    conversation = nil
+    assert(gifts.pulse(player, { record }), "test failed to stage a later gift")
+    return assert(conversation)
+end
+
+local function sameItem(item, owner, other)
+    local count = 0
+    for _, value in ipairs(owner.items) do if value == item then count = count + 1 end end
+    return count == 1 and not other:contains(item) and item:getContainer() == owner
+end
+
+stage()
+local oldDay, oldPlayerDay, oldMoves = state.care.lastSocialGiftDay, player.data.SC_LastSocialGiftDay, moves
+local oldReports, oldReleases = #reports, #releases
+faults.throwOpen = true
+assert(not arrive(), "a thrown open cannot report a valid arrival")
+faults.throwOpen = nil
+local unshown = offers[#offers]
+assert(gifts.current() == nil and held == nil and dialog == nil
+    and #releases == oldReleases + 1 and releases[#releases].token == unshown.token,
+    "thrown opening must clear the matching offer and release its exact Stay")
+assert(sameItem(unshown.item, actor.inventory, player.inventory) and moves == oldMoves
+    and state.care.lastSocialGiftDay == oldDay and player.data.SC_LastSocialGiftDay == oldPlayerDay
+    and #reports > oldReports, "a failed opening leaves the exact item and cooldowns unchanged and reports the error")
+
+stage()
+oldDay, oldPlayerDay, oldMoves = state.care.lastSocialGiftDay, player.data.SC_LastSocialGiftDay, moves
+oldReleases = #releases
+local beforeRefusalSave = #saves
+faults.refuseOpen = true
+assert(not arrive(), "ordinary UI refusal rejects the gift")
+faults.refuseOpen = nil
+local refused = offers[#offers]
+assert(gifts.current() == nil and held == nil and dialog == nil
+    and #releases == oldReleases + 1 and releases[#releases].token == refused.token
+    and sameItem(refused.item, actor.inventory, player.inventory) and moves == oldMoves
+    and state.care.lastSocialGiftDay == oldDay and player.data.SC_LastSocialGiftDay == oldPlayerDay
+    and #saves == beforeRefusalSave,
+    "an ordinary refusal releases Stay and keeps the exact gift and both cooldowns")
+
+for _, fault in ipairs({ "itemChoice", "speech", "throwSave" }) do
+    stage()
+    oldDay, oldPlayerDay, oldMoves = state.care.lastSocialGiftDay, player.data.SC_LastSocialGiftDay, moves
+    oldReports, oldReleases = #reports, #releases
+    local donorCount = #actor.inventory.items
+    faults[fault] = true
+    assert(not arrive(), "a thrown step cannot finish the approach: " .. fault)
+    faults[fault] = nil
+    assert(gifts.current() == nil and held == nil and dialog == nil
+        and state.care.lastSocialGiftDay == oldDay and player.data.SC_LastSocialGiftDay == oldPlayerDay
+        and moves == oldMoves and #actor.inventory.items == donorCount
+        and #reports > oldReports and #releases == oldReleases + 1
+        and releases[#releases].token.serial == staySerial,
+        "each thrown step releases only the acquired Stay and preserves the gift: " .. fault)
+end
+
+stage()
+assert(arrive(), "close failure test stages an otherwise valid offer")
+local closeGift, closeToken = gifts.current().item, held
+oldMoves, oldReports, oldReleases = moves, #reports, #releases
+local beforeClose = closeCalls
+faults.throwClose = true
+local closeCalled, closeAccepted, closeReason, transferred = pcall(gifts.accept, actor, player)
+faults.throwClose = nil
+assert(closeCalled and closeAccepted and closeReason == "gift_accepted" and transferred == closeGift
+    and gifts.current() == nil and held == nil and #releases == oldReleases + 1
+    and releases[#releases].token == closeToken and closeCalls == beforeClose + 1,
+    "thrown closing must release the exact Stay and preserve the committed acceptance")
+assert(#reports > oldReports and sameItem(closeGift, player.inventory, actor.inventory) and moves == oldMoves + 1,
+    "a thrown closing reports the UI failure after transferring the exact item once")
+assert(not gifts.accept(actor, player) and not gifts.decline(actor, player)
+    and moves == oldMoves + 1 and #releases == oldReleases + 1 and closeCalls == beforeClose + 1,
+    "retrying committed UI callbacks cannot transfer or release twice")
+
+local function commandState(order, lastDay)
+    return { recruited = true, order = order, trust = 85, bond = 85, care = { lastSocialGiftDay = lastDay } }
+end
+
+stage()
+local beforeReplacing = state
+oldDay, oldPlayerDay, oldMoves = beforeReplacing.care.lastSocialGiftDay, player.data.SC_LastSocialGiftDay, moves
+local duringApproach = commandState("base_duty", day - 18)
+state = duringApproach
+local saveCount = #saves
+assert(arrive() and #saves == saveCount + 1 and saves[#saves].state == duringApproach
+    and saves[#saves].day == day and saves[#saves].playerDay == oldPlayerDay
+    and duringApproach.care.lastSocialGiftDay == day and beforeReplacing.care.lastSocialGiftDay == oldDay
+    and player.data.SC_LastSocialGiftDay == day and held ~= nil,
+    "a state replacement during approach commits to the current state and only then stamps the player")
+local stateGift = gifts.current().item
+assert(gifts.decline(actor, player) and sameItem(stateGift, actor.inventory, player.inventory) and moves == oldMoves,
+    "the state replacement does not duplicate the declined gift")
+
+stage()
+beforeReplacing = state
+oldDay, oldPlayerDay, oldMoves = beforeReplacing.care.lastSocialGiftDay, player.data.SC_LastSocialGiftDay, moves
+local commitCandidate, replacementAtWrite = commandState("base_duty", day - 19), commandState("base_duty", day - 23)
+state = commitCandidate
+oldReleases = #releases
+saveCount = #saves
+faults.refuseSave, faults.stateDuringSave = true, replacementAtWrite
+assert(not arrive(), "refused persistence rejects the offer")
+faults.refuseSave, faults.stateDuringSave = nil, nil
+local refusedSave = offers[#offers]
+assert(#saves == saveCount + 1 and saves[#saves].state == commitCandidate and saves[#saves].day == day
+    and saves[#saves].playerDay == oldPlayerDay and state == replacementAtWrite
+    and beforeReplacing.care.lastSocialGiftDay == oldDay and commitCandidate.care.lastSocialGiftDay == day - 19
+    and replacementAtWrite.care.lastSocialGiftDay == day - 23 and player.data.SC_LastSocialGiftDay == oldPlayerDay,
+    "a refused save rolls back the same state it attempted to write, even if another state replaces it")
+assert(gifts.current() == nil and dialog == nil and held == nil
+    and #releases == oldReleases + 1 and releases[#releases].token == refusedSave.token
+    and sameItem(refusedSave.item, actor.inventory, player.inventory) and moves == oldMoves,
+    "refused persistence releases its Stay without transferring or dropping the selected item")
+
+local duplicate = stage().onReady
+assert(arrive(), "duplicate callback test stages a valid offer")
+local live, liveToken = assert(gifts.current()), held
+oldReleases, saveCount, oldMoves = #releases, #saves, moves
+local openedCount, speechCount = #offers, #speech
+assert(pcall(duplicate) and gifts.current() == live and held == liveToken and dialog == live.item
+    and #releases == oldReleases and #saves == saveCount and #offers == openedCount and #speech == speechCount
+    and moves == oldMoves, "a duplicate Ready neither opens again nor releases its existing offer")
+assert(gifts.accept(actor, player) and not gifts.accept(actor, player) and moves == oldMoves + 1
+    and sameItem(live.item, player.inventory, actor.inventory), "a duplicate Ready still leaves one exact transfer")
+
+stage()
+assert(arrive(), "replacement order test stages a valid offer")
+live, liveToken, oldReleases, oldMoves = gifts.current(), held, #releases, moves
+-- A real command which changes the original order supersedes its temporary
+-- Stay in Commands. The gift still holds its original identity for cleanup.
+state.order, held = "follow", nil
+assert(gifts.decline(actor, player) and state.order == "follow" and not held
+    and gifts.current() == nil and #releases == oldReleases + 1 and releases[#releases].token == liveToken
+    and sameItem(live.item, actor.inventory, player.inventory) and moves == oldMoves,
+    "a superseding order survives exact cleanup of the preceding gift")
+
+stage()
+assert(arrive(), "replacement token test stages a valid offer")
+live, liveToken, oldReleases, oldMoves = gifts.current(), held, #releases, moves
+state.order, held = "base_duty", nil
+local foreign = assert(LivingFellows.Commands.beginTemporaryStay(actor, "inventory"))
+assert(pcall(gifts.decline, actor, player) and gifts.current() == nil and dialog == nil and held == foreign
+    and #releases == oldReleases + 1 and releases[#releases].token == liveToken and releases[#releases].held == foreign
+    and sameItem(live.item, actor.inventory, player.inventory) and moves == oldMoves,
+    "a stale gift token never releases the inventory's replacement Stay")
+assert(LivingFellows.Commands.endTemporaryStay(actor, foreign), "the fixture can close its own inventory hold")
+
+local oldConversation = stage()
+local staleReady, staleCancel = oldConversation.onReady, oldConversation.onCancel
+LivingFellows.Positioning.cancelConversation(actor, "fixture_replaced_approach")
+stage()
+assert(arrive(), "an older cancelled approach does not block a new offer")
+live, liveToken, oldReleases, saveCount = gifts.current(), held, #releases, #saves
+beforeClose, oldMoves = closeCalls, moves
+assert(pcall(staleReady) and gifts.current() == live and held == liveToken and dialog == live.item
+    and #releases == oldReleases and closeCalls == beforeClose and #saves == saveCount,
+    "a stale Ready must leave the newer offer, dialog, and exact Stay alone")
+assert(pcall(staleCancel, "fixture_stale_cancel") and gifts.current() == live and held == liveToken and dialog == live.item
+    and #releases == oldReleases and closeCalls == beforeClose and #saves == saveCount,
+    "a stale Cancel must leave the newer offer, dialog, and exact Stay alone")
+assert(gifts.accept(actor, player) and not gifts.accept(actor, player) and moves == oldMoves + 1
+    and sameItem(live.item, player.inventory, actor.inventory) and held == nil and dialog == nil,
+    "the newer gift completes its one exact transfer after both stale callbacks")
+gifts.reset()
+SC_TEST_REPORT = "COMPANION_GIFTS_PASS exact custody, save rollback, dialog faults, and stale callbacks"

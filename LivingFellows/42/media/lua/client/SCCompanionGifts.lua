@@ -150,15 +150,31 @@ local function eligible(record, player, day)
     return state
 end
 
-local function clearOffer(reason, spoken)
-    local offer = pending
+local function reportGiftFailure(offer, operation, reason)
+    local diagnostics = SC.Diagnostics
+    if diagnostics and type(diagnostics.report) == "function" then
+        pcall(function()
+            diagnostics.report("companion-gift", offer and U().idOf(offer.actor),
+                operation, tostring(reason))
+        end)
+    end
+end
+
+local function clearOffer(offer, reason, spoken)
+    if pending ~= offer then return false, "gift_offer_unavailable" end
     pending = nil
     if SC.UI and type(SC.UI.closeGiftOffer) == "function" then
-        SC.UI.closeGiftOffer()
+        local called, closed, detail = pcall(SC.UI.closeGiftOffer)
+        if not called or closed == false then
+            reportGiftFailure(offer, "close gift offer", called and detail or closed)
+        end
     end
     if offer and offer.stayToken and SC.Commands
         and type(SC.Commands.endTemporaryStay) == "function" then
-        SC.Commands.endTemporaryStay(offer.actor, offer.stayToken)
+        local called, released, detail = pcall(SC.Commands.endTemporaryStay, offer.actor, offer.stayToken)
+        if not called or released == false and detail ~= "temporary_stay_token_mismatch" then
+            reportGiftFailure(offer, "release gift stay", called and detail or released)
+        end
     end
     if spoken and offer and U().isValidActor(offer.actor)
         and SC.Dialogue and type(SC.Dialogue.say) == "function" then
@@ -181,14 +197,14 @@ function Gifts.accept(actor, player)
     end
     local source = sourceOf(offer.item, actor)
     if not source or not stillGiftable(actor, offer.item) then
-        clearOffer("gift_item_missing", false)
+        clearOffer(offer, "gift_item_missing", false)
         return false, "gift_item_missing"
     end
     local destination = U().inventory(player)
     if not destination then return false, "player_inventory_unavailable" end
     local moved, reason = U().transferItemVerified(source, destination, offer.item)
     if not moved then return false, reason end
-    clearOffer("gift_accepted", false)
+    clearOffer(offer, "gift_accepted", false)
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(actor, "gift.accepted")
     end
@@ -200,10 +216,40 @@ function Gifts.decline(actor, player)
     if not offer or offer.actor ~= actor or offer.player ~= player then
         return false, "gift_offer_unavailable"
     end
-    return clearOffer("gift_declined", nearbyAtBase(actor, player, 4))
+    return clearOffer(offer, "gift_declined", nearbyAtBase(actor, player, 4))
 end
 
-local function beginOffer(record, player, day, state)
+local function showOffer(offer)
+    local actor, player, day = offer.actor, offer.player, offer.day
+    local item = giftItem(actor, day)
+    if not item or not sourceOf(item, actor) then return false, "gift_item_unavailable" end
+    offer.item, offer.phase = item, "offered"
+    if SC.Dialogue and type(SC.Dialogue.say) == "function" then
+        SC.Dialogue.say(actor, "gift.offer")
+    end
+    if pending ~= offer then return false, "gift_offer_unavailable" end
+    if SC.UI.openGiftOffer(actor, item, player) ~= true then return false, "gift_ui_unavailable" end
+    if pending ~= offer then return false, "gift_offer_unavailable" end
+
+    local state = SC.Commands.peek(actor)
+    if type(state) ~= "table" then return false, "gift_persistence_unavailable" end
+    local previousCare = state.care
+    local care = type(previousCare) == "table" and previousCare or {}
+    local previous = care.lastSocialGiftDay
+    state.care, care.lastSocialGiftDay = care, day
+    local called, saved = pcall(SC.Commands.persist, actor)
+    if not called or saved ~= true then
+        care.lastSocialGiftDay = previous
+        if state.care == care then state.care = previousCare end
+        if not called then error(saved, 0) end
+        return false, "gift_persistence_unavailable"
+    end
+    local playerData = select(1, U().call(player, "getModData"))
+    if type(playerData) == "table" then playerData.SC_LastSocialGiftDay = day end
+    return true
+end
+
+local function beginOffer(record, player, day)
     local actor = record.actor
     if not SC.Positioning or type(SC.Positioning.beginConversation) ~= "function"
         or not SC.UI or type(SC.UI.openGiftOffer) ~= "function"
@@ -215,12 +261,19 @@ local function beginOffer(record, player, day, state)
     pending = offer
     local accepted, reason = SC.Positioning.beginConversation(actor, player, {
         action = "social_gift", emote = "thankyou", timeoutMs = 30000,
-        onCancel = function()
-            if pending == offer and offer.phase == "approaching" then pending = nil end
+        onCancel = function(reason)
+            if pending ~= offer then return end
+            if offer.stayToken then
+                clearOffer(offer, reason, false)
+            else
+                pending = nil
+            end
         end,
         onReady = function()
-            if pending ~= offer or not nearbyAtBase(actor, player, 3)
-                or not noDanger(actor) or not SC.UI.canOpenGiftOffer() then
+            if pending ~= offer then return false end
+            if offer.phase == "offered" then return true end
+            if not nearbyAtBase(actor, player, 3) or not noDanger(actor)
+                or not SC.UI.canOpenGiftOffer() then
                 pending = nil
                 return false
             end
@@ -230,55 +283,33 @@ local function beginOffer(record, player, day, state)
                 return false
             end
             offer.stayToken = token
-            local item = giftItem(actor, day)
-            if not item or not sourceOf(item, actor) then
-                clearOffer("gift_item_unavailable", false)
-                return false
-            end
-            offer.item, offer.phase = item, "offered"
-            if SC.Dialogue and type(SC.Dialogue.say) == "function" then
-                SC.Dialogue.say(actor, "gift.offer")
-            end
-            local opened = SC.UI.openGiftOffer(actor, item, player)
-            if opened ~= true then
-                clearOffer("gift_ui_unavailable", false)
-                return false
-            end
-            state.care = type(state.care) == "table" and state.care or {}
-            local previous = state.care.lastSocialGiftDay
-            state.care.lastSocialGiftDay = day
-            local saved = SC.Commands.persist(actor)
-            if saved ~= true then
-                state.care.lastSocialGiftDay = previous
-                clearOffer("gift_persistence_unavailable", false)
-                return false
-            end
-            local playerData = select(1, U().call(player, "getModData"))
-            if type(playerData) == "table" then
-                playerData.SC_LastSocialGiftDay = day
-            end
-            return true
+            local called, opened, why = pcall(showOffer, offer)
+            if called and opened == true then return true end
+            if not called then reportGiftFailure(offer, "open gift offer", opened) end
+            clearOffer(offer, why or "gift_ui_unavailable", false)
+            return false
         end,
     })
-    if accepted ~= true then pending = nil end
+    if accepted ~= true and pending == offer then pending = nil end
     return accepted == true, reason
 end
 
 function Gifts.pulse(player, records)
-    if pending then
-        if pending.phase == "offered" then
-            if not nearbyAtBase(pending.actor, pending.player, 4)
-                or not noDanger(pending.actor)
-                or not sourceOf(pending.item, pending.actor)
-                or not stillGiftable(pending.actor, pending.item) then
-                clearOffer("gift_offer_interrupted", false)
+    local offer = pending
+    if offer then
+        if offer.phase == "offered" then
+            if not nearbyAtBase(offer.actor, offer.player, 4)
+                or not noDanger(offer.actor)
+                or not sourceOf(offer.item, offer.actor)
+                or not stillGiftable(offer.actor, offer.item) then
+                clearOffer(offer, "gift_offer_interrupted", false)
             end
-        elseif U().nowMs() >= (pending.expires or 0)
-            or not nearbyAtBase(pending.actor, pending.player, 16) then
+        elseif U().nowMs() >= (offer.expires or 0)
+            or not nearbyAtBase(offer.actor, offer.player, 16) then
             if SC.Positioning and type(SC.Positioning.cancelConversation) == "function" then
-                SC.Positioning.cancelConversation(pending.actor, "gift_approach_expired")
+                SC.Positioning.cancelConversation(offer.actor, "gift_approach_expired")
             end
-            pending = nil
+            if pending == offer then pending = nil end
         end
         return false, "gift_pending"
     end
@@ -296,23 +327,23 @@ function Gifts.pulse(player, records)
     if seed % 12 ~= 0 then return false, "gift_not_rolled" end
     local candidates = {}
     for _, record in ipairs(records or {}) do
-        local state = eligible(record, player, day)
-        if state then candidates[#candidates + 1] = { record = record, state = state } end
+        if eligible(record, player, day) then candidates[#candidates + 1] = record end
     end
     if #candidates == 0 then return false, "gift_no_available_companion" end
     table.sort(candidates, function(first, second)
-        return tostring(first.record.id) < tostring(second.record.id)
+        return tostring(first.id) < tostring(second.id)
     end)
     local selected = candidates[(seed % #candidates) + 1]
-    return beginOffer(selected.record, player, day, selected.state)
+    return beginOffer(selected, player, day)
 end
 
 function Gifts.reset()
-    if pending and pending.phase == "approaching" and SC.Positioning
+    local offer = pending
+    if offer and offer.phase == "approaching" and SC.Positioning
         and type(SC.Positioning.cancelConversation) == "function" then
-        SC.Positioning.cancelConversation(pending.actor, "gift_world_reset")
+        SC.Positioning.cancelConversation(offer.actor, "gift_world_reset")
     end
-    clearOffer("gift_world_reset", false)
+    if pending == offer then clearOffer(offer, "gift_world_reset", false) end
     return true
 end
 
