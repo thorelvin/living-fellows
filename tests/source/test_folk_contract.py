@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = "SCOddballs"
 RADIO = "SCOddballDistressRadio"
 AUTHORED_OWNER = "<definition owner>"
+STORY_RULES = "<story rules>"
+DEFINITION_RESOLVERS = {"moduleFor", "behaviorForDefinition"}
 
 
 def definitions(tokens):
@@ -54,9 +56,10 @@ def return_aliases(words, modules):
 class FolkSource(LuaCalls):
     """Track member reads on known Folk receivers using Lua's local bindings."""
 
-    def __init__(self, source, stem, modules):
+    def __init__(self, source, stem, modules, check_contract=False):
         super().__init__(source)
         self.stem = stem
+        self.check_contract = check_contract
         self.modules = modules
         self.owner = stem[2:] if stem.startswith("SC") else None
         self.getters = return_aliases(self.words, modules)
@@ -64,6 +67,14 @@ class FolkSource(LuaCalls):
         self.initializers = {}
         self.receivers = {}
         self.reaches = set()
+
+    def declare(self, names):
+        super().declare(names)
+        if (self.check_contract and self.stem == "SCFactions"
+                and self.current.identity == "encounterSaveValid"
+                and list(names) == ["rules", "story", "path"]):
+            # The restore helper receives an already-resolved story policy.
+            self.receivers[self.binding("rules")] = STORY_RULES
 
     def read_initializers(self, names):
         spans = []
@@ -126,6 +137,28 @@ class FolkSource(LuaCalls):
         if owner is not None and owner != self.owner:
             self.reaches.add((owner, field, f"{self.stem}.{self.current.identity}", route))
 
+    def member(self, owner, path, field):
+        if field is not None:
+            called = self.check_contract and self.peek() in {"(", "{", "<string>"}
+            self.note(owner, field, "call" if called else "member")
+        if path in {"SC", "LivingFellows"} and field in self.modules:
+            return field
+        if self.check_contract and owner not in (None, STORY_RULES) and field == "storyRules":
+            return STORY_RULES
+        return None
+
+    def check_dynamic_member(self, owner, names, line):
+        if not self.check_contract or owner is None:
+            return
+        literal_dispatchers = {
+            (REGISTRY, "callModule", AUTHORED_OWNER): ["methodName"],
+            (REGISTRY, "roomGuard", "OddballRoomGuard"): ["method"],
+            ("SCFactions", "storyCallback", STORY_RULES): ["name"],
+        }
+        if literal_dispatchers.get((self.stem, self.current.identity, owner)) == names:
+            return
+        raise ValueError(f"line {line}: {self.current.identity} dynamically reads a Folk member")
+
     def prefix(self):
         start = self.index
         path, owner = None, None
@@ -143,47 +176,60 @@ class FolkSource(LuaCalls):
                 expr = self.index
                 self.expression()
                 field = lua_string(self.raw[expr]) if self.index == expr + 1 else None
-                if field is not None:
-                    self.note(owner, field, "member")
                 lookup = self.words[expr:self.index]
+                if field is None:
+                    self.check_dynamic_member(owner, lookup, self.tokens[expr][1])
                 self.expect("]")
                 if (path == "SC" and self.stem == REGISTRY
                         and lookup in (["definition", ".", "module"], ["carDefinition", ".", "module"])):
                     owner = AUTHORED_OWNER
                 else:
-                    owner = field if path in {"SC", "LivingFellows"} and field in self.modules else None
+                    owner = self.member(owner, path, field)
                 path = None
             elif self.accept("."):
                 field = self.name()
-                self.note(owner, field, "member")
-                owner = field if path in {"SC", "LivingFellows"} and field in self.modules else None
+                owner = self.member(owner, path, field)
                 path = f"{path}.{field}" if path else None
             elif self.accept(":"):
-                self.note(owner, self.name(), "member")
+                self.note(owner, self.name(), "call" if self.check_contract else "member")
                 self.call_arguments()
                 path, owner = None, None
             elif self.peek() in {"(", "{", "<string>"}:
                 args = self.call_arguments()
                 if self.stem == REGISTRY and path in {"callModule", "roomGuard"}:
                     self.record_dispatch(path, args, start)
+                if self.check_contract and self.stem == "SCFactions":
+                    if path in {"storyCallback", "storyHook"}:
+                        self.record_dispatch(path, args, start)
                 owner = self.getters.get(path)
-                if self.stem == REGISTRY and path == "moduleFor":
+                if self.stem == REGISTRY and path in DEFINITION_RESOLVERS:
                     owner = AUTHORED_OWNER
+                if self.check_contract and (
+                    path in {"SC.Oddballs.storyRules", "LivingFellows.Oddballs.storyRules"}
+                    or self.stem == REGISTRY and path == "Oddballs.storyRules"
+                ):
+                    owner = STORY_RULES
                 path = None
             else:
                 self.values[start] = (self.index, owner)
                 return path
 
     def record_dispatch(self, path, args, start):
-        index = 1 if path == "callModule" else 0
+        index = 0 if path == "roomGuard" else 1
         if len(args) <= index:
             self.error(f"{path} has no method argument")
         argument = args[index]
         name = lua_string(self.raw[argument.start]) if argument.end == argument.start + 1 else None
         if name is None:
+            # The SCFactions dispatcher forwards the second parameter verbatim
+            # to the lookup helper. Its own callers provide the checked names.
+            if (self.stem == "SCFactions" and self.current.identity == "storyHook"
+                    and path == "storyCallback" and argument.binding == self.binding("name")):
+                return
             line = self.tokens[start][1]
             raise ValueError(f"line {line}: {path} requires a literal Folk hook")
-        owner = AUTHORED_OWNER if path == "callModule" else "OddballRoomGuard"
+        owners = {"callModule": AUTHORED_OWNER, "roomGuard": "OddballRoomGuard"}
+        owner = owners.get(path, STORY_RULES)
         self.note(owner, name, path)
 
 
@@ -276,7 +322,7 @@ def mode_values(tokens, function):
     return modes
 
 
-def observe(lua):
+def observe(lua, check_contract=False):
     sources = list(lua_sources(lua))
     registry = next(source for file, source in sources if Path(file).stem == REGISTRY)
     defs = list(definitions(list(tokenize(registry))))
@@ -290,7 +336,7 @@ def observe(lua):
         if "Oddball" not in source:
             continue
         stem = Path(file).stem
-        parsed = FolkSource(source, stem, modules)
+        parsed = FolkSource(source, stem, modules, check_contract)
         try:
             parsed.parse()
             if stem[2:] in owners:

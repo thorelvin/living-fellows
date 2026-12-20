@@ -1427,6 +1427,31 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Client 'SCOddballs.lua'),
     (Join-Path $Gameplay 'folk_contract_descriptor_harness.lua')) }
 
+$folkRegistrationFiles = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballContract.lua'),
+    (Join-Path $Gameplay 'folk_registration_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'))
+$folkRegistrationOwners = @(
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'))
+@{ Name = 'folk-registration'; Extended = $true
+    Files = $folkRegistrationFiles + $folkRegistrationOwners + @(
+        (Join-Path $Gameplay 'folk_registration_harness.lua')) }
+@{ Name = 'folk-registration-refusal'; Extended = $true
+    Files = $folkRegistrationFiles + @((Join-Path $Gameplay 'folk_registration_refusal_fixture.lua')) +
+        $folkRegistrationOwners + @((Join-Path $Gameplay 'folk_registration_refusal_harness.lua')) }
+
 @{ Name = 'oddball-random-selection'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

@@ -17,6 +17,11 @@ check(Events.LoadGridsquare.count()==1 and Events.OnObjectAdded.count()==1,
 do
     local savedDiagnostics, savedRescue = SC.Diagnostics, SC.HandoverRescue
     local savedBind, savedRadioReset = SC.Persistence.bindWorldStore, SC.GridRadio.reset
+    local savedOddballs = SC.Oddballs
+    local folkBound, folkSealed, folkBoundAtSeal = false, false, false
+    SC.Oddballs = { seal = function()
+        folkBoundAtSeal, folkSealed = folkBound, true
+    end }
     local lines = {}
     SC.Diagnostics = {
         clearReportLines = function() lines = {} end,
@@ -29,11 +34,14 @@ do
     }), "the fixture registers its owner before bootstrap")
     SC.ApiHost.bindAtSeal("supply-test", function(record)
         if record.id ~= "test.bootstrap" then return true end
+        folkBound = true
         return SC.SupplyCategories.add({
             id = "test.bootstrap:search", label = "Search fixture", items = { "Base.Garlic" },
         })
     end)
     SC.Persistence.bindWorldStore = function()
+        check(folkSealed, "Folk definition registration seals before persistence binds")
+        check(folkBoundAtSeal, "the API binders finish before Folk definitions seal")
         check(SC.SupplyCategories.byId("test.bootstrap:search") ~= nil,
             "the API binder registers Search supplies before the category registry seals")
         local added, blocked = SC.SupplyCategories.add({
@@ -55,6 +63,7 @@ do
         "next world's report clears old teardown and retains its own startup failure")
     SC.Diagnostics, SC.HandoverRescue = savedDiagnostics, savedRescue
     SC.Persistence.bindWorldStore, SC.GridRadio.reset = savedBind, savedRadioReset
+    SC.Oddballs = savedOddballs
 end
 -- OnPlayerGetDamage has two owners: the terminal lamp contract and the
 -- bootstrap's own native damage note.

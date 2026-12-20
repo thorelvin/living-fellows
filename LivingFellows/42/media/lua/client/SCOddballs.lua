@@ -4,6 +4,7 @@ if type(require) == "function" then require "SCBedGeometry" end
 local SC = LivingFellows
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.OddballContract and type(require) == "function" then require "SCOddballContract" end
+if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
 SC.Oddballs = SC.Oddballs or {}
 
 local Oddballs = SC.Oddballs
@@ -937,11 +938,62 @@ local definitions = {
             outfit = "Farmer", dirt = 0.95, visualSeed = 3100243 },
         module = "OddballCaleb" },
 }
-local byId, byDispatch = {}, {}
+local byId, byDispatch, addonBehaviors = {}, {}, {}
+local contract = assert(Oddballs.contract, "Strange Folk contract is required")
+local addedCount, rejectedCount = 0, 0
+local sealed = false
+
+local function definitionFields(definition, template)
+    for name, value in pairs(definition) do
+        local field = contract.definition[name]
+        if not field or type(value) ~= field.type or (template and not field.templateSafe) then
+            return false, name
+        end
+    end
+    for name, field in pairs(contract.definition) do
+        if field.required and (not template or field.templateSafe) and definition[name] == nil then
+            return false, name
+        end
+    end
+    return true
+end
+
+local function refuseDefinition(id, reason, field)
+    if rejectedCount < 128 and type(print) == "function" then
+        local function label(value)
+            return type(value) == "string" and string.gsub(string.sub(value, 1, 96), "[%c]", "?")
+                or "<invalid>"
+        end
+        rejectedCount = rejectedCount + 1
+        print("[LivingFellows][oddballs] refused " .. label(id) .. " " .. reason
+            .. (field ~= nil and (" " .. label(field)) or ""))
+    end
+    return false, reason, field
+end
+
+local stockCount = 0
 for _, definition in ipairs(definitions) do
-    byId[definition.id] = definition
-    -- These entry points run before they have a group's authored ID.
-    if definition.dispatch then byDispatch[definition.dispatch] = definition end
+    local valid, field = definitionFields(definition)
+    if valid and byId[definition.id] then valid, field = false, "id" end
+    if valid and definition.dispatch and byDispatch[definition.dispatch] then
+        valid, field = false, "dispatch"
+    end
+    if valid then
+        stockCount = stockCount + 1
+        definitions[stockCount] = definition
+        byId[definition.id] = definition
+        -- These entry points run before they have a group's authored ID.
+        if definition.dispatch then byDispatch[definition.dispatch] = definition end
+    else
+        refuseDefinition(definition.id, "folk_definition_invalid", field)
+    end
+end
+for index = #definitions, stockCount + 1, -1 do definitions[index] = nil end
+
+local function behaviorForDefinition(definition)
+    if not definition then return nil end
+    if definition.module then return SC[definition.module] end
+    return addonBehaviors[definition.id]
 end
 
 local function freshState()
@@ -957,6 +1009,106 @@ local pendingSetups = {}
 local backgroundPulse
 local groupPulses = setmetatable({}, { __mode = "k" })
 local seedPersonalKit
+
+local function copyTemplateData(value, budget, depth)
+    local kind = type(value)
+    if kind == "boolean" or (kind == "number" and SC.StableValue.isFinite(value))
+        or (kind == "string" and #value <= 256) then
+        return value
+    end
+    if kind ~= "table" or getmetatable(value) ~= nil or depth == 0 then return nil end
+    local copy = {}
+    for key, child in pairs(value) do
+        budget.remaining = budget.remaining - 1
+        local keyType = type(key)
+        if budget.remaining < 0 or not ((keyType == "string" and #key <= 256)
+            or (keyType == "number" and SC.StableValue.isFinite(key))) then return nil end
+        local copied = copyTemplateData(child, budget, depth - 1)
+        if copied == nil then return nil end
+        copy[key] = copied
+    end
+    return copy
+end
+
+local function hasResidentRooms(definition)
+    local found = false
+    for name, allowed in pairs(definition.rooms or {}) do
+        if type(name) ~= "string" or name == "" or allowed ~= true then return false end
+        found = true
+    end
+    local fragments = definition.roomContains
+    if fragments then
+        local valid, count = SC.StableValue.denseArray(fragments, "roomContains")
+        if not valid then return false end
+        for _, fragment in ipairs(fragments) do
+            if type(fragment) ~= "string" or fragment == "" then return false end
+        end
+        found = found or count > 0
+    end
+    return found
+end
+
+local function templatePlacementField(definition)
+    if definition.roomGuard == true then return "roomGuard" end
+    if definition.firstEligibleOffsetDays and definition.firstEligibleOffsetDays < 0 then
+        return "firstEligibleOffsetDays"
+    end
+    if definition.kind == "resident" and definition.archetype == "oddball_resident" then
+        if definition.outdoorSite == true then return "outdoorSite" end
+        if not hasResidentRooms(definition) then return "rooms" end
+    elseif definition.kind == "roamer" and definition.archetype == "oddball_roamer" then
+        if definition.outdoorSite ~= true then return "outdoorSite" end
+        if definition.rooms or definition.roomContains then return "rooms" end
+    else
+        return "kind"
+    end
+end
+
+local function defaultAddonSetup() return true end
+
+local function copyAddedBehavior(behavior)
+    if type(behavior) ~= "table" or getmetatable(behavior) ~= nil then return nil end
+    local copy = { onSpawn = defaultAddonSetup }
+    for name, callback in pairs(behavior) do
+        local hook = contract.callbacks[name]
+        if not hook or not hook.templateSafe or type(callback) ~= hook.type then return nil, name end
+        copy[name] = callback
+    end
+    return copy
+end
+
+function Oddballs.add(definition, behavior)
+    if sealed then return false, "api_sealed" end
+    if type(definition) ~= "table" or getmetatable(definition) ~= nil then
+        return refuseDefinition(nil, "folk_definition_invalid")
+    end
+    local id = definition.id
+    if not SC.StableValue.isAddonKind(id) then return refuseDefinition(id, "folk_definition_invalid", "id") end
+    if byId[id] or byDispatch[id] then return false, "folk_name_taken" end
+    if addedCount >= 32 then return false, "folk_limit_reached" end
+    local valid, field = definitionFields(definition, true)
+    if not valid then return refuseDefinition(id, "folk_definition_invalid", field) end
+    local row = copyTemplateData(definition, { remaining = 256 }, 4)
+    if not row then return refuseDefinition(id, "folk_definition_invalid") end
+    field = templatePlacementField(row)
+    if field then return refuseDefinition(id, "folk_definition_invalid", field) end
+    local callbacks, callback = copyAddedBehavior(behavior)
+    if not callbacks or (row.outdoorSite and not callbacks.siteFor) then
+        return refuseDefinition(id, "folk_behavior_invalid", callback or (callbacks and "siteFor"))
+    end
+
+    row.roomGuard = false
+    addonBehaviors[id], byId[id], byDispatch[id] = callbacks, row, row
+    definitions[#definitions + 1] = row
+    addedCount = addedCount + 1
+    backgroundPulse = nil
+    return true
+end
+
+function Oddballs.seal()
+    sealed = true
+    return true
+end
 
 local function U() return SC.GameplayUtil end
 
@@ -1056,7 +1208,7 @@ end
 local function moduleFor(group)
     local story = type(group) == "table" and group.oddball or nil
     local definition = story and byId[story.id] or nil
-    return definition and SC[definition.module] or nil
+    return behaviorForDefinition(definition)
 end
 
 local function callModule(group, methodName, ...)
@@ -2346,7 +2498,7 @@ local function siteForResident(square, player, definition, name, allowSeen)
     if not isResidentRoom(definition.id, name) then return nil end
     local behavior
     if definition.residentSite == true then
-        behavior = SC[definition.module]
+        behavior = behaviorForDefinition(definition)
         if type(behavior) ~= "table" or type(behavior.siteFor) ~= "function" then return nil end
         if type(behavior.available) == "function" then
             local called, available = pcall(behavior.available)
@@ -2731,7 +2883,7 @@ function Oddballs.notePlayerKill(player, zombie)
     local seeded = state.seeded[definition.id]
     if seeded then
         local group = SC.Factions and SC.Factions.group(seeded.groupId)
-        local owner = SC[definition.module]
+        local owner = behaviorForDefinition(definition)
         if group and owner and type(owner.noteKill) == "function" then
             return owner.noteKill(group, player, zombie)
         end
@@ -2760,7 +2912,7 @@ function Oddballs.notePlayerKill(player, zombie)
         if site then
             local group, reason = SC.Factions.createOddballGroup(site, definition)
             if group then
-                local owner = SC[definition.module]
+                local owner = behaviorForDefinition(definition)
                 if type(group.oddball) == "table" and owner
                     and type(owner.describeKill) == "function" then
                     group.oddball.initialTale = owner.describeKill(player, zombie)
@@ -2955,7 +3107,7 @@ end
 --   shoplifted       function(group, player, count) -> true when handled
 function Oddballs.storyRules(id)
     local definition = byId[id]
-    local module = definition and SC[definition.module] or nil
+    local module = behaviorForDefinition(definition)
     local rules = type(module) == "table" and module.storyRules or nil
     return type(rules) == "table" and rules or nil
 end
@@ -3075,6 +3227,7 @@ function Oddballs.groupForActor(actor)
             and type(SC.FactionRecruitment.originForActor) == "function"
             and SC.FactionRecruitment.originForActor(actorId) or nil
         group = origin and origin.group or nil
+        if group and group.oddball and addonBehaviors[group.oddball.id] then return nil end
     end
     return group and type(group.oddball) == "table" and group or nil
 end
@@ -3356,7 +3509,7 @@ function Oddballs.onCharacterDeath(actor)
         end
     end
     local definition = byDispatch.animalKeeperDeath
-    local module = definition and SC[definition.module]
+    local module = behaviorForDefinition(definition)
     if not actor or not module then return false end
     local group = seededGroup(definition)
     if not group or not group.oddball
@@ -3385,7 +3538,7 @@ function Oddballs.noteChallengeKill(actor, zombie)
     if not actor or not zombie then return false end
     local definition = byDispatch.challengeKill
     local group = seededGroup(definition)
-    local module = definition and SC[definition.module]
+    local module = behaviorForDefinition(definition)
     if not group or group.lifecycle == "destroyed" or not module
         or type(module.noteKill) ~= "function" then
         return false
@@ -3404,7 +3557,7 @@ end
 
 function Oddballs.sealedDoorGroup(object, player)
     local definition = byDispatch.sealedDoor
-    local behavior = definition and SC[definition.module]
+    local behavior = behaviorForDefinition(definition)
     if not object or not player or type(behavior) ~= "table"
         or type(behavior.matchesDoor) ~= "function" then return nil end
     for _, group in ipairs(SC.Factions and SC.Factions.list(false) or {}) do
@@ -3758,9 +3911,25 @@ local function ambientCooldown(currentDay)
 end
 
 local function outdoorSiteFor(definition, square, player, allowSeen)
-    local behavior = SC[definition.module]
+    local behavior = behaviorForDefinition(definition)
     if type(behavior) ~= "table" or type(behavior.siteFor) ~= "function" then return nil end
-    return behavior.siteFor(square, player, allowSeen, definition)
+    if not addonBehaviors[definition.id] then
+        return behavior.siteFor(square, player, allowSeen, definition)
+    end
+    if roomName(square) ~= nil then return nil end
+    local called, site = pcall(behavior.siteFor, square, player, allowSeen, definition)
+    if not called or type(site) ~= "table" or site.kind ~= "roamer"
+        or type(site.house) ~= "table" or type(site.spawn) ~= "table" then return nil end
+    local position = site.spawn
+    local finite = SC.StableValue.isFinite
+    if not finite(position.x) or not finite(position.y) or position.z ~= 0 then return nil end
+    local spawn = U().gridSquare(position.x, position.y, position.z)
+    if not candidateUnseen(spawn, player, allowSeen) or roomName(spawn) ~= nil
+        or onCampGround(spawn) then return nil end
+    -- An outdoor template supplies an ordinary solo post. Scene-owned fields
+    -- from an authored vehicle, camp, or multi-member encounter stay private.
+    return { kind = "roamer", room = site.room, house = site.house,
+        anchor = site.anchor, spawn = point(spawn) }
 end
 
 siteRules.ebb_roadside = {
@@ -3954,7 +4123,7 @@ function Oddballs.pulse(player, current, remainingBudget)
         -- Include its bounded vehicle search in the same random type pool;
         -- finding a car must not give it priority over every other encounter.
         local carDefinition = byDispatch.vehicleSearch
-        local behavior = carDefinition and SC[carDefinition.module]
+        local behavior = behaviorForDefinition(carDefinition)
         if carDefinition and ambientEligible(carDefinition, currentDay, firstDay, freeSlots)
             and behavior and type(behavior.siteFor) == "function" then
             local site = behavior.siteFor(player, false, minimum, maximum)
@@ -4069,7 +4238,7 @@ function Oddballs.pulse(player, current, remainingBudget)
         local choice = table.remove(pulse.candidates, index)
         local definition, site = byId[choice.id], nil
         if definition and ambientEligible(definition, worldDay(), firstDay, freeSlots) then
-            local behavior = choice.carSqlId and SC[definition.module]
+            local behavior = choice.carSqlId and behaviorForDefinition(definition)
             if behavior and type(behavior.siteFor) == "function" then
                 local fresh = behavior.siteFor(player, false, minimum, maximum,
                     { carSqlId = choice.carSqlId, spawn = choice.square })
@@ -4137,7 +4306,7 @@ siteRules.debugKinds = {
 function siteRules.debugForSquare(definition, square, player, name, building, visitedBuildings)
     local kind = definition.kind
     if kind == "family_pyre" then
-        local behavior = SC[definition.module]
+        local behavior = behaviorForDefinition(definition)
         if behavior and type(behavior.siteFor) == "function" then
             return behavior.siteFor(square, player, true)
         end
@@ -4198,7 +4367,7 @@ function Oddballs.debugSpawnRandom(player)
     local carDefinition = byDispatch.vehicleSearch
     if carDefinition and state.seeded[carDefinition.id] == nil
         and state.retired[carDefinition.id] == nil then
-        local behavior = SC[carDefinition.module]
+        local behavior = behaviorForDefinition(carDefinition)
         if behavior and type(behavior.siteFor) == "function" then
             local site = behavior.siteFor(player, true, minimum, maximum)
             if site then

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.423 - Validate and seal Strange Folk registration
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Validate stock Folk definitions and enable bounded private template registration through the existing encounter scheduler.
+
 ## 0.27.422 - Define the Strange Folk contract
 
 Bridge protocol 42.22-isocompanion-41.

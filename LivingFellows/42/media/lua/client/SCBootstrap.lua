@@ -691,6 +691,7 @@ local function onInitGlobalModData(isNewGame)
         SC.ApiHost.seal()
     end
     SC.SupplyCategories.seal()
+    if SC.Oddballs and type(SC.Oddballs.seal) == "function" then SC.Oddballs.seal() end
     if SC.CampJobs then SC.CampJobs.seal() end
     if SC.DowntimeActivities then SC.DowntimeActivities.seal() end
     -- Old-world teardown can still report failures after leaving play.
