@@ -4,7 +4,9 @@
 param(
     [string]$ProjectRoot = '',
     [Parameter(Mandatory)][string]$GameRoot,
-    [ValidateRange(1, 200)][int]$Rounds = 7
+    [ValidateRange(1, 200)][int]$Rounds = 7,
+    [switch]$IncludeDowntime,
+    [switch]$AllocationControl
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,11 +21,14 @@ $Shared = Join-Path $ProjectRoot 'LivingFellows/42/media/lua/shared'
 $Client = Join-Path $ProjectRoot 'LivingFellows/42/media/lua/client'
 . (Join-Path $Essential 'Gameplay.ps1')
 . (Join-Path $Essential 'GameLoadOrder.ps1')
+$names = @('camp-worker-loop')
+if ($IncludeDowntime) { $names += 'downtime-matrix' }
 $groups = @(. (Join-Path $Essential 'Cargo.ps1') |
-    Where-Object { $_.Name -eq 'camp-worker-loop' } |
+    Where-Object { $_.Name -in $names } |
     ForEach-Object { Set-ScTestGroupGameOrder $_ })
-if ($groups.Count -ne 1 -or !$groups[0].Golden) { throw 'Expected the frozen camp worker loop group.' }
-$group = $groups[0]
+if ($groups.Count -ne $names.Count -or @($groups | Where-Object { !$_.Golden }).Count) {
+    throw 'Expected the frozen worker and selected downtime groups.'
+}
 
 $scratchRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
 $scratch = Join-Path $scratchRoot ('lf-camp-worker-bench-' + [Guid]::NewGuid().ToString('N'))
@@ -35,10 +40,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Kahlua runner did not compile.' }
 
     $settings = Join-Path $scratch 'rounds.lua'
-    [IO.File]::WriteAllText($settings, "SC_TEST_WORKER_BENCHMARK_ROUNDS = $Rounds", $utf8)
+    $control = $AllocationControl.ToString().ToLowerInvariant()
+    [IO.File]::WriteAllLines($settings, [string[]]@(
+        "SC_TEST_WORKER_BENCHMARK_ROUNDS = $Rounds",
+        "SC_TEST_WORKER_ALLOCATION_CONTROL = $control"
+    ), $utf8)
     $list = Join-Path $scratch 'camp-worker.groups'
-    $files = @("--group $($group.Name)", "--golden $($group.Golden)") + @($group.Files) +
-        @($settings, (Join-Path $benchmarkRoot 'tests/gameplay/camp_worker_timing_harness.lua'))
+    $files = foreach ($group in $groups) {
+        "--group $($group.Name)"
+        "--golden $($group.Golden)"
+        $group.Files
+        if ($group.Name -eq 'camp-worker-loop') {
+            $settings
+            Join-Path $benchmarkRoot 'tests/gameplay/camp_worker_timing_harness.lua'
+        }
+    }
     [IO.File]::WriteAllLines($list, [string[]]$files, $utf8)
     $gameJar = Join-Path $GameRoot 'projectzomboid.jar'
     Push-Location -LiteralPath $GameRoot
@@ -50,6 +66,12 @@ try {
         if (@($output | Where-Object { $_ -match '^CAMP_WORKER_TIMING group=dispatch ' }).Count -ne 1 -or
             @($output | Where-Object { $_ -match '^CAMP_WORKER_TIMING group=grid ' }).Count -ne 1) {
             throw 'Missing dispatch or role grid timing.'
+        }
+        if (@($output | Where-Object { $_ -match '^CAMP_WORKER_ALLOCATION group=' }).Count -ne 2) {
+            throw 'Missing worker allocation measurements.'
+        }
+        if ($IncludeDowntime -and @($output | Where-Object { $_ -match '^GOLDEN_TIMING group=downtime-matrix ' }).Count -ne 1) {
+            throw 'Missing downtime replay timing.'
         }
     } finally {
         Pop-Location

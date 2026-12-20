@@ -32,4 +32,19 @@ foreach ($name in @('event-logger', 'voice-pack')) {
         if ($LASTEXITCODE -ne 0) { throw "Current API example failed: $name" }
     }
 }
+$empty = Join-Path $ProjectRoot 'tests/api/fixtures/1.1/empty'
+$emptyOutput = @(& $kit -AddonRoot $empty -GameRoot $GameRoot)
+$emptyResult = $LASTEXITCODE
+$emptyOutput | Write-Output
+if ($emptyResult -ne 0) { throw 'Empty API 1.1 fixture failed.' }
+foreach ($expected in @(
+    'ADDON_KIT_SCENARIO_PASS events=0 tasks=0',
+    'ADDON_KIT_REMOVAL_PASS',
+    'ADDON_KIT_RESTORE_PASS',
+    'VOICE_TEXT_PASS lines=0 twins=0 topics=0 errors=0 warnings=0',
+    'ADDON_TEST_PASS static stock_kahlua text'
+)) {
+    if ($expected -cnotin $emptyOutput) { throw "Empty API 1.1 fixture did not report: $expected" }
+}
+Write-Output 'API_EMPTY_FIXTURE_PASS kit=1.1'
 Write-Output 'API_GATE_PASS stage=1.0 examples=2'

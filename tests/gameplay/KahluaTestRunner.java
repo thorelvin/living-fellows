@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
+import com.sun.management.ThreadMXBean;
 import java.io.Reader;
 import java.io.StringReader;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 /** Runs clean-room Lua sources with the Kahlua compiler bundled by the game. */
@@ -91,7 +94,15 @@ public final class KahluaTestRunner {
         rawset.invoke(environment, "SC_TEST_JAVA_OBJECT", new Object());
         if (expand) rawset.invoke(environment, "SC_TEST_MATRIX_RAW", true);
         if (benchmark && name.equals("camp-worker-loop")) {
-            rawset.invoke(environment, "SC_TEST_NANO_TIME", benchmarkClock());
+            long epoch = System.nanoTime();
+            rawset.invoke(environment, "SC_TEST_NANO_TIME", benchmarkCounter(() -> System.nanoTime() - epoch));
+            if (!(ManagementFactory.getThreadMXBean() instanceof ThreadMXBean allocation)
+                    || !allocation.isThreadAllocatedMemorySupported()) {
+                throw new IllegalStateException("Worker benchmark requires thread allocation accounting");
+            }
+            if (!allocation.isThreadAllocatedMemoryEnabled()) allocation.setThreadAllocatedMemoryEnabled(true);
+            rawset.invoke(environment, "SC_TEST_THREAD_ALLOCATED_BYTES",
+                benchmarkCounter(allocation::getCurrentThreadAllocatedBytes));
         }
         Object thread = threadType.getConstructor(platformInterface, tableType).newInstance(platform, environment);
         var ownerField = threadType.getDeclaredField("debugOwnerThread");
@@ -153,15 +164,14 @@ public final class KahluaTestRunner {
     }
 
 
-    private static Object benchmarkClock() throws Exception {
+    private static Object benchmarkCounter(LongSupplier counter) throws Exception {
         Class<?> function = Class.forName("se.krka.kahlua.vm.JavaFunction", true, LOADER);
         Class<?> frame = Class.forName("se.krka.kahlua.vm.LuaCallFrame", true, LOADER);
         Method push = frame.getMethod("push", Object.class);
-        long epoch = System.nanoTime();
         return Proxy.newProxyInstance(LOADER, new Class<?>[] { function },
             (proxy, method, arguments) -> switch (method.getName()) {
-                case "call" -> push.invoke(arguments[0], (double) (System.nanoTime() - epoch));
-                case "toString" -> "Worker benchmark clock";
+                case "call" -> push.invoke(arguments[0], (double) counter.getAsLong());
+                case "toString" -> "Worker benchmark counter";
                 case "hashCode" -> System.identityHashCode(proxy);
                 case "equals" -> proxy == arguments[0];
                 default -> throw new UnsupportedOperationException(method.getName());

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.403 - API 1.1 baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Freezes API 1.0 examples, checks an empty add-on round trip and measures stock camp work and downtime.
+
 ## 0.27.402 - Package J review fixes
 
 Bridge protocol 42.22-isocompanion-41.
