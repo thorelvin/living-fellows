@@ -277,7 +277,8 @@ foreach ($module in @(
 # deliberate overrides. Keep their original module isolation. Production EMMA
 # routing and care run above with the full load order and the public corpora.
 $interfaceBaseTerminalFiles = @($interfaceTerminalFixtureFiles) + @(
-    (Join-Path $Shared 'SCNamespace.lua'), (Join-Path $Shared 'SCSpeechColors.lua'))
+    (Join-Path $Shared 'SCNamespace.lua'), (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'))
 foreach ($module in @('SCTerminalLines', 'SCTerminalKnowledge', 'SCTerminalConversation',
     'SCTerminalBrain', 'SCTerminalLore', 'SCTerminalFiles', 'SCTerminalPresentation',
     'SCTerminalBusinessData', 'SCTerminalBrands', 'SCTerminalArtBounds', 'SCTerminalSystem', 'SCTerminalWorld')) {

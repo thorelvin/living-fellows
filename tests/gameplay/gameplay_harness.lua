@@ -255,6 +255,7 @@ do
     local stockGetText = getText
     getText = function(key, value, ...)
         if key == "UI_SC_Base_ProductionOperationSelector" then return "Job: " .. value end
+        if key == "UI_SC_Info_CurrentAction" then return "Current action: " .. value end
         if stockGetText then return stockGetText(key, value, ...) end
         return key
     end
@@ -273,6 +274,13 @@ do
         },
     })
     check(doing:sub(-#label - 5) == "Job: " .. label, "the title is kept during retry")
+    local activity = "porch.habits:evening-task"
+    doing, posture = SC.Relationship.respond("doing", sitter, player, SC.Commands.peek(sitter), {
+        actionSummary = { active = true, action = activity, phase = "performing", targetLabel = label },
+    })
+    check(posture == "yes" and doing:sub(-#label - 16) == "Current action: " .. label
+            and not string.find(doing, " at " .. label, 1, true),
+        "an authored downtime title is literal dialogue text rather than a location")
     getText = stockGetText
 
     downtime.peek, downtime.update = oldPeek, oldUpdate

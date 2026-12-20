@@ -453,6 +453,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIBounds.lua'), (Join-Path $Client 'SCUIAttention.lua'),
     (Join-Path $Client 'SCUIProfile.lua'), (Join-Path $Client 'SCUIPanelLayout.lua'),

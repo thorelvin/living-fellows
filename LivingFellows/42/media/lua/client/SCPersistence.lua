@@ -1675,9 +1675,10 @@ local function captureLastDowntime(value)
     end
     if type(value) ~= "table" then return nil end
     local at = tonumber(value.at)
+    local addon = SC.StableValue.isAddonKind(value.kind)
     local downtimeRecord = {
-        kind = type(value.kind) == "string" and text(value.kind, "", 32) or nil,
-        label = type(value.label) == "string" and text(value.label, "", 64) or nil,
+        kind = type(value.kind) == "string" and text(value.kind, "", addon and 96 or 32) or nil,
+        label = type(value.label) == "string" and text(value.label, "", addon and 48 or 64) or nil,
         detail = type(value.detail) == "string" and text(value.detail, "", 64) or nil,
         at = at ~= nil and finite(at, nil) or nil,
     }

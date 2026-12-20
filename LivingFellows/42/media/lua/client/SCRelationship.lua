@@ -1068,12 +1068,16 @@ local function idleAction(state)
     return labels[order] or "keeping watch"
 end
 
-local function doingJobTitle(line, action)
+local function doingTitle(action)
     local label = action.targetLabel
-    if action.action == "api_work_steps" and type(label) == "string" and label ~= "" then
-        return line .. " " .. U().text("UI_SC_Base_ProductionOperationSelector", label, label)
+    if type(label) ~= "string" or label == "" then return nil end
+    local stable = SC.StableValue
+    if action.action == "api_work_steps" then
+        return U().text("UI_SC_Base_ProductionOperationSelector", label, label)
     end
-    return line
+    if stable and stable.isAddonKind and stable.isAddonKind(action.action) then
+        return U().text("UI_SC_Info_CurrentAction", label, label)
+    end
 end
 
 local function doingResponse(actor, state, description)
@@ -1106,25 +1110,26 @@ local function doingResponse(actor, state, description)
             return varied(actor, "doing.medical_patient", "I'm tending %1: %2.",
                 { patientName, action }, state), "yes", false
         end
+        local title = doingTitle(summary)
         if summary.phase == "recovering" then
             local line = varied(actor, "doing.recovering",
                 "That route failed. I'm finding another way. Still %1.", { action }, state)
-            return doingJobTitle(line, summary), "undecided", false
+            return title and (line .. " " .. title) or line, "undecided", false
         end
         -- Watching an active program uses the waiting phase for its duration.
         if summary.phase == "cooling_down"
             or summary.phase == "waiting" and actionKey ~= "tv_watch" then
             local line = varied(actor, "doing.waiting",
                 "I'm waiting before I can finish %1.", { action }, state)
-            return doingJobTitle(line, summary), "undecided", false
+            return title and (line .. " " .. title) or line, "undecided", false
         end
-        if not targetlessDoingActions[actionKey]
+        if not title and not targetlessDoingActions[actionKey]
             and type(summary.targetLabel) == "string" and summary.targetLabel ~= "" then
             return varied(actor, "doing.target", "I'm %1 at %2.",
                 { action, summary.targetLabel }, state), "yes", false
         end
         local line = varied(actor, "doing.active", "I'm %1 right now.", { action }, state)
-        return doingJobTitle(line, summary), "yes", false
+        return title and (line .. " " .. title) or line, "yes", false
     end
     local failure = type(summary.lastFailure) == "table" and summary.lastFailure or nil
     local retry = type(summary.retry) == "table" and summary.retry or nil
@@ -1134,7 +1139,8 @@ local function doingResponse(actor, state, description)
         local line = varied(actor, "doing.failed",
             "I couldn't finish %1. I'll try again in about %2.",
             { readableAction(failure.action), duration }, state)
-        return doingJobTitle(line, failure), "undecided", false
+        local title = doingTitle(failure)
+        return title and (line .. " " .. title) or line, "undecided", false
     end
     return varied(actor, "doing.idle", "Nothing urgent. I'm %1.",
         { idleAction(state) }, state), "shrug", false

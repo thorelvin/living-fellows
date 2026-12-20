@@ -520,8 +520,11 @@ function support.summary(force)
         end
         local failure = current.lastFailure
         if type(failure) == "table" then
+            local stable = SC.StableValue
+            local label = stable and stable.isAddonKind and stable.isAddonKind(failure.action)
+                and type(failure.targetLabel) == "string" and failure.targetLabel ~= "" and failure.targetLabel
             lines[#lines + 1] = "Companion last failure " .. tostring(actor.id) .. ": "
-                .. tostring(failure.action or "unknown") .. "/"
+                .. tostring(failure.action or "unknown") .. (label and " (" .. label .. ")" or "") .. "/"
                 .. tostring(failure.failureCategory or "unknown") .. "/"
                 .. tostring(failure.reason or "unknown")
         end

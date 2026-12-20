@@ -81,9 +81,10 @@ local function normalizeLastDowntime(value)
     if type(value) == "string" then return boundedText(value, 64) end
     if type(value) ~= "table" then return nil end
     local at = tonumber(value.at)
+    local addon = SC.StableValue.isAddonKind(value.kind)
     local record = {
-        kind = boundedText(value.kind, 32),
-        label = boundedText(value.label, 64),
+        kind = boundedText(value.kind, addon and 96 or 32),
+        label = boundedText(value.label, addon and 48 or 64),
         detail = boundedText(value.detail, 64),
         at = finite(at) and at or nil,
     }

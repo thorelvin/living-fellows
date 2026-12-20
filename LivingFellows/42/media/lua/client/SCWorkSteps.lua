@@ -124,14 +124,31 @@ local function forget(actor, run)
     if activeCount == 0 then active = nil end
 end
 
+local function rememberRun(actor, id, token)
+    local run = {
+        id = id, token = token, index = 1, candidates = {},
+        moveIntent = {
+            action = "move", arrivalDistance = 0.75, supervisorToken = token,
+            continuousApproach = true, workCampOnly = true, workReach = true,
+        },
+        poseIntent = { supervisorToken = token, downtime = true },
+    }
+    if not active then active = {} end
+    active[actor] = run
+    activeCount = activeCount + 1
+    return run
+end
+
+local function retiring(reason)
+    return reason == "explicit actor removal" or reason == "death roster cleanup"
+        or reason == "actor_unload"
+end
+
 local function cancelOwned(actor, reason, token)
     local run = active and active[actor]
     if not run or run.token ~= token then return true end
     local released, why = releaseStep(actor, run, reason)
-    if released or reason == "explicit actor removal" or reason == "death roster cleanup"
-        or reason == "actor_unload" then
-        forget(actor, run)
-    end
+    if released or retiring(reason) then forget(actor, run) end
     if released and jobCancellation then
         SC.Call.checked("work-steps", "cancelled", jobCancellation, actor, run.id, reason)
     end
@@ -145,6 +162,46 @@ end
 function Steps.owns(actor, runId)
     local run = active and actor and active[actor]
     return run ~= nil and (runId == nil or run.id == runId) and SC.ActionSupervisor.isCurrent(run.token)
+end
+
+function Steps.ownsAdopted(actor, runId)
+    local run = active and actor and active[actor]
+    return run ~= nil and run.adopted == true and (runId == nil or run.id == runId)
+        and SC.ActionSupervisor.isCurrent(run.token)
+end
+
+-- The native downtime owner stays responsible for furniture and for the token.
+-- Enrol now so persistence can cancel even while the companion is approaching.
+function Steps.adopt(actor, runId, token)
+    local supervisor = SC.ActionSupervisor
+    if type(runId) ~= "string" or #runId > 120 or string.sub(runId, 1, 9) ~= "activity:"
+        or #runId == 9 or type(token) ~= "table" or token.actor ~= actor or token.owner ~= "downtime"
+        or not supervisor or not supervisor.isCurrent(token) then return false, "work_step_owner_lost" end
+    local run = active and active[actor]
+    if run then
+        if run.adopted and run.id == runId and run.token == token then return true end
+        return false, "actor_busy"
+    end
+    run = rememberRun(actor, runId, token)
+    run.adopted = true
+    return true
+end
+
+-- Called by the parent on completion or cancellation. Do not recursively
+-- cancel the supervisor, including while inside its native rollback callback.
+function Steps.detach(actor, runId, reason, keepEnrollment)
+    local run = active and actor and active[actor]
+    if not run or not run.adopted or run.id ~= runId then return true end
+    if keepEnrollment == true then run.detaching = true end
+    local released, why = releaseStep(actor, run, reason or "work_steps_released")
+    if retiring(reason) or released and keepEnrollment ~= true then forget(actor, run) end
+    return released, why
+end
+
+function Steps.poseAvailableForPlace(pose, place)
+    if place == "point" then return poseActions[pose] ~= nil end
+    return (place == "seat" or place == "floor")
+        and (pose == "work_hands" or pose == "search" or pose == "read")
 end
 
 -- Internal callers can keep the handle while higher-priority game work
@@ -162,6 +219,7 @@ function Steps.cancelActor(actor, reason)
     if not run then return true end
     local supervisor = SC.ActionSupervisor
     if not supervisor.isCurrent(run.token) then
+        if run.adopted then return Steps.detach(actor, run.id, reason) end
         return cancelOwned(actor, reason or "work_steps_cancelled", run.token)
     end
     return supervisor.cancel(actor, reason or "work_steps_cancelled")
@@ -186,6 +244,7 @@ local function failRun(actor, run, reason)
     run.failure = reason
     local cleared, why = releaseStep(actor, run, reason)
     if cleared ~= true then return "running", why end
+    if run.adopted then return "failed", reason end
     local failed, failure = SC.ActionSupervisor.fail(run.token, reason)
     if failed then
         forget(actor, run)
@@ -203,7 +262,7 @@ local function finishStep(actor, run)
         local marked, why = supervisor.markVisualVerified(run.token)
         if marked ~= true then return "running", why end
     end
-    if run.index == #run.steps then
+    if not run.adopted and run.index == #run.steps then
         local completed, why = supervisor.complete(run.token, "work_steps_completed")
         if completed then
             forget(actor, run)
@@ -213,17 +272,17 @@ local function finishStep(actor, run)
     end
     local waiting, why = supervisor.transition(run.token, "waiting")
     if waiting ~= true then return "running", why end
-    run.index = run.index + 1
+    if not run.adopted then run.index = run.index + 1 end
     run.startedAt, run.nextPollAt, run.turn, run.spoken, run.finishing = nil, nil, nil, nil, nil
     run.candidates[1] = nil
-    return "running"
+    return run.adopted and "step_complete" or "running"
 end
 
 local function moveTo(actor, run, step, now)
     if now - run.startedAt >= moveTimeoutMs then return failRun(actor, run, "work_step_move_timeout") end
     local camp, watch = SC.BaseLife, SC.BaseWatch
     local indoorReason
-    if run.campJob then
+    if run.campJob or run.adopted then
         if watch and type(watch.isLeader) == "function" and watch.isLeader(actor) == true then
             indoorReason = "base_watch_indoor_duty"
         elseif camp and camp.outdoorNightRestricted and camp.outdoorNightRestricted() == true then
@@ -242,6 +301,7 @@ local function moveTo(actor, run, step, now)
     if not reachable(step) then return failRun(actor, run, "addon_target_out_of_reach") end
     if indoorOnly then
         if camp.isOutdoorSquare(step) ~= false then
+            if run.adopted then return failRun(actor, run, indoorReason) end
             local cancelled, why = Steps.cancel(actor, run.id, indoorReason)
             if cancelled == true then return Steps.status(run) end
             return "running", why
@@ -316,15 +376,16 @@ local function pose(actor, run, step, now)
     return "running"
 end
 
-local function advance(actor, run)
+local function advance(actor, run, current)
     local utility, supervisor = SC.GameplayUtil, SC.ActionSupervisor
     if not supervisor.isCurrent(run.token) then
+        if run.adopted then return "failed", "work_step_owner_lost" end
         cancelOwned(actor, "work_step_owner_lost", run.token)
         return Steps.status(run)
     end
     if run.failure then return failRun(actor, run, run.failure) end
     if run.finishing then return finishStep(actor, run) end
-    local step, now = run.steps[run.index], utility.nowMs()
+    local step, now = run.steps[run.index], current or utility.nowMs()
     local name = step[1]
     if not run.startedAt then
         local phase = name == "moveTo" and "approaching" or name == "pose" and "animating" or "waiting"
@@ -348,11 +409,68 @@ local function advance(actor, run)
     return finishStep(actor, run)
 end
 
+function Steps.runAdopted(actor, runId, point, pose, durationMs, place)
+    local run = active and actor and active[actor]
+    if not run or not run.adopted or run.id ~= runId or not SC.ActionSupervisor.isCurrent(run.token) then
+        return "failed", "work_step_owner_lost"
+    end
+    if run.bodyComplete then return "completed", "work_steps_completed" end
+    if run.failure then return failRun(actor, run, run.failure) end
+    if run.detaching then return "running", "work_step_release_pending" end
+    if not run.steps then
+        if not Steps.poseAvailableForPlace(pose, place) then
+            return failRun(actor, run, "pose_unavailable_for_place")
+        end
+        if not wholeNumber(durationMs, 1, 2 ^ 53 - 1) then
+            return failRun(actor, run, "invalid_steps")
+        end
+        run.bodyPose, run.bodyDuration = { "pose", pose }, durationMs
+        if place == "point" then
+            if type(point) ~= "table" or getmetatable(point) ~= nil then
+                return failRun(actor, run, "invalid_steps")
+            end
+            local steps, why = Steps.copy({ { "moveTo", x = point.x, y = point.y, z = point.z } }, true)
+            if not steps then return failRun(actor, run, why) end
+            run.steps = steps
+        else
+            if point ~= nil then return failRun(actor, run, "invalid_steps") end
+            run.steps = { run.bodyPose }
+        end
+    end
+
+    local now = SC.GameplayUtil.nowMs()
+    local body = run.steps[1] == run.bodyPose
+    if body and not run.startedAt then
+        run.bodyDeadline = run.bodyDeadline or now + run.bodyDuration
+        local remaining = run.bodyDeadline - now
+        if remaining <= 0 then
+            if not run.bodyVerified then return failRun(actor, run, "work_step_pose_timeout") end
+            run.bodyComplete = true
+            return "completed", "work_steps_completed"
+        end
+        run.bodyPose[3] = math.min(maxDurationMs, remaining)
+    end
+
+    local outcome, reason = advance(actor, run, now)
+    if outcome ~= "step_complete" then return outcome, reason end
+    if not body then
+        run.steps[1] = run.bodyPose
+        run.bodyDeadline = now + run.bodyDuration
+    else
+        run.bodyVerified = true
+        if now >= run.bodyDeadline then
+            run.bodyComplete = true
+            return "completed", "work_steps_completed"
+        end
+    end
+    return "running"
+end
+
 function Steps.run(actor, runId, steps, owner, label)
     if not actor then return "failed", "invalid_companion" end
     local run = active and active[actor]
     if run then
-        if run.id ~= runId or run.owner ~= owner then return "failed", "actor_busy" end
+        if run.adopted or run.id ~= runId or run.owner ~= owner then return "failed", "actor_busy" end
     else
         if type(runId) ~= "string" or #runId == 0 or #runId > 120
             or type(owner) ~= "string" or #owner < 3 or #owner > 48
@@ -374,19 +492,9 @@ function Steps.run(actor, runId, steps, owner, label)
             allowedMovementPhases = movementPhases, deadlines = timeouts,
         })
         if not token then return "failed", "actor_busy" end
-        run = {
-            id = runId, owner = owner, steps = validated, index = 1, token = token,
-            campJob = string.sub(runId, 1, 4) == "job:",
-            candidates = {},
-            moveIntent = {
-                action = "move", arrivalDistance = 0.75, supervisorToken = token,
-                continuousApproach = true, workCampOnly = true, workReach = true,
-            },
-            poseIntent = { supervisorToken = token, downtime = true },
-        }
-        if not active then active = {} end
-        active[actor] = run
-        activeCount = activeCount + 1
+        run = rememberRun(actor, runId, token)
+        run.owner, run.steps = owner, validated
+        run.campJob = string.sub(runId, 1, 4) == "job:"
     end
     local outcome, reason = advance(actor, run)
     return outcome, reason, run

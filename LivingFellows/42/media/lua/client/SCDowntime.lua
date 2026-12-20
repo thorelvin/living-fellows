@@ -2711,9 +2711,12 @@ local function ambientCooling(state, kind, current)
     local lastAt = state and state.ambientLastAt
         and tonumber(state.ambientLastAt[kind]) or nil
     local lastFact = state and state.lastFact or nil
-    if lastAt == nil and type(lastFact) == "table"
-        and lastFact.activity == kind then
-        lastAt = tonumber(lastFact.completedAt)
+    if lastAt == nil and type(lastFact) == "table" then
+        if lastFact.activity == kind then
+            lastAt = tonumber(lastFact.completedAt)
+        elseif lastFact.kind == kind and Activities.isAddonId(kind) then
+            lastAt = tonumber(lastFact.at)
+        end
     end
     return lastAt ~= nil and current - lastAt < (Activities.coolingIntervals[kind] or 180000)
 end
@@ -3133,6 +3136,85 @@ function CandidateOffers.rank(filtered, actor, commands, state, current, desired
     utility.sortByScoreDescending(filtered)
 end
 
+local AddonActivity = {}
+
+function AddonActivity.allowSquare(actor, square)
+    local camp, watch = SC.BaseLife, SC.BaseWatch
+    if not camp.withinWorkReach(square) then return false end
+    local indoor = camp.outdoorNightRestricted()
+        or watch and watch.isLeader and watch.isLeader(actor)
+    return not indoor or camp.isOutdoorSquare(square) == false
+end
+
+function AddonActivity.seatMatches(actor, activity)
+    local seating = seatingStatus(actor)
+    if activity.addon.place == "floor" then return seating == "ground" end
+    return seating == "furniture"
+        and select(1, U().call(actor, "getSitOnFurnitureObject")) == activity.object
+end
+
+function AddonActivity.offer(template, actor, state, current, desiredKind, readOnly)
+    local utility, camp = U(), SC.BaseLife
+    if readOnly or desiredKind or not camp or not camp.isInside(actor)
+        or select(1, utility.call(actor, "getVehicle")) ~= nil
+        or not AddonActivity.allowSquare(actor, actor) then return nil end
+    local seating = seatingStatus(actor)
+    local place = template.place
+    if seating ~= "standing" and not (place == "seat" and seating == "furniture")
+        and not (place == "floor" and seating == "ground") then return nil end
+    local id = utility.idOf(actor)
+    if not id then return nil end
+    local selected = template.candidate(id)
+    if (place == "point" and type(selected) ~= "table")
+        or (place ~= "point" and selected ~= true) then return nil end
+
+    local offer
+    if place == "seat" then
+        if seating == "furniture" then
+            local object = select(1, utility.call(actor, "getSitOnFurnitureObject"))
+            if object then
+                offer = { kind = furnitureKind(object), object = object, square = utility.squareOf(object) }
+            end
+        else
+            offer = seatActivity(actor, state, current, true)
+        end
+        if not offer or not offer.kind or not offer.square
+            or not AddonActivity.allowSquare(actor, offer.square) then return nil end
+        offer.nativeSeatAction = offer.kind
+    elseif place == "point" then
+        if not AddonActivity.allowSquare(actor, selected) then return nil end
+        offer = { addonPoint = selected }
+    else
+        offer = {}
+    end
+
+    offer.kind, offer.score, offer.durationMs = template.kind, 24, template.durationMs
+    offer.addon, offer.addonCompanion = template, id
+    offer.addonAlreadySeated = seating ~= "standing"
+    offer.deadlines = { selected = 0, approaching = 60000, animating = 0, waiting = 0 }
+    offer.fact = { activity = template.kind, kind = template.kind, label = template.label }
+    return offer
+end
+
+function Downtime.defineAddon(template)
+    return Activities.addAddon(template, function(actor, _, state, current, desiredKind, _, _, readOnly)
+        return AddonActivity.offer(template, actor, state, current, desiredKind, readOnly)
+    end)
+end
+
+function AddonActivity.report(activity, outcome)
+    if activity.addon and not activity.addonOutcome then
+        activity.addonOutcome = outcome
+        if activity.addon.finish then activity.addon.finish(activity.addonCompanion, outcome) end
+    end
+end
+
+function AddonActivity.cancelOutcome(reason)
+    if reason == "protected_pose_moved" or type(reason) == "string"
+        and reason:find("phase_timeout:", 1, true) == 1 then return "failed" end
+    return "cancelled"
+end
+
 local function candidates(actor, commands, state, current, desiredKind, requestedSquare, assessment, readOnly)
     local utility = U()
     commands = type(commands) == "table" and commands or {}
@@ -3342,9 +3424,31 @@ function Lifecycle.releaseApproach(actor, activity, reason, effects)
     return true
 end
 
+function Lifecycle.releaseAddon(actor, activity, _, reason)
+    local runId = activity.addonRunId
+    if not runId then return true end
+    local steps, native = SC.WorkSteps, SC.NativeActions
+    local forced = reason == "death roster cleanup" or reason == "actor_unload"
+        or reason == "explicit actor removal"
+    if not forced and activity.addon.place ~= "point" and activity.actionAccepted then
+        local released, why = steps.detach(actor, runId, reason, true)
+        if released ~= true then return false, why end
+        local service = supervisor()
+        if service and activity.supervisorToken and activity.supervisorToken.protectedPose then
+            service.markVisualVerified(activity.supervisorToken)
+        end
+        local standing, reasonStanding = native.leaveSeating(actor)
+        if standing ~= true then
+            activity.cancelRequestedReason = reason
+            return false, reasonStanding or "addon_downtime_standing"
+        end
+    end
+    return steps.detach(actor, runId, reason)
+end
+
 Activities.bindEffectHooks("releaseEffects", Lifecycle)
 
-local function releaseDowntimeResources(actor, state, activity, reason)
+local function releaseDowntimeResources(actor, state, activity, reason, outcome)
     activity = activity or state and state.active
     if not activity then return true, reason or "no_activity" end
     local definition = activity.definition
@@ -3365,6 +3469,7 @@ local function releaseDowntimeResources(actor, state, activity, reason)
     releaseActivity(actor, activity, reason)
     if effects and effects.after then effects.after(actor, activity) end
     if state and state.active == activity then state.active = nil end
+    if activity.addon then AddonActivity.report(activity, outcome or "cancelled") end
     return true, reason or "cancelled"
 end
 
@@ -3411,7 +3516,8 @@ local function failActivity(actor, state, reason, detail, unstarted)
         -- Early care refusals own reservations but have no native work to undo.
         releaseActivity(actor, activity, reason)
     else
-        local released, releaseReason = releaseDowntimeResources(actor, state, activity, reason)
+        if activity.addon then activity.addonFailure = reason or "addon_downtime_failed" end
+        local released, releaseReason = releaseDowntimeResources(actor, state, activity, reason, "failed")
         if released ~= true then return true, releaseReason or "native_care_release_pending" end
     end
     state.nextEvaluationAt = U().nowMs() + (U().config("downtimeIntervalMs"))
@@ -3432,7 +3538,7 @@ local function beginSupervisedActivity(actor, state, activity)
         owner = "downtime", action = tostring(activity.kind),
         targetKey = activityTargetKey(activity),
         targetLabel = activity.item and U().itemName(activity.item)
-            or activity.kind,
+            or activity.addon and activity.addon.label or activity.kind,
         priority = service.Priority.DOWNTIME,
         interruptible = true, requiresVisual = false,
         passengerPose = definition and definition.passengerPose or false,
@@ -3441,8 +3547,9 @@ local function beginSupervisedActivity(actor, state, activity)
         -- other work, but allow that final cushion alignment here.
         poseMaximumDisplacement = (posture == "furniture" or posture == "bed") and 0.5 or nil,
         deadlines = activity.deadlines,
+        allowedMovementPhases = activity.addon and { approaching = true, animating = true } or nil,
         allowedActions = {
-            [activity.kind] = true,
+            [activity.nativeSeatAction or activity.kind] = true,
             move_to_seat = true, move_to_water_source = true, move_to_corpse = true,
             move_to_base_storage = true, move_to_window = true,
             loot_container = definition and definition.mending
@@ -3458,9 +3565,9 @@ local function beginSupervisedActivity(actor, state, activity)
         },
         onCancel = function(_, cancelReason)
             return releaseDowntimeResources(actor, state, activity,
-                cancelReason or "downtime_cancelled")
+                cancelReason or "downtime_cancelled", activity.addon and AddonActivity.cancelOutcome(cancelReason))
         end,
-        metadata = { commandSerial = activity.commandSerial or 0 },
+        metadata = { commandSerial = activity.commandSerial or 0, addonDowntime = activity.addon and true or nil },
     })
     if not token then
         if service.containsDeferredStatus and service.containsDeferredStatus(reason) then
@@ -4279,7 +4386,7 @@ do
         end
         if status == "arrived" then
             if not U().move(actor, "walk", {
-                action = activity.kind,
+                action = activity.nativeSeatAction or activity.kind,
                 object = activity.object,
                 downtime = true,
                 supervisorToken = activity.supervisorToken,
@@ -4297,6 +4404,25 @@ do
         else
             activity.approaching = true
             transitionActivity(activity, "approaching", { status = status })
+        end
+    end
+
+    function Begin.startAddon(actor, state, activity, commands, now)
+        state.active = activity
+        local token, steps = activity.supervisorToken, SC.WorkSteps
+        if not token or not steps then return failActivity(actor, state, "addon_downtime_owner_unavailable") end
+        local runId = "activity:" .. tostring(token.serial)
+        local adopted, reason = steps.adopt(actor, runId, token)
+        if adopted ~= true then return failActivity(actor, state, reason or "addon_downtime_owner_rejected") end
+        activity.addonRunId = runId
+        if activity.addonAlreadySeated then
+            activity.actionAccepted, activity.entryStartedAt = true, now
+            local entered, why = transitionActivity(activity, "approaching")
+            if entered ~= true then return failActivity(actor, state, why) end
+        elseif activity.addon.place == "seat" then
+            return Begin.startFurniture(actor, state, activity, commands, now)
+        elseif activity.addon.place == "floor" then
+            return Begin.startFloor(actor, state, activity, commands, now)
         end
     end
 
@@ -4787,6 +4913,7 @@ function Completion.record(actor, state, activity, now, definition, effects)
     local fact = U().copyShallow(activity.fact)
     if effects and effects.beforeFactTime then effects.beforeFactTime(actor, activity, state, now, fact) end
     fact.completedAt = now
+    if activity.addon then fact.at = now end
     if effects and effects.afterFactTime then effects.afterFactTime(actor, activity, state, now, fact) end
     state.lastFact = fact
     if effects and effects.afterFact then effects.afterFact(actor, activity, state, now, fact) end
@@ -4815,11 +4942,13 @@ function Completion.release(actor, state, activity, now)
     end
     state.nextEvaluationAt = now + (U().config("downtimeIntervalMs"))
     local service = supervisor()
+    local completed
     if service and activity.supervisorToken and service.isCurrent(activity.supervisorToken) then
-        service.complete(activity.supervisorToken, "completed", {
+        completed = service.complete(activity.supervisorToken, "completed", {
             activity = activity.kind, verified = true,
         })
     end
+    if activity.addon then AddonActivity.report(activity, completed and "completed" or "failed") end
     debugTrace(actor, "finish", activity, "completed")
 end
 
@@ -4832,7 +4961,7 @@ local function finishActivity(actor, state, now)
     local definition = activity.definition
     if definition == nil then definition = Activities.bindActivity(activity).definition end
     local effects = definition and definition.completionEffects
-    if activity.followPause and activity.furnitureEntered then
+    if (activity.followPause or activity.addon) and activity.furnitureEntered then
         if activity.exitRestRequired == nil then
             activity.exitRestRequired = not (activity.fact and activity.fact.seatingFor
                 or effects and effects.beforeFollowExit and effects.beforeFollowExit(actor, activity, state, now))
@@ -4852,6 +4981,10 @@ local function finishActivity(actor, state, now)
             if not okay then return failActivity(actor, state, "rest_exit_failed", standing) end
             if standing ~= true then return true, reason or "standing_from_rest" end
         end
+    end
+    if activity.addon then
+        local released, why = SC.WorkSteps.detach(actor, activity.addonRunId, "addon_downtime_completed")
+        if released ~= true then return true, why end
     end
     local committing, commitReason = transitionActivity(activity, "committing", {
         action = activity.kind,
@@ -5573,7 +5706,7 @@ function ActivityUpdate.approachFurnitureEntry(actor, state, current, utility)
     end
     if state.active.approaching then
         if not utility.move(actor, "walk", {
-            action = state.active.kind,
+            action = state.active.nativeSeatAction or state.active.kind,
             object = state.active.object,
             downtime = true,
             supervisorToken = state.active.supervisorToken,
@@ -5626,6 +5759,58 @@ function ActivityUpdate.approachFloor(actor, state, current, utility)
         entryState, nil, ActivityUpdate.floorEntry)
     if handled ~= "entered" then return handled, reason end
     return true, "resting_on_floor"
+end
+
+function ActivityUpdate.pollAddon(actor, state, _, _, current)
+    local activity, utility, native = state.active, U(), SC.NativeActions
+    if activity.addonFailure then return failActivity(actor, state, activity.addonFailure) end
+    if activity.cancelRequestedReason then
+        local stopped, why = Downtime.cancel(actor, activity.cancelRequestedReason)
+        return stopped ~= true, why or "addon_downtime_cancelling"
+    end
+    if activity.addonBodyDone then return finishActivity(actor, state, current) end
+    if not native then return failActivity(actor, state, "native_actions_unavailable") end
+    local place = activity.addon.place
+    if place ~= "point" then
+        if not activity.furnitureEntered then
+            if place == "seat" then
+                local handled, why = ActivityUpdate.approachFurnitureEntry(actor, state, current, utility)
+                if handled ~= nil then return handled, why end
+            end
+            local entryState, startedAt, entry
+            if place == "seat" then
+                entry = ActivityUpdate.chairEntry
+                if activity.addonAlreadySeated then entryState = "entered"
+                else entryState, startedAt = native.furnitureStatus(actor) end
+            else
+                entry = ActivityUpdate.floorEntry
+                entryState = ActivityUpdate.floorEntryStatus(actor, activity, utility)
+            end
+            if entryState == "entered" then
+                if not AddonActivity.seatMatches(actor, activity) then
+                    return failActivity(actor, state, "addon_downtime_posture_mismatch")
+                end
+                if place == "seat" then
+                    local phase, owner, action = native.activityStatus(actor)
+                    -- The chair can already show a seated pose while the stock
+                    -- entry action still owns the native timed-action queue.
+                    if phase == "active" and owner == "downtime" and action == activity.nativeSeatAction then
+                        entryState = "entering"
+                    end
+                end
+            end
+            local result, why = ActivityUpdate.advanceRestEntry(actor, state, current, utility, entryState, startedAt, entry)
+            if result ~= "entered" then return result, why end
+        elseif not AddonActivity.seatMatches(actor, activity) then
+            return failActivity(actor, state, "addon_downtime_posture_lost")
+        end
+    end
+    local outcome, reason = SC.WorkSteps.runAdopted(actor, activity.addonRunId, activity.addonPoint,
+        activity.addon.pose, activity.durationMs, place)
+    if outcome == "running" then return true, reason or activity.kind end
+    if outcome ~= "completed" then return failActivity(actor, state, reason or "addon_downtime_failed") end
+    activity.actionAccepted, activity.addonBodyDone = true, true
+    return finishActivity(actor, state, current)
 end
 
 Activities.bindHooks("approach", ActivityUpdate)

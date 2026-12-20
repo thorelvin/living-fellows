@@ -40,6 +40,14 @@ Available since API 1.0.
 
 `CompanionHandle`
 
+### `lf.downtime`
+
+Available since API 1.1.
+
+**Type**
+
+`DowntimeHandle`
+
 ### `lf.events`
 
 Available since API 1.0.
@@ -157,6 +165,33 @@ Available since API 1.0.
 **Detail**
 
 `Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.`
+
+### `lf.downtime.define`
+
+Available since API 1.1.
+
+**Arguments**
+
+- `definition:DowntimeDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `invalid_name`
+- `duplicate_kind`
+- `invalid_family`
+- `unknown_pose`
+- `pose_unavailable_for_place`
+- `invalid_downtime_definition`
+
+**Detail**
+
+`Collects an ambient downtime activity at file load. Living Fellows assigns its namespace and manages selection, safe approach, interruption and per-companion cooldown.`
 
 ### `lf.events.off`
 
@@ -393,6 +428,7 @@ Available since API 1.0.
 
 - `camp` — CampHandle
 - `companions` — CompanionHandle
+- `downtime` — DowntimeHandle
 - `events` — EventHandle
 - `isActive` — function
 - `jobs` — JobHandle
@@ -478,6 +514,64 @@ Available since API 1.0.
 
 - `get` — function
 - `list` — function
+
+### `DowntimeDefinition`
+
+Available since API 1.1.
+
+**Fields**
+
+- `candidate` — function(companionId, CampSnapshot): true or CampPoint or nil
+- `cooldownMs` — nonnegative whole milliseconds after verified completion for the same companion and activity
+- `durationMs` — positive whole milliseconds
+- `family` — DowntimeFamily
+- `finish` — optional function(companionId, WorkOutcome), called on the deferred delivery slice
+- `label` — printable ASCII string, at most 48 bytes
+- `name` — string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes
+- `place` — DowntimePlace
+- `pose` — WorkPose supported by the place
+
+**Detail**
+
+`Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity.`
+
+### `DowntimeFamily`
+
+Available since API 1.1.
+
+**Values**
+
+- `chores`
+- `habits`
+- `media`
+- `other`
+- `reading_and_writing`
+- `rest`
+- `the_dead`
+- `washing`
+
+### `DowntimeHandle`
+
+Available since API 1.1.
+
+**Fields**
+
+- `define` — function
+
+### `DowntimePlace`
+
+Available since API 1.1.
+
+**Poses**
+
+- `bed` — None
+- `floor` — `work_hands`, `search`, `read`
+- `point` — `work_hands`, `search`, `kneel`, `read`, `look_around`
+- `seat` — `work_hands`, `search`, `read`
+
+**Detail**
+
+`The keys name the available places. A bed takes real sleep to play its native lying animation in Build 42.23.0, so none of the light poses is offered for beds. Use a chair, the floor or a standing point instead.`
 
 ### `EventHandle`
 

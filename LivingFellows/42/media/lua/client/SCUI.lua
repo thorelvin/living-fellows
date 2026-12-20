@@ -1249,8 +1249,9 @@ function UI.distanceText(value)
 end
 
 local function actionTitle(action)
-    if action.action == "api_work_steps" and type(action.targetLabel) == "string"
-        and action.targetLabel ~= "" then
+    local stable = SC.StableValue
+    if type(action.targetLabel) == "string" and action.targetLabel ~= ""
+        and (action.action == "api_work_steps" or stable and stable.isAddonKind and stable.isAddonKind(action.action)) then
         return action.targetLabel, true
     end
     return UI.stateText(action.action), false

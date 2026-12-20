@@ -8,6 +8,13 @@ SC.StableValue = SC.StableValue or {}
 
 local StableValue = SC.StableValue
 
+function StableValue.isAddonKind(value)
+    if type(value) ~= "string" or #value < 5 or #value > 96 then return false end
+    local separator = string.find(value, ":", 1, true)
+    return separator ~= nil and separator >= 4 and separator <= 49 and #value - separator <= 47
+        and string.match(value, "^[a-z0-9.%-]+:[a-z0-9][a-z0-9_%-]*$") ~= nil
+end
+
 local function finite(value)
     return value == value and value ~= math.huge and value ~= -math.huge
 end

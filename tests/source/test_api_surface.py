@@ -116,7 +116,7 @@ def canonical_rows(records):
                    for (kind, name), entry in sorted(records.items()))
 
 
-def voice_catalog(declarations):
+def runtime_catalog(declarations):
     def quote(text):
         # The shared lookup contains identifiers only, never display copy.
         if not re.fullmatch(r"[a-z][a-z0-9_.-]*", text):
@@ -163,6 +163,29 @@ def voice_catalog(declarations):
         real_poses = set(re.findall(r'(?m)^\s*(\w+)\s*=\s*"[^"]+"', native_map))
         if not isinstance(poses, list) or len(poses) != len(real_poses) or set(poses) != real_poses:
             raise ValueError("public work poses differ from the native pose map")
+    families = declarations.get(("records", "DowntimeFamily"), {}).get("values")
+    places = declarations.get(("records", "DowntimePlace"), {}).get("poses")
+    if families is not None or places is not None:
+        downtime = PROJECT / "LivingFellows/42/media/lua/client/SCDowntimeActivities.lua"
+        known_families = set(re.findall(r'\bfamily\s*=\s*"([a-z_]+)"', downtime.read_text(encoding="utf-8")))
+        if not isinstance(families, list) or len(families) != len(known_families) or set(families) != known_families:
+            raise ValueError("public downtime families differ from the existing activity families")
+        if not poses or not isinstance(places, dict) or not places:
+            raise ValueError("downtime places require a verified work pose catalog")
+        lines.append("    workPoses = {")
+        lines.extend(f"        [{quote(pose)}] = true," for pose in sorted(poses))
+        lines.append("    },")
+        lines.append("    downtimeFamilies = {")
+        lines.extend(f"        [{quote(family)}] = true," for family in sorted(families))
+        lines.append("    },")
+        lines.append("    downtimePlaces = {")
+        for place, allowed in sorted(places.items()):
+            if not isinstance(allowed, list) or len(allowed) != len(set(allowed)) or set(allowed) - set(poses):
+                raise ValueError(f"{place}: invalid or duplicate downtime poses")
+            keys = " ".join(f"[{quote(pose)}] = true," for pose in sorted(allowed))
+            value = "{ " + keys + " }" if keys else "{}"
+            lines.append(f"        [{quote(place)}] = {value},")
+        lines.append("    },")
     lines.extend(("}", CATALOG_END))
     return "\n".join(lines)
 
@@ -173,7 +196,7 @@ def enforce_catalog(path, records, update):
         raise ValueError("expected one generated API catalog in LivingFellowsAPI.lua")
     opening = text.index(CATALOG_START)
     closing = text.index(CATALOG_END) + len(CATALOG_END)
-    expected = voice_catalog(records)
+    expected = runtime_catalog(records)
     if text[opening:closing] == expected:
         return
     if not update:
@@ -276,7 +299,10 @@ def markdown(records):
                 lines.append(f"**{field.title()}**")
                 lines.append("")
                 if isinstance(value, dict):
-                    lines.extend(f"- `{key}` — {detail}" for key, detail in sorted(value.items()))
+                    for key, detail in sorted(value.items()):
+                        if isinstance(detail, list):
+                            detail = ", ".join(f"`{item}`" for item in detail) or "None"
+                        lines.append(f"- `{key}` — {detail}")
                 elif isinstance(value, list):
                     lines.extend(f"- `{detail}`" for detail in value)
                 else:

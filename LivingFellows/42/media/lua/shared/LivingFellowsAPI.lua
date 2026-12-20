@@ -150,6 +150,29 @@ local publicCatalog = {
         ["trapper"] = true,
         ["woodcutter"] = true,
     },
+    workPoses = {
+        ["kneel"] = true,
+        ["look_around"] = true,
+        ["read"] = true,
+        ["search"] = true,
+        ["work_hands"] = true,
+    },
+    downtimeFamilies = {
+        ["chores"] = true,
+        ["habits"] = true,
+        ["media"] = true,
+        ["other"] = true,
+        ["reading_and_writing"] = true,
+        ["rest"] = true,
+        ["the_dead"] = true,
+        ["washing"] = true,
+    },
+    downtimePlaces = {
+        ["bed"] = {},
+        ["floor"] = { ["read"] = true, ["search"] = true, ["work_hands"] = true, },
+        ["point"] = { ["kneel"] = true, ["look_around"] = true, ["read"] = true, ["search"] = true, ["work_hands"] = true, },
+        ["seat"] = { ["read"] = true, ["search"] = true, ["work_hands"] = true, },
+    },
 }
 -- END GENERATED API CATALOG
 
@@ -391,13 +414,23 @@ local function registerTask(record, definition)
     return true
 end
 
-local jobDefinition = {
-    fields = {
+local workDefinition = {
+    jobFields = {
         name = true, label = true, affinity = true, outdoor = true, intervalMs = true,
         limit = true, retryMs = true, plan = true, finish = true,
     },
-    validInterval = function(value)
-        return type(value) == "number" and value >= 30000 and value < 9007199254740992
+    downtimeFields = {
+        name = true, label = true, family = true, place = true, pose = true,
+        durationMs = true, cooldownMs = true, candidate = true, finish = true,
+    },
+    validName = function(name)
+        return type(name) == "string" and #name <= 47 and string.match(name, "^[a-z0-9][a-z0-9_%-]*$") ~= nil
+    end,
+    validLabel = function(label)
+        return validText(label, 48) and not string.find(label, "[^ -~]")
+    end,
+    validTime = function(value, minimum)
+        return type(value) == "number" and value >= minimum and value < 9007199254740992
             and value == math.floor(value)
     end,
     copyAffinity = function(weights)
@@ -421,24 +454,21 @@ local function registerJob(record, definition)
         return false, "invalid_job_definition"
     end
     for field in pairs(definition) do
-        if not jobDefinition.fields[field] then return false, "invalid_job_definition" end
+        if not workDefinition.jobFields[field] then return false, "invalid_job_definition" end
     end
     local name, label = definition.name, definition.label
-    if type(name) ~= "string" or #name > 47 or not string.match(name, "^[a-z0-9][a-z0-9_%-]*$") then
-        return false, "invalid_name"
-    end
+    if not workDefinition.validName(name) then return false, "invalid_name" end
     local kind = record.id .. ":" .. name
     if record.jobNames and record.jobNames[kind] then return false, "duplicate_kind" end
-    if not validText(label, 48) or string.find(label, "[^ -~]") then
-        return false, "invalid_job_definition"
-    end
-    local affinity = jobDefinition.copyAffinity(definition.affinity)
+    if not workDefinition.validLabel(label) then return false, "invalid_job_definition" end
+    local affinity = workDefinition.copyAffinity(definition.affinity)
     if not affinity then return false, "invalid_affinity" end
     local limit = definition.limit
     if type(limit) ~= "number" or not (limit == 1 or limit == 2 or limit == 3) then
         return false, "job_limit"
     end
-    if not jobDefinition.validInterval(definition.intervalMs) or not jobDefinition.validInterval(definition.retryMs)
+    if not workDefinition.validTime(definition.intervalMs, 30000)
+        or not workDefinition.validTime(definition.retryMs, 30000)
         or definition.outdoor ~= nil and type(definition.outdoor) ~= "boolean"
         or type(definition.plan) ~= "function"
         or definition.finish ~= nil and type(definition.finish) ~= "function" then
@@ -452,6 +482,44 @@ local function registerJob(record, definition)
         kind = kind, label = label, affinity = affinity, outdoor = definition.outdoor == true,
         intervalMs = definition.intervalMs, limit = limit, retryMs = definition.retryMs,
         plan = definition.plan, finish = definition.finish,
+    }
+    return true
+end
+
+local function registerDowntime(record, definition)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    if type(definition) ~= "table" or getmetatable(definition) ~= nil then
+        return false, "invalid_downtime_definition"
+    end
+    for field in pairs(definition) do
+        if not workDefinition.downtimeFields[field] then return false, "invalid_downtime_definition" end
+    end
+    local name, label = definition.name, definition.label
+    if not workDefinition.validName(name) then return false, "invalid_name" end
+    local kind = record.id .. ":" .. name
+    if record.downtimeNames and record.downtimeNames[kind] then return false, "duplicate_kind" end
+    local family, place, pose = definition.family, definition.place, definition.pose
+    if type(family) ~= "string" or not publicCatalog.downtimeFamilies[family] then
+        return false, "invalid_family"
+    end
+    if type(pose) ~= "string" or not publicCatalog.workPoses[pose] then return false, "unknown_pose" end
+    local allowedPoses = type(place) == "string" and publicCatalog.downtimePlaces[place]
+    if not allowedPoses or not workDefinition.validLabel(label)
+        or not workDefinition.validTime(definition.durationMs, 1)
+        or not workDefinition.validTime(definition.cooldownMs, 0)
+        or type(definition.candidate) ~= "function"
+        or definition.finish ~= nil and type(definition.finish) ~= "function" then
+        return false, "invalid_downtime_definition"
+    end
+    if not allowedPoses[pose] then return false, "pose_unavailable_for_place" end
+    record.downtimeNames = record.downtimeNames or {}
+    record.downtimeDefinitions = record.downtimeDefinitions or {}
+    record.downtimeNames[kind] = true
+    record.downtimeDefinitions[#record.downtimeDefinitions + 1] = {
+        kind = kind, label = label, family = family, place = place, pose = pose,
+        durationMs = definition.durationMs, cooldownMs = definition.cooldownMs,
+        candidate = definition.candidate, finish = definition.finish,
     }
     return true
 end
@@ -495,6 +563,7 @@ function API.addon(definition)
             return nil
         end },
         jobs = { define = function(specification) return registerJob(record, specification) end },
+        downtime = { define = function(specification) return registerDowntime(record, specification) end },
     }
 end
 

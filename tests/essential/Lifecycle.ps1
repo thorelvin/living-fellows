@@ -18,6 +18,14 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'events_harness.lua'))
 }
+@{ Name = 'api-downtime-definition'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiDowntime.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiViews.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'downtime_definition_harness.lua'))
+}
 @{ Name = 'api-voice'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

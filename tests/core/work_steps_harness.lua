@@ -269,6 +269,144 @@ do
         "native actor teardown cannot leave runner state behind after a refused rollback")
 end
 
+do
+    local verified = {
+        point = { work_hands = true, search = true, kneel = true, read = true, look_around = true },
+        seat = { work_hands = true, search = true, read = true },
+        floor = { work_hands = true, search = true, read = true },
+        bed = {},
+    }
+    for place, poses in pairs(verified) do
+        for _, pose in ipairs({ "work_hands", "search", "kneel", "read", "look_around" }) do
+            check(Steps.poseAvailableForPlace(pose, place) == (poses[pose] == true),
+                "native qualification agrees for " .. pose .. " at " .. place)
+        end
+    end
+
+    local function adopt(subject, id, hasPosture)
+        local parent = assert(Supervisor.begin(subject, {
+            owner = "downtime", action = id, priority = Supervisor.Priority.DOWNTIME,
+            allowedMovementPhases = { approaching = true, animating = true },
+            deadlines = { selected = 0, approaching = 0, waiting = 0, animating = 0 },
+            onCancel = function(actor, why)
+                local stopped, refusal = Steps.detach(actor, id, why, hasPosture)
+                if stopped ~= true then return false, refusal end
+                if hasPosture and actor.holdSeat then return false, "seat_still_active" end
+                return Steps.detach(actor, id, why)
+            end,
+        }))
+        assert(Steps.adopt(subject, id, parent))
+        return parent
+    end
+
+    local paused = actor()
+    local startingCalls = dispatches
+    local pauseId = "activity:before_entry"
+    local parent = adopt(paused, pauseId)
+    check(Steps.ownsAdopted(paused) and Steps.ownsAdopted(paused, pauseId)
+        and not Steps.ownsAdopted(paused, "activity:another")
+        and Steps.adopt(paused, pauseId, parent) and dispatches == startingCalls,
+        "enrolment is exact, idempotent and starts no native work")
+    check(Steps.cancelAll("save_boundary") and parent.phase == "cancelled"
+        and not Steps.hasActive() and not Supervisor.isCurrent(parent),
+        "save can cancel a downtime owner before any approach or body dispatch")
+
+    local subject = actor()
+    local id = "activity:point"
+    local target = { x = 106, y = 100, z = 0 }
+    parent = adopt(subject, id)
+    check(not Steps.adopt(subject, "activity:replacement", parent)
+        and Steps.run(subject, id, {}, nil) == "failed", "adoption cannot replace another exact runner")
+    check(Steps.runAdopted(subject, id, target, "search", 65000, "point") == "running"
+        and subject.route and subject.route.actionTokenSerial == parent.serial and not subject.visual,
+        "point approach uses the exact parent owner without beginning a pose")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 5000
+    subject.x = 104.6
+    target.x = 115
+    check(Steps.runAdopted(subject, id, target, "search", 65000, "point") == "running"
+        and not subject.route and not subject.visual and parent.phase == "waiting",
+        "a copied position gates arrival and route release before the body")
+    for _, slice in ipairs({ 30000, 30000, 5000 }) do
+        check(Steps.runAdopted(subject, id, target, "search", 65000, "point") == "running"
+            and subject.visual.name == "api_work_search" and subject.visual.duration == slice
+            and Supervisor.isCurrent(parent), "native body slices share the parent and its deadline")
+        subject.visual.started = true
+        SC_TEST_CLOCK = SC_TEST_CLOCK + slice
+        local outcome = Steps.runAdopted(subject, id, target, "search", 65000, "point")
+        check(outcome == (slice == 5000 and "completed" or "running")
+            and not subject.visual, "each confirmed body slice stops without leaking a native pose")
+    end
+    check(Steps.runAdopted(subject, id, target, "search", 65000, "point") == "completed"
+        and Steps.ownsAdopted(subject, id) and Supervisor.isCurrent(parent),
+        "logical completion leaves the parent responsible for native exit and final settlement")
+    check(Steps.detach(subject, id, "standing_from_activity", true)
+        and Steps.ownsAdopted(subject, id)
+        and Steps.runAdopted(subject, id, target, "search", 65000, "point") == "completed",
+        "native exit can keep a completed body enrolled without starting another visual")
+    check(Steps.detach(subject, id, "body_complete") and Supervisor.isCurrent(parent)
+        and not Steps.hasActive(), "detach forgets the runner without cancelling its parent")
+    assert(Supervisor.complete(parent))
+
+    local overshoot = actor()
+    id = "activity:floor"
+    parent = adopt(overshoot, id)
+    assert(Steps.runAdopted(overshoot, id, nil, "work_hands", 65000, "floor") == "running")
+    overshoot.visual.completed = true
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1000
+    assert(Steps.runAdopted(overshoot, id, nil, "work_hands", 65000, "floor") == "running")
+    startingCalls = dispatches
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 65000
+    check(Steps.runAdopted(overshoot, id, nil, "work_hands", 65000, "floor") == "completed"
+        and dispatches == startingCalls and not overshoot.visual,
+        "a delayed continuation cannot start another body slice after its wall deadline")
+    assert(Steps.detach(overshoot, id, "body_complete"))
+    assert(Supervisor.complete(parent))
+
+    local blocked = actor()
+    id = "activity:seat"
+    parent = adopt(blocked, id, true)
+    assert(Steps.runAdopted(blocked, id, nil, "read", 200, "seat") == "running")
+    local held = blocked.visual
+    blocked.holdVisual, blocked.holdSeat = true, true
+    local released, refusal = Steps.cancelAll("restore_boundary")
+    check(not released and refusal == "visual_still_queued" and blocked.visual == held
+        and Steps.ownsAdopted(blocked, id), "a refused native rollback retains the exact adopted owner")
+    check(Steps.detach(blocked, "activity:unrelated", "wrong_activity") and blocked.visual == held,
+        "a different activity ID cannot detach the current visual")
+    blocked.holdVisual = false
+    released, refusal = Steps.cancelAll("restore_boundary")
+    check(not released and refusal == "seat_still_active" and not blocked.visual
+        and Steps.ownsAdopted(blocked, id), "save retries can find the parent while native get-up is pending")
+    startingCalls = dispatches
+    local pending, pendingReason = Steps.runAdopted(blocked, id, nil, "read", 200, "seat")
+    check(pending == "running" and pendingReason == "work_step_release_pending" and dispatches == startingCalls,
+        "a parent pending get-up cannot restart its released visual")
+    blocked.holdSeat = false
+    check(Steps.cancelAll("restore_boundary") and parent.phase == "cancelled"
+        and not Steps.hasActive() and not blocked.visual, "native rollback retry releases once it is confirmed")
+
+    local failed = actor()
+    id = "activity:failed"
+    parent = adopt(failed, id)
+    assert(Steps.runAdopted(failed, id, nil, "search", 200, "seat") == "running")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 200
+    local outcome, why = Steps.runAdopted(failed, id, nil, "search", 200, "seat")
+    check(outcome == "failed" and why == "work_step_pose_timeout" and not failed.visual
+        and Supervisor.isCurrent(parent) and Steps.ownsAdopted(failed),
+        "a body failure remains with the parent for posture cleanup and final failure")
+    assert(Steps.detach(failed, id, "body_failed"))
+    assert(Supervisor.fail(parent, "body_failed"))
+
+    local unloaded = actor()
+    id = "activity:unloaded"
+    parent = adopt(unloaded, id, true)
+    assert(Steps.runAdopted(unloaded, id, nil, "search", 200, "floor") == "running")
+    unloaded.holdVisual = true
+    assert(Supervisor.releaseActor(unloaded, "actor_unload"))
+    check(not Steps.hasActive() and not Supervisor.isCurrent(parent),
+        "a forced native actor teardown clears enrollment even when get-up cannot be polled")
+end
+
 SC_TEST_REPORT = "WORK_STEPS_PASS checks=" .. checks
 
 if SC_TEST_THREAD_ALLOCATED_BYTES then

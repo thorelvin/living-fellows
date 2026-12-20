@@ -153,6 +153,36 @@ assert(held and why == "urgent_queued" and refused.polls == 0
     and supervisor.isCurrent(refused.token) and queuedSurvival and queuedSurvival.state == "queued",
     "urgent work waits for the exact job's unconfirmed native release")
 
+do
+    local follower = fixture()
+    supervisor.reset()
+    follower.commands.order = "follow"
+    follower.player.vehicle = { id = "stationary-player-car" }
+    follower:spy("ActionSupervisor.current", supervisor.current)
+    follower:spy("ActionSupervisor.cancel", supervisor.cancel)
+    follower:spy("NativeActions.activityStatus", function() return "none" end)
+    local blocked, observed = true, nil
+    local token = assert(supervisor.begin(follower.actor, {
+        owner = "downtime", action = "fixture:whittle", priority = supervisor.Priority.DOWNTIME,
+        metadata = { addonDowntime = true, commandSerial = follower.commands.commandSerial or 0 },
+        onCancel = function(_, cause)
+            observed = cause
+            if blocked then return false, "visual_still_active" end
+            return true
+        end,
+    }))
+    local function holdFollower()
+        return SC.Decision._holdOwnedActivityOrPacingForTests(follower.actor, follower.player,
+            follower.snapshot, follower.assessment, follower.needs, follower.commands,
+            follower.state, follower.current, follower.runtime)
+    end
+    assert(holdFollower() and supervisor.isCurrent(token) and observed == "vehicle_boarding",
+        "a stationary player's car waits for the exact add-on activity release")
+    blocked = false
+    assert(not holdFollower() and token.phase == "cancelled" and observed == "vehicle_boarding",
+        "the native activity releases before the ordinary Follow boarding decision")
+end
+
 supervisor.reset()
 assert(SC_TEST_DECISION_LOOP_RESTORE)()
 SC_TEST_REPORT = "DECISION_SURVIVAL_HANDOFF_PASS exit_intent=" .. shown

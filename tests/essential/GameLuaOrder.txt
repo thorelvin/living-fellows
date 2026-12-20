@@ -40,6 +40,7 @@ livingfellows/42/media/lua/client/scanimalshearing.lua
 livingfellows/42/media/lua/client/scmanurework.lua
 livingfellows/42/media/lua/client/scanimalwork.lua
 livingfellows/42/media/lua/client/scapidescriptor.lua
+livingfellows/42/media/lua/client/scapidowntime.lua
 livingfellows/42/media/lua/client/scapievents.lua
 livingfellows/42/media/lua/client/scapijobs.lua
 livingfellows/42/media/lua/client/scapisave.lua

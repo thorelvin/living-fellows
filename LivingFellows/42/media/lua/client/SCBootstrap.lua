@@ -684,6 +684,9 @@ local function onInitGlobalModData(isNewGame)
         if SC.ApiHost.bindCampWork and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindCampWork(SC.CampJobs, SC.BaseLife, SC.WorkSteps)
         end
+        if SC.ApiHost.bindDowntime and SC.ApiHost.hasAddons() then
+            SC.ApiHost.bindDowntime(SC.Downtime)
+        end
         SC.ApiHost.seal()
     end
     if SC.CampJobs then SC.CampJobs.seal() end

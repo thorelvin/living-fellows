@@ -2326,16 +2326,23 @@ end
 local function verifyUnknownDowntimeHistory()
     -- The saved history of a removed activity stays inert and survives the
     -- real record save, native restore adapter and next ordinary save.
-    local kind = "missing-addon:evening-work"
+    local kind = "." .. string.rep("a", 47) .. ":evening-" .. string.rep("w", 39)
+    local label = "Evening task on the porch: 100%"
     local id = "sc-unknown-downtime-history"
+    check(#kind == 96 and SC.StableValue.isAddonKind(kind)
+        and not SC.StableValue.isAddonKind("ab:" .. "short")
+        and not SC.StableValue.isAddonKind(string.rep("a", 49) .. ":valid")
+        and not SC.StableValue.isAddonKind("good:" .. string.rep("a", 48))
+        and not SC.StableValue.isAddonKind("good:-first"),
+        "only a fully bounded add-on namespace may extend the saved kind")
     local history = {
-        lastCompleted = { kind = kind, label = "Evening task", detail = "Left on the shelf", at = 4000 },
+        lastCompleted = { kind = kind, label = label, detail = "Left on the shelf", at = 4000 },
         facts = { { activity = kind, completedAt = 4000, weather = "rain" } },
     }
     local function validHistory(saved)
         local last, facts = saved.lastCompleted, saved.facts
         local fact = facts and facts[1]
-        return last and last.kind == kind and last.label == "Evening task"
+        return last and last.kind == kind and last.label == label
             and last.detail == "Left on the shelf" and last.at == 4000
             and #facts == 1 and fact.activity == kind and fact.completedAt == 4000
             and fact.weather == "rain" and fact.definition == nil
@@ -2347,6 +2354,7 @@ local function verifyUnknownDowntimeHistory()
         identity = { forename = "Nia", surname = "Cole", gender = "female" },
         state = { downtime = history },
     }))
+    check(validHistory(record.state.downtime), "registry normalization preserves the full removed kind and title")
     check(SC.Commands.restore(actor, record), "history fixture starts an ordinary recruited companion")
     local store = SC_TEST_SET_WORLD_STORE({})
     local player = { getModData = function() return store end }
@@ -2365,6 +2373,9 @@ local function verifyUnknownDowntimeHistory()
         after = assert(SC.Registry.byId(id))
     end
     check(after.actor ~= actor and validHistory(after.state.downtime), "restored history never binds an activity")
+    local restored = SC.Commands.peek(after.actor).lastDowntime
+    check(restored.kind == kind and restored.label == label and restored.at == 4000,
+        "the revived companion retains plain history while the add-on is absent")
     check(SC.Personality.adjustDowntime(after.personalityProfile, { kind = kind }) == 0,
         "the personality reader has no adjustment for a missing activity kind")
     local savedAgain, second = SC.Persistence.save(player)

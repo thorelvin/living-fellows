@@ -403,8 +403,10 @@ function World.new(player, object)
                     person.bleeding = (tonumber(call(body, "getNumPartsBleeding")) or 0) > 0
                     local summary = row.actionSummary
                     if type(summary) == "table" and summary.active == true and SC.UI then
-                        if summary.action == "api_work_steps" and type(summary.targetLabel) == "string"
-                            and summary.targetLabel ~= "" then
+                        local stable = SC.StableValue
+                        if type(summary.targetLabel) == "string" and summary.targetLabel ~= ""
+                            and (summary.action == "api_work_steps"
+                                or stable and stable.isAddonKind and stable.isAddonKind(summary.action)) then
                             person.doing, person.authoredDoing = summary.targetLabel, true
                         else
                             person.doing = SC.UI.stateText(summary.action)

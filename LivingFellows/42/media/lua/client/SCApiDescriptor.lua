@@ -13,6 +13,7 @@ local Descriptor = {
         ["lf.save"] = { added = "1.0", type = "SaveHandle" },
         ["lf.camp"] = { added = "1.1", type = "CampHandle" },
         ["lf.jobs"] = { added = "1.1", type = "JobHandle" },
+        ["lf.downtime"] = { added = "1.1", type = "DowntimeHandle" },
     },
     functions = {
         ["API.addon"] = {
@@ -41,6 +42,13 @@ local Descriptor = {
             reasons = { "api_sealed", "invalid_name", "duplicate_kind", "invalid_affinity",
                 "invalid_job_definition", "job_limit" },
             detail = "Collects a camp job at file load. The namespace is added by Living Fellows.",
+        },
+        ["lf.downtime.define"] = {
+            added = "1.1", arguments = { "definition:DowntimeDefinition" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_sealed", "invalid_name", "duplicate_kind", "invalid_family", "unknown_pose",
+                "pose_unavailable_for_place", "invalid_downtime_definition" },
+            detail = "Collects an ambient downtime activity at file load. Living Fellows assigns its namespace and manages selection, safe approach, interruption and per-companion cooldown.",
         },
         ["lf.tasks.every"] = {
             added = "1.0", arguments = { "definition:TaskDefinition" },
@@ -151,6 +159,32 @@ local Descriptor = {
             detail = "At most 16 steps. Use { \"moveTo\", x = x, y = y, z = z }, { \"pose\", WorkPose, milliseconds }, { \"wait\", milliseconds }, or { \"say\", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run." },
         WorkPose = { added = "1.1", values = { "work_hands", "search", "kneel", "read", "look_around" } },
         WorkOutcome = { added = "1.1", values = { "completed", "cancelled", "failed" } },
+        DowntimeHandle = { added = "1.1", fields = { define = "function" } },
+        DowntimeFamily = { added = "1.1", values = {
+            "chores", "habits", "media", "other", "reading_and_writing", "rest", "the_dead", "washing",
+        } },
+        DowntimePlace = {
+            added = "1.1",
+            poses = {
+                seat = { "work_hands", "search", "read" },
+                bed = {},
+                floor = { "work_hands", "search", "read" },
+                point = { "work_hands", "search", "kneel", "read", "look_around" },
+            },
+            detail = "The keys name the available places. A bed takes real sleep to play its native lying animation in Build 42.23.0, so none of the light poses is offered for beds. Use a chair, the floor or a standing point instead.",
+        },
+        DowntimeDefinition = {
+            added = "1.1", fields = {
+                name = "string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes",
+                label = "printable ASCII string, at most 48 bytes",
+                family = "DowntimeFamily", place = "DowntimePlace", pose = "WorkPose supported by the place",
+                durationMs = "positive whole milliseconds",
+                cooldownMs = "nonnegative whole milliseconds after verified completion for the same companion and activity",
+                candidate = "function(companionId, CampSnapshot): true or CampPoint or nil",
+                finish = "optional function(companionId, WorkOutcome), called on the deferred delivery slice",
+            },
+            detail = "Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity.",
+        },
         Tasks = {
             added = "1.0", fields = { every = "function" },
         },
@@ -174,7 +208,7 @@ local Descriptor = {
         },
         AddonHandle = {
             added = "1.0",
-            fields = { isActive = "function", camp = "CampHandle", jobs = "JobHandle", voice = "VoiceHandle",
+            fields = { isActive = "function", camp = "CampHandle", jobs = "JobHandle", downtime = "DowntimeHandle", voice = "VoiceHandle",
                 events = "EventHandle", companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle" },
         },
         AddonSummary = {

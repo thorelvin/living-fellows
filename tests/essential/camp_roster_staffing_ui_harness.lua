@@ -60,5 +60,17 @@ detail:buildStatus(ISPanel:new(0, 0, 450, 400), {
 })
 assert(historyLine == label .. ": No clear route.", "Recent Problems keeps the title too")
 
-SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+5)
+local activity = ".porch.habits:evening-task"
+action.action, failure.action = activity, activity
+assert(ui.actionSummaryText(action) == label .. " - " .. ui.stateText("walking"),
+    "Status shows the exact authored downtime title")
+assert(ui.actionFailureText({ lastFailure = failure }) == label .. ": No clear route.",
+    "a failed downtime activity retains its title")
+historyLine = nil
+detail:buildStatus(ISPanel:new(0, 0, 450, 400), {
+    recruited = true, actionSummary = { lastFailure = failure },
+})
+assert(historyLine == label .. ": No clear route.", "Recent Problems retains the downtime title")
+
+SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+8)
 SC_TEST_STAFFING_VIEW,SC_TEST_ROSTER_CHECKS=nil,nil

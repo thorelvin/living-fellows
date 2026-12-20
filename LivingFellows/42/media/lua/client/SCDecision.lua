@@ -4144,9 +4144,14 @@ function OwnedActivity.supervised(ctx)
             or select(1, U().call(actor, "getVehicle")) ~= nil
             or not (SC.BaseWork and type(SC.BaseWork.ownsWorkSteps) == "function"
                 and SC.BaseWork.ownsWorkSteps(actor, token.targetKey)))
-    if urgent or serialChanged or jobReleased then
+    local addonBoarding = token.metadata and token.metadata.addonDowntime
+        and (select(1, U().call(actor, "getVehicle")) ~= nil
+            or commands.order == "follow" and commands.rideWithPlayer ~= false and player ~= nil
+                and select(1, U().call(player, "getVehicle")) ~= nil)
+    if urgent or serialChanged or jobReleased or addonBoarding then
         local cancelled, cancelReason = SC.ActionSupervisor.cancel(actor,
-            urgent and "survival_priority" or jobReleased and "base_job_released" or "command_changed",
+            urgent and "survival_priority" or jobReleased and "base_job_released"
+                or addonBoarding and "vehicle_boarding" or "command_changed",
             urgent and SC.ActionSupervisor.Priority.SURVIVAL
                 or SC.ActionSupervisor.Priority.PLAYER, false)
         if cancelled == true then
@@ -5254,6 +5259,14 @@ function decisionPreamble.car_boarding(ctx)
     local carOrder = SC.ExpeditionCar
         and SC.ExpeditionCar.boardingOrderFor(actor) or nil
     if carOrder and not departurePreparation and (tonumber(snapshot.immediateCount) or 0) == 0 then
+        if SC.WorkSteps and SC.WorkSteps.ownsAdopted and SC.WorkSteps.ownsAdopted(actor) then
+            local released, why = SC.ActionSupervisor.cancel(actor, "expedition_boarding")
+            if released ~= true then
+                state.current, state.currentKey = "vehicle", "expedition_board"
+                state.intent, state.lastHandledAt = why or "action_cancel_pending", current
+                return true, true, state.intent
+            end
+        end
         if carOrder.returnApproach then
             local moving, why = SC.ExpeditionCar.boardMember(actor, carOrder, snapshot)
             state.current, state.currentKey = "vehicle", "expedition_return_to_car"

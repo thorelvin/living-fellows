@@ -544,6 +544,11 @@ function Registry.word(value)
     return type(value) == "string" and #value > 0 and #value <= 96
 end
 
+function Activities.isAddonId(id)
+    local stable = LivingFellows.StableValue
+    return stable and stable.isAddonKind(id) or false
+end
+
 function Registry.positive(value)
     return type(value) == "number" and value > 0 and value < math.huge and value % 1 == 0
 end
@@ -640,7 +645,8 @@ function Registry.definitionFields(row)
 end
 
 function Registry.descriptorsValid(row)
-    if not Registry.word(row.id) or #row.id > 32 or not Registry.word(row.family) then return false, "identity" end
+    if not Registry.word(row.id) or (#row.id > 32 and not Activities.isAddonId(row.id))
+        or not Registry.word(row.family) then return false, "identity" end
     for _, field in ipairs({ "module", "nativeCareModule", "durationKey", "completeFailure", "coolingKey" }) do
         if row[field] ~= false and not Registry.word(row[field]) then return false, field end
     end
@@ -869,6 +875,34 @@ function Activities.add(definition)
     end
     Registry.publishCandidate(row)
     return true
+end
+
+function Activities.addAddon(template, factory)
+    local last = Activities.candidateProviders[#Activities.candidateProviders]
+    local seat, floor = template.place == "seat", template.place == "floor"
+    local cooled = template.cooldownMs > 0
+    return Activities.add({
+        id = template.kind, family = template.family, module = false,
+        visual = false, restPosture = false, sleepInterruptible = true, seatedTask = false,
+        coolingKey = cooled and template.kind or false, coolingMs = cooled and template.cooldownMs or false,
+        probe = false, candidate = candidate {
+            order = last and last.row.candidate.order + 1 or 1,
+            factory = factory, ambientOnly = true, cool = cooled,
+        },
+        prepare = false, prepareOnly = false, timing = false, begin = "startAddon",
+        complete = "accepted", completeFailure = "addon_downtime_verification_failed",
+        completionEffects = false,
+        approach = false, pollEarly = "pollAddon", pollBeforeNative = false, poll = false,
+        settleNativeCare = false, waitComplete = false, fail = seat and "coolSeat" or false,
+        releaseEffects = {
+            owner = "releaseAddon", route = seat and "retireFurniture" or false, skipVisual = true,
+        },
+        hold = { yieldForDelivery = true, claimCamp = "claimChairCamp" },
+        posture = seat and "furniture" or floor and "ground" or false, durationKey = false,
+        parkingDeparture = false, floorRecovery = false, fieldBreak = false, waitOnRequest = false,
+        showerInterior = false, washDressing = false, mending = false, protectsCheckIn = false,
+        sharedDevice = false, passengerPose = false, nativeCareModule = false, diaryObservation = false,
+    })
 end
 
 function Activities.seal()

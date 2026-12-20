@@ -905,6 +905,15 @@ do
         "the roster retains the exact active job label")
     check(has(Brain.respond(terminal, "how is kate", world), label .. "."),
         "the companion report retains the exact active job label")
+    local describeWork = SC.UI.describeEntry
+    SC.UI.describeEntry = function(value)
+        local row = describeWork(value)
+        if value.id == "sc-1" then row.actionSummary.action = ".porch.habits:evening-task" end
+        return row
+    end
+    check(has(Brain.respond(terminal, "who is here", world), ", " .. label)
+        and has(Brain.respond(terminal, "how is kate", world), label .. "."),
+        "EMMA renders the authored downtime title with its original casing")
     SC.CampJobs, SC.UI.describeEntry, SC.BaseLife.summary = stockJobs, stockDescribe, summary
     check(byId["sc-1"].wounds[1] == "Left forearm: deep wound, bleeding; unbandaged"
         and byId["sc-1"].hunger == .45 and byId["sc-1"].skills[1].level == 4,

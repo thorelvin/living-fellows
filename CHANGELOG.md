@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.406 - Add-on downtime templates
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Allow add-ons to offer camp downtime activities with verified native poses, per-companion cooldowns, and deferred finish notifications.
+
 ## 0.27.405 - Add-on camp snapshots and jobs
 
 Bridge protocol 42.22-isocompanion-41.

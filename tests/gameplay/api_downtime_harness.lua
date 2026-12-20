@@ -1,0 +1,282 @@
+-- SPDX-License-Identifier: MIT
+-- The API, controller and supervisor are real. The fixture supplies two
+-- furniture objects and controls native entry, visual playback and get-up.
+
+local SC = LivingFellows
+local API, Host, Life = SC.API, SC.ApiHost, SC.BaseLife
+local D, Steps, S, U = SC.Downtime, SC.WorkSteps, SC.ActionSupervisor, SC.GameplayUtil
+local F, Commands = SC.TestFixture, SC.Commands
+local checks = 0
+local function check(value, message)
+    checks = checks + 1
+    assert(value, "add-on downtime check " .. checks .. ": " .. message)
+end
+
+local room = {}
+local function square(x)
+    local place = F.cell:getGridSquare(x, 3, 0)
+    place.room, place.outside = room, false
+    return place
+end
+
+local centre = square(2)
+local function furniture(x, name)
+    local place = square(x)
+    local object = { square = place, name = name }
+    function object:getName() return self.name end
+    function object:getSquare() return self.square end
+    function object:isFurnitureOccupied() return false end
+    place.objects[#place.objects + 1] = object
+    return object
+end
+local chair, bed = furniture(3, "Chair"), furniture(4, "Bed")
+SeatingManager = { getInstance = function()
+    return { getTilePositionCount = function(_, value)
+        return (value == chair or value == bed) and 1 or 0
+    end }
+end }
+
+SC.State.active = true
+assert(Life.create(centre, "Downtime fixture"))
+local enabled, offers, deliveries, scheduled = {}, {}, {}, {}
+local name, kind, duration, cooldown = "whittle", "example.downtime:whittle", 2000, 60000
+local author = assert(API.addon({ id = "example.downtime", name = "Downtime fixture", version = "1", api = "1.0" }))
+assert(author.downtime.define({
+    name = name, label = "Whittling", family = "habits", place = "seat", pose = "work_hands",
+    durationMs = duration, cooldownMs = cooldown,
+    candidate = function(id, camp)
+        check(type(id) == "string" and camp.id == Life.active().id and camp.center.x == 2,
+            "candidate receives the plain companion ID and a fresh camp snapshot")
+        offers[id] = (offers[id] or 0) + 1
+        camp.center.x = -1
+        return enabled[id] == true
+    end,
+    finish = function(id, outcome)
+        deliveries[#deliveries + 1] = { id = id, outcome = outcome }
+    end,
+}))
+Host.bindCampWork(SC.CampJobs, Life, Steps)
+Host.bindDowntime(D)
+assert(Host.seal())
+SC.CampJobs.seal()
+SC.DowntimeActivities.seal()
+Host.startRuntime({
+    lowestStockPriority = function() return 8 end,
+    register = function(task, _, rank, callback, options)
+        assert(task == "api.events" and rank == 7 and options.lane == "background" and options.addon)
+        scheduled[task] = callback
+        return true
+    end,
+    unregister = function(task) scheduled[task] = nil return true end,
+})
+
+local function deliver(subject, outcome, before)
+    check(#deliveries == before, "finish is deferred until the event task")
+    assert(scheduled["api.events"])(F.clock, 100)
+    check(#deliveries == before + 1 and deliveries[#deliveries].id == subject.id
+        and deliveries[#deliveries].outcome == outcome and scheduled["api.events"] == nil,
+        "one exact " .. outcome .. " finish drains its event task")
+end
+
+local runtime = { snapshot = { indoors = true, threatCount = 0, immediateCount = 0 } }
+local function worker(case)
+    local item = F.item("Base.ChippedStone", "Item")
+    local id = "sc-api-downtime-" .. case
+    local subject = F.actor(id, 2, 3, { inventory = F.inventory({ item }) })
+    subject.item = item
+    function subject:getSitOnFurnitureObject() return self.enteredObject end
+    F.registry[id] = { id = id, actor = subject, name = "Worker", recruited = true }
+    assert(Life.assign(id, "generalist", true))
+    local commands = Commands.peek(subject)
+    commands.order, commands.commandSerial, commands.recruited = "base_duty", 7, true
+    enabled[id] = true
+    return subject
+end
+
+local oldAccess, oldMove = U.directInteractionAccess, U.move
+U.movingBlocker = function() return nil end
+U.directInteractionAccess = function(subject, object, ...)
+    if object == chair then
+        return subject.reachedChair == true, { chair.square }, "approaching_seat"
+    elseif object == bed then
+        return true, {}, "arrived"
+    end
+    return oldAccess(subject, object, ...)
+end
+
+SC.Navigation = {
+    peek = function(subject) return subject.route end,
+    requestAny = function(subject, targets, _, intent)
+        local token = intent.supervisorToken
+        assert(S.isCurrent(token) and S.movementPermission(subject, intent.action, intent))
+        subject.route = { goalAction = intent.action, goalSquare = targets[1],
+            actionTokenSerial = token.serial,
+            lastApproachRequest = { intent = intent },
+            nativeLease = { supervisorToken = token } }
+        return true, "approaching_seat"
+    end,
+    cancel = function(subject)
+        subject.route = nil
+        return true
+    end,
+}
+
+U.move = function(subject, mode, intent)
+    if intent.action == "sit" or intent.action == "rest_bed" then
+        assert(intent.object == chair or intent.object == bed)
+        assert(S.isCurrent(intent.supervisorToken) and S.movementPermission(subject, intent.action, intent))
+        subject.entryToken, subject.entryObject = intent.supervisorToken, intent.object
+        subject.routeDuringEntry = subject.route
+        return true
+    end
+    if intent.action == "api_work_hands" then
+        if subject.seatEntryActive then return false, "native_action_busy" end
+        local allowed, reason = S.movementPermission(subject, intent.action, intent)
+        if not allowed then return false, reason end
+        assert(S.isCurrent(intent.supervisorToken) and subject.seat == "furniture" and subject.enteredObject == chair,
+            "the native chair pose requires the current token and entered chair")
+        subject.visual = { action = intent.action, duration = intent.durationMs, token = intent.supervisorToken }
+        return true
+    end
+    return oldMove(subject, mode, intent)
+end
+
+SC.NativeActions = {
+    activityStatus = function(subject)
+        if subject.seatEntryActive then return "active", "downtime", "sit" end
+        return "none"
+    end,
+    seatingStatus = function(subject) return subject.seat or "standing" end,
+    furnitureStatus = function(subject)
+        return subject.seat == "furniture" and "entered" or "entering", F.clock
+    end,
+    leaveSeating = function(subject)
+        if subject.blockGetUp then return false, "fixture_standing_pending" end
+        subject.seat, subject.enteredObject = "standing", nil
+        return true
+    end,
+    visualToken = function(subject, action)
+        local visual = subject.visual
+        return visual and (not action or visual.action == action) and visual or nil
+    end,
+    visualStatus = function(subject) return subject.visual and "active" or "none" end,
+    visualStarted = function(subject, visual) return subject.visual == visual end,
+    visualCompleted = function() return false end,
+    cancelVisualOwned = function(subject, visual)
+        if subject.visual == visual then subject.visual = nil end
+        return true
+    end,
+}
+
+local function start(subject, entryOverlaps)
+    subject.reachedChair, subject.entryObject, subject.entryToken = false, nil, nil
+    local handled, why = D.update(subject, F.player, runtime)
+    local activity = D.peek(subject).active
+    check(handled and activity and activity.kind == kind and activity.object == chair,
+        "ambient selection chose the registered activity and exact chair (" .. tostring(why) .. ")")
+    local token = activity.supervisorToken
+    check(S.isCurrent(token) and token.owner == "downtime" and token.phase == "approaching"
+        and Steps.ownsAdopted(subject, activity.addonRunId) and subject.route
+        and subject.route.actionTokenSerial == token.serial and not subject.visual,
+        "one enrolled downtime token owns the chair approach")
+    subject.reachedChair = true
+    F.clock = F.clock + 10
+    D.update(subject, F.player, runtime)
+    check(subject.entryToken == token and subject.entryObject == chair and not subject.routeDuringEntry
+        and not subject.route and not subject.visual, "native chair entry begins after exact route release")
+    F.clock = F.clock + 10
+    D.update(subject, F.player, runtime)
+    check(S.isCurrent(token) and not subject.visual, "chair entry must be verified before posing")
+    subject.seat, subject.enteredObject = "furniture", chair
+    if entryOverlaps then
+        subject.seatEntryActive = true
+        F.clock = F.clock + 10
+        local held = D.update(subject, F.player, runtime)
+        check(held and subject.enteredObject == chair and not subject.visual
+            and D.peek(subject).active == activity and S.isCurrent(token)
+            and Steps.ownsAdopted(subject, activity.addonRunId) and not scheduled["api.events"],
+            "verified chair posture waits for the exact stock seat action to leave the queue")
+        subject.seatEntryActive = false
+    end
+    F.clock = F.clock + 10
+    D.update(subject, F.player, runtime)
+    check(subject.visual and subject.visual.action == "api_work_hands" and subject.visual.duration == duration
+        and subject.visual.token == token and S.isCurrent(token),
+        "native whittling begins under the same owner after exact chair entry")
+    return token
+end
+
+local finished = worker("finished")
+local candidateWorked = D.canPerform(finished, kind)
+check(not candidateWorked and offers[finished.id] == nil, "read-only probes never invoke a candidate")
+local token = start(finished, true)
+check(offers[finished.id] == 1, "ordinary ownership polls never reevaluate the selected candidate")
+finished.blockGetUp = true
+F.clock = F.clock + duration
+D.update(finished, F.player, runtime)
+check(not finished.visual and S.isCurrent(token) and Steps.ownsAdopted(finished)
+    and D.peek(finished).active and #deliveries == 0,
+    "a verified completed body waits for native get-up without relinquishing its owner")
+finished.blockGetUp = false
+D.update(finished, F.player, runtime)
+check(token.phase == "completed" and D.peek(finished).active == nil and not Steps.ownsAdopted(finished)
+    and finished.seat == "standing" and U.inventoryContains(finished:getInventory(), finished.item),
+    "completion releases posture, runner and exact token while keeping the inventory")
+deliver(finished, "completed", 0)
+local saved = assert(Commands.export(finished))
+check(saved.lastDowntime.activity == kind and saved.lastDowntime.label == "Whittling",
+    "the completed activity writes a standalone display label to command history")
+F.clock = F.clock + 1
+D.update(finished, F.player, runtime)
+check(offers[finished.id] == 1, "the completed actor's per-kind cooldown skips the guarded candidate")
+if D.peek(finished).active then assert(D.cancel(finished, "fixture_clear_cooldown")) end
+F.clock = F.clock + cooldown + 1
+token = start(finished)
+check(offers[finished.id] == 2, "the same actor can select the activity again after its cooldown")
+assert(D.cancel(finished, "fixture_clear_repeat"))
+deliver(finished, "cancelled", 1)
+
+local arriving = worker("delivery")
+token = start(arriving)
+local previousExpedition = SC.Expedition
+SC.Expedition = { integrationFor = function(subject) if subject == arriving then return {} end end }
+arriving.blockGetUp = true
+local decision = {}
+local function deliveryHold()
+    return D.holdOwned(arriving, F.player, Commands.peek(arriving), decision,
+        F.clock, runtime, runtime.snapshot, { bleedingCount = 0 })
+end
+check(deliveryHold() and not arriving.visual and S.isCurrent(token) and Steps.ownsAdopted(arriving),
+    "delivery waits when the exact native seat has not released")
+arriving.blockGetUp = false
+check(deliveryHold() == false and token.phase == "cancelled" and not Steps.ownsAdopted(arriving)
+    and D.peek(arriving).active == nil, "delivery proceeds after confirmed chair and token release")
+SC.Expedition = previousExpedition
+deliver(arriving, "cancelled", 2)
+
+local sleepy = worker("sleep")
+token = start(sleepy)
+sleepy.fatigue = 0.97
+F.clock = F.clock + 5000
+local standing, sleepReason = D.update(sleepy, F.player, runtime)
+check(standing and sleepReason == "standing_for_sleep" and token.phase == "cancelled"
+    and D.peek(sleepy).active == nil and not Steps.ownsAdopted(sleepy)
+    and D.peek(sleepy).sleepReason == "bed_available", "an eligible nearby stock bed preempts the seated task")
+deliver(sleepy, "cancelled", 3)
+
+local ordered = worker("order")
+token = start(ordered)
+local accepted, reason = Commands.issue(ordered.id, "follow", nil, F.player)
+check(accepted and Commands.peek(ordered).order == "follow" and token.phase == "cancelled"
+    and D.peek(ordered).active == nil and not Steps.ownsAdopted(ordered), "a real Follow order cancels the exact body (" .. tostring(reason) .. ")")
+deliver(ordered, "cancelled", 4)
+
+local restored = worker("restored")
+saved.lastDowntime.activity, saved.lastDowntime.kind = "removed.pack:whittle", "removed.pack:whittle"
+assert(Commands.restore(restored, saved))
+local surviving = assert(Commands.export(restored)).lastDowntime
+check(not SC.DowntimeActivities.forRequest(surviving.activity)
+    and surviving.activity == "removed.pack:whittle" and surviving.kind == "removed.pack:whittle"
+    and surviving.label == "Whittling", "history keeps its label when the activity kind no longer exists")
+
+SC_TEST_REPORT = "API_DOWNTIME_RUNTIME_PASS checks=" .. checks

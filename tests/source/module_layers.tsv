@@ -2,6 +2,7 @@ file	layer	reason
 client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
+client/SCApiDowntime.lua	api	Bound add-on downtime selection and deferred finish delivery
 client/SCApiEvents.lua	api	Queued public lifecycle events
 client/SCApiJobs.lua	api	Bound add-on job planning and settlement
 client/SCApiSave.lua	api	Isolated add-on save sections
