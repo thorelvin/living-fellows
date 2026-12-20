@@ -58,7 +58,15 @@ local specification = {
     end,
     finish = finish,
 }
-check(plannable.jobs.define(specification), "an early plain add-on definition collects")
+local function rejectShortJobTime(field)
+    specification[field] = 29999
+    local accepted, reason = plannable.jobs.define(specification)
+    check(accepted == false and reason == "invalid_job_definition", "job " .. field .. " refuses 29999 ms")
+    specification[field] = 30000
+end
+rejectShortJobTime("intervalMs")
+rejectShortJobTime("retryMs")
+check(plannable.jobs.define(specification), "job accepts 30000 ms interval and retry after both refusals")
 weights.generalist = 1
 specification.label = "later mutation"
 check(not plannable.jobs.define(specification), "duplicate kind before seal is refused")

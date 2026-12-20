@@ -488,8 +488,8 @@ local workDefinition = {
     validLabel = function(label)
         return validText(label, 48) and not string.find(label, "[^ -~]")
     end,
-    validTime = function(value, minimum)
-        return type(value) == "number" and value >= minimum and value < 9007199254740992
+    validTime = function(value, minimum, maximum)
+        return type(value) == "number" and value >= minimum and value <= (maximum or 9007199254740991)
             and value == math.floor(value)
     end,
     copyAffinity = function(weights)
@@ -565,7 +565,7 @@ local function registerDowntime(record, definition)
     if type(pose) ~= "string" or not publicCatalog.workPoses[pose] then return false, "unknown_pose" end
     local allowedPoses = type(place) == "string" and publicCatalog.downtimePlaces[place]
     if not allowedPoses or not workDefinition.validLabel(label)
-        or not workDefinition.validTime(definition.durationMs, 1)
+        or not workDefinition.validTime(definition.durationMs, 1, 1200000)
         or not workDefinition.validTime(definition.cooldownMs, 0)
         or type(definition.candidate) ~= "function"
         or definition.finish ~= nil and type(definition.finish) ~= "function" then

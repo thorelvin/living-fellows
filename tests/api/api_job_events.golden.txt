@@ -21,8 +21,8 @@ refused camp restore | sort | reserved | start
 restore cancels old row | sort | pending | finish:cancelled
 restored row owns a fresh attempt | sort | absent | start,finish:completed
 add-on begins | event.worker:patrol | active | start
-add-on native save cancellation | event.worker:patrol | active | finish:cancelled
-add-on lease release deduplicates native cancellation | event.worker:patrol | pending | -
+add-on duty exit cancellation | event.worker:patrol | pending | finish:cancelled
+add-on final cancel deduplicates duty exit | event.worker:patrol | absent | -
 add-on failure 1 | event.worker:patrol | blocked | start,finish:failed
 add-on failure 2 | event.worker:patrol | blocked | start,finish:failed
 add-on failure 3 | event.worker:patrol | absent | start,finish:failed

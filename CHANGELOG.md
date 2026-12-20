@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.409 - Save-safe add-on work
+
+Bridge protocol 42.22-isocompanion-41.
+
+### API
+
+- Keeps running add-on jobs and downtime through saves, caps downtime at 20 minutes, and verifies work limits and cold restore.
+
 ## 0.27.408 - Perimeter Walk API example
 
 Bridge protocol 42.22-isocompanion-41.

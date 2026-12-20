@@ -46,16 +46,22 @@ rejects("name", "-first", "invalid_name")
 rejects("name", string.rep("a", 48), "invalid_name")
 rejects("label", string.rep("a", 49), "invalid_downtime_definition")
 rejects("label", "two\nlines", "invalid_downtime_definition")
+rejects("label", "Fixture caf" .. string.char(233), "invalid_downtime_definition")
 rejects("family", "invented", "invalid_family")
 rejects("place", "table", "invalid_downtime_definition")
 rejects("pose", "stretch", "unknown_pose")
 rejects("durationMs", 0, "invalid_downtime_definition")
 rejects("durationMs", 1.5, "invalid_downtime_definition")
 rejects("durationMs", math.huge, "invalid_downtime_definition")
+rejects("durationMs", 1200001, "invalid_downtime_definition")
 rejects("cooldownMs", -1, "invalid_downtime_definition")
 rejects("candidate", nil, "invalid_downtime_definition")
 rejects("finish", true, "invalid_downtime_definition")
 rejects("unknownField", true, "invalid_downtime_definition")
+
+local longest = definition("duration-boundary", "seat", "work_hands")
+longest.durationMs = 1200000
+check(author.downtime.define(longest) == true, "20-minute downtime duration is allowed")
 
 local companionId, candidateCalls = "sc-api-downtime", 0
 local returned, snapshots, finishes = true, {}, {}
@@ -129,6 +135,8 @@ check(accepted == false and reason == "api_sealed", "downtime registration close
 check(candidateCalls == 0 and thrown == 0 and installed == nil,
     "binding neither runs candidates nor creates an independent scheduler")
 
+check(templates[".camp.habits:invalid"] == nil, "refused definitions never reached the downtime controller")
+check(templates[".camp.habits:duration-boundary"].durationMs == 1200000, "binding preserves the maximum duration")
 local seat = assert(templates[".camp.habits:seat-whittling"])
 check(seat.label == "Fixture seat" and seat.family == "habits" and seat.place == "seat" and seat.pose == "work_hands"
     and seat.durationMs == 90000 and seat.cooldownMs == 0 and type(seat.finish) == "function",
@@ -170,7 +178,7 @@ check(thrown == 5 and Host.disabledReason(byId["faulty.candidate"], "downtime") 
 local summary = {}
 Host.appendSupportSummary(summary)
 local report = table.concat(summary, "\n")
-check(string.find(report, "API work .camp.habits: 0 jobs, 13 activities, plan 0.000 ms/game minute", 1, true)
+check(string.find(report, "API work .camp.habits: 0 jobs, 14 activities, plan 0.000 ms/game minute", 1, true)
     and string.find(report, "bound, downtime disabled (callback_errors)", 1, true),
     "support reports bound activities and disabled downtime")
 

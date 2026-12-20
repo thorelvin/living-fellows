@@ -16,6 +16,12 @@ In multiplayer, registration can return a handle, but `lf.isActive()` stays fals
 
 Callback errors are logged with the add-on ID and callback name. Repeated errors disable that surface until the next load. A failed save restore disables the add-on for the session and keeps its previous data. Check the Living Fellows support report for the add-on's state, task timings, dropped events and retained sections. In API 1.1 it also lists the number of registered job and activity kinds and planning cost in milliseconds per game minute.
 
+## Saving while add-on work is running
+
+Scheduled and ordinary saves leave active add-on jobs and downtime running. On a reload, an unfinished job returns unclaimed and starts again from its first saved step when a companion claims it. An activity that was in progress starts fresh if selected again. Its cooldown begins on completion.
+
+API 1.1 limits a downtime activity's `durationMs` to 1–1,200,000 whole milliseconds (20 minutes). This limit was added before the public API 1.1 tag. [API reference](reference.md)
+
 ## Removing and re-enabling an add-on
 
 Each add-on owns one save section under its add-on ID. Save data lives in the game's `LF_AddonsV1` data, alongside Living Fellows' own world data. Remove an add-on and keep playing. Its voice lines, listeners and tasks go away, and its last saved section stays in the save. Re-enable the same add-on with the same ID to restore the section.

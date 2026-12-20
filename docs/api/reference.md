@@ -523,7 +523,7 @@ Available since API 1.1.
 
 - `candidate` — function(companionId, CampSnapshot): true or CampPoint or nil
 - `cooldownMs` — nonnegative whole milliseconds after verified completion for the same companion and activity
-- `durationMs` — positive whole milliseconds
+- `durationMs` — whole milliseconds from 1 to 1,200,000 (20 minutes)
 - `family` — DowntimeFamily
 - `finish` — optional function(companionId, WorkOutcome), called on the deferred delivery slice
 - `label` — printable ASCII string, at most 48 bytes

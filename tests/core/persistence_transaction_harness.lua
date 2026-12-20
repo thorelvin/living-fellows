@@ -31,7 +31,7 @@ local function verifyWorkStepBoundaries()
     check(baseLife.create({ x = 100, y = 100, z = 0 }) == true, "step save fixture establishes a real camp")
 
     local active, refuses, startDuringCapture = false, false, false
-    local calls = {}
+    local calls, snapshots = {}, {}
     SC.WorkSteps = {
         hasActive = function() return active end,
         cancelAll = function(reason)
@@ -42,7 +42,7 @@ local function verifyWorkStepBoundaries()
         end,
     }
     baseLife.export = function()
-        check(not active, "step ownership is settled before the camp snapshot")
+        snapshots[#snapshots + 1] = active
         if startDuringCapture then
             startDuringCapture, active = false, true
         end
@@ -54,39 +54,38 @@ local function verifyWorkStepBoundaries()
     end
 
     active = true
-    check(persistence.save({}) == true and not active and calls[1] == "save_boundary",
-        "ordinary world save interrupts active steps")
+    check(persistence.save({}) == true and active and #calls == 0 and snapshots[1],
+        "synchronous world save keeps active steps and captures the running camp")
     local oldDocument = store.document
-    active = true
-    check(persistence.requestRemoteCampSave({}) == true and active and #calls == 1
-        and store.document == oldDocument, "an unpublished remote draft leaves live steps alone")
-    persistence.cancelPendingSave("fixture remote draft")
-    startDuringCapture = true
-    check(persistence.requestScheduledSave({}) == true and not active and calls[2] == "save_boundary"
-        and store.document == oldDocument, "scheduled capture interrupts steps before staging")
     local function finishCapture()
         for _ = 1, 100 do
             local status, reason = persistence.pulse()
             if status ~= "yielded" then return status, reason end
         end
     end
-    local status = finishCapture()
-    check(status == "complete" and not active and #calls == 3 and calls[3] == "save_boundary"
-        and store.document ~= oldDocument, "scheduled publication interrupts steps that started during capture")
+    check(persistence.requestRemoteCampSave({}) == true and active and #calls == 0
+        and store.document == oldDocument, "an unpublished remote draft keeps live steps")
+    local status, reason = finishCapture()
+    check(status == "complete" and active and #calls == 0 and store.document == oldDocument,
+        "remote draft collection keeps live steps and the same published document")
 
-    oldDocument, active, refuses = store.document, true, true
-    local saved, reason = persistence.save({})
-    check(saved == false and reason == "fixture_step_cancel_pending" and active and store.document == oldDocument,
-        "a refused cleanup keeps the assigned save document")
-    local requested
-    requested, reason = persistence.requestScheduledSave({})
-    check(requested == false and reason == "fixture_step_cancel_pending" and active and store.document == oldDocument,
-        "a refused cleanup prevents scheduled capture from starting")
-    active, startDuringCapture = false, true
-    check(persistence.requestScheduledSave({}) == true, "an idle camp can start another scheduled save")
+    check(persistence.requestScheduledSave({}) == true and active and #calls == 0
+        and store.document == oldDocument, "scheduled request keeps active steps before staging")
     status, reason = finishCapture()
-    check(status == "failed" and reason == "fixture_step_cancel_pending" and active and store.document == oldDocument,
-        "a refused cleanup at scheduled publication preserves the last complete save")
+    check(status == "complete" and active and #calls == 0 and snapshots[#snapshots]
+        and store.document ~= oldDocument, "scheduled publication keeps active steps after staging")
+
+    oldDocument, active, startDuringCapture = store.document, false, true
+    local returnPublished
+    local requested = persistence.requestCampReturnSave({}, function(document)
+        returnPublished = document
+    end)
+    check(requested == true and not active and #calls == 0, "camp return starts a separate checkpoint")
+    status, reason = finishCapture()
+    check(status == "complete" and active and #calls == 0 and snapshots[#snapshots] == false
+        and store.document ~= oldDocument and returnPublished == store.document,
+        "camp-return publication keeps steps started during capture and publishes once")
+    refuses = true
 
     local originalCamp = baseLife.active()
     local restored

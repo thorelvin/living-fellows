@@ -24,7 +24,7 @@ local movementPhases = { approaching = true, animating = true }
 local timeouts = { selected = 0, approaching = 0, animating = 0, waiting = 0 }
 local arrival = { targetKind = "position", distance = 1.5 }
 local maxSteps, maxDurationMs, moveTimeoutMs = 16, 30000, 60000
-local routeIntervalMs = 250
+local routeIntervalMs, maxActivityDurationMs = 250, 1200000
 
 local function wholeNumber(value, lower, upper)
     return type(value) == "number" and value >= lower and value <= upper and value % 1 == 0
@@ -421,7 +421,7 @@ function Steps.runAdopted(actor, runId, point, pose, durationMs, place)
         if not Steps.poseAvailableForPlace(pose, place) then
             return failRun(actor, run, "pose_unavailable_for_place")
         end
-        if not wholeNumber(durationMs, 1, 2 ^ 53 - 1) then
+        if not wholeNumber(durationMs, 1, maxActivityDurationMs) then
             return failRun(actor, run, "invalid_steps")
         end
         run.bodyPose, run.bodyDuration = { "pose", pose }, durationMs

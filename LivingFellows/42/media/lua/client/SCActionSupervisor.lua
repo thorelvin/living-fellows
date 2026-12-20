@@ -290,7 +290,7 @@ local function failureCategory(reason)
         or string.find(value, "rollback", 1, true) or string.find(value, "reservation", 1, true) then
         return "transaction"
     elseif string.find(value, "command", 1, true) or string.find(value, "danger", 1, true)
-        or value == "death" or value == "actor_removed" or value == "save_boundary" then
+        or value == "death" or value == "actor_removed" then
         return "control"
     elseif string.find(value, "api", 1, true) or string.find(value, "external", 1, true)
         or string.find(value, "unsupported", 1, true)

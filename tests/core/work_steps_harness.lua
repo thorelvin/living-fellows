@@ -135,14 +135,28 @@ check(Steps.cancelActor(sleepy, "job_cancelled") and Steps.status(run) == "cance
     and Supervisor.peekOwner(sleepy) == nil and not Steps.hasActive(), "explicit cancellation releases its token")
 
 local mover = { { "moveTo", x = 106, y = 100, z = 0 } }
+
+do
+    local subject = actor()
+    status, reason, run = Steps.run(subject, "job:move_timeout", mover, owner)
+    assert(status == "running" and subject.moving)
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 59900
+    check(Steps.run(subject, "job:move_timeout", mover, owner) == "running"
+        and Supervisor.isCurrent(run.token), "an unarrived route still owns the mover at 59.9 seconds")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 100
+    status, reason = Steps.run(subject, "job:move_timeout", mover, owner)
+    check(status == "failed" and reason == "work_step_move_timeout"
+        and not subject.route and not Steps.owns(subject) and not Supervisor.isCurrent(run.token),
+        "an unarrived route fails and releases the exact owner at 60 seconds")
+end
 for _, cause in ipairs({ "worker_retired", "role_changed", "off_duty", "camp_abandoned",
-    "save", "restore", "death roster cleanup", "explicit actor removal" }) do
+    "restore_boundary", "base_job_released", "death roster cleanup", "explicit actor removal" }) do
     local subject = actor()
     status, reason, run = Steps.run(subject, cause, mover, owner)
     assert(status == "running" and subject.moving)
     if cause == "death roster cleanup" or cause == "explicit actor removal" then
         assert(Supervisor.releaseActor(subject, cause))
-    elseif cause == "camp_abandoned" or cause == "save" or cause == "restore" then
+    elseif cause == "camp_abandoned" or cause == "restore_boundary" then
         assert(Steps.cancelAll(cause))
     else
         assert(Steps.cancelActor(subject, cause))
@@ -307,9 +321,9 @@ do
         and not Steps.ownsAdopted(paused, "activity:another")
         and Steps.adopt(paused, pauseId, parent) and dispatches == startingCalls,
         "enrolment is exact, idempotent and starts no native work")
-    check(Steps.cancelAll("save_boundary") and parent.phase == "cancelled"
+    check(Steps.cancelActor(paused, "left_base_duty") and parent.phase == "cancelled"
         and not Steps.hasActive() and not Supervisor.isCurrent(parent),
-        "save can cancel a downtime owner before any approach or body dispatch")
+        "leaving base duty releases a downtime owner before any approach or body dispatch")
 
     local subject = actor()
     local id = "activity:point"
@@ -345,6 +359,31 @@ do
         "native exit can keep a completed body enrolled without starting another visual")
     check(Steps.detach(subject, id, "body_complete") and Supervisor.isCurrent(parent)
         and not Steps.hasActive(), "detach forgets the runner without cancelling its parent")
+    assert(Supervisor.complete(parent))
+
+    local longest = actor()
+    id = "activity:longest"
+    parent = adopt(longest, id)
+    for slice = 1, 40 do
+        check(Steps.runAdopted(longest, id, nil, "work_hands", 1200000, "seat") == "running"
+            and longest.visual.duration == 30000 and Supervisor.isCurrent(parent),
+            "the 20-minute activity keeps one owner in each permitted slice")
+        longest.visual.started = true
+        SC_TEST_CLOCK = SC_TEST_CLOCK + 30000
+        check(Steps.runAdopted(longest, id, nil, "work_hands", 1200000, "seat")
+            == (slice == 40 and "completed" or "running") and not longest.visual,
+            "the longest permitted activity completes on its exact deadline")
+    end
+    assert(Steps.detach(longest, id, "body_complete"))
+    assert(Supervisor.complete(parent))
+
+    local tooLong = actor()
+    id = "activity:too_long"
+    parent = adopt(tooLong, id)
+    local invalid, why = Steps.runAdopted(tooLong, id, nil, "work_hands", 1200001, "seat")
+    check(invalid == "failed" and why == "invalid_steps" and not tooLong.visual,
+        "the runner refuses a duration one millisecond over the cap before native work")
+    assert(Steps.detach(tooLong, id, why))
     assert(Supervisor.complete(parent))
 
     local overshoot = actor()

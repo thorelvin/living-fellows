@@ -185,7 +185,7 @@ local Descriptor = {
                 name = "string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes",
                 label = "printable ASCII string, at most 48 bytes",
                 family = "DowntimeFamily", place = "DowntimePlace", pose = "WorkPose supported by the place",
-                durationMs = "positive whole milliseconds",
+                durationMs = "whole milliseconds from 1 to 1,200,000 (20 minutes)",
                 cooldownMs = "nonnegative whole milliseconds after verified completion for the same companion and activity",
                 candidate = "function(companionId, CampSnapshot): true or CampPoint or nil",
                 finish = "optional function(companionId, WorkOutcome), called on the deferred delivery slice",

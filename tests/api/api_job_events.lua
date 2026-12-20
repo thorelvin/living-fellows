@@ -167,12 +167,12 @@ local running = apiJob({ { "wait", 100 } })
 local runtime = {}
 assert(SC.BaseWork.update(worker, nil, runtime) and Steps.owns(worker, running.id))
 record("add-on begins", running, "start", "active")
-assert(Steps.cancelAll("save_boundary") and not Steps.owns(worker, running.id))
-record("add-on native save cancellation", running, "finish:cancelled", "active")
+assert(Life.setDuty(id, false) and not Steps.owns(worker, running.id))
+record("add-on duty exit cancellation", running, "finish:cancelled", "pending")
 assert(#private == 1 and private[1][1] == running.id and private[1][2] == "cancelled")
-assert(Life.releaseJob(running.id, id))
-record("add-on lease release deduplicates native cancellation", running, "", "pending")
 assert(Life.cancelJob(running.id))
+record("add-on final cancel deduplicates duty exit", running, "", "absent")
+assert(Life.setDuty(id, true))
 assert(SC.BaseWork.reset(worker))
 
 local failure = apiJob({ { "pose", "work_hands", 100 } })
@@ -191,6 +191,37 @@ for number = 1, 3 do
 end
 SC.GameplayUtil.move = move
 assert(#private == 2 and private[2][1] == failure.id and private[2][2] == "failed")
+
+do
+    local timed = apiJob({ { "moveTo", x = 6, y = 3, z = 0 } })
+    local update = SC.CampJobs.definition(kind).update.method
+    local requestAny = SC.Navigation.requestAny
+    SC.Navigation.requestAny = function(subject, ...)
+        if subject == worker then return true, "path_pending" end
+        return requestAny(subject, ...)
+    end
+    assert(claim(timed) == "job_claimed" and Life.touchJob(timed.id, id, "active"))
+    local startedAt = F.clock
+    assert(update(worker, nil, timed) and Steps.owns(worker, timed.id))
+    tasks["api.events"](F.clock, 100)
+    assert(#received == 1 and received[1][1] == "start" and received[1][2].job == timed.id)
+    received = {}
+    F.clock = startedAt + 59900
+    assert(Life.touchJob(timed.id, id, "active"))
+    assert(update(worker, nil, timed) and Steps.owns(worker, timed.id))
+    assert(timed.target.failures == 0 and timed.state == "active")
+    F.clock = startedAt + 60000
+    assert(update(worker, nil, timed) and not Steps.owns(worker, timed.id))
+    SC.Navigation.requestAny = requestAny
+    assert(timed.target.failures == 1 and timed.state == "blocked"
+        and timed.blocker == "work_step_move_timeout", "the 60-second timeout counts as one failed job attempt")
+    tasks["api.events"](F.clock, 100)
+    assert(#received == 1 and received[1][1] == "finish" and received[1][2].job == timed.id
+        and received[1][2].outcome == "failed", "the timeout queues exactly one failed event")
+    received = {}
+    assert(Life.cancelJob(timed.id))
+    assert(SC.BaseWork.reset(worker))
+end
 
 local function zone(zoneType, x, y)
     local point = F.cell:getGridSquare(x, y, 0)

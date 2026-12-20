@@ -770,6 +770,15 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Core 'camp_job_contract_harness.lua')) }
+@{ Name = 'api-work-save-boundaries'; Extended = $true; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiJobs.lua'),
+    (Join-Path $Client 'SCApiDowntime.lua'),
+    (Join-Path $Client 'SCApiViews.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCWorkSteps.lua'),
+    (Join-Path $Core 'api_work_save_boundaries_harness.lua')) }
 @{ Name = 'persistence-transaction'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
