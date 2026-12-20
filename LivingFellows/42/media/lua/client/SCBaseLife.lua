@@ -5449,6 +5449,19 @@ function BaseLife.forgetGoneResident(id)
     return true
 end
 
+local function reconcileExpiredJob(job)
+    local reconcile = SC.BaseWork and SC.BaseWork.reconcileExpiredJob
+    local settled, reason = false, "base_work_recovery_unavailable"
+    if type(reconcile) == "function" then
+        local called
+        called, settled, reason = pcall(reconcile, job, job.reservedBy)
+        if not called then settled, reason = false, settled end
+    end
+    if settled == true then return true end
+    job.blocker = cleanText(reason, "expired_job_recovery_pending", 160)
+    return false, job.blocker
+end
+
 local function releaseExpiredJob(job)
     -- A brief hotwire detour can outlast the camp lease. Keep the exact job
     -- with its worker while the unavailable-storage return is deferred.
@@ -5463,8 +5476,8 @@ local function releaseExpiredJob(job)
     if job.state == "reserved" then
         if BaseLife.releaseGoneWorkerJob(job) then return true end
         if SC.CampJobs.isMedicalVisit(job) then
-            local settled, why = SC.BaseWork.reconcileExpiredJob(job, job.reservedBy)
-            if settled ~= true then job.blocker=why return false,why end
+            local settled, reason = reconcileExpiredJob(job)
+            if not settled then return false, reason end
         end
         job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
         job.updatedAt = now()
@@ -5473,17 +5486,8 @@ local function releaseExpiredJob(job)
         return true
     end
     if job.state ~= "active" then return false, "job_not_active" end
-    local ownerId = job.reservedBy
-    local settled, reason = false, "base_work_recovery_unavailable"
-    if SC.BaseWork and type(SC.BaseWork.reconcileExpiredJob) == "function" then
-        local called
-        called, settled, reason = pcall(SC.BaseWork.reconcileExpiredJob, job, ownerId)
-        if not called then settled, reason = false, settled end
-    end
-    if settled ~= true then
-        job.blocker = cleanText(reason, "expired_job_recovery_pending", 160)
-        return false, job.blocker
-    end
+    local settled, reason = reconcileExpiredJob(job)
+    if not settled then return false, reason end
     if job.state == "cancelled" then return true end
     job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
     job.updatedAt, job.blocker = now(), nil

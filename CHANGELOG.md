@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.412 - Settle medical visits once
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Cancel medical visits once when patients leave camp duty, let other visits proceed after a refusal, and keep expiring medical leases recoverable.
+
 ## 0.27.411 - Release temporary pickup radio handles
 
 Bridge protocol 42.22-isocompanion-41.

@@ -48,6 +48,8 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiVoice.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_voice_harness.lua'))
 }
+@{ Name = 'behaviour.medical-visit-expiry'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'medical_visit_expiry_harness.lua')) }
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }
