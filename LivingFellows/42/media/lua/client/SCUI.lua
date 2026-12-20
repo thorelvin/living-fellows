@@ -15,6 +15,7 @@ require "SCUIBridge"
 require "SCMedicalUI"
 require "SCUIFormat"
 require "SCUIPixels"
+if type(require) == "function" then require "SCSupplyCategories" end
 require "SCUIExpeditions"
 require "SCUIHomeTrip"
 require "SCCompanionView"
@@ -176,28 +177,7 @@ local WEAPON_PRIORITIES = {
     { id = "firearm", key = "UI_SC_Select_WeaponFirearm" },
     { id = "quiet", key = "UI_SC_Select_WeaponQuiet" },
 }
-local BASE_STORAGE_CATEGORIES = {
-    { id = "food", key = "UI_SC_Base_Storage_food" },
-    { id = "fresh_food", key = "UI_SC_Base_Storage_fresh_food" },
-    { id = "preservation_supplies", key = "UI_SC_Base_Storage_preservation_supplies" },
-    { id = "preserved_reserve", key = "UI_SC_Base_Storage_preserved_reserve" },
-    { id = "water", key = "UI_SC_Base_Storage_water" },
-    { id = "medical", key = "UI_SC_Base_Storage_medical" },
-    { id = "tools", key = "UI_SC_Base_Storage_tools" },
-    { id = "construction", key = "UI_SC_Base_Storage_construction" },
-    { id = "crafting", key = "UI_SC_Base_Storage_crafting" },
-    { id = "literature", key = "UI_SC_Base_Storage_literature" },
-    { id = "weapons", key = "UI_SC_Base_Storage_weapons" },
-    { id = "ammunition", key = "UI_SC_Base_Storage_ammunition" },
-    { id = "clothing", key = "UI_SC_Base_Storage_clothing" },
-    { id = "valuables", key = "UI_SC_Base_Storage_valuables" },
-    { id = "general", key = "UI_SC_Base_Storage_general" },
-    { id = "output", key = "UI_SC_Base_Storage_output" },
-    { id = "memorial", key = "UI_SC_Base_Storage_memorial" },
-    { id = "farming", key = "UI_SC_Base_Storage_farming" },
-    { id = "milk", key = "UI_SC_Base_Storage_milk" },
-    { id = "manure", key = "UI_SC_Base_Storage_manure" },
-}
+local BASE_STORAGE_CATEGORIES = SC.SupplyCategories.storageOptions
 local BASE_RESERVE_LEVELS = {
     { id = 0, key = "UI_SC_Base_Reserve_0" },
     { id = 1, key = "UI_SC_Base_Reserve_1" },

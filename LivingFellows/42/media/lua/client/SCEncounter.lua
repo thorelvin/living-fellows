@@ -8,6 +8,9 @@ if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGa
 if not SC.Performance and type(require) == "function" then pcall(require, "SCPerformance") end
 require "SCScavengeLoot"
 local Loot = SC.ScavengeLoot
+if type(require) == "function" then require "SCSupplyCategories" end
+local Supply = SC.SupplyCategories
+local addedSupplyCategories = Supply.added
 
 SC.Encounter = SC.Encounter or {}
 local Encounter = SC.Encounter
@@ -31,7 +34,8 @@ local function manualEquipmentOnly(item)
         and SC.Logistics.manualOnlyFilterMask(item) == true
 end
 
-local function matchesSupplyRequest(requestedCategory, category)
+local function matchesSupplyRequest(requestedCategory, category, item)
+    if addedSupplyCategories[requestedCategory] then return Supply.matchesAdded(requestedCategory, item) end
     return requestedCategory == "useful" and category ~= nil
         or requestedCategory == category
 end
@@ -929,25 +933,7 @@ local function currentNeeds(actor, commands)
     }
 end
 
-local function itemCategory(item)
-    local utility = U()
-    local itemType = string.lower(utility.itemType(item))
-    local category, categoryOk = utility.call(item, "getCategory")
-    category = categoryOk and string.lower(tostring(category)) or ""
-    if string.find(itemType, "bandage", 1, true)
-        or string.find(itemType, "rippedsheet", 1, true)
-        or string.find(itemType, "disinfect", 1, true)
-        or string.find(itemType, "painkiller", 1, true)
-        or string.find(itemType, "antibiotic", 1, true) then return "medicine" end
-    if string.find(itemType, "water", 1, true) or U().itemHasTag(item, "WaterContainer") then return "water" end
-    if category == "food" or U().hasMethod(item, "getCalories") then return "food" end
-    if string.find(itemType, "ammo", 1, true)
-        or string.find(itemType, "bullet", 1, true)
-        or string.find(itemType, "shell", 1, true) then return "ammunition" end
-    if U().instanceOf(item, "HandWeapon") or U().hasMethod(item, "getMaxDamage") then return "weapon" end
-    if category == "clothing" then return "clothing" end
-    return nil
-end
+local itemCategory = Supply.itemCategory
 
 local function usableMeleeWeapon(item)
     if not item then return false end
@@ -1008,8 +994,15 @@ local function itemNeedScore(actor, item, needs, commands, audit, sourceStorage)
     end
     local utility = U()
     category = itemCategory(item)
+    local requested = type(commands) == "table" and commands.scavengeRequestedCategory
+    local added = addedSupplyCategories[requested]
+    if added then
+        if not Supply.matchesAdded(requested, item) then return 0, category end
+        category = category or "general"
+    end
     if not category then return 0, nil end
     score = (needs[category] or 0) * 60
+    if added then score = math.max(score, 320) end
     local condition, conditionOk = utility.call(item, "getCondition")
     local maximum, maxOk = utility.call(item, "getConditionMax")
     if conditionOk and maxOk and maximum and maximum > 0 then score = score * condition / maximum end
@@ -1026,44 +1019,9 @@ local function itemNeedScore(actor, item, needs, commands, audit, sourceStorage)
     return score, category
 end
 
--- Where Build 42 actually puts weapons. Taken from the game's own loot tables
--- rather than guessed: every room type below is one that Distributions.lua
--- links to a weapon-bearing entry in ProceduralDistributions.lua (gun and
--- knife stores and their stockrooms, tool stores, hunting and army surplus,
--- pawn shops, the bat/golf/knife factories and their shipping bays, camping
--- and outdoor supply, sports and gym storage, plus the ordinary domestic
--- fallbacks -- kitchens for knives, garages and sheds for tools).
-local logicalWeaponRoomTokens = {
-    "gun", "knife", "tool", "hunting", "army", "military", "pawn",
-    "camping", "outdoor", "sport", "baseball", "golf", "bat",
-    "garage", "shed", "kitchen", "storage", "warehouse", "factory",
-    "shipping", "workshop", "mechanic", "maintenance", "construction",
-    "closet", "attic", "gym",
-}
-
--- Container types the same tables sit in, most productive first. displaycase
--- and metal_shelves are where store weapons live; militarylocker/militarycrate
--- carry the army tables.
-local logicalWeaponContainerTokens = {
-    "displaycase", "metal_shelves", "militarylocker", "militarycrate",
-    "locker", "crate", "counter", "toolcabinet", "toolbox", "workbench",
-    "cupboard", "cabinet", "shelf", "smallbox", "cardboardbox", "metal",
-}
-
-local categoryRoomTokens = {
-    food = { "kitchen", "diner", "restaurant", "cafe", "grocery", "bar", "pantry" },
-    water = { "kitchen", "bathroom", "camping", "outdoor" },
-    medicine = { "medical", "clinic", "hospital", "pharmacy", "bathroom", "firstaid" },
-    tools = { "garage", "shed", "workshop", "mechanic", "maintenance", "tool",
-        "hardware", "construction", "factory", "warehouse" },
-    construction = { "construction", "hardware", "warehouse", "shed", "garage",
-        "factory", "workshop" },
-    crafting = { "workshop", "shed", "garage", "hardware", "craft", "sewing",
-        "storage", "factory" },
-    ammunition = { "gun", "army", "military", "police", "hunting", "pawn" },
-    literature = { "library", "school", "office", "bookstore", "classroom" },
-    clothing = { "clothing", "wardrobe", "closet", "bedroom", "laundry" },
-}
+local logicalWeaponRoomTokens = Supply.weaponRoomTokens
+local logicalWeaponContainerTokens = Supply.weaponContainerTokens
+local categoryRoomTokens = Supply.roomTokens
 
 local function containsAny(value, tokens)
     value = string.lower(tostring(value or ""))
@@ -1114,6 +1072,11 @@ function Encounter._roomAffinityBonus(container, owner, wanted)
         if tokens ~= nil then
             if containsAny(roomName, tokens) then bonus = bonus + 30 end
             if typeOk and containsAny(containerType, tokens) then bonus = bonus + 10 end
+        else
+            local added = addedSupplyCategories[category]
+            if added and added.roomContains and containsAny(roomName, added.roomContains) then
+                bonus = bonus + 30
+            end
         end
     end
     return bonus
@@ -1483,7 +1446,7 @@ local function lootEvaluation(actor, item, node, needs, commands, audit, project
         if (tonumber(value) or 0) > score then score, category = value, wanted or "personal" end
     end
     if commands.scavengeRequestedCategory ~= nil then
-        if not matchesSupplyRequest(commands.scavengeRequestedCategory, supplyCategory) then return 0 end
+        if not matchesSupplyRequest(commands.scavengeRequestedCategory, supplyCategory, item) then return 0 end
         category = supplyCategory
     end
     return score, category, band
@@ -2918,7 +2881,10 @@ local function commitTask(actor, state, task, commands, audit, time)
                 if SC.Logistics and SC.Logistics.lootChoice then
                     choice = Encounter._chooseLoot(actor, row.item, row.category, projection,
                         current, storage, extras, row, ordinaryField)
-                else choice = row end
+                elseif not addedSupplyCategories[task.scavengeRequestedCategory]
+                    or Supply.matchesAdded(task.scavengeRequestedCategory, row.item) then
+                    choice = row
+                end
                 if choice then
                     -- lootChoice has just checked this exact destination's
                     -- native filters and capacity. It is not a cached verdict.
@@ -2942,7 +2908,7 @@ local function commitTask(actor, state, task, commands, audit, time)
                             SC.Logistics.noteScavengedItem(actor, row.item)
                         end
                         local requested = task.scavengeRequestedCategory ~= nil
-                            and matchesSupplyRequest(task.scavengeRequestedCategory, row.category)
+                            and matchesSupplyRequest(task.scavengeRequestedCategory, row.category, row.item)
                         state.lastLoot = { type = row.itemType, name = row.itemName,
                             category = row.category, source = task.sourceKind, destination = choice.destinationKind,
                             destinationName = choice.destinationName, time = time, verified = receipt ~= nil,

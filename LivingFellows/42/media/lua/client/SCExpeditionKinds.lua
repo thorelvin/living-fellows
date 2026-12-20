@@ -8,6 +8,7 @@
 LivingFellows = LivingFellows or {}
 
 local SC = LivingFellows
+if not SC.SupplyCategories and type(require) == "function" then require "SCSupplyCategories" end
 if not SC.ExpeditionPhases and type(require) == "function" then require "SCExpeditionPhases" end
 local Phases = SC.ExpeditionPhases
 local Kinds = {}
@@ -79,11 +80,14 @@ end
 function Report.copyOrdinaryReport(value)
     return { at = value.at, collected = value.collected,
         requested = value.requested, phase = value.phase,
-        kind = value.kind, mode = value.mode, carried = value.carried, stored = value.stored }
+        kind = value.kind, mode = value.mode, carried = value.carried, stored = value.stored,
+        supplyCategory = value.kind == nil and value.supplyCategory or nil }
 end
 
 function Report.validSearchReport(value, validHour)
-    return Report.ordinaryReport(value, validHour, 16, 1, 8)
+    local named = value.supplyCategory ~= nil
+    return (not named or SC.StableValue.isAddonKind(value.supplyCategory))
+        and Report.ordinaryReport(value, validHour, 16, 1, named and 16 or 8)
 end
 
 function Report.validScoutReport(value, validHour)
@@ -651,6 +655,10 @@ function TripRadio.ordinaryReport(active, routeNote, context)
         mode = wood and work.request.mode or nil,
         carried = counts and ((counts.carried or 0) + (counts.loaded or 0)), stored = counts and 0 }
     if scouting then return report, TripRadio.kinds.scout.radio.describeScout(scout, report, routeNote, context.speech) end
+    if not wood then
+        local category = SC.SupplyCategories.byId(work.request.category)
+        report.supplyCategory = category and category.added and category.id or nil
+    end
     local policy = wood and wood.radio or Kinds.forRequest(work.request).radio
     return report, TripRadio.supplyDetail(policy.supplyTopic and policy or TripRadio.kinds.search.radio,
         report, routeNote, context.speech)
@@ -1493,6 +1501,7 @@ function Kinds.deliveryPresentation(kind)
 end
 function Kinds.byMap(key) return byMap[key] end
 function Kinds.byDelivery(key) return byDelivery[key] end
+function Kinds.supportsNamedSupplyDelivery(kind) return kind.integration == searchIntegration end
 function Kinds.byReport(key)
     if key == nil then return byId.search end
     return byReport[key]

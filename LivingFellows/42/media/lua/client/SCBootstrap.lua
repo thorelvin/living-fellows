@@ -192,6 +192,7 @@ require "SCPersonalItems"
 require "SCRelationship"
 require "SCObjectives"
 require "SCJournal"
+if type(require) == "function" then require "SCSupplyCategories" end
 require "SCBaseLife"
 require "SCLogYard"
 require "SCBaseVisuals"
@@ -689,6 +690,7 @@ local function onInitGlobalModData(isNewGame)
         end
         SC.ApiHost.seal()
     end
+    SC.SupplyCategories.seal()
     if SC.CampJobs then SC.CampJobs.seal() end
     if SC.DowntimeActivities then SC.DowntimeActivities.seal() end
     -- Old-world teardown can still report failures after leaving play.

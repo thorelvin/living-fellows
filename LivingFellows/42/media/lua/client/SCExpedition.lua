@@ -6,6 +6,7 @@ require "SCExpeditionKinds"
 require "SCExpeditionPhases"
 require "SCExpeditionTrapLine"
 require "SCExpeditionNotes"
+if type(require) == "function" then require "SCSupplyCategories" end
 require "SCForceEntry"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
@@ -28,12 +29,7 @@ local TEST_RADIO_PRESET = "Living Fellows Team"
 Expedition.TEAM_RADIO_CHANNEL = TEST_RADIO_CHANNEL
 local startReturnFromSite
 local retryInboundRoute
-local SUPPLY_CATEGORIES = {
-    useful = true, fish = true, trap_line = true, forage = true,
-    food = true, water = true, medicine = true, ammunition = true,
-    weapon = true, tools = true, construction = true, crafting = true,
-    farming = true, clothing = true, container = true, literature = true,
-}
+local SUPPLY_CATEGORIES = SC.SupplyCategories.requestIds
 local MISSION_DOCTRINES = {
     stealth = true, close_defense = true, weapons_free = true,
 }
@@ -224,14 +220,15 @@ local function copySite(value)
 end
 
 local function validRequest(value)
-    return type(value) == "table"
-        and SUPPLY_CATEGORIES[value.category] == true
-        and (value.category == "forage" and SC.ForageExpedition
-            and SC.ForageExpedition.focus(value.focus) ~= nil
+    if type(value) ~= "table" or SUPPLY_CATEGORIES[value.category] ~= true then return false end
+    if value.category == "forage" then
+        return SC.ForageExpedition ~= nil and SC.ForageExpedition.focus(value.focus) ~= nil
             and value.quantity == SC.ForageExpedition.MAX_CARGO
-            or value.category ~= "forage" and value.focus == nil and type(value.quantity) == "number"
-            and value.quantity >= 1 and value.quantity <= 8
-            and value.quantity == math.floor(value.quantity))
+    end
+    local maximum = SC.SupplyCategories.byId(value.category).maxQuantity
+    return value.focus == nil and type(value.quantity) == "number"
+        and value.quantity >= 1 and value.quantity <= maximum
+        and value.quantity == math.floor(value.quantity)
 end
 
 local function copyRequest(value)

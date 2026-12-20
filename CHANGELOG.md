@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.421 - Unify Search supply categories
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Centralize stock supply and storage rules, and prepare bounded named Search categories without changing stock requests.
+
 ## 0.27.420 - Share stock trip templates
 
 Bridge protocol 42.22-isocompanion-41.

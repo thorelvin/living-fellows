@@ -10,6 +10,7 @@ if not SC.StableValue and type(require) == "function" then pcall(require, "SCSta
 if not SC.BaseObjectRef and type(require) == "function" then pcall(require, "SCBaseObjectRef") end
 if not SC.Topology and type(require) == "function" then pcall(require, "SCTopology") end
 if not SC.FarmStorage and type(require) == "function" then require "SCFarmStorage" end
+if type(require) == "function" then require "SCSupplyCategories" end
 
 SC.BaseLife = SC.BaseLife or {}
 local BaseLife = SC.BaseLife
@@ -25,13 +26,7 @@ BaseLife.ZONE_TYPES = {
     burial = true, pyre = true, parking = true, log_yard = true,
     sorting_floor = true, trash_pile = true,
 }
-BaseLife.STORAGE_CATEGORIES = {
-    food = true, fresh_food = true, water = true, medical = true, tools = true, construction = true,
-    crafting = true, literature = true, weapons = true, ammunition = true, clothing = true,
-    general = true, valuables = true,
-    output = true, memorial = true, farming = true, milk = true, manure = true,
-    preservation_supplies = true, preserved_reserve = true,
-}
+BaseLife.STORAGE_CATEGORIES = SC.SupplyCategories.storageIds
 BaseLife.JOB_TYPES = SC.CampJobs.types
 BaseLife.GATHER_MATERIALS = {
     logs = "Base.Log",

@@ -85,6 +85,10 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Combat|GuardPost|MeleeKiting)\.lua$') {
             'LivingFellows/42/media/lua/client/SCCombatActionTypes.lua'
         }
+        if ($production.Name -cmatch '^SC(?:BaseLife|Bootstrap|Encounter|Expedition(?:Kinds|Integration)?|Logistics|UI(?:Context|Expeditions|ExpeditionPresets|HomeTrip)?)\.lua$') {
+            'LivingFellows/42/media/lua/shared/SCStableValue.lua'
+            'LivingFellows/42/media/lua/client/SCSupplyCategories.lua'
+        }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Car)?|HomeTrip)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionPhases.lua'
         }

@@ -24,7 +24,24 @@ do
     }
     SC.HandoverRescue = {prepareReset = function() return false, "old loader" end, reset = function() end}
     SC.GridRadio.reset = function() end
+    check(SC.API.addon({
+        id = "test.bootstrap", name = "Bootstrap fixture", version = "1.0", api = "1.0",
+    }), "the fixture registers its owner before bootstrap")
+    SC.ApiHost.bindAtSeal("supply-test", function(record)
+        if record.id ~= "test.bootstrap" then return true end
+        return SC.SupplyCategories.add({
+            id = "test.bootstrap:search", label = "Search fixture", items = { "Base.Garlic" },
+        })
+    end)
     SC.Persistence.bindWorldStore = function()
+        check(SC.SupplyCategories.byId("test.bootstrap:search") ~= nil,
+            "the API binder registers Search supplies before the category registry seals")
+        local added, blocked = SC.SupplyCategories.add({
+            id = "test.bootstrap:late", label = "Late fixture", items = { "Base.Garlic" },
+        })
+        check(added == false and blocked == "api_sealed"
+                and SC.SupplyCategories.byId("test.bootstrap:late") == nil,
+            "Search supply registration seals before persistence binds")
         local handle, reason = SC.API.addon({
             id = "late.bootstrap", name = "Late bootstrap", version = "1.0", api = "1.0",
         })

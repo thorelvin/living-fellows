@@ -854,14 +854,17 @@ local function walkInventory(container, limit, callback, visited)
     end)
 end
 
-local function unsafeFood(item)
+local function unsafeFood(item, allowInedible)
     local rotten, rottenOk = U().call(item, "isRotten")
     local burnt, burntOk = U().call(item, "isBurnt")
     local dangerous, dangerousOk = U().call(item, "isbDangerousUncooked")
     local cooked, cookedOk = U().call(item, "isCooked")
     local poison, poisonOk = U().call(item, "getPoisonPower")
-    local script, scriptOk = U().call(item, "getScriptItem")
-    local cantEat, cantEatOk = U().call(script, "isCantEat")
+    local script, scriptOk, cantEat, cantEatOk
+    if not allowInedible then
+        script, scriptOk = U().call(item, "getScriptItem")
+        cantEat, cantEatOk = U().call(script, "isCantEat")
+    end
     if rottenOk and rotten then return true end
     if burntOk and burnt then return true end
     if dangerousOk and dangerous and (not cookedOk or cooked ~= true) then return true end
@@ -870,7 +873,10 @@ local function unsafeFood(item)
     return false
 end
 
-local function isSafeFood(item)
+local function isSafeFood(item, allowInedible)
+    -- A named Search can collect a medicinal ingredient that is not a meal.
+    -- Its condition still matters, and it remains ineligible for consumption.
+    if allowInedible == true then return item ~= nil and not unsafeFood(item, true) end
     if not U().instanceOf(item, "Food") and not U().hasMethod(item, "getHungerChange") then
         return false
     end
@@ -940,8 +946,8 @@ local function isSafeWaterItem(item)
     return sourceOk and source == true
 end
 
-function Needs.isSafeFoodItem(item)
-    return isSafeFood(item)
+function Needs.isSafeFoodItem(item, allowInedible)
+    return isSafeFood(item, allowInedible)
 end
 
 function Needs.isSafeWaterItem(item)

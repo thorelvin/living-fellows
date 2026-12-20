@@ -104,7 +104,7 @@ SCExpedition.lua	travelBudgetPhase	0	2	0	0	Existing shared expedition path still
 SCExpedition.lua	unstartedSearchReturn	0	3	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	updateWaypointCohesion	0	4	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	useReachedTrailForReturn	1	0	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	validRequest	0	0	2	0	Existing shared expedition path still names an individual trip type.
+SCExpedition.lua	validRequest	0	0	1	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	validSearch	0	0	1	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	validateScoutPlan	0	2	0	1	Existing shared expedition path still names an individual trip type.
 SCExpeditionCar.lua	Car._hasFieldStopReceipt	0	1	0	0	Approved Send Home stop receipt check for a settled field car that streams out.

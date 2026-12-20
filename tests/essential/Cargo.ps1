@@ -781,6 +781,18 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Core 'expedition_integration_fixture.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Core 'expedition_integration_harness.lua')) }
+@{ Name = 'added-search-trip-delivery'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Core 'expedition_integration_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCSupplyCategories.lua'),
+    (Join-Path $Client 'SCExpeditionPhases.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Gameplay 'supply_categories_trip_delivery_harness.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path $Gameplay 'supply_categories_trip_delivery_harness.lua')) }
 @{ Name = 'wood-expedition-integration'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Core 'expedition_integration_fixture.lua'),
@@ -1510,8 +1522,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Gameplay 'camp_supply_budget_harness.lua')) }
-@{ Name = 'supply-categories'; Extended = $true
-    Golden = (Join-Path $Gameplay 'supply_categories.golden.txt'); Files = @(
+$supplyCategoriesFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Gameplay 'expedition_matrix_fixture.lua'),
     (Join-Path $Gameplay 'supply_categories_fixture.lua'),
@@ -1546,7 +1557,18 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCUIExpeditions.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
-    (Join-Path $Gameplay 'supply_categories_harness.lua')) }
+    (Join-Path $Gameplay 'supply_categories_harness.lua'))
+foreach ($supplyScenario in @('supply-categories', 'supply-categories-with-added')) {
+    $sources = if ($supplyScenario -eq 'supply-categories-with-added') {
+        $supplyCategoriesFiles[0..($supplyCategoriesFiles.Count - 2)] + @(
+            (Join-Path $Gameplay 'supply_categories_addon_setup.lua'),
+            (Join-Path $Gameplay 'supply_categories_harness.lua'))
+    } else {
+        $supplyCategoriesFiles
+    }
+    @{ Name = $supplyScenario; Extended = $true
+        Golden = (Join-Path $Gameplay 'supply_categories.golden.txt'); Files = $sources }
+}
 
 @{ Name = 'supply-policy'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCCall.lua'),

@@ -2,6 +2,7 @@
 -- Home-trip sheet. Only update() may ask the backend to plan a route.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if type(require) == "function" then require "SCSupplyCategories" end
 SC.UIHomeTrip = SC.UIHomeTrip or {}
 local HomeUI = SC.UIHomeTrip
 local GROUPS = { "alpha", "bravo", "charlie" }
@@ -1107,7 +1108,7 @@ function HomeUI.viewStructureSignature()
         parts[#parts + 1] = tostring(member.cleanupDone)
         parts[#parts + 1] = tostring(member.dutyDone)
         parts[#parts + 1] = tostring(member.dutyReason)
-        for _, category in ipairs({ "food", "water", "medicine", "ammunition" }) do
+        for _, category in ipairs(SC.SupplyCategories.restockCategories) do
             parts[#parts + 1] = tostring(member.restocked and member.restocked[category])
             parts[#parts + 1] = tostring(member.shortages and member.shortages[category])
         end

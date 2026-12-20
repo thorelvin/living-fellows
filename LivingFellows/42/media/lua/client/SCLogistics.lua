@@ -22,6 +22,9 @@ if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGa
 SC.Logistics = SC.Logistics or {}
 local Logistics = SC.Logistics
 require "SCMedicKit"
+if type(require) == "function" then require "SCSupplyCategories" end
+local Supply = SC.SupplyCategories
+local addedSupplyCategories = Supply.added
 local states = setmetatable({}, { __mode = "k" })
 local pendingGifts = setmetatable({}, { __mode = "k" })
 local storageFor
@@ -100,82 +103,9 @@ function HabitStock.hasUse(item)
     return amount ~= nil and use ~= nil and use > 0 and amount + 0.00001 >= use
 end
 
-local profiles = {
-    generalist = {
-        target = { food = 2, water = 2, medicine = 3, weapon = 2,
-            ammunition = 4, clothing = 1, tools = 1, construction = 1,
-            crafting = 1, farming = 1, container = 1 },
-        keep = { food = 1, water = 1, medicine = 2, weapon = 1,
-            ammunition = 0, clothing = 0, tools = 0, construction = 0,
-            crafting = 0, farming = 0, container = 1 },
-    },
-    guard = {
-        target = { food = 2, water = 2, medicine = 3, weapon = 3,
-            ammunition = 10, clothing = 1, tools = 1, construction = 0,
-            crafting = 0, farming = 1, container = 1 },
-        keep = { food = 1, water = 1, medicine = 2, weapon = 1,
-            ammunition = 3, clothing = 0, tools = 0, construction = 0,
-            crafting = 0, farming = 0, container = 1 },
-    },
-    builder = {
-        target = { food = 2, water = 2, medicine = 2, weapon = 1,
-            ammunition = 2, clothing = 1, tools = 5, construction = 12,
-            crafting = 6, farming = 1, container = 1 },
-        keep = { food = 1, water = 1, medicine = 1, weapon = 1,
-            ammunition = 0, clothing = 0, tools = 2, construction = 2,
-            crafting = 1, farming = 0, container = 1 },
-    },
-    quartermaster = {
-        target = { food = 6, water = 4, medicine = 6, weapon = 3,
-            ammunition = 12, clothing = 4, tools = 4, construction = 16,
-            crafting = 12, farming = 1, container = 2 },
-        keep = { food = 2, water = 2, medicine = 2, weapon = 1,
-            ammunition = 2, clothing = 1, tools = 1, construction = 1,
-            crafting = 1, farming = 0, container = 1 },
-    },
-    medic = {
-        target = { food = 2, water = 2, medicine = 10, weapon = 1,
-            ammunition = 3, clothing = 1, tools = 1, construction = 0,
-            crafting = 2, farming = 1, container = 1 },
-        keep = { food = 1, water = 1, medicine = 5, weapon = 1,
-            ammunition = 0, clothing = 0, tools = 0, construction = 0,
-            crafting = 0, farming = 0, container = 1 },
-    },
-    farmer = {
-        target = { food = 3, water = 3, medicine = 2, weapon = 1,
-            ammunition = 2, clothing = 1, tools = 2, construction = 0,
-            crafting = 1, farming = 2, container = 1 },
-        keep = { food = 1, water = 1, medicine = 1, weapon = 1,
-            ammunition = 0, clothing = 0, tools = 1, construction = 0,
-            crafting = 0, farming = 0, container = 1 },
-    },
-}
-
-local storageCategory = {
-    food = "food", water = "water", medicine = "medical",
-    weapon = "weapons", ammunition = "ammunition", tools = "tools",
-    construction = "construction", crafting = "crafting",
-    farming = "farming",
-    literature = "literature", clothing = "clothing", container = "general",
-    general = "general", trash = "general", valuables = "valuables",
-}
-
-local roleWeights = {
-    generalist = { food = 5, water = 6, medicine = 6, weapon = 5,
-        ammunition = 2, clothing = 2, tools = 3, construction = 2, crafting = 2,
-        farming = 3 },
-    guard = { food = 4, water = 6, medicine = 6, weapon = 10,
-        ammunition = 10, clothing = 2, tools = 2, construction = 0, crafting = 0 },
-    builder = { food = 4, water = 6, medicine = 4, weapon = 3,
-        ammunition = 1, clothing = 2, tools = 10, construction = 10, crafting = 8 },
-    quartermaster = { food = 8, water = 8, medicine = 7, weapon = 5,
-        ammunition = 6, clothing = 5, tools = 7, construction = 9, crafting = 9 },
-    medic = { food = 4, water = 6, medicine = 12, weapon = 3,
-        ammunition = 1, clothing = 3, tools = 3, construction = 0, crafting = 4 },
-    farmer = { food = 8, water = 8, medicine = 3, weapon = 3,
-        ammunition = 1, clothing = 2, tools = 7, construction = 1, crafting = 2,
-        farming = 12 },
-}
+local profiles = Supply.profiles
+local storageCategory = Supply.storageCategory
+local roleWeights = Supply.roleWeights
 
 local function lower(value)
     return string.lower(tostring(value or ""))
@@ -1051,11 +981,7 @@ end
 -- A camp supply request includes stock beyond this carrier's own loadout.
 -- Keep the broad request limited to the expedition's real supply categories;
 -- miscellaneous objects, valuables and rubbish gain no new loot permission.
-local usefulSupplyCategories = {
-    food = true, water = true, medicine = true, weapon = true,
-    ammunition = true, tools = true, construction = true, crafting = true,
-    farming = true, clothing = true, container = true, literature = true,
-}
+local usefulSupplyCategories = Supply.useful
 local function requestedSupplyMatches(requestedCategory, category)
     return requestedCategory ~= nil and (requestedCategory == category
         or requestedCategory == "useful" and usefulSupplyCategories[category] == true)
@@ -1067,6 +993,10 @@ function Logistics.canTake(actor, item, category, audit, requestedCategory, sour
     if not actor or not item then return false, "invalid_loot" end
     if Logistics.manualOnlyFilterMask(item) then return false, "manual_only_filter_mask" end
     if notRealGear(item) then return false, "not_real_gear" end
+    local added = addedSupplyCategories[requestedCategory]
+    if added and not Supply.matchesAdded(requestedCategory, item) then
+        return false, "supply_not_requested"
+    end
     audit = audit or Logistics.audit(actor)
     category = category or Logistics.itemCategory(item)
     -- A loose watch may be sorted into Valuables at base, but a cosmetic
@@ -1094,7 +1024,7 @@ function Logistics.canTake(actor, item, category, audit, requestedCategory, sour
     local target = dynamicTarget(audit, category, actor)
     local needsWeapon = false
     if category == "weapon" and SC.Combat and SC.Combat.weaponOperational and SC.Combat.weaponAvailability
-        and not requestedSupplyMatches(requestedCategory, category) then
+        and not added and not requestedSupplyMatches(requestedCategory, category) then
         if not SC.Combat.weaponOperational(actor, item) then return false, "weapon_unusable" end
         local _, usable = SC.Combat.weaponAvailability(actor)
         needsWeapon = target > 0 and usable == 0
@@ -1112,7 +1042,7 @@ function Logistics.canTake(actor, item, category, audit, requestedCategory, sour
     if not needsWeapon and (target <= 0 or (audit.counts[category] or 0) >= target) then
         -- A finite expedition request can exceed this survivor's personal
         -- loadout target. The request never overrides the real carry limit.
-        if requestedSupplyMatches(requestedCategory, category) then
+        if added or requestedSupplyMatches(requestedCategory, category) then
             if audit.capacity > 0 and audit.weight + U().itemWeight(item)
                 > audit.capacity * audit.hardRatio then
                 return false, "loadout_too_heavy"
@@ -1250,7 +1180,7 @@ local function scoreAdmittedLoot(actor, item, category, audit, requestedCategory
     local tier = Logistics.needTier(actor, category, audit, held >= target)
     local score = tier + 22 + deficit * 64
         + ((roleWeights[audit.role] or {})[category] or 0)
-    if requestedSupplyMatches(requestedCategory, category) then
+    if addedSupplyCategories[requestedCategory] or requestedSupplyMatches(requestedCategory, category) then
         score = math.max(score, TIER.useful + 20)
     end
     -- Crafting material is always worth the space it takes. The base can
@@ -2342,7 +2272,9 @@ function Logistics.lootChoice(actor, item, category, projection, commands, stora
             return nil, "field_tool_duplicate", category
         end
         if category == "food" and SC.Needs and SC.Needs.isSafeFoodItem
-            and not SC.Needs.isSafeFoodItem(item) then return nil, "unsafe_food" end
+            and not SC.Needs.isSafeFoodItem(item, addedSupplyCategories[requestedCategory] ~= nil) then
+            return nil, "unsafe_food"
+        end
         if category == "water" and SC.Needs and SC.Needs.isSafeWaterItem
             and not SC.Needs.isSafeWaterItem(item) then return nil, "unsafe_water" end
         accepted, reason, difference, target = Logistics.canTake(

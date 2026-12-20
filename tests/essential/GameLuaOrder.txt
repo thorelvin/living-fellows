@@ -68,6 +68,7 @@ livingfellows/42/media/lua/client/scbasealert.lua
 livingfellows/42/media/lua/client/scbasefuel.lua
 livingfellows/42/media/lua/client/scbaseobjectref.lua
 livingfellows/42/media/lua/client/scfarmstorage.lua
+livingfellows/42/media/lua/client/scsupplycategories.lua
 livingfellows/42/media/lua/client/scbaselife.lua
 livingfellows/42/media/lua/client/scbasevisuals.lua
 livingfellows/42/media/lua/client/scviewsession.lua

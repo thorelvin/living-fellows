@@ -85,10 +85,10 @@ for _, id in ipairs(requestIds) do
 end
 matrix.emit("request", "unknown", accepted("unknown_stock_request", 1))
 
-local function matchedRequests(category, matcher)
+local function matchedRequests(category, matcher, item)
     local matches = {}
     for _, id in ipairs(requestIds) do
-        if matcher(id, category) then matches[#matches + 1] = id end
+        if matcher(id, category, item) then matches[#matches + 1] = id end
     end
     return matches
 end
@@ -114,16 +114,16 @@ for _, row in ipairs(fixture.items) do
     local loadoutCategory = SC.Logistics.itemCategory(item)
     local campCategory, certain = SC.BaseWork.classifyItem(item)
     matrix.emit("item", row[1], encounterCategory,
-        matchedRequests(encounterCategory, encounter.matchesSupplyRequest),
-        loadoutCategory, matchedRequests(loadoutCategory, logistics.requestedSupplyMatches),
-        matchedRequests(loadoutCategory, encounter.matchesSupplyRequest),
+        matchedRequests(encounterCategory, encounter.matchesSupplyRequest, item),
+        loadoutCategory, matchedRequests(loadoutCategory, logistics.requestedSupplyMatches, item),
+        matchedRequests(loadoutCategory, encounter.matchesSupplyRequest, item),
         campCategory, certain, SC.Logistics.depositCategory(item, loadoutCategory), deliveryStorage(item))
 end
 
 for _, row in ipairs(fixture.overlaps) do
     local item = fixture.item({ row[2], row[3], row[4], row[5], { watercontainer = true } })
     local category = encounter.itemCategory(item)
-    matrix.emit("precedence", row[1], category, matchedRequests(category, encounter.matchesSupplyRequest))
+    matrix.emit("precedence", row[1], category, matchedRequests(category, encounter.matchesSupplyRequest, item))
 end
 
 SC_TEST_GOLDEN = matrix.golden()

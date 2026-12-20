@@ -3,6 +3,7 @@
 -- approached/animated/verified storage transaction used by base workers.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SupplyCategories and type(require) == "function" then require "SCSupplyCategories" end
 if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
 SC.ExpeditionIntegration = SC.ExpeditionIntegration or {}
 local Integration, Kinds = SC.ExpeditionIntegration, SC.ExpeditionKinds
@@ -19,7 +20,7 @@ local states = setmetatable({}, { __mode = "k" })
 local locationCache = setmetatable({}, { __mode = "k" })
 local retryClocks = setmetatable({}, { __mode = "k" })
 local settlementClocks = setmetatable({}, { __mode = "k" })
-local ESSENTIALS = { "food", "water", "medicine", "ammunition" }
+local ESSENTIALS = SC.SupplyCategories.restockCategories
 local WOOD_LIMIT, WOOD_RETRY_MS = 256, 180000
 local WOOD_RESUME_ENDURANCE = 0.50
 local woodToolsPending
@@ -188,6 +189,8 @@ function Integration.valid(value)
     local wood = tripType == woodType and value.version == 2
     local home = tripType == homeType
     local forage = tripType == forageType and SC.ForageExpedition
+    local named = value.supplyCategory ~= nil
+    if named and (not Kinds.supportsNamedSupplyDelivery(tripType) or not SC.StableValue.isAddonKind(value.supplyCategory)) then return false end
     if (value.version ~= 1 and not wood)
         or not validId(value.tripId, 128)
         or (value.baseId ~= nil and not validId(value.baseId, 128))
@@ -196,7 +199,8 @@ function Integration.valid(value)
             or value.carId ~= math.floor(value.carId)))
         or type(value.restock) ~= "boolean"
         or type(value.requested) ~= "number" or value.requested < (tripType == scoutType and 0 or 1)
-        or value.requested > (wood and WOOD_LIMIT or forage and forage.MAX_CARGO or 8) or value.requested ~= math.floor(value.requested)
+        or value.requested > (wood and WOOD_LIMIT or forage and forage.MAX_CARGO or named and 16 or 8)
+        or value.requested ~= math.floor(value.requested)
         or (wood and not validate(value))
         or type(value.items) ~= "table" or #value.items > ((wood or home) and WOOD_LIMIT or forage and forage.MAX_CARGO or 16)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
@@ -277,7 +281,7 @@ function Integration.valid(value)
             if type(row.cleanupDone) ~= "boolean" or type(row.restocked) ~= "table"
                 or (row.cleanupReason ~= nil and (type(row.cleanupReason) ~= "string" or #row.cleanupReason > 96)) then return false end
             for category,count in pairs(row.restocked) do
-                if (category ~= "food" and category ~= "water" and category ~= "medicine" and category ~= "ammunition")
+                if SC.SupplyCategories.restockIds[category] ~= true
                     or type(count) ~= "number" or count < 0 or count > 100 or count ~= math.floor(count) then return false end
             end
         end
@@ -291,6 +295,7 @@ function Integration.copy(value)
     local copy = { version = value.version, kind = value.kind,
         campHandoff = value.campHandoff == true or nil,
         requestedMode = value.requestedMode, tripId = value.tripId,
+        supplyCategory = value.supplyCategory,
         retryRemainingMs = remainingRetry(value),
         returnedToBase = value.returnedToBase,
         toolReason = value.toolReason,
@@ -353,12 +358,14 @@ function Integration.create(mission)
     if not search then return nil end
     local base = SC.BaseLife and SC.BaseLife.active()
     local request = search.request or {}
+    local category = Kinds.supportsNamedSupplyDelivery(recordType) and SC.SupplyCategories.byId(request.category)
     local car = scout.vehicle
     local carSaveReceipt = home and scout[homeType.block].carSaveReceipt
         or mission.returnCamp and car and car.campSaveReceipt or nil
     local record = { version = wood and 2 or 1, kind = recordType.deliveryKind or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
+        supplyCategory = category and category.added and category.id or nil,
         retryRemainingMs = wood and 0 or nil,
         woodWork = wood and SC.ExpeditionWood and SC.ExpeditionWood.copy(search) or nil,
         baseId = mission.homeBaseId or base and base.id or nil,
@@ -1103,11 +1110,13 @@ local function approachTimedOut(state, actor, storage, row)
     return now - watch.at >= 180000
 end
 
-local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage)
+local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage, supplyCategory)
     if not SC.BaseWork or not SC.BaseLife then return nil, nil, "base_unavailable" end
-    local category = SC.BaseWork.classifyItem(item)
+    local category, certain = SC.BaseWork.classifyItem(item)
     if category == "food" or category == "fresh_food" then
         category = SC.BaseLife.foodDepositCategory(item)
+    elseif supplyCategory and certain == false and SC.SupplyCategories.matchesAdded(supplyCategory, item) == true then
+        category = SC.SupplyCategories.byId(supplyCategory).storage
     end
     local rows = forage and SC.ForagerWork and SC.ForagerWork.depositRows(item)
         or SC.BaseLife.depositStorageRows(category)
@@ -1717,7 +1726,7 @@ local function restock(actor, member, record, state)
         state.restockSince, state.restock = nil, nil
         return true, "restock_unreachable_" .. category
     end
-    local storageCategory = category == "medicine" and "medical" or category
+    local storageCategory = SC.SupplyCategories.byId(category).storage
     local rows = category == "food" and SC.BaseLife.foodDepositRows
         and (function()
             local fresh = SC.BaseLife.storageRows("fresh_food", true)
@@ -1965,7 +1974,7 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
         end
     else
         storage, container, why = selectStorage(actor, item, state,
-            home and row or nil, kind == "trunk", forage)
+            home and row or nil, kind == "trunk", forage, record.supplyCategory)
     end
     if not storage and not (wood and kind == "trunk") then
         if why == "storage_route_pending" then

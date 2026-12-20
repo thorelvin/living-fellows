@@ -59,7 +59,9 @@ function Presets.create(options)
         elseif row.category ~= nil then
             return false
         end
-        if rule.quantity then return includes(rule.quantity, row.quantity) end
+        local quantities = row.kind == "search" and options.searchQuantityOptions
+            and options.searchQuantityOptions(row.category) or rule.quantity
+        if quantities then return includes(quantities, row.quantity) end
         return row.quantity == nil
     end
 

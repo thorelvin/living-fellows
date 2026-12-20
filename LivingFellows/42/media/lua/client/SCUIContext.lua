@@ -7,6 +7,7 @@ require "ISUI/ISTextBox"
 require "SCInteraction"
 require "SCConstructionPlanner"
 require "SCGameplayUtil"
+if type(require) == "function" then require "SCSupplyCategories" end
 require "SCContextMenu"
 require "SCEmmaAccess"
 
@@ -1324,11 +1325,11 @@ local function compartmentNames(compartments)
 end
 
 local function addStorageCategories(menu, object, container, inside, player)
-    for _, category in ipairs({ "food", "fresh_food", "preservation_supplies", "preserved_reserve",
-        "water", "medical", "tools", "construction", "crafting", "literature", "weapons",
-        "ammunition", "clothing", "valuables", "general", "output", "memorial", "farming", "manure" }) do
-        if inside or category == "manure" then
-            local option = menu:addOption(text("UI_SC_Base_Storage_" .. category), nil, baseAction, "storage",
+    for _, storage in ipairs(SC.SupplyCategories.storageOptions) do
+        local category = storage.id
+        -- Milk has a separate vessel check below, including work reach.
+        if category ~= "milk" and (inside or category == "manure") then
+            local option = menu:addOption(text(storage.key), nil, baseAction, "storage",
                 { object = object, category = category, container = container }, player)
             if category == "preservation_supplies" or category == "preserved_reserve" then
                 Menus.hint(option, text("UI_SC_Base_StorageHint_" .. category))

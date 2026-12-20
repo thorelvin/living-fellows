@@ -1204,6 +1204,58 @@ end)()
     local forage = detail.expeditionDraft
     assert(forage.kind == "forage" and forage.travelMode == "road" and forage.forageFocus == "medicinal"
         and not forage.mapTarget and not forage.review, "foraging focus survives applying a portable preset")
+
+    expedition.placeCandidates = function() return {} end
+    select("kind", "search")
+    local function quantities()
+        local values = {}
+        for index, option in ipairs(assert(child("quantity")).options) do
+            values[index] = tostring(option.data.value)
+        end
+        return table.concat(values, ",")
+    end
+    assert(#assert(child("category")).options == 7 and quantities() == "1,2,4,8",
+        "ordinary Search retains its exact category and quantity choices")
+    assert(SC.SupplyCategories.add({
+        id = "test.planner:herbs", label = "Find herbs", items = { "Base.Garlic" }, maxQuantity = 16,
+    }))
+    assert(SC.SupplyCategories.add({
+        id = "test.planner:leaves", label = "Find leaves", items = { "Base.Garlic" }, maxQuantity = 3,
+    }))
+    detail:rebuild()
+    local categories = assert(child("category")).options
+    assert(#categories == 9 and categories[8].data.value == "test.planner:herbs"
+        and categories[8].label == "Find herbs" and categories[9].data.value == "test.planner:leaves",
+        "a category registered after planner loading appends its literal label to the live selector")
+    select("category", "test.planner:herbs")
+    assert(quantities() == "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16",
+        "an added search exposes every quantity in its registered range")
+    select("quantity", 16)
+    press("presets")
+    writeNamed("preset_save", "Herb run")
+    assert(detail.feedbackSuccess and detail.expeditionPresetName == "Herb run",
+        "a namespaced Search can save a quantity above the stock maximum")
+    local saved
+    for _, content in pairs(files) do
+        if content:find("test.planner:herbs\t16", 1, true) then saved = true end
+    end
+    assert(saved, "a Search preset persists the namespaced category and its added quantity")
+    press("preset_use")
+    local herbs = detail.expeditionDraft
+    assert(herbs.kind == "search" and herbs.category == "test.planner:herbs"
+        and herbs.quantity == 16 and not herbs.review and child("quantity").selected == 16,
+        "a saved namespaced Search restores its valid quantity and still needs review")
+    select("category", "test.planner:leaves")
+    assert(herbs.quantity == 3 and quantities() == "1,2,3",
+        "switching to a smaller added category clamps the previously selected quantity")
+    select("category", "food")
+    assert(herbs.quantity == 2 and quantities() == "1,2,4,8",
+        "leaving an added category restores the familiar stock quantity choices")
+    select("category", "test.planner:herbs")
+    select("quantity", 16)
+    select("kind", "fish")
+    assert(herbs.quantity == 8 and quantities() == "1,2,4,8",
+        "a fishing trip cannot inherit a quantity above the stock limit")
 end)()
 
 LivingFellows.UI.text = originalText

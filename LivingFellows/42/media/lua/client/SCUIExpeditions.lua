@@ -2,6 +2,7 @@
 -- Expedition planner. Draft changes do not issue commands.
 require "SCExpeditionKinds"
 require "SCExpeditionMap"
+if type(require) == "function" then require "SCSupplyCategories" end
 require "SCUIExpeditionPresets"
 require "ISUI/ISTextBox"
 LivingFellows = LivingFellows or {}
@@ -38,15 +39,7 @@ local TIMES = {
     { value = 12, key = "UI_SC_Expedition_TwelveHours" },
     { value = 24, key = "UI_SC_Expedition_TwentyFourHours" },
 }
-local CATEGORIES = {
-    { value = "useful", key = "UI_SC_Expedition_EverythingUseful" },
-    { value = "food", key = "UI_SC_Expedition_Food" },
-    { value = "water", key = "UI_SC_Expedition_Water" },
-    { value = "medicine", key = "UI_SC_Expedition_Medicine" },
-    { value = "ammunition", key = "UI_SC_Expedition_Ammunition" },
-    { value = "tools", key = "UI_SC_Expedition_Tools" },
-    { value = "clothing", key = "UI_SC_Expedition_Clothing" },
-}
+local CATEGORIES = SC.SupplyCategories.searchOptions
 local FORAGE_FOCUS = {
     { value = "anything", key = "UI_SC_Expedition_ForageAnything" },
     { value = "medicinal", key = "UI_SC_Expedition_ForageMedicinal" },
@@ -57,6 +50,28 @@ local QUANTITIES = {
     { value = 1, label = "1" }, { value = 2, label = "2" },
     { value = 4, label = "4" }, { value = 8, label = "8" },
 }
+local addedQuantities = {}
+
+local function addedSearchCategory(category)
+    local definition = SC.SupplyCategories.byId(category)
+    return definition and definition.added and definition or nil
+end
+
+local function searchQuantityOptions(category)
+    local definition = addedSearchCategory(category)
+    if not definition then return QUANTITIES end
+    local maximum = definition.maxQuantity
+    local options = addedQuantities[maximum]
+    if not options then
+        options = {}
+        for quantity = 1, maximum do
+            options[quantity] = { value = quantity, label = tostring(quantity) }
+        end
+        addedQuantities[maximum] = options
+    end
+    return options
+end
+
 local WOOD_QUANTITIES = {
     { value = 1, label = "1" }, { value = 2, label = "2" },
     { value = 4, label = "4" }, { value = 8, label = "8" },
@@ -73,7 +88,8 @@ local FUEL_QUANTITIES = {
 local presets = SC.UIExpeditionPresets.create({
     tasks = TASKS, traps = TRAP_TASKS, styles = STYLES, hours = TIMES,
     travel = TRAVEL, trapTravel = TRAP_TRAVEL, categories = CATEGORIES, forageCategories = FORAGE_FOCUS,
-    quantities = QUANTITIES, woodQuantities = WOOD_QUANTITIES, fuelQuantities = FUEL_QUANTITIES,
+    quantities = QUANTITIES, searchQuantityOptions = searchQuantityOptions,
+    woodQuantities = WOOD_QUANTITIES, fuelQuantities = FUEL_QUANTITIES,
 })
 
 -- A building usually sits well within this of its street; name longer
@@ -764,6 +780,23 @@ function Planner.searchCategoryLabel(category)
     end
 end
 
+local function fitQuantity(draft, options)
+    local amount = options[1].value
+    for _, option in ipairs(options) do
+        if type(draft.quantity) ~= "number" or option.value > draft.quantity then break end
+        amount = option.value
+    end
+    draft.quantity = amount
+end
+
+local function setSearchCategory(draft, category)
+    local previous = draft.category
+    draft.category = category
+    if addedSearchCategory(previous) or addedSearchCategory(category) then
+        fitQuantity(draft, searchQuantityOptions(category))
+    end
+end
+
 local function setTripKind(draft, kind, previousKind)
     local tripType = Kinds.byPlanner(kind)
     local policy, previous = Kinds.plannerPolicy(kind), Kinds.plannerPolicy(previousKind)
@@ -773,6 +806,9 @@ local function setTripKind(draft, kind, previousKind)
         draft[policy.quantityField] = draft[policy.quantityField] or policy.quantityDefault
     elseif previous.travel then
         draft.travelMode, draft.previousTravelMode = draft.previousTravelMode or "road", nil
+    end
+    if policy.quantityField == "quantity" and not policy.categoryField and addedSearchCategory(draft.category) then
+        fitQuantity(draft, QUANTITIES)
     end
     draft.kind, draft.tripType = kind, tripType and tripType.id
 end
@@ -786,7 +822,11 @@ local function onSelect(detail, combo)
     if not option then return end
     local draft = detail.expeditionDraft
     local before = draft[combo.scField]
-    draft[combo.scField] = option.value
+    if combo.scField == "category" then
+        setSearchCategory(draft, option.value)
+    else
+        draft[combo.scField] = option.value
+    end
     draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
     draft.preview, draft.previewError = nil, nil
     draft.woodPreviewComplete, draft.forestSite = nil, nil
@@ -1480,7 +1520,10 @@ function Planner.planRevisit(map, note)
         local category = note.facts and note.facts.searchCategory
         if policy.categoryField == "category" then
             for _, option in ipairs(CATEGORIES) do
-                if option.value == category then draft.category = category break end
+                if option.value == category then
+                    setSearchCategory(draft, category)
+                    break
+                end
             end
         end
         return Planner.applyMapTarget(detail, target, false, mode)
@@ -2154,10 +2197,13 @@ local settingOptions = {
 
 local function buildTripSettings(detail, panel, y, draft)
     y = detail:addSection(panel, y + 4, "UI_SC_Expedition_TripSettings")
-    local settings = Kinds.plannerPolicy(draft.kind).settings
+    local policy = Kinds.plannerPolicy(draft.kind)
+    local settings = policy.settings
     if settings then
         for _, selector in ipairs(settings) do
-            y = addSelector(detail, panel, y, selector.key, selector.field, settingOptions[selector.field])
+            local options = policy.categoryField == "category" and selector.field == "quantity"
+                and searchQuantityOptions(draft.category) or settingOptions[selector.field]
+            y = addSelector(detail, panel, y, selector.key, selector.field, options)
         end
     end
     y = addSelector(detail, panel, y, "UI_SC_Expedition_TurnHome",
