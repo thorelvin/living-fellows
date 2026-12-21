@@ -4,6 +4,13 @@
 local SC, f = LivingFellows, LivingFellows.TestFixture
 local R,B,S,U = SC.RadioWork,SC.BaseLife,SC.ActionSupervisor,SC.GameplayUtil
 local check = f.check
+local isolatedJournal
+SC.Persistence = SC.Persistence or {}
+SC.Persistence.stagePeopleJournal = function(document)
+    isolatedJournal = assert(SC.StableValue.copyStrict(document))
+    return true
+end
+SC.Persistence.readPeopleJournal = function() return isolatedJournal end
 local oldTime=getGameTime
 getGameTime=function()
     local time=oldTime();time.getWorldAgeHours=function() return f.worldHour end;return time

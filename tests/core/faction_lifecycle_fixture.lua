@@ -209,7 +209,7 @@ for _, name in ipairs({
     "Positioning", "Combat", "Medical", "Logistics", "Lighting", "Needs", "Downtime",
     "Personality", "PersonalItems", "Relationship", "Objectives", "Journal",
     "BaseObjectRef", "BaseLife", "HygieneEffects", "WorkTransport", "GatherWork", "FarmWork", "Fishing", "TrapperWork", "TrapLineWork", "BaseWork", "Production",
-    "InfectionCrisis", "RadioWork", "LifeEvents", "Community", "NicknameLife",
+    "InfectionCrisis", "RadioWork", "People", "LifeEvents", "Community", "NicknameLife",
     "DiaryText", "DiaryCatalog", "DiaryItem", "Diary",
     "Quirks", "Autonomy", "Commands", "FactionRecruitment", "Decision", "Support", "ViewControl", "Steering",
     "UIContext",

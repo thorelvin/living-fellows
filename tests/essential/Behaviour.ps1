@@ -539,9 +539,18 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Essential 'crisis_subject_harness.lua')) }
 @{ Name = 'behaviour.radio-operator'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCRadioWork.lua'),
     (Join-Path $Client 'SCActionFeedback.lua'),
     (Join-Path $Essential 'radio_work_harness.lua')) }
+@{ Name = 'people-arrival-requests'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCPeople.lua'),
+    (Join-Path $Core 'people_arrival_harness.lua')) }
 @{ Name = 'behaviour.chicken-care'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Essential 'animal_night_admission_harness.lua'),
     (Join-Path $Core 'farming_lifecycle_fixture.lua'),
@@ -3784,6 +3793,7 @@ $decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
     (Join-Path $Client 'SCBandageWashing.lua'),
     (Join-Path $Client 'SCMedical.lua'),
     (Join-Path $Client 'SCMedicalVisits.lua'),
+    (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCRadioWork.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCChefHeat.lua'),
@@ -3843,4 +3853,4 @@ $decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
 . (Join-Path $PSScriptRoot 'NativeWorkKit.ps1')
 Get-ScNativeWorkKitGroups -ProjectRoot $ProjectRoot
 . (Join-Path $PSScriptRoot 'VoiceMatrices.ps1')
-} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) }
+} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) } | ForEach-Object { Add-ScPeopleBaseline $_ }

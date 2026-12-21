@@ -1,0 +1,614 @@
+-- SPDX-License-Identifier: MIT
+-- Native tickets are local to this process. Only the stable receipt crosses a save.
+require "SCSpawnSafety"
+local SC = LivingFellows
+local People = {}
+SC.People = People
+
+local MAX_PENDING, MAX_OWNER_PENDING, MAX_NAMED, MAX_HISTORY = 4, 2, 64, 64
+local MAX_SEQUENCE = 10000000
+local states = { pending = true, spawned = true, failed = true }
+local fates = { died = true, left = true }
+local methods = { appear = true, walk_in = true, radio = true }
+local requestFields = { owner = true, how = true, recruited = true, at = true, key = true,
+    identity = true, appearance = true, health = true, needs = true, skills = true, kit = true, weapon = true }
+local reasons = {
+    spawn_invalid = true, spawn_limit_reached = true, companion_limit_reached = true,
+    square_unavailable = true, square_unsafe = true, bridge_unavailable = true,
+    multiplayer_unsupported = true, spawn_key_taken = true, spawn_interrupted = true,
+}
+
+local function empty()
+    return { version = 1, revision = 0, serial = 0, requests = {}, named = {} }
+end
+
+local ledger = empty()
+local active, arrivals, pendingFates = {}, {}, {}
+local recovering, settling = false, false
+
+local function U() return SC.GameplayUtil end
+local function validOwner(owner)
+    return owner == "builtin" or type(owner) == "string" and #owner >= 3 and #owner <= 48
+        and string.match(owner, "^[a-z0-9.%-]+$") ~= nil
+end
+
+local function serial(value, maximum)
+    return type(value) == "number" and value >= 0 and value <= maximum and math.floor(value) == value
+end
+
+local function validKey(key, owner)
+    return type(key) == "string" and SC.StableValue.isAddonKind(key)
+        and string.sub(key, 1, #owner + 1) == owner .. ":"
+end
+
+local function point(value)
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil end
+    for key in pairs(value) do
+        if key ~= "x" and key ~= "y" and key ~= "z" then return nil end
+    end
+    for _, key in ipairs({ "x", "y", "z" }) do
+        if not SC.StableValue.isFinite(value[key]) or math.abs(value[key]) > 1000000 then return nil end
+    end
+    if math.floor(value.z) ~= value.z then return nil end
+    return { x = value.x, y = value.y, z = value.z }
+end
+
+local function copy(value)
+    return SC.StableValue.copyStrict(value, { maxDepth = 9, maxEntries = 8192, path = "$.people" })
+end
+
+local function publish(candidate)
+    candidate.revision = ledger.revision + 1
+    local persistence = SC.Persistence
+    if not persistence or type(persistence.stagePeopleJournal) ~= "function" then return false end
+    local called, saved = pcall(persistence.stagePeopleJournal, candidate)
+    if not called or saved ~= true then return false end
+    ledger = candidate
+    return true
+end
+
+local function byStoredId(id)
+    local vehicle = SC.Vehicle
+    if not vehicle or type(vehicle.contains) ~= "function" or not vehicle.contains(id)
+        or type(vehicle.exportStored) ~= "function" then return nil end
+    return vehicle.exportStored()[id]
+end
+
+local function storedOrPending(id)
+    return (SC.Vehicle and SC.Vehicle.contains and SC.Vehicle.contains(id))
+        or (SC.Persistence and SC.Persistence.isPending and SC.Persistence.isPending(id))
+end
+
+local function isLive(record)
+    return record and record.actor and not U().isDead(record.actor)
+        and SC.Registry.isActive(record.actor, record.id)
+end
+
+local function owns(record, request)
+    local key = request.key and string.sub(request.key, #request.owner + 2) or nil
+    return record and record.id == request.id and record.recruited == request.recruited
+        and (record.source or "builtin") == request.owner and record.key == key
+end
+
+local function pendingCount(owner)
+    local total, own = 0, 0
+    for _, request in pairs(ledger.requests) do
+        if request.state == "pending" then
+            total = total + 1
+            if request.owner == owner then own = own + 1 end
+        end
+    end
+    return total, own
+end
+
+function People.reservedCount(known)
+    local count = 0
+    for _, request in pairs(ledger.requests) do
+        if request.state == "pending" and not isLive(SC.Registry.byId(request.id))
+            and not (SC.Vehicle and SC.Vehicle.contains and SC.Vehicle.contains(request.id)) then
+            count = count + 1
+            if known then known[request.id] = true end
+        end
+    end
+    return count
+end
+
+local function population()
+    local known = {}
+    local count = #SC.Registry.living() + People.reservedCount(known)
+        + (SC.Vehicle and SC.Vehicle.storedCount and SC.Vehicle.storedCount() or 0)
+        + (SC.Spawn and SC.Spawn.pendingReservationCount and SC.Spawn.pendingReservationCount() or 0)
+    local persistence = SC.Persistence
+    local waiting = persistence and persistence.pendingSnapshot and persistence.pendingSnapshot() or {}
+    for id, entry in pairs(waiting) do
+        if not known[id] and (entry.status ~= "quarantined" or entry.hasSpawnTicket)
+            and not isLive(SC.Registry.byId(id))
+            and not (SC.Vehicle and SC.Vehicle.contains and SC.Vehicle.contains(id)) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+function People.hasRoom(owner)
+    local total, own = pendingCount(owner)
+    if total >= MAX_PENDING or (owner ~= "builtin" and own >= MAX_OWNER_PENDING) then
+        return false, "spawn_limit_reached"
+    end
+    if population() >= U().config("maxCompanions") then return false, "companion_limit_reached" end
+    return true
+end
+
+local function idInUse(id)
+    if SC.Registry.byId(id) or storedOrPending(id) then return true end
+    for _, row in pairs(ledger.requests) do
+        if row.id == id and row.state ~= "failed" then return true end
+    end
+    for _, row in pairs(ledger.named) do
+        if row.id == id then return true end
+    end
+    return false
+end
+
+local function stage(owner, recruited, how, at, key, existingId)
+    local room, refusal = People.hasRoom(owner)
+    if not room then return nil, refusal end
+    if key then
+        local row = ledger.named[key]
+        if row and not row.fate then return nil, "spawn_key_taken" end
+        local count = 0
+        for savedKey in pairs(ledger.named) do
+            if validKey(savedKey, owner) then count = count + 1 end
+        end
+        if not row and count >= MAX_NAMED then return nil, "spawn_limit_reached" end
+    end
+
+    local candidate = copy(ledger)
+    if not candidate then return nil, "spawn_limit_reached" end
+    local id = existingId
+    repeat
+        candidate.serial = candidate.serial + 1
+        if candidate.serial > MAX_SEQUENCE then return nil, "spawn_limit_reached" end
+        if not existingId then id = "sc-people-" .. tostring(candidate.serial) end
+    until existingId or not idInUse(id)
+    if existingId and idInUse(id) then return nil, "spawn_key_taken" end
+    local handle = candidate.serial
+    candidate.requests[handle] = {
+        id = id, owner = owner, recruited = recruited, how = how, state = "pending", at = at, key = key,
+        previousNamed = key and candidate.named[key] or nil,
+    }
+    if key then candidate.named[key] = { id = id, request = handle } end
+    if not publish(candidate) then return nil, "spawn_interrupted" end
+    return handle, id
+end
+
+local function trimHistory(candidate)
+    local terminal = {}
+    for handle, row in pairs(candidate.requests) do
+        if row.state ~= "pending" then terminal[#terminal + 1] = handle end
+    end
+    if #terminal <= MAX_HISTORY then return end
+    table.sort(terminal, function(left, right)
+        local a = candidate.requests[left].settled or left
+        local b = candidate.requests[right].settled or right
+        return a < b or a == b and left < right
+    end)
+    for index = 1, #terminal - MAX_HISTORY do candidate.requests[terminal[index]] = nil end
+end
+
+local function settle(handle, outcome, reason)
+    local candidate = copy(ledger)
+    if not candidate then return false end
+    local request = candidate.requests[handle]
+    if not request or request.state ~= "pending" then return false end
+    request.state, request.reason, request.settled = outcome, reason, ledger.revision + 1
+    if outcome == "failed" and request.key then
+        local row = candidate.named[request.key]
+        if row and row.request == handle then candidate.named[request.key] = request.previousNamed end
+    end
+    request.previousNamed = nil
+    trimHistory(candidate)
+    return publish(candidate)
+end
+
+local function primary()
+    return type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+end
+
+local function nativeSquare(square)
+    if not square then return false end
+    return U().call(square, "isFree", false) == true
+        and U().call(square, "TreatAsSolidFloor") == true
+        and U().call(square, "isSafeToSpawn") == true
+        and not U().call(square, "getVehicleContainer")
+end
+
+local function unseen(square, player)
+    local index = U().call(player, "getPlayerNum")
+    if type(index) ~= "number" then return false end
+    local seen, read = U().call(square, "isCanSee", index)
+    return read and seen == false
+end
+
+local function locate(how, at, player)
+    if not player then return nil, "square_unavailable" end
+    local x, y, z = U().position(player)
+    if x == nil or y == nil or z ~= at.z or (x - at.x)^2 + (y - at.y)^2 > 900 then
+        return nil, "square_unavailable"
+    end
+    local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
+    if not target then return nil, "square_unavailable" end
+    if how == "appear" then
+        if nativeSquare(target) and SC.SpawnSafety.checkArrival(target) then return target, nil, at end
+        return nil, "square_unsafe"
+    end
+    if not SC.Navigation or not SC.Navigation.findPath then return nil, "square_unavailable" end
+    if not nativeSquare(target) then
+        for _, offset in ipairs({ {1, 0}, {-1, 0}, {0, 1}, {0, -1} }) do
+            local nearby = U().gridSquare(math.floor(at.x) + offset[1],
+                math.floor(at.y) + offset[2], at.z)
+            if nativeSquare(nearby) then target = nearby; break end
+        end
+    end
+    if not nativeSquare(target) or not SC.SpawnSafety.checkArrival(target) then return nil, "square_unsafe" end
+    local tx, ty, tz = U().position(target)
+    local welcome = { x = tx, y = ty, z = tz }
+
+    local checks = 0
+    for _, radius in ipairs({ 14, 22, 30 }) do
+        for index = 0, 7 do
+            local angle = index * math.pi / 4
+            local square = U().gridSquare(math.floor(at.x + math.cos(angle) * radius),
+                math.floor(at.y + math.sin(angle) * radius), at.z)
+            if nativeSquare(square) and unseen(square, player) then
+                checks = checks + 1
+                if SC.SpawnSafety.checkArrival(square) then
+                    local path = SC.Navigation.findPath(square, target, { nodeBudget = 192, reachabilityOnly = true })
+                    if type(path) == "table" and #path > 1 then return square, nil, welcome end
+                end
+                if checks >= 4 then return nil, "square_unsafe" end
+            end
+        end
+    end
+    return nil, "square_unsafe"
+end
+
+local function dispatch(handle, square, profile, onFinish)
+    local session = { onFinish = onFinish, busy = true }
+    active[handle] = session
+    local called, ticket, reason = pcall(SC.Actor.beginSpawn, square, profile)
+    session.busy = false
+    if not called then
+        -- No ticket is available to cancel. Keep the exact reservation until
+        -- a committed actor can settle it or cold restore confirms absence.
+        session.uncertain = true
+        return false, "spawn_interrupted"
+    end
+    if ticket then
+        session.ticket = ticket
+        return true
+    end
+    session.failed, session.reason = true, "spawn_interrupted"
+    if settle(handle, "failed", session.reason) then active[handle] = nil end
+    return false, reason or session.reason
+end
+
+function People.beginRadio(id, square, at, profile, onFinish)
+    if not SC.Registry.isValidId(id) then return nil, "spawn_invalid" end
+    local coordinate = point(at)
+    if not coordinate then return nil, "square_unavailable" end
+    local handle, second = stage("builtin", true, "radio", coordinate, nil, id)
+    if not handle then return nil, second end
+    local started, reason = dispatch(handle, square, profile, onFinish)
+    if started then return handle end
+    return nil, reason
+end
+
+function People.pendingRadio(id)
+    for _, request in pairs(ledger.requests) do
+        if request.state == "pending" and request.how == "radio" and request.id == id then return true end
+    end
+    return false
+end
+
+local function multiplayer()
+    return (type(isClient) == "function" and isClient())
+        or (type(isServer) == "function" and isServer())
+end
+
+function People.spawn(request, onFinish)
+    if multiplayer() then return nil, "multiplayer_unsupported" end
+    if type(request) ~= "table" or getmetatable(request) ~= nil
+        or not validOwner(request.owner)
+        or request.how ~= "appear" and request.how ~= "walk_in"
+        or type(request.recruited) ~= "boolean" then return nil, "spawn_invalid" end
+    for field in pairs(request) do
+        if not requestFields[field] then return nil, "spawn_invalid", tostring(field) end
+    end
+    local persistence = SC.Persistence
+    if persistence and persistence.restoreStatus and persistence.restoreStatus() ~= true then
+        return nil, "spawn_interrupted"
+    end
+    local at = point(request.at)
+    if not at then return nil, "spawn_invalid", "at" end
+    local key
+    if request.key ~= nil then
+        if request.owner == "builtin" or not SC.StableValue.isAddonName(request.key) then
+            return nil, "spawn_invalid", "key"
+        end
+        key = request.owner .. ":" .. request.key
+    end
+    if not SC.Actor or not SC.Actor.checkBridge or SC.Actor.checkBridge(false) ~= true then
+        return nil, "bridge_unavailable"
+    end
+    local setup, reason, path = SC.PeopleSetup.validate(request)
+    if not setup then return nil, reason, path end
+    local player = primary()
+    local square, unavailable, welcome = locate(request.how, at, player)
+    if not square then return nil, unavailable end
+    local handle, id = stage(request.owner, request.recruited, request.how, welcome, key)
+    if not handle then return nil, id end
+    local built, profile, setupFailure, setupPath = pcall(SC.PeopleSetup.profile, id,
+        request.recruited, request.owner, request.key, setup)
+    if not built or type(profile) ~= "table" then
+        local refused = reasons[setupFailure] and setupFailure or "spawn_invalid"
+        if not settle(handle, "failed", refused) then
+            active[handle] = { failed = true, reason = refused }
+        end
+        return nil, refused, setupPath
+    end
+    local initialize = profile.initialize
+    local how = request.how
+    profile.initialize = function(actor, input)
+        if population() > U().config("maxCompanions") then return false, "companion_limit_reached" end
+        if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary())) then
+            return false, "square_unsafe"
+        end
+        if initialize then return initialize(actor, input) end
+        return true
+    end
+    local started, failure = dispatch(handle, square, profile, onFinish)
+    if not started then return nil, reasons[failure] and failure or "spawn_interrupted" end
+    return handle
+end
+
+function People.spawnStatus(handle)
+    local row = ledger.requests[handle]
+    if not row then return nil, "spawn_interrupted" end
+    if row.state == "spawned" then return row.state, row.id end
+    return row.state, row.reason
+end
+
+function People.find(owner, key)
+    if not validOwner(owner) or not SC.StableValue.isAddonName(key) then return nil end
+    local row = ledger.named[owner .. ":" .. key]
+    if not row then return nil end
+    if row.fate then return nil, row.fate end
+    return row.id
+end
+
+local function applyFate(key, id, fate)
+    local row = ledger.named[key]
+    if not row or row.id ~= id or row.fate then return true end
+    local candidate = copy(ledger)
+    if not candidate then return false end
+    candidate.named[key].fate = fate
+    return publish(candidate)
+end
+
+function People.markFate(record, fate)
+    if not record or not fates[fate] then return false end
+    arrivals[record.id] = nil
+    local key = record.source and record.key and record.source .. ":" .. record.key
+    local saved = key and ledger.named[key]
+    if not saved or saved.id ~= record.id or saved.fate then return false end
+    if applyFate(key, record.id, fate) then return true end
+    pendingFates[key] = { id = record.id, fate = fate }
+    return false
+end
+
+function People.walkNeutral(actor, snapshot)
+    local utility, id = U(), SC.Registry.idOf(actor)
+    local arrival = id and arrivals[id]
+    if not arrival or (snapshot and ((snapshot.threatCount or 0) > 0
+        or snapshot.humanThreat ~= nil)) then return nil end
+    if utility.nowMs() >= arrival.expires then
+        arrivals[id] = nil
+        return nil
+    end
+    local at = arrival.at
+    local square = utility.gridSquare(at.x, at.y, at.z)
+    if not square or not SC.Navigation or not SC.Navigation.request then return nil end
+    if utility.sameSquare(utility.squareOf(actor), square) then
+        arrivals[id] = nil
+        utility.stop(actor)
+        return true, "person_arrived"
+    end
+    local okay, status = SC.Navigation.request(actor, square, "walk", {
+        action = "walk_to_square", snapshot = snapshot, orderedFloor = at.z,
+    })
+    return okay == true, status or "person_walking_in"
+end
+
+local function settlePerson(request, record)
+    if request.recruited then
+        if SC.BaseLife and SC.BaseLife.active() then
+            local background = record.state and record.state.personality and record.state.personality.background
+            local role = SC.Background and SC.Background.preferredRole(background) or "generalist"
+            SC.BaseLife.assign(record.id, role, false)
+        end
+        if SC.Guidance and SC.Guidance.report then
+            SC.Guidance.report("recruited", { actor = record.actor, player = primary() })
+        end
+        if SC.Lifecycle then SC.Lifecycle.publishRecruitment(record.id) end
+    end
+    if request.how == "walk_in" then
+        if request.recruited then
+            SC.Commands.issue(record.id, "move_to", request.at, primary())
+        else
+            arrivals[record.id] = { at = request.at, expires = U().nowMs() + 90000 }
+        end
+    end
+end
+
+local function finish(handle, session, request)
+    local record = SC.Registry.byId(request.id)
+    local success = session.actor ~= nil and owns(record, request) and record.actor == session.actor and isLive(record)
+    local reason = not success and (session.reason or "spawn_interrupted") or nil
+    if not settle(handle, success and "spawned" or "failed", reason) then return end
+    active[handle] = nil
+    if request.how == "radio" then
+        if session.onFinish then session.onFinish(success, session.actor) end
+        return
+    end
+    if success then settlePerson(request, record) end
+    if session.onFinish then
+        if success then
+            session.onFinish({ request = handle, key = record.key, id = request.id,
+                source = request.owner, how = request.how, recruited = request.recruited })
+        else
+            session.onFinish({ request = handle, reason = reason })
+        end
+    end
+end
+
+local function reconcile()
+    if not recovering or not SC.Persistence or SC.Persistence.restoreStatus() ~= true then return end
+    recovering = false
+    for handle, request in pairs(ledger.requests) do
+        if request.state == "pending" and not active[handle] then
+            local record = SC.Registry.byId(request.id)
+            local stored = byStoredId(request.id)
+            if owns(record, request) and isLive(record) or owns(stored, request) then
+                if not settle(handle, "spawned") then recovering = true end
+            elseif storedOrPending(request.id) and not stored then
+                recovering = true
+            elseif settle(handle, "failed", "spawn_interrupted") then
+                print("[LivingFellows][people] unresolved arrival " .. request.id .. " spawn_interrupted")
+            else
+                recovering = true
+            end
+        end
+    end
+end
+
+function People.pulse(radio)
+    if settling then return end
+    if not radio then
+        reconcile()
+        for key, row in pairs(pendingFates) do
+            if applyFate(key, row.id, row.fate) then pendingFates[key] = nil end
+        end
+    end
+    for handle, session in pairs(active) do
+        local request = ledger.requests[handle]
+        if request and not session.busy and (request.how == "radio") == (radio == true) then
+            if session.ticket then
+                session.busy = true
+                local called, actor, reason = pcall(SC.Actor.pollSpawn, session.ticket)
+                session.busy = false
+                if called and reason ~= "spawn_pending" then
+                    session.ticket, session.actor = nil, actor
+                    session.failed = actor == nil
+                    session.reason = reasons[reason] and reason or nil
+                end
+            elseif session.uncertain then
+                local record = SC.Registry.byId(request.id)
+                if owns(record, request) and isLive(record) then
+                    session.uncertain, session.actor = nil, record.actor
+                end
+            end
+            if session.actor or session.failed then
+                settling = true
+                local okay, failure = pcall(finish, handle, session, request)
+                settling = false
+                if not okay then error(failure, 0) end
+            end
+        end
+    end
+end
+
+local function accepted(source)
+    if source == nil then return empty() end
+    local value = copy(source)
+    if not value or value.version ~= 1 or not serial(value.revision, MAX_SEQUENCE * 4)
+        or not serial(value.serial, MAX_SEQUENCE)
+        or type(value.requests) ~= "table" or type(value.named) ~= "table" then return nil end
+    local pending, terminal, ids, ownerPending, ownerKeys = 0, 0, {}, {}, {}
+    for handle, row in pairs(value.requests) do
+        if not serial(handle, value.serial) or handle == 0 or type(row) ~= "table"
+            or not SC.Registry.isValidId(row.id) or not validOwner(row.owner)
+            or not states[row.state] or not methods[row.how] or type(row.recruited) ~= "boolean"
+            or not point(row.at) or (row.key ~= nil and not validKey(row.key, row.owner))
+            or (row.reason ~= nil and not reasons[row.reason])
+            or (row.settled ~= nil and (row.state == "pending" or not serial(row.settled, value.revision)
+                or row.settled == 0))
+            or (row.how == "radio" and row.owner ~= "builtin") then return nil end
+        local previous = row.previousNamed
+        if previous ~= nil and (row.state ~= "pending" or not row.key or type(previous) ~= "table"
+            or not SC.Registry.isValidId(previous.id) or not serial(previous.request, handle - 1)
+            or previous.request == 0 or not fates[previous.fate]) then return nil end
+        if row.state == "pending" then
+            if ids[row.id] then return nil end
+            ids[row.id] = true
+            pending = pending + 1
+            ownerPending[row.owner] = (ownerPending[row.owner] or 0) + 1
+            if row.owner ~= "builtin" and ownerPending[row.owner] > MAX_OWNER_PENDING then return nil end
+            if row.key then
+                local key = value.named[row.key]
+                if type(key) ~= "table" or key.id ~= row.id or key.request ~= handle or key.fate then return nil end
+            end
+        else
+            terminal = terminal + 1
+        end
+    end
+    if pending > MAX_PENDING or terminal > MAX_HISTORY then return nil end
+    for key, row in pairs(value.named) do
+        if not SC.StableValue.isAddonKind(key) or type(row) ~= "table"
+            or not SC.Registry.isValidId(row.id) or not serial(row.request, value.serial)
+            or row.request == 0 or (row.fate ~= nil and not fates[row.fate]) then return nil end
+        local owner = string.match(key, "^([^:]+):")
+        ownerKeys[owner] = (ownerKeys[owner] or 0) + 1
+        if ownerKeys[owner] > MAX_NAMED then return nil end
+    end
+    return value
+end
+
+function People.export()
+    if ledger.serial == 0 then return nil end
+    return copy(ledger)
+end
+
+function People.restore(source)
+    for _ in pairs(active) do return false, "people_tickets_pending" end
+    local value = accepted(source)
+    if not value then return false, "invalid people ledger" end
+    local persistence = SC.Persistence
+    local raw = persistence and persistence.readPeopleJournal and persistence.readPeopleJournal()
+    local newer = accepted(raw)
+    if newer and newer.revision > value.revision then value = newer end
+    ledger, arrivals, pendingFates, recovering = value, {}, {}, true
+    return true
+end
+
+function People.prepareReset()
+    for handle, session in pairs(active) do
+        if session.ticket then
+            local called, cancelled, reason = pcall(SC.Actor.cancelSpawn, session.ticket)
+            if not called or cancelled ~= true then return false, tostring(reason or cancelled) end
+            session.ticket, session.failed, session.reason = nil, true, "spawn_interrupted"
+        end
+    end
+    return true
+end
+
+function People.reset()
+    ledger, active, arrivals, pendingFates, recovering, settling = empty(), {}, {}, {}, false, false
+    return true
+end
+
+if SC.Spawn and SC.Spawn.bindReservationCount then
+    SC.Spawn.bindReservationCount(People.reservedCount)
+end
+SC.SaveSections.publish("People", People)
+return People

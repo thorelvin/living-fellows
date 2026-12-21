@@ -1071,6 +1071,9 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCTerminalRadioWorkUI.lua'),
     (Join-Path $Client 'SCTerminalRadioUI.lua'),
     (Join-Path $Client 'SCTerminalServices.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCRadioWork.lua'),
     (Join-Path $UI 'SCTerminalRadioTests.lua')) }
 @{ Name = 'scgrid-control'; Extended = $true; Files = @(

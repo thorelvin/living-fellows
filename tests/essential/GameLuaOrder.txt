@@ -433,6 +433,8 @@ livingfellows/42/media/lua/client/scterminalhardware.lua
 livingfellows/42/media/lua/client/scterminalradio.lua
 livingfellows/42/media/lua/client/scterminalradioworkui.lua
 livingfellows/42/media/lua/client/scterminalradioui.lua
+livingfellows/42/media/lua/client/scpeoplesetup.lua
+livingfellows/42/media/lua/client/scpeople.lua
 livingfellows/42/media/lua/client/scradiowork.lua
 livingfellows/42/media/lua/client/scgridcontrol.lua
 livingfellows/42/media/lua/client/scgridradio.lua

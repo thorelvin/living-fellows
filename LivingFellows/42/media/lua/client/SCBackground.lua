@@ -405,6 +405,10 @@ function Background.prepareProfile(profile)
     return profile, personality.background
 end
 
+function Background.normalizeProfession(value)
+    return type(value) == "string" and professionCode(value) or nil
+end
+
 function Background.definition(backgroundOrCode)
     local value = type(backgroundOrCode) == "table"
         and (backgroundOrCode.profession or backgroundOrCode.professionId

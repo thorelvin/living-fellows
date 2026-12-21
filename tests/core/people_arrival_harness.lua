@@ -1,0 +1,326 @@
+-- SPDX-License-Identifier: MIT
+local SC, P = LivingFellows, LivingFellows.People
+local journal, stageAllowed, ready, actorRecords, tickets, held
+local calls, observed, sequence, limit, messages, jobs
+local cell, squares = {}, {}
+local previousPrint = print
+local function report(line)
+    if string.find(line, "[people]", 1, true) then messages = messages + 1
+    else previousPrint(line) end
+end
+print = report
+
+function cell:getGridSquare(x, y, z)
+    local key = x .. ":" .. y .. ":" .. z
+    if not squares[key] then
+        local square = { x = x, y = y, z = z, seen = x == 0 and y == 0 }
+        function square:getCell() return cell end
+        function square:isFree() return self.occupied ~= true end
+        function square:TreatAsSolidFloor() return true end
+        function square:isSafeToSpawn() return true end
+        function square:getVehicleContainer() return nil end
+        function square:isCanSee() return self.seen end
+        function square:getMovingObjects()
+            return {
+                size = function() return self.zombie and 1 or 0 end,
+                get = function() return self.zombie end,
+            }
+        end
+        squares[key] = square
+    end
+    return squares[key]
+end
+
+local player = cell:getGridSquare(0, 0, 0)
+function player:getPlayerNum() return 0 end
+function getSpecificPlayer(index) if index == 0 then return player end end
+SC.GameplayUtil = {
+    call = function(object, key, ...)
+        if object and type(object[key]) == "function" then return object[key](object, ...), true end
+        return nil, false
+    end,
+    position = function(square) if square then return square.x, square.y, square.z end end,
+    gridSquare = function(x, y, z) return cell:getGridSquare(x, y, z) end,
+    isZombie = function(subject) return subject.__zombie == true end,
+    isDead = function() return false end,
+    config = function(key) assert(key == "maxCompanions"); return limit end,
+    nowMs = function() return 1000 end,
+    squareOf = function(actor) return actor.square end,
+    sameSquare = function(left, right) return left == right end,
+    stop = function() return true end,
+}
+SC.Registry = {
+    isValidId = function(id) return type(id) == "string" and id:sub(1, 3) == "sc-" end,
+    byId = function(id) return actorRecords[id] end,
+    idOf = function(actor) return actor.id end,
+    isActive = function(actor, id) return actorRecords[id] and actorRecords[id].actor == actor end,
+    living = function()
+        local actors = {}
+        for _, row in pairs(actorRecords) do actors[#actors + 1] = row.actor end
+        return actors
+    end,
+}
+SC.Persistence = {
+    stagePeopleJournal = function(value)
+        if not stageAllowed then return false end
+        journal = assert(SC.StableValue.copyStrict(value))
+        return true
+    end,
+    readPeopleJournal = function() return journal end,
+    isPending = function(id) return held[id] == true end,
+    pendingSnapshot = function()
+        local rows = {}
+        for id in pairs(held) do rows[id] = { status = "pending" } end
+        return rows
+    end,
+    restoreStatus = function() return ready end,
+}
+SC.PeopleSetup = {
+    validate = function(request)
+        if not request.identity then return nil, "spawn_invalid", "identity" end
+        return { identity = request.identity }
+    end,
+    profile = function(id, recruited, source, key)
+        return { id = id, recruited = recruited, source = source, key = key }
+    end,
+}
+SC.Actor = {
+    checkBridge = function() return true end,
+    beginSpawn = function(square, profile)
+        sequence = sequence + 1
+        local record
+        for _, row in pairs(journal.requests) do
+            if row.id == profile.id and row.state == "pending" then record = row end
+        end
+        assert(record and (not profile.key or journal.named[profile.source .. ":" .. profile.key]),
+            "native spawn started without an owned durable reservation")
+        local ticket = { id = sequence, square = square, profile = profile, pending = true }
+        tickets[#tickets + 1] = ticket
+        return ticket
+    end,
+    pollSpawn = function(ticket)
+        calls = calls + 1
+        if ticket.pending then return nil, "spawn_pending" end
+        if ticket.reject then return nil, ticket.reject end
+        local profile = ticket.profile
+        if profile.initialize then
+            local prepared, problem = profile.initialize()
+            if not prepared then return nil, problem end
+        end
+        local actor = { id = profile.id, square = ticket.square }
+        actorRecords[profile.id] = { id = profile.id, actor = actor,
+            recruited = profile.recruited, source = profile.source, key = profile.key }
+        return actor, "spawn_ready"
+    end,
+    cancelSpawn = function(ticket)
+        if ticket.refuseCancel then return false, "fixture_native_pending" end
+        ticket.cancelled = true
+        return true
+    end,
+}
+SC.Navigation = {
+    findPath = function(square, destination, options)
+        assert(options.nodeBudget == 192 and options.reachabilityOnly == true and options.actor == nil,
+            "arrival reachability borrowed the player's door keys")
+        if not square.seen then return { square, destination } end
+    end,
+    request = function(actor, target)
+        actor.square = target
+        return true, "fixture_walked_in"
+    end,
+}
+SC.BaseLife = {
+    active = function() return {} end,
+    assign = function(id, role, duty)
+        jobs[id] = { role = role, duty = duty }
+        return true
+    end,
+}
+SC.Background = { preferredRole = function() return "medic" end }
+SC.Commands = {
+    issue = function(id, command)
+        assert(command == "move_to" and actorRecords[id].recruited, "neutral issued a recruited order")
+        return true
+    end,
+}
+SC.Lifecycle = {
+    publishRecruitment = function(id, definition, source)
+        assert(jobs[id] and definition == nil and source == nil and actorRecords[id].source == "test.people")
+        observed = observed + 1
+    end,
+}
+
+local function reset()
+    P.reset()
+    journal, stageAllowed, ready, actorRecords, tickets, held = nil, true, true, {}, {}, {}
+    calls, observed, sequence, limit, messages, jobs = 0, 0, 0, 16, 0, {}
+    player.occupied = false
+    cell:getGridSquare(5, 0, 0).zombie = nil
+end
+
+local function request(owner, key, recruited, how)
+    return { owner = owner or "test.people", key = key, recruited = recruited ~= false, how = how or "appear",
+        at = { x = 5, y = 0, z = 0 }, identity = { gender = "female" } }
+end
+
+local function refused(row, expected)
+    local handle, reason = P.spawn(row)
+    assert(handle == nil and reason == expected, "unexpected refusal " .. tostring(reason))
+end
+
+reset()
+stageAllowed = false
+refused(request(nil, "one"), "spawn_interrupted")
+assert(sequence == 0 and #tickets == 0 and P.find("test.people", "one") == nil,
+    "failed save dispatched a native actor")
+stageAllowed = true
+local unsafe = cell:getGridSquare(5, 0, 0)
+local seenThreat = { __zombie = true }
+function seenThreat:removeFromWorld() error("arrival cleared a zombie from the world") end
+function seenThreat:removeFromSquare() error("arrival cleared a zombie from its square") end
+setmetatable(seenThreat, { __newindex = function() error("arrival wrote to a zombie") end })
+unsafe.zombie = seenThreat
+refused(request(nil, "one"), "square_unsafe")
+assert(#tickets == 0 and unsafe.zombie == seenThreat, "read-only safety removed the observed zombie")
+unsafe.zombie = nil
+local far = request()
+far.at.x = 35
+refused(far, "square_unavailable")
+local malformed = request()
+malformed.foreign = true
+refused(malformed, "spawn_invalid")
+isClient = function() return true end
+refused(request(), "multiplayer_unsupported")
+isClient = function() return false end
+
+local callbacks = 0
+local handle = assert(P.spawn(request(nil, "one"), function(result)
+    callbacks = callbacks + 1
+    assert(result.key == "one" and result.source == "test.people" and result.recruited == true)
+    P.pulse()
+end))
+local ticket = tickets[1]
+assert(ticket.profile.key == "one" and P.find("test.people", "one") == ticket.profile.id)
+refused(request(nil, "one"), "spawn_key_taken")
+P.pulse()
+assert(calls == 1 and P.spawnStatus(handle) == "pending")
+ticket.pending = false
+stageAllowed = false
+P.pulse()
+assert(calls == 2 and observed == 0 and callbacks == 0 and P.spawnStatus(handle) == "pending")
+stageAllowed = true
+P.pulse()
+assert(calls == 2 and observed == 1 and callbacks == 1 and P.spawnStatus(handle) == "spawned")
+assert(jobs[ticket.profile.id].role == "medic" and jobs[ticket.profile.id].duty == false)
+stageAllowed = false
+assert(not P.markFate(actorRecords[ticket.profile.id], "died"))
+assert(P.find("test.people", "one") == ticket.profile.id)
+stageAllowed = true
+P.pulse()
+local absent, fate = P.find("test.people", "one")
+assert(absent == nil and fate == "died", "settled fate did not free the named key")
+local replacement = assert(P.spawn(request(nil, "one")), "a dead person's key could not be reused")
+tickets[2].pending, tickets[2].reject = false, "square_unsafe"
+P.pulse()
+local _, priorFate = P.find("test.people", "one")
+assert(P.spawnStatus(replacement) == "failed" and priorFate == "died",
+    "proven failed replacement erased a prior named fate")
+
+reset()
+assert(P.spawn(request(nil, "one")) and P.spawn(request(nil, "two")))
+refused(request(nil, "three"), "spawn_limit_reached")
+assert(P.spawn(request("second.owner", "one")) and P.spawn(request("second.owner", "two")))
+refused(request("third.owner", "one"), "spawn_limit_reached")
+assert(P.reservedCount() == 4)
+tickets[1].refuseCancel = true
+assert(P.prepareReset() == false and P.reservedCount() == 4)
+tickets[1].refuseCancel = false
+assert(P.prepareReset() == true and tickets[1].cancelled)
+
+reset()
+limit = 1
+assert(P.spawn(request(nil, "one")))
+refused(request("second.owner", "other"), "companion_limit_reached")
+assert(P.reservedCount() == 1)
+reset()
+limit = 1
+held["sc-existing-pending"] = true
+refused(request(), "companion_limit_reached")
+assert(#tickets == 0, "an unrelated durable restore did not retain its slot")
+
+reset()
+local begin = SC.Actor.beginSpawn
+SC.Actor.beginSpawn = function() error("fixture provider exception") end
+refused(request(nil, "uncertain"), "spawn_interrupted")
+SC.Actor.beginSpawn = begin
+refused(request(nil, "uncertain"), "spawn_key_taken")
+assert(#tickets == 0 and P.reservedCount() == 1, "an ambiguous request released its named slot")
+P.reset()
+assert(P.restore())
+P.pulse()
+assert(messages == 1 and P.reservedCount() == 0 and P.find("test.people", "uncertain") == nil,
+    "an ambiguous request was recreated instead of reconciled")
+
+reset()
+local delayed = assert(P.spawn(request(nil, "delayed")))
+local lost = assert(P.spawn(request(nil, "lost")))
+local delayedId, lostId = tickets[1].profile.id, tickets[2].profile.id
+local snapshot = assert(P.export())
+P.reset()
+assert(P.restore(snapshot))
+ready = false
+P.pulse()
+assert(P.spawnStatus(lost) == "pending" and messages == 0)
+ready = true
+held[delayedId] = true
+P.pulse()
+assert(P.spawnStatus(delayed) == "pending" and P.spawnStatus(lost) == "failed")
+assert(P.find("test.people", "lost") == nil and messages == 1)
+assert(journal.requests[lost].id == lostId and journal.requests[lost].reason == "spawn_interrupted")
+actorRecords[delayedId] = { id = delayedId, actor = { id = delayedId }, recruited = true,
+    source = "test.people", key = "delayed" }
+held[delayedId] = nil
+P.pulse()
+P.pulse()
+assert(P.spawnStatus(delayed) == "spawned" and #tickets == 2 and observed == 0 and messages == 1,
+    "cold restore duplicated actor creation or gameplay recruitment")
+
+reset()
+local firstPending = assert(P.spawn(request("first.owner")))
+assert(P.spawn(request("first.owner")))
+assert(P.spawn(request("second.owner")))
+for index = 4, 73 do
+    local completed = assert(P.spawn(request("third.owner")))
+    tickets[index].pending, tickets[index].reject = false, "square_unsafe"
+    P.pulse()
+    assert(P.spawnStatus(completed) == "failed")
+end
+for index = 1, 3 do
+    tickets[index].pending, tickets[index].reject = false, "square_unsafe"
+end
+P.pulse()
+assert(P.spawnStatus(firstPending) == "failed", "late settlement evicted its own result")
+local retained = 0
+for _ in pairs(journal.requests) do retained = retained + 1 end
+assert(retained == 64, "multiple late settlements overflowed the durable history")
+P.reset()
+assert(P.restore(), "a raw journal without a document did not restore")
+
+reset()
+local walking = request(nil, "walker", false, "walk_in")
+walking.at = { x = 0, y = 0, z = 0 }
+player.occupied = true
+local walker = assert(P.spawn(walking))
+tickets[1].pending = false
+P.pulse()
+local status, walkerId = P.spawnStatus(walker)
+assert(status == "spawned" and actorRecords[walkerId].recruited == false and observed == 0)
+local actor = actorRecords[walkerId].actor
+assert(P.walkNeutral(actor, { threatCount = 1 }) == nil)
+assert(P.walkNeutral(actor, { threatCount = 0 }) == true, "the neutral did not start an ordinary walk")
+local arrived, reason = P.walkNeutral(actor, { threatCount = 0 })
+assert(arrived and reason == "person_arrived" and P.walkNeutral(actor, {}) == nil)
+assert(actor.square ~= player)
+
+print = previousPrint
+SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true"

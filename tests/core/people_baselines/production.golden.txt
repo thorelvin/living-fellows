@@ -1,0 +1,18 @@
+production_pulse	0	false	production encounter initial delay	0	true
+production_pulse	59999	false	production encounter initial delay	0	true
+native_ordinary_profile	1	false	true
+production_pulse	60000	true	actor	1	true
+production_pulse	359999	false	production encounter cooldown	1	true
+native_ordinary_profile	2	false	true
+production_pulse	360000	true	actor	2	true
+reachable_indoors	false	true
+native_ordinary_profile	3	false	true
+production_pulse	700000	true	actor	3	true
+production_pulse	1000000	false	production encounter initial delay	3	true
+production_pulse	1179999	false	production encounter initial delay	3	true
+native_ordinary_profile	4	false	true
+production_pulse	1180000	true	actor	4	true
+production_pulse	2079999	false	production encounter cooldown	4	true
+native_ordinary_profile	5	false	true
+production_pulse	2080000	true	actor	5	true
+production_pulse	4000000	false	neutral encounter already active	5	true

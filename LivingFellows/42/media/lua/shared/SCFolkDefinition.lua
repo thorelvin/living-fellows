@@ -118,6 +118,14 @@ local function copyClothing(value, path)
     return { type = kind, tint = tint, texture = value.texture, baseTexture = value.baseTexture }
 end
 
+Definition.copyClothing = copyClothing
+Definition.copyTint = copyTint
+Definition.copyItemType = itemType
+
+function Definition.isPersonality(value)
+    return personalities[value] == true
+end
+
 local function copyAppearance(value)
     local okay, reason, field, rule = fieldsFit(value, appearanceFields, "appearance")
     if not okay then return nil, reason, field, rule end

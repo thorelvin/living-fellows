@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.443 - Native people arrivals
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Unify radio arrivals and add-on person spawning through one native arrival service with saved receipts and verified appearance, gear, and companion ownership.
+
 ## 0.27.442 - Decision definitions and missing orders
 
 Bridge protocol 42.22-isocompanion-41.

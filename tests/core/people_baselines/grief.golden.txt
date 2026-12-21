@@ -1,0 +1,5 @@
+grief_history	1	companion_died	sf-fallen-1	duelist_clem_sutter	true
+memorial_settled	sf-fallen-1	4	true
+memorial_repeat	sf-fallen-1	false
+grief_history	2	companion_died	sf-fallen-2	duelist_clem_sutter	true
+grief_history	3	companion_died	sf-fallen-3	duelist_clem_sutter	true

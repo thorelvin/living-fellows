@@ -185,7 +185,7 @@ local function capturePart(part)
     }
 end
 
-function vitals.capture(actor)
+function vitals.capture(actor, includeStress)
     if actor == nil then
         return nil, "actor is required"
     end
@@ -225,6 +225,7 @@ function vitals.capture(actor)
         timeSinceLastSmoke = finite(invoke(actor, "getTimeSinceLastSmoke", nil), nil),
         parts = {},
     }
+    if includeStress then result.stress = captureStat(actor, "STRESS") end
 
     local parts = invoke(body, "getBodyParts", nil)
     if parts ~= nil and type(parts.size) == "function" and type(parts.get) == "function" then
@@ -386,6 +387,7 @@ function vitals.apply(actor, saved)
     -- a fresh actor's default sleep and stamina on every reload.
     for _, entry in ipairs({ { "HUNGER", saved.hunger }, { "THIRST", saved.thirst },
         { "FATIGUE", saved.fatigue }, { "ENDURANCE", saved.endurance },
+        { "STRESS", saved.stress },
         { "NICOTINE_WITHDRAWAL", saved.nicotine_withdrawal, 0.51 },
         { "INTOXICATION", saved.intoxication, 100 } }) do
         local stat = characterStat(entry[1])
@@ -405,7 +407,7 @@ function vitals.apply(actor, saved)
         local ok, reason = setRequired(actor, "setTimeSinceLastSmoke", smokeTime)
         if not ok then return false, reason end
     end
-    local verified, verifyReason = vitals.capture(actor)
+    local verified, verifyReason = vitals.capture(actor, saved.stress ~= nil)
     if verified == nil then return false, verifyReason end
     if smokeTime ~= nil and math.abs((verified.timeSinceLastSmoke or -1) - smokeTime) > 0.001 then
         return false, "smoke_time_restore_mismatch"

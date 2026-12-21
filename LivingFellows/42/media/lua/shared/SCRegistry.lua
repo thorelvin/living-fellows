@@ -430,6 +430,21 @@ local function defaultState(source, recruited)
     }
 end
 
+function registry.savedProvenance(source, key)
+    if source == nil or source == "builtin" then
+        if key == nil then return nil, nil end
+        return nil, nil, "named person requires an add-on owner"
+    end
+    if type(source) ~= "string" or #source < 3 or #source > 48
+        or not string.match(source, "^[a-z0-9.%-]+$") then
+        return nil, nil, "invalid person source"
+    end
+    if key ~= nil and not SC.StableValue.isAddonName(key) then
+        return nil, nil, "invalid person key"
+    end
+    return source, key
+end
+
 function registry.register(actor, record)
     if not isSurvivor(actor) then
         return nil, "only an owned native companion actor may be registered"
@@ -472,6 +487,8 @@ function registry.register(actor, record)
     end
 
     local recruited = record.recruited == true
+    local source, key, provenanceReason = registry.savedProvenance(record.source, record.key)
+    if provenanceReason then return nil, provenanceReason end
     local factionId = boundedText(record.factionId, 96)
         or boundedText(identitySnapshot.SC_FactionId, 96)
     local factionRole = boundedText(record.factionRole, 32)
@@ -492,6 +509,8 @@ function registry.register(actor, record)
         id = id,
         actor = actor,
         recruited = recruited,
+        source = source,
+        key = key,
         identity = identity,
         nickname = nickname,
         nicknameMeta = nicknameMeta,

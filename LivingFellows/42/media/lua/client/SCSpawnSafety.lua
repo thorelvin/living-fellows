@@ -6,9 +6,15 @@ local SC=LivingFellows
 SC.SpawnSafety=SC.SpawnSafety or {}
 local S=SC.SpawnSafety
 local function U() return SC.GameplayUtil end
+local function livingZombie(zombie)
+    return U().isZombie(zombie) and not U().isDead(zombie)
+        and not (U().isCorpseProxy and U().isCorpseProxy(zombie))
+end
+local function inRadius(dx,dy,radius)
+    return dx*dx+dy*dy<=radius*radius
+end
 function S.canClear(zombie,player)
-    if not U().isZombie(zombie) or U().isDead(zombie)
-        or U().isCorpseProxy and U().isCorpseProxy(zombie) then return false end
+    if not livingZombie(zombie) then return false end
     if SC.Actor and SC.Actor.isCompanion and SC.Actor.isCompanion(zombie) then return false end
     -- Never dissolve somebody's active fight or a visible actor.
     if select(1,U().call(zombie,"getTarget"))~=nil then return false end
@@ -31,7 +37,7 @@ function S.begin(square,player,radius)
 end
 local function inside(job,zombie)
     local x,y,z=U().position(zombie)
-    return x and z==job.z and (x-job.x)^2+(y-job.y)^2<=job.radius^2
+    return x and z==job.z and inRadius(x-job.x,y-job.y,job.radius)
 end
 function S.step(job)
     if type(job)~="table" then return "failed","spawn_safety_job_unavailable" end
@@ -44,8 +50,7 @@ function S.step(job)
             else
                 local zombie=select(1,U().call(job.list,"get",job.listIndex))
                 job.listIndex=job.listIndex+1;objects=objects+1
-                if zombie and U().isZombie(zombie) and not U().isDead(zombie)
-                    and not (U().isCorpseProxy and U().isCorpseProxy(zombie)) and inside(job,zombie) then
+                if zombie and livingZombie(zombie) and inside(job,zombie) then
                     if not S.canClear(zombie,job.player) then return "failed","spawn_safety_active_threat" end
                     if not job.known[zombie] then
                         if #job.items>=512 then return "failed","spawn_safety_population_limit" end
@@ -59,7 +64,7 @@ function S.step(job)
             job.dy=job.dy+1
             if job.dy>job.radius then job.dy=-job.radius;job.dx=job.dx+1 end
             squares=squares+1
-            if dx*dx+dy*dy<=job.radius^2 then
+            if inRadius(dx,dy,job.radius) then
                 local sq=select(1,U().call(job.cell,"getGridSquare",job.x+dx,job.y+dy,job.z))
                 job.list=select(1,U().call(sq,"getMovingObjects"));job.listIndex=0
             end
@@ -81,4 +86,30 @@ function S.step(job)
     if job.phase=="clear" and job.index>#job.items then return "ready",job.removed end
     return "pending","spawn_safety_preparing"
 end
+
+-- Read-only admission for an add-on arrival in the loaded three-tile disc.
+function S.checkArrival(square)
+    local x,y,z=U().position(square)
+    local cell=U().call(square,"getCell")
+    if not cell or x==nil or y==nil or z==nil then return false end
+    local radius,remaining=3,128
+    for dx=-radius,radius do
+        for dy=-radius,radius do
+            if inRadius(dx,dy,radius) then
+                local near=U().call(cell,"getGridSquare",x+dx,y+dy,z)
+                local list=U().call(near,"getMovingObjects")
+                local size=U().call(list,"size")
+                if type(size)~="number" or size<0 or size>remaining
+                    or math.floor(size)~=size then return false end
+                remaining=remaining-size
+                for index=0,size-1 do
+                    local subject,read=U().call(list,"get",index)
+                    if not read or not subject or livingZombie(subject) then return false end
+                end
+            end
+        end
+    end
+    return true
+end
+
 return S

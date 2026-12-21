@@ -17,6 +17,7 @@ local lastProductionAttempt = -math.huge
 local sequence = 0
 local lastGeneratedIdentityKey = nil
 local pendingSpawn = nil
+local additionalReservationCount
 
 -- Genre-inspired given names are mixed independently from an original/common
 -- surname pool and vanilla appearances. The generator does not recreate a
@@ -585,6 +586,7 @@ function spawn.generateIdentity(options)
         and type(forcedSurname) == "string"
     local function available(given, surname, allowReserved)
         if type(given) ~= "table" or type(surname) ~= "string"
+            or (options.gender ~= nil and given.gender ~= options.gender)
             or not availableSurnames[surname] or reservedSurnames[surname]
             or usedGiven[string.lower(given.name)]
             or (usedSurnames[string.lower(surname)] and not allowSurnameReuse)
@@ -887,9 +889,18 @@ function spawn.debugLog(event, actor, currentPlayer, reason)
     return true
 end
 
+function spawn.bindReservationCount(counter)
+    additionalReservationCount = counter
+end
+
+function spawn.pendingReservationCount()
+    return pendingSpawn and 1 or 0
+end
+
 function spawn.attempt(player, profile, runtime, source)
     if pendingSpawn ~= nil then return nil, "spawn_pending" end
-    if #SC.Registry.living() + (SC.Vehicle and SC.Vehicle.storedCount() or 0)
+    local arrivals = additionalReservationCount and additionalReservationCount() or 0
+    if #SC.Registry.living() + (SC.Vehicle and SC.Vehicle.storedCount() or 0) + arrivals
         >= SC.Config.get("maxCompanions") then
         return nil, "companion cap reached"
     end

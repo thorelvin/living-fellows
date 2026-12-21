@@ -1209,4 +1209,13 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }
-} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) }
+@{ Name = 'people-setup'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Core 'people_setup_harness.lua')) }
+} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) } | ForEach-Object { Add-ScPeopleBaseline $_ }

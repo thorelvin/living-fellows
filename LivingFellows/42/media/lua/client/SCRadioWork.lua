@@ -7,7 +7,6 @@ SC.RadioWork = SC.RadioWork or {}
 local R = SC.RadioWork
 R.KEY, R.HOURS, R.CHANCE = "LF_RadioRecruit", 4, 35
 local workers = setmetatable({}, { __mode = "k" })
-local invitations = {}
 local voiceNext = setmetatable({}, { __mode = "k" })
 local radioChecked = setmetatable({}, { __mode = "k" })
 local function U() return SC.GameplayUtil end
@@ -400,16 +399,13 @@ function R.invite(object, player)
         return false,"radio_work_already_invited"
     end
     local base = SC.BaseLife.active()
-    local pendingCount=0
-    for _ in pairs(invitations) do pendingCount=pendingCount+1 end
-    if not base or #SC.Registry.living() + pendingCount + (SC.Vehicle and SC.Vehicle.storedCount() or 0)
-        >= U().config("maxCompanions") then return false, "radio_work_roster_full" end
+    if not base or not SC.People.hasRoom("builtin") then return false, "radio_work_roster_full" end
     local square,welcome = arrivalSquare(player, base.core)
     if not square then return false, "radio_work_arrival_blocked" end
     -- Save the identity before dispatch. Interrupted native spawns are reconciled
     -- by this exact id and are never blindly recreated after reload.
     contact.status = "summoning"
-    local ticket, reason = SC.Actor.beginSpawn(square, { id = contact.id, recruited = true,
+    local handle, reason = SC.People.beginRadio(contact.id, square, welcome, { id = contact.id, recruited = true,
         identity = contact.identity, initialize = function(actor)
             local body=call(actor,"getBodyDamage")
             -- Vanilla distributes general damage using the native body-part
@@ -424,39 +420,32 @@ function R.invite(object, player)
             end
             saved.hunger, saved.thirst, saved.fatigue, saved.endurance = .6, .4, .65, .35
             return SC.Vitals.apply(actor, saved)
-        end })
-    if not ticket then contact.status = "found"; return false, reason end
+        end }, function(arrived)
+            if not arrived then
+                contact.status = "arrival_uncertain"
+                return
+            end
+            SC.BaseLife.assign(contact.id, "generalist", false)
+            if SC.Lifecycle and SC.Lifecycle.has("companion.recruited") then
+                SC.Lifecycle.publishRecruitment(contact.id)
+            end
+            local accepted = SC.Commands.issue(contact.id, "move_to", welcome,
+                type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil)
+            contact.status = accepted and "invited" or "arrival_uncertain"
+        end)
+    if not handle then contact.status = "found"; return false, reason end
     contact.arrivalTarget=welcome
-    invitations[contact.id] = { ticket = ticket, contact = contact, core = welcome }
     return true, "radio_work_invited"
 end
 function R.pulse()
-    -- Only explicit pending invitations; no search of houses or PCs.
-    for id, pending in pairs(invitations) do
-        local actor, reason = SC.Actor.pollSpawn(pending.ticket)
-        if actor then
-            SC.BaseLife.assign(id,"generalist",false)
-            if SC.Lifecycle and SC.Lifecycle.has("companion.recruited") then
-                -- Consume the invitation before notifying a listener that can reenter.
-                invitations[id] = nil
-                SC.Lifecycle.publishRecruitment(id)
-            end
-            local accepted = SC.Commands.issue(id,"move_to",pending.core,
-                type(getSpecificPlayer)=="function" and getSpecificPlayer(0) or nil)
-            pending.contact.status = accepted and "invited" or "arrival_uncertain"
-            invitations[id] = nil
-        elseif reason ~= "spawn_pending" then
-            pending.contact.status = "arrival_uncertain"
-            invitations[id] = nil
-        end
-    end
+    SC.People.pulse(true)
 end
 function R.observe(object)
     local m = memory(object)
     local contact = m and m.contact
     if contact and contact.status=="found" and SC.Registry.byId(contact.id) then contact.status="invited" end
     if contact and (contact.status == "summoning" or contact.status == "arrival_uncertain")
-        and not invitations[contact.id] then
+        and not SC.People.pendingRadio(contact.id) then
         contact.status = SC.Registry.byId(contact.id) and "invited" or "arrival_uncertain"
     end
     if m and m.pendingVoice and U().nowMs()>=(voiceNext[object] or 0) then
@@ -467,8 +456,7 @@ function R.observe(object)
 end
 function R.reset()
     for actor in pairs(workers) do R.pause(actor, "radio_work_reset") end
-    for _, pending in pairs(invitations) do SC.Actor.cancelSpawn(pending.ticket) end
-    workers, invitations, voiceNext = setmetatable({}, { __mode = "k" }), {}, setmetatable({}, { __mode = "k" })
+    workers, voiceNext = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
     radioChecked=setmetatable({}, {__mode="k"})
 end
 return R

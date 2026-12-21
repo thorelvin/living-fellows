@@ -1784,7 +1784,11 @@ function persistence.captureRecord(record, vehicleState, options)
     local possessions, possessionsReason = capturePossessions(actor, state.possessions, record.id, context)
     if possessions == nil then return nil, possessionsReason end
     local downtime = type(state.downtime) == "table" and state.downtime or {}
-    local vitals, vitalsReason = SC.Vitals.capture(actor)
+    local personSource, personKey
+    if record.source ~= nil or record.key ~= nil then
+        personSource, personKey = SC.Registry.savedProvenance(record.source, record.key)
+    end
+    local vitals, vitalsReason = SC.Vitals.capture(actor, personSource ~= nil)
     if vitals == nil then
         return nil, vitalsReason
     end
@@ -1922,6 +1926,9 @@ function persistence.captureRecord(record, vehicleState, options)
             and finite(anchorData.LF_LootReturnRetryAt, nil) or nil,
         id = record.id,
         recruited = record.recruited == true,
+        source = personSource,
+        key = personKey,
+        bodyVisuals = SC.PeopleSetup and SC.PeopleSetup.captureBodyVisuals(actor) or nil,
         merchantId = merchant and merchantId or nil,
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
@@ -2028,6 +2035,22 @@ local function worldData()
     local bound, store = persistence.bindWorldStore(false)
     if not bound then return nil, store end
     return store
+end
+
+function persistence.stagePeopleJournal(value)
+    if type(worldStore) ~= "table" or type(value) ~= "table" then
+        return false, "people journal is unavailable"
+    end
+    local safe, reason = stableCopy(value, 9, 8192, "$.peopleJournal")
+    if not safe then return false, reason end
+    worldStore.peopleJournal = safe
+    return true
+end
+
+function persistence.readPeopleJournal()
+    local value = worldStore and worldStore.peopleJournal
+    if type(value) ~= "table" then return nil end
+    return stableCopy(value, 9, 8192, "$.peopleJournal")
 end
 
 local function savedActor(document, bucket, id)
@@ -3820,6 +3843,9 @@ local function validateRecord(id, source, merchantId)
     -- cannot prevent the companion and their inventory from being restored.
     sourceWithoutInventory.readingPages = nil
     sourceWithoutInventory.fitnessSnapshot = nil
+    sourceWithoutInventory.bodyVisuals = nil
+    sourceWithoutInventory.source = nil
+    sourceWithoutInventory.key = nil
     -- A refugee's leaving hour is optional. A bad one is dropped, and the
     -- refugee gets a fresh three days when next seen.
     sourceWithoutInventory.refugeeLeaveHour = nil
@@ -3828,6 +3854,15 @@ local function validateRecord(id, source, merchantId)
     if copyReason ~= nil then return nil, copyReason end
     clean.readingPages = persistence.copyReadingPages(source.readingPages)
     clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
+    if source.source ~= nil or source.key ~= nil then
+        clean.source, clean.key = SC.Registry.savedProvenance(source.source, source.key)
+    end
+    if source.bodyVisuals ~= nil then
+        if not SC.PeopleSetup then return nil, "native body visual setup unavailable" end
+        local visuals, invalid = SC.PeopleSetup.validateBodyVisuals(source.bodyVisuals)
+        if invalid then return nil, "invalid saved body visuals" end
+        clean.bodyVisuals = visuals
+    end
     clean.speechColorKey = SC.SpeechColors.normalize(source.speechColorKey)
     clean.formerBandit = formerBandit
     local leaveHour = finite(source.refugeeLeaveHour, nil)
@@ -4866,6 +4901,7 @@ local function applySkills(actor, skills)
     return true
 end
 
+persistence.applySkills = applySkills
 persistence._applySkillsForTests = applySkills
 
 local function appearanceColor(saved)
@@ -4952,6 +4988,7 @@ local function applyAppearance(actor, saved)
     end
     return true
 end
+persistence.applyAppearance = applyAppearance
 persistence._applyAppearanceForTests = applyAppearance
 
 local function initializeRestoredActor(actor, input, saved)
@@ -4984,6 +5021,10 @@ local function initializeRestoredActor(actor, input, saved)
     local appearanceOk, appearanceReason = applyAppearance(actor,
         type(saved.identity) == "table" and saved.identity.appearance or nil)
     if not appearanceOk then return false, appearanceReason end
+    if saved.bodyVisuals ~= nil then
+        local restored, field = SC.PeopleSetup.restoreBodyVisuals(actor, saved.bodyVisuals, true)
+        if not restored then return false, field end
+    end
     local manualWeaponSerial = math.max(0, math.floor(finite(type(saved.order) == "table"
         and saved.order.manualWeaponSerial, 0)))
     if manualWeaponSerial > 0 then
@@ -5090,6 +5131,8 @@ function persistence.restoreAt(saved, square)
     local profile = {
         id = saved.id,
         recruited = saved.recruited == true,
+        source = saved.source,
+        key = saved.key,
         factionId = saved.factionId,
         factionRole = saved.factionRole,
         factionLeader = saved.factionLeader == true,
@@ -5475,6 +5518,14 @@ function persistence.restore(player)
             saveBlockedReason = cancelReason
             restoreFailureReason = cancelReason
             return false, cancelReason
+        end
+        if store.peopleJournal ~= nil and SC.People then
+            local restored, reason = SC.People.restore(nil)
+            if not restored then
+                saveBlockedReason = reason
+                restoreFailureReason = reason
+                return false, reason
+            end
         end
         pending, pendingOrder = {}, {}
         quarantined = { companions = {}, factionActors = {}, subsystems = {} }

@@ -1,0 +1,4 @@
+mourned_death_admitted	sc-ruth	active	1
+loss_entry	loss	loss.guarded	true
+author_before_death	sc-mara	active	0
+author_after_death	sc-mara	dead	0

@@ -1,0 +1,5 @@
+companion.died	sc-900	1001000	at,companion	1
+native_retirement_pending	sc-900	1	1	1
+native_retirement_completed	sc-900	2	1	0
+resident_removed	sc-900	0	1
+once_after_retry	sc-900	1	1	1	2

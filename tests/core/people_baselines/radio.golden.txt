@@ -1,0 +1,13 @@
+contact_before_invite	true	found
+native_request	1	summoning	true	true	true
+invite_result	true	radio_work_invited	summoning	1
+duplicate_invitation	false	radio_work_no_contact	1
+native_poll_pending	summoning
+uncommitted	summoning	0
+native_poll_failed	summoning
+uncertain	arrival_uncertain	1	0
+native_request	2	summoning	true	true	true
+native_poll_exact_actor	true	1
+companion.recruited	true	at,companion	generalist	summoning
+order.changed	move_to	companion,order,previous,serial	1
+settled_once	invited	1	1	2

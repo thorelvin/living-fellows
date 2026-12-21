@@ -1206,6 +1206,29 @@ local function applyStyledClothing(item, style)
     return true
 end
 
+function actorService.wearArrivalClothes(actor, clothes)
+    local found, inventory = invoke(actor, "getInventory")
+    if not found or inventory == nil then return false, 1 end
+    for index, entry in ipairs(clothes) do
+        local item = wornItem(actor, entry.type)
+        if not item then
+            local added, created = invoke(inventory, "AddItem", entry.type)
+            if not added or not created then return false, index end
+            local foundLocation, location = invoke(created, "getBodyLocation")
+            if not foundLocation or not location then return false, index end
+            local wore, result = invoke(actor, "setWornItem", location, created)
+            if not wore or result == false or wornItem(actor, entry.type) ~= created then return false, index end
+            item = created
+        end
+        if (entry.tint or entry.texture ~= nil or entry.baseTexture ~= nil)
+            and not applyStyledClothing(item, entry) then return false, index end
+    end
+    for index, entry in ipairs(clothes) do
+        if not wornItem(actor, entry.type) then return false, index end
+    end
+    return invoke(actor, "resetModelNextFrame")
+end
+
 local function applyAppearanceDetails(actor, identity, restored, clothingStyles)
     if restored == true or type(identity) ~= "table" then return end
     local changed = applyIdentityHair(actor, identity.hair)
@@ -1305,6 +1328,8 @@ local function finalizeSpawn(actor, profile, provider)
         id = profile.id,
         recruited = profile.recruited == true,
         identity = identity,
+        source = profile.source,
+        key = profile.key,
         nickname = profile.nickname,
         nicknameMeta = profile.nicknameMeta,
         speechColorKey = profile.speechColorKey,
@@ -1442,7 +1467,7 @@ function actorService.beginSpawn(square, profile)
     -- profile.initialize. Ask for it undressed so the player never sees the
     -- survivor factory's outfit on it first.
     local ok, requestOrReason, providerReason = pcall(cachedProvider.requestSpawn,
-        cachedProvider, square, identity, profile.restored == true)
+        cachedProvider, square, identity, profile.restored == true or profile.dressFromAppearance == true)
     if not ok or requestOrReason == nil then
         return nil, "actor provider spawn request failed: "
             .. tostring(providerReason or requestOrReason)

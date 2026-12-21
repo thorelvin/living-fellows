@@ -3888,6 +3888,10 @@ function Encounter.update(actor, player, runtime)
         utility.stop(actor)
         return true, "household_waiting_at_camp"
     end
+    if SC.People and SC.People.walkNeutral then
+        local arriving, reason = SC.People.walkNeutral(actor, snapshot)
+        if arriving ~= nil then return arriving, reason end
+    end
     return neutralUpdate(actor, player, rootRuntime, snapshot, state)
 end
 

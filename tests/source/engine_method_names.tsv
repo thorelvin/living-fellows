@@ -66,6 +66,7 @@ addAll	jar
 addAnimalInside	jar
 addBattery	jar
 addBlood	jar
+addBodyVisualFromItemType	jar
 addCampfire	jar
 addDirt	jar
 addFluid	jar
@@ -222,6 +223,7 @@ getBodyLocation	jar
 getBodyLocationGroup	jar
 getBodyPart	jar
 getBodyParts	jar
+getBodyVisuals	jar
 getBreed	jar
 getBreedByName	jar
 getBrokenGlass	jar
@@ -919,6 +921,7 @@ isInstantExplosion	jar
 isInvincible	jar
 isInvisible	jar
 isItemCount	jar
+isItemType	jar
 isJammed	jar
 isKeep	jar
 isKeyRing	jar

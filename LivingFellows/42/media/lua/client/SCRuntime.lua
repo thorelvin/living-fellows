@@ -683,6 +683,7 @@ runtime._followerRecoverySquareForTests = followerRecoverySquare
 local function finishNativeDeath(record)
     if SC.PickupService then SC.PickupService.noteDeath(record.actor) end
     local retired, retireReason = SC.Actor.retireDead(record.actor)
+    if retired and record.source and SC.People then SC.People.markFate(record, "died") end
     if retired and SC.Factions and type(SC.Factions.memberDied) == "function" then
         pcall(SC.Factions.memberDied, retireReason)
     end
@@ -1361,6 +1362,7 @@ local function registerTasks()
                 local guard = SC.Diagnostics.guard
                 if SC.TerminalHardware then guard("terminal-hardware", nil, SC.TerminalHardware.pulse) end
                 if SC.RadioWork then guard("radio-work", nil, SC.RadioWork.pulse) end
+                if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
                 if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
                 if SC.PowerNight then guard("power-night", nil, SC.PowerNight.pulse) end
                 if current - generatorPulseAt >= 1000 or current < generatorPulseAt then
@@ -2212,6 +2214,15 @@ function runtime.reset(detach)
         end
     end
 
+    if SC.People and SC.People.prepareReset then
+        local called, prepared, reason = pcall(SC.People.prepareReset)
+        if not called or prepared ~= true then
+            local restored, rollbackReason = restoreInfrastructure()
+            return false, "people reset preflight failed: " .. tostring(called and reason or prepared)
+                .. (restored and "" or "; infrastructure rollback failed: " .. tostring(rollbackReason))
+        end
+    end
+
     -- Cancel deferred restore tickets while retaining their records. The
     -- persistence module clears those records only after native teardown is
     -- verified, so a bridge failure cannot erase the last retry reference.
@@ -2321,6 +2332,8 @@ function runtime.reset(detach)
     resetModule("radio orders panel", SC.RadioOrdersUI, "reset")
     resetModule("radio orders", SC.RadioOrders, "reset")
     resetModule("radio endpoints", SC.RadioEndpoints, "reset")
+    resetModule("radio work", SC.RadioWork, "reset")
+    resetModule("people", SC.People, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
     resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")

@@ -881,7 +881,7 @@ def main() -> int:
     persistence_source = (CLIENT / "SCPersistence.lua").read_text(encoding="utf-8")
     save_sections_source = (SHARED / "SCSaveSections.lua").read_text(encoding="utf-8")
     section_owners = re.findall(r'ownerKey = "([^"]+)", field = "([^"]+)"', save_sections_source)
-    require(len(section_owners) == 20 and len(set(section_owners)) == 20,
+    require(len(section_owners) == 21 and len(set(section_owners)) == 21,
             "every canonical field must have one save section owner")
     for owner, field in section_owners:
         source = (CLIENT / f"SC{owner}.lua").read_text(encoding="utf-8")

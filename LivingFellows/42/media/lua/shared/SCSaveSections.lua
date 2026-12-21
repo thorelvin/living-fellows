@@ -61,6 +61,8 @@ local catalog = {
         diagnostic = "base-watch" },
     { ownerKey = "FieldWork", field = "fieldWork", depth = 9, entries = 4096,
         diagnostic = "field-work" },
+    { ownerKey = "People", field = "people", depth = 9, entries = 8192,
+        diagnostic = "people", resetWhenAbsent = true },
 }
 
 local byOwner = {}

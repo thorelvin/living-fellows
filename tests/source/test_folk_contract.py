@@ -416,7 +416,8 @@ def observe(lua, check_contract=False):
         # The frozen replay covers stock Folk. The live descriptor check
         # below it still validates the add-on-only callers.
         reaches = {row for row in reaches if not row[2].startswith("SCAddonFolk.")
-                   and row[2] != "SCOddballs.Oddballs.pulseMissingAddon"}
+                   and row[2] != "SCOddballs.Oddballs.pulseMissingAddon"
+                   and row != ("OddballKit", "loadFirearm", "SCPeopleSetup.loadFirearm", "member")}
     rows += ["|".join(("reach", *row)) for row in sorted(reaches)]
     return rows
 

@@ -1,0 +1,6 @@
+departure_deferred	false	sc-ownership-retire-false	false	1	true	0
+companion.left	sc-ownership-retire-false	retired	at,companion,reason	1000	false
+departure_committed	false	sc-ownership-retire-false	true	2	false	1
+departure_deferred	throw	sc-ownership-retire-throw	false	1	true	0
+companion.left	sc-ownership-retire-throw	retired	at,companion,reason	1000	false
+departure_committed	throw	sc-ownership-retire-throw	true	2	false	1
