@@ -3823,6 +3823,7 @@ $decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
     Files = @(
         (Join-Path $Shared 'SCNamespace.lua')
         (Join-Path $Shared 'SCOrderContract.lua')
+        (Join-Path $Shared 'SCOrderRegistry.lua')
         (Join-Path $Core 'stock_order_contract_harness.lua')
     )
 }

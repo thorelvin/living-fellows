@@ -18,6 +18,7 @@ livingfellows/42/media/lua/shared/sclifecycle.lua
 livingfellows/42/media/lua/shared/scnativelist.lua
 livingfellows/42/media/lua/shared/scnet.lua
 livingfellows/42/media/lua/shared/scordercontract.lua
+livingfellows/42/media/lua/shared/scorderregistry.lua
 livingfellows/42/media/lua/shared/sctransaction.lua
 livingfellows/42/media/lua/shared/scregistry.lua
 livingfellows/42/media/lua/shared/scsavesections.lua

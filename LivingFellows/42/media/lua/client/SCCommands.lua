@@ -4,6 +4,7 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.OrderContract and type(require) == "function" then require "SCOrderContract" end
 local OrderContract = SC.OrderContract
+if not SC.OrderRegistry and type(require) == "function" then require "SCOrderRegistry" end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Positioning and type(require) == "function" then pcall(require, "SCPositioning") end
 if not SC.Relationship and type(require) == "function" then pcall(require, "SCRelationship") end
@@ -1821,81 +1822,80 @@ local function handleBandage(actor, entry, state, payload, player)
     return false, "ui_unavailable"
 end
 
-local handlers = {
-    bandage = handleBandage,
-    send_away = handleSendAway,
-    follow = handleFollow,
-    assign_follow_car = handleAssignFollowCar,
-    cancel_follow_car = handleCancelFollowCar,
-    cautious_follow = handleCautiousFollow,
-    stay = handleStay,
-    guard = handleGuard,
-    base_duty = handleBaseDuty,
-    set_base_role = handleSetBaseRole,
-    cook_meal = handleCookMeal,
-    regroup = handleRegroup,
-    retreat = handleRetreat,
-    set_follow_distance = handleFollowDistance,
-    set_scavenge = handleScavenge,
-    set_allow_overload = handleAllowOverload,
-    set_ride_with_player = handleRideWithPlayer,
-    set_work_mode = handleWorkMode,
-    set_move_mode = handleMoveMode,
-    set_combat_doctrine = handleCombatDoctrine,
-    set_weapon_priority = handleWeaponPriority,
-    set_hold_fire = handleHoldFirePolicy,
-    hold_fire = handleHoldFire,
-    fire_at_will = handleFireAtWill,
-    designate_target = handleDesignateTarget,
-    avoid_target = handleAvoidTarget,
-    assign_objective = handleAssignObjective,
-    move_to = handleMoveTo,
-    open_door = function(actor, entry, state, payload, player)
-        return handleDoor(actor, entry, state, payload, player, "open_door")
-    end,
-    close_door = function(actor, entry, state, payload, player)
-        return handleDoor(actor, entry, state, payload, player, "close_door")
-    end,
-    finish_interaction = handleFinishInteraction,
-    check_room = handleCheckRoom,
-    finish_room_check = handleFinishRoomCheck,
-    barricade = handleBarricade,
-    remove_barricade = function(actor, entry, state, payload)
-        return handleTargetedWork(actor, entry, state, payload, "remove_barricade")
-    end,
-    force_open = function(actor, entry, state, payload)
-        if SC.Expedition and SC.Expedition.isMember(actor) then
-            local object, _, reason = targetedWorkObject(actor, payload, "force_open")
-            if not object then return false, reason end
-            return SC.Expedition.queueForceEntry(actor, object)
-        end
-        return handleTargetedWork(actor, entry, state, payload, "force_open")
-    end,
-    dismantle = function(actor, entry, state, payload)
-        return handleTargetedWork(actor, entry, state, payload, "dismantle")
-    end,
-    finish_work = handleFinishWork,
-    board_vehicle = function(actor, entry, state, payload, player)
-        return vehicleAction(actor, entry, state, payload, player, "board_vehicle")
-    end,
-    hotwire_vehicle = function(actor, entry, state, payload, player)
-        if not SC.VehicleHotwire or type(SC.VehicleHotwire.request) ~= "function" then
-            return false, "hotwire_unavailable"
-        end
-        return SC.VehicleHotwire.request(actor,
-            type(payload) == "table" and payload.vehicle or nil, player)
-    end,
-    exit_vehicle = function(actor, entry, state, payload, player)
-        return vehicleAction(actor, entry, state, payload, player, "exit_vehicle")
-    end,
-    open_inventory = handleOpenInventory,
-    open_health = handleOpenHealth,
-    emote = handleEmote,
-    recruit = handleRecruit,
-    dismiss = handleDismiss,
-    set_group = handleSetGroup,
-}
-OrderContract.checkHandlers(handlers)
+local orders = SC.OrderRegistry.new()
+orders.register("bandage", handleBandage)
+orders.register("send_away", handleSendAway)
+orders.register("follow", handleFollow)
+orders.register("assign_follow_car", handleAssignFollowCar)
+orders.register("cancel_follow_car", handleCancelFollowCar)
+orders.register("cautious_follow", handleCautiousFollow)
+orders.register("stay", handleStay)
+orders.register("guard", handleGuard)
+orders.register("base_duty", handleBaseDuty)
+orders.register("set_base_role", handleSetBaseRole)
+orders.register("cook_meal", handleCookMeal)
+orders.register("regroup", handleRegroup)
+orders.register("retreat", handleRetreat)
+orders.register("set_follow_distance", handleFollowDistance)
+orders.register("set_scavenge", handleScavenge)
+orders.register("set_allow_overload", handleAllowOverload)
+orders.register("set_ride_with_player", handleRideWithPlayer)
+orders.register("set_work_mode", handleWorkMode)
+orders.register("set_move_mode", handleMoveMode)
+orders.register("set_combat_doctrine", handleCombatDoctrine)
+orders.register("set_weapon_priority", handleWeaponPriority)
+orders.register("set_hold_fire", handleHoldFirePolicy)
+orders.register("hold_fire", handleHoldFire)
+orders.register("fire_at_will", handleFireAtWill)
+orders.register("designate_target", handleDesignateTarget)
+orders.register("avoid_target", handleAvoidTarget)
+orders.register("assign_objective", handleAssignObjective)
+orders.register("move_to", handleMoveTo)
+orders.register("open_door", function(actor, entry, state, payload, player)
+    return handleDoor(actor, entry, state, payload, player, "open_door")
+end)
+orders.register("close_door", function(actor, entry, state, payload, player)
+    return handleDoor(actor, entry, state, payload, player, "close_door")
+end)
+orders.register("finish_interaction", handleFinishInteraction)
+orders.register("check_room", handleCheckRoom)
+orders.register("finish_room_check", handleFinishRoomCheck)
+orders.register("barricade", handleBarricade)
+orders.register("remove_barricade", function(actor, entry, state, payload)
+    return handleTargetedWork(actor, entry, state, payload, "remove_barricade")
+end)
+orders.register("force_open", function(actor, entry, state, payload)
+    if SC.Expedition and SC.Expedition.isMember(actor) then
+        local object, _, reason = targetedWorkObject(actor, payload, "force_open")
+        if not object then return false, reason end
+        return SC.Expedition.queueForceEntry(actor, object)
+    end
+    return handleTargetedWork(actor, entry, state, payload, "force_open")
+end)
+orders.register("dismantle", function(actor, entry, state, payload)
+    return handleTargetedWork(actor, entry, state, payload, "dismantle")
+end)
+orders.register("finish_work", handleFinishWork)
+orders.register("board_vehicle", function(actor, entry, state, payload, player)
+    return vehicleAction(actor, entry, state, payload, player, "board_vehicle")
+end)
+orders.register("hotwire_vehicle", function(actor, entry, state, payload, player)
+    if not SC.VehicleHotwire or type(SC.VehicleHotwire.request) ~= "function" then
+        return false, "hotwire_unavailable"
+    end
+    return SC.VehicleHotwire.request(actor,
+        type(payload) == "table" and payload.vehicle or nil, player)
+end)
+orders.register("exit_vehicle", function(actor, entry, state, payload, player)
+    return vehicleAction(actor, entry, state, payload, player, "exit_vehicle")
+end)
+orders.register("open_inventory", handleOpenInventory)
+orders.register("open_health", handleOpenHealth)
+orders.register("emote", handleEmote)
+orders.register("recruit", handleRecruit)
+orders.register("dismiss", handleDismiss)
+orders.register("set_group", handleSetGroup)
+orders.seal()
 
 local function inventorySummary(actor)
     local utility = U()
@@ -2528,7 +2528,7 @@ local function issueOne(companionId, command, payload, player, retryPending)
     if conversationActions[command] then
         return showConversation(actor, entry, state, companionId, command, player)
     end
-    local handler = handlers[command]
+    local handler = orders.resolve(command)
     if not handler then return false, "unsupported_command" end
     if not state.recruited and command ~= "recruit" and command ~= "dismiss"
         and command ~= "open_health" and command ~= "send_away" then return false, "not_recruited" end
@@ -2764,7 +2764,7 @@ local function issueMemberSetAtomic(members, command, payload, player)
         groupStaging = true
         groupCurrentPlan = plan
         local ok, accepted, reason = pcall(
-            handlers[command],
+            orders.resolve(command),
             plan.actor,
             plan.entry,
             plan.staged,

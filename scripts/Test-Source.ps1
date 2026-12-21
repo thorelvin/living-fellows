@@ -92,6 +92,7 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_voice_registry.py',
     'tests\source\test_cleanup_checks.py',
     'tests\source\test_order_menu_labels.py',
+    'tests\source\test_stock_order_registration.py',
     'tests\source\test_decision_priorities.py',
     'tests\source\test_decision_delegate_reasons.py',
     'tests\source\test_item_marks.py',

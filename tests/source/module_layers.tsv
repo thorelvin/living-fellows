@@ -61,6 +61,7 @@ shared/SCForceEntryState.lua	core	Portable saved-order payload validation with n
 shared/SCLifecycle.lua	core	Runtime services
 shared/SCNamespace.lua	core	Foundation and engine utility
 shared/SCOrderContract.lua	core	Stock order metadata
+shared/SCOrderRegistry.lua	core	Stock order registration and sealed callback lookup
 shared/SCNativeList.lua	core	Foundation and engine utility
 shared/SCNet.lua	core	Foundation and engine utility
 shared/SCRegistry.lua	core	Runtime services

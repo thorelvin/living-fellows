@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.440 - Stock order handler registration
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Registered all 47 stock order handlers at their pinned ranks and verified the exact existing apply callbacks.
+
 ## 0.27.439 - Stock order contract and baselines
 
 Bridge protocol 42.22-isocompanion-41.

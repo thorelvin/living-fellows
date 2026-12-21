@@ -130,6 +130,7 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         }
         if ($production.Name -contains 'SCCommands.lua') {
             'LivingFellows/42/media/lua/shared/SCOrderContract.lua'
+            'LivingFellows/42/media/lua/shared/SCOrderRegistry.lua'
         }
         if ($production.Name -contains 'SCUI.lua') {
             'LivingFellows/42/media/lua/client/SCCompanionView.lua'

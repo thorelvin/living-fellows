@@ -107,15 +107,6 @@ for id, entry in pairs(orderSpecs) do
 end
 for rank = 1, count do assert(ids[rank] ~= nil, "missing stock order rank " .. rank) end
 
-function Contract.checkHandlers(handlers)
-    for _, id in ipairs(ids) do
-        assert(type(handlers[id]) == "function", "missing stock order apply: " .. id)
-    end
-    for id in pairs(handlers) do
-        assert(orderSpecs[id] ~= nil, "unlisted stock order apply: " .. tostring(id))
-    end
-end
-
 function Contract.count() return count end
 function Contract.idAt(rank) return ids[rank] end
 

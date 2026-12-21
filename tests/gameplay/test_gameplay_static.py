@@ -1061,7 +1061,7 @@ def main() -> int:
             "double-Focus push cost and outcome memories are incomplete")
     require("assignedByPlayer" in objectives_source and "objectives.personal" in objectives_source
             and "function Objectives.assign(" in objectives_source
-            and 'assign_objective = handleAssignObjective' in command_source,
+            and 'orders.register("assign_objective", handleAssignObjective)' in command_source,
             "player-assigned objective overlay/restore contract is missing")
     require("function Banter.interiorPulse" in banter_source
             and 'trait(actor, "DEAF")' in banter_source
