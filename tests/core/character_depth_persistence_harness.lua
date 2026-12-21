@@ -2472,4 +2472,116 @@ do
     SCBridge = originalBridge
 end
 
+do
+    local id = "sc-removed-order"
+    local kind = "test.orphan:" .. string.rep("long_order_", 4) .. "end"
+    local workTarget = { x = 50, y = 60, z = 0, objectIndex = 2, kind = "barricade" }
+    local order = {
+        current = kind, anchor = { x = 51, y = 61, z = 0 }, workMode = "build",
+        workTarget = workTarget, returnOrder = kind, returnWorkMode = "craft",
+        commandSerial = 13, followDistance = 5, allowOverload = true,
+    }
+    local previousRegistry = SC.OrderRegistry
+    SC.OrderRegistry = SC.OrderRegistry or {}
+    local previousLookup = SC.OrderRegistry.isAddonOrderRegistered
+    SC.OrderRegistry.isAddonOrderRegistered = function(requested) return requested == kind end
+    local previousDefault = SC.Config._setForTests("defaultOrder", "stay")
+
+    local actor = makeActor(square, makeInventory({ makeItem("Base.Bandage") }))
+    local record = assert(SC.Registry.register(actor, {
+        id = id, recruited = true, identity = { forename = "Ada", surname = "Reed", gender = "female" },
+        state = { order = order, group = "Alpha" },
+    }))
+    check(SC.Commands.restore(actor, record), "a registered extension order restores into live command state")
+    check(SC.Commands.peek(actor).order == kind, "registered extension retains its precise ID")
+    local snapshot = assert(SC.Persistence.captureRecord(record))
+    check(snapshot.order.current == kind and snapshot.order.returnOrder == kind and #kind > 32,
+        "capture preserves the complete registered order IDs")
+    check(SC.Actor.remove(actor), "remove the registered-order control before recovery")
+
+    local notices, events = {}, 0
+    local previousPrint = print
+    print = function(message)
+        if string.find(message, "[order-orphan:", 1, true) then
+            notices[#notices + 1] = message
+        else
+            previousPrint(message)
+        end
+    end
+    SC.Lifecycle.on("order.changed", "order-restore-test", function() events = events + 1 end)
+    local stillRegistered = assert(SC.Persistence.restoreAt(snapshot, square))
+    check(SC.Commands.peek(stillRegistered).order == kind and #notices == 0,
+        "a cold restore with the definition present retains the order without a notice")
+    check(SC.Actor.remove(stillRegistered), "remove the cold registered control")
+    SC.OrderRegistry.isAddonOrderRegistered = nil
+
+    local restored = assert(SC.Persistence.restoreAt(snapshot, square))
+    local state = SC.Commands.peek(restored)
+    check(state.order == "stay" and state.commandSerial == 13 and state.followDistance == 5
+            and state.allowOverload and state.group == "Alpha",
+        "missing order chooses the recruited default and retains preferences and command serial")
+    check(state.anchor == nil and state.workMode == "auto" and state.workTarget == nil
+            and state.returnOrder == nil and state.returnWorkMode == nil,
+        "the removed order leaves no native target or return-state lease")
+    check(#notices == 1 and string.find(notices[1], id, 1, true)
+            and string.find(notices[1], kind, 1, true)
+            and string.find(notices[1], "reverted to stay", 1, true),
+        "one committed recovery logs the companion, exact removed kind and replacement")
+    SC.Persistence.finishRestoredActor(restored, snapshot)
+    local savedAgain = assert(SC.Persistence.captureRecord(assert(SC.Registry.byId(id))))
+    check(savedAgain.order.current == "stay" and savedAgain.inventory.count >= 1
+            and snapshot.order.current == kind and snapshot.order.workTarget.x == workTarget.x
+            and #notices == 1 and events == 0,
+        "normal capture saves the default and owned items without modifying the original or emitting an order event")
+    check(SC.Actor.remove(restored), "remove the restored order fixture")
+
+    local priorCell = getCell
+    getCell = function()
+        return { getGridSquare = function(_, x, y, z)
+            if x == snapshot.position.x and y == snapshot.position.y and z == snapshot.position.z then return square end
+        end }
+    end
+    local delayedId = "sc-removed-order-delayed"
+    local delayed = assert(SC.StableValue.copyStrict(snapshot))
+    delayed.id = delayedId
+    check(SC.Actor._setProviderForTests(deferredProvider), "use the real pending restore adapter")
+    deferredProvider.polls = 0
+    check(SC.Persistence.retainForRecovery({
+        id = delayedId, recruited = true, runtime = { lastStableSnapshot = delayed },
+    }), "queue the unmodified missing-order snapshot for delayed recovery")
+    SC.Persistence.restorePulse()
+    check(SC.Registry.byId(delayedId) == nil and #notices == 1
+            and SC.Persistence.pendingSnapshot()[delayedId].hasSpawnTicket,
+        "an uncommitted native ticket produces no missing order notice")
+    SC.Persistence.restorePulse()
+    local delayedRecord = assert(SC.Registry.byId(delayedId))
+    check(delayedRecord.order == "stay" and #notices == 2 and
+            string.find(notices[2], delayedId, 1, true) and events == 0,
+        "the delayed commit logs its own companion once")
+    check(SC.Actor.remove(delayedRecord.actor), "remove the delayed order fixture")
+    check(SC.Actor._setProviderForTests(provider), "restore the immediate provider")
+    getCell = priorCell
+
+    local stranger = assert(SC.StableValue.copyStrict(snapshot))
+    stranger.id, stranger.recruited, stranger.factionId = "sc-removed-order-stranger", false, "household-order-test"
+    local strangerActor = assert(SC.Persistence.restoreAt(stranger, square))
+    check(SC.Commands.peek(strangerActor).order == "wander" and #notices == 3,
+        "the unrecruited default is Wander")
+    check(SC.Actor.remove(strangerActor), "remove the stranger fixture")
+
+    local legacy = assert(SC.StableValue.copyStrict(snapshot))
+    legacy.id, legacy.order.current = "sc-legacy-missing-order", "unknown_legacy_order"
+    local legacyActor = assert(SC.Persistence.restoreAt(legacy, square))
+    check(SC.Commands.peek(legacyActor).order == "stay" and #notices == 3 and events == 0,
+        "legacy unqualified values retain their existing silent normalization")
+    check(SC.Actor.remove(legacyActor), "remove the legacy fixture")
+
+    SC.Lifecycle.off("order.changed", "order-restore-test")
+    SC.Config._setForTests("defaultOrder", previousDefault)
+    SC.OrderRegistry.isAddonOrderRegistered = previousLookup
+    SC.OrderRegistry = previousRegistry
+    print = previousPrint
+    SC_TEST_REPORT = "ORDER_ORPHAN_PASS committed_notices=3 pending_notices=0 restored_event_count=0"
+end
+
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

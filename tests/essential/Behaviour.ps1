@@ -3630,6 +3630,14 @@ $allegianceMatrixFiles = @(
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Gameplay 'perception_ally_mix_harness.lua')) }
 
+@{ Name = 'decision-registry'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'decision_matrix_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Gameplay 'decision_registry_harness.lua')) }
+
 @{ Name = 'decision-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),
@@ -3696,6 +3704,10 @@ $decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
     Golden = (Join-Path $Gameplay 'decision_order.golden.txt'); Files = $decisionOrderFiles + @(
     (Join-Path $Gameplay 'decision_loop_fixture.lua'),
     (Join-Path $Gameplay 'decision_order_harness.lua')) }
+
+@{ Name = 'decision-orphan'; Files = $decisionLoopFiles + @(
+    (Join-Path $Gameplay 'decision_loop_fixture.lua'),
+    (Join-Path $Gameplay 'decision_orphan_harness.lua')) }
 
 @{ Name = 'decision-loop-survival-handoff'; Extended = $true
     Files = $decisionLoopFiles + @(

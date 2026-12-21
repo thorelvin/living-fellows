@@ -39,7 +39,19 @@ do
             id = "test.bootstrap:search", label = "Search fixture", items = { "Base.Garlic" },
         })
     end)
+    local decision = { tier = "ROUTINE", run = function() return true, "fixture" end }
+    local decisionBound = false
+    SC.ApiHost.bindAtSeal("decision-test", function(record)
+        if record.id ~= "test.bootstrap" then return true end
+        local added, reason = SC.Decision.define("test.bootstrap:behavior", decision)
+        decisionBound = added == true
+        return added, reason
+    end)
     SC.Persistence.bindWorldStore = function()
+        check(decisionBound, "the API can bind a decision before its registry seals")
+        local decisionAdded, reason = SC.Decision.define("test.bootstrap:late", decision)
+        check(decisionAdded == false and reason == "decision_registry_sealed",
+            "the decision registry seals before persistence binds")
         check(folkSealed, "Folk definition registration seals before persistence binds")
         check(folkBoundAtSeal, "the API binders finish before Folk definitions seal")
         check(SC.SupplyCategories.byId("test.bootstrap:search") ~= nil,

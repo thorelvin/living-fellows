@@ -395,6 +395,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCBanditRaids.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCAddonFolk.lua'),
+    (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'bootstrap_lifecycle_harness.lua')
 ) }
@@ -715,6 +716,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Shared 'SCNet.lua'),
+    (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCVitals.lua'),
     (Join-Path $Client 'SCNativeTraversalActions.lua'),

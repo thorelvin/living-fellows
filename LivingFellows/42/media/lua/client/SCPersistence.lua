@@ -20,6 +20,7 @@ SC.Persistence = SC.Persistence or {}
 
 local persistence = SC.Persistence
 local pending = {}
+local missingOrderNotices = {}
 local pendingOrder = {}
 local lastDocument = nil
 local saveBlockedReason = nil
@@ -1709,6 +1710,11 @@ function persistence.recordSaveBucket(record)
         and "factionActors" or "companions"
 end
 
+local function savedOrderText(kind, fallback)
+    if SC.StableValue.isAddonKind(kind) then return kind end
+    return text(kind, fallback, 32)
+end
+
 function persistence.captureRecord(record, vehicleState, options)
     if type(record) ~= "table" or not SC.Registry.isValidId(record.id) then
         return nil, "valid registry record is required"
@@ -1933,7 +1939,7 @@ function persistence.captureRecord(record, vehicleState, options)
         speechColorKey = SC.SpeechColors.assign(record),
         position = position,
         order = {
-            current = text(order.current, SC.Config.get("defaultOrder"), 32),
+            current = savedOrderText(order.current, SC.Config.get("defaultOrder")),
             commandSerial = commandSerial,
             followDistance = finite(order.followDistance, SC.Config.get("defaultFollowDistance")),
             anchor = orderAnchor,
@@ -1955,7 +1961,7 @@ function persistence.captureRecord(record, vehicleState, options)
                 and type(anchorData) == "table" and anchorData.SC_ManualWeaponSerial, 0))),
             workMode = text(order.workMode, "auto", 16),
             workTarget = workTarget,
-            returnOrder = order.returnOrder ~= nil and text(order.returnOrder, "stay", 32) or nil,
+            returnOrder = order.returnOrder ~= nil and savedOrderText(order.returnOrder, "stay") or nil,
             returnWorkMode = order.returnWorkMode ~= nil
                 and text(order.returnWorkMode, "auto", 16) or nil,
         },
@@ -5011,6 +5017,22 @@ local function initializeRestoredActor(actor, input, saved)
     return true
 end
 
+local function noteRestoredOrder(record, saved)
+    if type(saved.order) ~= "table" or not SC.StableValue.isAddonKind(saved.order.current) then return end
+    local _, missing = SC.Registry.savedOrder(saved.order.current, saved.recruited)
+    if not missing or record.order == missing then return end
+
+    local notices = missingOrderNotices[record.id]
+    if not notices then
+        notices = {}
+        missingOrderNotices[record.id] = notices
+    end
+    if notices[missing] then return end
+    notices[missing] = true
+    print("[LivingFellows][order-orphan:" .. record.id .. "] missing order " .. missing
+        .. " reverted to " .. record.order)
+end
+
 local function postCommittedRestore(actor, saved)
     if actor and SC.BaseFuel and type(SC.BaseFuel.rebindRestoredItems) == "function" then
         local called, rebound = pcall(SC.BaseFuel.rebindRestoredItems, actor)
@@ -5028,6 +5050,7 @@ local function postCommittedRestore(actor, saved)
     end
     local record = actor and SC.Registry.byId(saved.id)
     if record and record.actor == actor and SC.Registry.isActive(actor, saved.id) then
+        noteRestoredOrder(record, saved)
         if saved.inventory and saved.inventory.preserveNativeIds and SC.NativeWorkout then
             SC.NativeWorkout.restoreLoan(actor)
         end
@@ -6434,6 +6457,7 @@ function persistence.reset()
     if not cancelled then return false, cancelReason end
     pending = {}
     pendingOrder = {}
+    missingOrderNotices = {}
     quarantined = { companions = {}, factionActors = {}, subsystems = {} }
     recoveryHistory = {}
     lastDocument = nil

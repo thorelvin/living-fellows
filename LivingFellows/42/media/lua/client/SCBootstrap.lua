@@ -703,6 +703,7 @@ local function onInitGlobalModData(isNewGame)
     if SC.Oddballs and type(SC.Oddballs.seal) == "function" then SC.Oddballs.seal() end
     if SC.CampJobs then SC.CampJobs.seal() end
     if SC.DowntimeActivities then SC.DowntimeActivities.seal() end
+    if SC.Decision then SC.Decision.seal() end
     -- Old-world teardown can still report failures after leaving play.
     if SC.Diagnostics and SC.Diagnostics.clearReportLines then SC.Diagnostics.clearReportLines() end
     if SC.PowerNight then SC.PowerNight.reset() end

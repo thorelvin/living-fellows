@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.442 - Decision definitions and missing orders
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Registered stock decisions before seal, restored missing saved orders to the default, and discarded missing decisions before scoring.
+
 ## 0.27.441 - Registry-backed companion menus
 
 Bridge protocol 42.22-isocompanion-41.

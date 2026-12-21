@@ -110,7 +110,11 @@ local PRIORITY = {
     combat_targetless_follow_cap = 28,
 }
 
-local DECISION_KINDS = {
+-- The three scheduling pipelines keep their own execution order. This index
+-- owns only complete decision definitions and their callbacks.
+local DECISION_KINDS = {}
+local KindRegistration = { sealed = false, missing = {} }
+KindRegistration.stock = {
     alert = { tier = "TACTICAL", interval = { default = 167 } },
     base_alert = { tier = "TACTICAL", interval = { default = 167 } },
     base_work = { keepsDrag = true, tier = "ROUTINE" },
@@ -168,7 +172,16 @@ local ownTaskOrders = {
     work = true, move_to = true, check_room = true, interact = true,
 }
 
-local function safetyTierFor(kind, emergency, detail)
+function KindRegistration.dropMissing(kind)
+    if not SC.StableValue or not SC.StableValue.isAddonKind(kind) then return false end
+    if not KindRegistration.missing[kind] then
+        KindRegistration.missing[kind] = true
+        print("[LivingFellows][decision-orphan] missing decision dropped " .. kind)
+    end
+    return true
+end
+
+local function safetyTierFor(kind, emergency, detail, entry)
     if emergency == true then return Decision.SafetyTier.SURVIVAL end
     if kind == "follow" and type(detail) == "table" and detail.mode == "board_vehicle" then
         return Decision.SafetyTier.TACTICAL
@@ -182,7 +195,7 @@ local function safetyTierFor(kind, emergency, detail)
         and (detail.mode == "hostile" or detail.mode == "bandit_human") then
         return Decision.SafetyTier.SURVIVAL
     end
-    local entry = DECISION_KINDS[kind]
+    entry = entry or DECISION_KINDS[kind]
     return Decision.SafetyTier[entry and entry.tier or "ROUTINE"]
 end
 
@@ -725,6 +738,8 @@ local function isCandidateLeaderSettled(context)
 end
 
 local function addCandidate(context, kind, score, emergency, detail)
+    local entry = DECISION_KINDS[kind]
+    if not entry and KindRegistration.dropMissing(kind) then return end
     local candidates = context.candidates
     score = adjustedDecisionScore(context.actor, context.snapshot, context.commands, kind, score, emergency, detail)
     -- Stable decision identity (review 2.4): `kind` is the category used for
@@ -741,7 +756,7 @@ local function addCandidate(context, kind, score, emergency, detail)
         key = key,
         score = score,
         emergency = emergency == true,
-        safetyTier = safetyTierFor(kind, emergency, detail),
+        safetyTier = safetyTierFor(kind, emergency, detail, entry),
         detail = detail,
     }
     candidates[#candidates].safetyRank = safetyRank[candidates[#candidates].safetyTier]
@@ -3015,19 +3030,19 @@ local function runAutonomy(candidate, actor, player, rootRuntime)
         return SC.Autonomy.update(actor, player, rootRuntime, candidate.detail)
     end)
 end
-DECISION_KINDS.mental_episode.run = runAutonomy
-DECISION_KINDS.grief_response.run = runAutonomy
-DECISION_KINDS.purposeful_idle.run = runAutonomy
-DECISION_KINDS.joy_response.run = runAutonomy
-DECISION_KINDS.social_participant.run = runAutonomy
-DECISION_KINDS.ritual.run = runAutonomy
+KindRegistration.stock.mental_episode.run = runAutonomy
+KindRegistration.stock.grief_response.run = runAutonomy
+KindRegistration.stock.purposeful_idle.run = runAutonomy
+KindRegistration.stock.joy_response.run = runAutonomy
+KindRegistration.stock.social_participant.run = runAutonomy
+KindRegistration.stock.ritual.run = runAutonomy
 
-function DECISION_KINDS.medical.run(candidate, actor, player, rootRuntime)
+function KindRegistration.stock.medical.run(candidate, actor, player, rootRuntime)
     if not SC.Medical or type(SC.Medical.update) ~= "function" then return false, "medical_unavailable" end
     return callSubsystem("medical", actor, function() return SC.Medical.update(actor, player, rootRuntime) end)
 end
 
-function DECISION_KINDS.combat.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
+function KindRegistration.stock.combat.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
     if type(candidate.detail) == "table" and candidate.detail.humanThreat
         and SC.FactionBehavior
         and type(SC.FactionBehavior.updateHumanCombat) == "function" then
@@ -3050,10 +3065,10 @@ local function runEncounter(candidate, actor, player, rootRuntime)
     if not SC.Encounter or type(SC.Encounter.update) ~= "function" then return false, "encounter_unavailable" end
     return callSubsystem("encounter", actor, function() return SC.Encounter.update(actor, player, rootRuntime) end)
 end
-DECISION_KINDS.encounter.run = runEncounter
+KindRegistration.stock.encounter.run = runEncounter
 
-DECISION_KINDS.scavenge.run = runEncounter
-function DECISION_KINDS.logistics.run(candidate, actor, player, rootRuntime)
+KindRegistration.stock.scavenge.run = runEncounter
+function KindRegistration.stock.logistics.run(candidate, actor, player, rootRuntime)
     if not SC.Logistics or type(SC.Logistics.update) ~= "function" then
         return false, "logistics_unavailable"
     end
@@ -3062,7 +3077,7 @@ function DECISION_KINDS.logistics.run(candidate, actor, player, rootRuntime)
     end)
 end
 
-function DECISION_KINDS.downtime.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment)
+function KindRegistration.stock.downtime.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment)
     if not SC.Downtime or type(SC.Downtime.update) ~= "function" then return false, "downtime_unavailable" end
     return callSubsystem("downtime", actor, function()
         local detail = candidate.detail
@@ -3073,7 +3088,7 @@ function DECISION_KINDS.downtime.run(candidate, actor, player, rootRuntime, comm
     end)
 end
 
-function DECISION_KINDS.needs.run(candidate, actor, player, rootRuntime, commands)
+function KindRegistration.stock.needs.run(candidate, actor, player, rootRuntime, commands)
     if not SC.Needs or type(SC.Needs.update) ~= "function" then return false, "needs_unavailable" end
     if SC.Autonomy and type(SC.Autonomy.pauseForNeeds) == "function" then
         local released, why = SC.Autonomy.pauseForNeeds(actor)
@@ -3086,7 +3101,7 @@ function DECISION_KINDS.needs.run(candidate, actor, player, rootRuntime, command
     end)
 end
 
-function DECISION_KINDS.water_refill.run(candidate, actor, player, rootRuntime, commands)
+function KindRegistration.stock.water_refill.run(candidate, actor, player, rootRuntime, commands)
     if not SC.Needs or type(SC.Needs.refill) ~= "function" then
         return false, "water_refill_unavailable"
     end
@@ -3096,7 +3111,7 @@ function DECISION_KINDS.water_refill.run(candidate, actor, player, rootRuntime, 
     end)
 end
 
-function DECISION_KINDS.base_work.run(candidate, actor, player, rootRuntime)
+function KindRegistration.stock.base_work.run(candidate, actor, player, rootRuntime)
     if not SC.BaseWork or type(SC.BaseWork.update) ~= "function" then
         return false, "base_work_unavailable"
     end
@@ -3118,40 +3133,40 @@ function DECISION_KINDS.base_work.run(candidate, actor, player, rootRuntime)
     end)
 end
 
-function DECISION_KINDS.expedition_delivery.run(candidate, actor, player, rootRuntime)
+function KindRegistration.stock.expedition_delivery.run(candidate, actor, player, rootRuntime)
     if not SC.Expedition then return false, "expedition_delivery_unavailable" end
     return callSubsystem("expedition-delivery", actor, function()
         return SC.Expedition.updateIntegration(actor, player, rootRuntime)
     end)
 end
 
-function DECISION_KINDS.force_tool_return.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.force_tool_return.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.ForceEntry then return false, "force_tool_return_unavailable" end
     return callSubsystem("force-tool-return", actor, function()
         return SC.ForceEntry.returnPending(actor, snapshot)
     end)
 end
 
-function DECISION_KINDS.expedition_force_entry.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.expedition_force_entry.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.Expedition then return false, "expedition_force_entry_unavailable" end
     return callSubsystem("expedition-force-entry", actor, function()
         return SC.Expedition.updateForceEntry(actor, snapshot)
     end)
 end
 
-function DECISION_KINDS.field_work.run(candidate, actor, player)
+function KindRegistration.stock.field_work.run(candidate, actor, player)
     if not SC.FieldWork then return false, "field_work_unavailable" end
     return callSubsystem("field-work", actor, function()
         return SC.FieldWork.update(actor, player)
     end)
 end
 
-function DECISION_KINDS.expedition_fuel.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.expedition_fuel.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.Expedition then return false, "expedition_fuel_unavailable" end
     return callSubsystem("fuel-expedition",actor,function() return SC.Expedition.updateFuel(actor,snapshot) end)
 end
 
-function DECISION_KINDS.departure_preparation.run(candidate, actor, player, rootRuntime)
+function KindRegistration.stock.departure_preparation.run(candidate, actor, player, rootRuntime)
     if not SC.Expedition
         or type(SC.Expedition.updateDeparturePreparation) ~= "function" then
         return false, "departure_preparation_unavailable"
@@ -3161,14 +3176,14 @@ function DECISION_KINDS.departure_preparation.run(candidate, actor, player, root
     end)
 end
 
-function DECISION_KINDS.expedition_forage.run(candidate, actor, player)
+function KindRegistration.stock.expedition_forage.run(candidate, actor, player)
     if not SC.Expedition then return false, "expedition_forage_unavailable" end
     return callSubsystem("expedition-forage", actor, function()
         return SC.Expedition.updateForage(actor, player)
     end)
 end
 
-function DECISION_KINDS.expedition_trap_line.run(candidate, actor, player, rootRuntime)
+function KindRegistration.stock.expedition_trap_line.run(candidate, actor, player, rootRuntime)
     if not SC.Expedition then return false, "expedition_trap_line_unavailable" end
     return callSubsystem("expedition-trap-line", actor, function()
         return SC.Expedition.updateTrapLine(actor, player, rootRuntime)
@@ -3183,10 +3198,10 @@ local function runWood(candidate, actor, player, rootRuntime, commands, snapshot
         return SC.Expedition.updateWood(actor, snapshot)
     end)
 end
-DECISION_KINDS.wood.run = runWood
-DECISION_KINDS.wood_preparation.run = runWood
+KindRegistration.stock.wood.run = runWood
+KindRegistration.stock.wood_preparation.run = runWood
 
-function DECISION_KINDS.fishing_preparation.run(candidate, actor)
+function KindRegistration.stock.fishing_preparation.run(candidate, actor)
     if not SC.Expedition
         or type(SC.Expedition.updateFishingPreparation) ~= "function" then
         return false, "fishing_preparation_unavailable"
@@ -3196,7 +3211,7 @@ function DECISION_KINDS.fishing_preparation.run(candidate, actor)
     end)
 end
 
-function DECISION_KINDS.fishing.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.fishing.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.Fishing or type(SC.Fishing.update) ~= "function" then
         return false, "fishing_unavailable"
     end
@@ -3206,7 +3221,7 @@ function DECISION_KINDS.fishing.run(candidate, actor, player, rootRuntime, comma
     end)
 end
 
-function DECISION_KINDS.infection_crisis.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.infection_crisis.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.InfectionCrisis or type(SC.InfectionCrisis.updateActor) ~= "function" then
         return false, "infection_crisis_unavailable"
     end
@@ -3215,7 +3230,7 @@ function DECISION_KINDS.infection_crisis.run(candidate, actor, player, rootRunti
     end)
 end
 
-function DECISION_KINDS.faction.run(candidate, actor, player, rootRuntime)
+function KindRegistration.stock.faction.run(candidate, actor, player, rootRuntime)
     if not SC.FactionBehavior or type(SC.FactionBehavior.update) ~= "function" then
         return false, "faction_behavior_unavailable"
     end
@@ -3224,7 +3239,7 @@ function DECISION_KINDS.faction.run(candidate, actor, player, rootRuntime)
     end)
 end
 
-function DECISION_KINDS.follow.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment, followTrace)
+function KindRegistration.stock.follow.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment, followTrace)
     if followTrace then followTrace:mark("follow.preflight") end
     local boarding = type(candidate.detail) == "table" and candidate.detail.mode == "board_vehicle"
     if boarding and SC.Combat and type(SC.Combat.disengage) == "function" then
@@ -3238,11 +3253,11 @@ function DECISION_KINDS.follow.run(candidate, actor, player, rootRuntime, comman
     return callSubsystem("navigation", actor, function() return doFollow(actor, player, rootRuntime, commands, snapshot, boarding) end)
 end
 
-function DECISION_KINDS.tactical.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
+function KindRegistration.stock.tactical.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
     return callSubsystem("navigation", actor, function() return doTactical(actor, player, rootRuntime, commands, snapshot, state) end)
 end
 
-function DECISION_KINDS.retreat.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.retreat.run(candidate, actor, player, rootRuntime, commands, snapshot)
     return callSubsystem("navigation", actor, function()
         if type(candidate.detail) == "table"
             and candidate.detail.mode == "player_avoid" then
@@ -3252,11 +3267,11 @@ function DECISION_KINDS.retreat.run(candidate, actor, player, rootRuntime, comma
     end)
 end
 
-function DECISION_KINDS.alert.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
+function KindRegistration.stock.alert.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
     return callSubsystem("navigation", actor, function() return doSharedAlert(actor, candidate, state) end)
 end
 
-function DECISION_KINDS.base_alert.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.base_alert.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.BaseAlert or type(SC.BaseAlert.act) ~= "function" then
         return false, "base_alert_unavailable"
     end
@@ -3265,7 +3280,7 @@ function DECISION_KINDS.base_alert.run(candidate, actor, player, rootRuntime, co
     end)
 end
 
-function DECISION_KINDS.conversation.run(candidate, actor, player, rootRuntime, commands, snapshot)
+function KindRegistration.stock.conversation.run(candidate, actor, player, rootRuntime, commands, snapshot)
     if not SC.Positioning or type(SC.Positioning.updateConversation) ~= "function" then
         return false, "positioning_unavailable"
     end
@@ -3276,6 +3291,9 @@ end
 
 local function delegate(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment)
     local entry = DECISION_KINDS[candidate.kind]
+    if not entry and KindRegistration.dropMissing(candidate.kind) then
+        return false, "unknown_decision"
+    end
     -- Base hauling and an authored scene may each own a real corpse drag.
     -- Any other subsystem, including a fallback after stalled base work, gets
     -- an actor that has put the body down. Combat is left out: a re-check of
@@ -4478,7 +4496,7 @@ local function checkDecisionCleanup(label, callback, ...)
     if not called then error(failure, 0) end
 end
 
-DECISION_KINDS.field_work.leave = {
+KindRegistration.stock.field_work.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "field_work"
@@ -4489,7 +4507,7 @@ DECISION_KINDS.field_work.leave = {
     end,
 }
 
-DECISION_KINDS.expedition_force_entry.leave = {
+KindRegistration.stock.expedition_force_entry.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "expedition_force_entry"
@@ -4501,7 +4519,7 @@ DECISION_KINDS.expedition_force_entry.leave = {
     end,
 }
 
-DECISION_KINDS.force_tool_return.leave = {
+KindRegistration.stock.force_tool_return.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "force_tool_return"
@@ -4513,7 +4531,7 @@ DECISION_KINDS.force_tool_return.leave = {
     end,
 }
 
-DECISION_KINDS.fishing.leave = {
+KindRegistration.stock.fishing.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "fishing" and not recheck
@@ -4524,7 +4542,7 @@ DECISION_KINDS.fishing.leave = {
     end,
 }
 
-DECISION_KINDS.expedition_forage.leave = {
+KindRegistration.stock.expedition_forage.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "expedition_forage"
@@ -4536,7 +4554,7 @@ DECISION_KINDS.expedition_forage.leave = {
     end,
 }
 
-DECISION_KINDS.expedition_trap_line.leave = {
+KindRegistration.stock.expedition_trap_line.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "expedition_trap_line"
@@ -4548,7 +4566,7 @@ DECISION_KINDS.expedition_trap_line.leave = {
     end,
 }
 
-DECISION_KINDS.expedition_delivery.leave = {
+KindRegistration.stock.expedition_delivery.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "expedition_delivery" and not recheck
@@ -4560,7 +4578,7 @@ DECISION_KINDS.expedition_delivery.leave = {
     end,
 }
 
-DECISION_KINDS.downtime.leave = {
+KindRegistration.stock.downtime.leave = {
     slot = "afterWork",
     run = function(selected, recheck, actor, state)
         -- Downtime owns a timed animation and sometimes a reserved object. Release
@@ -4582,7 +4600,7 @@ DECISION_KINDS.downtime.leave = {
     end,
 }
 
-DECISION_KINDS.water_refill.leave = {
+KindRegistration.stock.water_refill.leave = {
     slot = "afterNeeds",
     run = function(selected, recheck, actor)
         if selected.kind ~= "water_refill"
@@ -4599,6 +4617,72 @@ DECISION_KINDS.water_refill.leave = {
         return true
     end,
 }
+
+function KindRegistration.copyInterval(interval, allowEmergency)
+    if type(interval) ~= "table" or getmetatable(interval) ~= nil
+        or type(interval.default) ~= "number"
+        or not (interval.default > 0 and interval.default < math.huge)
+        or (interval.configKey ~= nil and (type(interval.configKey) ~= "string"
+            or interval.configKey == "")) then return nil end
+    local emergency
+    if interval.emergency ~= nil then
+        if not allowEmergency then return nil end
+        emergency = KindRegistration.copyInterval(interval.emergency, false)
+        if not emergency then return nil end
+    end
+    return { default = interval.default, configKey = interval.configKey, emergency = emergency }
+end
+
+-- Internal composition path. The public add-on binder will pass its own
+-- validated proposal and delegates here during world startup.
+function Decision.define(kind, definition)
+    if KindRegistration.sealed then return false, "decision_registry_sealed" end
+    if type(kind) ~= "string" then return false, "decision_kind_invalid" end
+    if DECISION_KINDS[kind] then return false, "decision_kind_duplicate" end
+    local stock = KindRegistration.stock
+    local stable = SC.StableValue
+    if not (stock and stock[kind]) and not (stable and stable.isAddonKind(kind)) then
+        return false, "decision_kind_invalid"
+    end
+    if type(definition) ~= "table" or getmetatable(definition) ~= nil
+        or Decision.SafetyTier[definition.tier] == nil or type(definition.run) ~= "function"
+        or (definition.keepsDrag ~= nil and type(definition.keepsDrag) ~= "boolean") then
+        return false, "decision_definition_invalid"
+    end
+    local interval = definition.interval and KindRegistration.copyInterval(definition.interval, true)
+    if definition.interval ~= nil and not interval then return false, "decision_interval_invalid" end
+    local leave = definition.leave
+    if leave ~= nil then
+        if type(leave) ~= "table" or getmetatable(leave) ~= nil or type(leave.run) ~= "function"
+            or (leave.slot ~= "early" and leave.slot ~= "afterWork" and leave.slot ~= "afterNeeds") then
+            return false, "decision_leave_invalid"
+        end
+        leave = { slot = leave.slot, run = leave.run }
+    end
+    DECISION_KINDS[kind] = {
+        tier = definition.tier, interval = interval, keepsDrag = definition.keepsDrag,
+        run = definition.run, leave = leave,
+    }
+    return true
+end
+
+function Decision.seal()
+    KindRegistration.sealed = true
+    return true
+end
+
+function KindRegistration.installStock()
+    local ids = {}
+    for kind in pairs(KindRegistration.stock) do ids[#ids + 1] = kind end
+    table.sort(ids)
+    for _, kind in ipairs(ids) do
+        local defined, reason = Decision.define(kind, KindRegistration.stock[kind])
+        assert(defined, "invalid stock decision " .. kind .. ": " .. tostring(reason))
+    end
+    KindRegistration.stock = nil
+end
+
+KindRegistration.installStock()
 
 local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
     local entry = DECISION_KINDS[previous]
@@ -5631,6 +5715,10 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     local utility, state, rootRuntime, current = ctx.utility, ctx.state, ctx.runtime, ctx.current
     local snapshot, commands, assessment, needs = ctx.snapshot, ctx.commands, ctx.assessment, ctx.needs
     decisionPreamble.release(ctx)
+    local previousKind = state.current
+    if previousKind and not DECISION_KINDS[previousKind] and KindRegistration.dropMissing(previousKind) then
+        state.current, state.currentKey, state.intent, state.minimumUntil = nil, nil, nil, nil
+    end
     local candidates = profiledDecisionPhase("evaluate", actor, evaluate,
         actor, player, snapshot, commands, assessment, needs, state, current)
     local selected = profiledDecisionPhase("targeting", actor,
@@ -5900,6 +5988,7 @@ function Decision.resetAll()
         SC.NativeActions.clearVisual(nil)
     end
     lastGroupThreatWarningAt = -math.huge
+    KindRegistration.missing = {}
     if U() and type(U().clearActorState) == "function" then U().clearActorState(nil) end
     return true
 end

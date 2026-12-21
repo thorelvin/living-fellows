@@ -235,14 +235,31 @@ local function newId()
     until false
 end
 
+local function isKnownOrder(kind)
+    if orders[kind] then return true end
+    local definitions = SC.OrderRegistry
+    return SC.StableValue.isAddonKind(kind) and definitions
+        and type(definitions.isAddonOrderRegistered) == "function"
+        and definitions.isAddonOrderRegistered(kind) == true
+end
+
+function registry.savedOrder(kind, recruited)
+    if isKnownOrder(kind) then return kind end
+    local default = "wander"
+    if recruited == true then default = SC.Config.get("defaultOrder") end
+    if not orders[default] then default = recruited and "follow" or "wander" end
+    return default, SC.StableValue.isAddonKind(kind) and kind or nil
+end
+
 local function defaultState(source, recruited)
     source = type(source) == "table" and source or {}
     local order = type(source.order) == "table" and source.order or {}
     local personality = type(source.personality) == "table" and source.personality or {}
     local downtime = type(source.downtime) == "table" and source.downtime or {}
-    local workMode = workModes[order.workMode] and order.workMode or "auto"
+    local currentOrder, missingOrder = registry.savedOrder(order.current, recruited)
+    local workMode = not missingOrder and workModes[order.workMode] and order.workMode or "auto"
     local workTarget
-    if type(order.workTarget) == "table" and finite(tonumber(order.workTarget.x))
+    if not missingOrder and type(order.workTarget) == "table" and finite(tonumber(order.workTarget.x))
         and finite(tonumber(order.workTarget.y))
         and finite(tonumber(order.workTarget.objectIndex)) then
         workTarget = {
@@ -270,7 +287,7 @@ local function defaultState(source, recruited)
     -- The guard/stay post is a distinct fact from the actor's current position, so
     -- carry the saved order anchor through normalization (R2-03).
     local anchor
-    if type(order.anchor) == "table" and finite(tonumber(order.anchor.x))
+    if not missingOrder and type(order.anchor) == "table" and finite(tonumber(order.anchor.x))
         and finite(tonumber(order.anchor.y)) then
         anchor = {
             x = boundedNumber(order.anchor.x, 0, -1000000, 1000000, false),
@@ -278,14 +295,8 @@ local function defaultState(source, recruited)
             z = boundedNumber(order.anchor.z, 0, -128, 128, false),
         }
     end
-    local defaultOrder = "wander"
-    if recruited == true then
-        defaultOrder = SC.Config.get("defaultOrder")
-    end
     local defaultScavenge = recruited == true
         and SC.Config.get("defaultScavenge") == true
-    local currentOrder = orders[order.current] and order.current
-        or (orders[defaultOrder] and defaultOrder or (recruited and "follow" or "wander"))
     local followDistance = finite(tonumber(order.followDistance))
         and tonumber(order.followDistance)
         or boundedNumber(SC.Config.get("defaultFollowDistance"), nil, 2, 8, false)
@@ -380,8 +391,8 @@ local function defaultState(source, recruited)
             weaponPriority = weaponPriority,
             workMode = workMode,
             workTarget = workTarget,
-            returnOrder = orders[order.returnOrder] and order.returnOrder or nil,
-            returnWorkMode = workModes[order.returnWorkMode] and order.returnWorkMode or nil,
+            returnOrder = not missingOrder and isKnownOrder(order.returnOrder) and order.returnOrder or nil,
+            returnWorkMode = not missingOrder and workModes[order.returnWorkMode] and order.returnWorkMode or nil,
         },
         group = boundedText(source.group, 64),
         personality = {
