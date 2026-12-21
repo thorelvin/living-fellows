@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.444 - Add-on stranger stays and recruitment
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Give add-on strangers their own limited stays and stock Talk recruitment. Record exact named departures and deaths across saves while preserving existing Strange Folk menus.
+
 ## 0.27.443 - Native people arrivals
 
 Bridge protocol 42.22-isocompanion-41.

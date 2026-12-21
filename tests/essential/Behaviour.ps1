@@ -546,11 +546,21 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'people-arrival-requests'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCSpawnSafety.lua'),
     (Join-Path $Client 'SCPeople.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Core 'people_arrival_harness.lua')) }
+@{ Name = 'people-strangers'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCSpawn.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Core 'people_stranger_harness.lua')) }
 @{ Name = 'behaviour.chicken-care'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Essential 'animal_night_admission_harness.lua'),
     (Join-Path $Core 'farming_lifecycle_fixture.lua'),

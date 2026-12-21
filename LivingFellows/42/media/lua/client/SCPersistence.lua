@@ -1703,6 +1703,7 @@ end
 function persistence.isPersistentRecord(record)
     return record.recruited == true or type(record.factionId) == "string" or record.householdRefugee == true
         or (SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(record.formerBandit)) == true
+        or (SC.PeopleStrangers and SC.PeopleStrangers.is(record)) == true
 end
 
 function persistence.recordSaveBucket(record)
@@ -1928,6 +1929,10 @@ function persistence.captureRecord(record, vehicleState, options)
         recruited = record.recruited == true,
         source = personSource,
         key = personKey,
+        personStayUntil = personSource and record.personStayUntil or nil,
+        personRecruitGuarded = personSource and record.personRecruitGuarded or nil,
+        personGreeting = personSource and record.personGreeting or nil,
+        personRefusal = personSource and record.personRefusal or nil,
         bodyVisuals = SC.PeopleSetup and SC.PeopleSetup.captureBodyVisuals(actor) or nil,
         merchantId = merchant and merchantId or nil,
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
@@ -3760,13 +3765,31 @@ local function validateRecord(id, source, merchantId)
         or source.merchantId ~= merchantId or type(source.identity) ~= "table" then
         return nil, "invalid companion save record"
     end
+    local personSource = source.personStayUntil ~= nil and SC.Registry.savedProvenance(source.source, source.key) or nil
     local formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit)
     if (source.formerBandit ~= nil and (not formerBandit or source.factionId ~= nil))
         or (source.householdRefugee ~= nil and (source.householdRefugee ~= true
             or source.recruited == true or source.factionId ~= nil or formerBandit ~= nil))
         or (source.recruited ~= true and type(source.factionId) ~= "string" and source.householdRefugee ~= true
-            and merchantId == nil and (not formerBandit or formerBandit.joined == true)) then
+            and merchantId == nil and (not formerBandit or formerBandit.joined == true)
+            and not (SC.PeopleStrangers and SC.PeopleStrangers.is(source)
+                and personSource)) then
         return nil, "invalid companion save record"
+    end
+    if source.personStayUntil ~= nil and (not SC.StableValue.isFinite(source.personStayUntil)
+        or source.personStayUntil < 0 or not personSource or source.factionId ~= nil) then
+        return nil, "invalid stranger stay"
+    end
+    if source.personRecruitGuarded ~= nil and (source.personStayUntil == nil
+        or type(source.personRecruitGuarded) ~= "boolean") then
+        return nil, "invalid stranger recruitment policy"
+    end
+    for _, field in ipairs({ "personGreeting", "personRefusal" }) do
+        local topic = source[field]
+        if topic ~= nil and (source.personStayUntil == nil or not SC.StableValue.isAddonKind(topic)
+            or topic:sub(1, #source.source + 1) ~= source.source .. ":") then
+            return nil, "invalid stranger voice topic"
+        end
     end
     if source.lootReturnPending ~= nil and type(source.lootReturnPending) ~= "boolean" then
         return nil, "invalid loot delivery obligation"
@@ -5133,6 +5156,10 @@ function persistence.restoreAt(saved, square)
         recruited = saved.recruited == true,
         source = saved.source,
         key = saved.key,
+        personStayUntil = saved.personStayUntil,
+        personRecruitGuarded = saved.personRecruitGuarded,
+        personGreeting = saved.personGreeting,
+        personRefusal = saved.personRefusal,
         factionId = saved.factionId,
         factionRole = saved.factionRole,
         factionLeader = saved.factionLeader == true,
@@ -5423,6 +5450,16 @@ local function failRestore(id, entry, reason, current, failureClass)
     return true
 end
 
+function persistence.pendingStrangerCount()
+    local strangers, count = SC.PeopleStrangers, 0
+    if strangers then
+        for id, entry in pairs(pending) do
+            if not SC.Registry.byId(id) and strangers.is(entry.record) then count = count + 1 end
+        end
+    end
+    return count
+end
+
 function persistence.restorePulse(player)
     for id,entry in pairs(pending) do
         if handoverExcluded(id) then
@@ -5438,7 +5475,20 @@ function persistence.restorePulse(player)
         if entry ~= nil and not handoverExcluded(id) and entry.remoteToken == nil and entry.status ~= "quarantined" and processed < maximum
             and current >= (entry.nextAt or 0) then
             local active = SC.Registry.byId(id)
-            if active ~= nil then
+            local strangers = SC.PeopleStrangers
+            local finished = active == nil and strangers and strangers.is(entry.record)
+                and SC.People and SC.People.namedPersonFinished(entry.record)
+            local departure = active == nil and not finished and strangers
+                and strangers.pendingDeparture(entry.record, player)
+            if finished or departure then
+                processed = processed + 1
+                if cancelEntryTicket(id, entry, "stranger departure") and pending[id] == entry
+                    and SC.Registry.byId(id) == nil then
+                    persistence.cancelPendingSave("stranger departure")
+                    pending[id] = nil
+                    if departure then strangers.notePendingLeft(entry.record, departure) end
+                end
+            elseif active ~= nil then
                 -- A registered record only counts as recovered when it is a healthy
                 -- active actor. An inactive/removal-pending record means native
                 -- cleanup has not finished, so keep the recovery entry (and never

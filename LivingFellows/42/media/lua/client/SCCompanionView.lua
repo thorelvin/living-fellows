@@ -171,14 +171,18 @@ function View.listIds()
     return ids
 end
 
-function View.snapshot(id, player, public)
+function View.snapshot(id, player, public, includePeople)
     local registry, ui = SC.Registry, SC.UI
     if type(id) ~= "string" or not registry or not ui
         or type(registry.byId) ~= "function" or type(ui.describeSnapshotEntry) ~= "function" then
         return nil
     end
     local record = registry.byId(id)
-    if not record or public and record.recruited ~= true then return nil end
+    if not record then return nil end
+    if public and record.recruited ~= true then
+        local strangers = SC.PeopleStrangers
+        if not includePeople or not strangers or not (strangers.is(record) or strangers.isFolk(record)) then return nil end
+    end
     local row, showNicknames = ui.describeSnapshotEntry(record.actor or record, player, public)
     local actor = row.actor == record.actor and row.actor or nil
     local vehicle = row.vehicleStatus and row.vehicleStatus.status

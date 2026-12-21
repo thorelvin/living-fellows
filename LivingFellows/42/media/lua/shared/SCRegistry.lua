@@ -491,6 +491,10 @@ function registry.register(actor, record)
     if provenanceReason then return nil, provenanceReason end
     local factionId = boundedText(record.factionId, 96)
         or boundedText(identitySnapshot.SC_FactionId, 96)
+    if record.personStayUntil ~= nil and (source == nil or source == "builtin" or factionId ~= nil
+        or not SC.StableValue.isFinite(record.personStayUntil) or record.personStayUntil < 0) then
+        return nil, "invalid stranger stay"
+    end
     local factionRole = boundedText(record.factionRole, 32)
         or boundedText(identitySnapshot.SC_FactionRole, 32)
     local state, stateReason = defaultState(record.state or record, recruited)
@@ -511,6 +515,10 @@ function registry.register(actor, record)
         recruited = recruited,
         source = source,
         key = key,
+        personStayUntil = record.personStayUntil,
+        personRecruitGuarded = record.personRecruitGuarded,
+        personGreeting = record.personGreeting,
+        personRefusal = record.personRefusal,
         identity = identity,
         nickname = nickname,
         nicknameMeta = nicknameMeta,

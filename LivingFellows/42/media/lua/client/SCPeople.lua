@@ -11,7 +11,8 @@ local states = { pending = true, spawned = true, failed = true }
 local fates = { died = true, left = true }
 local methods = { appear = true, walk_in = true, radio = true }
 local requestFields = { owner = true, how = true, recruited = true, at = true, key = true,
-    identity = true, appearance = true, health = true, needs = true, skills = true, kit = true, weapon = true }
+    identity = true, appearance = true, health = true, needs = true, skills = true, kit = true, weapon = true,
+    stayGameHours = true, canRecruit = true, greeting = true, refusal = true }
 local reasons = {
     spawn_invalid = true, spawn_limit_reached = true, companion_limit_reached = true,
     square_unavailable = true, square_unsafe = true, bridge_unavailable = true,
@@ -137,6 +138,17 @@ function People.hasRoom(owner)
     end
     if population() >= U().config("maxCompanions") then return false, "companion_limit_reached" end
     return true
+end
+
+local function pendingStrangers()
+    local count = 0
+    for _, request in pairs(ledger.requests) do
+        if request.state == "pending" and request.owner ~= "builtin" and request.recruited == false
+            and SC.Registry.byId(request.id) == nil then
+            count = count + 1
+        end
+    end
+    return count
 end
 
 local function idInUse(id)
@@ -341,6 +353,15 @@ function People.spawn(request, onFinish)
     if not SC.Actor or not SC.Actor.checkBridge or SC.Actor.checkBridge(false) ~= true then
         return nil, "bridge_unavailable"
     end
+    local strangers, options = SC.PeopleStrangers, nil
+    if strangers then
+        local field
+        options, field = strangers.validate(request)
+        if not options then return nil, "spawn_invalid", field end
+        if type(options) == "table" and not strangers.canAdmit(pendingStrangers()) then
+            return nil, "spawn_limit_reached"
+        end
+    end
     local setup, reason, path = SC.PeopleSetup.validate(request)
     if not setup then return nil, reason, path end
     local player = primary()
@@ -364,10 +385,18 @@ function People.spawn(request, onFinish)
         if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary())) then
             return false, "square_unsafe"
         end
-        if initialize then return initialize(actor, input) end
+        if initialize then
+            local applied, why = initialize(actor, input)
+            if applied ~= true then return false, why end
+        end
+        if strangers then return strangers.initialize(input, options) end
         return true
     end
-    local started, failure = dispatch(handle, square, profile, onFinish)
+    local function completed(result)
+        if result.id and strangers then strangers.activated(SC.Registry.byId(result.id), options) end
+        if onFinish then onFinish(result) end
+    end
+    local started, failure = dispatch(handle, square, profile, completed)
     if not started then return nil, reasons[failure] and failure or "spawn_interrupted" end
     return handle
 end
@@ -396,6 +425,16 @@ local function applyFate(key, id, fate)
     return publish(candidate)
 end
 
+function People.namedPersonFinished(record)
+    local row = record.source and record.key and ledger.named[record.source .. ":" .. record.key]
+    return row ~= nil and (row.id ~= record.id or row.fate ~= nil)
+end
+
+function People.personFate(record)
+    local row = record.source and record.key and ledger.named[record.source .. ":" .. record.key]
+    if row and row.id == record.id then return row.fate end
+end
+
 function People.markFate(record, fate)
     if not record or not fates[fate] then return false end
     arrivals[record.id] = nil
@@ -405,6 +444,10 @@ function People.markFate(record, fate)
     if applyFate(key, record.id, fate) then return true end
     pendingFates[key] = { id = record.id, fate = fate }
     return false
+end
+
+function People.cancelNeutralArrival(id)
+    if id then arrivals[id] = nil end
 end
 
 function People.walkNeutral(actor, snapshot)
@@ -603,6 +646,7 @@ function People.prepareReset()
 end
 
 function People.reset()
+    if SC.PeopleStrangers then SC.PeopleStrangers.reset() end
     ledger, active, arrivals, pendingFates, recovering, settling = empty(), {}, {}, {}, false, false
     return true
 end

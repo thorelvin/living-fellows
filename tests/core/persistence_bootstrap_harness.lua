@@ -124,4 +124,16 @@ check(imported and observed=='spawn_pending' and not P.pendingBootstrap(original
 P.restorePulse({})
 check(P.pendingRestoreStatus(original.id)=='quarantined' and not P.pendingBootstrap(original.id),
     'terminal restore is visible to rescue without copying the full queue')
+local stranger = savedRecord()
+stranger.recruited, stranger.source, stranger.key = false, "test.people", "cold-stranger"
+stranger.personStayUntil, stranger.personRecruitGuarded = 38, true
+stranger.personGreeting = "test.people:greeting"
+local validated = P._validateRecordForTests(stranger.id, stranger)
+check(validated and validated.source == stranger.source and validated.key == stranger.key
+    and validated.personStayUntil == 38 and validated.personRecruitGuarded == true
+    and validated.personGreeting == stranger.personGreeting and validated.recruited == false,
+    "a cold stranger retains exact provenance, stay, guard and owned voice")
+stranger.source = "builtin"
+check(P._validateRecordForTests(stranger.id, stranger) == nil,
+    "an ordinary stock neutral cannot use the add-on persistence rule")
 print('PERSISTENCE_BOOTSTRAP_KAHLUA_PASS checks=' .. checks)

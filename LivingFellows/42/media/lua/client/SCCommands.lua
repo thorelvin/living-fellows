@@ -1669,6 +1669,9 @@ local function handleRecruit(actor, entry, state, payload, player)
         return false, "faction_members_cannot_be_recruited"
     end
     if state.recruited then return true, "already_recruited" end
+    if SC.PeopleStrangers and not SC.PeopleStrangers.canRecruit(entry) then
+        return false, "help_unavailable"
+    end
     if state.formerBandit and SC.BanditCaptivity then
         local ready, reason = SC.BanditCaptivity.canRecruit(state.formerBandit)
         if not ready then return false, reason end
@@ -2602,7 +2605,8 @@ local function issueOne(companionId, command, payload, player, retryPending)
     local lifecycle = SC.Lifecycle
     if lifecycle then
         if b == "recruited" and not before.recruited then
-            lifecycle.publishRecruitment(companionId)
+            if SC.PeopleStrangers then SC.PeopleStrangers.recruited(entry) end
+            lifecycle.publishRecruitment(companionId, nil, entry.source, entry.key)
         elseif b == "dismissed" and before.recruited then
             lifecycle.publishDeparture(companionId, "dismissed")
         end

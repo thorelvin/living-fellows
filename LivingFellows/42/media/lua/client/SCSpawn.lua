@@ -1067,6 +1067,7 @@ function spawn.productionPulse(player, runtime, current)
     local neutral = 0
     for _, record in ipairs(SC.Registry.records()) do
         if record.actor ~= nil and record.recruited ~= true
+            and record.personStayUntil == nil
             and type(record.factionId) ~= "string"
             and not (type(record.runtime) == "table" and record.runtime.inactive == true) then
             neutral = neutral + 1

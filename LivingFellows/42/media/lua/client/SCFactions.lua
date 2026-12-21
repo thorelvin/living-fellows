@@ -3167,9 +3167,11 @@ function Factions.retireOddballMembers(group, reason)
     end
 
     clearGroupSpawnQueue(group)
+    local leaving = reason == "addon_missing" and SC.PeopleStrangers and {} or nil
     for _, member in ipairs(group.members or {}) do
         local actorId = member.actorId
         if actorId then
+            if leaving and member.alive ~= false then leaving[#leaving + 1] = actorId end
             membersByActorId[actorId] = nil
             releaseMemberJobs(group, actorId)
         end
@@ -3187,6 +3189,7 @@ function Factions.retireOddballMembers(group, reason)
     if SC.Oddballs and type(SC.Oddballs.retire) == "function" then
         SC.Oddballs.retire(group, reason or "evacuated")
     end
+    if leaving then SC.PeopleStrangers.noteFolkLeft(group, leaving) end
     return true, reason or "evacuated"
 end
 

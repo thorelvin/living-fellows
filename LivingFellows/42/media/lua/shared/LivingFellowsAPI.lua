@@ -880,6 +880,12 @@ function Host.hasAddons()
     return hasAddons
 end
 
+function Host.peopleOwnerPresent(owner)
+    if not sealed then return nil end
+    local record = records[owner]
+    return record ~= nil and not record.disabled.all
+end
+
 -- Only the API's binders use these private records.
 function Host.ordered()
     return ordered

@@ -288,6 +288,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Core 'persistence_bootstrap_harness.lua')) }
 @{ Name = 'evacuation-pending-restoration'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'),

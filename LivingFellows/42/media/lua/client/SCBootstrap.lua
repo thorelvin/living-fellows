@@ -341,6 +341,7 @@ require "SCTerminalRadioWorkUI"
 require "SCTerminalRadioUI"
 require "SCPeopleSetup"
 require "SCPeople"
+require "SCPeopleStrangers"
 require "SCRadioWork"
 require "SCGridControl"
 require "SCGridRadio"
@@ -700,6 +701,9 @@ local function onInitGlobalModData(isNewGame)
             SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard))
         end
         SC.ApiHost.seal()
+        if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then
+            SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
+        end
     end
     SC.SupplyCategories.seal()
     if SC.Oddballs and type(SC.Oddballs.seal) == "function" then SC.Oddballs.seal() end

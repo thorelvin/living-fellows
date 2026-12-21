@@ -6803,6 +6803,9 @@ function UI.open(tab, companionId, description)
     local descriptionId = type(description) == "table" and (description.id or description.companionId) or nil
     root.socialFocusId = requestedTab == "talk" and (companionId or descriptionId) or nil
     root:refreshRoster(companionId or descriptionId, description, true)
+    if requestedTab == "talk" and SC.PeopleStrangers then
+        SC.PeopleStrangers.greet(root.socialFocusId)
+    end
     if requestedTab then
         root:setSelectedTab(requestedTab)
     else

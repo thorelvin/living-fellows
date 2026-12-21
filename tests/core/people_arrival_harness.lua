@@ -49,7 +49,15 @@ SC.GameplayUtil = {
     sameSquare = function(left, right) return left == right end,
     stop = function() return true end,
 }
+function getGameTime()
+    return { getWorldAgeHours = function() return 22 end }
+end
 SC.Registry = {
+    records = function()
+        local rows = {}
+        for _, row in pairs(actorRecords) do rows[#rows + 1] = row end
+        return rows
+    end,
     isValidId = function(id) return type(id) == "string" and id:sub(1, 3) == "sc-" end,
     byId = function(id) return actorRecords[id] end,
     idOf = function(actor) return actor.id end,
@@ -103,13 +111,14 @@ SC.Actor = {
         if ticket.pending then return nil, "spawn_pending" end
         if ticket.reject then return nil, ticket.reject end
         local profile = ticket.profile
+        local actor = { id = profile.id, square = ticket.square }
+        local record = { id = profile.id, actor = actor,
+            recruited = profile.recruited, source = profile.source, key = profile.key }
         if profile.initialize then
-            local prepared, problem = profile.initialize()
+            local prepared, problem = profile.initialize(actor, record)
             if not prepared then return nil, problem end
         end
-        local actor = { id = profile.id, square = ticket.square }
-        actorRecords[profile.id] = { id = profile.id, actor = actor,
-            recruited = profile.recruited, source = profile.source, key = profile.key }
+        actorRecords[profile.id] = record
         return actor, "spawn_ready"
     end,
     cancelSpawn = function(ticket)
@@ -321,6 +330,20 @@ assert(P.walkNeutral(actor, { threatCount = 0 }) == true, "the neutral did not s
 local arrived, reason = P.walkNeutral(actor, { threatCount = 0 })
 assert(arrived and reason == "person_arrived" and P.walkNeutral(actor, {}) == nil)
 assert(actor.square ~= player)
+assert(actorRecords[walkerId].personStayUntil == 46)
+local second = assert(P.spawn(request("test.other", "second", false)))
+refused(request("test.third", "third", false), "spawn_limit_reached")
+tickets[2].pending = false
+P.pulse()
+assert(P.spawnStatus(second) == "spawned")
+local walkerRecord = actorRecords[walkerId]
+assert(P.markFate(walkerRecord, "left") and P.personFate(walkerRecord) == "left"
+    and P.namedPersonFinished(walkerRecord), "cold restore must see the exact durable named departure")
+assert(P.find("test.people", "walker") == nil)
+actorRecords[walkerId] = nil
+local reuse = assert(P.spawn(request(nil, "walker", false)))
+assert(P.spawnStatus(reuse) == "pending" and P.namedPersonFinished(walkerRecord),
+    "a previous actor cannot restore under a reused key")
 
 print = previousPrint
 SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true"

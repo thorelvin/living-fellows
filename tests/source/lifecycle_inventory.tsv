@@ -42,3 +42,7 @@ household-refugee-departure	call	client/SCRuntime.lua:878	sender	record
 household-refugee-departure	has	client/SCRuntime.lua:743	guard	-
 household-refugee-departure	has	client/SCRuntime.lua:877	guard	-
 household-refugee-departure	on	client/SCHouseholdRefugee.lua:118	listener	refugee
+companion-recruitment	has	shared/SCLifecycle.lua:168	guard	-
+companion-recruitment	notify	shared/SCLifecycle.lua:170	sender	{companion=id,at=at,source=source,key=key}
+person.died	notify	client/SCPeopleStrangers.lua:308	sender	payload
+person.left	notify	client/SCPeopleStrangers.lua:307	sender	payload

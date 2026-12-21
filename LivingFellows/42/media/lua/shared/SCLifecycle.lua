@@ -40,6 +40,12 @@ Lifecycle.contracts = {
         senders = { "SCOddballKit.SC.Oddballs.markMet" } },
     ["folk.recruited"] = { kind = "notify", public = true, payload = { "folk", "companion" },
         senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
+    ["person.left"] = { kind = "notify", public = false, args = { "payload" },
+        senders = { "SCPeopleStrangers.settleQueued" } },
+    ["person.died"] = { kind = "notify", public = false, args = { "payload" },
+        senders = { "SCPeopleStrangers.settleQueued" } },
+    ["companion-recruitment"] = { kind = "notify", public = false, args = { "payload" },
+        senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
     ["companion.died"] = { kind = "notify", public = true, payload = { "companion", "at" },
         senders = { "SCRuntime.vitalsTask" } },
     ["companion.left"] = { kind = "notify", public = true, payload = { "companion", "reason", "at" },
@@ -154,10 +160,14 @@ function Lifecycle.folkEventId(definitionId)
     end
 end
 
-function Lifecycle.publishRecruitment(id, definitionId)
+function Lifecycle.publishRecruitment(id, definitionId, source, key)
     if Lifecycle.has("companion.recruited") then
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
         Lifecycle.notify("companion.recruited", { companion = id, at = at })
+    end
+    if type(source) == "string" and source ~= "builtin" and Lifecycle.has("companion-recruitment") then
+        local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
+        Lifecycle.notify("companion-recruitment", { companion = id, at = at, source = source, key = key })
     end
     if definitionId and Lifecycle.has("folk.recruited") then
         local folk = Lifecycle.folkEventId(definitionId)

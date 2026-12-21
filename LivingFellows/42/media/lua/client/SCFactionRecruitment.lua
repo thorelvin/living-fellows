@@ -552,7 +552,11 @@ local function joinPlayer(group, state, record, player)
     end
     if SC.Lifecycle then
         local story = group.oddball
-        SC.Lifecycle.publishRecruitment(record.id, type(story) == "table" and story.id or nil)
+        local source = SC.PeopleStrangers and SC.PeopleStrangers.source(record)
+        if source == nil and SC.PeopleStrangers then
+            source = SC.PeopleStrangers.folkOwner(type(story) == "table" and story.id or nil)
+        end
+        SC.Lifecycle.publishRecruitment(record.id, type(story) == "table" and story.id or nil, source, record.key)
     end
     publishTrialOrder(record, previous)
     return true, "joined_permanently"

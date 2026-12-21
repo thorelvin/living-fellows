@@ -684,6 +684,7 @@ local function finishNativeDeath(record)
     if SC.PickupService then SC.PickupService.noteDeath(record.actor) end
     local retired, retireReason = SC.Actor.retireDead(record.actor)
     if retired and record.source and SC.People then SC.People.markFate(record, "died") end
+    if retired and SC.PeopleStrangers then SC.PeopleStrangers.noteDeath(record) end
     if retired and SC.Factions and type(SC.Factions.memberDied) == "function" then
         pcall(SC.Factions.memberDied, retireReason)
     end
@@ -743,6 +744,8 @@ local function vitalsTask(current)
         elseif record.runtime.refugeeDepartureActor == record.actor
             and lifecycle and lifecycle.has("household-refugee-departure") then
             lifecycle.call("household-refugee-departure", record)
+        elseif SC.PeopleStrangers then
+            SC.PeopleStrangers.retryDeparture(record)
         end
         return
     end
@@ -770,6 +773,7 @@ local function vitalsTask(current)
         finishNativeDeath(record)
         return
     end
+    if SC.PeopleStrangers and SC.PeopleStrangers.expire(record, player(), current) then return end
     if SC.Background and type(SC.Background.refreshCarryCapacity) == "function" then
         pcall(SC.Background.refreshCarryCapacity, record.actor)
     end
@@ -882,7 +886,8 @@ local function vitalsTask(current)
             and lifecycle and lifecycle.has("household-refugee-departure") then
             lifecycle.call("household-refugee-departure", record)
             return
-        elseif not healthy and (state.recruited == true or prisoner or state.householdRefugee == true) then
+        elseif not healthy and (state.recruited == true or prisoner or state.householdRefugee == true
+            or SC.PeopleStrangers and SC.PeopleStrangers.is(record)) then
             local currentPlayer = player()
             -- Only a following companion catches up to the player. Posted
             -- companions stay at their last verified position while the player
@@ -891,7 +896,8 @@ local function vitalsTask(current)
             -- the player to come within 30 tiles left companions missing from a
             -- loaded, visible area (the chunk map reaches about 76 tiles) until
             -- a restart.
-            if state.order ~= "follow" and state.order ~= "regroup" then
+            if state.order ~= "follow" and state.order ~= "regroup"
+                or SC.PeopleStrangers and SC.PeopleStrangers.is(record) then
                 record.runtime.nativeSquareMissingAt = current
                 record.runtime.postedRecoveryDeferred = true
                 if SC.Persistence
@@ -1363,6 +1369,7 @@ local function registerTasks()
                 if SC.TerminalHardware then guard("terminal-hardware", nil, SC.TerminalHardware.pulse) end
                 if SC.RadioWork then guard("radio-work", nil, SC.RadioWork.pulse) end
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
+                if SC.PeopleStrangers then guard("people", nil, SC.PeopleStrangers.pulse) end
                 if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
                 if SC.PowerNight then guard("power-night", nil, SC.PowerNight.pulse) end
                 if current - generatorPulseAt >= 1000 or current < generatorPulseAt then
