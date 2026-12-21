@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.441 - Registry-backed companion menus
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Built world companion orders from the stock menu registry while preserving placement, click payloads and eligibility.
+
 ## 0.27.440 - Stock order handler registration
 
 Bridge protocol 42.22-isocompanion-41.

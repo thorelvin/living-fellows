@@ -9,6 +9,7 @@ require "SCConstructionPlanner"
 require "SCGameplayUtil"
 if type(require) == "function" then require "SCSupplyCategories" end
 require "SCContextMenu"
+require "SCOrderRegistry"
 require "SCEmmaAccess"
 
 LivingFellows = LivingFellows or {}
@@ -16,6 +17,7 @@ local SC = LivingFellows
 SC.UIContext = SC.UIContext or {}
 local Context = SC.UIContext
 local Menus = SC.ContextMenu
+local OrderMenu = SC.OrderRegistry
 
 Context._installed = Context._installed or false
 Context.maximumShortcutDistance = 16
@@ -450,12 +452,12 @@ local function addCommand(menu, labelKey, id, command, payload, player)
         text(labelKey), bound, issueFromContext, id, command, payload, player)
 end
 
-local function addChefOrder(menu, row, player)
+local function addChefOrder(menu, row, player, placement)
     local base = SC.BaseLife
     local resident = base and type(base.resident) == "function" and base.resident(row.id)
     if resident and resident.role == "chef" and resident.duty == true
         and base.active() and base.isInside(player) then
-        addCommand(menu, "UI_SC_Action_CookMeal", row.id, "cook_meal", nil, player)
+        addCommand(menu, placement.label, row.id, placement.order, nil, player)
     end
 end
 
@@ -1764,7 +1766,7 @@ local function addInteractionShortcut(menu, row, action, player, named)
     return option
 end
 
-local function addObjectiveAssignments(menu, row, player)
+local function addObjectiveAssignments(menu, row, player, placement)
     if row.recruited ~= true or not SC.Objectives
         or type(SC.Objectives.assignableKinds) ~= "function" then return end
     local state = SC.Commands and type(SC.Commands.peekExisting) == "function"
@@ -1774,13 +1776,11 @@ local function addObjectiveAssignments(menu, row, player)
     local category = addCategory(menu, "UI_SC_Context_AssignObjective")
     for _, kind in ipairs(kinds) do
         category:addOption(SC.Objectives.label(kind), row, issueFromContext,
-            row.id, "assign_objective", { kind = kind }, player)
+            row.id, placement.order, { kind = kind }, player)
     end
 end
 
-local function addOrdersShortcut(menu, row, player)
-    menu:addOption(text("UI_SC_Talk_OpenOrders"), nil,
-        openOrdersFromContext, row)
+local function addExitShortcut(menu, row, player, placement)
     if safeMethod(row.actor, "getVehicle") and SC.Vehicle and SC.Vehicle.statusFor then
         local car = safeMethod(row.actor, "getVehicle")
         local speed = tonumber(safeMethod(car, "getCurrentSpeedKmHour"))
@@ -1789,8 +1789,7 @@ local function addOrdersShortcut(menu, row, player)
     if type(row.vehicleStatus) == "table"
         and row.vehicleStatus.status == "in_vehicle"
         and row.vehicleStatus.canExitNow == true then
-        addCommand(menu, "UI_SC_Action_ExitVehicleNow", row.id,
-            "exit_vehicle", nil, player)
+        addCommand(menu, placement.label, row.id, placement.order, nil, player)
     end
 end
 
@@ -1806,45 +1805,6 @@ local function forceOption(option, row)
         option.toolTip = tooltip
     end
     return option
-end
-
-local function addWorldOrders(menu, row, targetSquare, targetPayload, door, doorPayload,
-        barricadeTarget, barricadePayload, removeBarricadeTarget,
-        removeBarricadePayload, dismantleTarget, dismantlePayload, combatTarget, player, forcePayload)
-    if targetPayload then
-        addCommand(menu, "UI_SC_Action_MoveHere", row.id, "move_to", targetPayload, player)
-        addCommand(menu, "UI_SC_Action_GuardHere", row.id, "guard",
-            { target = targetPayload }, player)
-    end
-    if targetPayload and targetSquare and safeMethod(targetSquare, "getRoom") ~= nil then
-        addCommand(menu, "UI_SC_Action_CheckRoom", row.id, "check_room", targetPayload, player)
-    end
-    if forcePayload and SC.ForceEntry then
-        local key = SC.ForceEntry.failed(row.actor, forcePayload.object)
-            and "UI_SC_Action_RetryForceOpen" or "UI_SC_Action_ForceOpen"
-        forceOption(addCommand(menu, key, row.id, "force_open", forcePayload, player), row)
-    elseif door and doorPayload then
-        local isOpen = safeMethod(door, "IsOpen")
-        if isOpen then
-            addCommand(menu, "UI_SC_Action_CloseDoor", row.id, "close_door", doorPayload, player)
-        else
-            addCommand(menu, "UI_SC_Action_OpenDoor", row.id, "open_door", doorPayload, player)
-        end
-    end
-    if barricadeTarget and barricadePayload then
-        addCommand(menu, "UI_SC_Action_Barricade", row.id, "barricade", barricadePayload, player)
-    end
-    if removeBarricadeTarget and removeBarricadePayload then
-        addCommand(menu, "UI_SC_Action_RemoveBarricade", row.id, "remove_barricade", removeBarricadePayload, player)
-    elseif dismantleTarget and dismantlePayload then
-        addCommand(menu, "UI_SC_Action_Dismantle", row.id, "dismantle", dismantlePayload, player)
-    end
-    if combatTarget then
-        addCommand(menu, "UI_SC_Action_DesignateTarget", row.id, "designate_target",
-            { target = combatTarget }, player)
-        addCommand(menu, "UI_SC_Action_AvoidTarget", row.id, "avoid_target",
-            { target = combatTarget }, player)
-    end
 end
 
 local function clickedCompanionRow(rows, worldObjects, clickSquare)
@@ -1905,14 +1865,14 @@ end
 -- Offer Bandage when the player can treat this companion now. When it has a
 -- wound to dress but the player carries no bandage or stands too far away, show
 -- the option disabled with the reason instead of hiding it.
-local function addCare(menu, row, player)
+local function addCare(menu, row, player, placement)
     if not SC.Medical or type(SC.Medical.playerBandagePreflight) ~= "function" then return end
     if not SC.Registry or type(SC.Registry.byId) ~= "function" then return end
     local ok, record = pcall(SC.Registry.byId, row.id)
     if not ok or type(record) ~= "table" or not record.actor then return end
     local ready, reason = SC.Medical.playerBandagePreflight(record.actor, player)
     if ready == true then
-        addCommand(menu, "UI_SC_Action_Bandage", row.id, "bandage", nil, player)
+        addCommand(menu, placement.label, row.id, placement.order, nil, player)
         return
     end
     local reasonText
@@ -1925,7 +1885,7 @@ local function addCare(menu, row, player)
     else
         return
     end
-    local option = addUnavailableOption(menu, text("UI_SC_Action_Bandage"))
+    local option = addUnavailableOption(menu, text(placement.label))
     if option and type(ISToolTip) == "table" then
         local tooltip = ISToolTip:new()
         tooltip:initialise()
@@ -2191,34 +2151,6 @@ local function addNamedShortcut(context, row, labelKey, command, payload, player
     return option
 end
 
-local function addPriorityShortcut(context, row, targetSquare, door, doorPayload,
-        barricadeTarget, barricadePayload, removeBarricadeTarget,
-        removeBarricadePayload, dismantleTarget, dismantlePayload, player)
-    if removeBarricadeTarget and removeBarricadePayload then
-        return addNamedShortcut(context, row, "UI_SC_Action_RemoveBarricade",
-            "remove_barricade", removeBarricadePayload, player)
-    end
-    if door and doorPayload then
-        local isOpen = safeMethod(door, "IsOpen")
-        return addNamedShortcut(context, row,
-            isOpen and "UI_SC_Action_CloseDoor" or "UI_SC_Action_OpenDoor",
-            isOpen and "close_door" or "open_door", doorPayload, player)
-    end
-    if barricadeTarget and barricadePayload then
-        return addNamedShortcut(context, row, "UI_SC_Action_Barricade",
-            "barricade", barricadePayload, player)
-    end
-    if dismantleTarget and dismantlePayload then
-        return addNamedShortcut(context, row, "UI_SC_Action_Dismantle",
-            "dismantle", dismantlePayload, player)
-    end
-    if targetSquare and safeMethod(targetSquare, "getRoom") ~= nil then
-        return addNamedShortcut(context, row, "UI_SC_Action_CheckRoom",
-            "check_room", squarePayload(targetSquare), player)
-    end
-    return nil
-end
-
 local function fieldAction(_target, kind, square, player)
     local ok, reason = SC.FieldWork.start(kind, square, player)
     local message = reason == "field_order_started"
@@ -2287,42 +2219,223 @@ local function namedGraveMarker(worldObjects)
     return nil
 end
 
-local function personMenu(parent, row, player, popup, direct)
+local function personMenu(parent, row, player, popup, direct, withRecall)
     local menu = Menus.group(parent, "person:" .. row.id, row.name)
-    if not direct then
-        addTalkFromContext(menu, row, player, text("UI_SC_Talk_Open"))
-    end
-    if row.recruited ~= true then return menu end
-    addOrdersShortcut(menu, row, player)
-    addInteractionShortcut(menu, row, "regroup", player)
-    Context.addHomeTripShortcut(menu, row, player, popup.homeFacts)
-    if not (popup.watch.watching and (popup.watch.watchId == row.id or popup.watch.watchActor == row.actor)) then
-        addWatchControl(menu, row, player)
-    end
-    addCommand(menu, "UI_SC_Action_OpenInventory", row.id, "open_inventory", nil, player)
-    if not popup.medical or popup.medical ~= row.actor then
-        addCommand(menu, "UI_SC_Action_OpenHealth", row.id, "open_health", nil, player)
-    end
-    addCare(menu, row, player)
-    if not direct then
-        addInteractionShortcut(menu, row, "follow", player)
-        addInteractionShortcut(menu, row, "stay", player)
-        addInteractionShortcut(menu, row, "retreat", player)
-    end
-    if popup.location then
-        local target = Menus.group(menu, "location:" .. row.id, text("UI_SC_Context_TargetActions"))
-        addWorldOrders(target, row, popup.square, popup.targetPayload, popup.door, popup.doorPayload,
-            popup.barricade, popup.barricadePayload, popup.removeBarricade, popup.removePayload,
-            popup.dismantle, popup.dismantlePayload, popup.combatTarget, player, popup.forcePayload)
-    end
-    local tasks = Menus.group(menu, "tasks:" .. row.id, text("UI_SC_Context_Tasks"))
-    addObjectiveAssignments(tasks, row, player)
-    addChefOrder(tasks, row, player)
-    addRecruitedOddballAction(tasks, row, player)
-    local personal = Menus.group(menu, "personal:" .. row.id, text("UI_SC_Context_Personal"))
-    addNicknameActions(personal, row, player)
-    addCommand(personal, "UI_SC_Action_Dismiss", row.id, "dismiss", nil, player)
+    local facts = { row = row, player = player, popup = popup, direct = direct }
+    if not direct then OrderMenu.renderMenu("person.talk", menu, facts) end
+    if row.recruited == true then OrderMenu.renderMenu("person.stock", menu, facts) end
+    if withRecall then addExpeditionCancellation(menu, row, player) end
+    OrderMenu.renderMenu("person.tail", menu, facts)
     return menu
+end
+
+do
+    local function issue(menu, facts, entry)
+        local popup = facts.popup
+        local payload = entry.target and popup[entry.target]
+        if entry.target and not payload or entry.requires and not popup[entry.requires] then return end
+        if entry.bind then
+            payload = entry.bind(facts, payload)
+            if not payload then return end
+        end
+        if entry.named then
+            return addNamedShortcut(menu, facts.row, entry.label, entry.order, payload, facts.player)
+        end
+        return addCommand(menu, entry.label, facts.row.id, entry.order, payload, facts.player)
+    end
+
+    local function interaction(menu, facts, entry)
+        local option = addInteractionShortcut(menu, facts.row, entry.order, facts.player, entry.named)
+        if option and entry.named then option.scLFWorld = true end
+        return option
+    end
+
+    local function doorOrder(menu, facts, entry)
+        local popup = facts.popup
+        if not popup.door or not popup.doorPayload then return end
+        local choice = safeMethod(popup.door, "IsOpen") and entry.alternative or entry
+        if entry.named then
+            return addNamedShortcut(menu, facts.row, choice.label, choice.order, popup.doorPayload, facts.player)
+        end
+        return addCommand(menu, choice.label, facts.row.id, choice.order, popup.doorPayload, facts.player)
+    end
+
+    local function forceOrder(menu, facts, entry)
+        local popup, row = facts.popup, facts.row
+        if not popup.forcePayload or not entry.named and not SC.ForceEntry then return end
+        local object = popup.forcePayload.object
+        if entry.named then object = popup.forceTarget end
+        local key = SC.ForceEntry.failed(row.actor, object)
+            and "UI_SC_Action_RetryForceOpen" or "UI_SC_Action_ForceOpen"
+        local option
+        if entry.named then
+            option = addNamedShortcut(menu, row, key, entry.order, popup.forcePayload, facts.player)
+        else
+            option = addCommand(menu, key, row.id, entry.order, popup.forcePayload, facts.player)
+        end
+        return forceOption(option, row)
+    end
+
+    local function targetRoom(facts, payload)
+        local square = facts.popup.square
+        if square and safeMethod(square, "getRoom") ~= nil then return payload end
+    end
+
+    local function groundRoom(menu, facts, entry)
+        local square = facts.popup.square
+        if square and safeMethod(square, "getRoom") ~= nil then
+            return addNamedShortcut(menu, facts.row, entry.label, entry.order, squarePayload(square), facts.player)
+        end
+    end
+
+    local function submenu(slot, key, label, menu, facts)
+        local child = Menus.group(menu, key .. facts.row.id, text(label))
+        OrderMenu.renderMenu(slot, child, facts)
+    end
+
+    OrderMenu.defineMenu("body.shortcuts", {
+        { order = "follow", placement = "body.follow", named = true, render = interaction },
+        { order = "stay", placement = "body.stay", named = true, render = interaction },
+        { order = "retreat", placement = "body.retreat", named = true, render = interaction },
+    })
+
+    OrderMenu.defineMenu("person.talk", {
+        { render = function(menu, facts)
+            addTalkFromContext(menu, facts.row, facts.player, text("UI_SC_Talk_Open"))
+        end },
+    })
+
+    OrderMenu.defineMenu("person.stock", {
+        { render = function(menu, facts)
+            menu:addOption(text("UI_SC_Talk_OpenOrders"), nil, openOrdersFromContext, facts.row)
+        end },
+        { order = "exit_vehicle", placement = "person.exit_vehicle", label = "UI_SC_Action_ExitVehicleNow",
+            render = function(menu, facts, entry)
+                addExitShortcut(menu, facts.row, facts.player, entry)
+            end },
+        { order = "regroup", placement = "person.regroup", render = interaction },
+        { render = function(menu, facts)
+            Context.addHomeTripShortcut(menu, facts.row, facts.player, facts.popup.homeFacts)
+        end },
+        { render = function(menu, facts)
+            local watch, row = facts.popup.watch, facts.row
+            if not (watch.watching and (watch.watchId == row.id or watch.watchActor == row.actor)) then
+                addWatchControl(menu, row, facts.player)
+            end
+        end },
+        { order = "open_inventory", placement = "person.inventory", label = "UI_SC_Action_OpenInventory",
+            render = issue },
+        { order = "open_health", placement = "person.health", label = "UI_SC_Action_OpenHealth",
+            render = function(menu, facts, entry)
+                if not facts.popup.medical or facts.popup.medical ~= facts.row.actor then
+                    return issue(menu, facts, entry)
+                end
+            end },
+        { order = "bandage", placement = "person.care", label = "UI_SC_Action_Bandage",
+            render = function(menu, facts, entry)
+                addCare(menu, facts.row, facts.player, entry)
+            end },
+        { render = function(menu, facts)
+            if not facts.direct then OrderMenu.renderMenu("person.movement", menu, facts) end
+        end },
+        { render = function(menu, facts)
+            if facts.popup.location then
+                submenu("person.target", "location:", "UI_SC_Context_TargetActions", menu, facts)
+            end
+        end },
+        { render = function(menu, facts)
+            submenu("person.tasks", "tasks:", "UI_SC_Context_Tasks", menu, facts)
+        end },
+        { render = function(menu, facts)
+            submenu("person.personal", "personal:", "UI_SC_Context_Personal", menu, facts)
+        end },
+    })
+
+    OrderMenu.defineMenu("person.movement", {
+        { order = "follow", placement = "person.follow", render = interaction },
+        { order = "stay", placement = "person.stay", render = interaction },
+        { order = "retreat", placement = "person.retreat", render = interaction },
+    })
+
+    OrderMenu.defineMenu("person.target", {
+        { order = "move_to", label = "UI_SC_Action_MoveHere", target = "targetPayload", render = issue },
+        { order = "guard", label = "UI_SC_Action_GuardHere", target = "targetPayload",
+            bind = function(_, payload) return { target = payload } end, render = issue },
+        { order = "check_room", label = "UI_SC_Action_CheckRoom", target = "targetPayload",
+            bind = targetRoom, render = issue },
+        { render = function(menu, facts) OrderMenu.renderMenu("person.target.entry", menu, facts) end },
+        { order = "barricade", label = "UI_SC_Action_Barricade", target = "barricadePayload",
+            requires = "barricade", render = issue },
+        { render = function(menu, facts) OrderMenu.renderMenu("person.target.cleanup", menu, facts) end },
+        { order = "designate_target", label = "UI_SC_Action_DesignateTarget", target = "combatTarget",
+            bind = function(_, payload) return { target = payload } end, render = issue },
+        { order = "avoid_target", label = "UI_SC_Action_AvoidTarget", target = "combatTarget",
+            bind = function(_, payload) return { target = payload } end, render = issue },
+    })
+
+    OrderMenu.defineMenu("person.target.entry", {
+        { order = "force_open", placement = "person.target", render = forceOrder },
+        { order = "open_door", placement = "person.target", label = "UI_SC_Action_OpenDoor",
+            alternative = { order = "close_door", label = "UI_SC_Action_CloseDoor" }, render = doorOrder },
+    }, true)
+
+    OrderMenu.defineMenu("person.target.cleanup", {
+        { order = "remove_barricade", placement = "person.target", label = "UI_SC_Action_RemoveBarricade",
+            target = "removePayload", requires = "removeBarricade", render = issue },
+        { order = "dismantle", placement = "person.target", label = "UI_SC_Action_Dismantle",
+            target = "dismantlePayload", requires = "dismantle", render = issue },
+    }, true)
+
+    OrderMenu.defineMenu("person.tasks", {
+        { order = "assign_objective", render = function(menu, facts, entry)
+            addObjectiveAssignments(menu, facts.row, facts.player, entry)
+        end },
+        { order = "cook_meal", label = "UI_SC_Action_CookMeal", render = function(menu, facts, entry)
+            addChefOrder(menu, facts.row, facts.player, entry)
+        end },
+        { render = function(menu, facts)
+            addRecruitedOddballAction(menu, facts.row, facts.player)
+        end },
+    })
+
+    OrderMenu.defineMenu("person.personal", {
+        { render = function(menu, facts) addNicknameActions(menu, facts.row, facts.player) end },
+        { order = "dismiss", label = "UI_SC_Action_Dismiss", render = issue },
+    })
+
+    OrderMenu.defineMenu("ground.move", {
+        { order = "move_to", label = "UI_SC_Action_MoveHere", target = "targetPayload", named = true, render = issue },
+    })
+
+    OrderMenu.defineMenu("ground.force", {
+        { order = "force_open", named = true, render = forceOrder },
+    })
+
+    OrderMenu.defineMenu("ground.priority", {
+        { order = "remove_barricade", label = "UI_SC_Action_RemoveBarricade",
+            target = "removePayload", requires = "removeBarricade", named = true, render = issue },
+        { order = "open_door", label = "UI_SC_Action_OpenDoor", named = true,
+            alternative = { order = "close_door", label = "UI_SC_Action_CloseDoor" }, render = doorOrder },
+        { order = "barricade", label = "UI_SC_Action_Barricade",
+            target = "barricadePayload", requires = "barricade", named = true, render = issue },
+        { order = "dismantle", label = "UI_SC_Action_Dismantle",
+            target = "dismantlePayload", requires = "dismantle", named = true, render = issue },
+        { order = "check_room", label = "UI_SC_Action_CheckRoom", render = groundRoom },
+    }, true)
+
+    OrderMenu.defineMenu("vehicle.hotwire", {
+        { order = "hotwire_vehicle", render = function(menu, facts)
+            addHotwireMenu(menu, facts.rows, facts.vehicle, facts.player)
+        end },
+    })
+
+    OrderMenu.defineMenu("vehicle.convoy", {
+        { order = "assign_follow_car", alternative = { order = "cancel_follow_car" },
+            render = function(menu, facts)
+                addConvoyMenu(menu, facts.rows, facts.vehicle, facts.player,
+                    SC.Convoy and SC.Convoy.popupFacts and SC.Convoy.popupFacts(facts.living, facts.states))
+            end },
+    })
 end
 
 local function traderAtClick(player, square)
@@ -2502,9 +2615,12 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
             end
         end
     end
-    if vehicleMenu then addHotwireMenu(vehicleMenu, rows, clickedVehicle, player) end
-    if vehicleMenu then Context.addHomeTripCarMenu(vehicleMenu, clickedVehicle, player, living, states, homeFacts) end
-    if vehicleMenu then addConvoyMenu(vehicleMenu, rows, clickedVehicle, player, SC.Convoy and SC.Convoy.popupFacts and SC.Convoy.popupFacts(living, states)) end
+    if vehicleMenu then
+        local facts = { rows = rows, vehicle = clickedVehicle, player = player, living = living, states = states }
+        OrderMenu.renderMenu("vehicle.hotwire", vehicleMenu, facts)
+        Context.addHomeTripCarMenu(vehicleMenu, clickedVehicle, player, living, states, homeFacts)
+        OrderMenu.renderMenu("vehicle.convoy", vehicleMenu, facts)
+    end
     if clickedVehicle and SC.VehicleUnload
         and type(SC.VehicleUnload.eligible) == "function"
         and SC.VehicleUnload.eligible(clickedVehicle) == true then
@@ -2549,6 +2665,13 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
     end
     local ambiguous = clickedMatches and #clickedMatches > 1
     local primary = clickedCompanion or not ambiguous and selected or nil
+    local popup = { homeFacts = homeFacts, watch = watchStatus, medical = medicalPatient,
+        square = square, targetPayload = targetPayload, door = door, doorPayload = doorPayload,
+        barricade = barricadeTarget, barricadePayload = barricadePayload,
+        removeBarricade = removeBarricadeTarget, removePayload = removeBarricadePayload,
+        dismantle = dismantleTarget, dismantlePayload = dismantlePayload, combatTarget = combatTarget,
+        forcePayload = forcePayload, forceTarget = forceTarget,
+        location = not clickedCompanion and not ambiguous }
     if watchStatus.watching == true then
         local option = Menus.action(context, "watch.stop", text("UI_SC_Action_StopWatchingNamed",
             companionName(watchStatus.watchId or "")), nil, stopWatchingFromContext, player)
@@ -2559,6 +2682,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
             or medicalOption
         medicalPatient = medicalOption and (medicalOption.onSelect == context.onGetUpAndThen
             and medicalOption.param4 or medicalOption.param2)
+        popup.medical = medicalPatient
         local talk, storyTalk = addTalkFromContext(context, clickedCompanion, player,
             text("UI_SC_Talk_To", clickedCompanion.name))
         talk.scLFWorld = true
@@ -2567,36 +2691,22 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
             if not available then Menus.reason(talk, argument and text(reason, argument) or text(reason)) end
         end
         if clickedCompanion.recruited then
-            for _, action in ipairs({ "follow", "stay", "retreat" }) do
-                local option = addInteractionShortcut(context, clickedCompanion, action, player, true)
-                if option then option.scLFWorld = true end
-            end
+            OrderMenu.renderMenu("body.shortcuts", context, { row = clickedCompanion, player = player })
         end
     elseif not ambiguous and selected and targetPayload then
-        addNamedShortcut(context, selected, "UI_SC_Action_MoveHere", "move_to", targetPayload, player)
+        local facts = { row = selected, player = player, popup = popup }
+        OrderMenu.renderMenu("ground.move", context, facts)
         if forcePayload then
-            local key = SC.ForceEntry.failed(selected.actor, forceTarget)
-                and "UI_SC_Action_RetryForceOpen" or "UI_SC_Action_ForceOpen"
-            forceOption(addNamedShortcut(rootMenu, selected, key, "force_open", forcePayload, player), selected)
+            OrderMenu.renderMenu("ground.force", rootMenu, facts)
         else
-            addPriorityShortcut(context, selected, square, door, doorPayload, barricadeTarget,
-                barricadePayload, removeBarricadeTarget, removeBarricadePayload, dismantleTarget,
-                dismantlePayload, player)
+            OrderMenu.renderMenu("ground.priority", context, facts)
         end
     end
-    local popup = { homeFacts = homeFacts, watch = watchStatus, medical = medicalPatient,
-        square = square, targetPayload = targetPayload, door = door, doorPayload = doorPayload,
-        barricade = barricadeTarget, barricadePayload = barricadePayload,
-        removeBarricade = removeBarricadeTarget, removePayload = removeBarricadePayload,
-        dismantle = dismantleTarget, dismantlePayload = dismantlePayload, combatTarget = combatTarget,
-        forcePayload = forcePayload,
-        location = not clickedCompanion and not ambiguous }
     if primary then personMenu(rootMenu, primary, player, popup, clickedCompanion ~= nil) end
     if ambiguous then
         local choose = Menus.group(rootMenu, "choose", text("UI_SC_Talk_ChoosePerson"))
         for _, row in ipairs(clickedMatches) do
-            local person = personMenu(choose, row, player, popup, false)
-            addExpeditionCancellation(person, row, player)
+            personMenu(choose, row, player, popup, false, true)
         end
     else
         local nearby

@@ -89,7 +89,7 @@ local function scalar(value)
     for _, key in ipairs(keys) do fields[#fields + 1] = key .. "=" .. scalar(value[key]) end
     return "{" .. table.concat(fields, ",") .. "}"
 end
-SC.Commands = {
+local commandSpies = {
     peekExisting = function(value) return value.state end,
     peek = function(value) return value.state end,
     issue = function(id, command, payload, operator)
@@ -102,6 +102,7 @@ SC.Commands = {
         assert(operator == player) routes[#routes + 1] = "signal:" .. signal return true
     end,
 }
+for key, callback in pairs(commandSpies) do SC.Commands[key] = callback end
 SC.BaseLife = { active = function() return camp end, isInside = function() return false end }
 SC.Persistence = { commitRemoteArrival = function() end,
     abortRemoteArrival = function() end, completeRemoteArrival = function() end }

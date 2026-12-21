@@ -1237,6 +1237,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
         (Join-Path $Client 'SCExpeditionTrapLine.lua')
         (Join-Path $Client 'SCExpedition.lua')
         (Join-Path $Client 'SCHomeTrip.lua')
+        (Join-Path $Client 'SCCommands.lua')
         (Join-Path $Client 'SCUIContext.lua')
         (Join-Path $UI 'companion_menu_labels.lua')
         (Join-Path $UI 'companion_menu_capture.lua')
