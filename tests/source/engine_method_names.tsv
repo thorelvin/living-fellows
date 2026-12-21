@@ -29,6 +29,7 @@ HasStairs	jar
 HasTree	jar
 IsClothing	jar
 IsDrainable	jar
+IsFakeInfected	jar
 IsFood	jar
 IsInfected	jar
 IsInventoryContainer	jar
@@ -301,6 +302,7 @@ getCustomName	jar
 getCustomPages	jar
 getCutTime	jar
 getDZone	jar
+getDamageModifyer	jar
 getData	jar
 getDay	jar
 getDayLightStrength	jar

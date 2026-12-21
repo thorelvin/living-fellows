@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.446 - Companion adjustments and native departures
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add verified companion stat and skill changes, exact send-away custody, and native zombification with a saved cooldown.
+
 ## 0.27.445 - Companion target rules
 
 Bridge protocol 42.22-isocompanion-41.

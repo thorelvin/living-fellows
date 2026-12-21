@@ -316,7 +316,137 @@ local function applyPart(part, saved, bodyInfected)
     return true
 end
 
-function vitals.apply(actor, saved)
+-- This adjustment plan owns only the requested native fields. The full
+-- save/restore path below still owns wounds, infection clocks and smoking.
+local liveNeedStats = { hunger = "HUNGER", thirst = "THIRST", fatigue = "FATIGUE", stress = "STRESS" }
+
+local function healthAdjustment(actor, delta)
+    local body = invoke(actor, "getBodyDamage", nil)
+    local overall = finite(invoke(body, "getOverallBodyHealth", nil), nil)
+    local actorHealth = finite(invoke(actor, "getHealth", nil), nil)
+    if overall == nil or overall <= 0 or overall > 100 or actorHealth == nil then return nil end
+    local requested = math.min(100, overall + delta)
+    if delta ~= 0 and requested < 25 and (overall < 25 or delta >= 0) then return nil end
+    -- Marginal room for the engine's weighted single-precision sum at the floor.
+    requested = math.max(25.01, requested)
+    if delta < 0 then requested = math.min(requested, overall) end
+    if delta == 0 or math.abs(overall - requested) < 0.001 then
+        return { body = body, before = overall, after = overall, actorHealth = actorHealth, parts = {} }
+    end
+    local parts = invoke(body, "getBodyParts", nil)
+    local count = parts and SC.NativeList.size(parts) or 0
+    if count == 0 or count > 32 or BodyPartType == nil then return nil end
+    local rows, capacity = {}, 0
+    local healing = requested > overall
+    for index = 0, count - 1 do
+        local part = SC.NativeList.get(parts, index)
+        local health = finite(invoke(part, "getHealth", nil), nil)
+        local weightOK, weight = SC.Call.static(BodyPartType, "getDamageModifyer", index)
+        weight = weightOK and finite(weight, nil) or nil
+        if health == nil or health < 0 or health > 100 or weight == nil or weight <= 0 then return nil end
+        local room = healing and (100 - health) or health
+        rows[#rows + 1] = { part = part, before = health, room = room }
+        capacity = capacity + room * weight
+    end
+    local amount = math.min(capacity, math.abs(requested - overall))
+    if amount < 0.001 then
+        return { body = body, before = overall, after = overall, actorHealth = actorHealth, parts = {} }
+    end
+    local sign = healing and 1 or -1
+    local expected = overall + amount * sign
+    if expected < 25 then return nil end
+    for _, row in ipairs(rows) do
+        row.after = row.before + row.room * (amount / capacity) * sign
+    end
+    return { body = body, before = overall, after = expected, actorHealth = actorHealth, parts = rows }
+end
+
+function vitals.prepareAdjustment(actor, change)
+    local plan = { actor = actor, needs = {} }
+    if change.health ~= nil then
+        plan.health = healthAdjustment(actor, change.health)
+        if plan.health == nil then return nil end
+    end
+    if change.needs ~= nil then
+        local stats = invoke(actor, "getStats", nil)
+        if stats == nil then return nil end
+        for field, delta in pairs(change.needs) do
+            local stat = characterStat(liveNeedStats[field])
+            local amount = stat and finite(invoke(stats, "get", nil, stat), nil) or nil
+            if amount == nil or amount < 0 or amount > 1 then return nil end
+            plan.needs[field] = { stat = stat, before = amount,
+                after = math.min(1, math.max(0, amount + delta)) }
+        end
+        plan.stats = stats
+    end
+    return plan
+end
+
+local function setAdjustedHealth(actor, health, rollback)
+    local goal = rollback and health.before or health.after
+    if #health.parts == 0 then return goal end
+    local all = true
+    for _, row in ipairs(health.parts) do
+        local expected = rollback and row.before or row.after
+        local before = finite(invoke(row.part, "getHealth", nil), nil)
+        if before ~= expected then
+            local applied = setRequired(row.part, "SetHealth", expected)
+            local actual = finite(invoke(row.part, "getHealth", nil), nil)
+            all = applied and actual ~= nil and math.abs(actual - expected) <= 0.001 and all
+            if not all and not rollback then return nil end
+        end
+    end
+    local recalculated = setRequired(health.body, "calculateOverallHealth")
+    local actual = finite(invoke(health.body, "getOverallBodyHealth", nil), nil)
+    all = recalculated and actual ~= nil and math.abs(actual - goal) <= 0.01
+        and (rollback or actual >= 25) and all
+    if all or rollback then
+        local target = rollback and health.actorHealth or actual
+        local updated = target ~= nil and setRequired(actor, "setHealth", target)
+        local confirmed = finite(invoke(actor, "getHealth", nil), nil)
+        all = updated and confirmed ~= nil and math.abs(confirmed - target) <= 0.01 and all
+    end
+    if all then return actual end
+end
+
+local function applyAdjustment(actor, plan, rollback)
+    if actor ~= plan.actor then return false end
+    local measured, all = {}, true
+    if plan.health then
+        measured.health = setAdjustedHealth(actor, plan.health, rollback)
+        all = measured.health ~= nil
+        if not all and not rollback then return false end
+    end
+    if plan.stats then
+        measured.needs = {}
+        for field, row in pairs(plan.needs) do
+            local expected = rollback and row.before or row.after
+            local before = finite(invoke(plan.stats, "get", nil, row.stat), nil)
+            local applied = before == expected or setRequired(plan.stats, "set", row.stat, expected)
+            local actual = finite(invoke(plan.stats, "get", nil, row.stat), nil)
+            all = applied and actual ~= nil and math.abs(actual - expected) <= 0.001 and all
+            if not all and not rollback then return false end
+            measured.needs[field] = actual
+        end
+    end
+    return all, measured
+end
+
+-- The native debug XP setter can put a skill's new level into this unrelated
+-- fitness condition. Keep that condition outside the live adjustment.
+function vitals.restoreFitnessCondition(actor, expected)
+    local stats, stat = invoke(actor, "getStats", nil), characterStat("FITNESS")
+    if stats == nil or stat == nil or expected == nil then return false end
+    local before = finite(invoke(stats, "get", nil, stat), nil)
+    local applied = before == expected or setRequired(stats, "set", stat, expected)
+    local actual = finite(invoke(stats, "get", nil, stat), nil)
+    return applied and actual ~= nil and math.abs(actual - expected) < 0.001
+end
+
+function vitals.apply(actor, saved, adjustment)
+    if adjustment == "apply" or adjustment == "rollback" then
+        return applyAdjustment(actor, saved, adjustment == "rollback")
+    end
     if actor == nil or type(saved) ~= "table" then
         return false, "actor and native vitals are required"
     end

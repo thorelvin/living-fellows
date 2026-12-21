@@ -435,6 +435,7 @@ livingfellows/42/media/lua/client/scterminalradioworkui.lua
 livingfellows/42/media/lua/client/scterminalradioui.lua
 livingfellows/42/media/lua/client/scpeoplesetup.lua
 livingfellows/42/media/lua/client/scpeople.lua
+livingfellows/42/media/lua/client/sccompanionlife.lua
 livingfellows/42/media/lua/client/scpeoplestrangers.lua
 livingfellows/42/media/lua/client/scradiowork.lua
 livingfellows/42/media/lua/client/scgridcontrol.lua
@@ -470,6 +471,7 @@ livingfellows/42/media/lua/client/schandoverui.lua
 livingfellows/42/media/lua/client/scbugreport.lua
 livingfellows/42/media/lua/client/scbugreportui.lua
 livingfellows/42/media/lua/client/scbootstrap.lua
+livingfellows/42/media/lua/client/sccompanionadjust.lua
 livingfellows/42/media/lua/client/scexpeditionprototype.lua
 livingfellows/42/media/lua/client/scnativeprocedures.lua
 livingfellows/42/media/lua/client/scoddballbitten.lua

@@ -1700,8 +1700,34 @@ local function captureLastDowntime(value)
     return downtimeRecord
 end
 
+function persistence.copyAdjustmentLedger(source)
+    if type(source) ~= "table" then return nil end
+    local result = {}
+    if source.stress == true then result.stress = true end
+    if type(source.exactPassive) == "table" then
+        local strength = source.exactPassive.Strength == true
+        local fitness = source.exactPassive.Fitness == true
+        if strength or fitness then
+            result.exactPassive = { Strength = strength or nil, Fitness = fitness or nil }
+        end
+    end
+    if type(source.skillDays) == "table" then
+        local days, count = {}, 0
+        for skill, day in pairs(source.skillDays) do
+            if count >= 128 then break end
+            if type(skill) == "string" and #skill > 0 and #skill <= 96 and type(day) == "number"
+                and finite(day, nil) ~= nil and day >= 0 and day == math.floor(day) then
+                days[skill], count = day, count + 1
+            end
+        end
+        if count > 0 then result.skillDays = days end
+    end
+    if result.stress or result.exactPassive or result.skillDays then return result end
+end
+
 function persistence.isPersistentRecord(record)
     return record.recruited == true or type(record.factionId) == "string" or record.householdRefugee == true
+        or (SC.CompanionLife and SC.CompanionLife.ownsDeparture(record)) == true
         or (SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(record.formerBandit)) == true
         or (SC.PeopleStrangers and SC.PeopleStrangers.is(record)) == true
 end
@@ -1730,6 +1756,9 @@ function persistence.captureRecord(record, vehicleState, options)
     end
     if type(record.runtime) == "table" and record.runtime.inactive == true then
         return nil, "inactive/unrecoverable actor cannot be captured"
+    end
+    if type(record.runtime) == "table" and record.runtime.adjustmentPending then
+        return nil, "native adjustment is unsettled"
     end
     local merchantId = type(options) == "table" and options.merchantId or nil
     local merchant = false
@@ -1789,7 +1818,9 @@ function persistence.captureRecord(record, vehicleState, options)
     if record.source ~= nil or record.key ~= nil then
         personSource, personKey = SC.Registry.savedProvenance(record.source, record.key)
     end
-    local vitals, vitalsReason = SC.Vitals.capture(actor, personSource ~= nil)
+    local adjustmentLedger = persistence.copyAdjustmentLedger(record.addonAdjustments)
+    local vitals, vitalsReason = SC.Vitals.capture(actor,
+        personSource ~= nil or adjustmentLedger ~= nil and adjustmentLedger.stress == true)
     if vitals == nil then
         return nil, vitalsReason
     end
@@ -1928,12 +1959,15 @@ function persistence.captureRecord(record, vehicleState, options)
         id = record.id,
         recruited = record.recruited == true,
         source = personSource,
+        addonAdjustments = adjustmentLedger,
         key = personKey,
         personStayUntil = personSource and record.personStayUntil or nil,
         personRecruitGuarded = personSource and record.personRecruitGuarded or nil,
         personGreeting = personSource and record.personGreeting or nil,
         personRefusal = personSource and record.personRefusal or nil,
         bodyVisuals = SC.PeopleSetup and SC.PeopleSetup.captureBodyVisuals(actor) or nil,
+        sendAway = SC.CompanionLife and SC.CompanionLife.departureData(record) or nil,
+        turning = SC.CompanionLife and SC.CompanionLife.turnedData(record) or nil,
         merchantId = merchant and merchantId or nil,
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
@@ -2482,6 +2516,9 @@ local function scheduledActor(job, record)
         record = record, id = record.id, actor = record.actor,
         recruited = record.recruited == true, factionId = record.factionId,
         eligible = persistence.isPersistentRecord(record),
+        adjustmentSerial = record.adjustmentSerial,
+        departurePhase = SC.CompanionLife and SC.CompanionLife.departurePhase(record) or nil,
+        turning = SC.CompanionLife and SC.CompanionLife.deathCause(record) or nil,
         banditTakenHour = record.formerBandit and record.formerBandit.takenHour,
         banditJoined = record.formerBandit and record.formerBandit.joined,
         householdRefugee = record.householdRefugee,
@@ -2594,6 +2631,8 @@ local function verifyScheduledOwnership(job)
         if proof == nil or current ~= proof.record or current.actor ~= proof.actor
             or (current.recruited == true) ~= proof.recruited
             or current.factionId ~= proof.factionId
+            or SC.CompanionLife and (SC.CompanionLife.departurePhase(current) ~= proof.departurePhase
+                or SC.CompanionLife.deathCause(current) ~= proof.turning)
             or (current.formerBandit and current.formerBandit.takenHour) ~= proof.banditTakenHour
             or (current.formerBandit and current.formerBandit.joined) ~= proof.banditJoined
             or current.householdRefugee ~= proof.householdRefugee
@@ -2606,6 +2645,13 @@ local function verifyScheduledOwnership(job)
                 .. tostring(proof.id)
         end
         if proof.eligible and proof.actor ~= nil then
+            if type(current.runtime) == "table" and current.runtime.adjustmentPending then
+                return false, "native adjustment is unsettled"
+            end
+            if current.adjustmentSerial ~= proof.adjustmentSerial then
+                return false, "actor adjustment changed before scheduled commit: "
+                    .. tostring(proof.id), proof.record
+            end
             local deadOk, dead = invoke(proof.actor, "isDead")
             if not deadOk or (dead == true) ~= proof.dead then
                 return false, "actor life state changed during scheduled capture: "
@@ -3767,11 +3813,19 @@ local function validateRecord(id, source, merchantId)
     end
     local personSource = source.personStayUntil ~= nil and SC.Registry.savedProvenance(source.source, source.key) or nil
     local formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit)
+    local sendAway, turning
+    if SC.CompanionLife then
+        sendAway = SC.CompanionLife.copyDeparture(source.sendAway, source.source, source.key)
+        turning = SC.CompanionLife.copyTurning(source.turning, source.source, source.key)
+        if source.sendAway ~= nil and (not sendAway or source.vehicle ~= nil or source.factionId ~= nil)
+            or source.turning ~= nil and (not turning or source.recruited ~= true or source.vehicle ~= nil)
+            or sendAway and turning then return nil, "invalid companion lifecycle receipt" end
+    end
     if (source.formerBandit ~= nil and (not formerBandit or source.factionId ~= nil))
         or (source.householdRefugee ~= nil and (source.householdRefugee ~= true
             or source.recruited == true or source.factionId ~= nil or formerBandit ~= nil))
         or (source.recruited ~= true and type(source.factionId) ~= "string" and source.householdRefugee ~= true
-            and merchantId == nil and (not formerBandit or formerBandit.joined == true)
+            and merchantId == nil and not sendAway and (not formerBandit or formerBandit.joined == true)
             and not (SC.PeopleStrangers and SC.PeopleStrangers.is(source)
                 and personSource)) then
         return nil, "invalid companion save record"
@@ -3869,6 +3923,7 @@ local function validateRecord(id, source, merchantId)
     sourceWithoutInventory.bodyVisuals = nil
     sourceWithoutInventory.source = nil
     sourceWithoutInventory.key = nil
+    sourceWithoutInventory.addonAdjustments = nil
     -- A refugee's leaving hour is optional. A bad one is dropped, and the
     -- refugee gets a fresh three days when next seen.
     sourceWithoutInventory.refugeeLeaveHour = nil
@@ -3877,9 +3932,11 @@ local function validateRecord(id, source, merchantId)
     if copyReason ~= nil then return nil, copyReason end
     clean.readingPages = persistence.copyReadingPages(source.readingPages)
     clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
+    clean.addonAdjustments = persistence.copyAdjustmentLedger(source.addonAdjustments)
     if source.source ~= nil or source.key ~= nil then
         clean.source, clean.key = SC.Registry.savedProvenance(source.source, source.key)
     end
+    clean.sendAway, clean.turning = sendAway, turning
     if source.bodyVisuals ~= nil then
         if not SC.PeopleSetup then return nil, "native body visual setup unavailable" end
         local visuals, invalid = SC.PeopleSetup.validateBodyVisuals(source.bodyVisuals)
@@ -4838,7 +4895,72 @@ end
 -- Mirrors SCBackground's passive baseline.
 local passivePerkFloor = { Strength = true, Fitness = true }
 
-local function applySkills(actor, skills)
+-- Build every native step before the first live setter. The same restore path
+-- below applies exact perk levels, XP and any book multiplier on both sides.
+function persistence.prepareSkillAdjustment(actor, changes)
+    local perks = type(_G) == "table" and rawget(_G, "Perks") or nil
+    local xpOk, xp = invoke(actor, "getXp")
+    if not perks or not xpOk or not xp then return nil end
+    local _, maximum = fieldValue(perks, "MAX")
+    local _, none = fieldValue(perks, "None")
+    local plan, originals, measured = {}, {}, {}
+    local keys = sortedKeys(changes)
+    for _, id in ipairs(keys) do
+        local perkOk, perk = staticInvoke(perks, "FromString", id)
+        local idOk, actualId = invoke(perk, "getId")
+        if not perkOk or not perk or perk == maximum or perk == none or not idOk or actualId ~= id then
+            return nil
+        end
+        local levelOk, before = invoke(actor, "getPerkLevel", perk)
+        before = levelOk and finite(before, nil) or nil
+        if before == nil or before < 0 or before > 10 or before ~= math.floor(before) then return nil end
+        local after = math.max(0, math.min(10, before + changes[id]))
+        measured[id] = 0
+        if after ~= before then
+            local xpKnown, progress = invoke(xp, "getXP", perk)
+            local atFloor, lower = invoke(perk, "getTotalXpForLevel", before)
+            local atTarget, target = invoke(perk, "getTotalXpForLevel", after)
+            progress = xpKnown and finite(progress, nil) or nil
+            lower = atFloor and finite(lower, nil) or nil
+            target = atTarget and finite(target, nil) or nil
+            if progress == nil or lower == nil or target == nil or progress < lower
+                or before == 10 and progress ~= lower then return nil end
+            if before < 10 and after < 10 then
+                local nextKnown, ceiling = invoke(perk, "getTotalXpForLevel", before + 1)
+                local goalKnown, goal = invoke(perk, "getTotalXpForLevel", after + 1)
+                ceiling = nextKnown and finite(ceiling, nil) or nil
+                goal = goalKnown and finite(goal, nil) or nil
+                if not ceiling or not goal or ceiling <= lower or goal <= target or progress >= ceiling then
+                    return nil
+                end
+                local fraction = (progress - lower) / (ceiling - lower)
+                target = math.min(goal - 0.01, target + fraction * (goal - target))
+            end
+            local bookKnown, multiplier = invoke(xp, "getMultiplier", perk)
+            multiplier = bookKnown and finite(multiplier, nil) or nil
+            if multiplier == nil or multiplier < 0 then return nil end
+            local original = { id = id, level = before, xp = progress }
+            originals[#originals + 1] = original
+            plan[#plan + 1] = { before = original, after = { id = id, level = after, xp = target },
+                multiplier = multiplier }
+        end
+    end
+    if #originals > 0 then captureSkillMultipliers(actor, originals) end
+    for _, change in ipairs(plan) do
+        local book = change.before.multiplier
+        if change.multiplier > 0 and (book == nil or math.abs(book.value - change.multiplier) > 0.001) then
+            return nil
+        end
+        change.after.multiplier = book
+        if change.before.id == "Fitness" then
+            change.fitness = SC.Vitals.characterStat(actor, "FITNESS")
+            if change.fitness == nil then return nil end
+        end
+    end
+    return plan, measured
+end
+
+local function applySkills(actor, skills, options)
     skills = type(skills) == "table" and skills or {}
     local perks = type(_G) == "table" and rawget(_G, "Perks") or nil
     local xpOk, xp = invoke(actor, "getXp")
@@ -4864,7 +4986,9 @@ local function applySkills(actor, skills)
             if current == nil or current < 0 or current > 10 or current ~= math.floor(current) then
                 return false, "native perk level is unavailable: " .. entry.id
             end
-            if passivePerkFloor[entry.id] then
+            local exactPassive = options and options.exactPassive
+            if passivePerkFloor[entry.id] and exactPassive ~= true
+                and not (type(exactPassive) == "table" and exactPassive[entry.id] == true) then
                 -- The background already seeded the vanilla passive baseline on
                 -- this freshly created actor. A save written before that seeding
                 -- carries Strength/Fitness 0, and restoring it verbatim would put
@@ -4904,6 +5028,15 @@ local function applySkills(actor, skills)
             end
             -- After the XP, so restoring it cannot cross the book's range and
             -- end it. A lost book bonus is not worth failing the restore.
+            if options and options.strict then
+                local levelOk, actualLevel = invoke(actor, "getPerkLevel", perk)
+                local xpOk, actualXp = invoke(xp, "getXP", perk)
+                actualXp = xpOk and finite(actualXp, nil) or nil
+                if not levelOk or actualLevel ~= level or actualXp == nil
+                    or math.abs(actualXp - entry.xp) > 0.001 then
+                    return false, "native skill adjustment did not match: " .. entry.id
+                end
+            end
             if entry.multiplier ~= nil then
                 local multiplier = normalizeSkillMultiplier(entry.multiplier)
                 local restored = false
@@ -4913,6 +5046,9 @@ local function applySkills(actor, skills)
                     local readOk, actual = invoke(xp, "getMultiplier", perk)
                     actual = readOk and finite(actual, nil) or nil
                     restored = restored and actual ~= nil and math.abs(actual - multiplier.value) < 0.001
+                end
+                if not restored and options and options.strict then
+                    return false, "native skill multiplier adjustment did not match: " .. entry.id
                 end
                 if not restored and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
                     SC.Diagnostics.report("persistence", "skill-book",
@@ -5032,7 +5168,9 @@ local function initializeRestoredActor(actor, input, saved)
     if not inventoryOk then return false, inventoryReason end
     local nestedOk, nestedReason = applyNestedKeepsake(actor, saved.possessions, context)
     if not nestedOk then return false, nestedReason end
-    local skillsOk, skillsReason = applySkills(actor, saved.skills or {})
+    local exactPassive = type(saved.addonAdjustments) == "table" and saved.addonAdjustments.exactPassive
+    local skillsOk, skillsReason = applySkills(actor, saved.skills or {},
+        exactPassive and { exactPassive = exactPassive } or nil)
     if not skillsOk then return false, skillsReason end
     local recipesOk, recipesReason = persistence.applyKnownRecipes(actor, saved.knownRecipes)
     if not recipesOk then return false, recipesReason end
@@ -5114,7 +5252,11 @@ local function postCommittedRestore(actor, saved)
     end
     local record = actor and SC.Registry.byId(saved.id)
     if record and record.actor == actor and SC.Registry.isActive(actor, saved.id) then
+        record.addonAdjustments = persistence.copyAdjustmentLedger(saved.addonAdjustments)
         noteRestoredOrder(record, saved)
+        if SC.CompanionLife and (saved.sendAway or saved.turning) then
+            SC.CompanionLife.bindRestored(record, saved.sendAway, saved.turning)
+        end
         if saved.inventory and saved.inventory.preserveNativeIds and SC.NativeWorkout then
             SC.NativeWorkout.restoreLoan(actor)
         end

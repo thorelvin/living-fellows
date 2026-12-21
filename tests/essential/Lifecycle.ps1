@@ -314,6 +314,11 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Gameplay 'medical_medicines_fixture.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'persistence_medical_xp_harness.lua')) }
+@{ Name = 'companion-adjust'; Files = @((Join-Path $Core 'companion_adjust_fixture.lua')) +
+    @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCCompanionAdjust.lua'),
+    (Join-Path $Core 'companion_adjust_harness.lua')) }
 @{ Name = 'skill-book-persistence'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
     (Join-Path $Gameplay 'medical_medicines_fixture.lua'),
@@ -1210,6 +1215,13 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }
+@{ Name = 'companion-life'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCCompanionLife.lua'),
+    (Join-Path $Core 'companion_life_harness.lua')) }
 @{ Name = 'people-setup'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),

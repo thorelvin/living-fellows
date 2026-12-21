@@ -683,6 +683,7 @@ runtime._followerRecoverySquareForTests = followerRecoverySquare
 local function finishNativeDeath(record)
     if SC.PickupService then SC.PickupService.noteDeath(record.actor) end
     local retired, retireReason = SC.Actor.retireDead(record.actor)
+    if retired and SC.CompanionLife then SC.CompanionLife.retired(record) end
     if retired and record.source and SC.People then SC.People.markFate(record, "died") end
     if retired and SC.PeopleStrangers then SC.PeopleStrangers.noteDeath(record) end
     if retired and SC.Factions and type(SC.Factions.memberDied) == "function" then
@@ -806,6 +807,7 @@ local function vitalsTask(current)
                 "unloaded car seat release deferred", anchor)
         end
     end
+    if SC.CompanionLife and SC.CompanionLife.ownsDeparture(record) then return end
     local healthy, healthReason = SC.Actor.validateNative(record.actor)
     if healthy then repairNativeSchedule(record, current) end
     local missingSquare = not healthy and isRecoverablePlacementFailure(healthReason)
@@ -1369,6 +1371,7 @@ local function registerTasks()
                 if SC.TerminalHardware then guard("terminal-hardware", nil, SC.TerminalHardware.pulse) end
                 if SC.RadioWork then guard("radio-work", nil, SC.RadioWork.pulse) end
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
+                if SC.CompanionLife then guard("companion-life", nil, SC.CompanionLife.pulse, player(), current) end
                 if SC.PeopleStrangers then guard("people", nil, SC.PeopleStrangers.pulse) end
                 if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
                 if SC.PowerNight then guard("power-night", nil, SC.PowerNight.pulse) end

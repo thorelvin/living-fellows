@@ -2491,9 +2491,11 @@ end
 -- commits agree. Rollback and restore use the transition without publishing.
 Commands._publishOrderChange = publishOrderChange
 
-local function issueOne(companionId, command, payload, player, retryPending)
+local function issueOne(companionId, command, payload, player, retryPending, sendAway)
     local actor, entry, reason = resolve(companionId)
     if not actor then return false, reason end
+    if SC.CompanionLife and SC.CompanionLife.ownsDeparture(entry) and not sendAway
+        and not conversationActions[command] then return false, "companion_unavailable" end
     local handled, recalled, recallReason = homeRecallForMembers({ { id = companionId } }, command, player, false)
     if handled then return recalled, recallReason end
     if SC.TraderVisits and SC.TraderVisits.isActor(actor) then return false, "trader_is_visiting" end
@@ -2607,7 +2609,7 @@ local function issueOne(companionId, command, payload, player, retryPending)
         if b == "recruited" and not before.recruited then
             if SC.PeopleStrangers then SC.PeopleStrangers.recruited(entry) end
             lifecycle.publishRecruitment(companionId, nil, entry.source, entry.key)
-        elseif b == "dismissed" and before.recruited then
+        elseif b == "dismissed" and before.recruited and not sendAway then
             lifecycle.publishDeparture(companionId, "dismissed")
         end
         if b ~= "returned_home" then
@@ -3083,6 +3085,15 @@ function Commands.issue(companionId, command, payload, player)
         return issueGroupAtomic(payload.group, command, payload, player)
     end
     return issueOne(companionId, command, payload, player)
+end
+
+-- Only an exact pending departure may defer the public left notification.
+function Commands.dismissForDeparture(id, player)
+    local entry = SC.Registry.byId(id)
+    if not entry or not SC.CompanionLife or not SC.CompanionLife.ownsDeparture(entry) then
+        return false, "companion_unavailable"
+    end
+    return issueOne(id, "dismiss", nil, player, true, true)
 end
 
 function Commands.pendingBaseOrder(actor)
