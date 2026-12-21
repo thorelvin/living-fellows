@@ -15,6 +15,46 @@ function StableValue.isAddonKind(value)
         and string.match(value, "^[a-z0-9.%-]+:[a-z0-9][a-z0-9_%-]*$") ~= nil
 end
 
+function StableValue.isAddonName(value)
+    return type(value) == "string" and #value <= 47
+        and value:match("^[a-z0-9][a-z0-9_%-]*$") ~= nil
+end
+
+local function unicodeSpace(unit)
+    return unit == 0x20 or unit == 0xA0 or unit == 0x1680
+        or unit >= 0x2000 and unit <= 0x200A or unit == 0x202F
+        or unit == 0x205F or unit == 0x3000
+end
+
+-- Stock Kahlua exposes a Java string as UTF-16 units. Authored text limits
+-- count UTF-8 bytes while allowing script-specific combining marks and joiners.
+function StableValue.isAddonText(value, maximumBytes)
+    if type(value) ~= "string" or #value == 0 or #value > maximumBytes then return false end
+    local index, bytes, hasText = 1, 0, false
+    while index <= #value do
+        local unit = string.byte(value, index)
+        if unit < 0x20 or unit >= 0x7F and unit <= 0x9F or unit == 0x2028 or unit == 0x2029 then
+            return false
+        elseif unit < 0x80 then
+            bytes = bytes + 1
+        elseif unit < 0x800 then
+            bytes = bytes + 2
+        elseif unit < 0xD800 or unit > 0xDFFF then
+            bytes = bytes + 3
+        elseif unit < 0xDC00 and index < #value then
+            local low = string.byte(value, index + 1)
+            if low < 0xDC00 or low > 0xDFFF then return false end
+            bytes, index = bytes + 4, index + 1
+        else
+            return false
+        end
+        if bytes > maximumBytes then return false end
+        hasText = hasText or not unicodeSpace(unit)
+        index = index + 1
+    end
+    return hasText
+end
+
 local function finite(value)
     return value == value and value ~= math.huge and value ~= -math.huge
 end

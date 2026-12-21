@@ -18,7 +18,8 @@ watch("folk.recruited")
 for _, name in ipairs({ "post", "pace", "orphan" }) do
     assert(addon.folk.define {
         name = name,
-        identity = { forename = "Mae", surname = "Fixture", gender = "female", outfit = "Farmer" },
+        identity = { forename = "Mae", surname = "Fixture", gender = "female" },
+        appearance = { outfit = "Farmer" },
         where = { rooms = { "garage" } },
         moves = name == "pace" and "pace" or "post",
         canRecruit = function() return true end,

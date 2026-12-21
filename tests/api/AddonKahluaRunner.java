@@ -106,6 +106,14 @@ public final class AddonKahluaRunner {
         execute(fixtures.resolve("stock_fixture.lua"));
 
         if ("kit".equals(mode)) {
+            // The stock test VM does not display Lua prints. Forward the host's author diagnostics verbatim.
+            environment.rawset("print", (JavaFunction) (frame, argumentCount) -> {
+                Object value = argumentCount == 1 ? frame.get(0) : null;
+                if (value instanceof String message && message.startsWith("[LivingFellows/api] ")) {
+                    System.out.println(message);
+                }
+                return 0;
+            });
             execute(fixtures.resolve("voice_text_dump.lua"));
             Object world = environment.rawget("SC_ADDON_KIT_WORLD");
             if (world != null) environment.rawset("SC_TEST_GLOBAL_MOD_DATA", copy(world));

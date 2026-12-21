@@ -13,76 +13,90 @@ end
 local function simple(name)
     return {
         name = name,
-        identity = { forename = "Rowan", surname = "Vale", gender = "female", outfit = "Tourist" },
+        identity = { forename = "Rowan", surname = "Vale", gender = "female" },
+        appearance = { outfit = "Tourist" },
         where = { rooms = { "GARAGE" } },
         moves = "post",
     }
 end
 
-local function refuse(handle, definition, expected)
-    local okay, reason = handle.folk.define(definition)
-    assert(okay == false and reason == expected, "expected " .. expected .. ", received " .. tostring(reason))
+local function refuse(handle, definition, expected, path)
+    local okay, reason, field = handle.folk.define(definition)
+    assert(okay == false and reason == expected and field == path,
+        "expected " .. expected .. " at " .. tostring(path)
+        .. ", received " .. tostring(reason) .. " at " .. tostring(field))
 end
 
 assert(API.version == "1.2", "Folk uses the existing API 1.2 version")
 local zeta = addOn("zeta.folk")
 local alpha = addOn("alpha.folk", "1.1")
 assert(type(alpha.folk) == "table" and type(alpha.folk.define) == "function", "Folk requires the approved public handle")
-assert(type(alpha.trips.search) == "function", "Search and Folk registration are separate")
+assert(type(alpha.supplies.define) == "function" and alpha.trips == nil, "Search and Folk are separate on the clean surface")
 
 local invalid = "folk_definition_invalid"
-refuse(alpha, false, invalid)
-refuse(alpha, setmetatable(simple("meta"), {}), invalid)
+refuse(alpha, false, invalid, "definition")
+refuse(alpha, setmetatable(simple("meta"), {}), invalid, "definition")
 for _, name in ipairs({ "", "Upper", "!bang", "prefix:short", string.rep("x", 48) }) do
-    refuse(alpha, simple(name), invalid)
+    refuse(alpha, simple(name), invalid, "name")
 end
-local function reject(field, value)
+local function reject(field, value, path)
     local definition = simple("refused")
     definition[field] = value
-    refuse(alpha, definition, invalid)
+    refuse(alpha, definition, invalid, path or field)
 end
 reject("extra", true)
-reject("identity", {})
-reject("identity", { forename = " ", surname = "Vale", gender = "female", outfit = "Tourist" })
-reject("identity", { forename = "Rowan", surname = string.rep("x", 49), gender = "female", outfit = "Tourist" })
-reject("identity", { forename = "Rowan", surname = "Vale", gender = "unknown", outfit = "Tourist" })
-reject("identity", { forename = "Rowan", surname = "Vale", gender = "male", outfit = string.rep("x", 161) })
-reject("identity", { forename = "Rowan", surname = "Vale", gender = "male", outfit = "Tourist",
-    extras = { "Base.Hat", [3] = "Base.Jacket" } })
+reject("identity", {}, "identity.forename")
+reject("identity", { forename = " ", surname = "Vale", gender = "female" }, "identity.forename")
+reject("identity", { forename = "Rowan", surname = string.rep("x", 49), gender = "female" }, "identity.surname")
+reject("identity", { forename = "Rowan", surname = "Vale", gender = "unknown" }, "identity.gender")
+reject("identity", { forename = "Rowan", surname = "Vale", gender = "male", outfit = "Tourist" }, "identity.outfit")
+reject("identity", { forename = "Rowan", surname = "Vale", gender = "male", personality = "common" }, "identity.personality")
+reject("appearance", { outfit = string.rep("x", 161) }, "appearance.outfit")
+reject("appearance", { outfit = "Tourist", clothes = { "Base.Hat", [3] = "Base.Jacket" } }, "appearance.clothes")
+reject("appearance", { outfit = "Tourist", clothes = { { type = "Base.Hat", tint = { 0, -1, 1 } } } },
+    "appearance.clothes[1].tint[2]")
+reject("appearance", { outfit = "Tourist", clothes = { { type = "Base.Hat", texture = 0.5 } } },
+    "appearance.clothes[1].texture")
+reject("appearance", { outfit = "Tourist", clothes = { { type = "Base.Hat", baseTexture = 2147483648 } } },
+    "appearance.clothes[1].baseTexture")
+reject("appearance", { outfit = "Tourist", clothes = { "Base.Hat", { type = "Base.Hat", texture = 0 } } },
+    "appearance.clothes[2]")
 reject("where", { rooms = {}, landmark = false })
-reject("where", { rooms = {} })
-reject("where", { rooms = { [2] = "garage" } })
+reject("where", { rooms = {} }, "where.rooms")
+reject("where", { rooms = { [2] = "garage" } }, "where.rooms")
 reject("where", { rooms = { "garage" }, roomContains = { "garage" } })
-reject("where", { roomContains = { " " } })
-reject("where", { rooms = { string.rep("x", 161) } })
+reject("where", { roomContains = { "porch", " " } }, "where.roomContains[2]")
+reject("where", { rooms = { string.rep("x", 161) } }, "where.rooms[1]")
 local tooManyRooms = {}
 for index = 1, 17 do tooManyRooms[index] = "room" .. index end
-reject("where", { rooms = tooManyRooms })
-reject("moves", "roadside")
-reject("moves", "landmark")
+reject("where", { rooms = tooManyRooms }, "where.rooms")
+reject("moves", "roadside", "where.rooms")
+reject("moves", "landmark", "where.rooms")
+reject("moves", "hover")
 for _, day in ipairs({ -1, 0.5, "3", math.huge, -math.huge, 0 / 0 }) do reject("firstDay", day) end
-reject("kit", { "Base.Hat", "Base.Hat" })
-reject("kit", { "tag:Base.Hat" })
+reject("kit", { "Base.Hat", "Base.Hat" }, "kit[2]")
+reject("kit", { "tag:Base.Hat" }, "kit[1]")
 local tooMuchKit = {}
 for index = 1, 9 do tooMuchKit[index] = "Base.Kit" .. index end
 reject("kit", tooMuchKit)
-reject("voice", "common")
+reject("voice", "caring")
 reject("canRecruit", true)
-reject("lines", { greet = {} })
-reject("lines", { greet = { string.rep("x", 190) } })
-reject("lines", { greet = { "first", "second", "third", "fourth", "fifth" } })
+reject("lines", { greet = {} }, "lines.greet")
+reject("lines", { greet = { string.rep("x", 190) } }, "lines.greet[1]")
+reject("lines", { greet = { "first", "second", "third", "fourth", "fifth" } }, "lines.greet")
 reject("lines", { [".greet"] = { "Hello." } })
 local moreBeats = {}
 for index = 1, 17 do moreBeats["beat" .. index] = { "Hello." } end
 reject("lines", moreBeats)
-reject("menu", { { id = "choice", label = "Choose" } })
-reject("menu", { { id = "choice", label = "Choose", choose = function() end, enabled = true } })
-reject("menu", { { id = "choice", label = "x" .. string.char(9), choose = function() end } })
-local duplicate = { id = "choice", label = "Choose", choose = function() end }
-reject("menu", { duplicate, duplicate })
+reject("menu", { { name = "choice", label = "Choose" } }, "menu[1].run")
+reject("menu", { { name = "choice", label = "Choose", run = function() end, available = true } }, "menu[1].available")
+reject("menu", { { name = "choice", label = "x" .. string.char(9), run = function() end } }, "menu[1].label")
+reject("menu", { { id = "choice", label = "Choose", choose = function() end } }, "menu[1].choose")
+local duplicate = { name = "choice", label = "Choose", run = function() end }
+reject("menu", { duplicate, duplicate }, "menu[2].name")
 local tooMuchMenu = {}
 for index = 1, 9 do
-    tooMuchMenu[index] = { id = "menu" .. index, label = "Choose", choose = function() end }
+    tooMuchMenu[index] = { name = "menu" .. index, label = "Choose", run = function() end }
 end
 reject("menu", tooMuchMenu)
 
@@ -104,27 +118,29 @@ end
 local accent, supplementary = string.char(201), string.char(55357, 56832)
 local badName = simple("bad-name").identity
 badName.forename = string.rep("x", 47) .. accent
-reject("identity", badName)
+reject("identity", badName, "identity.forename")
 badName.forename = string.char(55357)
-reject("identity", badName)
-reject("menu", { { id = "choice", label = string.rep("x", 45) .. supplementary, choose = choose } })
-reject("lines", { greet = { accent } })
+reject("identity", badName, "identity.forename")
+reject("menu", { { name = "choice", label = string.rep("x", 45) .. supplementary, run = choose } }, "menu[1].label")
+reject("lines", { greet = { string.rep(accent, 95) } }, "lines.greet[1]")
 local name, label = accent .. "lodie", string.rep("x", 44) .. supplementary
 local original = simple("rowan")
 original.identity.surname = name
-original.identity.extras = { "Base.Hat" }
+original.appearance.clothes = { "Base.Hat", { type = "Base.Coat", tint = { 0.2, 0.5, 0.8 }, texture = 0, baseTexture = 2 } }
 original.firstDay = 3
 original.kit = { "Base.Cigarettes" }
-original.voice = "caring"
-original.lines = { greet = { "Hello there." }, deal = { "A fair swap." } }
-original.menu = { { id = "trade", label = label, enabled = enabled, choose = choose } }
+original.identity.personality = "caring"
+original.lines = { greet = { accent .. "coute." }, deal = { "A fair swap." } }
+original.menu = { { name = "trade", label = label, available = enabled, run = choose } }
 original.canRecruit = recruit
 assert(alpha.folk.define(original), "printable identity and label accept the UTF-8 limit")
-refuse(alpha, original, "folk_name_taken")
-original.name, original.voice, original.moves, original.firstDay = "different", "brave", "pace", 2
-original.identity.forename, original.identity.extras[1], original.where.rooms[1] = "Different", "Base.Coat", "shed"
+refuse(alpha, original, "folk_name_taken", "name")
+original.name, original.identity.personality, original.moves, original.firstDay = "different", "brave", "pace", 2
+original.identity.forename, original.appearance.clothes[1], original.where.rooms[1] = "Different", "Base.Coat", "shed"
 original.kit[1], original.lines.deal[1], original.menu[1].label = "Base.Hammer", "Different line.", "Different label"
-original.menu[1].enabled, original.menu[1].choose, original.canRecruit = nil, function() end, nil
+original.menu[1].available, original.menu[1].run, original.canRecruit = nil, function() end, nil
+
+original.appearance.clothes[2].tint[1], original.appearance.clothes[2].texture = 1, 9
 
 local paced = simple(string.rep("x", 47))
 paced.where, paced.moves, paced.firstDay = { roomContains = { "GREENHOUSE" } }, "pace", 0
@@ -138,10 +154,10 @@ for index = 1, 32 do assert(zeta.folk.define(simple("folk-" .. index))) end
 refuse(zeta, simple("folk-33"), "folk_limit_reached")
 
 for index = 1, 16 do
-    assert(zeta.trips.search { name = "trip-" .. index, label = "Collect supplies", items = { "Base.Cigarettes" } })
+    assert(zeta.supplies.define { name = "trip-" .. index, label = "Collect supplies", items = { "Base.Cigarettes" } })
 end
-local okay, reason = zeta.trips.search { name = "trip-17", label = "Collect supplies", items = { "Base.Cigarettes" } }
-assert(okay == false and reason == "trip_limit_reached", "U2 does not change the Search limit")
+local okay, reason = zeta.supplies.define { name = "trip-17", label = "Collect supplies", items = { "Base.Cigarettes" } }
+assert(okay == false and reason == "supply_limit_reached", "U2 does not change the Search limit")
 
 local bound, byId = {}, {}
 assert(callbacks == 0 and #bound == 0, "collection neither invokes callbacks nor binds a Folk")
@@ -160,6 +176,10 @@ assert(callbacks == 0, "binding the definition does not invoke author callbacks"
 local row = assert(byId["alpha.folk:rowan"])
 assert(row.identity.forename == "Rowan" and row.identity.surname == name and row.identity.extras[1] == "Base.Hat" and row.where.rooms[1] == "garage"
     and row.firstDay == 3 and row.kit[1] == "Base.Cigarettes" and row.voice == "caring" and row.moves == "post"
+    and row.identity.outfit == "Tourist" and row.identity.styles == nil
+    and row.clothingStyles["Base.Coat"].tint[1] == 0.2 and row.clothingStyles["Base.Coat"].texture == 0
+    and row.clothingStyles["Base.Coat"].baseTexture == 2 and row.identity.extras[2] == "Base.Coat"
+    and row.lines.greet[1] == accent .. "coute."
     and row.lines.deal[1] == "A fair swap." and row.menu[1].label == label
     and row.menu[1].enabled == enabled and row.menu[1].choose == choose and row.canRecruit == recruit,
     "nested inputs are defensively copied while approved callbacks retain their function identity")
@@ -178,7 +198,9 @@ local report, console = table.concat(support, "\n"), table.concat(logs, "\n")
 assert(report:find("API Folk alpha.folk: 4 bound of 4", 1, true)
     and report:find("API Folk zeta.folk: 28 bound of 32", 1, true)
     and report:find("zeta.folk:folk-32 (folk_limit_reached)", 1, true)
-    and console:find("Folk bound", 1, true), "bind outcomes appear in diagnostics")
+    and console:find("Folk bound", 1, true)
+    and console:find("alpha.folk: where.roomContains[2] must be nonblank room text", 1, true),
+    "bind outcomes and exact refused fields appear in diagnostics")
 
 local stage = string.rep("x", 62) .. accent
 assert(SC.FolkDefinition.choiceResult({ stage = stage }).stage == stage)

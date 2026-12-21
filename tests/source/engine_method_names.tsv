@@ -157,6 +157,7 @@ getAlcohol	jar
 getAlcoholLevel	jar
 getAlcoholPower	jar
 getAllWeaponParts	jar
+getAllowRandomTint	jar
 getAlphaFloat	jar
 getAlreadyReadPages	jar
 getAlternateModelName	jar
@@ -201,6 +202,7 @@ getBarricadeOnSameSquare	jar
 getBaseHunger	jar
 getBaseSpeed	jar
 getBaseTexture	jar
+getBaseTextures	jar
 getBattery	jar
 getBatteryCharge	jar
 getBeardModel	jar
@@ -677,6 +679,7 @@ getTex	jar
 getText	jar
 getTextGuid	jar
 getTextureChoice	jar
+getTextureChoices	jar
 getTextureForCurrentFrame	jar
 getTextureName	jar
 getThumpTarget	jar
@@ -1223,6 +1226,7 @@ setSurname	jar
 setTarget	jar
 setTargetAndCurrentDirection	jar
 setTargetSeenTime	jar
+setTextureChoice	jar
 setThumpTarget	jar
 setTint	jar
 setTrunkLocked	jar

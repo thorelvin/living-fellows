@@ -536,6 +536,82 @@ do
 end
 
 do
+    local function styleFixture(index)
+        resetActorService()
+        local candidate = newActor()
+        local worn, synchronized
+        local function list(count)
+            return { size = function() return count end }
+        end
+        local asset = {
+            getBaseTextures = function() return list(3) end,
+            getTextureChoices = function() return list(2) end,
+            getAllowRandomTint = function() return true end,
+        }
+        local visual = {}
+        function visual:setBaseTexture(value) self.base = value end
+        function visual:getBaseTexture() return self.base end
+        function visual:setTextureChoice(value) self.texture = value end
+        function visual:getTextureChoice() return self.texture end
+        function visual:setTint(value) self.tint = value end
+        function visual:getTint() return self.tint end
+        local item = {
+            getClothingItem = function() return asset end,
+            getVisual = function() return visual end,
+            getBodyLocation = function() return "Shirt" end,
+            getFullType = function() return "Fixture.Shirt" end,
+            synchWithVisual = function() synchronized = true end,
+        }
+        function candidate:getInventory()
+            return { AddItem = function(_, kind)
+                check(kind == "Fixture.Shirt", "styled outfit uses the exact requested item type")
+                return item
+            end }
+        end
+        function candidate:setWornItem(location, equipped)
+            check(location == "Shirt" and equipped == item, "styled item must be equipped at its native body location")
+            worn = equipped
+        end
+        function candidate:getWornItems()
+            return {
+                size = function() return worn and 1 or 0 end,
+                get = function() return { getItem = function() return worn end } end,
+            }
+        end
+        local originalColor = ImmutableColor
+        local tint = {}
+        ImmutableColor = { new = function(red, green, blue, alpha)
+            check(red == 0.2 and green == 0.5 and blue == 0.8 and alpha == 1,
+                "styled clothes preserve exact authored tint components")
+            return tint
+        end }
+        local provider = providerFor(candidate)
+        installProvider(provider)
+        local ticket = assert(SC.Actor.beginSpawn(square, {
+            id = "sc-ownership-style-" .. index,
+            identity = { forename = "Style", surname = "Fixture", extras = { "Fixture.Shirt" } },
+            clothingStyles = { ["Fixture.Shirt"] = { baseTexture = 2, texture = index, tint = { 0.2, 0.5, 0.8 } } },
+        }))
+        local spawned, reason = SC.Actor.pollSpawn(ticket)
+        ImmutableColor = originalColor
+        if index == 1 then
+            check(spawned == candidate and worn == item and synchronized
+                and visual.base == 2 and visual.texture == 1 and visual.tint == tint,
+                "new actor keeps every verified authored clothing style")
+            check(SC.Actor.remove(candidate) == true, "release the styled actor before the next test")
+        else
+            check(spawned == nil and contains(reason, "folk_clothing_texture_unavailable")
+                and not candidate.__owned and not synchronized and visual.tint == nil
+                and SC.Registry.byId("sc-ownership-style-" .. index) == nil,
+                "an out-of-range native texture rolls back the actor instead of pretending to equip it")
+        end
+    end
+    styleFixture(1)
+    styleFixture(2)
+    resetActorService()
+end
+
+do
     -- A teleport recovery must drop the actor's stale navigation state, or the
     -- companion walks its pre-teleport path from the new square ("ran away in a
     -- straight line" / "does not move well" after teleporting to follow).

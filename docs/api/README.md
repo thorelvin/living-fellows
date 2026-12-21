@@ -39,7 +39,7 @@ end))
 
 Choose an add-on ID you control. It persists with the add-on's saved data independently of the Workshop title or Project Zomboid mod ID. Declare the lowest API version your add-on needs.
 
-Register `API.addon`, `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `jobs.define`, `downtime.define`, `trips.search` and `folk.define` at file load. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. Do work that needs a running save from an event or task. `events.on` and `events.off` can also change subscriptions at runtime.
+Register `API.addon`, `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `jobs.define`, `downtime.define`, `supplies.define` and `folk.define` at file load. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. An accepted definition is queued. Check the console or support report for refusals at the seal. A definition can return a field path after its reason. A successful voice.define returns its qualified topic as the first value, which you can pass to voice.say. Do work that needs a running save from an event or task. `events.on` and `events.off` can also change subscriptions at runtime.
 
 Event callbacks run on later scheduler slices. Another companion can move, die or leave before a callback runs. Use the stable `sc-` companion ID from the event and treat a missing snapshot as normal. Reading all sixteen companions averaged roughly 4.4 ms in the controlled snapshot test. Read on demand or on a slow interval.
 
@@ -47,7 +47,7 @@ Keep tasks small and use their `remainingMs` argument before doing expensive wor
 
 ## Walk through a camp job
 
-Perimeter Walk uses the camp snapshot that Living Fellows provides to its planner. The planner chooses three points in camp work reach and returns steps to `moveTo` each point. At the last stop it requests the `look_around` pose and an all-clear through `say`. Living Fellows chooses an available worker and runs the steps. [Perimeter Walk example](../../addons/examples/perimeter-walk)
+Perimeter Walk uses the camp snapshot that Living Fellows provides to its planner. The planner chooses three points in camp work reach and returns one move_to step for each point. At the last stop it requests the `look_around` pose and an all-clear through `say`. Living Fellows chooses an available worker and runs the steps. [Perimeter Walk example](../../addons/examples/perimeter-walk)
 
 The `job.finished` listener increments the count for `event.companion` when `event.kind` is `example.perimeter:perimeter_walk` and `event.outcome` is `completed`. Its save section stores `{ rounds = { [companionId] = count } }`.
 

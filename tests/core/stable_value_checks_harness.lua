@@ -17,6 +17,24 @@ end
 
 local nan = 0 / 0
 
+check(V.isAddonName("a") and V.isAddonName("8-post_box") and V.isAddonName(string.rep("x", 47)),
+    "a definition name uses the same local identifier cap as a qualified name")
+check(not V.isAddonName("") and not V.isAddonName("w.1") and not V.isAddonName("_work")
+    and not V.isAddonName("Work") and not V.isAddonName(string.rep("x", 48)),
+    "bad definition names are refused independently of the owner namespace")
+local latin, cjk = "\195\169", "\228\184\173"
+check(string.byte(latin, 1) == 0xE9 and string.byte(cjk, 1) == 0x4E2D,
+    "the stock lexer decodes decimal UTF-8 escapes into Java code units")
+check(V.isAddonText(latin, 2) and not V.isAddonText(latin, 1)
+    and V.isAddonText(string.rep(cjk, 16), 48) and not V.isAddonText(string.rep(cjk, 17), 48),
+    "multilingual display text counts UTF-8 bytes")
+local combined = "\240\159\152\128"
+check(#combined == 2 and V.isAddonText(combined, 4) and not V.isAddonText(combined, 3),
+    "a valid supplementary character counts as four UTF-8 bytes")
+check(not V.isAddonText(" \194\160\227\128\128", 48)
+    and not V.isAddonText("pick\nup", 48) and not V.isAddonText("a\226\128\168b", 48),
+    "authored text is nonblank and stays on one printable line")
+
 -- isFinite: real numbers only.
 check(V.isFinite(0) and V.isFinite(-2.5) and V.isFinite(4096), "ordinary numbers are finite")
 check(not V.isFinite(nan), "NaN is not finite")

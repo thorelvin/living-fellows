@@ -80,13 +80,21 @@ Available since API 1.0.
 
 `SaveHandle`
 
-### `lf.trips`
+### `lf.supplies`
 
 Available since API 1.2.
 
 **Type**
 
-`TripHandle`
+`SupplyHandle`
+
+### `lf.tasks`
+
+Available since API 1.0.
+
+**Type**
+
+`Tasks`
 
 ### `lf.voice`
 
@@ -110,6 +118,7 @@ Available since API 1.0.
 
 - `lf:AddonHandle|nil`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
@@ -120,7 +129,7 @@ Available since API 1.0.
 - `addon_name_invalid`
 - `addon_version_invalid`
 - `addon_api_invalid`
-- `needs API <requested>; this Living Fellows provides <current>`
+- `api_version_unsupported`
 
 ### `API.addons`
 
@@ -194,20 +203,21 @@ Available since API 1.1.
 
 - `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
 - `api_sealed`
-- `invalid_name`
-- `duplicate_kind`
-- `invalid_family`
-- `unknown_pose`
-- `pose_unavailable_for_place`
-- `invalid_downtime_definition`
+- `downtime_name_invalid`
+- `downtime_name_taken`
+- `downtime_family_invalid`
+- `pose_not_found`
+- `pose_unavailable`
+- `downtime_definition_invalid`
 
 **Detail**
 
-`Collects an ambient downtime activity at file load. Living Fellows assigns its namespace and manages selection, safe approach, interruption and per-companion cooldown.`
+`Queues a downtime activity under the add-on's namespace. Accepted means queued. Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Check the console or support report for seal refusals.`
 
 ### `lf.events.off`
 
@@ -262,6 +272,7 @@ Available since API 1.2.
 
 - `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
@@ -272,7 +283,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Queues a copied Strange Folk template under the owner's add-on ID. Up to 32 added definitions bind in add-on ID order and share the normal Strange Folk spawn pool.`
+`Queues a copied Strange Folk definition. Accepted means queued. Up to 32 bind in add-on ID order and share the stock spawn pool. The console and support report list seal refusals.`
 
 ### `lf.isActive`
 
@@ -294,19 +305,20 @@ Available since API 1.1.
 
 - `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
 - `api_sealed`
-- `invalid_name`
-- `duplicate_kind`
-- `invalid_affinity`
-- `invalid_job_definition`
-- `job_limit`
+- `job_name_invalid`
+- `job_name_taken`
+- `job_affinity_invalid`
+- `job_definition_invalid`
+- `job_limit_invalid`
 
 **Detail**
 
-`Collects a camp job at file load. The namespace is added by Living Fellows.`
+`Queues a camp job under the add-on's namespace. Accepted means queued. Check the console or support report for refusals during the seal.`
 
 ### `lf.save.section`
 
@@ -320,6 +332,7 @@ Available since API 1.0.
 
 - `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
@@ -331,6 +344,32 @@ Available since API 1.0.
 
 `Registers one section at file load. It uses the LF_AddonsV1 global ModData key. Missing add-ons keep their sections.`
 
+### `lf.supplies.define`
+
+Available since API 1.2.
+
+**Arguments**
+
+- `definition:SupplyDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `supply_definition_invalid`
+- `supply_name_taken`
+- `supply_items_invalid`
+- `supply_limit_reached`
+
+**Detail**
+
+`Queues a copied category for Search for supplies under Supplies to find. Accepted means queued. Up to 16 bind globally in add-on ID order. The console and support report list seal refusals.`
+
 ### `lf.tasks.every`
 
 Available since API 1.0.
@@ -341,8 +380,9 @@ Available since API 1.0.
 
 **Returns**
 
-- `ok:boolean`
+- `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
@@ -354,30 +394,9 @@ Available since API 1.0.
 - `task_callback_invalid`
 - `task_name_taken`
 
-### `lf.trips.search`
-
-Available since API 1.2.
-
-**Arguments**
-
-- `definition:SearchDefinition`
-
-**Returns**
-
-- `accepted:boolean`
-- `reason?:string`
-
-**Reasons**
-
-- `api_sealed`
-- `trip_definition_invalid`
-- `trip_name_taken`
-- `trip_items_invalid`
-- `trip_limit_reached`
-
 **Detail**
 
-`Queues a copied add-on category for Search for supplies under Supplies to find. Living Fellows qualifies its name with the owner's add-on ID and binds categories in add-on ID order at seal. Up to 16 categories bind globally.`
+`Queues a task for later scheduler binding.`
 
 ### `lf.voice.define`
 
@@ -385,29 +404,30 @@ Available since API 1.0.
 
 **Arguments**
 
-- `name:string`
+- `name:Name`
 - `lines:VoiceSpecification`
 
 **Returns**
 
-- `accepted:boolean`
-- `topic_or_reason:string`
+- `topic:string|nil`
+- `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
 - `api_sealed`
 - `voice_name_invalid`
 - `voice_topic_taken`
-- `dialogue_placeholder_unapproved`
-- `dialogue_line_duplicate`
-- `invalid_dialogue_pool`
-- `invalid_dialogue_voice_key`
-- `invalid_dialogue_lines`
-- `voice_registration_limit`
+- `voice_placeholder_invalid`
+- `voice_line_taken`
+- `voice_pool_invalid`
+- `voice_key_invalid`
+- `voice_lines_invalid`
+- `voice_limit_reached`
 
 **Detail**
 
-`On success, returns the registered name prefixed with the add-on ID and a colon.`
+`Returns the qualified topic when it is queued. The console and support report list seal refusals.`
 
 ### `lf.voice.extend`
 
@@ -422,22 +442,23 @@ Available since API 1.0.
 
 - `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
 - `api_sealed`
-- `topic_not_public`
+- `voice_topic_not_public`
 - `voice_key_not_public`
-- `dialogue_placeholder_unapproved`
-- `dialogue_line_duplicate`
-- `invalid_dialogue_pool`
-- `invalid_dialogue_voice_key`
-- `invalid_dialogue_lines`
-- `voice_registration_limit`
+- `voice_placeholder_invalid`
+- `voice_line_taken`
+- `voice_pool_invalid`
+- `voice_key_invalid`
+- `voice_lines_invalid`
+- `voice_limit_reached`
 
 **Detail**
 
-`Collects a defensive copy. A conflict discovered in a later pool or add-on disables this add-on's voice at seal and logs the reason.`
+`Queues a defensive copy. A seal conflict disables this add-on's voice and appears in the console and support report.`
 
 ### `lf.voice.say`
 
@@ -456,16 +477,14 @@ Available since API 1.0.
 
 **Reasons**
 
-- `addon_voice_disabled`
-- `api_inactive`
-- `topic_not_public`
-- `unknown_companion`
-- `topic_unavailable`
+- `voice_disabled`
+- `api_unavailable`
+- `voice_topic_not_public`
+- `companion_not_found`
+- `voice_topic_unavailable`
 - `voice_arguments_invalid`
-- `addon_speech_cooldown`
-- `speech_budget`
-- `speaker_asleep`
-- `speech_rejected`
+- `speech_cooldown`
+- `speech_limit_reached`
 - `speech_unavailable`
 
 **Detail**
@@ -482,7 +501,7 @@ Available since API 1.0.
 
 - `api` — required API major.minor version string
 - `id` — string, 3–48 bytes using lowercase letters, digits, dots or dashes
-- `name` — string, 1–96 bytes
+- `name` — Label, up to 96 UTF-8 bytes
 - `version` — string, 1–32 bytes
 
 ### `AddonHandle`
@@ -499,8 +518,8 @@ Available since API 1.0.
 - `isActive` — function
 - `jobs` — JobHandle
 - `save` — SaveHandle
+- `supplies` — SupplyHandle
 - `tasks` — Tasks
-- `trips` — TripHandle
 - `voice` — VoiceHandle
 
 ### `AddonSummary`
@@ -573,6 +592,17 @@ Available since API 1.1.
 - `corpsekeeper`
 - `maintainer`
 
+### `ClothingEntry`
+
+Available since API 1.2.
+
+**Fields**
+
+- `baseTexture` — optional zero-based base texture supported by the clothing item
+- `texture` — optional zero-based texture selection supported by the clothing item
+- `tint` — optional array of three finite RGB values from 0 to 1
+- `type` — exact wearable item type
+
 ### `CompanionHandle`
 
 Available since API 1.0.
@@ -593,8 +623,8 @@ Available since API 1.1.
 - `durationMs` — whole milliseconds from 1 to 1,200,000 (20 minutes)
 - `family` — DowntimeFamily
 - `finish` — optional function(companionId, WorkOutcome), called on the deferred delivery slice
-- `label` — printable ASCII string, at most 48 bytes
-- `name` — string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes
+- `label` — Label
+- `name` — Name
 - `place` — DowntimePlace
 - `pose` — WorkPose supported by the place
 
@@ -681,15 +711,15 @@ Available since API 1.2.
 
 **Fields**
 
+- `appearance` — PersonAppearance; outfit required for Folk
 - `canRecruit` — optional function(FolkStory):boolean, only true allows the normal recruitment checks
 - `firstDay` — optional nonnegative whole world day, with the global first eligible day as a minimum
-- `identity` — FolkIdentity
+- `identity` — PersonIdentity
 - `kit` — optional dense array of up to eight distinct exact item types, seeded once at spawn
 - `lines` — optional FolkLines
-- `menu` — optional ordered array of up to eight FolkMenuChoice rows with distinct IDs
+- `menu` — optional ordered array of up to eight FolkMenuChoice rows with distinct names
 - `moves` — FolkMovement that fits the placement
-- `name` — local ID, 1–47 ASCII bytes, starts with a lowercase letter or digit, followed by lowercase letters, digits, underscores or dashes
-- `voice` — optional FolkVoice, defaults to practical and applies to Dialogue after recruitment
+- `name` — Name
 - `where` — FolkPlacement, exactly one selector
 
 ### `FolkHandle`
@@ -700,29 +730,13 @@ Available since API 1.2.
 
 - `define` — function
 
-### `FolkIdentity`
-
-Available since API 1.2.
-
-**Detail**
-
-`For non-ASCII text in quoted Lua source, use decimal UTF-8 escapes or a translated string.`
-
-**Fields**
-
-- `extras` — optional dense array of up to eight exact clothing or appearance item types, up to 160 bytes per entry
-- `forename` — nonblank printable text, up to 48 UTF-8 bytes
-- `gender` — female or male
-- `outfit` — native outfit ID, up to 160 bytes
-- `surname` — nonblank printable text, up to 48 UTF-8 bytes
-
 ### `FolkLines`
 
 Available since API 1.2.
 
 **Detail**
 
-`Up to 16 local beat IDs with one to four lines each. Lines are printable ASCII and at most 189 bytes. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.`
+`Up to 16 local Name beat IDs with one to four Text lines each. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.`
 
 ### `FolkMenuChoice`
 
@@ -730,10 +744,10 @@ Available since API 1.2.
 
 **Fields**
 
-- `choose` — function(FolkStory, FolkContext):FolkChoiceResult or nil
-- `enabled` — optional function(FolkStory, FolkContext):boolean, defaults to normal availability
-- `id` — unique local choice ID, same format as a Folk name
-- `label` — nonblank printable text, up to 48 UTF-8 bytes
+- `available` — optional function(FolkStory, FolkContext):boolean, defaults to normal availability
+- `label` — Label
+- `name` — Name, unique within the Folk menu
+- `run` — function(FolkStory, FolkContext):FolkChoiceResult or nil
 
 **Detail**
 
@@ -771,10 +785,10 @@ Available since API 1.2.
 
 **Values**
 
-- `Wary`
-- `Tolerated`
-- `Trusted`
-- `Hostile`
+- `wary`
+- `tolerated`
+- `trusted`
+- `hostile`
 
 ### `FolkStory`
 
@@ -788,17 +802,6 @@ Available since API 1.2.
 
 `A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.`
 
-### `FolkVoice`
-
-Available since API 1.2.
-
-**Values**
-
-- `brave`
-- `caring`
-- `cautious`
-- `practical`
-
 ### `JobDefinition`
 
 Available since API 1.1.
@@ -808,9 +811,9 @@ Available since API 1.1.
 - `affinity` — CampRole to number, 0–25 with at least one positive weight
 - `finish` — optional function(JobRun, WorkOutcome), called on the deferred delivery slice
 - `intervalMs` — integer, at least 30000
-- `label` — printable ASCII string, at most 48 bytes
+- `label` — Label
 - `limit` — integer, 1–3 open jobs of this kind, 8 total per add-on
-- `name` — string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes
+- `name` — Name
 - `outdoor` — optional boolean, marks the entire job as outdoor work
 - `plan` — function(CampSnapshot): JobPlan or nil
 - `retryMs` — integer, at least 30000
@@ -870,7 +873,18 @@ Available since API 1.1.
 
 **Detail**
 
-`The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include invalid_steps, step_limit, unknown_pose, addon_target_out_of_reach, job_limit, and camp_unavailable.`
+`The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.`
+
+**Reasons**
+
+- `job_plan_invalid`
+- `job_plan_target_invalid`
+- `work_steps_invalid`
+- `work_steps_limit_reached`
+- `pose_not_found`
+- `work_target_unavailable`
+- `job_limit_reached`
+- `camp_unavailable`
 
 ### `JobRun`
 
@@ -882,6 +896,53 @@ Available since API 1.1.
 - `id` — string
 - `kind` — string
 - `target` — plain data table
+
+### `Label`
+
+Available since API 1.1.
+
+**Detail**
+
+`Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.`
+
+### `Name`
+
+Available since API 1.0.
+
+**Detail**
+
+`A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.`
+
+### `PersonAppearance`
+
+Available since API 1.2.
+
+**Fields**
+
+- `clothes` — optional dense array of up to eight exact clothing item types or ClothingEntry records
+- `outfit` — exact native outfit ID, up to 160 bytes
+
+### `PersonIdentity`
+
+Available since API 1.2.
+
+**Fields**
+
+- `forename` — Label
+- `gender` — female or male
+- `personality` — optional Personality, defaults to practical for Folk
+- `surname` — Label
+
+### `Personality`
+
+Available since API 1.2.
+
+**Values**
+
+- `brave`
+- `caring`
+- `cautious`
+- `practical`
 
 ### `SaveHandle`
 
@@ -906,22 +967,30 @@ Available since API 1.0.
 
 `The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.`
 
-### `SearchDefinition`
+### `SupplyDefinition`
 
 Available since API 1.2.
 
 **Fields**
 
 - `items` — dense array of 1–64 exact script item types or tag references, 160 bytes per entry
-- `label` — nonblank printable ASCII string, at most 48 bytes
+- `label` — Label
 - `maxQuantity` — optional integer from 1 to 16, defaults to 8
-- `name` — string, 1–47 bytes, starts with a lowercase letter or digit, then lowercase letters, digits, underscores or dashes
+- `name` — Name
 - `roomContains` — optional list of up to 16 literal case-insensitive room fragments, 160 bytes per entry
 - `storage` — optional stock storage category ID, defaults to general
 
 **Detail**
 
 `Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.`
+
+### `SupplyHandle`
+
+Available since API 1.2.
+
+**Fields**
+
+- `define` — function
 
 ### `TaskDefinition`
 
@@ -931,7 +1000,7 @@ Available since API 1.0.
 
 - `intervalMs` — finite number of milliseconds, at least 250; rounded down
 - `lane` — normal or background
-- `name` — string, 1-48 bytes using lowercase letters, digits, underscores or dashes
+- `name` — Name
 - `run` — function(remainingMs:number) -> pending or nil
 
 ### `Tasks`
@@ -942,13 +1011,13 @@ Available since API 1.0.
 
 - `every` — function
 
-### `TripHandle`
+### `Text`
 
-Available since API 1.2.
+Available since API 1.0.
 
-**Fields**
+**Detail**
 
-- `search` — function
+`Nonblank, printable single-line text in any language. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.`
 
 ### `VoiceArguments`
 
@@ -982,7 +1051,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Voice keys map to nonempty arrays of text or {text, clean = text} pairs. Registers map brave to a steady line array. An extend uses the keys and placeholders declared by its public topic.`
+`Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The personalityMoods.brave.steady key selects a personality and mood together. An extension uses the keys and placeholders declared by its public topic.`
 
 **Linebytes**
 
@@ -998,7 +1067,7 @@ Available since API 1.0.
 
 **Definitionname**
 
-`1–48 lowercase letters, digits, dots, underscores or dashes, starting with a letter or digit`
+`Name`
 
 ### `WorkOutcome`
 
@@ -1028,14 +1097,14 @@ Available since API 1.1.
 
 **Values**
 
-- `moveTo`
+- `move_to`
 - `pose`
 - `wait`
 - `say`
 
 **Detail**
 
-`At most 16 steps. Use { "moveTo", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.`
+`At most 16 steps. Use { "move_to", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.`
 
 ## Topics
 
@@ -1299,7 +1368,7 @@ Available since API 1.0.
 - `cautious`
 - `common`
 - `practical`
-- `registers.brave.steady`
+- `personalityMoods.brave.steady`
 - `stressed`
 
 **Trigger**

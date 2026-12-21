@@ -33,8 +33,8 @@ end
 assert(not Host.hasAddons() and #API.addons() == 0)
 assert(API.addon(setmetatable({}, {})) == nil, "registration does not use foreign metamethods")
 for _, id in ipairs({ "ab", "Example.addon", "example_addon", "example:addon", string.rep("x", 49) }) do
-    local handle, reason = API.addon(definition(id))
-    assert(not handle and reason == "addon_id_invalid", "accepted a bad add-on id " .. id)
+    local handle, reason, field = API.addon(definition(id))
+    assert(not handle and reason == "addon_id_invalid" and field == "id", "accepted a bad add-on id " .. id)
 end
 
 local descriptor = definition("zeta.addon", "1.1")
@@ -45,10 +45,24 @@ local duplicate, duplicateReason = API.addon(definition("alpha-addon"))
 assert(not duplicate and duplicateReason == "addon_id_taken", "accepted a taken add-on id")
 assert(type(zeta.isActive) == "function" and zeta.isActive() == false and #Host.ordered() == 0)
 
-local _, higher = API.addon(definition("future.addon", "1.3"))
-assert(higher == "needs API 1.3; this Living Fellows provides 1.2")
+assert(logs[1] == "[LivingFellows/api] add-on: definition must be a plain table"
+    and logs[#logs] == "[LivingFellows/api] alpha-addon: id is already registered",
+    "field diagnostics use the owner and validation rule")
+logs = {}
+local saved, saveReason, saveField = alpha.save.section {
+    entries = 8, depth = 1, capture = function() end, restore = false,
+}
+assert(saved == false and saveReason == "save_section_invalid" and saveField == "restore"
+    and logs[1] == "[LivingFellows/api] alpha-addon: restore must be a function",
+    "save validation reports the exact malformed field")
+logs = {}
+local incompatible, higher, field = API.addon(definition("future.addon", "1.3"))
+assert(incompatible == nil and higher == "api_version_unsupported" and field == "api",
+    "unsupported API versions return a stable code and the api field")
 API.addon(definition("future.addon", "1.3"))
-assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true), "version refusal logs once")
+assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true)
+    and string.find(logs[1], "needs API 1.3; this Living Fellows provides 1.2", 1, true),
+    "the version refusal preserves the detailed message and logs once")
 local scan = API.addons()
 assert(#scan == 2 and scan[1].id == "alpha-addon" and scan[2].id == "zeta.addon"
     and scan[2].version == "0.3.1", "registration stores only a copy of validated metadata")

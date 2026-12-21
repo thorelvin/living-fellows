@@ -11,6 +11,8 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
         Name = "api-$apiCase"
         NoConfig = $true
         Files = @(
+            (Join-Path $Shared 'SCStableValue.lua'),
+            (Join-Path $Shared 'SCFolkDefinition.lua'),
             (Join-Path $Shared 'LivingFellowsAPI.lua'),
             (Join-Path $Client 'SCApiDescriptor.lua'),
             (Join-Path (Join-Path $ProjectRoot 'tests/api') ('api_' + $apiCase + '_harness.lua'))
@@ -36,6 +38,7 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_folk_registration_harness.lua'))
 }
 @{ Name = 'api-events'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
@@ -74,6 +77,7 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'work_event_queue_harness.lua'))
 }
 @{ Name = 'api-downtime-definition'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCApiDowntime.lua'),
@@ -85,6 +89,7 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
 @{ Name = 'api-voice'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_voice_collect_harness.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -347,6 +352,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'base_watch_harness.lua')) }
 @{ Name = 'bootstrap-lifecycle-and-world-report-reset'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),

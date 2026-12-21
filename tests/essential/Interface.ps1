@@ -78,6 +78,7 @@ $interfacePanelFiles = @(
     Golden = (Join-Path $Gameplay 'companion_panel_matrix.golden.txt')
     Files = @(
         (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+        (Join-Path $Shared 'SCStableValue.lua'),
         (Join-Path $Shared 'LivingFellowsAPI.lua'),
         (Join-Path $Shared 'SCNamespace.lua'),
         (Join-Path $Shared 'SCCall.lua'),

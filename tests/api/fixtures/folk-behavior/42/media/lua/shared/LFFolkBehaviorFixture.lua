@@ -12,25 +12,25 @@ local function inspect(story, context)
     for key in pairs(story) do assert(key == "stage", "private story field: " .. key) end
     if context == nil then return end
     assert(getmetatable(context) == nil and context.near == true and context.day == 3
-        and context.hour == 13.5 and context.standing == "Wary", "interaction context")
+        and context.hour == 13.5 and context.standing == "wary", "interaction context")
     assert(context.actor == nil and context.player == nil and context.x == nil, "private context field")
 end
 
-local identity = { forename = "Mae", surname = "Fixture", gender = "female", outfit = "Farmer" }
+local identity = { forename = "Mae", surname = "Fixture", gender = "female", personality = "caring" }
 assert(addon.folk.define {
     name = "post", identity = identity, where = { rooms = { "GARAGE" } }, moves = "post",
-    firstDay = 5, voice = "caring", kit = { "Base.Hammer" },
+    appearance = { outfit = "Farmer" }, firstDay = 5, kit = { "Base.Hammer" },
     lines = {
         greet = { "Mind the step." },
         answer = { "I reckon I can.", "See how the day goes." },
     },
     menu = {
-        { id = "ask", label = "Ask Mae", enabled = function(story, context)
+        { name = "ask", label = "Ask Mae", available = function(story, context)
             inspect(story, context)
             calls.enabled = calls.enabled + 1
-            story.stage, context.standing = "enabled mutation", "Hostile"
+            story.stage, context.standing = "enabled mutation", "hostile"
             return calls.allowed
-        end, choose = function(story, context)
+        end, run = function(story, context)
             inspect(story, context)
             assert(story.stage ~= "enabled mutation", "choose reused the enabled story")
             calls.choose = calls.choose + 1
@@ -55,8 +55,10 @@ for _, row in ipairs({
     { "roadside", { roadside = true } },
 }) do
     assert(addon.folk.define {
-        name = row[1], identity = identity, where = row[2], moves = row[1],
-        voice = row[1] == "pace" and "cautious" or nil,
+        name = row[1], where = row[2], moves = row[1],
+        identity = { forename = identity.forename, surname = identity.surname, gender = identity.gender,
+            personality = row[1] == "pace" and "cautious" or nil },
+        appearance = { outfit = "Farmer" },
         canRecruit = row[1] == "pace" and function() return true end or nil,
     })
 end

@@ -13,8 +13,8 @@ for _, row in ipairs({
 }) do
     local spec = {
         name = row[1], where = row[2], moves = row[1],
-        identity = { forename = "June", surname = "Fixture", gender = "female", outfit = "Farmer" },
-        kit = { "Base.Hammer" }, voice = "caring",
+        identity = { forename = "June", surname = "Fixture", gender = "female", personality = "caring" },
+        appearance = { outfit = "Farmer" }, kit = { "Base.Hammer" },
         canRecruit = function(story)
             assert(type(story) == "table" and type(story.stage) == "string")
             assert(story.id == nil and story.site == nil and story.actor == nil)

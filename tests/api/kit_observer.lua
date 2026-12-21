@@ -3,79 +3,83 @@
 local kit = { records = {}, refused = {}, rows = {} }
 SC_ADDON_KIT = kit
 
-local function refusal(name, result, reason)
+local function outcome(name, accepted, ...)
+    local result, reason, fieldPath = ...
     if result == nil or result == false then
-        kit.refused[#kit.refused + 1] = name .. ": " .. tostring(reason)
+        local field = fieldPath and " at " .. fieldPath or ""
+        kit.refused[#kit.refused + 1] = name .. ": " .. tostring(reason) .. field
+    elseif accepted then
+        accepted(result)
     end
-    return result, reason
+    return ...
+end
+
+local function observedCallback(task, okay, ...)
+    if not okay then
+        local failure = ...
+        kit.refused[#kit.refused + 1] = task.name .. ": " .. tostring(failure)
+        error(failure)
+    end
+    return ...
 end
 
 local function observe(task, run)
     return function(...)
         task.calls = task.calls + 1
-        local okay, value, reason = pcall(run, ...)
-        if not okay then
-            kit.refused[#kit.refused + 1] = task.name .. ": " .. tostring(value)
-            error(value)
-        end
-        return value, reason
+        return observedCallback(task, pcall(run, ...))
     end
 end
 
 local function addVoice(id, handle, kind, name, specification)
-    local accepted, detail = handle[kind](name, specification)
-    if not accepted then return refusal(id .. ".voice." .. kind, accepted, detail) end
-    local topic = kind == "define" and detail or name
-    if kind == "define" then
-        kit.records[id].definitions[topic] = true
-    end
-    local namespace = topic .. "@" .. tostring(#kit.rows + 1)
-    for voice, pool in pairs(specification) do
-        if voice == "registers" then
-            for style, moods in pairs(pool) do
-                for mood, registered in pairs(moods) do
-                    SCVoiceTextDump.pool(kit.rows, id, namespace, voice .. "." .. style .. "." .. mood, registered)
-                end
-            end
+    local function registered(topic)
+        if kind == "define" then
+            kit.records[id].definitions[topic] = true
         else
-            SCVoiceTextDump.pool(kit.rows, id, namespace, voice, pool)
+            topic = name
+        end
+        local namespace = topic .. "@" .. tostring(#kit.rows + 1)
+        for voice, pool in pairs(specification) do
+            if voice == "personalityMoods" then
+                for personality, moods in pairs(pool) do
+                    for mood, lines in pairs(moods) do
+                        SCVoiceTextDump.pool(kit.rows, id, namespace, voice .. "." .. personality .. "." .. mood, lines)
+                    end
+                end
+            else
+                SCVoiceTextDump.pool(kit.rows, id, namespace, voice, pool)
+            end
         end
     end
-    return accepted, detail
+    return outcome(id .. ".voice." .. kind, registered, handle[kind](name, specification))
 end
 
 local function hookEvents(id, record, handle)
     local on, off = handle.on, handle.off
     handle.on = function(name, callback)
-        if type(callback) ~= "function" then return refusal(id .. ".events.on", on(name, callback)) end
+        if type(callback) ~= "function" then return outcome(id .. ".events.on", nil, on(name, callback)) end
         local event = { name = id .. ".events." .. tostring(name), calls = 0 }
-        local accepted, reason = on(name, observe(event, function(payload)
+        local wrapped = observe(event, function(payload)
             event.payload = LivingFellows.ApiHost.copyData(payload, { entries = 32, depth = 3, stringBytes = 189 })
             return callback(payload)
-        end))
-        if accepted then record.events[name] = event end
-        return refusal(id .. ".events.on", accepted, reason)
+        end)
+        return outcome(id .. ".events.on", function() record.events[name] = event end, on(name, wrapped))
     end
     handle.off = function(name)
-        local accepted, reason = off(name)
-        if accepted then record.events[name] = nil end
-        return refusal(id .. ".events.off", accepted, reason)
+        return outcome(id .. ".events.off", function() record.events[name] = nil end, off(name))
     end
 end
 
 local function hookTasks(id, record, handle)
     local every = handle.every
     handle.every = function(spec)
-        if type(spec) ~= "table" or type(spec.run) ~= "function" or getmetatable(spec) ~= nil then
-            return refusal(id .. ".tasks.every", every(spec))
+        if type(spec) ~= "table" or getmetatable(spec) ~= nil or type(spec.run) ~= "function" then
+            return outcome(id .. ".tasks.every", nil, every(spec))
         end
         local task = { name = id .. ".tasks." .. tostring(spec.name), calls = 0, interval = spec.intervalMs }
         local passed = {}
         for key, value in pairs(spec) do passed[key] = value end
         passed.run = observe(task, spec.run)
-        local accepted, reason = every(passed)
-        if accepted then record.tasks[spec.name] = task end
-        return refusal(id .. ".tasks.every", accepted, reason)
+        return outcome(id .. ".tasks.every", function() record.tasks[spec.name] = task end, every(passed))
     end
 end
 
@@ -84,7 +88,7 @@ local function hookWork(id, definitions, handle, surface, callbackName)
     local define = handle.define
     handle.define = function(spec)
         if type(spec) ~= "table" or getmetatable(spec) ~= nil then
-            return refusal(id .. "." .. surface .. ".define", define(spec))
+            return outcome(id .. "." .. surface .. ".define", nil, define(spec))
         end
         local passed = {}
         for key, value in pairs(spec) do passed[key] = value end
@@ -95,28 +99,28 @@ local function hookWork(id, definitions, handle, surface, callbackName)
         if type(spec.finish) == "function" then
             passed.finish = observe({ name = id .. "." .. surface .. ".finish", calls = 0 }, spec.finish)
         end
-        local accepted, reason = define(passed)
-        if accepted then
+        local function registered()
+            local kind = id .. ":" .. spec.name
             observed.label, observed.interval = spec.label, spec.intervalMs
-            definitions[id .. ":" .. spec.name] = observed
+            definitions[kind] = observed
+            SCVoiceTextDump.add(kit.rows, id, kind .. "@label", surface .. "-label", 1, observed.label)
         end
-        return refusal(id .. "." .. surface .. ".define", accepted, reason)
+        return outcome(id .. "." .. surface .. ".define", registered, define(passed))
     end
 end
 
-local function hookSearch(id, definitions, handle)
+local function hookSupplies(id, definitions, handle)
     if not handle then return end
-    local search = handle.search
-    handle.search = function(spec)
-        local accepted, reason = search(spec)
-        if accepted then
+    local define = handle.define
+    handle.define = function(spec)
+        local function registered()
             local kind = id .. ":" .. spec.name
             local observed = { label = spec.label, items = {} }
             for index, item in ipairs(spec.items) do observed.items[index] = item end
             definitions[kind] = observed
-            SCVoiceTextDump.pool(kit.rows, id, kind .. "@label", "search", observed.label)
+            SCVoiceTextDump.add(kit.rows, id, kind .. "@label", "supply-label", 1, observed.label)
         end
-        return refusal(id .. ".trips.search", accepted, reason)
+        return outcome(id .. ".supplies.define", registered, define(spec))
     end
 end
 
@@ -158,6 +162,8 @@ function kit.collectFolk()
             noteAsset("ADDON_FOLK_OUTFIT", folk.id, identity.gender, identity.outfit)
             noteFolkItems(folk.id, "extra", identity.extras)
             noteFolkItems(folk.id, "kit", live.kit and live.kit.items)
+            SCVoiceTextDump.add(kit.rows, owner.id, folk.id .. "@identity.forename", "folk-name", 1, identity.forename)
+            SCVoiceTextDump.add(kit.rows, owner.id, folk.id .. "@identity.surname", "folk-name", 1, identity.surname)
             for beat, lines in pairs(folk.lines) do
                 SCVoiceTextDump.pool(kit.rows, owner.id, folk.id .. "@line." .. beat, "folk-line", lines)
             end
@@ -192,16 +198,16 @@ local function hookFolk(id, handle)
     if not handle then return end
     local define = handle.define
     handle.define = function(spec)
-        return refusal(id .. ".folk.define", define(spec))
+        return outcome(id .. ".folk.define", nil, define(spec))
     end
 end
 
 local function hookSave(id, record, handle)
     local section = handle.section
     handle.section = function(spec)
-        if type(spec) ~= "table" or type(spec.capture) ~= "function" or type(spec.restore) ~= "function"
-            or getmetatable(spec) ~= nil then
-            return refusal(id .. ".save.section", section(spec))
+        if type(spec) ~= "table" or getmetatable(spec) ~= nil
+            or type(spec.capture) ~= "function" or type(spec.restore) ~= "function" then
+            return outcome(id .. ".save.section", nil, section(spec))
         end
         local saved = { name = id .. ".save.capture", calls = 0 }
         local restored = { name = id .. ".save.restore", calls = 0 }
@@ -213,32 +219,32 @@ local function hookSave(id, record, handle)
                 { entries = 8192, depth = 8, stringBytes = 4096 })
             return spec.restore(data)
         end)
-        local accepted, reason = section(passed)
-        if accepted then record.saved, record.restored = saved, restored end
-        return refusal(id .. ".save.section", accepted, reason)
+        local function registered()
+            record.saved, record.restored = saved, restored
+        end
+        return outcome(id .. ".save.section", registered, section(passed))
     end
 end
 
 local api = LivingFellows.API
 local addon = api.addon
 api.addon = function(spec)
-    local handle, reason = addon(spec)
-    if not handle then return refusal("API.addon", handle, reason) end
-    local id = spec.id
-    local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {},
-        searches = {}, folk = {}, handle = handle }
-    kit.records[id] = record
-    local voice = handle.voice
-    local extend, define = voice.extend, voice.define
-    local operations = { extend = extend, define = define }
-    voice.extend = function(topic, lines) return addVoice(id, operations, "extend", topic, lines) end
-    voice.define = function(name, lines) return addVoice(id, operations, "define", name, lines) end
-    hookEvents(id, record, handle.events)
-    hookTasks(id, record, handle.tasks)
-    hookSave(id, record, handle.save)
-    hookSearch(id, record.searches, handle.trips)
-    hookFolk(id, handle.folk)
-    hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
-    hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
-    return handle
+    local function registered(handle)
+        local id = spec.id
+        local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {},
+            searches = {}, folk = {}, handle = handle }
+        kit.records[id] = record
+        local voice = handle.voice
+        local operations = { extend = voice.extend, define = voice.define }
+        voice.extend = function(topic, lines) return addVoice(id, operations, "extend", topic, lines) end
+        voice.define = function(name, lines) return addVoice(id, operations, "define", name, lines) end
+        hookEvents(id, record, handle.events)
+        hookTasks(id, record, handle.tasks)
+        hookSave(id, record, handle.save)
+        hookSupplies(id, record.searches, handle.supplies)
+        hookFolk(id, handle.folk)
+        hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
+        hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
+    end
+    return outcome("API.addon", registered, addon(spec))
 end

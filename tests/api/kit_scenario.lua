@@ -71,9 +71,7 @@ kit.collectFolk()
 local registered, jobs, activities, searches = 0, 0, 0, 0
 local searchItems = {}
 local function checkLabel(kind, observed)
-    local label = observed.label
-    assert(type(label) == "string" and #label <= 48 and string.find(label, "%S")
-        and not string.find(label, "[^ -~]"), "invalid add-on label for " .. kind)
+    assert(SC.StableValue.isAddonText(observed.label, 48), "invalid add-on label for " .. kind)
 end
 
 local perimeter = kit.records[perimeterId]

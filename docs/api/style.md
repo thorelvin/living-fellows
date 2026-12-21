@@ -6,9 +6,9 @@ Keep speech grounded in Kentucky in July 1993. A survivor can talk about the pri
 
 Use the topic's [approved trigger and voice keys](reference.md#topics). A frightened companion may be more direct, while a practical one notices a usable distraction or somewhere to stop. If you use numbered placeholders, read the line with a long name or place filled in. Use only the placeholders listed for the topic when extending a built-in pool. A custom topic declares its own through its lines and supplies its values when calling `voice.say`.
 
-The author kit enforces these rules.
+Living Fellows checks printability. The author kit checks plain text against the English wording rules and the limits below.
 
-- Use printable ASCII and keep each line and clean twin within 189 bytes.
+- Use printable text in any language. Each line and clean twin can use up to 189 UTF-8 bytes. In quoted Lua, use decimal UTF-8 escapes for non-ASCII characters, such as \195\169 for é.
 - Supply a clean twin for a line with profanity. Keep the twin free of profanity and give both variants the same numbered placeholders.
 - Avoid game terminology that a companion would never use in-world. `tile`, `moodle`, `XP`, `NPC`, `respawn` and `mod` fail the check. `game`, `player`, `save` and `reload` warn because they also have ordinary uses.
 - Keep modern terms and references out. The checker recognizes a reviewed set of post-July-1993 terms.
@@ -22,4 +22,4 @@ A `label` is the name players see in camp job lists, companion activity and save
 
 Use a separate `name` for the stable identifier. The example registers the name `perimeter_walk`, which Living Fellows publishes as `example.perimeter:perimeter_walk`. Keep that identifier stable when you revise its display label.
 
-Living Fellows accepts printable ASCII labels up to 48 bytes. The author kit also checks the wording against the companion text rules above. Run it after changing a label or a line. [API reference](reference.md)
+Living Fellows accepts printable labels up to 48 UTF-8 bytes. The author kit also checks the wording against the companion text rules above. Run it after changing a label or a line. [API reference](reference.md)

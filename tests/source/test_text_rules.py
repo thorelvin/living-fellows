@@ -29,7 +29,11 @@ CASES = [
     ("Damn, that was close.", None, {("ERROR", "missing_clean_twin")}),
     ("Damn, that was close.", "Wow, that was close.", set()),
     ("Damn, that was close.", "Damn, that was close.", {("ERROR", "swear_in_twin")}),
-    ("A café on the corner.", None, {("ERROR", "non_ascii")}),
+    ("A café on the corner.", None, set()),
+    ("中" * 63, None, set()),
+    ("中" * 64, None, {("ERROR", "byte_cap")}),
+    (decode(r"\ud800"), None, {("ERROR", "non_printable")}),
+    ("Tall\u2028grass.", None, {("ERROR", "non_printable")}),
     ("Saw it on YouTube last week.", None, {("ERROR", "post_july_1993")}),
     ("x" * 190, None, {("ERROR", "byte_cap")}),
     (" ".join(["word"] * 19), None, {("WARN", "word_count")}),
@@ -37,12 +41,27 @@ CASES = [
 
 
 LABEL_CASES = [
-    ("Café repairs", set()),
-    ("É" * 24, set()),
-    ("É" * 25, {("ERROR", "byte_cap")}),
-    (decode(r"\ud83d\udd27"), set()),
-    (decode(r"\ud800"), {("ERROR", "non_printable")}),
-    ("Check the moodle", {("ERROR", "game_term")}),
+    ("folk-menu", "Café repairs", set()),
+    ("folk-menu", "É" * 24, set()),
+    ("folk-menu", "É" * 25, {("ERROR", "byte_cap")}),
+    ("folk-menu", decode(r"\ud83d\udd27"), set()),
+    ("folk-menu", decode(r"\ud800"), {("ERROR", "non_printable")}),
+    ("folk-menu", "Check the moodle", {("ERROR", "game_term")}),
+    ("folk-name", "Élodie", set()),
+    ("folk-name", "NPC", {("ERROR", "game_term")}),
+    ("folk-name", "É" * 25, {("ERROR", "byte_cap")}),
+    ("jobs-label", "Walk the perimeter", set()),
+    ("jobs-label", "Check the NPC", {("ERROR", "game_term")}),
+    ("jobs-label", "x" * 49, {("ERROR", "byte_cap")}),
+    ("downtime-label", "Whittling", set()),
+    ("downtime-label", "Check the moodle", {("ERROR", "game_term")}),
+    ("downtime-label", "Café repairs", set()),
+    ("supply-label", "Repair supplies", set()),
+    ("supply-label", "修理材料", set()),
+    ("supply-label", "修" * 16, set()),
+    ("supply-label", "修" * 17, {("ERROR", "byte_cap")}),
+    ("jobs-label", "\u00a0 \u3000", {("ERROR", "empty_line")}),
+    ("jobs-label", "é" * 25, {("ERROR", "byte_cap")}),
 ]
 
 
@@ -52,11 +71,11 @@ def main() -> int:
         actual = findings(raw, clean)
         if actual != expected:
             failures.append(f"{raw[:40]!r} clean={clean!r}: expected {sorted(expected)}, got {sorted(actual)}")
-    for label, expected in LABEL_CASES:
-        row = VoiceLine("addon", "menu", "folk-menu", 1, label)
+    for kind, label, expected in LABEL_CASES:
+        row = VoiceLine("addon", "label", kind, 1, label)
         actual = {(finding.severity, finding.rule) for finding in check_text([row])}
         if actual != expected:
-            failures.append(f"{label!a}: expected {sorted(expected)}, got {sorted(actual)}")
+            failures.append(f"{kind} {label!a}: expected {sorted(expected)}, got {sorted(actual)}")
     for failure in failures:
         print(f"TEXT_RULES_FAIL {failure}", file=sys.stderr)
     if failures:

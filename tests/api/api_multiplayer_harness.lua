@@ -12,7 +12,8 @@ Host.bindAtSeal("fixture", function() bindings = bindings + 1 end)
 Host.bindFolk(function() bindings = bindings + 1 return true end)
 assert(handle.folk.define {
     name = "server-folk",
-    identity = { forename = "Rowan", surname = "Vale", gender = "female", outfit = "Tourist" },
+    identity = { forename = "Rowan", surname = "Vale", gender = "female" },
+    appearance = { outfit = "Tourist" },
     where = { roadside = true }, moves = "roadside",
 })
 assert(Host.seal() and bindings == 0 and #API.addons() == 1 and #Host.ordered() == 1

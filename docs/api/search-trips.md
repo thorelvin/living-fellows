@@ -2,23 +2,23 @@
 
 # Search expedition add-ons
 
-Register a supply category with `lf.trips.search` while Lua loads and declare `api = "1.2"` in `API.addon`. Players can pick the category under **Search for supplies → Supplies to find**. They use the normal expedition planner to choose a crew, a target and a quantity. [Repair Supplies Search example](../../addons/examples/repair-supplies-search)
+Register a supply category with `lf.supplies.define` while Lua loads and declare `api = "1.2"` in `API.addon`. Players can pick the category under **Search for supplies → Supplies to find**. They use the normal expedition planner to choose a crew, a target and a quantity. [Repair Supplies Search example](../../addons/examples/repair-supplies-search)
 
 ## Add a planner option
 
 This registration comes from the complete example, whose add-on ID is `example.repair-search`. `lf` is the handle returned by `API.addon`.
 
 ```lua
-assert(lf.trips.search {
+assert(lf.supplies.define {
     name = "repair_supplies",
     label = "Repair supplies",
     items = { "Base.NailsBox", "Base.Woodglue", "Base.Twine" },
 })
 ```
 
-Living Fellows qualifies the category name as `example.repair-search:repair_supplies`. Exact script item types are case-sensitive. You can also use `tag:Name` for a base tag or `tag:namespace:name` for a qualified tag. Tag matching is case-insensitive. A matching room fragment in `roomContains` raises the priority of containers in that room.
+The registration queues the category. Living Fellows qualifies the category name as `example.repair-search:repair_supplies`. Exact script item types are case-sensitive. You can also use `tag:Name` for a base tag or `tag:namespace:name` for a qualified tag. Tag matching is case-insensitive. A matching room fragment in `roomContains` raises the priority of containers in that room.
 
-`maxQuantity` caps the planner's requested item count between 1 and 16 and defaults to 8. `storage` chooses a stock camp storage category and defaults to `general`. This selection applies to the Search delivery. Ordinary camp sorting keeps its existing item classifications. [Search definition and limits](reference.md#searchdefinition)
+`maxQuantity` caps the planner's requested item count between 1 and 16 and defaults to 8. `storage` chooses a stock camp storage category and defaults to `general`. This selection applies to the Search delivery. Ordinary camp sorting keeps its existing item classifications. [Supply definition and limits](reference.md#supplydefinition)
 
 ## Follow departure and return
 

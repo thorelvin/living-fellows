@@ -214,7 +214,7 @@ do
     assert(update(worker, nil, timed) and not Steps.owns(worker, timed.id))
     SC.Navigation.requestAny = requestAny
     assert(timed.target.failures == 1 and timed.state == "blocked"
-        and timed.blocker == "work_step_move_timeout", "the 60-second timeout counts as one failed job attempt")
+        and timed.blocker == "work_step_arrival_unavailable", "the 60-second timeout counts as one failed job attempt")
     tasks["api.events"](F.clock, 100)
     assert(#received == 1 and received[1][1] == "finish" and received[1][2].job == timed.id
         and received[1][2].outcome == "failed", "the timeout queues exactly one failed event")

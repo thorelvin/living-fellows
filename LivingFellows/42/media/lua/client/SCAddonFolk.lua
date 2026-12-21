@@ -47,7 +47,7 @@ local function context(group)
     if standing ~= "Tolerated" and standing ~= "Trusted" and standing ~= "Hostile" then
         standing = "Wary"
     end
-    return { near = true, day = math.floor(age / 24), hour = hour, standing = standing }
+    return { near = true, day = math.floor(age / 24), hour = hour, standing = standing:lower() }
 end
 
 local function speak(id, beat, pool, story, actor)
@@ -90,6 +90,12 @@ local function template(definition)
         recruitment = definition.canRecruit ~= nil, recruitedVoice = definition.voice,
         kit = #definition.kit > 0 and { items = definition.kit } or nil,
     }
+end
+
+local clothingStylesById = {}
+
+function AddonFolk.clothingStyles(id)
+    return clothingStylesById[id]
 end
 
 function AddonFolk.binder(guard)
@@ -190,7 +196,9 @@ function AddonFolk.binder(guard)
             return true
         end
 
-        return SC.Oddballs.add(template(definition), behavior)
+        local accepted, reason = SC.Oddballs.add(template(definition), behavior)
+        if accepted then clothingStylesById[id] = definition.clothingStyles end
+        return accepted, reason
     end
 end
 

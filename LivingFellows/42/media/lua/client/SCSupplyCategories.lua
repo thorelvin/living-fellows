@@ -144,10 +144,10 @@ end
 
 function Categories.add(spec)
     if sealed then return false, "api_sealed" end
-    if not Definition.validHeader(spec) then return false, "trip_definition_invalid" end
+    if not Definition.validHeader(spec) then return false, "supply_definition_invalid" end
     local id = spec.id
-    if byId[id] then return false, "trip_name_taken" end
-    if addedCount >= Definition.maxAdded then return false, "trip_limit_reached" end
+    if byId[id] then return false, "supply_name_taken" end
+    if addedCount >= Definition.maxAdded then return false, "supply_limit_reached" end
     local row, reason = Definition.copyOptions(spec)
     if not row then return false, reason end
     byId[id], Categories.added[id], Categories.requestIds[id] = row, row, true

@@ -14,8 +14,8 @@ local poseActions = {
     read = "api_work_read",
     look_around = "room_sweep",
 }
+local moveKeys = { [1] = true, x = true, y = true, z = true }
 local stepKeys = {
-    moveTo = { [1] = true, x = true, y = true, z = true },
     pose = { [1] = true, [2] = true, [3] = true },
     wait = { [1] = true, [2] = true },
     say = { [1] = true, [2] = true },
@@ -40,7 +40,7 @@ end
 
 -- Copy and validate at admission. Restore can check shape before the camp has
 -- been published. The executor always rechecks live reach before moving.
-function Steps.copy(steps, requireReach)
+local function copySteps(steps, requireReach, moveName)
     if type(steps) ~= "table" or getmetatable(steps) ~= nil then return nil, "invalid_steps" end
     local count = 0
     for key in pairs(steps) do
@@ -53,17 +53,17 @@ function Steps.copy(steps, requireReach)
     for index = 1, count do
         local step = steps[index]
         local name = type(step) == "table" and getmetatable(step) == nil and step[1] or nil
-        local keys = stepKeys[name]
+        local keys = name == moveName and moveKeys or stepKeys[name]
         if not keys then return nil, "invalid_steps" end
         for key in pairs(step) do
             if not keys[key] then return nil, "invalid_steps" end
         end
-        if name == "moveTo" then
+        if name == moveName then
             if not coordinate(step.x) or not coordinate(step.y) or not wholeNumber(step.z, -32, 32) then
                 return nil, "invalid_steps"
             end
             if requireReach and not reachable(step) then return nil, "addon_target_out_of_reach" end
-            result[index] = { name, x = step.x, y = step.y, z = step.z }
+            result[index] = { "moveTo", x = step.x, y = step.y, z = step.z }
         elseif name == "pose" then
             if not poseActions[step[2]] then return nil, "unknown_pose" end
             if not wholeNumber(step[3], 1, maxDurationMs) then return nil, "invalid_steps" end
@@ -81,6 +81,15 @@ function Steps.copy(steps, requireReach)
         end
     end
     return result
+end
+
+function Steps.copy(steps, requireReach)
+    return copySteps(steps, requireReach, "moveTo")
+end
+
+function Steps.copyPlan(steps)
+    -- The public token changes independently of stored plans and their runner.
+    return copySteps(steps, true, "move_to")
 end
 
 -- This is wired only by LF's API adapter. A step never executes add-on code.

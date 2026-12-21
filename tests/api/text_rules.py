@@ -11,8 +11,10 @@ import sys
 from typing import Iterable
 
 
-MAX_BYTES = 189
-FOLK_MENU_BYTES = 48
+LINE_BYTES = 189
+LABEL_BYTES = 48
+LABELS = frozenset({"folk-menu", "folk-name", "jobs-label", "downtime-label", "supply-label"})
+BLANK_SPACES = frozenset({0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000})
 WARN_WORD_COUNT = 18
 FAIL_WORDS = frozenset({
     "tile", "tiles", "moodle", "moodles", "xp", "npc", "npcs", "respawn", "respawns",
@@ -126,18 +128,16 @@ def check_text(lines: Iterable[VoiceLine]) -> list[Finding]:
             swears = tokens & SWEARS
             if CHRIST_INTERJECTION.search(variant):
                 swears.add("christ")
-            if not variant.strip():
-                add("ERROR", "empty_line", "line is empty")
-            if row.voice == "folk-menu":
-                if any(code < 32 or 127 <= code <= 159 or code in {0x2028, 0x2029}
-                        or 0xD800 <= code <= 0xDFFF for code in map(ord, variant)):
-                    add("ERROR", "non_printable", "menu label must contain only printable text")
-                elif (size := len(variant.encode("utf-8"))) > FOLK_MENU_BYTES:
-                    add("ERROR", "byte_cap", f"{size} bytes exceeds {FOLK_MENU_BYTES}")
-            elif any(ord(char) < 32 or ord(char) > 126 for char in variant):
-                add("ERROR", "non_ascii", "line must contain only printable ASCII characters")
-            elif len(variant) > MAX_BYTES:
-                add("ERROR", "byte_cap", f"{len(variant)} bytes exceeds {MAX_BYTES}")
+            text_kind = "label" if row.voice in LABELS else "line"
+            maximum = LABEL_BYTES if row.voice in LABELS else LINE_BYTES
+            codes = tuple(map(ord, variant))
+            if all(code in BLANK_SPACES for code in codes):
+                add("ERROR", "empty_line", f"{text_kind} is empty")
+            if any(code < 32 or 127 <= code <= 159 or code in {0x2028, 0x2029}
+                    or 0xD800 <= code <= 0xDFFF for code in codes):
+                add("ERROR", "non_printable", f"{text_kind} must contain only printable text")
+            elif (size := len(variant.encode("utf-8"))) > maximum:
+                add("ERROR", "byte_cap", f"{size} bytes exceeds {maximum}")
             if swears and clean:
                 add("ERROR", "swear_in_twin", ", ".join(sorted(swears)))
             if swears and not clean and not row.clean:

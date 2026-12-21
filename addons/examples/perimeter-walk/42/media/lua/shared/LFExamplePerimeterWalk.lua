@@ -13,13 +13,12 @@ if not lf then
     return
 end
 
-local defined, allClear = lf.voice.define("all_clear", { common = {
+local allClear = assert(lf.voice.define("all_clear", { common = {
     "Quiet on this side. I'll check the next corner.",
     "Nothing moving but the weeds. Keep the lantern low.",
     "Same tracks as yesterday. Let's leave it that way.",
     "Wind's in the trees. Everything else is keeping still.",
-} })
-assert(defined, allClear)
+} }))
 
 local affinity = { guard = 9, generalist = 2 }
 local spacing = 4
@@ -56,9 +55,9 @@ local function plan(camp)
     -- Walk a short corner of the perimeter even when the camp is large.
     local x, y = area.x1 + 0.5, area.y1 + 0.5
     return { target = { camp = camp.id }, steps = {
-        { "moveTo", x = x + spacing, y = y, z = area.z },
-        { "moveTo", x = x, y = y, z = area.z },
-        { "moveTo", x = x, y = y + spacing, z = area.z },
+        { "move_to", x = x + spacing, y = y, z = area.z },
+        { "move_to", x = x, y = y, z = area.z },
+        { "move_to", x = x, y = y + spacing, z = area.z },
         { "pose", "look_around", 3000 },
         { "say", allClear },
     } }

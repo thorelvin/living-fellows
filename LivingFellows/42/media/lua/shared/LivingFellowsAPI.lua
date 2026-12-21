@@ -3,6 +3,7 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.SearchDefinition and type(require) == "function" then require "SCSearchDefinition" end
+if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 local version = "1.2"
 local API = { version = version, deprecated = {} }
@@ -23,6 +24,27 @@ end
 
 local function log(message)
     if type(print) == "function" then pcall(print, "[LivingFellows/api] " .. message) end
+end
+
+local function publicFieldPath(path)
+    return string.gsub(string.sub(path, 1, 160), "%c", " ")
+end
+
+local function fieldFailure(owner, refused, reason, path, rule)
+    path = publicFieldPath(path)
+    log(owner .. ": " .. path .. " " .. rule)
+    return refused, reason, path
+end
+
+local function unexpectedField(value, fields)
+    local first
+    for field in pairs(value) do
+        if not fields[field] then
+            if type(field) ~= "string" then return "definition" end
+            if not first or field < first then first = field end
+        end
+    end
+    return first
 end
 
 local function clockMs()
@@ -99,7 +121,7 @@ local publicCatalog = {
         ["burial.dig.done"] = { voices = { ["brave"] = true, ["caring"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = {  } },
         ["burial.dig.start"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = {  } },
         ["burial.fallen"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["low"] = true, ["practical"] = true }, placeholders = { [1] = true } },
-        ["combat.kill"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true, ["registers.brave.steady"] = true, ["stressed"] = true }, placeholders = {  } },
+        ["combat.kill"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["personalityMoods.brave.steady"] = true, ["practical"] = true, ["stressed"] = true }, placeholders = {  } },
         ["gestures.sneeze"] = { voices = { ["brave"] = true, ["caring"] = true, ["cautious"] = true, ["common"] = true, ["practical"] = true }, placeholders = {  } },
         ["gestures.stretch"] = { voices = { ["common"] = true }, placeholders = {  } },
         ["guidance.first_meeting"] = { voices = { ["common"] = true }, placeholders = {  } },
@@ -245,106 +267,166 @@ function Host.publicVoiceTopic(topic)
     return type(topic) == "string" and publicCatalog.topics[topic] ~= nil
 end
 
+local voiceKeys = {
+    common = true, brave = true, cautious = true, caring = true, practical = true,
+    hopeful = true, low = true, steady = true, stressed = true,
+    bond_cautious = true, bond_ally = true, bond_trusted = true, bond_close = true, bond_family = true,
+}
+local voiceReasons = {
+    invalid_dialogue_pool = "voice_pool_invalid",
+    invalid_dialogue_voice_key = "voice_key_invalid",
+    invalid_dialogue_lines = "voice_lines_invalid",
+    dialogue_line_duplicate = "voice_line_taken",
+}
+
+function Host.voiceRegistrationReason(reason)
+    return voiceReasons[reason] or reason
+end
+
 local function voiceMarkers(line, contract)
+    local slots = {}
     for marker in string.gmatch(line, "%%(%d+)") do
         local slot = tonumber(marker)
-        if slot < 1 or slot > 16 or contract and contract.placeholders[slot] ~= true then
-            return false
-        end
+        if slot < 1 or slot > 16 or contract and contract.placeholders[slot] ~= true then return nil end
+        slots[slot] = true
     end
+    return slots
+end
+
+local function sameVoiceSlots(slots, cleanSlots)
+    if not cleanSlots then return false end
+    for slot in pairs(slots) do if not cleanSlots[slot] then return false end end
+    for slot in pairs(cleanSlots) do if not slots[slot] then return false end end
     return true
 end
 
 local function inspectVoiceLines(lines, voice, contract, tally)
-    if contract and not contract.voices[voice] then return false, "voice_key_not_public" end
-    if type(lines) ~= "table" or #lines == 0 then return false, "invalid_dialogue_lines" end
-    for _, line in ipairs(lines) do
+    local field = "lines." .. voice
+    if contract and not contract.voices[voice] then
+        return false, "voice_key_not_public", field, "is not offered for this topic"
+    end
+    local dense, count = SC.StableValue.denseArray(lines, field, nil, nil, 1)
+    if not dense then return false, "voice_lines_invalid", field, "must be a nonempty list of lines" end
+    for index = 1, count do
+        local line = lines[index]
+        local path = field .. "[" .. index .. "]"
         local raw, clean = line, nil
         if type(line) == "table" then
             raw, clean = line[1], line.clean
-            if type(clean) ~= "string" or clean == "" then return false, "invalid_dialogue_lines" end
+            for key in pairs(line) do
+                if key ~= 1 and key ~= "clean" then
+                    return false, "voice_lines_invalid", path, "may contain only the line and its clean twin"
+                end
+            end
+            if not SC.StableValue.isAddonText(clean, 189) then
+                return false, "voice_lines_invalid", path .. ".clean",
+                    "must be nonblank printable text of at most 189 UTF-8 bytes"
+            end
         end
-        if type(raw) ~= "string" or raw == "" then return false, "invalid_dialogue_lines" end
-        if not voiceMarkers(raw, contract) or clean and not voiceMarkers(clean, contract) then
-            return false, "dialogue_placeholder_unapproved"
+        if not SC.StableValue.isAddonText(raw, 189) then
+            return false, "voice_lines_invalid", path,
+                "must contain nonblank printable text of at most 189 UTF-8 bytes"
         end
-        if tally.seen[raw] then return false, "dialogue_line_duplicate" end
+        local slots = voiceMarkers(raw, contract)
+        if not slots then
+            return false, "voice_placeholder_invalid", path, "must use only the topic's numbered placeholders"
+        end
+        if clean and not sameVoiceSlots(slots, voiceMarkers(clean, contract)) then
+            return false, "voice_placeholder_invalid", path .. ".clean",
+                "must use the same numbered placeholders as the original line"
+        end
+        if tally.seen[raw] then return false, "voice_line_taken", path, "duplicates another line" end
         tally.seen[raw] = true
         tally.lines = tally.lines + 1
     end
     return true
 end
 
-local function inspectVoiceRegisters(rows, contract, tally)
-    if type(rows) ~= "table" then return false, "invalid_dialogue_lines" end
-    for archetype, moods in pairs(rows) do
-        if type(archetype) ~= "string" or type(moods) ~= "table" then
-            return false, "invalid_dialogue_voice_key"
-        end
-        for mood, pool in pairs(moods) do
-            if type(mood) ~= "string" then return false, "invalid_dialogue_voice_key" end
-            local accepted, reason = inspectVoiceLines(pool, "registers." .. archetype .. "." .. mood, contract, tally)
-            if not accepted then return false, reason end
-        end
-    end
-    return true
-end
-
 local function inspectVoiceSpecification(spec, contract)
     local tally = { lines = 0, seen = {} }
-    for voice, lines in pairs(spec) do
-        if type(voice) ~= "string" then return nil, "invalid_dialogue_voice_key" end
-        local accepted, reason
-        if voice == "registers" then
-            accepted, reason = inspectVoiceRegisters(lines, contract, tally)
-        else
-            accepted, reason = inspectVoiceLines(lines, voice, contract, tally)
+    local keys = {}
+    for voice in pairs(spec) do
+        if type(voice) ~= "string" then
+            return nil, "voice_key_invalid", "lines", "must use named voice keys"
         end
-        if not accepted then return nil, reason end
+        keys[#keys + 1] = voice
     end
-    if tally.lines == 0 then return nil, "invalid_dialogue_pool" end
+    table.sort(keys)
+    for _, voice in ipairs(keys) do
+        local lines = spec[voice]
+        local accepted, reason, path, rule
+        if voice == "personalityMoods" then
+            local moods = type(lines) == "table" and lines.brave
+            if type(moods) ~= "table" or not moods.steady
+                or unexpectedField(lines, { brave = true }) or unexpectedField(moods, { steady = true }) then
+                return nil, "voice_key_invalid", "lines.personalityMoods",
+                    "must use the supported brave.steady mood key"
+            end
+            accepted, reason, path, rule = inspectVoiceLines(moods.steady, "personalityMoods.brave.steady",
+                contract, tally)
+        elseif voiceKeys[voice] then
+            accepted, reason, path, rule = inspectVoiceLines(lines, voice, contract, tally)
+        else
+            return nil, "voice_key_invalid", "lines." .. voice, "is not a supported voice key"
+        end
+        if not accepted then return nil, reason, path, rule end
+    end
+    if tally.lines == 0 then return nil, "voice_pool_invalid", "lines", "must declare at least one line" end
     return tally.lines
 end
 
-local function validVoiceName(name)
-    return type(name) == "string" and #name <= 48
-        and string.match(name, "^[a-z0-9][a-z0-9_.%-]*$") ~= nil
-end
-
 local function queueVoice(record, kind, name, lines)
+    local refused
+    if kind == "extend" then refused = false end
+    local function reject(reason, path, rule)
+        return fieldFailure(record.id, refused, reason, path, rule)
+    end
     local allowed, reason = Host.registrationAllowed()
-    if not allowed then return false, reason end
+    if not allowed then return refused, reason end
     local topic, contract = name, nil
     if kind == "extend" then
-        if not Host.publicVoiceTopic(topic) then return false, "topic_not_public" end
+        if not Host.publicVoiceTopic(topic) then
+            return reject("voice_topic_not_public", "topic", "must be a public built-in voice topic")
+        end
         contract = publicCatalog.topics[topic]
     else
-        if not validVoiceName(name) then return false, "voice_name_invalid" end
+        if not SC.StableValue.isAddonName(name) then
+            return reject("voice_name_invalid", "name", "must use the local name format")
+        end
         topic = record.id .. ":" .. name
     end
 
     local pending = record.voicePending
-    if kind == "define" and pending and pending.names[topic] then return false, "voice_topic_taken" end
-    if type(lines) ~= "table" then return false, "invalid_dialogue_pool" end
+    if kind == "define" and pending and pending.names[topic] then
+        return reject("voice_topic_taken", "name", "is already queued")
+    end
+    if type(lines) ~= "table" or getmetatable(lines) ~= nil then
+        return reject("voice_pool_invalid", "lines", "must be a plain table of voice pools")
+    end
     local copy, why, entries = Host.copyData(lines, voiceDataLimits)
     if not copy then
-        return false, (why == "api_data_entries" or why == "api_data_depth")
-            and "voice_registration_limit" or "invalid_dialogue_lines"
+        if why == "api_data_entries" or why == "api_data_depth" then return refused, "voice_limit_reached" end
+        return reject("voice_lines_invalid", "lines", "must contain only plain line data")
     end
     if (pending and pending.entries or 0) + entries > voiceDataLimits.entries then
-        return false, "voice_registration_limit"
+        return refused, "voice_limit_reached"
     end
-    local count, refusal = inspectVoiceSpecification(copy, contract)
-    if not count then return false, refusal end
+    local count, reason, path, rule = inspectVoiceSpecification(copy, contract)
+    if not count then return reject(reason, path, rule) end
 
-    -- All shared files load before the client Dialogue service. Its complete
-    -- shape check also runs at seal for entries queued during that early window.
+    -- The private built-in Dialogue registry retains its stock lookup and priority.
+    copy.registers, copy.personalityMoods = copy.personalityMoods, nil
     local dialogue = SC.Dialogue
     if dialogue then
         local validate = kind == "extend" and dialogue.checkExtension or dialogue.validateSpecification
         if validate then
             local checked, invalid = validate(topic, copy)
-            if not checked then return false, invalid end
+            if not checked then
+                local publicReason = Host.voiceRegistrationReason(invalid) or "voice_lines_invalid"
+                local rule = publicReason == "voice_line_taken" and "contains a line already in the topic"
+                    or "must match the registered voice pool shape"
+                return reject(publicReason, "lines", rule)
+            end
         end
     end
 
@@ -358,7 +440,7 @@ local function queueVoice(record, kind, name, lines)
     pending.entries = pending.entries + entries
     if kind == "define" then
         pending.names[topic] = true
-        return true, topic
+        return topic
     end
     return true
 end
@@ -368,8 +450,8 @@ local function voiceHandle(record)
         extend = function(topic, lines) return queueVoice(record, "extend", topic, lines) end,
         define = function(name, lines) return queueVoice(record, "define", name, lines) end,
         say = function(companionId, topic, arguments)
-            if Host.disabledReason(record, "voice") then return false, "addon_voice_disabled" end
-            if not Host.isActive(record) or not Host.sayVoice then return false, "api_inactive" end
+            if Host.disabledReason(record, "voice") then return false, "voice_disabled" end
+            if not Host.isActive(record) or not Host.sayVoice then return false, "api_unavailable" end
             local ran, spoken, reason = Host.guard(record, "voice", "voice.say",
                 Host.sayVoice, record, companionId, topic, arguments)
             if not ran then return false, "speech_unavailable" end
@@ -415,16 +497,22 @@ local function saveHandle(record)
             local allowed, reason = Host.registrationAllowed()
             if not allowed then return false, reason end
             if record.saveSection then return false, "save_section_taken" end
+            local function invalid(path, rule)
+                return fieldFailure(record.id, false, "save_section_invalid", path, rule)
+            end
             if type(definition) ~= "table" or getmetatable(definition) ~= nil then
-                return false, "save_section_invalid"
+                return invalid("definition", "must be a plain table")
             end
             local entries, depth = definition.entries, definition.depth
             local capture, restore = definition.capture, definition.restore
-            if type(entries) ~= "number" or entries < 1 or entries > 8192 or entries % 1 ~= 0
-                or type(depth) ~= "number" or depth < 0 or depth > 8 or depth % 1 ~= 0
-                or type(capture) ~= "function" or type(restore) ~= "function" then
-                return false, "save_section_invalid"
+            if type(entries) ~= "number" or entries < 1 or entries > 8192 or entries % 1 ~= 0 then
+                return invalid("entries", "must be a whole number from 1 to 8192")
             end
+            if type(depth) ~= "number" or depth < 0 or depth > 8 or depth % 1 ~= 0 then
+                return invalid("depth", "must be a whole number from 0 to 8")
+            end
+            if type(capture) ~= "function" then return invalid("capture", "must be a function") end
+            if type(restore) ~= "function" then return invalid("restore", "must be a function") end
             record.saveSection = { capture = capture, restore = restore, limits = { entries = entries, depth = depth } }
             return true
         end,
@@ -454,21 +542,26 @@ end
 local function registerTask(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
+    local function refuse(code, path, rule)
+        return fieldFailure(record.id, false, code, path, rule)
+    end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
-        return false, "task_definition_invalid"
+        return refuse("task_definition_invalid", "definition", "must be a plain table")
     end
     local name, intervalMs, lane, run = definition.name, definition.intervalMs, definition.lane, definition.run
-    if type(name) ~= "string" or #name > 48 or not string.match(name, "^[a-z0-9_%-]+$") then
-        return false, "task_name_invalid"
+    if not SC.StableValue.isAddonName(name) then
+        return refuse("task_name_invalid", "name", "must use the local name format")
     end
     if type(intervalMs) ~= "number" or not (intervalMs >= 250 and intervalMs < math.huge) then
-        return false, "task_interval_invalid"
+        return refuse("task_interval_invalid", "intervalMs", "must be at least 250 finite milliseconds")
     end
-    if lane ~= "normal" and lane ~= "background" then return false, "task_lane_invalid" end
-    if type(run) ~= "function" then return false, "task_callback_invalid" end
+    if lane ~= "normal" and lane ~= "background" then
+        return refuse("task_lane_invalid", "lane", "must be normal or background")
+    end
+    if type(run) ~= "function" then return refuse("task_callback_invalid", "run", "must be a function") end
 
     if not record.tasks then record.tasks, record.taskNames = {}, {} end
-    if record.taskNames[name] then return false, "task_name_taken" end
+    if record.taskNames[name] then return refuse("task_name_taken", "name", "is already queued") end
     record.taskNames[name] = true
     record.tasks[#record.tasks + 1] = {
         name = name, intervalMs = math.floor(intervalMs), lane = lane, run = run,
@@ -486,12 +579,8 @@ local workDefinition = {
         name = true, label = true, family = true, place = true, pose = true,
         durationMs = true, cooldownMs = true, candidate = true, finish = true,
     },
-    validName = function(name)
-        return type(name) == "string" and #name <= 47 and string.match(name, "^[a-z0-9][a-z0-9_%-]*$") ~= nil
-    end,
-    validLabel = function(label)
-        return validText(label, 48) and not string.find(label, "[^ -~]")
-    end,
+    validName = function(name) return SC.StableValue.isAddonName(name) end,
+    validLabel = function(label) return SC.StableValue.isAddonText(label, 48) end,
     validTime = function(value, minimum, maximum)
         return type(value) == "number" and value >= minimum and value <= (maximum or 9007199254740991)
             and value == math.floor(value)
@@ -499,43 +588,65 @@ local workDefinition = {
     copyAffinity = function(weights)
         if type(weights) ~= "table" or getmetatable(weights) ~= nil then return nil end
         local copy, positive = {}, false
+        local invalid
         for role, weight in pairs(weights) do
-            if type(role) ~= "string" or not publicCatalog.campRoles[role]
-                or type(weight) ~= "number" or weight < 0
-                or weight > 25 or weight ~= weight then return nil end
-            copy[role] = weight
-            positive = positive or weight > 0
+            if type(role) ~= "string" then return nil, "affinity" end
+            if not publicCatalog.campRoles[role] or type(weight) ~= "number"
+                or weight < 0 or weight > 25 or weight ~= weight then
+                if not invalid or role < invalid then invalid = role end
+            else
+                copy[role] = weight
+                positive = positive or weight > 0
+            end
         end
-        return positive and copy or nil
+        if invalid then return nil, "affinity." .. invalid end
+        return positive and copy or nil, "affinity"
     end,
 }
 
 local function registerJob(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
+    local function refuse(code, path, rule)
+        return fieldFailure(record.id, false, code or "job_definition_invalid", path, rule)
+    end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
-        return false, "invalid_job_definition"
+        return refuse(nil, "definition", "must be a plain table")
     end
-    for field in pairs(definition) do
-        if not workDefinition.jobFields[field] then return false, "invalid_job_definition" end
-    end
+    local field = unexpectedField(definition, workDefinition.jobFields)
+    if field then return refuse(nil, field, "is not a job field") end
     local name, label = definition.name, definition.label
-    if not workDefinition.validName(name) then return false, "invalid_name" end
-    local kind = record.id .. ":" .. name
-    if record.jobNames and record.jobNames[kind] then return false, "duplicate_kind" end
-    if not workDefinition.validLabel(label) then return false, "invalid_job_definition" end
-    local affinity = workDefinition.copyAffinity(definition.affinity)
-    if not affinity then return false, "invalid_affinity" end
-    local limit = definition.limit
-    if type(limit) ~= "number" or not (limit == 1 or limit == 2 or limit == 3) then
-        return false, "job_limit"
+    if not workDefinition.validName(name) then
+        return refuse("job_name_invalid", "name", "must use the local name format")
     end
-    if not workDefinition.validTime(definition.intervalMs, 30000)
-        or not workDefinition.validTime(definition.retryMs, 30000)
-        or definition.outdoor ~= nil and type(definition.outdoor) ~= "boolean"
-        or type(definition.plan) ~= "function"
-        or definition.finish ~= nil and type(definition.finish) ~= "function" then
-        return false, "invalid_job_definition"
+    local kind = record.id .. ":" .. name
+    if record.jobNames and record.jobNames[kind] then
+        return refuse("job_name_taken", "name", "is already queued")
+    end
+    if not workDefinition.validLabel(label) then
+        return refuse(nil, "label", "must be nonblank printable text of at most 48 UTF-8 bytes")
+    end
+    local affinity, invalidAffinity = workDefinition.copyAffinity(definition.affinity)
+    if not affinity then
+        return refuse("job_affinity_invalid", invalidAffinity or "affinity",
+            "must use camp roles with weights from 0 to 25 and at least one positive weight")
+    end
+    local limit = definition.limit
+    if not (limit == 1 or limit == 2 or limit == 3) then
+        return refuse("job_limit_invalid", "limit", "must be a whole number from 1 to 3")
+    end
+    if not workDefinition.validTime(definition.intervalMs, 30000) then
+        return refuse(nil, "intervalMs", "must be a whole number of at least 30000 milliseconds")
+    end
+    if not workDefinition.validTime(definition.retryMs, 30000) then
+        return refuse(nil, "retryMs", "must be a whole number of at least 30000 milliseconds")
+    end
+    if definition.outdoor ~= nil and type(definition.outdoor) ~= "boolean" then
+        return refuse(nil, "outdoor", "must be a boolean")
+    end
+    if type(definition.plan) ~= "function" then return refuse(nil, "plan", "must be a function") end
+    if definition.finish ~= nil and type(definition.finish) ~= "function" then
+        return refuse(nil, "finish", "must be a function")
     end
 
     record.jobNames = record.jobNames or {}
@@ -552,30 +663,47 @@ end
 local function registerDowntime(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
+    local function refuse(code, path, rule)
+        return fieldFailure(record.id, false, code or "downtime_definition_invalid", path, rule)
+    end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
-        return false, "invalid_downtime_definition"
+        return refuse(nil, "definition", "must be a plain table")
     end
-    for field in pairs(definition) do
-        if not workDefinition.downtimeFields[field] then return false, "invalid_downtime_definition" end
-    end
+    local field = unexpectedField(definition, workDefinition.downtimeFields)
+    if field then return refuse(nil, field, "is not a downtime field") end
     local name, label = definition.name, definition.label
-    if not workDefinition.validName(name) then return false, "invalid_name" end
+    if not workDefinition.validName(name) then
+        return refuse("downtime_name_invalid", "name", "must use the local name format")
+    end
     local kind = record.id .. ":" .. name
-    if record.downtimeNames and record.downtimeNames[kind] then return false, "duplicate_kind" end
+    if record.downtimeNames and record.downtimeNames[kind] then
+        return refuse("downtime_name_taken", "name", "is already queued")
+    end
     local family, place, pose = definition.family, definition.place, definition.pose
     if type(family) ~= "string" or not publicCatalog.downtimeFamilies[family] then
-        return false, "invalid_family"
+        return refuse("downtime_family_invalid", "family", "must be a public downtime family")
     end
-    if type(pose) ~= "string" or not publicCatalog.workPoses[pose] then return false, "unknown_pose" end
+    if type(pose) ~= "string" or not publicCatalog.workPoses[pose] then
+        return refuse("pose_not_found", "pose", "must be a public work pose")
+    end
     local allowedPoses = type(place) == "string" and publicCatalog.downtimePlaces[place]
-    if not allowedPoses or not workDefinition.validLabel(label)
-        or not workDefinition.validTime(definition.durationMs, 1, 1200000)
-        or not workDefinition.validTime(definition.cooldownMs, 0)
-        or type(definition.candidate) ~= "function"
-        or definition.finish ~= nil and type(definition.finish) ~= "function" then
-        return false, "invalid_downtime_definition"
+    if not allowedPoses then return refuse(nil, "place", "must be a public downtime place") end
+    if not workDefinition.validLabel(label) then
+        return refuse(nil, "label", "must be nonblank printable text of at most 48 UTF-8 bytes")
     end
-    if not allowedPoses[pose] then return false, "pose_unavailable_for_place" end
+    if not workDefinition.validTime(definition.durationMs, 1, 1200000) then
+        return refuse(nil, "durationMs", "must be a whole number from 1 to 1200000 milliseconds")
+    end
+    if not workDefinition.validTime(definition.cooldownMs, 0) then
+        return refuse(nil, "cooldownMs", "must be a nonnegative whole number of milliseconds")
+    end
+    if type(definition.candidate) ~= "function" then return refuse(nil, "candidate", "must be a function") end
+    if definition.finish ~= nil and type(definition.finish) ~= "function" then
+        return refuse(nil, "finish", "must be a function")
+    end
+    if not allowedPoses[pose] then
+        return refuse("pose_unavailable", "pose", "must be available at place " .. place)
+    end
     record.downtimeNames = record.downtimeNames or {}
     record.downtimeDefinitions = record.downtimeDefinitions or {}
     record.downtimeNames[kind] = true
@@ -590,30 +718,37 @@ end
 local searchFields = { name = true, label = true, items = true, roomContains = true,
     storage = true, maxQuantity = true }
 
-local function registerSearch(record, definition)
+local function registerSupply(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
+    local function refuse(code, path, rule)
+        return fieldFailure(record.id, false, code or "supply_definition_invalid", path, rule)
+    end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
-        return false, "trip_definition_invalid"
+        return refuse(nil, "definition", "must be a plain table")
     end
-    for field in pairs(definition) do
-        if not searchFields[field] then return false, "trip_definition_invalid" end
-    end
+    local field = unexpectedField(definition, searchFields)
+    if field then return refuse(nil, field, "is not a supply field") end
     local name, label = definition.name, definition.label
-    if not workDefinition.validName(name) or not workDefinition.validLabel(label) then
-        return false, "trip_definition_invalid"
+    if not workDefinition.validName(name) then
+        return refuse(nil, "name", "must use the local name format")
+    end
+    if not workDefinition.validLabel(label) then
+        return refuse(nil, "label", "must be nonblank printable text of at most 48 UTF-8 bytes")
     end
     local id = record.id .. ":" .. name
-    if record.tripSearchIds and record.tripSearchIds[id] then return false, "trip_name_taken" end
+    if record.tripSearchIds and record.tripSearchIds[id] then
+        return refuse("supply_name_taken", "name", "is already queued")
+    end
     local schema = SC.SearchDefinition
     if record.tripSearches and #record.tripSearches >= schema.maxAdded then
-        return false, "trip_limit_reached"
+        return false, "supply_limit_reached"
     end
-    local entry, why = schema.copyOptions {
+    local entry, why, path, rule = schema.copyOptions {
         id = id, label = label, items = definition.items, roomContains = definition.roomContains,
         storage = definition.storage, maxQuantity = definition.maxQuantity,
     }
-    if not entry then return false, why end
+    if not entry then return refuse(why, path, rule) end
     record.tripSearches = record.tripSearches or {}
     record.tripSearchIds = record.tripSearchIds or {}
     record.tripSearches[#record.tripSearches + 1] = entry
@@ -624,11 +759,12 @@ end
 local function registerFolk(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
-    local schema = SC.FolkDefinition
-    local entry = schema.copy(definition, record.id)
-    if not entry then return false, "folk_definition_invalid" end
-    if record.folkIds and record.folkIds[entry.id] then return false, "folk_name_taken" end
-    if record.folkDefinitions and #record.folkDefinitions >= schema.maxAdded then
+    local entry, why, path, rule = SC.FolkDefinition.copy(definition, record.id)
+    if not entry then return fieldFailure(record.id, false, why or "folk_definition_invalid", path, rule) end
+    if record.folkIds and record.folkIds[entry.id] then
+        return fieldFailure(record.id, false, "folk_name_taken", "name", "is already queued")
+    end
+    if record.folkDefinitions and #record.folkDefinitions >= SC.FolkDefinition.maxAdded then
         return false, "folk_limit_reached"
     end
     record.folkDefinitions = record.folkDefinitions or {}
@@ -641,14 +777,23 @@ end
 function API.addon(definition)
     if sealed or collectionClosed then return nil, "api_sealed" end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
-        return nil, "addon_definition_invalid"
+        return fieldFailure("add-on", nil, "addon_definition_invalid", "definition", "must be a plain table")
     end
     local id, name, addOnVersion, required = definition.id, definition.name, definition.version, definition.api
-    if not validId(id) then return nil, "addon_id_invalid" end
-    if records[id] then return nil, "addon_id_taken" end
-    if not validText(name, 96) then return nil, "addon_name_invalid" end
-    if not validText(addOnVersion, 32) then return nil, "addon_version_invalid" end
-    if not apiVersion(required) then return nil, "addon_api_invalid" end
+    if not validId(id) then
+        return fieldFailure("add-on", nil, "addon_id_invalid", "id", "must use the add-on ID format")
+    end
+    if records[id] then return fieldFailure(id, nil, "addon_id_taken", "id", "is already registered") end
+    if not SC.StableValue.isAddonText(name, 96) then
+        return fieldFailure(id, nil, "addon_name_invalid", "name",
+            "must be nonblank printable text of at most 96 UTF-8 bytes")
+    end
+    if not validText(addOnVersion, 32) then
+        return fieldFailure(id, nil, "addon_version_invalid", "version", "must be nonblank text of at most 32 units")
+    end
+    if not apiVersion(required) then
+        return fieldFailure(id, nil, "addon_api_invalid", "api", "must use a major.minor version")
+    end
     if not supports(required) then
         local reason = "needs API " .. required .. "; this Living Fellows provides " .. version
         local key = id .. ":" .. required
@@ -656,7 +801,7 @@ function API.addon(definition)
             versionNotices[key] = true
             log(id .. " " .. addOnVersion .. ": " .. reason)
         end
-        return nil, reason
+        return nil, "api_version_unsupported", "api"
     end
 
     local record = {
@@ -678,7 +823,7 @@ function API.addon(definition)
         end },
         jobs = { define = function(specification) return registerJob(record, specification) end },
         downtime = { define = function(specification) return registerDowntime(record, specification) end },
-        trips = { search = function(specification) return registerSearch(record, specification) end },
+        supplies = { define = function(specification) return registerSupply(record, specification) end },
         folk = { define = function(specification) return registerFolk(record, specification) end },
     }
 end
@@ -764,7 +909,7 @@ Host.bindAtSeal("trips", function(record, summary)
         if accepted == true then
             bound = bound + 1
         else
-            refusals[#refusals + 1] = entry.id .. " (" .. (reason or "trip_definition_invalid") .. ")"
+            refusals[#refusals + 1] = entry.id .. " (" .. (reason or "supply_definition_invalid") .. ")"
         end
     end
     summary.searches, record.tripSearchRefusals = bound, refusals

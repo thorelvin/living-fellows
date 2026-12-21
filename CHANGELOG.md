@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.431 - Unify the prerelease add-on API
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Unified API definition names, field refusals, text and person shapes, updated the author kit and examples, and froze one active API surface.
+
 ## 0.27.430 - API 1.2 examples and author kit
 
 Bridge protocol 42.22-isocompanion-41.

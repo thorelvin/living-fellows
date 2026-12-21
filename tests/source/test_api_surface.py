@@ -22,7 +22,13 @@ CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
-EXTENSION_STAGES = ("b2", "b3", "b4", "u1", "u2", "u3")
+REGISTRATION_EXCEPTIONS = {"API.addon", "lf.save.section", "lf.tasks.every", "lf.voice.extend"}
+REFUSAL = re.compile(
+    r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*_"
+    r"(?:invalid|taken|limit_reached|unavailable|not_found|not_public|unsupported|disabled|cooldown|sealed)"
+)
+VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
+PERSONALITY_MOOD = "personalityMoods.brave.steady"
 
 
 class Literal:
@@ -123,15 +129,106 @@ def load_descriptor(path):
     return result
 
 
+def voice_key(value):
+    return isinstance(value, str) and (value == PERSONALITY_MOOD or VOICE_KEY.fullmatch(value) is not None)
+
+
+def check_naming(declarations):
+    def fields(record, section="records"):
+        value = declarations.get((section, record), {}).get("fields")
+        if not isinstance(value, dict):
+            raise ValueError(f"{record}: missing public fields")
+        return value
+
+    def require_type(record, field, expected, *, data=None):
+        value = (fields(record) if data is None else data).get(field)
+        if not isinstance(value, str) or not re.match(
+                rf"(?:optional )?{expected}(?:[,;]|$)", value):
+            raise ValueError(f"{record}.{field}: use the shared {expected} type")
+
+    for record in ("Name", "Label", "Text"):
+        if ("records", record) not in declarations:
+            raise ValueError(f"{record}: missing shared API type")
+
+    for (kind, name), entry in declarations.items():
+        values = entry.get("values")
+        if values is not None and (not isinstance(values, list) or not values
+                or any(not isinstance(value, str) or not value or value != value.lower() for value in values)
+                or len(set(values)) != len(values)):
+            raise ValueError(f"{name}: enum values must be lowercase and unique")
+        reasons = entry.get("reasons")
+        if reasons is not None and (not isinstance(reasons, list)
+                or any(not isinstance(reason, str) or not REFUSAL.fullmatch(reason) for reason in reasons)
+                or len(set(reasons)) != len(reasons)):
+            raise ValueError(f"{name}: refusal reasons must use <thing>_<state>")
+        if kind == "topics":
+            voices = entry.get("voices")
+            if not isinstance(voices, list) or not voices or any(not voice_key(voice) for voice in voices):
+                raise ValueError(f"{name}: unknown or non-lowercase voice key")
+        if kind != "functions":
+            continue
+        arguments, returns = entry.get("arguments", []), entry.get("returns", [])
+        definition = next((field.rsplit(":", 1)[-1] for field in arguments
+                           if field.startswith("definition:")), None)
+        registration = definition is not None or "fieldPath?:string" in returns or name.endswith(".define")
+        if registration and name not in REGISTRATION_EXCEPTIONS and not re.fullmatch(r"lf\.[a-z][A-Za-z0-9]*\.define", name):
+            raise ValueError(f"{name}: registration must use define")
+        if name.endswith(".define"):
+            namespace = name.rsplit(".", 1)[0]
+            handle = declarations.get(("properties", namespace), {}).get("type")
+            if not handle or fields(handle).get("define") != "function":
+                raise ValueError(f"{name}: the handle must declare define")
+            if not definition and "name:Name" not in arguments:
+                raise ValueError(f"{name}: registration name must use the shared Name type")
+        if definition:
+            definition_fields = fields(definition)
+            require_type(definition, "name", "Label" if name == "API.addon" else "Name", data=definition_fields)
+            if "label" in definition_fields or definition in {"JobDefinition", "DowntimeDefinition", "SupplyDefinition"}:
+                require_type(definition, "label", "Label", data=definition_fields)
+
+    identity = fields("PersonIdentity")
+    identity_fields = {"forename", "surname", "gender", "personality"}
+    if not identity_fields <= set(identity) <= identity_fields | {"background"}:
+        raise ValueError("PersonIdentity: use forename, surname, gender, personality and optional background")
+    for field in ("forename", "surname"):
+        require_type("PersonIdentity", field, "Label", data=identity)
+    require_type("PersonIdentity", "personality", "Personality", data=identity)
+
+    appearance = set(fields("PersonAppearance"))
+    if not {"outfit", "clothes"} <= appearance <= {"outfit", "clothes", "skin", "hair",
+                                                   "hairColor", "beard", "bodyVisuals"}:
+        raise ValueError("PersonAppearance: use the shared appearance field names")
+    if set(fields("ClothingEntry")) != {"type", "tint", "texture", "baseTexture"}:
+        raise ValueError("ClothingEntry: use type, tint, texture and baseTexture")
+
+    for (kind, name), entry in declarations.items():
+        if kind != "records" or not (name == "FolkDefinition" or name.endswith("SpawnRequest")):
+            continue
+        person = fields(name)
+        if "kit" not in person or set(person) & {"voice", "items", "sex", "outfit", "clothes", "extras"}:
+            raise ValueError(f"{name}: use the shared identity, appearance and kit fields")
+        require_type(name, "identity", "PersonIdentity", data=person)
+        require_type(name, "appearance", "PersonAppearance", data=person)
+
+    choice = fields("FolkMenuChoice")
+    if set(choice) != {"name", "label", "available", "run"}:
+        raise ValueError("FolkMenuChoice: use name, label, available and run")
+    require_type("FolkMenuChoice", "name", "Name", data=choice)
+    require_type("FolkMenuChoice", "label", "Label", data=choice)
+    if declarations["records", "VoiceSpecification"].get("definitionName") != "Name":
+        raise ValueError("VoiceSpecification.definitionName: use the shared Name type")
+
+
 def canonical_rows(records):
     return "".join(f"{kind}\t{name}\t{json.dumps(entry, ensure_ascii=False, sort_keys=True)}\n"
                    for (kind, name), entry in sorted(records.items()))
 
 
 def runtime_catalog(declarations):
-    def quote(text):
+    def quote(text, *, voice=False):
         # The shared lookup contains identifiers only, never display copy.
-        if not re.fullmatch(r"[a-z][a-z0-9_.-]*", text):
+        valid = (voice_key(text) if voice else re.fullmatch(r"[a-z][a-z0-9_.-]*", text))
+        if not valid:
             raise ValueError(f"invalid identifier in API catalog: {text!r}")
         return '"' + text + '"'
 
@@ -147,7 +244,7 @@ def runtime_catalog(declarations):
                 not re.fullmatch(r"%(?:[1-9]|1[0-6])", marker) for marker in placeholders
         ):
             raise ValueError(f"{name}: invalid public voice placeholder")
-        keys = ", ".join(f"[{quote(key)}] = true" for key in sorted(voices))
+        keys = ", ".join(f"[{quote(key, voice=True)}] = true" for key in sorted(voices))
         slots = ", ".join(f"[{marker[1:]}] = true" for marker in sorted(placeholders, key=lambda key: int(key[1:])))
         lines.append(f"        [{quote(name)}] = {{ voices = {{ {keys} }}, placeholders = {{ {slots} }} }},")
     lines.append("    },")
@@ -270,6 +367,9 @@ def compatible(old, new):
             added = actual[len(expected):]
             if actual[:len(expected)] == expected and all("?:" in entry for entry in added):
                 continue
+        if field in {"payload", "optional"} and isinstance(actual, list) and isinstance(expected, list):
+            if actual[:len(expected)] == expected:
+                continue
         return False
     return True
 
@@ -297,32 +397,8 @@ def check_history(frozen, current):
         raise ValueError(f"{kind} {name}: published API surface changed without deprecation")
 
 
-def extension_path(golden, stage):
-    version = "1_2" if stage.startswith("u") else "1_1"
-    return golden.with_name(f"api_surface_{version}_{stage}.golden.txt")
-
-
 def published_surface(golden=GOLDEN):
-    published = load_frozen(golden)
-    if golden.resolve() != GOLDEN.resolve():
-        return published
-    missing = False
-    for stage in EXTENSION_STAGES:
-        path = extension_path(golden, stage)
-        if not path.is_file():
-            missing = True
-            continue
-        if missing:
-            raise ValueError(f"{path.name}: an earlier API fragment is missing")
-        delta = load_frozen(path)
-        if not delta or canonical_rows(delta) != path.read_text(encoding="utf-8"):
-            raise ValueError(f"{path.name}: expected a canonical additive fragment")
-        extended = {**published, **delta}
-        check_history(published, extended)
-        if any(published.get(key) == entry for key, entry in delta.items()):
-            raise ValueError(f"{path.name}: fragment repeats an unchanged declaration")
-        published = extended
-    return published
+    return load_frozen(golden)
 
 
 def markdown(records):
@@ -358,35 +434,23 @@ def main():
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
     parser.add_argument("--golden", type=Path, default=GOLDEN)
     parser.add_argument("--catalog", type=Path, default=SHARED)
-    parser.add_argument("--update", action="store_true", help="generate the shared catalog and requested artifact")
-    parser.add_argument("--write-extension", choices=EXTENSION_STAGES,
-                        help="create the next immutable minor API descriptor fragment")
+    parser.add_argument("--update", action="store_true",
+                        help="regenerate the shared catalog and snapshot without changing the published surface")
     parser.add_argument("--reference", type=Path, help="generate the reference after validation")
     parser.add_argument("--check-reference", type=Path, help="verify the shipped reference is current")
     args = parser.parse_args()
     try:
         declarations = load_descriptor(args.descriptor)
-        published = published_surface(args.golden) if args.golden.exists() else {}
-        check_history(published, declarations)
-        if args.write_extension:
-            if not args.update or args.golden.resolve() != GOLDEN.resolve():
-                raise ValueError("an API extension requires --update and the stock 1.0 golden")
-            destination = extension_path(args.golden, args.write_extension)
-            prior_stages = EXTENSION_STAGES[:EXTENSION_STAGES.index(args.write_extension)]
-            if destination.exists() or any(not extension_path(args.golden, stage).is_file() for stage in prior_stages):
-                raise ValueError("published fragments are immutable and must be added in release order")
-            delta = {key: entry for key, entry in declarations.items() if published.get(key) != entry}
-            if not delta:
-                raise ValueError("API extension contains no new declarations")
-            enforce_catalog(args.catalog, declarations, args.update)
-            destination.write_text(canonical_rows(delta), encoding="utf-8", newline="\n")
-        elif args.update and args.golden.resolve() != GOLDEN.resolve():
-            enforce_catalog(args.catalog, declarations, args.update)
+        check_naming(declarations)
+        if args.golden.exists() or not args.update:
+            published = published_surface(args.golden)
+            check_history(published, declarations)
+            if not args.update and (
+                    published != declarations or args.golden.read_text(encoding="utf-8") != canonical_rows(published)):
+                raise ValueError("descriptor and published API snapshot disagree")
+        enforce_catalog(args.catalog, declarations, args.update)
+        if args.update:
             args.golden.write_text(canonical_rows(declarations), encoding="utf-8", newline="\n")
-        else:
-            if published != declarations:
-                raise ValueError("descriptor and published golden fragments disagree")
-            enforce_catalog(args.catalog, declarations, args.update)
         if args.reference:
             args.reference.write_text(markdown(declarations), encoding="utf-8", newline="\n")
         if args.check_reference and args.check_reference.read_text(encoding="utf-8") != markdown(declarations):

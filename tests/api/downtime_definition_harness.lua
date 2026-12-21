@@ -30,7 +30,7 @@ for _, place in ipairs({ "bed", "floor", "point", "seat" }) do
         if allowed[place][pose] then
             check(accepted == true, "verified pairing accepted: " .. place .. "/" .. pose)
         else
-            check(accepted == false and why == "pose_unavailable_for_place",
+            check(accepted == false and why == "pose_unavailable",
                 "unsupported pairing refused: " .. place .. "/" .. pose)
         end
     end
@@ -42,22 +42,22 @@ local function rejects(field, value, expected)
     local accepted, reason = author.downtime.define(spec)
     check(accepted == false and reason == expected, "invalid definition field: " .. field)
 end
-rejects("name", "-first", "invalid_name")
-rejects("name", string.rep("a", 48), "invalid_name")
-rejects("label", string.rep("a", 49), "invalid_downtime_definition")
-rejects("label", "two\nlines", "invalid_downtime_definition")
-rejects("label", "Fixture caf" .. string.char(233), "invalid_downtime_definition")
-rejects("family", "invented", "invalid_family")
-rejects("place", "table", "invalid_downtime_definition")
-rejects("pose", "stretch", "unknown_pose")
-rejects("durationMs", 0, "invalid_downtime_definition")
-rejects("durationMs", 1.5, "invalid_downtime_definition")
-rejects("durationMs", math.huge, "invalid_downtime_definition")
-rejects("durationMs", 1200001, "invalid_downtime_definition")
-rejects("cooldownMs", -1, "invalid_downtime_definition")
-rejects("candidate", nil, "invalid_downtime_definition")
-rejects("finish", true, "invalid_downtime_definition")
-rejects("unknownField", true, "invalid_downtime_definition")
+rejects("name", "-first", "downtime_name_invalid")
+rejects("name", string.rep("a", 48), "downtime_name_invalid")
+rejects("label", string.rep("a", 49), "downtime_definition_invalid")
+rejects("label", "two\nlines", "downtime_definition_invalid")
+rejects("label", string.rep(string.char(233), 25), "downtime_definition_invalid")
+rejects("family", "invented", "downtime_family_invalid")
+rejects("place", "table", "downtime_definition_invalid")
+rejects("pose", "stretch", "pose_not_found")
+rejects("durationMs", 0, "downtime_definition_invalid")
+rejects("durationMs", 1.5, "downtime_definition_invalid")
+rejects("durationMs", math.huge, "downtime_definition_invalid")
+rejects("durationMs", 1200001, "downtime_definition_invalid")
+rejects("cooldownMs", -1, "downtime_definition_invalid")
+rejects("candidate", nil, "downtime_definition_invalid")
+rejects("finish", true, "downtime_definition_invalid")
+rejects("unknownField", true, "downtime_definition_invalid")
 
 local longest = definition("duration-boundary", "seat", "work_hands")
 longest.durationMs = 1200000
@@ -81,7 +81,7 @@ whittling.finish = function(id, outcome)
 end
 check(author.downtime.define(whittling) == true, "a valid definition accepts no cooldown")
 local duplicate, duplicateReason = author.downtime.define(whittling)
-check(duplicate == false and duplicateReason == "duplicate_kind", "same add-on cannot replace a downtime ID")
+check(duplicate == false and duplicateReason == "downtime_name_taken", "same add-on cannot replace a downtime ID")
 whittling.label, whittling.durationMs, whittling.finish = "changed", 1, nil
 
 local selectedPoint = { x = 21.5, y = 23, z = 1 }

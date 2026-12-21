@@ -19,10 +19,9 @@ assert(lf.voice.extend("banter.follow", { common = {
 assert(lf.voice.extend("ambient.dusk", { common = {
     "Sky's turning the color of old dishwater. I'd like a roof before it goes black.",
 } }))
-local defined, porchLight = lf.voice.define("porch_light", { common = {
+local porchLight = assert(lf.voice.define("porch_light", { common = {
     "Used to leave a light on for folks. Now I leave the front step clear.",
-} })
-assert(defined, porchLight)
+} }))
 
 assert(lf.events.on("companion.recruited", function(event)
     lf.voice.say(event.companion, porchLight)

@@ -11,6 +11,24 @@ local catalog, camp, steps
 local registered, planners, attempts = {}, {}, {}
 local cursor, schedulerOwner = 0, nil
 local payloadLimits = { depth = 2, entries = 64, stringBytes = 189 }
+local workRefusal = {
+    invalid_steps = "work_steps_invalid",
+    step_limit = "work_steps_limit_reached",
+    unknown_pose = "pose_not_found",
+    addon_target_out_of_reach = "work_target_unavailable",
+    work_step_move_timeout = "work_step_arrival_unavailable",
+    work_step_destination_unloaded = "work_step_destination_unavailable",
+    work_step_turn_rejected = "work_step_turn_unavailable",
+    work_step_turn_timeout = "work_step_turn_completion_unavailable",
+    work_step_pose_rejected = "work_step_pose_unavailable",
+    work_step_pose_timeout = "work_step_pose_completion_unavailable",
+    work_step_pose_interrupted = "work_step_pose_continuation_unavailable",
+    work_step_owner_lost = "work_step_owner_unavailable",
+    work_step_handle_missing = "work_step_handle_not_found",
+    invalid_work_step_owner = "work_step_owner_invalid",
+    invalid_companion = "companion_unavailable",
+    actor_busy = "work_actor_unavailable",
+}
 
 local function resetAttempts()
     for job in pairs(attempts) do attempts[job] = nil end
@@ -28,13 +46,13 @@ local function capacity(base, entry)
         end
     end
     if total >= SC.GameplayUtil.config("baseMaxJobs")
-        or sameKind >= entry.limit or sameAddon >= 8 then return false, "job_limit" end
+        or sameKind >= entry.limit or sameAddon >= 8 then return false, "job_limit_reached" end
     return true
 end
 
 local function savedTarget(target, requireReach)
     if type(target) ~= "table" or getmetatable(target) ~= nil
-        or type(target.payload) ~= "table" then return nil, "invalid_steps" end
+        or type(target.payload) ~= "table" then return nil, "job_plan_target_invalid" end
     local copy, reason = steps.copy(target.steps, requireReach)
     if not copy then return nil, reason end
     local payload = Host.copyData(target.payload, payloadLimits)
@@ -43,19 +61,19 @@ local function savedTarget(target, requireReach)
     local failures = target.failures
     if not payload or not coords or type(coords.x) ~= "number" or type(coords.y) ~= "number"
         or type(coords.z) ~= "number" or type(failures) ~= "number"
-        or failures < 0 or failures > 3 or failures % 1 ~= 0 then return nil, "invalid_steps" end
+        or failures < 0 or failures > 3 or failures % 1 ~= 0 then return nil, "job_plan_target_invalid" end
     coords.steps, coords.payload, coords.failures = copy, payload, failures
     return coords
 end
 
 local function validateAdmission(spec)
     local entry = registered[spec.type]
-    if not entry then return false, "invalid_job_type" end
+    if not entry then return false, "job_kind_not_found" end
     local room, reason = capacity(camp.active(), entry)
     if not room then return false, reason end
     local target, why = savedTarget(spec.target, true)
-    if not target then return false, why end
-    if not camp.withinWorkReach(target) then return false, "addon_target_out_of_reach" end
+    if not target then return false, workRefusal[why] or why end
+    if not camp.withinWorkReach(target) then return false, "work_target_unavailable" end
     return true
 end
 
@@ -107,7 +125,8 @@ end
 
 local function update(actor, _, job)
     local entry, worker = registered[job.type], job.reservedBy
-    if not entry or not worker then return false, "invalid_job_type" end
+    if not entry then return false, "job_kind_not_found" end
+    if not worker then return false, "job_worker_unavailable" end
     local attempt = attempts[job]
     if not attempt or attempt.worker ~= worker then
         attempt = { worker = worker, entry = entry, actor = actor }
@@ -124,7 +143,10 @@ local function update(actor, _, job)
         outcome, reason, handle = steps.run(actor, job.id, job.target.steps, entry.record.id, entry.label)
         attempt.handle = handle or attempt.handle
     end
-    if outcome == "running" then return true, reason or "addon_job_running" end
+    -- Keep the native or supervisor reason for cancellation and ownership.
+    -- Normalize the add-on-facing work detail without rewriting stock errors.
+    local detail = workRefusal[reason] or reason
+    if outcome == "running" then return true, detail or "addon_job_running" end
     if outcome == "completed" then
         local completed, why = camp.completeJob(job.id, worker, "addon_job_completed")
         if not completed then return true, why end
@@ -144,12 +166,12 @@ local function update(actor, _, job)
             if not cancelled then return true, why end
             recordFinish(job, attempt, "failed")
         else
-            local blocked, why = camp.blockJob(job.id, worker, reason or "addon_job_failed", entry.retryMs)
+            local blocked, why = camp.blockJob(job.id, worker, detail or "addon_job_unavailable", entry.retryMs)
             if not blocked then return true, why end
         end
     end
     attempts[job] = nil
-    return true, reason or "addon_job_settled", false, true
+    return true, detail or "addon_job_settled", false, true
 end
 
 function Host.bindCampWork(jobCatalog, campLife, workSteps)
@@ -169,13 +191,12 @@ local function say(owner, actor, topic)
 end
 
 local function plannedTarget(base, value)
-    if type(value) ~= "table" or getmetatable(value) ~= nil or type(value.target) ~= "table" then
-        return nil, "invalid_steps"
-    end
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "job_plan_invalid" end
+    if type(value.target) ~= "table" then return nil, "job_plan_target_invalid" end
     local payload = Host.copyData(value.target, payloadLimits)
-    if not payload then return nil, "invalid_steps" end
-    local copied, reason = steps.copy(value.steps, true)
-    if not copied then return nil, reason end
+    if not payload then return nil, "job_plan_target_invalid" end
+    local copied, reason = steps.copyPlan(value.steps)
+    if not copied then return nil, workRefusal[reason] or reason end
     local point = base.core
     for _, step in ipairs(copied) do
         if step[1] == "moveTo" then point = step break end

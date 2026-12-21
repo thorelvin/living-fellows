@@ -14,7 +14,7 @@ if not lf then
     return
 end
 
-assert(lf.trips.search {
+assert(lf.supplies.define {
     name = "repair_supplies",
     label = "Repair supplies",
     items = { "Base.NailsBox", "Base.Woodglue", "Base.Twine" },

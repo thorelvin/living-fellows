@@ -1153,7 +1153,60 @@ local function applyIdentityHair(actor, hair)
     return changed
 end
 
-local function applyAppearanceDetails(actor, identity, restored)
+local function clothingTextureInRange(values, index)
+    local counted, count = invoke(values, "size")
+    return counted and type(count) == "number" and index < count
+end
+
+local function applyStyledClothing(item, style)
+    local clothingOk, clothing = invoke(item, "getClothingItem")
+    local visualOk, visual = invoke(item, "getVisual")
+    if not clothingOk or not clothing or not visualOk or not visual then
+        return false, "folk_clothing_visual_unavailable"
+    end
+    if style.baseTexture ~= nil then
+        local found, textures = invoke(clothing, "getBaseTextures")
+        if not found or not clothingTextureInRange(textures, style.baseTexture) then
+            return false, "folk_clothing_base_texture_unavailable"
+        end
+    end
+    if style.texture ~= nil then
+        local found, choices = invoke(clothing, "getTextureChoices")
+        if not found or not clothingTextureInRange(choices, style.texture) then
+            return false, "folk_clothing_texture_unavailable"
+        end
+    end
+    local color
+    if style.tint ~= nil then
+        local allows, tintable = invoke(clothing, "getAllowRandomTint")
+        if not allows or tintable ~= true then return false, "folk_clothing_tint_unavailable" end
+        local immutable = type(_G) == "table" and rawget(_G, "ImmutableColor") or nil
+        local made, tint = staticInvoke(immutable, "new", style.tint[1], style.tint[2], style.tint[3], 1)
+        if not made or not tint then return false, "folk_clothing_tint_unavailable" end
+        color = tint
+    end
+    if style.baseTexture ~= nil and not invoke(visual, "setBaseTexture", style.baseTexture)
+        or style.texture ~= nil and not invoke(visual, "setTextureChoice", style.texture)
+        or color and not invoke(visual, "setTint", color)
+        or not invoke(item, "synchWithVisual") then
+        return false, "folk_clothing_style_rejected"
+    end
+    if style.baseTexture ~= nil then
+        local read, actual = invoke(visual, "getBaseTexture")
+        if not read or actual ~= style.baseTexture then return false, "folk_clothing_style_unverified" end
+    end
+    if style.texture ~= nil then
+        local read, actual = invoke(visual, "getTextureChoice")
+        if not read or actual ~= style.texture then return false, "folk_clothing_style_unverified" end
+    end
+    if color then
+        local read, actual = invoke(visual, "getTint")
+        if not read or actual ~= color then return false, "folk_clothing_style_unverified" end
+    end
+    return true
+end
+
+local function applyAppearanceDetails(actor, identity, restored, clothingStyles)
     if restored == true or type(identity) ~= "table" then return end
     local changed = applyIdentityHair(actor, identity.hair)
     if type(identity.extras) == "table" then
@@ -1161,7 +1214,8 @@ local function applyAppearanceDetails(actor, identity, restored)
         if inventoryOk and inventory then
             for index = 1, math.min(#identity.extras, 8) do
                 local fullType = identity.extras[index]
-                if type(fullType) == "string" and fullType:match("^Base%.[%w_]+$") then
+                if type(fullType) == "string" and (fullType:match("^Base%.[%w_]+$")
+                    or clothingStyles and clothingStyles[fullType]) then
                     local item = wornItem(actor, fullType)
                     if not item then
                         local added, created = invoke(inventory, "AddItem", fullType)
@@ -1173,16 +1227,28 @@ local function applyAppearanceDetails(actor, identity, restored)
                             end
                         end
                     end
-                    local texture = identity.baseTextures and identity.baseTextures[fullType]
-                    if item and type(texture) == "number" then
-                        local found, visual = invoke(item, "getVisual")
-                        if found and invoke(visual, "setBaseTexture", texture) then
-                            invoke(item, "synchWithVisual")
-                            changed = true
+                    local style = clothingStyles and clothingStyles[fullType]
+                    if style then
+                        local applied, reason = applyStyledClothing(item, style)
+                        if not applied then return false, reason .. ":" .. fullType end
+                        changed = true
+                    else
+                        local texture = identity.baseTextures and identity.baseTextures[fullType]
+                        if item and type(texture) == "number" then
+                            local found, visual = invoke(item, "getVisual")
+                            if found and invoke(visual, "setBaseTexture", texture) then
+                                invoke(item, "synchWithVisual")
+                                changed = true
+                            end
                         end
                     end
                 end
             end
+        end
+    end
+    if clothingStyles then
+        for kind in pairs(clothingStyles) do
+            if not wornItem(actor, kind) then return false, "folk_clothing_not_worn:" .. kind end
         end
     end
     local gore = math.max(0, math.min(1, tonumber(identity.gore) or 0))
@@ -1267,7 +1333,13 @@ local function finalizeSpawn(actor, profile, provider)
         SC.Names.ensureIntro(recordInput, actor)
     end
 
-    applyAppearanceDetails(actor, identity, profile.restored == true)
+    local styled, appearanceReason = applyAppearanceDetails(actor, identity,
+        profile.restored == true, profile.clothingStyles)
+    if styled == false then
+        local cleaned, cleanupReason = rollbackSpawn(actor, provider, appearanceReason)
+        if not cleaned then appearanceReason = appearanceReason .. "; cleanup pending: " .. tostring(cleanupReason) end
+        return nil, appearanceReason, not cleaned and actor or nil
+    end
 
     local record, registerReason = SC.Registry.register(actor, recordInput)
     if record == nil then

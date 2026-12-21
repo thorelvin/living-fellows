@@ -62,12 +62,10 @@ foreach ($expected in @(
     'ADDON_KIT_PERIMETER_PASS rounds=1 open_job=1',
     'ADDON_KIT_OPEN_JOB_REMOVAL_PASS',
     'ADDON_KIT_OPEN_JOB_REINSTALL_PASS',
+    'VOICE_TEXT_PASS lines=6 twins=0 topics=3 errors=0 warnings=0',
     'ADDON_TEST_PASS static stock_kahlua text'
 )) {
     if ($expected -cnotin $perimeterOutput) { throw "Perimeter example did not report: $expected" }
-}
-if (-not ($perimeterOutput -cmatch '^VOICE_TEXT_PASS lines=[1-9][0-9]* .* errors=0 warnings=0$')) {
-    throw 'Perimeter voice text must pass without warnings.'
 }
 $searchRoot = Join-Path $ProjectRoot 'tests/api/fixtures/search-kit'
 $searchOutput = @(& $kit -AddonRoot $searchRoot -GameRoot $GameRoot)
@@ -80,7 +78,8 @@ $oneTwo = @(
     @{ Name = 'lynn-repair-shop'; Expected = @(
         'ADDON_KIT_FOLK_PASS definitions=1 choices=2 trades=1 recruited=1',
         'ADDON_KIT_FOLK_REMOVAL_PASS',
-        'ADDON_KIT_FOLK_REINSTALL_PASS'
+        'ADDON_KIT_FOLK_REINSTALL_PASS',
+        'VOICE_TEXT_PASS lines=7 twins=0 topics=7 errors=0 warnings=0'
     ) },
     @{ Name = 'repair-supplies-search'; Expected = @(
         'ADDON_KIT_SEARCH_WORKFLOW_PASS categories=1 delivered=1',
@@ -109,5 +108,40 @@ foreach ($case in $oneTwo) {
     if ($name -eq 'lynn-repair-shop' -and -not ($caseOutput -cmatch '^ADDON_FOLK_ASSETS_PASS ')) {
         throw 'The Lynn example did not validate its installed items and outfit.'
     }
+}
+$refusals = Join-Path $ProjectRoot 'tests/api/fixtures/kit-field-refusals'
+$outputPath = [IO.Path]::GetTempFileName()
+$errorPath = [IO.Path]::GetTempFileName()
+try {
+    $powerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $kit),
+        '-AddonRoot', ('"{0}"' -f $refusals), '-GameRoot', ('"{0}"' -f $GameRoot))
+    $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru `
+        -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath
+    $output = Get-Content -LiteralPath $outputPath -Encoding utf8
+    $details = Get-Content -LiteralPath $errorPath -Raw -Encoding utf8
+    $nativeLines = @($output -cmatch '^\[LivingFellows/api\] fixture\.field-paths: ')
+    $output | Write-Output
+    if ($process.ExitCode -ne 1 -or $nativeLines.Count -ne 6 -or
+            $details -notmatch 'add-on refused registration or callback:') {
+        throw "Expected a failed kit run that retained all six host diagnostics: $details"
+    }
+    foreach ($line in @(
+        'name must use the local name format',
+        'label must be nonblank printable text of at most 48 UTF-8 bytes',
+        'restore must be a function',
+        'items[2] must be nonblank text up to 160 bytes',
+        'where.roomContains[2] must be nonblank room text up to 160 UTF-8 bytes'
+    )) {
+        if ("[LivingFellows/api] fixture.field-paths: $line" -cnotin $nativeLines) {
+            throw "Kit did not preserve the native field refusal: $line"
+        }
+    }
+    if (@($nativeLines -cmatch '^\[LivingFellows/api\] fixture\.field-paths: label ').Count -ne 2) {
+        throw 'The job and downtime label must each emit one refusal.'
+    }
+    Write-Output 'API_KIT_FIELD_REFUSALS_PASS fields=6'
+} finally {
+    Remove-Item -LiteralPath $outputPath, $errorPath -Force
 }
 Write-Output 'API_GATE_PASS stage=1.2 examples=5 search=2'

@@ -12,21 +12,21 @@ This portion of the example registers Lynn as a garage resident who trades a nee
 assert(lf.folk.define {
     name = "lynn",
     identity = {
-        forename = "Lynn", surname = "Mercer", gender = "female", outfit = "Hobbyist",
+        forename = "Lynn", surname = "Mercer", gender = "female", personality = "practical",
     },
+    appearance = { outfit = "Hobbyist" },
     where = { roomContains = { "garage" } },
     moves = "pace",
     kit = { "Base.Needle", "Base.Thread" },
-    voice = "practical",
     lines = {
         trade = { "Those'll hold my door another week. Needle and thread are yours." },
     },
     menu = {
         {
-            id = "trade",
+            name = "trade",
             label = "Swap a box of nails",
-            enabled = function(story) return story.stage ~= "traded" end,
-            choose = function(story)
+            available = function(story) return story.stage ~= "traded" end,
+            run = function(story)
                 if story.stage == "traded" then return end
                 return {
                     say = "trade",
@@ -43,15 +43,15 @@ assert(lf.folk.define {
 
 Choose `post` to hold a position or `pace` to move around a room. Both use either `rooms` for exact names or `roomContains` for literal fragments. The two outdoor modes use their matching selectors, `where = { landmark = true }` or `where = { roadside = true }`. Add-on encounters share the normal Strange Folk spawn pool. An optional `firstDay` sets the earliest eligible world day, subject to the game's Strange Folk start setting. [Folk definition and limits](reference.md#folkdefinition)
 
-Place starting inventory in `kit` and appearance items in `identity.extras`. The author kit looks up exact stock item types and checks the outfit against the installed catalog for the declared gender. A `greet` beat supplies the first greeting when the player comes within speaking range. Each other beat can be selected by a menu choice.
+Place starting inventory in `kit` and appearance items in `appearance.clothes`. The author kit looks up exact stock item types and checks the outfit against the installed catalog for the declared gender. A `greet` beat supplies the first greeting when the player comes within speaking range. Each other beat can be selected by a menu choice.
 
 ## Handle choices and recruitment
 
-`enabled(story, context)` can be checked while the menu appears and again when the player selects a choice. `choose(story, context)` receives fresh plain data. The story starts at `stage = "unmet"` and the context provides `near`, `day`, `hour` and `standing`. Return a result to change the stage, speak or transfer items. Return `nil` to decline the choice. [Choice result](reference.md#folkchoiceresult)
+`available(story, context)` can be checked while the menu appears and again when the player selects a choice. `run(story, context)` receives fresh plain data. The story starts at `stage = "unmet"` and the context uses lowercase standing values and provides `near`, `day`, `hour` and `standing`. Return a result to change the stage, speak or transfer items. Return `nil` to decline the choice. [Choice result](reference.md#folkchoiceresult)
 
 Each entry in `ask` or `give` requires an exact item from the corresponding inventory. A repeated type requires a separate physical item. Living Fellows verifies the whole exchange before committing the stage and speech. A failed exchange rolls back or retains the exact items for recovery. A stuck return blocks that Folk's choices and recruitment until the item is returned or an owner retires. The support report lists the Folk, item and retry attempts.
 
-When `canRecruit(story)` returns `true`, the encounter can proceed through Living Fellows' normal recruitment checks and trial. A permanent recruit uses the template's `voice` as an ordinary companion.
+When `canRecruit(story)` returns `true`, the encounter can proceed through Living Fellows' normal recruitment checks and trial. A permanent recruit uses the template's `identity.personality` as an ordinary companion.
 
 ## Events, saves and removal
 

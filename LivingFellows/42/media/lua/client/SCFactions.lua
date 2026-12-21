@@ -1355,6 +1355,11 @@ local function profileFor(group, member, snapshot)
             },
         },
     }
+    -- Apply add-on style only when creating an actor. Rehydrated members
+    -- already restore their item visuals and keep any later player changes.
+    if not snapshot and group.oddball and SC.AddonFolk then
+        profile.clothingStyles = SC.AddonFolk.clothingStyles(group.oddball.id)
+    end
     profile.initialize = function(actor, recordInput)
         recordInput.factionId = group.id
         recordInput.factionRole = member.role

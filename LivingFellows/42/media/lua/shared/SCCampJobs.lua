@@ -935,9 +935,7 @@ end
 -- Add-on labels are display data associated with a successfully bound kind.
 -- They never become another save field or replace a built-in translation.
 function Jobs.defineAddon(kind, definition, label)
-    if type(label) ~= "string" or #label == 0 or #label > 48 or string.find(label, "[^ -~]") then
-        return false, "invalid_job_definition"
-    end
+    if not SC.StableValue.isAddonText(label, 48) then return false, "job_definition_invalid" end
     local accepted, reason = Jobs.define(kind, definition)
     if accepted ~= true then return false, reason end
     registration.addonLabels = registration.addonLabels or {}

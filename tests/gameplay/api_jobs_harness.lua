@@ -22,6 +22,7 @@ end
 local now, callPlan, extraPlans, failedPlans = 100000, true, true, 0
 local available = { ["api.jobs"] = nil }
 local delivered, planInputs, planMatches = {}, {}, {}
+local nextPlanSteps
 local plannable, broken = assert(API.addon({
     id = ".perimeter", name = "Perimeter fixture", version = "1", api = "1.0",
 })), assert(API.addon({ id = "broken.plan", name = "Broken plan", version = "1", api = "1.0" }))
@@ -54,14 +55,15 @@ local specification = {
         view.areas[1].x1 = -200
         view.residents[1].role = "mutation"
         if not callPlan then return nil end
-        return { target = { round = 1 }, steps = { { "wait", 100 } } }
+        return { target = { round = 1 }, steps = nextPlanSteps or { { "wait", 100 } } }
     end,
     finish = finish,
 }
 local function rejectShortJobTime(field)
     specification[field] = 29999
-    local accepted, reason = plannable.jobs.define(specification)
-    check(accepted == false and reason == "invalid_job_definition", "job " .. field .. " refuses 29999 ms")
+    local accepted, reason, path = plannable.jobs.define(specification)
+    check(accepted == false and reason == "job_definition_invalid" and path == field,
+        "job " .. field .. " refuses 29999 ms and names the exact field")
     specification[field] = 30000
 end
 rejectShortJobTime("intervalMs")
@@ -259,8 +261,9 @@ for failure = 1, 3 do
     check(SC.BaseWork.update(worker, nil, runtime), "worker settles the exact failed pose attempt")
     if failure < 3 then
         check(Life.job(testFailure.id) == testFailure and testFailure.state == "blocked"
-            and testFailure.target.failures == failure and testFailure.retryAt >= SC_TEST_CLOCK + 30000,
-            "failed execution leaves the configured retry delay and counts the failure once")
+            and testFailure.target.failures == failure and testFailure.retryAt >= SC_TEST_CLOCK + 30000
+            and testFailure.blocker == "native_actions_unavailable",
+            "failed execution leaves the configured retry delay and counts the failure once: " .. tostring(testFailure.blocker))
         check(#delivered == 1, "intermediate retries do not send a terminal finish")
         SC_TEST_CLOCK = testFailure.retryAt + 1
     end
@@ -348,7 +351,7 @@ for i = 1, 16 do span[i] = { "moveTo", x = 2 + i / 16, y = 3, z = 0 } end
 local admitted, saved = Life.enqueueJob(rawJob(".perimeter:perimeter-walk", span))
 check(admitted and #saved.target.steps == 16, "the maximum sixteen move steps fit ordinary admission")
 local allowed, refusal = Life.enqueueJob(rawJob(saved.type, span))
-check(not allowed and refusal == "job_limit", "the same-kind open cap is enforced at enqueue")
+check(not allowed and refusal == "job_limit_reached", "the same-kind open cap is enforced at enqueue")
 local document = Life.export()
 check(Life.restore(document) and #Life.job(saved.id).target.steps == 16,
     "the full step list and plain target survive the real camp save adapter")
@@ -361,7 +364,7 @@ SC.CampJobs.types[saved.type] = true
 
 local outside, outsideReason = Life.enqueueJob(rawJob(".perimeter:perimeter-walk",
     { { "moveTo", x = 500, y = 500, z = 0 } }))
-check(not outside and outsideReason == "addon_target_out_of_reach", "an add-on cannot enqueue movement outside camp work reach")
+check(not outside and outsideReason == "work_target_unavailable", "an add-on cannot enqueue movement outside camp work reach")
 do
     local indoors = F.cell:getGridSquare(5, 3, 0)
     local outdoors = F.cell:getGridSquare(6, 3, 0)
@@ -466,10 +469,45 @@ do
     SC.BaseWatch = oldWatch
 end
 
+do
+    local kind = ".perimeter:perimeter-walk"
+    local function planSteps(candidate)
+        callPlan, nextPlanSteps = true, candidate
+        now = now + 30000
+        for _ = 1, 5 do planOnce() end
+        for _, row in ipairs(Life.active().jobs) do
+            if row.type == kind then return row end
+        end
+    end
+    check(not planSteps({ { "moveTo", x = 5, y = 3, z = 0 } }),
+        "the public planner does not accept the old movement token")
+    local publicSteps = { { "move_to", x = 5, y = 3, z = 0 }, { "wait", 100 } }
+    local admittedMove = planSteps(publicSteps)
+    check(admittedMove and #admittedMove.target.steps == 2 and admittedMove.target.x == 5
+        and admittedMove.target.steps[1][1] == "moveTo" and publicSteps[1][1] == "move_to",
+        "the public move_to plan is copied to the established saved token and route point")
+    local originalId = admittedMove.id
+    assert(Life.restore(assert(Life.export())))
+    local restoredMove = Life.job(originalId)
+    check(restoredMove and restoredMove.target.steps[1][1] == "moveTo" and restoredMove.target.x == 5,
+        "the movement plan uses the existing token after a camp save round trip")
+    assert(Life.cancelJob(originalId))
+    nextPlanSteps, callPlan = nil, false
+
+    local malformed = rawJob(kind, { { "wait", 100 } })
+    malformed.target.payload = false
+    local okay, reason = Life.enqueueJob(malformed)
+    check(not okay and reason == "job_plan_target_invalid", "the saved-shaped admission reports a malformed payload")
+    okay, reason = Life.enqueueJob(rawJob(kind, { { "pose", "unregistered", 100 } }))
+    check(not okay and reason == "pose_not_found", "a missing pose has its own admission refusal")
+    okay, reason = Life.enqueueJob(rawJob(kind, { [17] = { "wait", 100 } }))
+    check(not okay and reason == "work_steps_limit_reached", "the admission reports the exact step-count limit")
+end
+
 for index = 1, 8 do
     local kind = ".perimeter:cap" .. math.floor((index - 1) / 3 + 1)
     check(Life.enqueueJob(rawJob(kind, { { "wait", 10 } })), "an open job counts toward the add-on cap")
 end
 local ninth, capReason = Life.enqueueJob(rawJob(".perimeter:cap3", { { "wait", 10 } }))
-check(not ninth and capReason == "job_limit", "the add-on cap stops a ninth open job across kinds")
+check(not ninth and capReason == "job_limit_reached", "the add-on cap stops a ninth open job across kinds")
 SC_TEST_REPORT = "API_JOBS_PASS checks=" .. checks

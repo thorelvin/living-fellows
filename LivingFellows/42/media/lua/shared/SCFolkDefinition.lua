@@ -1,47 +1,49 @@
 -- SPDX-License-Identifier: MIT
--- The public Folk data schema runs before the client behavior adapter loads.
+-- Public validation leaves the existing native and saved Folk shape private.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
 
 local Definition = { maxAdded = 32 }
+local Stable = SC.StableValue
 SC.FolkDefinition = Definition
 
 local fields = {
-    name = true, identity = true, where = true, firstDay = true, moves = true,
-    kit = true, voice = true, lines = true, menu = true, canRecruit = true,
+    name = true, identity = true, appearance = true, where = true, firstDay = true,
+    moves = true, kit = true, lines = true, menu = true, canRecruit = true,
 }
-local identityFields = { forename = true, surname = true, gender = true, outfit = true, extras = true }
+local identityFields = { forename = true, surname = true, gender = true, personality = true }
+local appearanceFields = { outfit = true, clothes = true }
+local clothingFields = { type = true, tint = true, texture = true, baseTexture = true }
 local placementFields = { rooms = true, roomContains = true, roadside = true, landmark = true }
-local choiceFields = { id = true, label = true, enabled = true, choose = true }
+local choiceFields = { name = true, label = true, available = true, run = true }
 local resultFields = { say = true, stage = true, ask = true, give = true }
-local voices = { brave = true, caring = true, cautious = true, practical = true }
+local personalities = { brave = true, caring = true, cautious = true, practical = true }
 
 local function plain(value)
     return type(value) == "table" and getmetatable(value) == nil
 end
 
-local function fieldsFit(value, allowed)
-    if not plain(value) then return false end
+local function reject(path, rule)
+    return nil, "folk_definition_invalid", path, rule
+end
+
+local function fieldsFit(value, allowed, path)
+    if not plain(value) then return reject(path or "definition", "must be a plain table") end
+    local invalid
     for key in pairs(value) do
-        if type(key) ~= "string" or not allowed[key] then return false end
+        if type(key) ~= "string" then return reject(path or "definition", "must use string fields") end
+        if not allowed[key] and (invalid == nil or key < invalid) then invalid = key end
     end
+    if invalid then return reject(path and path .. "." .. invalid or invalid, "is not a supported field") end
     return true
 end
 
-local function nonblank(value, limit)
-    return type(value) == "string" and #value <= limit and value:find("%S") ~= nil
-end
-
-local function printableAscii(value, limit)
-    return nonblank(value, limit) and value:find("[^ -~]") == nil
-end
-
-local function fitsText(value, limit, printable)
-    if not nonblank(value, limit) then return false end
-    -- Stock Kahlua indexes Java UTF-16 code units. The authoring limits
-    -- count UTF-8 bytes, including four bytes for a supplementary character.
-    local remaining = limit
-    local highSurrogate = false
+-- Historical native lookup tokens and stored story stages keep their old
+-- contract. Authored names, lines and labels share StableValue.isAddonText.
+local function fitsLegacyText(value, limit, printable)
+    if type(value) ~= "string" or #value > limit or value:find("%S") == nil then return false end
+    local remaining, highSurrogate = limit, false
     for index = 1, #value do
         local unit = string.byte(value, index)
         if highSurrogate then
@@ -66,147 +68,211 @@ local function fitsText(value, limit, printable)
     return not highSurrogate
 end
 
-local function localId(value)
-    return type(value) == "string" and #value <= 47
-        and value:match("^[a-z0-9][a-z0-9_%-]*$") ~= nil
-end
-
-local function copyList(value, limit, convert)
-    if not plain(value) then return nil end
-    local copy, count = {}, 0
-    for index, entry in pairs(value) do
-        if type(index) ~= "number" or index < 1 or index > limit or index ~= math.floor(index) then
-            return nil
-        end
-        local converted = convert(entry)
-        if converted == nil then return nil end
-        copy[index], count = converted, count + 1
-    end
+local function copyList(value, path, limit, minimum, convert)
+    if not plain(value) then return reject(path, "must be a dense array") end
+    local okay, count, field, rule = Stable.denseArray(value, path, reject, limit, minimum)
+    if not okay then return nil, count, field, rule end
+    local copy = {}
     for index = 1, count do
-        if copy[index] == nil then return nil end
+        local entry, reason, entryPath, entryRule = convert(value[index], path .. "[" .. index .. "]")
+        if entry == nil then return nil, reason, entryPath, entryRule end
+        copy[index] = entry
     end
     return copy
 end
 
-local function itemType(value)
-    if type(value) == "string" and #value <= 160 and value:match("^[%w_%-]+%.[%w_%-]+$") then
-        return value
-    end
+local function itemType(value, path)
+    if type(value) == "string" and #value <= 160 and value:match("^[%w_%-]+%.[%w_%-]+$") then return value end
+    return reject(path, "must be an exact item type")
 end
 
-local function copyItems(value, unique)
-    if value == nil then return {} end
-    local items = copyList(value, 8, itemType)
-    if not items or not unique then return items end
-    local seen = {}
-    for _, item in ipairs(items) do
-        if seen[item] then return nil end
-        seen[item] = true
+local function whole(value, maximum)
+    return Stable.isFinite(value) and value >= 0 and value <= maximum and value == math.floor(value)
+end
+
+local function copyTint(value, path)
+    return copyList(value, path, 3, 3, function(component, componentPath)
+        if Stable.isFinite(component) and component >= 0 and component <= 1 then return component end
+        return reject(componentPath, "must be a color component from 0 to 1")
+    end)
+end
+
+local function copyClothing(value, path)
+    if type(value) == "string" then return itemType(value, path) end
+    local okay, reason, field, rule = fieldsFit(value, clothingFields, path)
+    if not okay then return nil, reason, field, rule end
+    local kind, itemReason, itemPath, itemRule = itemType(value.type, path .. ".type")
+    if not kind then return nil, itemReason, itemPath, itemRule end
+    for _, key in ipairs({ "texture", "baseTexture" }) do
+        if value[key] ~= nil and not whole(value[key], 2147483647) then
+            return reject(path .. "." .. key, "must be a nonnegative whole texture index")
+        end
     end
-    return items
+    local tint
+    if value.tint ~= nil then
+        local color, colorReason, colorPath, colorRule = copyTint(value.tint, path .. ".tint")
+        if not color then return nil, colorReason, colorPath, colorRule end
+        tint = color
+    end
+    if tint == nil and value.texture == nil and value.baseTexture == nil then return kind end
+    return { type = kind, tint = tint, texture = value.texture, baseTexture = value.baseTexture }
+end
+
+local function copyAppearance(value)
+    local okay, reason, field, rule = fieldsFit(value, appearanceFields, "appearance")
+    if not okay then return nil, reason, field, rule end
+    if not fitsLegacyText(value.outfit, 160, true) then
+        return reject("appearance.outfit", "must be a nonblank native outfit ID up to 160 bytes")
+    end
+    local result = { outfit = value.outfit, extras = {} }
+    if value.clothes == nil then return result end
+    local clothing, clothingReason, clothingPath, clothingRule = copyList(value.clothes,
+        "appearance.clothes", 8, 0, copyClothing)
+    if not clothing then return nil, clothingReason, clothingPath, clothingRule end
+    local seen = {}
+    for index, entry in ipairs(clothing) do
+        local styled = type(entry) == "table"
+        local kind = styled and entry.type or entry
+        if seen[kind] ~= nil and (seen[kind] or styled) then
+            return reject("appearance.clothes[" .. index .. "]", "must not repeat a styled clothing type")
+        end
+        seen[kind] = styled
+        result.extras[index] = kind
+        if styled then
+            result.styles = result.styles or {}
+            result.styles[kind] = entry
+        end
+    end
+    return result
 end
 
 local function copyIdentity(value)
-    if not fieldsFit(value, identityFields) or not fitsText(value.forename, 48, true)
-        or not fitsText(value.surname, 48, true) or (value.gender ~= "female" and value.gender ~= "male")
-        or not fitsText(value.outfit, 160, true) then
-        return nil
+    local okay, reason, path, rule = fieldsFit(value, identityFields, "identity")
+    if not okay then return nil, reason, path, rule end
+    for _, key in ipairs({ "forename", "surname" }) do
+        if not Stable.isAddonText(value[key], 48) then
+            return reject("identity." .. key, "must be nonblank printable text up to 48 UTF-8 bytes")
+        end
     end
-    local extras = copyItems(value.extras)
-    if not extras then return nil end
-    return { forename = value.forename, surname = value.surname, gender = value.gender,
-        outfit = value.outfit, extras = extras }
-end
-
-local function roomName(value)
-    if fitsText(value, 160, true) then return value:lower() end
+    if value.gender ~= "female" and value.gender ~= "male" then
+        return reject("identity.gender", "must be female or male")
+    end
+    if value.personality ~= nil and not personalities[value.personality] then
+        return reject("identity.personality", "must be brave, caring, cautious or practical")
+    end
+    return { forename = value.forename, surname = value.surname, gender = value.gender }
 end
 
 local function copyPlacement(where, moves)
-    if not fieldsFit(where, placementFields) then return nil end
+    local okay, reason, path, rule = fieldsFit(where, placementFields, "where")
+    if not okay then return nil, reason, path, rule end
     local shape, detail
     for key, entry in pairs(where) do
-        if shape then return nil end
+        if shape then return reject("where", "must specify exactly one placement selector") end
         shape, detail = key, entry
     end
-    if not shape then return nil end
+    if not shape then return reject("where", "must specify exactly one placement selector") end
     if moves == "landmark" or moves == "roadside" then
         if shape == moves and detail == true then return { [shape] = true } end
-        return nil
+        return reject("where." .. shape, "must match the movement style and be true")
     end
-    if moves ~= "post" and moves ~= "pace" then return nil end
-    if shape ~= "rooms" and shape ~= "roomContains" then return nil end
-    local rooms = copyList(detail, 16, roomName)
-    if rooms and #rooms > 0 then return { [shape] = rooms } end
+    if shape ~= "rooms" and shape ~= "roomContains" then
+        return reject("where." .. shape, "post and pace require rooms or roomContains")
+    end
+    local rooms, roomReason, roomPath, roomRule = copyList(detail, "where." .. shape, 16, 1, function(value, field)
+        if fitsLegacyText(value, 160, true) then return value:lower() end
+        return reject(field, "must be nonblank room text up to 160 UTF-8 bytes")
+    end)
+    if not rooms then return nil, roomReason, roomPath, roomRule end
+    return { [shape] = rooms }
 end
 
-local function copyLine(value)
-    if printableAscii(value, 189) then return value end
+local function copyKit(value)
+    if value == nil then return {} end
+    local seen = {}
+    return copyList(value, "kit", 8, 0, function(entry, path)
+        local kind, reason, itemPath, rule = itemType(entry, path)
+        if not kind then return nil, reason, itemPath, rule end
+        if seen[kind] then return reject(path, "must not repeat an item type") end
+        seen[kind] = true
+        return kind
+    end)
 end
 
 local function copyLines(value)
     if value == nil then return {} end
-    if not plain(value) then return nil end
-    local copy, count = {}, 0
-    for beat, list in pairs(value) do
-        if count >= 16 or not localId(beat) then return nil end
-        local lines = copyList(list, 4, copyLine)
-        if not lines or #lines == 0 then return nil end
-        copy[beat], count = lines, count + 1
+    if not plain(value) then return reject("lines", "must be a plain beat table") end
+    local copy, beats = {}, {}
+    for beat in pairs(value) do
+        if not Stable.isAddonName(beat) then return reject("lines", "must use valid beat names") end
+        beats[#beats + 1] = beat
+    end
+    if #beats > 16 then return reject("lines", "cannot exceed 16 beats") end
+    table.sort(beats)
+    for _, beat in ipairs(beats) do
+        local lines, reason, path, rule = copyList(value[beat], "lines." .. beat, 4, 1, function(line, field)
+            if Stable.isAddonText(line, 189) then return line end
+            return reject(field, "must be nonblank printable text up to 189 UTF-8 bytes")
+        end)
+        if not lines then return nil, reason, path, rule end
+        copy[beat] = lines
     end
     return copy
 end
 
-local function optionalCallback(value)
-    return value == nil or type(value) == "function"
-end
-
-local function copyChoice(value)
-    if not fieldsFit(value, choiceFields) or not localId(value.id) or not fitsText(value.label, 48, true)
-        or not optionalCallback(value.enabled) or type(value.choose) ~= "function" then
-        return nil
-    end
-    return { id = value.id, label = value.label, enabled = value.enabled, choose = value.choose }
-end
-
 local function copyMenu(value)
     if value == nil then return {} end
-    local menu = copyList(value, 8, copyChoice)
-    if not menu then return nil end
-    local ids = {}
-    for _, choice in ipairs(menu) do
-        if ids[choice.id] then return nil end
-        ids[choice.id] = true
-    end
-    return menu
+    local seen = {}
+    return copyList(value, "menu", 8, 0, function(choice, path)
+        local okay, reason, field, rule = fieldsFit(choice, choiceFields, path)
+        if not okay then return nil, reason, field, rule end
+        if not Stable.isAddonName(choice.name) then return reject(path .. ".name", "must be a valid name") end
+        if seen[choice.name] then return reject(path .. ".name", "must be unique in the menu") end
+        if not Stable.isAddonText(choice.label, 48) then
+            return reject(path .. ".label", "must be nonblank printable text up to 48 UTF-8 bytes")
+        end
+        if choice.available ~= nil and type(choice.available) ~= "function" then
+            return reject(path .. ".available", "must be a function")
+        end
+        if type(choice.run) ~= "function" then return reject(path .. ".run", "must be a function") end
+        seen[choice.name] = true
+        return { id = choice.name, label = choice.label, enabled = choice.available, choose = choice.run }
+    end)
 end
 
 function Definition.copy(value, owner)
-    if not fieldsFit(value, fields) or not localId(value.name) or not optionalCallback(value.canRecruit) then
-        return nil
+    local okay, reason, path, rule = fieldsFit(value, fields)
+    if not okay then return nil, reason, path, rule end
+    if not Stable.isAddonName(value.name) then return reject("name", "must be a valid name") end
+    if value.firstDay ~= nil and not whole(value.firstDay, math.huge) then
+        return reject("firstDay", "must be a nonnegative whole world day")
     end
-    local day = value.firstDay
-    if day ~= nil and (type(day) ~= "number" or not (day >= 0 and day < math.huge) or day ~= math.floor(day)) then
-        return nil
+    local moves = value.moves
+    if moves ~= "post" and moves ~= "pace" and moves ~= "roadside" and moves ~= "landmark" then
+        return reject("moves", "must be post, pace, roadside or landmark")
     end
-    local voice = value.voice
-    if voice ~= nil and (type(voice) ~= "string" or not voices[voice]) then return nil end
+    if value.canRecruit ~= nil and type(value.canRecruit) ~= "function" then
+        return reject("canRecruit", "must be a function")
+    end
+    local identity, identityReason, identityPath, identityRule = copyIdentity(value.identity)
+    if not identity then return nil, identityReason, identityPath, identityRule end
+    local appearance, appearanceReason, appearancePath, appearanceRule = copyAppearance(value.appearance)
+    if not appearance then return nil, appearanceReason, appearancePath, appearanceRule end
+    local where, whereReason, wherePath, whereRule = copyPlacement(value.where, moves)
+    if not where then return nil, whereReason, wherePath, whereRule end
+    local kit, kitReason, kitPath, kitRule = copyKit(value.kit)
+    if not kit then return nil, kitReason, kitPath, kitRule end
+    local lines, linesReason, linesPath, linesRule = copyLines(value.lines)
+    if not lines then return nil, linesReason, linesPath, linesRule end
+    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu)
+    if not menu then return nil, menuReason, menuPath, menuRule end
 
-    local identity, where = copyIdentity(value.identity), copyPlacement(value.where, value.moves)
-    if not identity or not where then return nil end
-    local kit, lines, menu = copyItems(value.kit, true), copyLines(value.lines), copyMenu(value.menu)
-    if not kit or not lines or not menu then return nil end
+    identity.outfit, identity.extras = appearance.outfit, appearance.extras
     return {
         id = owner .. ":" .. value.name,
-        name = value.name,
-        identity = identity,
-        where = where,
-        firstDay = day,
-        moves = value.moves,
-        kit = kit,
-        voice = voice or "practical",
-        lines = lines,
-        menu = menu,
+        name = value.name, identity = identity, clothingStyles = appearance.styles,
+        where = where, firstDay = value.firstDay, moves = moves, kit = kit,
+        voice = value.identity.personality or "practical", lines = lines, menu = menu,
         canRecruit = value.canRecruit,
     }
 end
@@ -215,12 +281,12 @@ function Definition.choiceResult(value, lines)
     if value == nil then return nil end
     if not fieldsFit(value, resultFields) then return nil, "folk_choice_invalid" end
     local say, stage = value.say, value.stage
-    if say ~= nil and (not localId(say) or not lines or not lines[say]) then return nil, "folk_choice_invalid" end
-    if stage ~= nil and not fitsText(stage, 64, false) then return nil, "folk_choice_invalid" end
-    local ask, give = copyItems(value.ask), copyItems(value.give)
-    if not ask or not give then return nil, "folk_choice_invalid" end
-    return { say = say, stage = stage, ask = value.ask ~= nil and ask or nil,
-        give = value.give ~= nil and give or nil }
+    if say ~= nil and (not Stable.isAddonName(say) or not lines or not lines[say]) then return nil, "folk_choice_invalid" end
+    if stage ~= nil and not fitsLegacyText(stage, 64, false) then return nil, "folk_choice_invalid" end
+    local ask = value.ask ~= nil and copyList(value.ask, "ask", 8, 0, itemType) or nil
+    local give = value.give ~= nil and copyList(value.give, "give", 8, 0, itemType) or nil
+    if value.ask ~= nil and not ask or value.give ~= nil and not give then return nil, "folk_choice_invalid" end
+    return { say = say, stage = stage, ask = ask, give = give }
 end
 
 return Definition

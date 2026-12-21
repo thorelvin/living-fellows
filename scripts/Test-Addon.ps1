@@ -17,10 +17,17 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $log = [IO.Path]::GetTempFileName()
 try {
-    # Tee-Object would write UTF-16 in Windows PowerShell 5.1; the text checker reads UTF-8.
-    $output = @(& (Join-Path $kit 'AddonHarness.ps1') -GameRoot $GameRoot -AddonRoot $addon -Kit)
-    $output
-    [IO.File]::WriteAllLines($log, [string[]]$output)
+    # Write each native log line as it arrives so a failed boot keeps the exact refusal.
+    $writer = [IO.StreamWriter]::new($log, $false, [Text.UTF8Encoding]::new($false))
+    try {
+        & (Join-Path $kit 'AddonHarness.ps1') -GameRoot $GameRoot -AddonRoot $addon -Kit | ForEach-Object {
+            $writer.WriteLine([string]$_)
+            $_
+        }
+    } finally {
+        $writer.Dispose()
+    }
+    $output = Get-Content -LiteralPath $log -Encoding utf8
     & $python -B (Join-Path $kit 'text_rules.py') $log
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($output -cmatch '^ADDON_SEARCH_ITEM\t') {

@@ -20,12 +20,12 @@ assert(lf.folk.define {
         forename = "Lynn",
         surname = "Mercer",
         gender = "female",
-        outfit = "Hobbyist",
+        personality = "practical",
     },
+    appearance = { outfit = "Hobbyist" },
     where = { roomContains = { "garage" } },
     moves = "pace",
     kit = { "Base.Needle", "Base.Thread" },
-    voice = "practical",
     lines = {
         greet = { "Mind the door. I fixed the hinge, but the wood around it's going soft." },
         shop = { "Used to mend seats for folks headed up to Louisville. Now I mend whatever's still worth keeping." },
@@ -33,15 +33,15 @@ assert(lf.folk.define {
     },
     menu = {
         {
-            id = "ask_shop",
+            name = "ask_shop",
             label = "Ask about the shop",
-            choose = function() return { say = "shop" } end,
+            run = function() return { say = "shop" } end,
         },
         {
-            id = "trade",
+            name = "trade",
             label = "Swap a box of nails",
-            enabled = function(story) return story.stage ~= "traded" end,
-            choose = function(story)
+            available = function(story) return story.stage ~= "traded" end,
+            run = function(story)
                 if story.stage == "traded" then return end
                 return {
                     say = "trade",

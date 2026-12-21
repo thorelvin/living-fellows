@@ -4,11 +4,11 @@
 
 ## API versions
 
-Living Fellows versions and API versions advance independently. An add-on declares the lowest API version it needs in `API.addon`. API 1.x keeps published names, argument order, payload fields, return shapes and validation rules compatible. Releases can add names, fields and optional arguments. An older installation may refuse the request with a reason that gives both versions.
+Living Fellows versions and API versions advance independently. An add-on declares the lowest API version it needs in `API.addon`. From the first Workshop release that includes the API, 1.x keeps published names, argument order, payload fields, return shapes and validation rules compatible. New releases can add names, fields and optional arguments. For an unsupported required version, API.addon returns api_version_unsupported and the api field. The console records both the requested and available versions.
 
-Living Fellows supports API 1.0, 1.1 and 1.2. Declare `api = "1.2"` for add-on Search categories, Strange Folk definitions or the `folk.met` and `folk.recruited` events. Declare `api = "1.1"` if the add-on uses `camp.get`, `jobs.define`, `downtime.define`, or the `job.started`, `job.finished`, `activity.started` or `activity.finished` events. Keep `api = "1.0"` when the add-on uses the original API alone. The frozen 1.0 examples are tested with each later release. [API reference](reference.md)
+Living Fellows supports API 1.0, 1.1 and 1.2. Declare `api = "1.2"` for add-on Search categories, Strange Folk definitions or the `folk.met` and `folk.recruited` events. Declare `api = "1.1"` if the add-on uses `camp.get`, `jobs.define`, `downtime.define`, or the `job.started`, `job.finished`, `activity.started` or `activity.finished` events. Keep `api = "1.0"` when the add-on uses the original API alone. The supported baseline and all sample add-ons are checked together. [API reference](reference.md)
 
-A deprecated function keeps working through 1.x and has a replacement listed in `API.deprecated`. The planned next major version will have a migration guide.
+A function deprecated after the Workshop release continues working through 1.x and has a replacement listed in `API.deprecated`. The planned next major version will have a migration guide.
 
 ## Inactive and disabled add-ons
 
