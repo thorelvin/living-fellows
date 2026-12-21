@@ -1,0 +1,135 @@
+section	index-or-case	kind-or-order	details
+kind	1	alert	TACTICAL | false | 167 | - | - | - | -
+kind	2	base_alert	TACTICAL | false | 167 | - | - | - | -
+kind	3	base_work	ROUTINE | true | - | - | - | - | -
+kind	4	combat	TACTICAL | true | 100 | combatDecisionIntervalMs | 50 | combatReflexIntervalMs | -
+kind	5	conversation	IDLE | false | 167 | followIntervalMs | - | - | -
+kind	6	departure_preparation	ROUTINE | false | - | - | - | - | -
+kind	7	downtime	IDLE | false | 1500 | downtimeIntervalMs | - | - | afterWork
+kind	8	encounter	ROUTINE | false | 1000 | encounterIntervalMs | - | - | -
+kind	9	expedition_delivery	ROUTINE | false | - | - | - | - | early
+kind	10	expedition_forage	ROUTINE | false | 1000 | - | - | - | early
+kind	11	expedition_force_entry	ROUTINE | false | - | - | - | - | early
+kind	12	expedition_fuel	ROUTINE | false | - | - | - | - | -
+kind	13	expedition_trap_line	ROUTINE | false | - | - | - | - | early
+kind	14	faction	ROUTINE | false | - | - | - | - | -
+kind	15	field_work	ROUTINE | false | - | - | - | - | early
+kind	16	fishing	ROUTINE | false | - | - | - | - | early
+kind	17	fishing_preparation	ROUTINE | false | - | - | - | - | -
+kind	18	follow	ROUTINE | false | 167 | followIntervalMs | - | - | -
+kind	19	force_tool_return	ROUTINE | false | - | - | - | - | early
+kind	20	grief_response	IDLE | false | 167 | - | - | - | -
+kind	21	infection_crisis	TACTICAL | false | 500 | infectionCrisisIntervalMs | - | - | -
+kind	22	joy_response	IDLE | false | - | - | - | - | -
+kind	23	logistics	ROUTINE | false | 750 | logisticsUpdateIntervalMs | - | - | -
+kind	24	medical	TACTICAL | false | 250 | - | 100 | - | -
+kind	25	mental_episode	IDLE | false | 167 | - | - | - | -
+kind	26	needs	ROUTINE | false | - | - | - | - | -
+kind	27	purposeful_idle	IDLE | false | - | - | - | - | -
+kind	28	retreat	TACTICAL | false | 100 | - | - | - | -
+kind	29	ritual	IDLE | false | - | - | - | - | -
+kind	30	scavenge	ROUTINE | false | 1000 | encounterIntervalMs | - | - | -
+kind	31	social_participant	IDLE | false | 167 | - | - | - | -
+kind	32	tactical	TACTICAL | false | 167 | followIntervalMs | - | - | -
+kind	33	water_refill	ROUTINE | false | - | - | - | - | afterNeeds
+kind	34	wood	ROUTINE | false | - | - | - | - | -
+kind	35	wood_preparation	ROUTINE | false | - | - | - | - | -
+offer	1	medical	 | bleeding,selfMedicalNeed,care
+offer	2	conditions	 | threatCount,immediate,boarding,routineNeeds
+offer	3	player_avoidance	care,threatCount,immediate |
+offer	4	conversation	threatCount |
+offer	5	quiet_care	bleeding,threatCount,immediate,settled | settled
+offer	6	infection_crisis	 |
+offer	7	needs	threatCount,routineNeeds |
+offer	8	water_refill	threatCount,bleeding,routineNeeds,settled | settled
+offer	9	combat	threatCount,immediate,boarding | humanThreat
+offer	10	autonomy	bleeding,settled | settled
+offer	11	logistics	threatCount,immediate,humanThreat,bleeding,settled | factionIntent,campDeposit,settled
+offer	12	expedition_delivery	threatCount,bleeding |
+offer	13	faction	factionIntent |
+offer	14	encounter	threatCount,factionIntent | recruitedOffers,alert
+offer	15	field_work	recruitedOffers,bleeding,selfMedicalNeed,threatCount,immediate,humanThreat |
+offer	16	shared_alert	alert |
+offer	17	order	recruitedOffers,threatCount,immediate,humanThreat,boarding,bleeding,selfMedicalNeed,settled | stayMayRest,stayAtAnchor,campDuty,settled,downtimeAdded
+offer	18	base_alert	campDuty,immediate | baseAlarm
+offer	19	base_work	campDuty,bleeding,selfMedicalNeed,threatCount,immediate,humanThreat,campDeposit,baseAlarm |
+offer	20	expedition	recruitedOffers,threatCount,bleeding,humanThreat |
+offer	21	force_tool_return	recruitedOffers,threatCount,humanThreat,bleeding,selfMedicalNeed |
+offer	22	scavenge	recruitedOffers,threatCount,immediate,humanThreat,bleeding,selfMedicalNeed,stayAtAnchor,settled | stayHabit,settled
+offer	23	downtime	recruitedOffers,threatCount,bleeding,stayMayRest,stayHabit,downtimeAdded | downtimeAdded
+preamble	1	valid_actor	hold | false |  | -
+preamble	2	order_handback	observer | true |  | -
+preamble	3	initialize_state	setup | false |  | -
+preamble	4	needs_rate	observer | true |  | -
+preamble	5	senses	observer | true |  | -
+preamble	6	ladder_route	hold | true | intent,lastHandledAt | -
+preamble	7	native_climb	hold | false | intent,lastHandledAt | -
+preamble	8	quiet_hold	hold | false |  | -
+preamble	9	conversation-danger	observer | true |  | -
+preamble	10	relationship	observer | true |  | -
+preamble	11	commands_and_human_threat	setup | false |  | -
+preamble	12	field-work-interrupt	observer | true |  | -
+preamble	13	formation_rejoin	observer | true |  | -
+preamble	14	loot_and_combat	observer | true |  | -
+preamble	15	habits-observe	observer | true |  | -
+preamble	16	lighting	observer | true |  | -
+preamble	17	autonomy	observer | true |  | -
+preamble	18	camp_alarm	observer | true |  | -
+preamble	19	stairs-forecast	observer | true |  | -
+preamble	20	medical_assessment	setup | false |  | -
+preamble	21	needs_assessment	setup | true |  | -
+preamble	22	dead	hold | false | current,currentKey,intent | -
+preamble	23	combat_banter	observer | true |  | -
+preamble	24	ambient_dialogue	observer | true |  | -
+preamble	25	medical_panel	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	26	convoy_survival	setup | false |  | -
+preamble	27	driving	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	28	camp_pickup	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	29	hotwire	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	30	field_trunk_unlock	hold | true | current,currentKey,intent,lastHandledAt | -
+preamble	31	departure_preparation	setup | false |  | -
+preamble	32	car_boarding	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	33	departure_transfer	hold | true | current,currentKey,intent,lastHandledAt | -
+preamble	34	convoy	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	35	combat_lease	hold | true | current,currentKey,intent,lastHandledAt | -
+preamble	36	preparation_handoff	hold | true | current,currentKey,intent,lastHandledAt | -
+preamble	37	generator_field_service	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	38	camp_fire	hold | true | current,currentKey,intent,lastHandledAt | -
+preamble	39	owned_activity	hold | false |  | true
+preamble	40	vehicle_exit	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	41	recognition	observer | true |  | -
+preamble	42	threat_signal	hold | false | current,currentKey,intent,lastHandledAt | -
+preamble	43	crowd_yield	hold | true | current,currentKey,intent,lastHandledAt | -
+owned	1	chef-heat	activity | chef-heat | chef-heat | true | false
+owned	2	combat-loadout	activity | combat-loadout | combat-loadout | true | false
+owned	3	medical	medical | medical | medical | true | false
+owned	4	logistics	departure_preparation | departure_preparation | departure-preparation | true | false
+owned	5	-	activity | owned_rollback | - | false | false
+owned	6	downtime	- | - | - | false | true
+owned	7	radio_work	base_work | base_work | radio-work | true | false
+owned	8	-	activity | owned_supervision | - | false | false
+cleanup	1	ritual-preemption	ignore | - | -
+cleanup	2	survival-ritual-preemption	ignore | - | -
+cleanup	3	camp-work-emergency	pending | - | -
+cleanup	4	early	- | - | -
+cleanup	5	fishing-preparation	log | leave-fishing-preparation | -
+cleanup	6	work-action	refuse | - | -
+cleanup	7	afterWork	- | - | -
+cleanup	8	needs	refuse | - | needs_preempt_failed
+cleanup	9	afterNeeds	- | - | -
+cleanup	10	travel-rescue	log | leave-travel-rescue | -
+tie	wood-and-departure	departure_preparation	86 | departure_preparation | wood | follow:48,wood:86,departure_preparation:86 | departure_preparation:86,wood:86,follow:48 | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | Production.releaseDrag,run:departure_preparation,Expedition.updateDeparturePreparation | 2:true,fixture_departure_delegate
+tie	fishing-and-wood-preparation	fishing_preparation	86 | fishing_preparation | wood_preparation | follow:48,wood_preparation:86,fishing_preparation:86 | fishing_preparation:86,wood_preparation:86,follow:48 | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | Production.releaseDrag,run:fishing_preparation,Expedition.updateFishingPreparation | 2:true,fixture_fishing_preparation_delegate
+tie	fishing-and-trap-line-with-fuel	expedition_fuel	86 | expedition_trap_line | fishing | follow:48,expedition_fuel:87,expedition_trap_line:86,fishing:86 | expedition_fuel:87,expedition_trap_line:86,fishing:86,follow:48 | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | Production.releaseDrag,run:expedition_fuel,Expedition.updateFuel | 2:true,fixture_fuel_delegate
+tie	base-work-and-forage	base_work	86 | base_work | expedition_forage | base_work:86,expedition_forage:86,downtime:10 | base_work:86,expedition_forage:86,downtime:10 | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | run:base_work | 2:true,fixture_ok
+beat	ordinary-follow	delegate	2:true,holding_formation | follow | follow | holding_formation | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity,vehicle_exit,recognition,threat_signal,crowd_yield | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | Production.releaseDrag,run:follow | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1,NativeActions.activityStatus/1,Production.releaseDrag/2
+beat	climb-before-pickup	native_climb	2:true,native_climb_in_progress | follow | follow | native_climb_in_progress | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb |  |  |
+beat	driving-before-pickup-and-hotwire	driving	2:true,driving | driving | drive_route | driving | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1
+beat	pickup-before-hotwire	camp_pickup	2:true,fixture_pickup | vehicle | camp_pickup | fixture_pickup | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3
+beat	owned-control-before-vehicle-exit	owned_activity	2:true,player_control:guide | activity | owned_supervision | player_control:guide | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1
+beat	vehicle-exit-after-control-releases	vehicle_exit	2:true,exiting_vehicle | vehicle | vehicle_exit_policy | exiting_vehicle | 100100 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity,vehicle_exit |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1,NativeActions.activityStatus/1,PickupService.ownsSeat/2,Vehicle.isStationary/1,GameplayUtil.move/3
+beat	pacing-yields-to-vehicle-exit	vehicle_exit	2:true,exiting_vehicle | vehicle | vehicle_exit_policy | exiting_vehicle | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity,vehicle_exit |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1,NativeActions.activityStatus/1,PickupService.ownsSeat/2,Vehicle.isStationary/1,GameplayUtil.move/3
+beat	pacing-owns-the-beat-outside-vehicle	owned_activity	2:true,thinking | pacing | pacing_hold | thinking | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1,NativeActions.activityStatus/1
+beat	departure-before-car-boarding	preparation_handoff	2:true,pending_work | departure_preparation | departure_preparation | pending_work | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff |  |  | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1
+beat	field-leave-accepted-before-work	delegate	2:true,fixture_ok | combat | combat | fixture_ok | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity,vehicle_exit,recognition,threat_signal,crowd_yield | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | FieldWork.interrupt,FieldWork.interrupt:accepted,leave:field_work,FieldWork.interrupt,FieldWork.interrupt:accepted,run:combat | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1,NativeActions.activityStatus/1,NativeActions.cancelWork/2,Needs.cancel/2
+beat	field-leave-refused-before-work	delegate	2:true,fixture_ok | combat | combat | fixture_ok | 100000 | valid_actor,order_handback,initialize_state,needs_rate,senses,ladder_route,native_climb,quiet_hold,conversation-danger,relationship,commands_and_human_threat,field-work-interrupt,formation_rejoin,loot_and_combat,habits-observe,lighting,autonomy,camp_alarm,stairs-forecast,medical_assessment,needs_assessment,dead,combat_banter,ambient_dialogue,medical_panel,convoy_survival,driving,camp_pickup,hotwire,field_trunk_unlock,departure_preparation,car_boarding,departure_transfer,convoy,combat_lease,preparation_handoff,generator_field_service,camp_fire,owned_activity,vehicle_exit,recognition,threat_signal,crowd_yield | medical,conditions,player_avoidance,conversation,quiet_care,infection_crisis,needs,water_refill,combat,autonomy,logistics,expedition_delivery,faction,encounter,field_work,shared_alert,order,base_alert,base_work,expedition,force_tool_return,scavenge,downtime | FieldWork.interrupt,FieldWork.interrupt:refused,leave:field_work,FieldWork.interrupt,FieldWork.interrupt:refused,run:combat | ActionSupervisor.current/1,PickupService.suspendForSurvival/2,Driving.isDriving/1,PickupService.step/3,VehicleHotwire.active/1,ActionSupervisor.current/1,NativeActions.activityStatus/1,NativeActions.cancelWork/2,Needs.cancel/2

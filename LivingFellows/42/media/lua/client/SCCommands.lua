@@ -2,6 +2,8 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.OrderContract and type(require) == "function" then require "SCOrderContract" end
+local OrderContract = SC.OrderContract
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Positioning and type(require) == "function" then pcall(require, "SCPositioning") end
 if not SC.Relationship and type(require) == "function" then pcall(require, "SCRelationship") end
@@ -1893,6 +1895,7 @@ local handlers = {
     dismiss = handleDismiss,
     set_group = handleSetGroup,
 }
+OrderContract.checkHandlers(handlers)
 
 local function inventorySummary(actor)
     local utility = U()
@@ -2619,27 +2622,8 @@ local function groupPayload(payload)
     return copy
 end
 
-local groupableCommands = {
-    follow = true,
-    stay = true,
-    guard = true,
-    regroup = true,
-    retreat = true,
-    set_follow_distance = true,
-    set_scavenge = true,
-    set_allow_overload = true,
-    set_ride_with_player = true,
-    set_work_mode = true,
-    set_move_mode = true,
-    set_combat_doctrine = true,
-    set_weapon_priority = true,
-    set_hold_fire = true,
-    hold_fire = true,
-    fire_at_will = true,
-}
-
 local function validatePayload(command, payload)
-    if not groupableCommands[command] then return false, "non_groupable" end
+    if OrderContract.group(command) ~= "atomic" then return false, "non_groupable" end
     if command == "set_follow_distance" then
         local value = type(payload) == "table" and payload.distance or payload
         if not followDistances[tonumber(value)] then return false, "invalid_follow_distance" end
@@ -3089,7 +3073,7 @@ function Commands.issue(companionId, command, payload, player)
         return false, "unsupported_team_command", {}
     end
     if type(payload) == "table" and payload.scope == "group" then
-        if command == "board_vehicle" or command == "exit_vehicle" then
+        if OrderContract.group(command) == "vehicle" then
             return issueGroupVehicle(payload.group, command, payload, player)
         end
         return issueGroupAtomic(payload.group, command, payload, player)
@@ -3170,7 +3154,7 @@ function Commands.teamFollowFanOut(player)
 end
 
 function Commands.conversation(companionId, action, player)
-    if not conversationActions[action] and action ~= "recruit" and action ~= "dismiss" then
+    if not conversationActions[action] and not OrderContract.inConversation(action) then
         return false, "unsupported_conversation"
     end
     return Commands.issue(companionId, action, nil, player)

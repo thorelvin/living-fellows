@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.439 - Stock order contract and baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pinned the stock order contract, companion menus and decision precedence while preserving existing handlers and gameplay.
+
 ## 0.27.438 - Native work kit contract
 
 Bridge protocol 42.22-isocompanion-41.

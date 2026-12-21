@@ -1,0 +1,290 @@
+state	recruited	body	recruited	follow	registered
+menu	recruited	body	.	1	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	recruited	body	.	2	talk:sc-o0-subject	Talk to Alice King	enabled	-	-	bound:sc-o0-subject
+menu	recruited	body	.	3	leaf:sc-o0-subject:follow	Alice King: Follow me	enabled	checked	-	issue:sc-o0-subject:follow:-
+menu	recruited	body	.	4	leaf:sc-o0-subject:stay	Alice King: Stay here	enabled	-	-	issue:sc-o0-subject:stay:-
+menu	recruited	body	.	5	leaf:sc-o0-subject:retreat	Alice King: Retreat	enabled	-	-	issue:sc-o0-subject:retreat:-
+menu	recruited	body	.	6	lf	Living Fellows	group	-	-	-
+menu	recruited	body	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	recruited	body	lf/person:sc-o0-subject	1	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	recruited	body	lf/person:sc-o0-subject	2	leaf:sc-o0-subject:regroup	Regroup	enabled	-	-	issue:sc-o0-subject:regroup:-
+menu	recruited	body	lf/person:sc-o0-subject	3	UI_SC_HomeTrip_Menu	Send home...	enabled	-	-	bound:sc-o0-subject
+menu	recruited	body	lf/person:sc-o0-subject	4	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	recruited	body	lf/person:sc-o0-subject	5	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	recruited	body	lf/person:sc-o0-subject	6	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	recruited	body	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	recruited	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	recruited	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	recruited	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	recruited	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	recruited	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	recruited	body	lf/person:sc-o0-subject	7	personal:sc-o0-subject	Personal	group	-	-	-
+menu	recruited	body	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	recruited	body	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	recruited	body	lf	2	nearby	Nearby companions	group	-	-	-
+menu	recruited	body	lf/nearby	1	orders:sc-o0-nearby	Bess Dean	enabled	-	-	bound:sc-o0-nearby
+menu	recruited	body	lf	3	squad	Squad commands	group	-	-	-
+menu	recruited	body	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	recruited	body	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	recruited	body	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	recruited	body	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	recruited	body	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+callback	recruited	body	leaf:sc-o0-subject:follow	command:sc-o0-subject:follow:-
+callback	recruited	body	orders:sc-o0-nearby	screen:orders:sc-o0-nearby
+interaction	recruited	body	doing	enabled	-	-
+interaction	recruited	body	status	enabled	-	-
+interaction	recruited	body	encourage	enabled	-	-
+interaction	recruited	body	follow	enabled	-	-
+interaction	recruited	body	stay	enabled	-	-
+interaction	recruited	body	regroup	enabled	-	-
+interaction	recruited	body	retreat	enabled	-	-
+interaction	recruited	body	guard	enabled	-	-
+interaction	recruited	body	send_home	enabled	-	-
+state	recruited	selected_ground	recruited	follow	registered
+menu	recruited	selected_ground	.	1	leaf:sc-o0-subject:move_to	Alice King: Move here	enabled	-	-	issue:sc-o0-subject:move_to:{x=13,y=10,z=0}
+menu	recruited	selected_ground	.	2	lf	Living Fellows	group	-	-	-
+menu	recruited	selected_ground	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	1	talk:sc-o0-subject	Talk to companion	enabled	-	-	bound:sc-o0-subject
+menu	recruited	selected_ground	lf/person:sc-o0-subject	2	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	recruited	selected_ground	lf/person:sc-o0-subject	3	leaf:sc-o0-subject:regroup	Regroup	enabled	-	-	issue:sc-o0-subject:regroup:-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	4	UI_SC_HomeTrip_Menu	Send home...	enabled	-	-	bound:sc-o0-subject
+menu	recruited	selected_ground	lf/person:sc-o0-subject	5	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	recruited	selected_ground	lf/person:sc-o0-subject	6	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	7	leaf:sc-o0-subject:open_health	Medical check	enabled	-	-	issue:sc-o0-subject:open_health:-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	8	leaf:sc-o0-subject:follow	Follow me	enabled	checked	-	issue:sc-o0-subject:follow:-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	9	leaf:sc-o0-subject:stay	Stay here	enabled	-	-	issue:sc-o0-subject:stay:-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	10	leaf:sc-o0-subject:retreat	Retreat	enabled	-	-	issue:sc-o0-subject:retreat:-
+menu	recruited	selected_ground	lf/person:sc-o0-subject	11	location:sc-o0-subject	Target actions	group	-	-	-
+menu	recruited	selected_ground	lf/person:sc-o0-subject/location:sc-o0-subject	1	leaf:sc-o0-subject:move_to	Move here	enabled	-	-	issue:sc-o0-subject:move_to:{x=13,y=10,z=0}
+menu	recruited	selected_ground	lf/person:sc-o0-subject/location:sc-o0-subject	2	leaf:sc-o0-subject:guard	Guard here	enabled	-	-	issue:sc-o0-subject:guard:{target={x=13,y=10,z=0}}
+menu	recruited	selected_ground	lf/person:sc-o0-subject	12	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	recruited	selected_ground	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	recruited	selected_ground	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	recruited	selected_ground	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	recruited	selected_ground	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	recruited	selected_ground	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	recruited	selected_ground	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	recruited	selected_ground	lf/person:sc-o0-subject	13	personal:sc-o0-subject	Personal	group	-	-	-
+menu	recruited	selected_ground	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	recruited	selected_ground	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	recruited	selected_ground	lf	2	nearby	Nearby companions	group	-	-	-
+menu	recruited	selected_ground	lf/nearby	1	orders:sc-o0-nearby	Bess Dean	enabled	-	-	bound:sc-o0-nearby
+menu	recruited	selected_ground	lf	3	squad	Squad commands	group	-	-	-
+menu	recruited	selected_ground	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	recruited	selected_ground	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	recruited	selected_ground	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	recruited	selected_ground	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	recruited	selected_ground	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+callback	recruited	selected_ground	leaf:sc-o0-subject:guard	command:sc-o0-subject:guard:{target={x=13,y=10,z=0}}
+state	stranger	body	unrecruited	wander	registered
+menu	stranger	body	.	1	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	stranger	body	.	2	talk:sc-o0-subject	Talk to Alice King	enabled	-	-	bound:sc-o0-subject
+callback	stranger	body	talk:sc-o0-subject	screen:talk:sc-o0-subject
+interaction	stranger	body	doing	enabled	-	-
+interaction	stranger	body	status	enabled	-	-
+interaction	stranger	body	encourage	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	stranger	body	follow	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	stranger	body	stay	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	stranger	body	regroup	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	stranger	body	retreat	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	stranger	body	guard	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	stranger	body	send_home	disabled	Alice King has not joined you.	-
+state	posted	body	recruited	guard	registered
+menu	posted	body	.	1	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	posted	body	.	2	talk:sc-o0-subject	Talk to Alice King	enabled	-	-	bound:sc-o0-subject
+menu	posted	body	.	3	leaf:sc-o0-subject:follow	Alice King: Follow me	enabled	-	-	issue:sc-o0-subject:follow:-
+menu	posted	body	.	4	leaf:sc-o0-subject:stay	Alice King: Stay here	enabled	-	-	issue:sc-o0-subject:stay:-
+menu	posted	body	.	5	leaf:sc-o0-subject:retreat	Alice King: Retreat	enabled	-	-	issue:sc-o0-subject:retreat:-
+menu	posted	body	.	6	lf	Living Fellows	group	-	-	-
+menu	posted	body	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	posted	body	lf/person:sc-o0-subject	1	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	posted	body	lf/person:sc-o0-subject	2	leaf:sc-o0-subject:regroup	Regroup	enabled	-	-	issue:sc-o0-subject:regroup:-
+menu	posted	body	lf/person:sc-o0-subject	3	UI_SC_HomeTrip_Menu	Send home...	disabled	-	Alice King is not following. Put them on Follow or Regroup first.	bound:sc-o0-subject
+menu	posted	body	lf/person:sc-o0-subject	4	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	posted	body	lf/person:sc-o0-subject	5	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	posted	body	lf/person:sc-o0-subject	6	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	posted	body	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	posted	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	posted	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	posted	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	posted	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	posted	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	posted	body	lf/person:sc-o0-subject	7	personal:sc-o0-subject	Personal	group	-	-	-
+menu	posted	body	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	posted	body	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	posted	body	lf	2	squad	Squad commands	group	-	-	-
+menu	posted	body	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	posted	body	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	posted	body	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	posted	body	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	posted	body	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+fixture	posted	body	door	11	10	0	-1	0
+interaction	posted	body	doing	enabled	-	-
+interaction	posted	body	status	enabled	-	-
+interaction	posted	body	encourage	enabled	-	-
+interaction	posted	body	follow	enabled	-	-
+interaction	posted	body	stay	enabled	-	-
+interaction	posted	body	regroup	enabled	-	-
+interaction	posted	body	retreat	enabled	-	-
+interaction	posted	body	guard	enabled	-	-
+interaction	posted	body	send_home	disabled	Alice King is not following. Put them on Follow or Regroup first.	-
+state	posted	selected_door	recruited	guard	registered
+menu	posted	selected_door	.	1	leaf:sc-o0-subject:move_to	Alice King: Move here	enabled	-	-	issue:sc-o0-subject:move_to:{x=12,y=10,z=0}
+menu	posted	selected_door	.	2	leaf:sc-o0-subject:open_door	Alice King: Open this door	enabled	-	-	issue:sc-o0-subject:open_door:{object=fixture-door,objectIndex=0,x=12,y=10,z=0}
+menu	posted	selected_door	.	3	lf	Living Fellows	group	-	-	-
+menu	posted	selected_door	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	posted	selected_door	lf/person:sc-o0-subject	1	talk:sc-o0-subject	Talk to companion	enabled	-	-	bound:sc-o0-subject
+menu	posted	selected_door	lf/person:sc-o0-subject	2	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	posted	selected_door	lf/person:sc-o0-subject	3	leaf:sc-o0-subject:regroup	Regroup	enabled	-	-	issue:sc-o0-subject:regroup:-
+menu	posted	selected_door	lf/person:sc-o0-subject	4	UI_SC_HomeTrip_Menu	Send home...	disabled	-	Alice King is not following. Put them on Follow or Regroup first.	bound:sc-o0-subject
+menu	posted	selected_door	lf/person:sc-o0-subject	5	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	posted	selected_door	lf/person:sc-o0-subject	6	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	posted	selected_door	lf/person:sc-o0-subject	7	leaf:sc-o0-subject:open_health	Medical check	enabled	-	-	issue:sc-o0-subject:open_health:-
+menu	posted	selected_door	lf/person:sc-o0-subject	8	leaf:sc-o0-subject:follow	Follow me	enabled	-	-	issue:sc-o0-subject:follow:-
+menu	posted	selected_door	lf/person:sc-o0-subject	9	leaf:sc-o0-subject:stay	Stay here	enabled	-	-	issue:sc-o0-subject:stay:-
+menu	posted	selected_door	lf/person:sc-o0-subject	10	leaf:sc-o0-subject:retreat	Retreat	enabled	-	-	issue:sc-o0-subject:retreat:-
+menu	posted	selected_door	lf/person:sc-o0-subject	11	location:sc-o0-subject	Target actions	group	-	-	-
+menu	posted	selected_door	lf/person:sc-o0-subject/location:sc-o0-subject	1	leaf:sc-o0-subject:move_to	Move here	enabled	-	-	issue:sc-o0-subject:move_to:{x=12,y=10,z=0}
+menu	posted	selected_door	lf/person:sc-o0-subject/location:sc-o0-subject	2	leaf:sc-o0-subject:guard	Guard here	enabled	-	-	issue:sc-o0-subject:guard:{target={x=12,y=10,z=0}}
+menu	posted	selected_door	lf/person:sc-o0-subject/location:sc-o0-subject	3	leaf:sc-o0-subject:open_door	Open this door	enabled	-	-	issue:sc-o0-subject:open_door:{object=fixture-door,objectIndex=0,x=12,y=10,z=0}
+menu	posted	selected_door	lf/person:sc-o0-subject	12	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	posted	selected_door	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	posted	selected_door	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	posted	selected_door	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	posted	selected_door	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	posted	selected_door	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	posted	selected_door	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	posted	selected_door	lf/person:sc-o0-subject	13	personal:sc-o0-subject	Personal	group	-	-	-
+menu	posted	selected_door	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	posted	selected_door	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	posted	selected_door	lf	2	squad	Squad commands	group	-	-	-
+menu	posted	selected_door	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	posted	selected_door	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	posted	selected_door	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	posted	selected_door	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	posted	selected_door	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+callback	posted	selected_door	leaf:sc-o0-subject:open_door	command:sc-o0-subject:open_door:{object=fixture-door,objectIndex=0,x=12,y=10,z=0}
+state	on_trip	body	recruited	follow	registered
+menu	on_trip	body	.	1	expedition.cancel:sc-o0-subject	Call off the trip	enabled	-	-	recall:sc-o0-subject:o0-trip
+menu	on_trip	body	.	2	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	on_trip	body	.	3	talk:sc-o0-subject	Talk to Alice King	disabled	-	This companion is on an expedition. Use the radio for orders.	bound:sc-o0-subject
+menu	on_trip	body	.	4	leaf:sc-o0-subject:follow	Alice King: Follow me	disabled	checked	This companion is on an expedition. Use the radio for orders.	issue:sc-o0-subject:follow:-
+menu	on_trip	body	.	5	leaf:sc-o0-subject:stay	Alice King: Stay here	disabled	-	This companion is on an expedition. Use the radio for orders.	issue:sc-o0-subject:stay:-
+menu	on_trip	body	.	6	leaf:sc-o0-subject:retreat	Alice King: Retreat	disabled	-	This companion is on an expedition. Use the radio for orders.	issue:sc-o0-subject:retreat:-
+menu	on_trip	body	.	7	lf	Living Fellows	group	-	-	-
+menu	on_trip	body	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	on_trip	body	lf/person:sc-o0-subject	1	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	on_trip	body	lf/person:sc-o0-subject	2	leaf:sc-o0-subject:regroup	Regroup	disabled	-	This companion is on an expedition. Use the radio for orders.	issue:sc-o0-subject:regroup:-
+menu	on_trip	body	lf/person:sc-o0-subject	3	UI_SC_HomeTrip_Menu	Send home...	disabled	-	An expedition is using the companion view.	bound:sc-o0-subject
+menu	on_trip	body	lf/person:sc-o0-subject	4	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	on_trip	body	lf/person:sc-o0-subject	5	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	on_trip	body	lf/person:sc-o0-subject	6	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	on_trip	body	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	on_trip	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	on_trip	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	on_trip	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	on_trip	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	on_trip	body	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	on_trip	body	lf/person:sc-o0-subject	7	personal:sc-o0-subject	Personal	group	-	-	-
+menu	on_trip	body	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	on_trip	body	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	on_trip	body	lf	2	squad	Squad commands	group	-	-	-
+menu	on_trip	body	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	on_trip	body	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	on_trip	body	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	on_trip	body	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	on_trip	body	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+callback	on_trip	body	expedition.cancel:sc-o0-subject	recall:o0-trip:called_off_nearby
+interaction	on_trip	body	doing	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	status	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	encourage	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	follow	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	stay	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	regroup	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	retreat	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	guard	disabled	UI_SC_Talk_RadioRequired	-
+interaction	on_trip	body	send_home	disabled	An expedition is using the companion view.	-
+state	in_vehicle	stopped	recruited	follow	registered
+menu	in_vehicle	stopped	.	1	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	in_vehicle	stopped	.	2	talk:sc-o0-subject	Talk to Alice King	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	stopped	.	3	leaf:sc-o0-subject:follow	Alice King: Follow me	enabled	checked	-	issue:sc-o0-subject:follow:-
+menu	in_vehicle	stopped	.	4	leaf:sc-o0-subject:stay	Alice King: Stay here	enabled	-	-	issue:sc-o0-subject:stay:-
+menu	in_vehicle	stopped	.	5	leaf:sc-o0-subject:retreat	Alice King: Retreat	enabled	-	-	issue:sc-o0-subject:retreat:-
+menu	in_vehicle	stopped	.	6	lf	Living Fellows	group	-	-	-
+menu	in_vehicle	stopped	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	1	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	2	leaf:sc-o0-subject:exit_vehicle	Exit vehicle now	enabled	-	-	issue:sc-o0-subject:exit_vehicle:-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	3	leaf:sc-o0-subject:regroup	Regroup	enabled	-	-	issue:sc-o0-subject:regroup:-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	4	UI_SC_HomeTrip_Menu	Send home...	disabled	-	Alice King is in a vehicle. Have them get out before sending the crew home.	bound:sc-o0-subject
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	5	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	6	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	7	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	in_vehicle	stopped	lf/person:sc-o0-subject	8	personal:sc-o0-subject	Personal	group	-	-	-
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	stopped	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	in_vehicle	stopped	lf	2	squad	Squad commands	group	-	-	-
+menu	in_vehicle	stopped	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	in_vehicle	stopped	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	in_vehicle	stopped	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	in_vehicle	stopped	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	in_vehicle	stopped	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+callback	in_vehicle	stopped	leaf:sc-o0-subject:exit_vehicle	command:sc-o0-subject:exit_vehicle:-
+interaction	in_vehicle	stopped	doing	enabled	-	-
+interaction	in_vehicle	stopped	status	enabled	-	-
+interaction	in_vehicle	stopped	encourage	enabled	-	-
+interaction	in_vehicle	stopped	follow	enabled	-	-
+interaction	in_vehicle	stopped	stay	enabled	-	-
+interaction	in_vehicle	stopped	regroup	enabled	-	-
+interaction	in_vehicle	stopped	retreat	enabled	-	-
+interaction	in_vehicle	stopped	guard	enabled	-	-
+interaction	in_vehicle	stopped	send_home	disabled	Alice King is in a vehicle. Have them get out before sending the crew home.	-
+state	in_vehicle	moving	recruited	follow	registered
+menu	in_vehicle	moving	.	1	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	in_vehicle	moving	.	2	talk:sc-o0-subject	Talk to Alice King	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	moving	.	3	leaf:sc-o0-subject:follow	Alice King: Follow me	enabled	checked	-	issue:sc-o0-subject:follow:-
+menu	in_vehicle	moving	.	4	leaf:sc-o0-subject:stay	Alice King: Stay here	enabled	-	-	issue:sc-o0-subject:stay:-
+menu	in_vehicle	moving	.	5	leaf:sc-o0-subject:retreat	Alice King: Retreat	enabled	-	-	issue:sc-o0-subject:retreat:-
+menu	in_vehicle	moving	.	6	lf	Living Fellows	group	-	-	-
+menu	in_vehicle	moving	lf	1	person:sc-o0-subject	Alice King	group	-	-	-
+menu	in_vehicle	moving	lf/person:sc-o0-subject	1	UI_SC_Talk_OpenOrders	Open orders...	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	moving	lf/person:sc-o0-subject	2	leaf:sc-o0-subject:regroup	Regroup	enabled	-	-	issue:sc-o0-subject:regroup:-
+menu	in_vehicle	moving	lf/person:sc-o0-subject	3	UI_SC_HomeTrip_Menu	Send home...	disabled	-	Alice King is in a vehicle. Have them get out before sending the crew home.	bound:sc-o0-subject
+menu	in_vehicle	moving	lf/person:sc-o0-subject	4	UI_SC_Action_Watch	Watch Alice King	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	moving	lf/person:sc-o0-subject	5	leaf:sc-o0-subject:open_inventory	Open inventory...	enabled	-	-	issue:sc-o0-subject:open_inventory:-
+menu	in_vehicle	moving	lf/person:sc-o0-subject	6	tasks:sc-o0-subject	Tasks	group	-	-	-
+menu	in_vehicle	moving	lf/person:sc-o0-subject/tasks:sc-o0-subject	1	UI_SC_Context_AssignObjective	Assign objective	group	-	-	-
+menu	in_vehicle	moving	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	1	IGUI_SC_Objective_Medical	Keep clean bandages ready	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=keep_medical_ready}
+menu	in_vehicle	moving	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	2	IGUI_SC_Objective_Reading	Find something worth reading	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=find_something_to_read}
+menu	in_vehicle	moving	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	3	IGUI_SC_Objective_Gear	Put our gear in order	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=put_gear_in_order}
+menu	in_vehicle	moving	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	4	IGUI_SC_Objective_Shelter	Improve this shelter	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=improve_shelter}
+menu	in_vehicle	moving	lf/person:sc-o0-subject/tasks:sc-o0-subject/UI_SC_Context_AssignObjective	5	IGUI_SC_Objective_Meal	Eat with company	enabled	-	-	issue:sc-o0-subject:assign_objective:{kind=share_a_proper_meal}
+menu	in_vehicle	moving	lf/person:sc-o0-subject	7	personal:sc-o0-subject	Personal	group	-	-	-
+menu	in_vehicle	moving	lf/person:sc-o0-subject/personal:sc-o0-subject	1	UI_SC_Nickname_Give	Give nickname...	enabled	-	-	bound:sc-o0-subject
+menu	in_vehicle	moving	lf/person:sc-o0-subject/personal:sc-o0-subject	2	leaf:sc-o0-subject:dismiss	Dismiss...	enabled	-	-	issue:sc-o0-subject:dismiss:-
+menu	in_vehicle	moving	lf	2	squad	Squad commands	group	-	-	-
+menu	in_vehicle	moving	lf/squad	1	UI_SC_Action_WhistleRegroup	Whistle: regroup followers	enabled	-	-	signal:whistle
+menu	in_vehicle	moving	lf/squad	2	UI_SC_Action_HandSignHold	Hand sign: hold	enabled	-	-	signal:hold
+menu	in_vehicle	moving	lf/squad	3	UI_SC_Action_HandSignFallBack	Hand sign: fall back to me	enabled	-	-	signal:fall_back
+menu	in_vehicle	moving	lf/squad	4	UI_SC_Action_HandSignCeaseFire	Hand sign: cease fire	enabled	-	-	signal:cease_fire
+menu	in_vehicle	moving	lf/squad	5	UI_SC_Action_HandSignFire	Hand sign: fire	enabled	-	-	signal:fire
+state	dismissed	still_loaded	unrecruited	dismissed	registered
+menu	dismissed	still_loaded	.	1	ContextMenu_Medical_Check	Medical Check	enabled	-	-	callback
+menu	dismissed	still_loaded	.	2	talk:sc-o0-subject	Talk to Alice King	enabled	-	-	bound:sc-o0-subject
+callback	dismissed	still_loaded	talk:sc-o0-subject	screen:talk:sc-o0-subject
+interaction	dismissed	still_loaded	doing	enabled	-	-
+interaction	dismissed	still_loaded	status	enabled	-	-
+interaction	dismissed	still_loaded	encourage	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	dismissed	still_loaded	follow	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	dismissed	still_loaded	stay	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	dismissed	still_loaded	regroup	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	dismissed	still_loaded	retreat	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	dismissed	still_loaded	guard	disabled	UI_SC_Disabled_RecruitedOnly	-
+interaction	dismissed	still_loaded	send_home	disabled	Alice King has not joined you.	-
+state	dismissed	unregistered	unrecruited	dismissed	unregistered
+empty	dismissed	unregistered

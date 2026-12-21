@@ -3685,6 +3685,18 @@ $decisionLoopFiles = @(
     (Join-Path $Gameplay 'decision_delegates_work.lua'),
     (Join-Path $Gameplay 'decision_delegates_harness.lua')) }
 
+$decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
+    if ([IO.Path]::GetFileName($file) -ceq 'decision_loop_contracts.lua') {
+        Join-Path $Gameplay 'decision_order_probe.lua'
+    } else {
+        $file
+    }
+})
+@{ Name = 'decision-order'; Extended = $true
+    Golden = (Join-Path $Gameplay 'decision_order.golden.txt'); Files = $decisionOrderFiles + @(
+    (Join-Path $Gameplay 'decision_loop_fixture.lua'),
+    (Join-Path $Gameplay 'decision_order_harness.lua')) }
+
 @{ Name = 'decision-loop-survival-handoff'; Extended = $true
     Files = $decisionLoopFiles + @(
     (Join-Path $Client 'SCCommands.lua'),
@@ -3804,6 +3816,16 @@ $decisionLoopFiles = @(
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'camp_job_type_matrix_harness.lua')) }
+@{
+    Name = 'stock-order-contract'
+    Extended = $true
+    Golden = (Join-Path $Core 'stock-order-contract.golden.txt')
+    Files = @(
+        (Join-Path $Shared 'SCNamespace.lua')
+        (Join-Path $Shared 'SCOrderContract.lua')
+        (Join-Path $Core 'stock_order_contract_harness.lua')
+    )
+}
 . (Join-Path $PSScriptRoot 'NativeActionMatrices.ps1')
 . (Join-Path $PSScriptRoot 'NativeWorkKit.ps1')
 Get-ScNativeWorkKitGroups -ProjectRoot $ProjectRoot

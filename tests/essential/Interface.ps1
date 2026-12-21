@@ -1203,4 +1203,43 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCPickupUILayoutFixture.lua'),
     (Join-Path $Client 'SCPickupUI.lua'),
     (Join-Path $UI 'SCPickupUILayoutTests.lua')) }
+@{
+    Name='interface-companion-menu-baseline'
+    Golden=(Join-Path $UI 'companion-menu.golden.txt')
+    Extended=$true
+    Files=@(
+        (Join-Path $UI 'SCMedicalContextFixture.lua')
+        (Join-Path $Shared 'SCNamespace.lua')
+        (Join-Path $Shared 'SCStableValue.lua')
+        (Join-Path $Shared 'SCSearchDefinition.lua')
+        (Join-Path $Shared 'SCCall.lua')
+        (Join-Path $Shared 'SCEmmaAccess.lua')
+        (Join-Path $Shared 'SCSaveSections.lua')
+        (Join-Path $Shared 'SCForceEntryState.lua')
+        (Join-Path $Shared 'SCCustody.lua')
+        (Join-Path $Shared 'SCCustodyWorkChecks.lua')
+        (Join-Path $Shared 'SCCampJobs.lua')
+        (Join-Path $GameRoot 'media/lua/shared/ISBaseObject.lua')
+        (Join-Path $GameRoot 'media/lua/server/BuildingObjects/ISBuildingObject.lua')
+        (Join-Path $GameRoot 'media/lua/client/ISUI/ISContextMenu.lua')
+        (Join-Path $Client 'SCContextMenu.lua')
+        (Join-Path $Client 'SCMedicalUI.lua')
+        (Join-Path $Client 'SCNames.lua')
+        (Join-Path $Client 'SCObjectives.lua')
+        (Join-Path $Client 'SCGuardPost.lua')
+        (Join-Path $Client 'SCInteraction.lua')
+        (Join-Path $Client 'SCForceEntry.lua')
+        (Join-Path $Client 'SCExpeditionPhases.lua')
+        (Join-Path $Client 'SCSupplyCategories.lua')
+        (Join-Path $Client 'SCExpeditionKinds.lua')
+        (Join-Path $Client 'SCExpeditionTargets.lua')
+        (Join-Path $Client 'SCExpeditionNotes.lua')
+        (Join-Path $Client 'SCExpeditionTrapLine.lua')
+        (Join-Path $Client 'SCExpedition.lua')
+        (Join-Path $Client 'SCHomeTrip.lua')
+        (Join-Path $Client 'SCUIContext.lua')
+        (Join-Path $UI 'companion_menu_labels.lua')
+        (Join-Path $UI 'companion_menu_capture.lua')
+    )
+}
 } | ForEach-Object { Add-ScNativeStarterSeam (Set-ScTestGroupGameOrder $_) }

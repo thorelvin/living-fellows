@@ -437,7 +437,7 @@ def main() -> int:
     require(not missing_commands, "missing command validation names: " + ", ".join(missing_commands))
     require("payload.scope == \"group\"" in command_source and "issueGroupAtomic" in command_source,
             "group-scoped atomic dispatch contract missing")
-    require('return false, "non_groupable"' in command_source and "groupableCommands" in command_source,
+    require('if OrderContract.group(command) ~= "atomic" then return false, "non_groupable" end' in command_source,
             "group dispatch must reject immediate non-rollback commands")
     require("issueGroupVehicle" in command_source and "group_partial_nonrollback" in command_source
             and "issued_nonrollback" in command_source,

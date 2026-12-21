@@ -128,6 +128,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Downtime)\.lua$') {
             'LivingFellows/42/media/lua/client/SCDowntimeRespect.lua'
         }
+        if ($production.Name -contains 'SCCommands.lua') {
+            'LivingFellows/42/media/lua/shared/SCOrderContract.lua'
+        }
         if ($production.Name -contains 'SCUI.lua') {
             'LivingFellows/42/media/lua/client/SCCompanionView.lua'
         }
