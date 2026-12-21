@@ -1271,12 +1271,16 @@ local function mostRecentFailure(actor)
     return nil
 end
 
-function Supervisor.summary(actor, readOnly)
+function Supervisor.summary(actor, readOnly, activityOnly)
     if actor == nil then return nil end
     if readOnly ~= true then Supervisor.update(actor) end
     local token = activeByActor[actor]
     local native = token == nil and nativeSnapshot(actor) or nil
     local source = token or native
+    if activityOnly then
+        if not source then return nil end
+        return { active = true, owner = source.owner or "none", action = source.action or "idle" }
+    end
     local failure = mostRecentFailure(actor)
     -- Public feedback must never attach another task's cooldown to this failure.
     local retry = failure and Supervisor.retryStatus(actor, failure.action,

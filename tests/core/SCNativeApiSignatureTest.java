@@ -600,6 +600,13 @@ public final class SCNativeApiSignatureTest {
         skillTrainingFailure.setAccessible(true);
         require("".equals(skillTrainingFailure.invoke(null)),
                 "companion skill training contract failed: " + skillTrainingFailure.invoke(null));
+        Class<?> perkInfo = Class.forName("zombie.characters.IsoGameCharacter$PerkInfo");
+        require(method(character, "getPerkList").getReturnType() == java.util.ArrayList.class
+                        && method(perkInfo, "getLevel").getReturnType() == int.class
+                        && perkInfo.getField("perk").getType() == Class.forName("zombie.characters.skills.PerkFactory$Perk")
+                        && method(bridge, "readCompanionSkillLevels", companion,
+                                Class.forName("se.krka.kahlua.vm.KahluaTable")).getReturnType() == boolean.class,
+                "live companion skill reader signatures changed");
         require(method(bridge, "isSkillTrainingReady").getReturnType() == boolean.class
                         && method(bridge, "getSkillTrainingFailure").getReturnType() == String.class
                         && method(bridge, "readSkillMultipliers", character,

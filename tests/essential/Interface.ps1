@@ -1241,9 +1241,24 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
         (Join-Path $Client 'SCExpedition.lua')
         (Join-Path $Client 'SCHomeTrip.lua')
         (Join-Path $Client 'SCCommands.lua')
+        (Join-Path $Shared 'SCAddonText.lua')
+        (Join-Path $Client 'SCInteractions.lua')
         (Join-Path $Client 'SCUIContext.lua')
         (Join-Path $UI 'companion_menu_labels.lua')
         (Join-Path $UI 'companion_menu_capture.lua')
     )
 }
+@{ Name = 'interface-addon-interactions'; Files = @(
+    (Join-Path $UI 'SCMedicalContextFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCOrderContract.lua'),
+    (Join-Path $Shared 'SCOrderRegistry.lua'),
+    (Join-Path $GameRoot 'media/lua/shared/ISBaseObject.lua'),
+    (Join-Path $GameRoot 'media/lua/client/ISUI/ISContextMenu.lua'),
+    (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCInteractions.lua'),
+    (Join-Path $UI 'addon_interactions_harness.lua')) }
 } | ForEach-Object { Add-ScNativeStarterSeam (Set-ScTestGroupGameOrder $_) }

@@ -345,5 +345,30 @@ local reuse = assert(P.spawn(request(nil, "walker", false)))
 assert(P.spawnStatus(reuse) == "pending" and P.namedPersonFinished(walkerRecord),
     "a previous actor cannot restore under a reused key")
 
+reset()
+local orphan = assert(P.spawn(request("missing.owner", "waiting")))
+local accepted = assert(P.spawn(request("missing.owner", "existing")))
+local orphanId, acceptedId = tickets[1].profile.id, tickets[2].profile.id
+local frozen = assert(P.export())
+P.reset()
+assert(P.restore(frozen))
+held[orphanId], held[acceptedId] = true, true
+SC.Persistence.pendingPeopleRecord = function(id)
+    if id == acceptedId then
+        return { id = id, recruited = true, source = "missing.owner", key = "existing" }
+    end
+    return { id = id, recruited = true, source = "different.owner", key = "waiting" }
+end
+P.bindOwnerCheck(function(owner) return owner ~= "missing.owner" end)
+P.pulse()
+P.pulse()
+assert(P.spawnStatus(orphan) == "failed" and messages == 1 and #tickets == 2,
+    "a missing owner may not defer or dispatch an unresolved native arrival")
+assert(P.find("missing.owner", "waiting") == nil
+    and P.spawnStatus(accepted) == "spawned" and P.find("missing.owner", "existing") == acceptedId,
+    "an already committed companion keeps their original source and key")
+P.bindOwnerCheck(nil)
+SC.Persistence.pendingPeopleRecord = nil
+
 print = previousPrint
 SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true"

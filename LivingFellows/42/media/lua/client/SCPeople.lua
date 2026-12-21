@@ -26,6 +26,7 @@ end
 local ledger = empty()
 local active, arrivals, pendingFates = {}, {}, {}
 local recovering, settling = false, false
+local ownerPresent
 
 local function U() return SC.GameplayUtil end
 local function validOwner(owner)
@@ -515,6 +516,16 @@ local function finish(handle, session, request)
     end
 end
 
+function People.bindOwnerCheck(check)
+    ownerPresent = check
+end
+
+local function savedActorOwns(request)
+    local persistence = SC.Persistence
+    local saved = persistence.pendingPeopleRecord and persistence.pendingPeopleRecord(request.id)
+    return owns(saved, request)
+end
+
 local function reconcile()
     if not recovering or not SC.Persistence or SC.Persistence.restoreStatus() ~= true then return end
     recovering = false
@@ -522,9 +533,13 @@ local function reconcile()
         if request.state == "pending" and not active[handle] then
             local record = SC.Registry.byId(request.id)
             local stored = byStoredId(request.id)
-            if owns(record, request) and isLive(record) or owns(stored, request) then
+            local orphan = request.owner ~= "builtin" and ownerPresent and ownerPresent(request.owner) == false
+            -- An exact saved actor is already a person even when their
+            -- arrival receipt was still pending at the save boundary.
+            if owns(record, request) and isLive(record) or owns(stored, request)
+                or orphan and savedActorOwns(request) then
                 if not settle(handle, "spawned") then recovering = true end
-            elseif storedOrPending(request.id) and not stored then
+            elseif not orphan and storedOrPending(request.id) and not stored then
                 recovering = true
             elseif settle(handle, "failed", "spawn_interrupted") then
                 print("[LivingFellows][people] unresolved arrival " .. request.id .. " spawn_interrupted")

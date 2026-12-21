@@ -2021,10 +2021,71 @@ local function stableSummaryCopy(value, path)
     return copied
 end
 
+local function describeMotion(actor, state, player, public)
+    local vehicleStatus
+    if public then
+        if SC.Vehicle and SC.Vehicle.isNativeSeated and SC.Vehicle.isNativeSeated(actor) then
+            vehicleStatus = { status = "in_vehicle" }
+        end
+    elseif SC.Vehicle and (type(SC.Vehicle.statusFor) == "function"
+        or type(SC.Vehicle.manifestStatus) == "function") then
+        local statusMethod = SC.Vehicle.statusFor or SC.Vehicle.manifestStatus
+        local ok, value = pcall(statusMethod, actor, player)
+        if ok and type(value) == "table" then vehicleStatus = value end
+    end
+    local scavengeStatus
+    if not public and SC.Encounter and type(SC.Encounter.status) == "function" then
+        local ok, value = pcall(SC.Encounter.status, actor)
+        if ok and type(value) == "table" then scavengeStatus = value end
+    end
+    local actionSummary
+    if SC.ActionSupervisor and type(SC.ActionSupervisor.summary) == "function" then
+        local ok, value = pcall(SC.ActionSupervisor.summary, actor, true, public)
+        if ok and type(value) == "table" then actionSummary = value end
+    end
+    local ladder = SC.LadderNavigation and SC.LadderNavigation.status(actor)
+    local ladderActivity
+    if ladder and ladder.phase == "climbing" then
+        ladderActivity = ladder.down and "climb_down_ladder" or "climb_ladder"
+    elseif ladder and ladder.phase == "exit" then
+        ladderActivity = "clearing_ladder"
+    end
+    local nativeSeated = vehicleStatus and (vehicleStatus.status == "in_vehicle"
+        or vehicleStatus.status == "waiting_safe_exit") or false
+    local activity = ladderActivity or actionSummary and actionSummary.active == true
+        and actionSummary.action or currentActivity(actor, state, public)
+    return activity, actionSummary, vehicleStatus, nativeSeated, scavengeStatus
+end
+
+local function publicSummary(id, actor, entry, player)
+    if not actor then
+        return { id = id, health = 0, alive = false, order = "unavailable", activity = "unavailable" }
+    end
+    local state = states[actor]
+    if not state then
+        local saved = entry and entry.state
+        local savedOrder = saved and saved.order
+        local data = rawModData(actor)
+        local recruited = entry and entry.recruited
+        if recruited == nil and data then recruited = data.SC_Recruited end
+        local flatOrder = entry and type(entry.order) == "string" and entry.order or nil
+        local order = data and data.SC_Order
+        if order == nil then order = flatOrder or (savedOrder and savedOrder.current)
+            or (recruited and "follow" or "wander") end
+        state = { order = order }
+    end
+    local health = U().nativeHealth(actor)
+    local activity, actionSummary, vehicleStatus = describeMotion(actor, state, player, true)
+    return { id = id, actor = actor, order = state.order, activity = activity,
+        health = health, alive = not U().isDead(actor) and health > 0,
+        actionSummary = actionSummary, vehicleStatus = vehicleStatus }
+end
+
 -- Read-only query in the behavioral sense: it does not create command state,
 -- write mod data, reserve objects, move actors, or change any subsystem.
 function Commands.describe(companionId, player, public)
     local actor, entry = U().resolveActor(companionId)
+    if public then return publicSummary(companionId, actor, entry, player) end
     if not actor then
         return {
             id = companionId,
@@ -2073,7 +2134,7 @@ function Commands.describe(companionId, player, public)
         if ok then medical = value end
     end
     medical = medical or { health = U().nativeHealth(actor), wounds = {}, woundCount = 0, knoxInfected = false, infectionLevel = 0 }
-    local performance = not public and SC.Performance or nil
+    local performance = SC.Performance
     local inventoryStarted = performance and type(performance.preciseNowMs) == "function"
         and performance.preciseNowMs() or nil
     local supplies = inventorySummary(actor)
@@ -2128,32 +2189,7 @@ function Commands.describe(companionId, player, public)
         local ok, value = pcall(SC.Autonomy.summary, actor)
         if ok and type(value) == "table" then autonomy = value end
     end
-    local vehicleStatus
-    if SC.Vehicle and (type(SC.Vehicle.statusFor) == "function"
-        or type(SC.Vehicle.manifestStatus) == "function") then
-        local statusMethod = SC.Vehicle.statusFor or SC.Vehicle.manifestStatus
-        local ok, value = pcall(statusMethod, actor, player)
-        if ok and type(value) == "table" then vehicleStatus = value end
-    end
-    local scavengeStatus
-    if not public and SC.Encounter and type(SC.Encounter.status) == "function" then
-        local ok, value = pcall(SC.Encounter.status, actor)
-        if ok and type(value) == "table" then scavengeStatus = value end
-    end
-    local actionSummary
-    if SC.ActionSupervisor and type(SC.ActionSupervisor.summary) == "function" then
-        local ok, value = pcall(SC.ActionSupervisor.summary, actor, true)
-        if ok and type(value) == "table" then actionSummary = value end
-    end
-    local ladder = SC.LadderNavigation and SC.LadderNavigation.status(actor)
-    local ladderActivity
-    if ladder and ladder.phase == "climbing" then
-        ladderActivity = ladder.down and "climb_down_ladder" or "climb_ladder"
-    elseif ladder and ladder.phase == "exit" then
-        ladderActivity = "clearing_ladder"
-    end
-    local nativeSeated = vehicleStatus and (vehicleStatus.status == "in_vehicle"
-        or vehicleStatus.status == "waiting_safe_exit") or false
+    local activity, actionSummary, vehicleStatus, nativeSeated, scavengeStatus = describeMotion(actor, state, player, false)
     local result = {
         id = companionId,
         name = U().nameOf(actor),
@@ -2165,8 +2201,7 @@ function Commands.describe(companionId, player, public)
         fatigue = U().characterStatValue(actor, "FATIGUE", nil),
         distance = player and U().distance(actor, player) or math.huge,
         order = state.order,
-        activity = ladderActivity or actionSummary and actionSummary.active == true
-            and actionSummary.action or currentActivity(actor, state, public),
+        activity = activity,
         actionSummary = actionSummary,
         intent = currentIntent(actor),
         combatPlan = currentSquadPlan(actor),

@@ -6714,6 +6714,12 @@ function BaseLife.resident(actorId)
     return ensure().residents[actorId]
 end
 
+function BaseLife.readRole(actorId)
+    local baseId = document and document.activeBaseId
+    local resident = baseId and document.bases[baseId] and document.residents[actorId]
+    if resident and resident.baseId == baseId and residentPresent(actorId) then return resident.role end
+end
+
 function BaseLife.setRestriction(actorId, value, owner, observedRecord)
     if value ~= nil and not BaseLife.RESTRICTIONS[value] then
         return false, "invalid_restriction"

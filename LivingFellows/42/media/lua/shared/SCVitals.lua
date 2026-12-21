@@ -361,6 +361,22 @@ local function healthAdjustment(actor, delta)
     return { body = body, before = overall, after = expected, actorHealth = actorHealth, parts = rows }
 end
 
+local function liveNeed(stats, field)
+    local stat = characterStat(liveNeedStats[field])
+    local amount = stat and finite(invoke(stats, "get", nil, stat), nil) or nil
+    if amount == nil or amount < 0 or amount > 1 then return nil end
+    return amount, stat
+end
+
+function vitals.readNeeds(actor)
+    local values = {}
+    local stats = invoke(actor, "getStats", nil)
+    if stats then
+        for field in pairs(liveNeedStats) do values[field] = liveNeed(stats, field) end
+    end
+    return values
+end
+
 function vitals.prepareAdjustment(actor, change)
     local plan = { actor = actor, needs = {} }
     if change.health ~= nil then
@@ -371,9 +387,8 @@ function vitals.prepareAdjustment(actor, change)
         local stats = invoke(actor, "getStats", nil)
         if stats == nil then return nil end
         for field, delta in pairs(change.needs) do
-            local stat = characterStat(liveNeedStats[field])
-            local amount = stat and finite(invoke(stats, "get", nil, stat), nil) or nil
-            if amount == nil or amount < 0 or amount > 1 then return nil end
+            local amount, stat = liveNeed(stats, field)
+            if amount == nil then return nil end
             plan.needs[field] = { stat = stat, before = amount,
                 after = math.min(1, math.max(0, amount + delta)) }
         end

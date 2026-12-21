@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.447 - Person interactions and save recovery
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add guarded person interactions, preserve companion and named-person ownership when add-ons are removed, and add fast read-only person summaries.
+
 ## 0.27.446 - Companion adjustments and native departures
 
 Bridge protocol 42.22-isocompanion-41.

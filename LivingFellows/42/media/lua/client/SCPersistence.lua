@@ -5988,6 +5988,15 @@ function persistence.hasWorldHistory()
     return false
 end
 
+function persistence.pendingPeopleRecord(id)
+    local entry = pending[id]
+    local record = entry and entry.record
+    if record and record.source then
+        return { id = record.id, recruited = record.recruited,
+            source = record.source, key = record.key }
+    end
+end
+
 function persistence.isPending(id)
     return type(id) == "string" and pending[id] ~= nil
 end

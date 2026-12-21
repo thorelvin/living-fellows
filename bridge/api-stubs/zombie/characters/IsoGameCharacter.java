@@ -75,6 +75,15 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
         }
     }
 
+    public static class PerkInfo {
+        public int level;
+        public zombie.characters.skills.PerkFactory.Perk perk;
+
+        public int getLevel() { return level; }
+    }
+
+    public java.util.ArrayList<PerkInfo> getPerkList() { return null; }
+
     public static class XPMultiplier {
         public float multiplier;
         public int minLevel;

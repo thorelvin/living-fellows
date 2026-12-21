@@ -14,14 +14,26 @@ function Views.list()
     return SC.CompanionView.listIds()
 end
 
-function Views.get(id)
+local function read(metric, id, includePeople, details)
     local started = nowMs and nowMs()
-    local ok, snapshot = pcall(SC.CompanionView.snapshot, id, nil, true)
+    local ok, snapshot = pcall(SC.CompanionView.snapshot, id, nil, true, includePeople, details)
     if started ~= nil and recordMetric then
-        recordMetric("api.companions.get", nil, math.max(0, nowMs() - started))
+        recordMetric(metric, nil, math.max(0, nowMs() - started))
     end
     if ok then return snapshot end
     return nil
+end
+
+function Views.get(id)
+    return read("api.companions.get", id)
+end
+
+function Views.readCompanion(id)
+    return read("api.companions.get", id, false, true)
+end
+
+function Views.readPerson(id)
+    return read("api.people.get", id, true, true)
 end
 
 function Views.bindCamp(reader)

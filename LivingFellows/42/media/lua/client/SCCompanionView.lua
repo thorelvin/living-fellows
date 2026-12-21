@@ -171,7 +171,74 @@ function View.listIds()
     return ids
 end
 
-function View.snapshot(id, player, public, includePeople)
+local function statBand(value)
+    if not SC.StableValue.isFinite(value) or value < 0 or value > 1 then return nil end
+    if value >= 0.75 then return "severe" end
+    if value >= 0.50 then return "high" end
+    if value >= 0.25 then return "some" end
+    return "fine"
+end
+
+local function readNeeds(actor)
+    local needs = SC.Vitals.readNeeds(actor)
+    for name, amount in pairs(needs) do needs[name] = statBand(amount) end
+    return needs
+end
+
+local function readSkills(actor)
+    local skills = {}
+    local bridge = rawget(_G, "SCBridge")
+    if bridge then
+        -- Native PerkInfo fields aren't exposed to Lua in Build 42.23.
+        local ok, filled = SC.Call.static(bridge, "readCompanionSkillLevels", actor, skills)
+        if ok and filled == true then return skills end
+        skills = {}
+    end
+
+    local perks = SC.Call.value(actor, "getPerkList")
+    local list = SC.NativeList
+    if not perks or not list then return skills end
+    for index = 0, list.size(perks) - 1 do
+        local info = list.get(perks, index)
+        local level = SC.Call.value(info, "getLevel")
+        if type(level) == "number" and level > 0 and level <= 10 and math.floor(level) == level then
+            local id = SC.Call.value(info.perk, "getId")
+            if type(id) == "string" and id ~= "" then skills[id] = level end
+        end
+    end
+    return skills
+end
+
+local function readPersonality(live, saved, folk)
+    local voice = folk and type(saved.folkFacts) == "table" and saved.folkFacts.voice
+    if not SC.FolkDefinition or not SC.FolkDefinition.isPersonality(voice) then
+        local definition = folk and SC.Oddballs and SC.Oddballs.definition(folk)
+        voice = definition and definition.recruitedVoice
+    end
+    if SC.FolkDefinition and SC.FolkDefinition.isPersonality(voice) then return voice end
+    local trait = live and live.personalityProfile or saved.personality
+    if SC.Personality then return SC.Personality.voice(trait) end
+    return "practical"
+end
+
+local emptyState = {}
+local function addDetails(snapshot, record, actor, source, folk)
+    local saved = record.state or emptyState
+    local live = actor and SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor)
+    snapshot.source = source or record.source or "builtin"
+    snapshot.key = record.key
+    snapshot.personality = readPersonality(live, saved, folk)
+    if record.recruited and SC.BaseLife and SC.BaseLife.readRole then
+        snapshot.role = SC.BaseLife.readRole(record.id)
+    end
+    if actor then
+        snapshot.skills = readSkills(actor)
+        snapshot.needs = readNeeds(actor)
+        if SC.Relationship then snapshot.mood = SC.Relationship.mood(live or saved.personality) end
+    end
+end
+
+function View.snapshot(id, player, public, includePeople, details)
     local registry, ui = SC.Registry, SC.UI
     if type(id) ~= "string" or not registry or not ui
         or type(registry.byId) ~= "function" or type(ui.describeSnapshotEntry) ~= "function" then
@@ -179,10 +246,10 @@ function View.snapshot(id, player, public, includePeople)
     end
     local record = registry.byId(id)
     if not record then return nil end
-    if public and record.recruited ~= true then
-        local strangers = SC.PeopleStrangers
-        if not includePeople or not strangers or not (strangers.is(record) or strangers.isFolk(record)) then return nil end
-    end
+    local recruited = record.recruited == true
+    local strangers = SC.PeopleStrangers
+    if public and not recruited and (not includePeople or not strangers
+        or not (strangers.is(record) or strangers.isFolk(record))) then return nil end
     local row, showNicknames = ui.describeSnapshotEntry(record.actor or record, player, public)
     local actor = row.actor == record.actor and row.actor or nil
     local vehicle = row.vehicleStatus and row.vehicleStatus.status
@@ -198,13 +265,21 @@ function View.snapshot(id, player, public, includePeople)
         activity = public and publicActivity(row) or stableId(activities, "activity", row.activity),
         onTrip = row.expeditionMember == true,
     }
-    -- Unobserved and unloaded actors carry no location, health or seat facts.
     if actor ~= nil then
         snapshot.inVehicle = vehicle == "in_vehicle" or vehicle == "waiting_safe_exit"
         snapshot.health = healthBand(row.health)
         snapshot.x = coordinate(actor, "getX")
         snapshot.y = coordinate(actor, "getY")
         snapshot.z = coordinate(actor, "getZ")
+    end
+    if details then
+        local source, folk
+        if strangers and strangers.source then source, folk = strangers.source(record) end
+        addDetails(snapshot, record, actor, source, folk)
+    end
+    if includePeople then
+        snapshot.recruited = recruited
+        if not recruited then snapshot.order, snapshot.activity, snapshot.role = nil, nil, nil end
     end
     return snapshot
 end

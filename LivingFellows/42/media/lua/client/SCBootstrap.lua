@@ -283,6 +283,7 @@ require "SCSupport"
 require "SCUI"
 require "SCViewControl"
 require "SCSteering"
+require "SCInteractions"
 require "SCUIContext"
 require "SCDiaryUI"
 require "SCTerminalLines"
@@ -704,6 +705,7 @@ local function onInitGlobalModData(isNewGame)
         SC.ApiHost.seal()
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
+            SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
         end
     end
     SC.SupplyCategories.seal()

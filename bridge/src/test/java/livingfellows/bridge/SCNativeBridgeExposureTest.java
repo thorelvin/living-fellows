@@ -618,6 +618,7 @@ public final class SCNativeBridgeExposureTest {
                 + "SC_TEST_COMPANION_XP_API = SCBridge.isSkillTrainingReady() == true\n"
                 + "    and SCBridge.getSkillTrainingFailure() == ''\n"
                 + "    and SCBridge.readSkillMultipliers(nil, {}) == -1\n"
+                + "    and SCBridge.readCompanionSkillLevels(nil, {}) == false\n"
                 + "    and companionXp:getXP(SC_TEST_AXE) == 0\n"
                 + "    and companionXp:getMultiplier(SC_TEST_AXE) == 0\n"
                 + "companionXp:addXpMultiplier(SC_TEST_AXE, 2.5, 1, 10)\n"

@@ -353,6 +353,7 @@ livingfellows/42/media/lua/client/scuicontext.lua
 livingfellows/42/media/lua/client/scui.lua
 livingfellows/42/media/lua/client/scviewcontrol.lua
 livingfellows/42/media/lua/client/scsteering.lua
+livingfellows/42/media/lua/client/scinteractions.lua
 livingfellows/42/media/lua/client/scdiaryui.lua
 livingfellows/42/media/lua/client/scterminallines.lua
 livingfellows/42/media/lua/client/scterminalknowledge.lua

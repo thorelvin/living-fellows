@@ -1426,6 +1426,25 @@ public final class SCBridge {
         return failure.isEmpty() ? "" : "XP API changed: " + failure;
     }
 
+    /** Copies the current nonzero skill levels of this exact, owned companion. */
+    public static boolean readCompanionSkillLevels(SCNativeCompanion actor, KahluaTable out) {
+        if (out == null || !onGameThread() || !isOwned(actor)) return false;
+        try {
+            List<IsoGameCharacter.PerkInfo> perks = actor.getPerkList();
+            if (perks == null) return false;
+            for (IsoGameCharacter.PerkInfo info : perks) {
+                if (info == null || info.perk == null) continue;
+                int level = info.getLevel();
+                if (level < 1 || level > 10) continue;
+                String id = info.perk.getId();
+                if (id != null && !id.isEmpty()) put(out, id, level);
+            }
+            return true;
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
     /**
      * Copies a character's skill-book multipliers into {@code out} as flat
      * groups of four values (perk ID, multiplier, minimum level, maximum
