@@ -5,6 +5,21 @@ local U, N = SC.GameplayUtil, SC.NativeActions
 local isWorkActive, finishWork, cancelWork = N.isWorkActive, N.finishWork, N.cancelWork
 local interactionAccess = U.directInteractionAccess
 local amount = 0.25
+local function inspectCleaner(item)
+    local fluid = item and item.fluid
+    if not fluid then return nil end
+    return { amount = fluid.amount, usable = fluid.amount >= ZomboidGlobals.CleanBloodBleachAmount }
+end
+
+SC.CleaningSupplies = {
+    inspect = inspectCleaner,
+    carried = function(actor)
+        local tool, bottle = actor.matrixCleanTool, actor.matrixCleanBottle
+        local info = inspectCleaner(bottle)
+        if tool and info and info.usable and actor.inventory:contains(tool)
+            and actor.inventory:contains(bottle) then return tool, bottle end
+    end,
+}
 Fluid = Fluid or {}
 Fluid.Bleach = Fluid.Bleach or "matrix_bleach"
 ItemTag.CLEAN_STAINS = ItemTag.CLEAN_STAINS or "matrix_clean_stains"

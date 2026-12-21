@@ -1028,6 +1028,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCFieldWork.lua'),
     (Join-Path $Client 'SCMedicKit.lua'),
     (Join-Path $Client 'SCLogistics.lua'),
+    (Join-Path $Client 'SCFarmWork.lua')
+    (Join-Path $Shared 'SCNativeList.lua')
     (Join-Path $Core 'field_work_harness.lua')) }
 @{ Name = 'farming'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

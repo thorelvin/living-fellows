@@ -876,7 +876,7 @@ function Yard.update(actor, baseState, job)
     end
     local ropes = {}
     for _, receipt in ipairs(target.ropes) do ropes[#ropes + 1] = ropeFor(actor, receipt) end
-    local started, reason = native.startLogStack(actor, {
+    local started, reason = Yard.startLogStack(actor, {
         logs = logs, ropes = ropes, square = square, jobId = job.id,
         validate = function()
             local current = SC.BaseLife.job(job.id)
@@ -1189,7 +1189,7 @@ function Yard.updateUnstack(actor, square, job)
         clearUnstack(actor, square, job)
         return false, "log_yard_inputs_changed", nil, true
     end
-    local started, reason = native.startLogUnstack(actor, {
+    local started, reason = Yard.startLogUnstack(actor, {
         bundle = source.item, count = receipt.count, square = square, jobId = job.id,
         validate = function()
             return SC.BaseLife.job(job.id) == job and job.target.yardUnstack == receipt
@@ -1357,6 +1357,98 @@ function Yard.takeOne(actor, destination, job)
     local room, roomReason = canCarryLog(actor, tied.item, false)
     if not room then return false, roomReason end
     return Yard.beginUnstack(actor, square, tied, destination.zoneId, job)
+end
+
+do
+    local function startLogCraft(actor, intent, unstack)
+        local native = SC.NativeActions
+        if not actor or type(intent) ~= "table" or type(intent.validate) ~= "function"
+            or intent.validate() ~= true then
+            return false, "log_yard_inputs_changed"
+        end
+        if type(require) == "function" then pcall(require, "Entity/TimedActions/ISHandcraftAction") end
+        local names = { [2] = "Two", [3] = "Three", [4] = "Four" }
+        local ground, carried, recipeName
+        if unstack then
+            if not names[intent.count] or not intent.bundle then return false, "log_yard_inputs_changed" end
+            ground, carried = { intent.bundle }, {}
+            recipeName = "Base.Unstack" .. names[intent.count] .. "Logs"
+        else
+            if type(intent.logs) ~= "table" or #intent.logs ~= 4
+                or type(intent.ropes) ~= "table" or #intent.ropes ~= 2 then
+                return false, "log_yard_inputs_changed"
+            end
+            ground, carried, recipeName = intent.logs, intent.ropes, "Base.MakeFourLogStack"
+        end
+        local recipe = SC.NativeActionSupport.craftRecipe(recipeName)
+        if not recipe or not ISHandcraftAction or not ItemContainer then
+            return false, "log_yard_native_recipe_unavailable"
+        end
+        local inputsOk, inputs = native.invoke(recipe, "getInputs")
+        if not inputsOk or SC.NativeActionSupport.nativeListSize(inputs) ~= (unstack and 1 or 2) then
+            return false, "log_yard_native_recipe_changed"
+        end
+        local manual, seen = {}, {}
+        for index = 0, SC.NativeActionSupport.nativeListSize(inputs) - 1 do
+            local input = SC.NativeActionSupport.nativeListGet(inputs, index)
+            local _, count = native.invoke(input, "getIntAmount")
+            local _, keep = native.invoke(input, "isKeep")
+            local _, io = native.invoke(recipe, "getIndexForIO", input)
+            count = tonumber(count)
+            if keep ~= false or (unstack and count ~= 1)
+                or (not unstack and count ~= 4 and count ~= 2) or seen[count]
+                or tonumber(io) == nil then return false, "log_yard_native_recipe_changed" end
+            seen[count] = true
+            manual[io] = SC.NativeActionSupport.newJavaList((unstack or count == 4) and ground or carried)
+            if not manual[io] then return false, "log_yard_native_list_unavailable" end
+        end
+        local made, floor = pcall(ItemContainer.new, "floor", intent.square, nil)
+        if not made or not floor then return false, "log_yard_floor_unavailable" end
+        local _, floorItems = native.invoke(floor, "getItems")
+        for _, item in ipairs(ground) do
+            if not native.invoke(floorItems, "add", item) then return false, "log_yard_floor_unavailable" end
+        end
+        local record, why = native.prepareWorkInventory(actor, carried, nil, nil)
+        if not record then return false, why end
+        local containers = SC.NativeActionSupport.newJavaList({ actor:getInventory(), floor })
+        local madeAction, action = pcall(ISHandcraftAction.new, ISHandcraftAction, actor,
+            recipe, containers, nil, nil, manual, nil, nil, 1, 0)
+        if not madeAction or not action then
+            native.restoreWorkInventory(actor, record)
+            return false, "log_yard_native_action_unavailable"
+        end
+        record.baseJobId = intent.jobId
+        -- Craft consumption can leave a stale getContainer() reference. Only
+        -- physically surviving rope may return to its bag or previous hand.
+        record.verifySurvivingItems = true
+        local valid, performRecipe = action.isValid, action.performRecipe
+        action.isValid = function(self)
+            return intent.validate() == true and valid(self) == true
+        end
+        -- Vanilla owns animations, sounds, consumption, the output and ropeItems.
+        -- A persisted attempt receipt forbids replay after an ambiguous interruption.
+        action.performRecipe = function(self)
+            if self.lfStackAttempted or intent.validate() ~= true then return end
+            self.lfStackAttempted = true
+            intent.onAttempt()
+            local okay, failure = pcall(performRecipe, self)
+            local output = unstack and {} or nil
+            if self.logic then
+                local created = SC.NativeActionSupport.newJavaList({})
+                if created and native.invoke(self.logic, "getCreatedOutputItems", created) then
+                    if unstack then
+                        for i = 0, SC.NativeActionSupport.nativeListSize(created) - 1 do output[#output + 1] = SC.NativeActionSupport.nativeListGet(created, i) end
+                    elseif SC.NativeActionSupport.nativeListSize(created) == 1 then output = SC.NativeActionSupport.nativeListGet(created, 0) end
+                end
+            end
+            intent.onResult(output, okay)
+            if not okay then error(failure) end
+        end
+        return native.queueTrackedWork(actor, action, record, unstack and "unstack_logs" or "stack_logs")
+    end
+
+    function Yard.startLogStack(actor, intent) return startLogCraft(actor, intent, false) end
+    function Yard.startLogUnstack(actor, intent) return startLogCraft(actor, intent, true) end
 end
 
 return Yard

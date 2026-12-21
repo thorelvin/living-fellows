@@ -43,6 +43,17 @@ NATIVE_STARTER_NAMES = {
     "startVehicleWash", "startVehicleWashFill", "startWeaponEquip",
 }
 
+# Native-only recipe checks and action setup extracted with the K2 starters.
+# Both the source file and qualified Lua declaration identify these bodies.
+NATIVE_STARTER_HELPERS = {
+    "client/SCLogYard.lua": ("startLogCraft",),
+    "client/SCTrapCraftWork.lua": (
+        "Work.campRecipeStatus", "Work.refreshTrapRecipeUnlocks", "Work.trapRecipeStatus",
+        "trapCraft.startCraft",
+    ),
+}
+
+
 PREFIX_EXAMPLES = {
     "missing_build_supply:": "Base.Plank",
     "missing_tool:": "Base.Hammer",
@@ -130,7 +141,12 @@ def false_returns(lua, first=0, stop=None):
                 yield reason
 
 
-def controller_false_returns(lua):
+def controller_false_returns(lua, file):
+    helper_starts = {
+        first
+        for name in NATIVE_STARTER_HELPERS.get(file, ())
+        for first, _ in lua.function(name)
+    }
     cursor = 0
     words = lua.words
     for start in lua.find(["function"]):
@@ -144,7 +160,7 @@ def controller_false_returns(lua):
         else:
             while words[name + 1] in {".", ":"}:
                 name += 2
-        if words[name] in NATIVE_STARTER_NAMES:
+        if start in helper_starts or words[name] in NATIVE_STARTER_NAMES:
             yield from false_returns(lua, cursor, start)
             cursor = skip_function(lua.tokens, start)
     yield from false_returns(lua, cursor)
@@ -581,7 +597,7 @@ def collect(root):
         if len(matches) != 1:
             raise ValueError(f"expected one job owner module SC{owner}.lua")
         file = matches[0]
-        for reason in controller_false_returns(load(file)):
+        for reason in controller_false_returns(load(file), file):
             inventory.add(reason, file)
     return inventory.render(), model, retry_limits(load(CONFIG))
 

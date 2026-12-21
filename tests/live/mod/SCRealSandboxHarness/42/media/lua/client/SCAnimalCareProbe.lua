@@ -156,8 +156,8 @@ local function setup(H)
         if #samples < 256 then samples[#samples+1] = SC.Performance.preciseNowMs()-start end
         return a,b,c
     end
-    local startAnimal = SC.NativeActions.startAnimal
-    SC.NativeActions.startAnimal = function(actor,intent)
+    local startAnimal = SC.AnimalWork.startAnimal
+    SC.AnimalWork.startAnimal = function(actor,intent)
         local result,reason=startAnimal(actor,intent)
         if result then
             P.lastAction=ISTimedActionQueue.getTimedActionQueue(actor).current

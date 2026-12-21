@@ -860,7 +860,7 @@ function RecipeReading.useful(actor, item, budget)
     if not budget or budget.remaining <= 0 or not isLiterature(item) then return false end
     budget.remaining = budget.remaining - 1
     if not readingEligible(actor, item) then return false end
-    local native = SC.NativeActions
+    local native = SC.TrapCraftWork
     local names = native.recipeLiterature(actor, item)
     if names and budget.preferTraps then
         for _, name in ipairs(names) do
@@ -1042,8 +1042,8 @@ local function campReadingActivity(actor, recipeBudget, recipesOnly)
 end
 
 function RecipeReading.budget(actor)
-    local native, base = SC.NativeActions, SC.BaseLife
-    if not native or type(native.recipeLiterature) ~= "function"
+    local native, base = SC.TrapCraftWork, SC.BaseLife
+    if not SC.NativeActions or not native or type(native.recipeLiterature) ~= "function"
         or not base or type(base.isInside) ~= "function" or base.isInside(actor) ~= true then return nil end
     local hours = gameHours()
     if not hours then return nil end
@@ -3671,8 +3671,8 @@ local function startCareActivity(actor, state, activity, current)
 end
 
 function RecipeReading.start(actor, activity, now)
-    local native, utility = SC.NativeActions, U()
-    if not native or type(native.startRecipeReading) ~= "function" then
+    local native, utility = SC.TrapCraftWork, U()
+    if not SC.NativeActions or not native or type(native.startRecipeReading) ~= "function" then
         return false, "recipe_reading_unavailable"
     end
     local state, item = stateFor(actor), activity.item
@@ -4088,8 +4088,8 @@ local function startCleanBase(actor, activity, now)
         or U().directInteractionAccess(actor, activity.square) ~= true then
         return false, "clean_stain_unavailable"
     end
-    if not SC.NativeActions
-        or type(SC.NativeActions.startCleanBlood) ~= "function" then
+    local cleaning = SC.CleaningSupplies
+    if not SC.NativeActions or not cleaning or type(cleaning.startCleanBlood) ~= "function" then
         return false, "native_cleaning_unavailable"
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
@@ -4097,7 +4097,7 @@ local function startCleanBase(actor, activity, now)
             SC.Navigation.cancel, actor, "cleaning_interaction")
     end
     local amount = cleaningLiquidAmount(activity.material)
-    local started, reason = SC.NativeActions.startCleanBlood(actor,
+    local started, reason = cleaning.startCleanBlood(actor,
         activity.square, activity.item, activity.material)
     if started ~= true then return false, reason or "native_cleaning_rejected" end
     activity.cleanerBefore = amount

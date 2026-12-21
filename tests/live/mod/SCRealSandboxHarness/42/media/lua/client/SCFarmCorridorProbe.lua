@@ -502,7 +502,7 @@ function Probe.step(H, current, check, result, setPhase)
             local stopped, stopReason = readyNativeAction(SC, f.actors[1])
             result(stopped and "PASS" or "FAIL", "farm_live_fill_actor_ready",
                 tostring(stopReason))
-            local started, detail = SC.NativeActions.startFarm(f.actors[1], {
+            local started, detail = SC.FarmWork.startFarm(f.actors[1], {
                 operation = "fill_water", item = f.fillCan, object = f.source.object,
             })
             if not check("farm_live_fill_started", started == true,
@@ -555,7 +555,7 @@ function Probe.step(H, current, check, result, setPhase)
             local stopped, stopReason = readyNativeAction(SC, f.actors[1])
             result(stopped and "PASS" or "FAIL", "farm_live_water_actor_ready",
                 tostring(stopReason))
-            local started, detail = SC.NativeActions.startFarm(f.actors[1], {
+            local started, detail = SC.FarmWork.startFarm(f.actors[1], {
                 operation = "water", item = f.fillCan, square = f.crop.square,
                 plant = f.crop.plant, uses = 1,
             })

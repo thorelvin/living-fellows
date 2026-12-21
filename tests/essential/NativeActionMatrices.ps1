@@ -62,6 +62,8 @@ $matrixShared = @(
                 'SCNativeActions.lua', 'SCDecision.lua', 'SCGeneratorServices.lua', 'SCVehicleUpkeep.lua')) {
             Join-Path $Client $name
         }
+        (Join-Path $Client 'SCCleaningSupplies.lua')
+        (Join-Path $Client 'SCTrapCraftWork.lua')
         (Join-Path $Core 'native_review_gaps_harness.lua')
     )
 }
@@ -81,6 +83,8 @@ $matrixShared = @(
                 'SCVehicleUpkeep.lua', 'SCFarmStorage.lua', 'SCMedicKit.lua', 'SCManureWork.lua')) {
             Join-Path $Client $name
         }
+        (Join-Path $Client 'SCFarmWork.lua')
+        (Join-Path $Client 'SCCleaningSupplies.lua')
         (Join-Path $Core 'native_missing_starters_stock_fixture.lua')
         (Join-Path $GameRoot 'media/lua/shared/Vehicles/TimedActions/ISInflateTire.lua')
         (Join-Path $GameRoot 'media/lua/shared/Vehicles/TimedActions/ISWashVehicle.lua')

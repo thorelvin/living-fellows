@@ -143,6 +143,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^(?:SCOddball[A-Z].*|SCOddballs|SCTerminalLockRival)\.lua$') {
             'LivingFellows/42/media/lua/client/SCOddballKit.lua'
         }
+        if ($production.Name -cmatch '^SC(?:NativeActions|TrapperWork|TrapCraftWork|LogYard)\.lua$') {
+            'LivingFellows/42/media/lua/client/SCNativeActionSupport.lua'
+        }
     )
     foreach ($relative in $providers) {
         $name = [IO.Path]::GetFileName($relative)

@@ -1385,7 +1385,7 @@ local function prepareCleaningMixture(actor, state, job)
     -- sources can be plumbed and keep their native available-water reading.
     if not (prep.stage == "water" and prep.waterSource) then donorInfo = C.inspect(source) else donorInfo = nil end
     local proof = { version = 1, credit = 0 }
-    local accepted, actionReason = SC.NativeActions.startCleaningFluidTransfer(
+    local accepted, actionReason = SC.CleaningSupplies.startCleaningFluidTransfer(
         actor, source, bucket, needed, job.id, prep.stage == "water" and prep.waterSource ~= nil, proof)
     if accepted ~= true then return nil, actionReason, true end
     prep.nativePending, prep.beforeAmount, prep.requested = true, info.amount, needed

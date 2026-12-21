@@ -118,7 +118,7 @@ STEPS = {
         if nest:getEggsNb()<1 then return false,"egg was not added" end
         local okay,why=place(H,s,s.base.x+3,s.base.y-1)
         if not okay then return false,why end
-        return SC.NativeActions.startAnimal(s.actor,{operation="animal_egg",nest=nest,object=hutch,
+        return SC.AnimalWork.startAnimal(s.actor,{operation="animal_egg",nest=nest,object=hutch,
             validate=function() return true end})
     end},
     {name="shear_sheep",perk="Husbandry",timeout=60000,start=function(H,s,SC,U)
@@ -126,7 +126,7 @@ STEPS = {
         if not ewe then return false,why end
         local shears=s.actor:getInventory():AddItem("Base.SheepShears")
         if not shears then return false,"shears missing" end
-        return SC.NativeActions.startAnimal(s.actor,{operation="animal_shear",object=ewe,item=shears,
+        return SC.AnimalWork.startAnimal(s.actor,{operation="animal_shear",object=ewe,item=shears,
             validate=function() return true end,shearOwns=function() return true end,
             shearResult={before=function() return true,{} end,after=function() return true end}})
     end},
@@ -139,7 +139,7 @@ STEPS = {
         local bucket=s.actor:getInventory():AddItem("Base.Bucket")
         if not bucket then return false,"bucket missing" end
         bucket:getFluidContainer():Empty()
-        return SC.NativeActions.startAnimal(s.actor,{operation="animal_milk",object=ewe,item=bucket,
+        return SC.AnimalWork.startAnimal(s.actor,{operation="animal_milk",object=ewe,item=bucket,
             validate=function() return true end,milkGuard=function() return true end,
             milkCommit=function() return true end,milkResult={}})
     end},
@@ -183,7 +183,7 @@ function Probe.harvest(H,s,SC,owner)
     local okay,why=place(H,s,sq:getX(),sq:getY()-1)
     if not okay then return false,why end
     s.lastOwner=owner
-    return SC.NativeActions.startFarm(s.actor,{operation="harvest",plant=client})
+    return SC.FarmWork.startFarm(s.actor,{operation="harvest",plant=client})
 end
 
 function Probe.sow(H,s,SC)
@@ -210,7 +210,7 @@ function Probe.sow(H,s,SC)
     if not seed then return false,"carrot seed missing" end
     local okay,why=place(H,s,sq:getX(),sq:getY()-1)
     if not okay then return false,why end
-    return SC.NativeActions.startFarm(s.actor,{operation="sow",item=seed,cropType="Carrots",plant=client})
+    return SC.FarmWork.startFarm(s.actor,{operation="sow",item=seed,cropType="Carrots",plant=client})
 end
 
 function Probe.playerHarvest(H,s)

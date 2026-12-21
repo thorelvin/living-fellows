@@ -520,4 +520,113 @@ function C.reset(actor)
     else camps, inventories = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }) end
 end
 SC.provideRole("cleaningSupplies", "CleaningSupplies")
+-- Stock Build 42 cleaning chooses its own wall/floor scrub pose and commits
+-- the bleach/cleaning-liquid cost and stain removal. Keep its native queue
+-- ownership and restore the companion's previous hand items afterward.
+function C.startCleaningFluidTransfer(actor, source, bucket, amount, jobId, fromWorld, proof)
+    local native = SC.NativeActions
+    amount = tonumber(amount)
+    if not actor or not source or not bucket or not amount or amount ~= amount
+        or amount <= 0 or amount > 2.001 or not SC.role("cleaningWork")
+        or SC.role("cleaningWork").canMixCleaning(actor, jobId, source, bucket, fromWorld) ~= true then
+        return false, "cleaning_transfer_invalid"
+    end
+    local items = fromWorld and { bucket } or { source, bucket }
+    local record, reason = native.prepareWorkInventory(actor, items, bucket, nil)
+    if not record then return false, reason end
+    local action, created
+    if fromWorld then
+        created, action = pcall(ISTakeWaterAction.new, ISTakeWaterAction,
+            actor, bucket, source, select(2, native.invoke(source, "isTaintedWater")) == true)
+        if created and action then
+            if not native.limitWorkWaterFill(actor, action, amount, function()
+                return SC.role("cleaningWork").canMixCleaning(actor, jobId, source, bucket, true)
+            end) or action.waterUnit + 0.0001 < amount then
+                native.restoreWorkInventory(actor, record)
+                return false, "cleaning_carry_capacity_low"
+            end
+        end
+    elseif type(ISFluidContainer) == "table" and type(ISFluidTransferAction) == "table" then
+        local _, donor = native.invoke(source, "getFluidContainer")
+        local _, receiver = native.invoke(bucket, "getFluidContainer")
+        if donor and receiver then
+            local a, b = ISFluidContainer:new(donor), ISFluidContainer:new(receiver)
+            created, action = pcall(ISFluidTransferAction.new, ISFluidTransferAction,
+                actor, a, donor, b, receiver, amount)
+        end
+    end
+    if not created or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "cleaning_transfer_action_unavailable"
+    end
+    -- ISFluidUtil's UI validator falls back to getPlayer(). This instance is
+    -- owned by the exact LF actor and never changes that global validator.
+    action.isValid = function(self)
+        if self.character ~= actor or not SC.role("cleaningWork") or SC.role("cleaningWork").canMixCleaning(
+            actor, jobId, source, bucket, fromWorld) ~= true then return false end
+        if fromWorld then
+            return self.item == bucket and self.waterObject == source
+                and select(2, native.invoke(source, "hasFluid")) == true
+        end
+        if self.source:getOwner() ~= source or self.target:getOwner() ~= bucket then return false end
+        return FluidContainer.CanTransfer(self.source:getFluidContainer(), self.target:getFluidContainer()) == true
+    end
+    if proof then
+        -- Observe native accounting at each effect boundary, without changing
+        -- its transfer algorithm or replacing fluid lost between callbacks.
+        proof.observed = type(action.update) == "function" and type(action.complete) == "function"
+        for _, method in ipairs({ "update", "complete" }) do
+            local native = action[method]
+            if type(native) == "function" then
+                action[method] = function(self, ...)
+                    if proof.uncertain or proof.inFlight or not self:isValid() then
+                        self:forceStop() return false
+                    end
+                    local before = SC.role("cleaningSupplies").inspect(bucket)
+                    local donor = not fromWorld and SC.role("cleaningSupplies").inspect(source) or nil
+                    if not before or not fromWorld and not donor then proof.uncertain = true return false end
+                    proof.inFlight = true
+                    local okay, result = pcall(native, self, ...)
+                    local after = SC.role("cleaningSupplies").inspect(bucket)
+                    local debit = not fromWorld and SC.role("cleaningSupplies").inspect(source) or nil
+                    local credit = after and after.amount - before.amount
+                    if not okay or not credit or credit < -0.0001
+                        or credit > amount + 0.001
+                        or not fromWorld and (not debit or math.abs(donor.amount - debit.amount - credit) > 0.001) then
+                        proof.uncertain = true
+                    else proof.observed = true proof.credit = (proof.credit or 0) + credit end
+                    proof.inFlight = nil
+                    if proof.uncertain then self:forceStop() return false end
+                    return result
+                end
+            end
+        end
+    end
+    record.baseJobId = jobId
+    return native.queueTrackedWork(actor, action, record, fromWorld and "cleaning_fill" or "cleaning_mix")
+end
+
+function C.startCleanBlood(actor, square, tool, cleaner)
+    local native = SC.NativeActions
+    if actor == nil or square == nil or tool == nil or cleaner == nil then
+        return false, "cleaning target and supplies are required"
+    end
+    if type(ISCleanBlood) ~= "table" or type(ISCleanBlood.new) ~= "function" then
+        return false, "native cleaning action is unavailable"
+    end
+    local twoHanded, checked = native.invoke(tool, "isTwoHandWeapon")
+    local secondary = checked and twoHanded == true and tool or cleaner
+    local record, prepareReason = native.prepareWorkInventory(actor,
+        { tool, cleaner }, tool, secondary)
+    if not record then return false, prepareReason end
+    local created, action = pcall(ISCleanBlood.new, ISCleanBlood,
+        actor, square, cleaner)
+    if not created or action == nil then
+        native.restoreWorkInventory(actor, record)
+        return false, created and "native cleaning action was not created"
+            or tostring(action)
+    end
+    return native.queueTrackedWork(actor, action, record, "clean_base")
+end
+
 return C

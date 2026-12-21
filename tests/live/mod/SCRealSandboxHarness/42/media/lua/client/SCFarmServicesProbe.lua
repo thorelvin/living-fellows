@@ -177,7 +177,8 @@ function P.step(H,current,check,result,setPhase)
         check("milk_empty_bucket",f.bucket:getFluidContainer():getAmount()<0.0001,"the original container is empty")
         photo(H,"milk-delivered") f.stage="milk_return" f.at=current
     elseif f.stage=="milk_return" then
-        local okay,why=SC.FarmWork.animalSupport.settle(f.actor,{},f.state) f.reason=why
+        f.milkReturnState=f.milkReturnState or {}
+        local okay,why=SC.FarmWork.animalSupport.settle(f.actor,f.milkReturnState,f.state) f.reason=why
         if not okay then return end
         check("milk_bucket_returned",f.source:getContainer():contains(f.bucket),"exact borrowed bucket returned to Farming storage")
         B.completeJob(f.milkJob.id,f.id,"acceptance_milk")

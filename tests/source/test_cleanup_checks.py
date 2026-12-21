@@ -13,7 +13,7 @@ from test_kahlua_headroom import LUA_ROOT, LuaScopes
 # Match registrations by lexical scope and callback, so line moves cannot hide
 # another discarded result. These callbacks only affect presentation or speech.
 ALLOWED = {
-    ("client/SCNativeActions.lua", "actions.startAnimal/cleanup", "self.stopSound"):
+    ("client/SCAnimalWork.lua", "A.startAnimal/cleanup", "self.stopSound"):
         "stop a shearing sound",
     ("client/SCNativeActions.lua", "firstAid.clearPresentation", "record.clearPresentation"):
         "clear optional action presentation",

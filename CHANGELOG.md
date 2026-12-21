@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.436 - Camp and field native work ownership
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved 11 camp, expedition and Log Yard starters to their feature owners and kept native work call order. The live farm probe now retains the bucket transfer between polls.
+
 ## 0.27.435 - Native work feature ownership
 
 Bridge protocol 42.22-isocompanion-41.

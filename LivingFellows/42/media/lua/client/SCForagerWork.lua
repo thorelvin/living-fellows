@@ -515,7 +515,7 @@ local function updatePick(actor, state, base, job)
         if moving ~= true then return finishVisit(actor, job, id, "forager_spot_unreachable", true) end
         if reason ~= "arrived" or not besideSpot(actor, tile) then return true, "forager_approaching" end
     end
-    local started, why = SC.NativeActions.startForaging(actor, {
+    local started, why = SC.Forage.startForaging(actor, {
         jobId = job.id, square = tile,
         validate = function()
             return Life().active() == base and Life().job(job.id) == job and job.reservedBy == id

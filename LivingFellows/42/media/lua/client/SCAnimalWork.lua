@@ -1498,7 +1498,7 @@ local function begin(actor, job, state, object, item, operation)
     elseif operation == "animal_clean_nest" then before = n(object, "getNestBoxDirt") end
     local started, detail = supervisor.commit(token, function()
         if operation == "fill_water" then
-            return SC.NativeActions.startFarm(actor, { operation = "fill_water",
+            return SC.FarmWork.startFarm(actor, { operation = "fill_water",
                 item = item, object = object, validate = function()
                     return SC.BaseLife.job(job.id) == job and job.reservedBy == U().idOf(actor)
                         and state.waterSource == object and support().waterSourceUsable(object)
@@ -1510,7 +1510,7 @@ local function begin(actor, job, state, object, item, operation)
         for _, loan in ipairs(state.animalLoans or {}) do
             if loan.borrowed then items[#items + 1] = loan.borrowed.item end
         end
-        return SC.NativeActions.startAnimal(actor, { operation = operation, item = item,
+        return A.startAnimal(actor, { operation = operation, item = item,
             object = object, high = job.target.high,
             items = #items > 0 and items or nil, water = items[2], cleaner = items[3],
             nest = state.animalEgg and state.animalEgg.nest,
@@ -2398,4 +2398,232 @@ end
 A.shearingSupport={findDevice=findDevice,refresh=refreshTarget,claim=claim,release=release,
     fail=fail,begin=begin,candidateAt=candidateAt,openJob=openJob}
 A.manureSupport={claim=claim,release=release,findDevice=findDevice,refreshTarget=refreshTarget}
+-- Run the stock animal action under the farm worker's existing job.
+function A.startAnimal(actor, intent)
+    local native = SC.NativeActions
+    if not actor or type(intent) ~= "table" or type(intent.validate) ~= "function"
+        or intent.validate() ~= true then return false, "animal_action_invalid" end
+    local item, object = intent.item, intent.object
+    local record, reason = native.prepareWorkInventory(actor, intent.items or (item and { item } or {}), item, nil)
+    if not record then return false, reason end
+    local action, created
+    if intent.operation == "animal_water" and ISFluidTransferAction and ISFluidContainer then
+        local _, donor = native.invoke(item, "getFluidContainer")
+        local _, receiver = native.invoke(object, "getFluidContainer")
+        if donor and receiver then
+            local amount = math.min(donor:getAmount(), math.max(0, intent.high - receiver:getAmount()))
+            if amount > 0 then
+                created, action = pcall(ISFluidTransferAction.new, ISFluidTransferAction,
+                    actor, ISFluidContainer:new(donor), donor, ISFluidContainer:new(receiver), receiver, amount)
+            end
+        end
+        if created and action then
+            -- The stock UI validator consults getPlayer(). Bind this instance
+            -- to its real companion, item and trough instead.
+            action.isValid = function(self)
+                return self.character == actor and self.source:getOwner() == item
+                    and self.target:getOwner() == object and intent.validate() == true
+                    and FluidContainer.CanTransfer(donor, receiver) == true
+            end
+            action.start = function(self)
+                self:setActionAnim("MixFluids")
+                self:setOverrideHandModels(item:getStaticModel(), nil)
+                self.sound = actor:playSound("AnimalFeederAddWater")
+            end
+        end
+    elseif intent.operation == "animal_feed" and ISInventoryTransferAction then
+        local okay, destination = native.invoke(object, "getContainer")
+        if okay and destination then
+            created, action = pcall(ISInventoryTransferAction.new, ISInventoryTransferAction,
+                actor, item, actor:getInventory(), destination, 100)
+            if created and action then
+                action.canMergeAction = function() return false end
+                local start, update = action.start, action.update
+                action.start = function(self)
+                    start(self)
+                    -- Stock transfer animation selects the local player's loot
+                    -- panel. Companions have no such panel; retain the native
+                    -- transfer and animation without that UI-only binding.
+                    self.selectedContainer = nil
+                end
+                action.update = function(self)
+                    actor:faceThisObject(object)
+                    return update(self)
+                end
+            end
+        end
+    elseif intent.operation=="animal_milk" and ISMilkAnimal
+        and type(intent.milkGuard)=="function" and type(intent.milkCommit)=="function"
+        and type(intent.milkResult)=="table" then
+        created,action=pcall(ISMilkAnimal.new,ISMilkAnimal,actor,object,item,intent.right==true,false)
+        if created and action then
+            local milk=action.milk
+            action.milk=function(self)
+                if self.character~=actor or self.animal~=object or self.bucket~=item
+                    or intent.validate()~=true then
+                    intent.milkResult.reason="animal_milk_interrupted" self:forceStop() return
+                end
+                local allowed,detail=intent.milkGuard()
+                if not allowed then
+                    intent.milkResult.reason=detail self:forceStop() return
+                end
+                local donor=object:getData():getMilkQuantity()
+                local amount=item:getFluidContainer():getAmount()
+                local okay=pcall(milk,self)
+                -- Native milk() retains animation, stress, XP, sync and its
+                -- measured animal transfer. Never replay or compensate it.
+                if not okay or self.bucket~=item or intent.milkCommit(donor,amount)~=true then
+                    intent.milkResult.reason="animal_milk_uncertain" self:forceStop()
+                end
+            end
+        end
+    elseif intent.operation=="animal_shear" and ISShearAnimal and type(intent.shearResult)=="table"
+        and type(intent.shearResult.before)=="function" and type(intent.shearResult.after)=="function"
+        and type(intent.shearOwns)=="function" then
+        created,action=pcall(ISShearAnimal.new,ISShearAnimal,actor,object,item)
+        if created and action then
+            local update=action.update
+            local result=intent.shearResult
+            local function cleanup(self)
+                if self.character~=actor or self.animal~=object then return end
+                pcall(self.stopSound,self)
+                native.invoke(actor,"setVariable","shearanimal",false)
+                if intent.shearOwns() then
+                    local _,behavior=native.invoke(object,"getBehavior")
+                    native.invoke(behavior,"setBlockMovement",false)
+                end
+            end
+            result.cleanup=function() cleanup(action) end
+            for _,method in ipairs({"stop","forceStop","perform","complete"}) do
+                local native=action[method]
+                action[method]=function(self,...)
+                    local okay,value
+                    if intent.shearOwns() then okay,value=pcall(native,self,...)
+                    elseif method=="complete" then okay,value=true,true
+                    else okay,value=pcall(ISBaseTimedAction[method],self,...) end
+                    cleanup(self)
+                    if not okay then result.reason="animal_shear_uncertain" return false end
+                    return value
+                end
+            end
+            action.update=function(self)
+                if self.character~=actor or self.animal~=object or self.shear~=item
+                    or intent.validate()~=true then result.reason="animal_shear_interrupted" self:forceStop() return end
+                local due=math.floor((self.timer+getGameTime():getMultiplier())/self.timePerLiter)>self.lastTimer
+                local proof,why
+                if due then
+                    local checked
+                    checked,proof,why=pcall(result.before)
+                    if not checked or not proof then
+                        result.reason=checked and why or "animal_shear_uncertain"
+                        self:forceStop() return
+                    end
+                end
+                local okay=pcall(update,self)
+                if proof then
+                    local checked,captured,reason=pcall(result.after,proof)
+                    if not checked or not captured then
+                        result.reason="animal_shear_uncertain" okay=false
+                    end
+                end
+                if not okay then result.reason="animal_shear_uncertain" self:forceStop() end
+            end
+        end
+    elseif intent.operation == "animal_soothe" and ISPetAnimal
+        and type(intent.sootheResult) == "table" and type(intent.shearOwns) == "function" then
+        -- Empty real hands before stock forceDropHeavyItems: retain bags/tools
+        -- in their inventory and restore them using the ordinary work record.
+        local a = native.invoke(actor, "setPrimaryHandItem", nil)
+        local b = native.invoke(actor, "setSecondaryHandItem", nil)
+        if a and b then created, action = pcall(ISPetAnimal.new, ISPetAnimal, actor, object) end
+        if created and action then
+            local result, nativeComplete = intent.sootheResult, action.complete
+            local attempted = false
+            local function cleanup()
+                if not intent.shearOwns() then return end
+                native.invoke(actor, "setVariable", "petanimal", false)
+                native.invoke(object, "clearVariable", "idleAction")
+                local _, behavior = native.invoke(object, "getBehavior")
+                native.invoke(behavior, "setBlockMovement", false)
+            end
+            result.cleanup = cleanup
+            local start = action.start
+            action.start = function(self)
+                if intent.validate() ~= true then self:forceStop() return end
+                return start(self)
+            end
+            action.complete = function(self)
+                if attempted then return result.applied == true end
+                if self.character ~= actor or self.animal ~= object or intent.validate() ~= true then return false end
+                attempted = true -- A failed native call is never replayed.
+                local okay, value = pcall(nativeComplete, self)
+                result.applied = okay and value == true
+                if not result.applied then result.reason = "animal_soothe_uncertain" end
+                cleanup()
+                return result.applied
+            end
+            -- Stock petting can commit from both the animation event and
+            -- complete(). Route both through that same once-only native call.
+            action.animEvent = function(self, event)
+                if event == "pettingFinished" then self:complete() self:forceStop() end
+            end
+            for _, method in ipairs({ "stop", "forceStop", "perform" }) do
+                action[method] = function(self, ...)
+                    cleanup()
+                    return ISBaseTimedAction[method](self, ...)
+                end
+            end
+        end
+    elseif intent.operation == "animal_egg" and ISHutchGrabEgg and intent.nest then
+        created, action = pcall(ISHutchGrabEgg.new, ISHutchGrabEgg, actor, intent.nest, object)
+        if created and action then
+            action.tree = object -- stock waitToStart otherwise faces an unset field
+            action.maxTime = action.timePerEgg + 5
+        end
+    elseif (intent.operation == "animal_open" or intent.operation == "animal_close")
+        and ISToggleHutchDoor and type(ISToggleHutchDoor.new)=="function" then
+        created, action = pcall(ISToggleHutchDoor.new, ISToggleHutchDoor, actor, object)
+    elseif intent.operation == "animal_hatch_open" and ISToggleHutchEggHatchDoor then
+        created, action = pcall(ISToggleHutchEggHatchDoor.new, ISToggleHutchEggHatchDoor, actor, object)
+    elseif intent.operation == "animal_clean_floor" and ISHutchCleanFloor then
+        created, action = pcall(ISHutchCleanFloor.new, ISHutchCleanFloor,
+            actor, object, intent.water, item, intent.cleaner)
+        if created and action then action.tree = object end
+    elseif intent.operation == "animal_clean_nest" and ISHutchCleanNest then
+        created, action = pcall(ISHutchCleanNest.new, ISHutchCleanNest, actor, object, nil)
+        if created and action then action.tree = object end
+    end
+    if not created or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "animal_native_action_unavailable"
+    end
+    local valid = action.isValid
+    action.isValid = function(self)
+        return self.character == actor and intent.validate() == true
+            and (type(valid) ~= "function" or valid(self) == true)
+    end
+    -- Native actions can change resources during update or perform. Validate
+    -- this instance at every effect boundary, never a global vanilla wrapper.
+    local committed=false
+    for _, method in ipairs({ "update", "perform", "complete" }) do
+        local native = action[method]
+        if type(native) == "function" then
+            action[method] = function(self, ...)
+                if method=="complete" and committed then return true end
+                local milkCleanup=(intent.operation=="animal_milk" or intent.operation=="animal_shear"
+                    or intent.operation=="animal_soothe") and method~="update"
+                if not milkCleanup and not (method=="perform" and committed) and (intent.validate() ~= true
+                    or method=="complete" and intent.beforeCommit and intent.beforeCommit()~=true) then
+                    if intent.operation=="animal_milk" then intent.milkResult.reason="animal_milk_interrupted" end
+                    self:forceStop() return false
+                end
+                local result=native(self, ...)
+                if method=="complete" and result==true then committed=true end
+                return result
+            end
+        end
+    end
+    return native.queueTrackedWork(actor, action, record, "farm_" .. intent.operation)
+end
+
 return A

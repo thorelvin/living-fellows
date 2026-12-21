@@ -104,12 +104,12 @@ end
 
 local function snareWanted(actor, role)
     if not SC.TrapCraftWork.needsTrap() then return false end
-    if role == "trapper" then return SC.NativeActions.trapRecipeStatus(actor, "MakeSnareTrap") == true end
+    if role == "trapper" then return SC.TrapCraftWork.trapRecipeStatus(actor, "MakeSnareTrap") == true end
     for _, id in ipairs(Life().dutyResidentIds()) do
         local resident = Life().resident(id)
         if resident and resident.role == "trapper" then
             local trapper = U().resolveActor(id)
-            if trapper and SC.NativeActions.trapRecipeStatus(trapper, "MakeSnareTrap") == true then return true end
+            if trapper and SC.TrapCraftWork.trapRecipeStatus(trapper, "MakeSnareTrap") == true then return true end
         end
     end
     return false

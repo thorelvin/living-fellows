@@ -3,6 +3,7 @@
 local SC = LivingFellows
 local FarmWork = SC.FarmWork
 local F = FarmLifecycleFixture
+SC_TEST_NATIVE_STARTERS.apply("FarmWork")
 local checks = 0
 
 local function check(condition, message)

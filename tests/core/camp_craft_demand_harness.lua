@@ -33,7 +33,7 @@ SC.BaseLife = {
 SC.GameplayUtil = { resolveActor = function() return actor end }
 local trapNeeded, knowledge, armed, hasSplint = false, true, false, false
 SC.TrapCraftWork = { needsTrap = function() return trapNeeded end }
-SC.NativeActions = { trapRecipeStatus = function() return knowledge end }
+SC.TrapCraftWork.trapRecipeStatus = function() return knowledge end
 SC.Combat = { weaponAvailability = function() return 0, armed and 1 or 0 end }
 SC.Medical = { hasSplint = function() return hasSplint end }
 

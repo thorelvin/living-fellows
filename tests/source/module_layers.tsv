@@ -21,6 +21,7 @@ client/SCLadderNavigation.lua	core	Movement and navigation
 client/SCLocomotion.lua	core	Movement and navigation
 client/SCNames.lua	core	Item and companion data
 client/SCNativeActions.lua	core	Native action family frozen in Package L
+client/SCNativeActionSupport.lua	core	Private helpers for existing native action owners
 client/SCNativeCombatActions.lua	core	Native action family frozen in Package L
 client/SCNativeFireActions.lua	core	Native action family frozen in Package L
 client/SCNativeFishingNets.lua	core	Native action family frozen in Package L

@@ -332,7 +332,7 @@ local function enqueue(actor, line, at, operation, fields)
     end
     if operation == "drop" then fields.square = U().squareOf(actor) end
     fields.operation, fields.jobId, fields.stand, fields.job = operation, state.jobId, nil, nil
-    local started, why = SC.NativeActions.startTrapping(actor, fields)
+    local started, why = SC.TrapperWork.startTrapping(actor, fields)
     if started then state.actionAt = siteKey(at) end
     return started, why
 end

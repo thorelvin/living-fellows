@@ -240,6 +240,8 @@ $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions
     'SCNativeActions.lua', 'SCActionSupervisor.lua', 'SCActor.lua', 'SCGameplayUtil.lua',
     'SCLocomotion.lua', 'SCVehicle.lua') | ForEach-Object { Join-Path $Client $_ }
 @{ Name = 'actor-action-isolation'; Files = @($lifecycleOwnerFiles) + @(
+    (Join-Path $Client 'SCAnimalWork.lua')
+    (Join-Path $Client 'SCManureWork.lua')
     (Join-Path $Essential 'lifecycle_harness.lua')) }
 @{ Name = 'bridge-editions'; Files = @($lifecycleOwnerFiles) + @(
     (Join-Path $Client 'SCScheduler.lua'),
@@ -461,6 +463,9 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $Client 'SCCampCraft.lua'),
+    (Join-Path $Client 'SCForage.lua')
+    (Join-Path $Client 'SCTrapCraftWork.lua')
+    (Join-Path $Client 'SCTrapperWork.lua')
     (Join-Path $Core 'native_action_contract_harness.lua')) }
 @{ Name = 'vitals-needs-persistence'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
@@ -637,6 +642,9 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCNativeWorkActions.lua'),
     (Join-Path $Client 'SCNativeMovementActions.lua'),
     (Join-Path $Client 'SCNativeActions.lua'),
+    (Join-Path $Client 'SCFarmWork.lua')
+    (Join-Path $Shared 'SCCustody.lua')
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua')
     (Join-Path $Core 'farm_xp_sharing_harness.lua')) }
 @{ Name = 'supervisor-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

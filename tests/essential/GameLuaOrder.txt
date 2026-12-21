@@ -25,6 +25,7 @@ livingfellows/42/media/lua/shared/scvitals.lua
 livingfellows/42/media/lua/client/scactionfeedback.lua
 livingfellows/42/media/lua/client/scactionsupervisor.lua
 livingfellows/42/media/lua/client/scbedgeometry.lua
+livingfellows/42/media/lua/client/scnativeactionsupport.lua
 livingfellows/42/media/lua/client/scgameplayutil.lua
 livingfellows/42/media/lua/client/sctopology.lua
 livingfellows/42/media/lua/client/scnativetraversalactions.lua

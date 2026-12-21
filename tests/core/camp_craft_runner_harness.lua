@@ -166,8 +166,8 @@ local requirements = {
     CarveSpear = { { types = { "Base.LongStick" }, count = 1 },
         { types = { "Base.KitchenKnife" }, count = 1, keep = true } },
 }
-SC_TEST_NATIVE_STARTERS.replace({
-    campRecipeStatus = function(_, name)
+local recipes = SC.TrapCraftWork
+recipes.campRecipeStatus = function(_, name)
         if requirements[name] then
             local copy = {}
             for index, row in ipairs(requirements[name]) do
@@ -176,9 +176,10 @@ SC_TEST_NATIVE_STARTERS.replace({
             return true, nil, copy
         end
         return false, "camp_recipe_unknown"
-    end,
-    trapRecipeStatus = function() return false end,
-    refreshTrapRecipeUnlocks = function() end,
+    end
+recipes.trapRecipeStatus = function() return false end
+recipes.refreshTrapRecipeUnlocks = function() end
+SC_TEST_NATIVE_STARTERS.replace({
     workActionStatus = function() return status end,
     pacingStatus = function() return pacing end,
     finishWork = function() status = nil; return true end,

@@ -428,7 +428,7 @@ end)()
     ready, reason = SC_TEST_NATIVE_STARTERS.startTrapCraft(actor, intent)
     check(not ready and reason == "trap_recipe_skill_required", "knowing it cannot waive the native skill")
     actor.known[snare], actor.level = false, 1
-    check(actions.refreshTrapRecipeUnlocks(actor) and actor.known[snare], "the native level hook unlocks the trap")
+    check(SC.TrapCraftWork.refreshTrapRecipeUnlocks(actor) and actor.known[snare], "the native level hook unlocks the trap")
     check(SC_TEST_NATIVE_STARTERS.startTrapCraft(actor, intent) and queue.current:performRecipe()
         and queue.current:performRecipe() and effects == 1 and observations == 1,
         "only native handcraft performs the exact-input recipe and emits one observed result")
@@ -451,9 +451,9 @@ end)()
             return true
         end }
     end }
-    local unknown = actions.recipeLiterature(actor, reading)
+    local unknown = SC.TrapCraftWork.recipeLiterature(actor, reading)
     check(unknown and #unknown == 2 and unknown[1] == fishing and unknown[2] == "Basic Mechanics"
-        and not actions.recipeLiterature(actor, skillBook), "stock recipes and native license names qualify")
+        and not SC.TrapCraftWork.recipeLiterature(actor, skillBook), "stock recipes and native license names qualify")
     local activity = {}
     check(SC_TEST_NATIVE_STARTERS.startRecipeReading(actor, {
         jobId = "read:camp", activity = activity, item = reading, validate = function() return true end,
@@ -462,8 +462,8 @@ end)()
             return #new == 2 and new[1] == fishing and new[2] == "Basic Mechanics"
         end,
     }) and actions.ownsDowntimeAction(actor, activity), "stock reading retains downtime ownership")
-    check(queue.current:complete() and queue.current:complete() and actions.nativeRecipeKnown(actor, fishing)
-        and not actions.recipeLiterature(actor, reading) and effects == 2 and observations == 2,
+    check(queue.current:complete() and queue.current:complete() and SC.TrapCraftWork.nativeRecipeKnown(actor, fishing)
+        and not SC.TrapCraftWork.recipeLiterature(actor, reading) and effects == 2 and observations == 2,
         "the stock reading effect is proved once and a known title is skipped")
     settle("read:camp")
 

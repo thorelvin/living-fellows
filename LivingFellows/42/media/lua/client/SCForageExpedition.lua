@@ -282,7 +282,7 @@ function Work.update(actor, scout, tripId, player, active, record)
     end
     local jobId = "forage:" .. tripId
     local zone = state.zone
-    local started, detail = SC.NativeActions.startForaging(actor, {
+    local started, detail = SC.Forage.startForaging(actor, {
         jobId = jobId, square = tile,
         validate = function()
             return active(actor) == scout and SC.Forage.spotPresent(zone, spot)

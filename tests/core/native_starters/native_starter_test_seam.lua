@@ -13,6 +13,17 @@ local owners = {
     startFarmFluidDeposit = "FarmStorage",
     startMedicKitTransfer = "MedicKit",
     startFarmManure = "ManureWork",
+    startTrapping = "TrapperWork",
+    startForaging = "Forage",
+    startAnimal = "AnimalWork",
+    startFarm = "FarmWork",
+    startCleaningFluidTransfer = "CleaningSupplies",
+    startCleanBlood = "CleaningSupplies",
+    startTrapCraft = "TrapCraftWork",
+    startCampCraft = "TrapCraftWork",
+    startRecipeReading = "TrapCraftWork",
+    startLogStack = "LogYard",
+    startLogUnstack = "LogYard",
 }
 local pending = {}
 

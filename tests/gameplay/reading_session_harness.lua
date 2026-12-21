@@ -314,7 +314,9 @@ do
     local _, _, _, _, available = D._readingForTests()
     local native, utility, oldBase = SC.NativeActions, SC.GameplayUtil, SC.BaseLife
     local originalNative = utility.copyShallow(native)
-    local originalStartRecipeReading = SC_TEST_NATIVE_STARTERS.startRecipeReading
+    local originalRecipeWork = SC.TrapCraftWork
+    local recipes = { noteRecipeLearned = function() end }
+    SC.TrapCraftWork = recipes
     local magazine = SC_READING_BOOK("Hunting", -1)
     local fishing = SC_READING_BOOK("Fishing", -1)
     local titles = { [magazine] = "MakeSnareTrap", [fishing] = "MakeFishingRod" }
@@ -343,12 +345,12 @@ do
         withdrawable = function() return true end,
         availableCountExact = function() return 1 end,
     }
-    native.recipeLiterature = function(reader, exact)
+    recipes.recipeLiterature = function(reader, exact)
         inspections = inspections + 1
         local name = titles[exact]
         if name and reader.learned ~= name then return { name } end
     end
-    native.isTrapRecipe = function(name) return name == "MakeSnareTrap" end
+    recipes.isTrapRecipe = function(name) return name == "MakeSnareTrap" end
     check(available(actor, actor.inventory.items, true) == nil and inspections == 0,
         "recipe reading honors the initial per-companion stagger")
     hours, dark = 13, true
@@ -437,6 +439,6 @@ do
         "the next daily pass rotates through the remaining marked shelf")
     SC.BaseLife, getGameTime = oldBase, nil
     SC_TEST_NATIVE_STARTERS.replace(originalNative)
-    SC_TEST_NATIVE_STARTERS.startRecipeReading = originalStartRecipeReading
+    SC.TrapCraftWork = originalRecipeWork
 end
 SC_TEST_REPORT = "READING_SESSION_PASS checks=" .. tostring(checks)

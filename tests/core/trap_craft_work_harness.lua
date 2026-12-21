@@ -119,9 +119,10 @@ SC.BaseWork = {
         return move(source or actor, storage, value), "base_supply_returned"
     end,
 }
+local recipes = SC.TrapCraftWork
+recipes.refreshTrapRecipeUnlocks = function() end
+recipes.trapRecipeStatus = function(_, name) return known and name == "MakeSnareTrap", nil, {} end
 SC_TEST_NATIVE_STARTERS.replace({
-    refreshTrapRecipeUnlocks = function() end,
-    trapRecipeStatus = function(_, name) return known and name == "MakeSnareTrap", nil, {} end,
     workActionStatus = function() return status end,
     pacingStatus = function() return pacing end,
     finishWork = function() status = nil; return true end,

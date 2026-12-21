@@ -2,7 +2,7 @@
 -- Camp crops are shared: whoever harvests one earns vanilla's harvest XP once,
 -- and a crop a companion sows is recorded as the player's.
 local SC = LivingFellows
-local actions = SC.NativeActions
+local FarmWork = SC.FarmWork
 local checks = 0
 local function check(value, reason)
     checks = checks + 1
@@ -28,8 +28,8 @@ local function plantAt(fields)
     return plant
 end
 
--- Stock ISHarvestPlantAction:complete in Build 42.22.2: XP for the planter,
--- then SFarmingSystem:harvest, which clears hasVegetable.
+-- In Build 42.23.0 single-player, ISHarvestPlantAction:complete grants the
+-- planter XP before SFarmingSystem:harvest clears hasVegetable.
 local function harvestAction(character, harvests)
     local action = { character = character, plant = { x = 10, y = 20, z = 0 } }
     function action:complete()
@@ -50,7 +50,7 @@ local function harvest(character, fields, harvests)
     local plant = fields == false and nil or plantAt(fields)
     if fields == false then plants["10,20,0"] = nil end
     local action = harvestAction(character, harvests)
-    check(actions.shareHarvestXp(character, action) == true, "harvest wrapper installs")
+    check(FarmWork.shareHarvestXp(character, action) == true, "harvest wrapper installs")
     check(action:complete() == true, "stock complete result is returned")
     return awards, plant
 end
@@ -90,7 +90,7 @@ local function sowAction(character)
 end
 local plot = plantAt({ state = "plow", hasVegetable = false })
 local sow = sowAction(companion)
-check(actions.recordCampSowing(companion, sow) == true and sow:complete() == true
+check(FarmWork.recordCampSowing(companion, sow) == true and sow:complete() == true
         and plot.owner == 0 and plot.saves == 1,
     "a crop a companion sows is recorded and saved as the player's")
 awards = {}
@@ -101,15 +101,15 @@ check(#awards == 1 and awards[1].player == player,
     "the player then earns vanilla's own XP for harvesting it")
 local occupied = plantAt({ state = "seeded", owner = 0 })
 sow = sowAction(companion)
-actions.recordCampSowing(companion, sow)
+FarmWork.recordCampSowing(companion, sow)
 sow:complete()
 check(occupied.owner == 0 and occupied.saves == 0, "a plot the stock action did not sow is left alone")
 local own = plantAt({ state = "plow" })
 sow = sowAction(player)
-actions.recordCampSowing(player, sow)
+FarmWork.recordCampSowing(player, sow)
 sow:complete()
 check(own.owner == 0 and own.saves == 0, "the player's own sowing needs no change")
-check(actions.shareHarvestXp(companion, {}) == false and actions.recordCampSowing(companion, {}) == false,
+check(FarmWork.shareHarvestXp(companion, {}) == false and FarmWork.recordCampSowing(companion, {}) == false,
     "an action without complete() is not wrapped")
 
 SFarmingSystem, getSpecificPlayer = previousSystem, previousPlayer

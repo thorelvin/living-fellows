@@ -1598,7 +1598,7 @@ function Field.update(actor, player, snapshot)
         end
         local okay, reason
         if order.kind == "harvest" then
-            okay, reason = SC.NativeActions.startFarm(actor,
+            okay, reason = SC.FarmWork.startFarm(actor,
                 { operation = "harvest", plant = object, square = square })
         else
             okay, reason = SC.LoggingWork.startChop(actor, point(square), axeIn(inventory, actorId),

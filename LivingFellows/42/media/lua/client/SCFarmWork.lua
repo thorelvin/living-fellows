@@ -1823,7 +1823,7 @@ local function startAction(actor, job, state, square, plant, operation)
     local transitioned, transitionReason = supervisor.transition(token, "committing")
     if transitioned ~= true then return fail(transitionReason or "farm_commit_rejected") end
     local started, reason = supervisor.commit(token, function()
-        return SC.NativeActions.startFarm(actor, {
+        return FarmWork.startFarm(actor, {
             operation = operation, item = item, square = square, plant = plant,
             object = state.waterSource, cropType = target.cropType,
             uses = operation == "water" and math.min(target.uses or 1, waterUses(item))
@@ -2014,7 +2014,7 @@ function FarmWork.update(actor, baseState, job, runtime)
         if not SC.AnimalWork then return false, "animal_work_unavailable", true end
         return SC.AnimalWork.update(actor, baseState, job, runtime, stateFor(actor, job))
     end
-    if not SC.NativeActions or type(SC.NativeActions.startFarm) ~= "function" then
+    if not SC.NativeActions or type(FarmWork.startFarm) ~= "function" then
         return false, "native_farming_unavailable", true
     end
     local target, zone = type(job.target) == "table" and job.target or {},
@@ -2499,5 +2499,140 @@ FarmWork.animalSupport = {
     waterSourceUsable = waterSourceUsable,
     threat = threatNearby, mark = mark, unmark = unmark, speak = speak,
 }
+
+do
+    local function serverPlant(plant)
+        local system = type(SFarmingSystem) == "table" and SFarmingSystem.instance or nil
+        if system == nil or type(plant) ~= "table" then return nil, nil end
+        local found, server = pcall(system.getLuaObjectAt, system, plant.x, plant.y, plant.z)
+        return found and type(server) == "table" and server or nil, system
+    end
+
+    local function campOwner()
+        local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+        local number = player and select(2, SC.Call.method(player, "getPlayerNum"))
+        return tonumber(number) or 0
+    end
+
+    -- Grants vanilla's SFarmingSystem:gainXp after a successful harvest that the
+    -- stock complete() skipped because someone else in this game planted the crop.
+    function FarmWork.shareHarvestXp(actor, timedAction)
+        local native = timedAction.complete
+        if type(native) ~= "function" then return false end
+        timedAction.complete = function(self, ...)
+            local server, system = serverPlant(self.plant)
+            local _, number = SC.Call.method(self.character, "getPlayerNum")
+            local mine = tonumber(number)
+            local owner = server and tonumber(server.owner) or nil
+            local share
+            if server and owner ~= nil and mine ~= nil and owner ~= mine and server.hasVegetable == true then
+                share = { health = tonumber(server.health) or 0, badCare = server.badCare == true }
+            end
+            local result = native(self, ...)
+            if share and server.hasVegetable ~= true and type(system.gainXp) == "function" then
+                pcall(system.gainXp, system, self.character, share)
+            end
+            return result
+        end
+        return true
+    end
+
+    -- Records a crop a companion sows as the player's, so the player's own harvest
+    -- of it earns vanilla XP as well. The owner field has no other use.
+    function FarmWork.recordCampSowing(actor, timedAction)
+        local native = timedAction.complete
+        if type(native) ~= "function" then return false end
+        timedAction.complete = function(self, ...)
+            local result = native(self, ...)
+            local server = serverPlant(self.plant)
+            local _, number = SC.Call.method(self.character, "getPlayerNum")
+            local mine = tonumber(number)
+            if server and mine ~= nil and tonumber(server.owner) == mine then
+                local owner = campOwner()
+                if owner ~= mine then
+                    server.owner = owner
+                    pcall(server.saveData, server)
+                end
+            end
+            return result
+        end
+        return true
+    end
+
+    function FarmWork.startFarm(actor, intent)
+        local native = SC.NativeActions
+        if actor == nil or type(intent) ~= "table" then
+            return false, "farm intent is required"
+        end
+        local operation = tostring(intent.operation or "")
+        local item = intent.item
+        local items = item and { item } or {}
+        local primary = item
+        local record, prepareReason = native.prepareWorkInventory(actor, items, primary, nil)
+        if not record then return false, prepareReason end
+
+        local created, timedAction
+        if operation == "plow" and type(ISPlowAction) == "table"
+            and type(ISPlowAction.new) == "function" and intent.square ~= nil then
+            created, timedAction = pcall(ISPlowAction.new, ISPlowAction,
+                actor, intent.square, item)
+        elseif operation == "sow" and type(ISSeedActionNew) == "table"
+            and type(ISSeedActionNew.new) == "function" and item ~= nil
+            and intent.cropType ~= nil and intent.plant ~= nil then
+            created, timedAction = pcall(ISSeedActionNew.new, ISSeedActionNew,
+                actor, item, intent.cropType, intent.plant)
+        elseif operation == "water" and type(ISWaterPlantAction) == "table"
+            and type(ISWaterPlantAction.new) == "function" and item ~= nil
+            and intent.square ~= nil then
+            local uses = math.max(1, math.floor(tonumber(intent.uses) or 1))
+            created, timedAction = pcall(ISWaterPlantAction.new, ISWaterPlantAction,
+                actor, item, uses, intent.square, 20 + 6 * uses)
+        elseif operation == "harvest" and type(ISHarvestPlantAction) == "table"
+            and type(ISHarvestPlantAction.new) == "function" and intent.plant ~= nil then
+            created, timedAction = pcall(ISHarvestPlantAction.new, ISHarvestPlantAction,
+                actor, intent.plant, 100)
+        elseif operation == "compost" and type(ISFertilizeAction) == "table"
+            and type(ISFertilizeAction.new) == "function" and item ~= nil
+            and intent.plant ~= nil then
+            created, timedAction = pcall(ISFertilizeAction.new, ISFertilizeAction,
+                actor, item, intent.plant, 100)
+        elseif operation == "cure" and type(ISCurePlantAction) == "table"
+            and type(ISCurePlantAction.new) == "function" and item ~= nil
+            and intent.plant ~= nil and intent.cure ~= nil then
+            local uses = math.max(1, math.floor(tonumber(intent.uses) or 1))
+            created, timedAction = pcall(ISCurePlantAction.new, ISCurePlantAction,
+                actor, item, uses, intent.plant, 10 * uses * 10, intent.cure)
+        elseif operation == "fill_water" and type(ISTakeWaterAction) == "table"
+            and type(ISTakeWaterAction.new) == "function" and item ~= nil
+            and intent.object ~= nil then
+            local taintedOk, tainted = native.invoke(intent.object, "isTaintedWater")
+            created, timedAction = pcall(ISTakeWaterAction.new, ISTakeWaterAction,
+                actor, item, intent.object, taintedOk and tainted == true)
+        else
+            native.restoreWorkInventory(actor, record)
+            return false, "native farm action is unavailable or incomplete: " .. operation
+        end
+        if not created or timedAction == nil then
+            native.restoreWorkInventory(actor, record)
+            return false, created and "farm action was not created" or tostring(timedAction)
+        end
+        if operation == "fill_water" and not native.limitWorkWaterFill(
+            actor, timedAction, intent.amount, intent.validate) then
+            native.restoreWorkInventory(actor, record)
+            return false, "farm_water_carry_capacity_low"
+        end
+        if operation == "harvest" then FarmWork.shareHarvestXp(actor, timedAction)
+        elseif operation == "sow" then FarmWork.recordCampSowing(actor, timedAction) end
+        if intent.farmerRole == true and tonumber(timedAction.maxTime) ~= nil
+            and tonumber(timedAction.maxTime) > 1 then
+            local multiplier = SC.Config.get("farmFarmerDurationMultiplier")
+            timedAction.maxTime = math.max(1, math.floor(timedAction.maxTime * multiplier))
+            if tonumber(timedAction.maxTimeInit) ~= nil then
+                timedAction.maxTimeInit = timedAction.maxTime
+            end
+        end
+        return native.queueTrackedWork(actor, timedAction, record, "farm_" .. operation)
+    end
+end
 
 return FarmWork
