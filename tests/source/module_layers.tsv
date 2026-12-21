@@ -22,6 +22,9 @@ client/SCLocomotion.lua	core	Movement and navigation
 client/SCNames.lua	core	Item and companion data
 client/SCNativeActions.lua	core	Native action family frozen in Package L
 client/SCNativeActionSupport.lua	core	Private helpers for existing native action owners
+client/SCNativeCarriedActions.lua	core	Private inventory and queue helpers for native actions
+client/SCNativeMedicalActions.lua	core	Native clinical action and receipt owner
+client/SCNativeHabitActions.lua	core	Native smoke and drink action and receipt owner
 client/SCNativeCombatActions.lua	core	Native action family frozen in Package L
 client/SCNativeFireActions.lua	core	Native action family frozen in Package L
 client/SCNativeFishingNets.lua	core	Native action family frozen in Package L

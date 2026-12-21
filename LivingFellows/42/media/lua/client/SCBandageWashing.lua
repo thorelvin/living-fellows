@@ -589,7 +589,7 @@ function W.update(actor, workState, job, context)
         if not act then return false, makeReason or 'dressing_wash_uncertain', true end
         local prepared, prepReason = SC.NativeCareActions.prepare(actor, act)
         if not prepared then return false, prepReason, true end
-        local started, startReason = SC.NativeActions.startDowntimeAction(actor, act, function()
+        local started, startReason = SC.NativeCareActions.startDowntimeAction(actor, act, function()
             return current(job, actor) and campWater(source, SC.BaseLife.active())
                 and U().directInteractionAccess(actor, source) == true
                 and semiSafe(actor, context)

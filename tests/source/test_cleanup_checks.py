@@ -15,7 +15,7 @@ from test_kahlua_headroom import LUA_ROOT, LuaScopes
 ALLOWED = {
     ("client/SCAnimalWork.lua", "A.startAnimal/cleanup", "self.stopSound"):
         "stop a shearing sound",
-    ("client/SCNativeActions.lua", "firstAid.clearPresentation", "record.clearPresentation"):
+    ("client/SCNativeMedicalActions.lua", "firstAid.clearPresentation", "record.clearPresentation"):
         "clear optional action presentation",
     ("client/SCNativeFireActions.lua", "cleanupPresentation", "action.stopSound"):
         "stop a fire-lighting sound",

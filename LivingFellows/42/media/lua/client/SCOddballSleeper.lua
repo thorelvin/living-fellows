@@ -225,7 +225,7 @@ function Sleeper.update(actor, player, runtime, intent, group)
         if not bottle then
             value.stage = "bag_quest"
             return false, "startled_bottle_unavailable" end
-        if SC.NativeActions and SC.NativeActions.startWeaponEquip and SC.Combat
+        if SC.NativeActions and SC.NativeCombatActions and SC.NativeCombatActions.startWeaponEquip and SC.Combat
             and select(1, U().call(actor, "getPrimaryHandItem")) ~= bottle then
             local drawing, why = SC.Combat.equipWeapon(actor, bottle, {
                 nextAction = "melee",

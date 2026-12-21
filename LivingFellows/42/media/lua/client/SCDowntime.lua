@@ -3622,12 +3622,13 @@ local function transitionActivity(activity, phase, detail)
 end
 
 local function startNativeCare(actor, state, activity, current)
-    if not SC.NativeActions or not SC.NativeActions.startDowntimeAction then
+    local nativeCare = SC.NativeCareActions
+    if not SC.NativeActions or not nativeCare or not nativeCare.startDowntimeAction then
         return false, "native_care_unavailable", state.active ~= activity and activity or nil
     end
     state.active = activity
     local definition = Activities.current(activity)
-    local accepted, reason = SC.NativeActions.startDowntimeAction(actor, activity, function()
+    local accepted, reason = nativeCare.startDowntimeAction(actor, activity, function()
         if states[actor] ~= state or state.active ~= activity
             or (commandState(actor).commandSerial or 0) ~= activity.commandSerial then return false end
         if definition and definition.mending and not SC.Tailoring.eligible(actor, commandState(actor)) then return false end
@@ -3755,8 +3756,8 @@ function SkillReading.observe(actor, activity, item, phase)
 end
 
 function SkillReading.start(actor, activity, now)
-    local native, utility = SC.NativeActions, U()
-    if not native or type(native.startSkillBookReading) ~= "function" then
+    local native, utility = SC.NativeCareActions, U()
+    if not SC.NativeActions or not native or type(native.startSkillBookReading) ~= "function" then
         return false, "skill_reading_unavailable"
     end
     local item, state = activity.item, stateFor(actor)

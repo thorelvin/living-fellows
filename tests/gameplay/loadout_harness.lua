@@ -157,6 +157,7 @@ local function testSparePadFit()
     local sc = LivingFellows
     local safe = { snapshot = { threats = {}, threatCount = 0, immediateCount = 0, pressure = 0 } }
     local previousNative, previousManager = sc.NativeActions, getScriptManager
+    local previousVisual = sc.NativeVisualActions
     local previousModuleType, previousInstance, previousCopy = moduleDotType, instanceItem, copyClothingItem
     local elbowLeft, elbowRight = "base:elbow_left", "base:elbow_right"
     local kneeLeft, kneeRight = "base:knee_left", "base:knee_right"
@@ -197,6 +198,8 @@ local function testSparePadFit()
         clearVisual = function() visual = "none" end,
         cancelVisual = function() visual = "cancelled" return true end,
         stopDirect = function(subject) subject.moving = false return true end,
+    }
+    sc.NativeVisualActions = {
         commitClothingVisual = function(subject, visualToken, original, unwear, fitted)
             check(visualToken == token and unwear == false
                     and subject.inventory:contains(original) and subject.inventory:contains(fitted),
@@ -280,6 +283,7 @@ local function testSparePadFit()
         registry[fellow.id], fellow.dead = nil, true
     end
     sc.NativeActions, getScriptManager = previousNative, previousManager
+    sc.NativeVisualActions = previousVisual
     moduleDotType, instanceItem, copyClothingItem = previousModuleType, previousInstance, previousCopy
 end
 testSparePadFit()

@@ -85,6 +85,8 @@ $matrixShared = @(
         }
         (Join-Path $Client 'SCFarmWork.lua')
         (Join-Path $Client 'SCCleaningSupplies.lua')
+        (Join-Path $Shared 'SCForceEntryState.lua')
+        (Join-Path $Client 'SCForceEntry.lua')
         (Join-Path $Core 'native_missing_starters_stock_fixture.lua')
         (Join-Path $GameRoot 'media/lua/shared/Vehicles/TimedActions/ISInflateTire.lua')
         (Join-Path $GameRoot 'media/lua/shared/Vehicles/TimedActions/ISWashVehicle.lua')

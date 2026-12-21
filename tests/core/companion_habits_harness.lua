@@ -46,19 +46,19 @@ SC.Logistics = {
     end,
 }
 local starts = 0
-SC_TEST_NATIVE_STARTERS.replace({
-    startSmoke = function(_, item, light)
-        assert(item == tobacco and light == igniter, "wrong native items")
-        starts = starts + 1
-        status = { active = true }
-        return true
-    end,
+SC.NativeHabitActions = {
     smokeStatus = function() return status end,
     cancelSmoke = function()
         status.active = false
         return true, "cancelled", status
     end,
-})
+}
+SC_TEST_NATIVE_STARTERS.startSmoke = function(_, item, light)
+    assert(item == tobacco and light == igniter, "wrong native items")
+    starts = starts + 1
+    status = { active = true }
+    return true
+end
 local H = SC.Habits
 local commands = { recruited = true, order = "base_duty" }
 local function calm(t)
@@ -142,7 +142,7 @@ local function bottle(amount, pure, toxic, kind, typeName)
     }
 end
 SC.GameplayUtil.itemType = function(item) return item.typeName end
-SC.NativeActions.canOpenHabitDrink = function(_, item)
+SC.NativeHabitActions.canOpenHabitDrink = function(_, item)
     local fluid = item:getFluidContainer()
     local fluidType = fluid:getPrimaryFluid():getFluidTypeString()
     return not fluid:isPoisonous() and fluid:getAmount() == fluid:getPrimaryFluidAmount(), fluidType
@@ -162,10 +162,10 @@ SC_TEST_NATIVE_STARTERS.startHabitDrink = function(_, item, cap)
     drinkStarts = drinkStarts + 1
     return true
 end
-SC.NativeActions.habitDrinkStatus = function()
+SC.NativeHabitActions.habitDrinkStatus = function()
     return {active = true, consumedLiters = 0.015}
 end
-SC.NativeActions.cancelHabitDrink = function()
+SC.NativeHabitActions.cancelHabitDrink = function()
     return true, "new_order", {active = false, consumedLiters = 0.015}
 end
 assert(H.poll(north, drink, commands, calm(78000), 78000) == nil and drinkStarts == 1)

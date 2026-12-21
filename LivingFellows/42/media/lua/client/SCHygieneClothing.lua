@@ -40,7 +40,8 @@ local function step(actor, owner, restoring, immediate)
     if receipt.actor~=actor or claims[actor]~=owner then return false,"hygiene_clothing_wrong_actor" end
     if U().isDead(actor) then release(actor,owner); return true end
     local native=SC.NativeActions
-    if not native or not native.startClothing or not native.restoreClothingNow then
+    local visual=SC.NativeVisualActions
+    if not native or not visual or not visual.startClothing or not visual.restoreClothingNow then
         return false,"native_clothing_unavailable"
     end
     local token=receipt.token
@@ -60,7 +61,7 @@ local function step(actor, owner, restoring, immediate)
                 Primary=select(1,U().call(actor,"getPrimaryHandItem")),
                 Secondary=select(1,U().call(actor,"getSecondaryHandItem")),
             }
-            if status~="completed" or not native.commitClothingVisual(actor,token,row.item,not restoring) then
+            if status~="completed" or not visual.commitClothingVisual(actor,token,row.item,not restoring) then
                 return false,"hygiene_clothing_interrupted"
             end
             if before then for _,side in ipairs({"Primary","Secondary"}) do
@@ -97,9 +98,9 @@ local function step(actor, owner, restoring, immediate)
             local function owns() return claims[actor]==owner and owner.hygieneWardrobe==receipt
                 and receipt.owns() and not U().isDead(actor) end
             if immediate then
-                if not native.restoreClothingNow(actor,row.item,row.location,owns) then return false,"hygiene_clothing_restore_pending" end
+                if not visual.restoreClothingNow(actor,row.item,row.location,owns) then return false,"hygiene_clothing_restore_pending" end
             else
-                local started,why=native.startClothing(actor,row.item,not restoring,function()
+                local started,why=visual.startClothing(actor,row.item,not restoring,function()
                     return owns() and owner.cancelRequestedReason==nil and receipt.valid()
                 end,restoring and row.location or nil)
                 if not started then return false,why end

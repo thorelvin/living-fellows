@@ -110,6 +110,12 @@ local function setup(H,current)
     getPlayerInventory(0):setVisible(false) getPlayerLoot(0):setVisible(false)
     return f
 end
+local function updateAnimal(f)
+    local state=f.state
+    state.baseState=state.baseState or {}
+    return LivingFellows.AnimalWork.update(f.actor,state.baseState,f.job,{snapshot={immediateCount=0,pressure=0,zombies={}}},state)
+end
+
 function P.step(H,current,check,result,setPhase)
     if H.config.farm_services_inspect=="true" then
         require "SCFarmSoakProbe"
@@ -197,7 +203,7 @@ function P.step(H,current,check,result,setPhase)
             f.job=enqueue(f,target) f.state={} f.stage="feed_work" f.at=current
         end
     elseif f.stage=="feed_work" then
-        local handled,why=SC.AnimalWork.update(f.actor,{},f.job,{snapshot={immediateCount=0,pressure=0,zombies={}}},f.state)
+        local handled,why=updateAnimal(f)
         f.reason=why
         if handled==false then return block(H,current,check,setPhase,"native_feed",why) end
         if f.job.state~="completed" then return end
@@ -223,7 +229,7 @@ function P.step(H,current,check,result,setPhase)
             f.stage=wanted=="animal_manure" and "manure_work" or "overflow_work" f.at=current
         end
     elseif f.stage=="manure_work" or f.stage=="overflow_work" then
-        local handled,why=SC.AnimalWork.update(f.actor,{},f.job,{snapshot={immediateCount=0,pressure=0,zombies={}}},f.state)
+        local handled,why=updateAnimal(f)
         f.reason=why
         if handled==false then return block(H,current,check,setPhase,f.stage,why) end
         if f.job.state~="completed" then return end
@@ -277,7 +283,7 @@ function P.step(H,current,check,result,setPhase)
             check("animal_soothe_admitted_"..f.sootheAnimal:getAnimalType(),true,"ordinary managed-pen census selected the stressed animal")
         end
     elseif f.stage=="soothe_work" then
-        local handled,why=SC.AnimalWork.update(f.actor,{},f.job,{snapshot={immediateCount=0,pressure=0,zombies={}}},f.state)
+        local handled,why=updateAnimal(f)
         f.reason=why
         if handled==false then return block(H,current,check,setPhase,"animal_soothing",why) end
         if SC.NativeActions.workKind(f.actor)=="farm_animal_soothe" and not f.sootheShot then

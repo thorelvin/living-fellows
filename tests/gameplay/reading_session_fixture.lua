@@ -44,7 +44,23 @@ function SC_READING_BOOK(id, pages)
     function result:hasTag(tag) return self.tags and self.tags[tag] == true end
     return result
 end
+local function startSkillBookReading(actor, intent)
+    if actor.stockRead or not intent.validate() or actor:tooDarkToRead() then
+        return false, "stock_read_rejected"
+    end
+    local book = intent.item
+    local start = actor:getAlreadyReadPages(book:getFullType())
+    book:setAlreadyReadPages(start)
+    actor.stockRead = { intent = intent, startedAt = SC_READING_CLOCK, startPage=start, active=true }
+    return true, "stock_reading", 80000
+end
 function SC_READING_ACTOR(id, books)
+    SC.NativeCareActions = SC.NativeCareActions or {
+        repairCandidate = function() end,
+        craftCandidate = function() end,
+        handles = function() return false end,
+    }
+    SC_TEST_NATIVE_STARTERS.startSkillBookReading = startSkillBookReading
     local result = { id = id, data = { SC_Id = id }, x = 10.5, y = 10.5, z = 0,
         inventory = SC_READING_INVENTORY(books),
         commands = { recruited = true, order = "stay", commandSerial = 0 } }
@@ -115,16 +131,6 @@ SC.Commands = {
 }
 SC_TEST_NATIVE_STARTERS.replace({
     activityStatus = function() return "none" end,
-    startSkillBookReading = function(actor, intent)
-        if actor.stockRead or not intent.validate() or actor:tooDarkToRead() then
-            return false, "stock_read_rejected"
-        end
-        local book = intent.item
-        local start = actor:getAlreadyReadPages(book:getFullType())
-        book:setAlreadyReadPages(start)
-        actor.stockRead = { intent = intent, startedAt = SC_READING_CLOCK, startPage=start, active=true }
-        return true, "stock_reading", 80000
-    end,
     ownsDowntimeAction = function(actor, activity)
         return actor.stockRead ~= nil and actor.stockRead.intent.activity == activity
     end,

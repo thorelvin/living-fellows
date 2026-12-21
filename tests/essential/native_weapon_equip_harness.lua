@@ -101,7 +101,7 @@ end
 local function finish(action, expected)
     local okay = action:complete()
     action:perform()
-    local status, why, proof = native.weaponEquipStatus(actor, action)
+    local status, why, proof = SC_TEST_NATIVE_STARTERS.weaponEquipStatus(actor, action)
     check(okay == (expected == "completed") and status == expected and proof.ownerToken == options.token,
         "stock queue and physical verification agree: " .. tostring(why))
     return proof
@@ -122,8 +122,8 @@ check(committed == 0 and actor:getAttachedItem(slot) == bat,
 local foreign = ISBaseTimedAction.new(ISBaseTimedAction, actor)
 function foreign:start() self.receivedForeignQueue = true end
 queue.queue[2] = foreign
-check(native.cancelWeaponEquip(actor, {}, "foreign") and queue.current == action, "an old token cannot stop the live action")
-local stopped, _, cancelled = native.cancelWeaponEquip(actor, action, "incoming_threat")
+check(SC_TEST_NATIVE_STARTERS.cancelWeaponEquip(actor, {}, "foreign") and queue.current == action, "an old token cannot stop the live action")
+local stopped, _, cancelled = SC_TEST_NATIVE_STARTERS.cancelWeaponEquip(actor, action, "incoming_threat")
 check(stopped and cancelled.started and not cancelled.invoked and queue.current == foreign
     and foreign.receivedForeignQueue and actionsOnActor:contains(foreign.action), "cancel preserves and starts a foreign queued action")
 check(revolver:getContainer() == bag and revolver.delta == 0 and action.weaponTypeRestored

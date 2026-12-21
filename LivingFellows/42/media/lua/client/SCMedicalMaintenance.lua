@@ -53,8 +53,8 @@ local function knownIndex(index)
     return type(index)=="number" and index>=0 and index<=31 and index==math.floor(index)
 end
 local function hasNativeRedress()
-    return SC.NativeActions ~= nil and type(SC.NativeActions.startFirstAid) == "function"
-        and type(SC.NativeActions.firstAidStatus) == "function"
+    return SC.NativeMedicalActions ~= nil and type(SC.NativeMedicalActions.startFirstAid) == "function"
+        and type(SC.NativeMedicalActions.firstAidStatus) == "function"
 end
 local function receipt(pending)
     if not pending then return nil end
@@ -639,7 +639,7 @@ local function commit(helper,state,wound,applyDressing)
     local pending=Care.pending(state.patient)
     if pending and pending.terminalQuarantine then return false,pending.quarantineReason or "medical_consumption_uncertain" end
     if pending and pending.nativeAttempt then return false,"medical_native_effect_pending" end
-    if not pending and SC.NativeProcedures and SC.NativeActions and SC.NativeActions.startOwnedFirstAid
+    if not pending and SC.NativeProcedures and SC.NativeMedicalActions and SC.NativeMedicalActions.startOwnedFirstAid
         and (state.maintenanceKind=="remove_stitches" or SC.MedicalProcedures.handles(state.maintenanceKind)) then
         return false,"medical_native_receipt_missing"
     end

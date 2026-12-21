@@ -2,6 +2,8 @@
 -- Drive the same clothing commit boundary as native_clothing_harness.lua.
 local SC, M = LivingFellows, SC_DOWNTIME_MATRIX
 local U, N = SC.GameplayUtil, SC.NativeActions
+local Visual = SC.NativeVisualActions or {}
+SC.NativeVisualActions = Visual
 local _, undress = SC.Downtime._showerForTests()
 local visualStatus, visualToken = N.visualStatus, N.visualToken
 local garments = {
@@ -37,7 +39,7 @@ function N.visualStatus(actor, action)
     return visualStatus(actor, action)
 end
 
-function N.commitClothingVisual(actor, token, item, remove)
+function Visual.commitClothingVisual(actor, token, item, remove)
     if token ~= actor.matrixWardrobeAction or token.item ~= item or not token.completed
         or token.remove ~= remove or not token.valid() then return false end
     local location = token.location or item.location
@@ -53,7 +55,7 @@ function N.cancelVisualOwned(actor, token, reason)
     return true
 end
 
-function N.restoreClothingNow(actor, item, location, owns)
+function Visual.restoreClothingNow(actor, item, location, owns)
     if actor.deferClothingRestore or not owns() then return false end
     actor.worn[location] = item
     note(actor, "clothing_restored", item:getFullType())

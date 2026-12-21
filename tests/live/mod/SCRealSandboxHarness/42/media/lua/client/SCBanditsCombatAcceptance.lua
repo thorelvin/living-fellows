@@ -191,8 +191,8 @@ local function awaitEquip(SC, fixture, item, current, preference)
     end
     if fixture.equipRequested then
         local status, reason
-        if SC.NativeActions and SC.NativeActions.weaponEquipStatus then
-            status, reason = SC.NativeActions.weaponEquipStatus(actor)
+        if SC.NativeCombatActions and SC.NativeCombatActions.weaponEquipStatus then
+            status, reason = SC.NativeCombatActions.weaponEquipStatus(actor)
         end
         return false, status == "failed" and reason or "the exact weapon did not reach the companion's hands"
     end

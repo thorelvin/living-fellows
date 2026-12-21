@@ -27,6 +27,10 @@ function Work.configure(value)
     return Work
 end
 
+function Work.careTracking()
+    return context.careTracking
+end
+
 function Work.handles(action)
     return action == "barricade" or action == "remove_barricade"
         or action == "dismantle" or action == "eat_food"

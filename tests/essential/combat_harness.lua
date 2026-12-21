@@ -260,6 +260,8 @@ end
 do
     local combat, utility, supervisor = SC.Combat, SC.GameplayUtil, SC.ActionSupervisor
     local oldNative = SC.NativeActions
+    local nativeCombat = SC.NativeCombatActions
+    SC.NativeCombatActions = {}
     local active, starts, cancellations = nil, 0, 0
     SC_TEST_NATIVE_STARTERS.replace({
         startWeaponEquip = function(actor, item, options)
@@ -508,6 +510,7 @@ do
         "terminal proof settles the exact manual equipment and clears the draw")
     combat.reset(backing)
     SC_TEST_NATIVE_STARTERS.replace(oldNative)
+    SC.NativeCombatActions = nativeCombat
 end
 -- 0.27.249 help a friend in contact: a zombie biting a friend stays on that
 -- friend, so a fit fellow with no zombie of its own walks to the zombie's far

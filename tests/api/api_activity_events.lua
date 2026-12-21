@@ -88,11 +88,8 @@ SC_TEST_NATIVE_STARTERS.replace({
         if actor.visual == token then actor.visual = nil end
         return true
     end,
-    startFirstAid = function(helper, _, _, kind)
-        assert(kind == "remove_bandage")
-        helper.aid = {}
-        return true, "fixture_native_first_aid", helper.aid
-    end,
+})
+SC.NativeMedicalActions = {
     firstAidStatus = function(helper, token) return helper.aid == token and "active" or "none" end,
     cancelFirstAid = function(helper, token)
         if helper.blockMedicalCancel then return false, "fixture_medical_cancel_pending" end
@@ -100,7 +97,12 @@ SC_TEST_NATIVE_STARTERS.replace({
         helper.aid = nil
         return true
     end,
-})
+}
+SC_TEST_NATIVE_STARTERS.startFirstAid = function(helper, _, _, kind)
+    assert(kind == "remove_bandage")
+    helper.aid = {}
+    return true, "fixture_native_first_aid", helper.aid
+end
 
 local function startStock(actor)
     return begin(actor, stateOf(actor), { kind = "rest_floor", durationMs = 80,

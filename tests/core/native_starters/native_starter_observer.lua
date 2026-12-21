@@ -304,7 +304,7 @@ for method, starters in pairs(selection.followups or {}) do
     for _, starter in ipairs(starters) do followups[method][starter] = true end
 end
 for method, eligible in pairs(followups) do
-    wrap(SC.NativeActions, method, function(original, actor, ...)
+    wrap(SC_TEST_NATIVE_STARTERS, method, function(original, actor, ...)
         local row = actorRows[actor]
         if not row or (eligible ~= true and eligible[row.starter] ~= true) then return original(actor, ...) end
         return inRow(row, function(...)

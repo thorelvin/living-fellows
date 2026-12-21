@@ -306,7 +306,7 @@ local function beverageCap(actor, item, storage)
     if not drinkStockTypes[U().itemType(item)] then return nil end
     if storage and storage.category ~= "general" and storage.category ~= "food"
         and storage.category ~= "fresh_food" then return nil end
-    local opened, fluidType = SC.NativeActions.canOpenHabitDrink(actor, item, storage ~= nil)
+    local opened, fluidType = SC.NativeHabitActions.canOpenHabitDrink(actor, item, storage ~= nil)
     return opened and drinkCaps[fluidType] or nil
 end
 
@@ -437,7 +437,7 @@ local function settleDrink(actor, activity, status, now, snapshot)
 end
 
 local function pollDrink(actor, activity, snapshot, now)
-    local native, logistics = SC.NativeActions, SC.Logistics
+    local native, logistics = SC.NativeHabitActions, SC.Logistics
     if activity.nativeHabitStarted then
         local status = native.habitDrinkStatus(actor)
         settleDrink(actor, activity, status, now, snapshot)
@@ -481,7 +481,7 @@ function Habits.poll(actor, activity, commands, snapshot, now)
         if not SC.BaseLife.isInside(actor) then return false, "left_camp" end
         return pollDrink(actor, activity, snapshot, now)
     end
-    local native, logistics = SC.NativeActions, SC.Logistics
+    local native, logistics = SC.NativeHabitActions, SC.Logistics
     if activity.nativeHabitStarted then
         local status = native.smokeStatus(actor)
         settle(actor, activity, status, now, snapshot)
@@ -542,13 +542,13 @@ function Habits.cancel(actor, activity, reason)
         activity.transfer = nil
     end
     if activity.nativeHabitStarted and activity.kind == "drink_break" then
-        local stopped, why, receipt = SC.NativeActions.cancelHabitDrink(actor, reason)
-        settleDrink(actor, activity, receipt or SC.NativeActions.habitDrinkStatus(actor), U().nowMs())
+        local stopped, why, receipt = SC.NativeHabitActions.cancelHabitDrink(actor, reason)
+        settleDrink(actor, activity, receipt or SC.NativeHabitActions.habitDrinkStatus(actor), U().nowMs())
         return stopped, why
     end
     if activity.nativeHabitStarted then
-        local stopped, why, receipt = SC.NativeActions.cancelSmoke(actor, reason)
-        settle(actor, activity, receipt or SC.NativeActions.smokeStatus(actor), U().nowMs())
+        local stopped, why, receipt = SC.NativeHabitActions.cancelSmoke(actor, reason)
+        settle(actor, activity, receipt or SC.NativeHabitActions.smokeStatus(actor), U().nowMs())
         if stopped == false then return false, why end
         if activity.lit and not activity.consumed and reason ~= "unsafe_break" then
             say(actor, "interrupted", U().nowMs())

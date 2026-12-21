@@ -119,7 +119,7 @@ local function needRemains(patient, part, kind, before)
 end
 
 local function supplyAllowed(helper, kind, plan)
-    local owner = SC.NativeActions
+    local owner = SC.NativeMedicalActions
     local clinical = SC.MedicalProcedures
     for label, entry in pairs({ fresh = plan.fresh, consumable = plan.consumable,
             tool = plan.tool, needle = plan.needle, holder = plan.holder }) do
@@ -357,7 +357,7 @@ local function perform(helper, patient, part, kind, plan, stockComplete, action)
 end
 
 function procedures.start(helper, patient, part, kind, plan, options)
-    local owner = SC.NativeActions
+    local owner = SC.NativeMedicalActions
     local class = stock[kind] and stock[kind]()
     if not owner or type(owner.startOwnedFirstAid) ~= "function"
         or type(class) ~= "table" or type(class.new) ~= "function"

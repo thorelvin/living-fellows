@@ -19,6 +19,160 @@ local function invoke(object, name, ...)
     return context.invoke(object, name, ...)
 end
 
+function Visual.buildClothingVisual(actor, intent)
+    if not ISWearClothing or not intent.item or type(intent.validate) ~= "function" then
+        return nil, "native_clothing_context_required"
+    end
+    local action
+    if intent.unwear == true then
+        if not ISUnequipAction then return nil, "native_unequip_unavailable" end
+        if type(isForceDropHeavyItem) == "function" and isForceDropHeavyItem(intent.item) then
+            return nil, "native_clothing_heavy_item_protected"
+        end
+        -- The stock constructor queries getPlayerHotbar(playerNum). These are
+        -- its ordinary non-hotbar fields on a stock action instance; no player
+        -- UI or attachment ownership is borrowed for an NPC wardrobe action.
+        action = ISBaseTimedAction.new(ISUnequipAction, actor)
+        action.item, action.maxTimeInit, action.reason = intent.item, 50, "clothing"
+        action.maxTime = actor:isTimedActionInstant() and 1 or 50
+        action.stopOnAim, action.stopOnRun = false, true
+        action.stopOnWalk = ISWearClothing.isStopOnWalk(intent.item)
+        action.ignoreHandsWounds, action.clothingAction = true, true
+        action.hotbar, action.fromHotbar, action.animSpeed = nil, false, 1
+        action.animEvent = function() end -- attachConnect belongs to the player's hotbar.
+        action.stopSound = function(self)
+            if not self.sound then return end
+            if self.soundNoTrigger then actor:getEmitter():stopSound(self.sound)
+            else actor:stopOrTriggerSound(self.sound) end
+            self.sound = nil
+        end
+    else action = ISWearClothing:new(actor, intent.item) end
+    action.scUnequip = intent.unwear == true
+    local _, activatedBefore = invoke(intent.item, "isActivated")
+    local effect, valid, stop = action.complete, action.isValid, action.stop
+    -- Keep the existing inventory transaction's commit boundary. The stock
+    -- action owns the pose and sound; its stock complete() runs only once
+    -- logistics has verified the finished action and staged the exact item.
+    action.complete = function() return true end
+    action.isValid = function(self)
+        if self.character ~= actor or self.item ~= intent.item or intent.validate() ~= true then return false end
+        local root = SC.GameplayUtil.inventory(actor)
+        local _, source = invoke(self.item, "getContainer")
+        local _, outer = invoke(self.item, "getOutermostContainer")
+        return (source == root or outer == root)
+            and SC.GameplayUtil.containerContainsIdentity(source, self.item) == true
+            and (not self.scUnequip or valid(self) == true)
+            and (self.scUnequip or select(2, invoke(self.item, "isBroken")) ~= true)
+    end
+    action.scCancelClothing = function(self)
+        self.scStopped = true
+        self:stopSound()
+        invoke(self.item, "setJobDelta", 0)
+        if self.scUnequip and not self.scNativeCommitted and activatedBefore == true
+            and select(2, invoke(actor, "isEquippedClothing", self.item)) == true
+            and SC.GameplayUtil.containerContainsIdentity(SC.GameplayUtil.inventory(actor), self.item) == true then
+            invoke(self.item, "setActivated", true)
+            if type(syncItemActivated) == "function" then syncItemActivated(actor, self.item) end
+        end
+    end
+    action.stop = function(self)
+        self:scCancelClothing()
+        return stop(self)
+    end
+    action.perform = function(self)
+        self.scCompleted = true
+        self:stopSound()
+        if self.scUnequip then
+            local sound = self.item:getUnequipSound()
+            if sound then actor:getEmitter():playSound(sound) end
+        end
+        self.item:setJobDelta(0)
+        -- The stock bag perform() refreshes a local player's backpack UI.
+        -- Only that UI housekeeping is omitted for this NPC-owned instance.
+        return ISBaseTimedAction.perform(self)
+    end
+    action.scApplyClothing = function(self, fittedItem)
+        if self.scNativeCommitted then
+            return self.scNativeCommitResult == true and fittedItem == self.scClothingFit
+        end
+        if self.scStopped or not self:isValid() then return false end
+        local original = self.item
+        if fittedItem then
+            -- A spare pad keeps its original identity through the pose. Only
+            -- the stock wear effect receives the staged, opposite variant.
+            local utility = SC.GameplayUtil
+            if self.scUnequip or intent.location
+                or utility.containerContainsIdentity(utility.inventory(actor), fittedItem) ~= true then
+                return false
+            end
+            self.item = fittedItem
+        end
+        if not valid(self) then self.item = original; return false end
+        self.scNativeCommitted = true
+        self.scClothingFit = fittedItem
+        if intent.location and not self.scUnequip then
+            -- A shower receipt records the authoritative worn slot, which can
+            -- differ from an item's preferred slot. Delegate only this native
+            -- effect's slot lookup/write; every Java call still uses the actor.
+            self.character = setmetatable({
+                getWornItem = function() return actor:getWornItem(intent.location) end,
+                setWornItem = function(_, _, item)
+                    if item ~= intent.item then error("native clothing item changed") end
+                    return actor:setWornItem(intent.location, item)
+                end,
+            }, { __index = function(_, key)
+                return function(_, ...)
+                    local okay, value = invoke(actor, key, ...)
+                    if not okay then error(value) end
+                    return value
+                end
+            end })
+        end
+        local okay, result = pcall(effect, self)
+        self.character = actor
+        self.item = original
+        self.scNativeCommitResult = okay and result == true
+        return self.scNativeCommitResult
+    end
+    action.scCommitClothing = function(self, fittedItem)
+        return self.scCompleted == true and self:scApplyClothing(fittedItem)
+    end
+    return action
+end
+
+function Visual.commitClothingVisual(actor, token, item, unwear, fittedItem)
+    local action = context.visualToken(actor)
+    if not action or action ~= token or action.character ~= actor or action.item ~= item
+        or unwear ~= nil and action.scUnequip ~= unwear
+        or type(action.scCommitClothing) ~= "function"
+        or context.visualStatus(actor, "wear_clothing") ~= "completed" then
+        return false, "native_clothing_action_unverified"
+    end
+    local okay = action:scCommitClothing(fittedItem)
+    return okay == true, okay and (action.scUnequip and "native_clothing_removed" or "native_clothing_equipped")
+        or "native_clothing_commit_failed"
+end
+
+function Visual.startClothing(actor, item, unwear, validate, location)
+    return context.startVerifiedVisual(actor, "wear_clothing", {
+        item = item, unwear = unwear == true, validate = validate, location = location,
+    }, { directNative = true })
+end
+
+-- Emergency shower rollback uses the stock effect synchronously, without
+-- queuing dressing animations ahead of combat, a new order or save capture.
+function Visual.restoreClothingNow(actor, item, location, validate)
+    if type(validate) ~= "function" or validate() ~= true then return false end
+    if actor:getWornItem(location) == item then return true end
+    local queue = ISTimedActionQueue.getTimedActionQueue(actor)
+    local _, native = invoke(actor, "getCharacterActions")
+    local known, count = invoke(native, "size")
+    if not queue or queue.current or #queue.queue > 0 or not known or count ~= 0 then return false end
+    local action = Visual.buildClothingVisual(actor, {item=item, location=location, validate=validate})
+    return action ~= nil and action:scApplyClothing() == true
+        and actor:getWornItem(location) == item
+end
+
 function Visual.handSignal(actor, intent, provider)
     local requestedEmote = intent.emote or "freeze"
     local emote = context.emoteAliases[requestedEmote] or requestedEmote

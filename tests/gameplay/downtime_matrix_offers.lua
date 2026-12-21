@@ -2,6 +2,7 @@
 -- Candidate order, capability and entry observations from the real controllers.
 local SC, M = LivingFellows, SC_DOWNTIME_MATRIX
 local D, U = SC.Downtime, SC.GameplayUtil
+SC_TEST_NATIVE_STARTERS.startDowntimeAction = nil
 
 local function point(square)
     if not square then return nil end

@@ -3,6 +3,8 @@
 function SC_WEAPON_SELECTION_REGRESSIONS(f)
     local SC, checks, actors = LivingFellows, 0, {}
     local native, draws = SC.NativeActions, {}
+    local nativeCombat = SC.NativeCombatActions
+    SC.NativeCombatActions = {}
     SC_TEST_NATIVE_STARTERS.replace({
         startWeaponEquip = function(actor, item, options)
             if not options.valid() then return false, "draw_refused" end
@@ -360,6 +362,7 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
         end
     end
     SC_TEST_NATIVE_STARTERS.replace(native)
+    SC.NativeCombatActions = nativeCombat
     print("WEAPON_SELECTION_PASS checks=" .. tostring(checks))
     SC_WEAPON_SELECTION_CHECKS = checks
 end

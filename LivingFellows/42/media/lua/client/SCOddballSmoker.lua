@@ -306,8 +306,9 @@ local function clearHands(actor)
             "getSecondaryHandItem")) == nil
 end
 local function cancelSmoke(actor)
-    if smokingActors[actor] and SC.NativeActions and SC.NativeActions.cancelSmoke then
-        SC.NativeActions.cancelSmoke(actor, "smoker_scene_interrupted")
+    local native = SC.NativeHabitActions
+    if smokingActors[actor] and native and native.cancelSmoke then
+        native.cancelSmoke(actor, "smoker_scene_interrupted")
     end
     smokingActors[actor] = nil
 end
@@ -338,7 +339,7 @@ local function maybeTrust(group, value)
     end
 end
 local function queueSmoke(actor, value, current)
-    local native = SC.NativeActions
+    local native = SC.NativeHabitActions
     if not native or not native.startSmoke or not native.smokeStatus then
         return false, "smoker_native_smoke_unavailable"
     end

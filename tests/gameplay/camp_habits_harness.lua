@@ -30,6 +30,9 @@ washSquare.objects[#washSquare.objects + 1] = sink
 -- The native care fixture covers completion, water use and cleaning.
 -- Here the starter seam observes Downtime's chosen wash, source and item.
 local createdNativeActions = LivingFellows.NativeActions == nil
+local previousCare = LivingFellows.NativeCareActions
+LivingFellows.NativeActions = LivingFellows.NativeActions or {}
+LivingFellows.NativeCareActions = previousCare or {}
 local savedStartDowntime = SC_TEST_NATIVE_STARTERS.startDowntimeAction
 local startedCare = {}
 SC_TEST_NATIVE_STARTERS.startDowntimeAction = function(careActor, activity)
@@ -65,6 +68,7 @@ check(gearWashStarted == true and gearWashKind == "wash_equipment" and gearCare
     "downtime inventory inspection reaches inside bags and starts washing dirty equipment")
 LivingFellows.Downtime.cancel(gearWashActor, "test_complete")
 SC_TEST_NATIVE_STARTERS.startDowntimeAction = savedStartDowntime
+LivingFellows.NativeCareActions = previousCare
 if createdNativeActions then SC_TEST_NATIVE_STARTERS.replace(nil) end
 
 do

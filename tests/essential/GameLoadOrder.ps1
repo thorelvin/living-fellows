@@ -143,6 +143,12 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^(?:SCOddball[A-Z].*|SCOddballs|SCTerminalLockRival)\.lua$') {
             'LivingFellows/42/media/lua/client/SCOddballKit.lua'
         }
+        if ($production.Name -contains 'SCNativeActions.lua') {
+            'LivingFellows/42/media/lua/client/SCNativeCarriedActions.lua'
+            'LivingFellows/42/media/lua/client/SCNativeCareActions.lua'
+            'LivingFellows/42/media/lua/client/SCNativeMedicalActions.lua'
+            'LivingFellows/42/media/lua/client/SCNativeHabitActions.lua'
+        }
         if ($production.Name -cmatch '^SC(?:NativeActions|TrapperWork|TrapCraftWork|LogYard)\.lua$') {
             'LivingFellows/42/media/lua/client/SCNativeActionSupport.lua'
         }

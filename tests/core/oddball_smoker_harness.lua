@@ -205,17 +205,18 @@ SC.FactionRecruitment = {
     end,
 }
 local currentSmoke
+SC.NativeHabitActions = {}
 SC_TEST_NATIVE_STARTERS.startSmoke = function(value, tobacco, lighter)
     assert(value == actor and tobacco.kind == "Base.CigaretteSingle"
         and lighter.kind == "Base.Lighter" and currentSmoke == nil)
     currentSmoke = { active = true }
     return true, "smoke_started"
 end
-SC.NativeActions.smokeStatus = function(value)
+SC.NativeHabitActions.smokeStatus = function(value)
     assert(value == actor)
     return currentSmoke
 end
-SC.NativeActions.cancelSmoke = function(value, reason)
+SC.NativeHabitActions.cancelSmoke = function(value, reason)
     assert(value == actor and reason == "smoker_scene_interrupted")
     currentSmoke.cancelled = true
     currentSmoke.active = false

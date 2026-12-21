@@ -108,7 +108,7 @@ local function validStage(state, action, examineWound)
         local fullType, readType = utility.call(part, "getBandageType")
         if bandaged ~= true or not readWorn or worn ~= true or not readType
             or fullType ~= state.previousType then return false, "medical_wound_changed" end
-        return SC.NativeActions.firstAidSupplyOwned(state.player, state.item) == true,
+        return SC.NativeMedicalActions.firstAidSupplyOwned(state.player, state.item) == true,
             "medical_bandage_unavailable"
     end
     return bandaged == false, "medical_wound_changed"
@@ -126,7 +126,7 @@ local function startNative(state)
         finish(state, false, blocker)
         return false, blocker
     end
-    local native = SC.NativeActions
+    local native = SC.NativeMedicalActions
     local item = state.kind == "bandage" and state.item or nil
     local started, reason, action = native.startFirstAid(state.player, state.patient,
         state.wound.part, state.kind, item, {
@@ -175,7 +175,7 @@ local function holdUncertain(state, reason, receipt)
 end
 
 local function nativeTick(state)
-    local native = SC.NativeActions
+    local native = SC.NativeMedicalActions
     local status, reason, receipt = native.firstAidStatus(state.player, state.actionToken)
     holdUncertain(state, reason, receipt)
     if status == "active" then
@@ -218,7 +218,7 @@ function PlayerCare.update()
 end
 
 function PlayerCare.queueBandage(player, patient)
-    local medical, native, maintenance = SC.Medical, SC.NativeActions, SC.MedicalMaintenance
+    local medical, native, maintenance = SC.Medical, SC.NativeMedicalActions, SC.MedicalMaintenance
     if not medical or type(medical.inspectWound) ~= "function"
         or not maintenance or not native or type(native.startFirstAid) ~= "function" or type(native.firstAidStatus) ~= "function"
         or type(native.cancelFirstAid) ~= "function" or type(native.firstAidSupplyOwned) ~= "function"
@@ -283,7 +283,7 @@ function PlayerCare.reset()
     for _, state in pairs(pending) do
         local cancelled, reason, receipt = true
         if state.actionToken then
-            cancelled, reason, receipt = SC.NativeActions.cancelFirstAid(state.player, state.actionToken, "runtime_reset")
+            cancelled, reason, receipt = SC.NativeMedicalActions.cancelFirstAid(state.player, state.actionToken, "runtime_reset")
             holdUncertain(state, reason, receipt)
         end
         if cancelled then release(state)

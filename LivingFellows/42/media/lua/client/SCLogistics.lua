@@ -1486,10 +1486,10 @@ local function commitSparePad(actor, record, transaction, root)
     -- Keep the original in its own container until the stock wear effect has
     -- retained the fitted version in the exact opposite slot.
     utility.call(root, "AddItem", fitted)
-    local native = SC.NativeActions
+    local visual = SC.NativeVisualActions
     local committed, equipped
-    if utility.containerContainsIdentity(root, fitted) == true and native and native.commitClothingVisual then
-        committed, equipped = pcall(native.commitClothingVisual, actor,
+    if utility.containerContainsIdentity(root, fitted) == true and visual and visual.commitClothingVisual then
+        committed, equipped = pcall(visual.commitClothingVisual, actor,
             transaction.visualToken, item, false, fitted)
     end
     if committed and equipped and wornAt(actor, location) == fitted then
@@ -1567,8 +1567,8 @@ local function commitWearable(actor, record, transaction)
     recordLocation = (recordLocationOk and recordLocation ~= nil) and recordLocation
         or record.location
     local result, setOk
-    if transaction and SC.NativeActions and type(SC.NativeActions.commitClothingVisual) == "function" then
-        setOk, result = true, SC.NativeActions.commitClothingVisual(actor,
+    if transaction and SC.NativeVisualActions and type(SC.NativeVisualActions.commitClothingVisual) == "function" then
+        setOk, result = true, SC.NativeVisualActions.commitClothingVisual(actor,
             transaction and transaction.visualToken, record.item)
     else
         -- The player's explicit Wear command applies immediately. Autonomous
@@ -2981,8 +2981,8 @@ local function executeTransaction(actor, state)
         end
         markTransactionCommitting(transaction)
         local removed
-        if SC.NativeActions and type(SC.NativeActions.commitClothingVisual) == "function" then
-            removed = SC.NativeActions.commitClothingVisual(actor, transaction.visualToken, transaction.item, true)
+        if SC.NativeVisualActions and type(SC.NativeVisualActions.commitClothingVisual) == "function" then
+            removed = SC.NativeVisualActions.commitClothingVisual(actor, transaction.visualToken, transaction.item, true)
         else
             local ignored
             ignored, removed = U().call(actor, "removeWornItem", transaction.item, false)

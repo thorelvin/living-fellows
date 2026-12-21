@@ -698,6 +698,17 @@ local function submitOrDefer(actor, action, intent, submit, startedReason, effec
     return retained, retainReason
 end
 
+-- Traversal owns the portal and commits glass removal only after this
+-- effect-free native pose has completed. This is the same Loot/Mid animation
+-- vanilla ISRemoveBrokenGlass uses.
+function Traversal.startGlassRemovalVisual(actor, window, provider)
+    if not context or type(context.startVerifiedVisual) ~= "function" then
+        return false, "glass removal visual unavailable"
+    end
+    return context.startVerifiedVisual(actor, "remove_broken_glass",
+        { faceTarget = window }, provider)
+end
+
 function Traversal.window(actor, action, intent, provider)
     local object = intent.object
     if object == nil then return false, "window action has no object" end
@@ -733,11 +744,7 @@ function Traversal.window(actor, action, intent, provider)
         if not started or failure == false then return false, failure or "native window smash rejected" end
         return retainRequest(actor, action, intent, "window_smashed", true)
     elseif action == "remove_glass" then
-        local visual = SC.NativeActions
-        if not visual or type(visual.startGlassRemovalVisual) ~= "function" then
-            return false, "glass removal visual unavailable"
-        end
-        local started, failure = visual.startGlassRemovalVisual(actor, object, provider)
+        local started, failure = Traversal.startGlassRemovalVisual(actor, object, provider)
         if not started then return false, failure end
         return retainRequest(actor, action, intent, "glass_removal_started", true)
     end

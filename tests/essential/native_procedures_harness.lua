@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Actual Build 42.22.2 timed actions with deterministic engine boundaries.
 local SC = LivingFellows
-local f, adapter, owner = SC.TestFixture, SC.NativeProcedures, SC.NativeActions
+local f, adapter, owner = SC.TestFixture, SC.NativeProcedures, SC.NativeMedicalActions
 local checks = 0
 local function check(value, reason)
     checks = checks + 1

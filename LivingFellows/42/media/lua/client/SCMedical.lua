@@ -1318,7 +1318,7 @@ local FirstAid = {}
 
 function FirstAid.release(helper, state, reason)
     if not state.firstAidToken then return true end
-    local native = SC.NativeActions
+    local native = SC.NativeMedicalActions
     local status, why, receipt = native.firstAidStatus(helper, state.firstAidToken)
     if status == "active" then
         local stopped, stopReason, finalReceipt = native.cancelFirstAid(helper, state.firstAidToken, reason)
@@ -1545,7 +1545,7 @@ end
 function FirstAid.canStripDressing(helper, state)
     local available, reason = FirstAid.supplyAvailable(helper, state)
     if not available then return false, reason end
-    if not SC.NativeActions.firstAidSupplyOwned(helper, state.bandage) then
+    if not SC.NativeMedicalActions.firstAidSupplyOwned(helper, state.bandage) then
         return false, "bandage_missing"
     end
     return true
@@ -1597,7 +1597,7 @@ function FirstAid.supervisedEffect(state, wound, kind, effect)
 end
 
 function FirstAid.queue(helper, state, wound, kind, redress)
-    local native = SC.NativeActions
+    local native = SC.NativeMedicalActions
     if not native or not native.startFirstAid then return false, "native_first_aid_unavailable" end
     local eligible, reason = FirstAid.permitted(helper, state)
     if not eligible then return false, reason end
@@ -1722,16 +1722,17 @@ local function startBandageAnimation(helper, state)
     end
     local clinical = state.maintenanceKind and not state.recovery and not state.returnOnly
         and (state.maintenanceKind == "remove_stitches" or state.procedurePlan ~= nil)
-    if state.poultice and not SC.NativeActions.startOwnedFirstAid then
+    local native = SC.NativeMedicalActions
+    if state.poultice and (not native or not native.startOwnedFirstAid) then
         return clearTreatment(helper, state, "medical_native_procedure_unavailable")
     end
-    if clinical and SC.NativeActions.startOwnedFirstAid then
+    if clinical and native and native.startOwnedFirstAid then
         if not SC.NativeProcedures or not SC.NativeProcedures.start then
             return clearTreatment(helper, state, "medical_native_procedure_unavailable")
         end
         return FirstAid.start(helper, state, assessment, wound, true)
     end
-    if SC.NativeActions.startFirstAid and not state.medicineKind
+    if native and native.startFirstAid and not state.medicineKind
         and (not state.maintenanceKind or state.maintenanceKind == "remove_splint"
             and not state.recovery and not state.returnOnly
             and not SC.MedicalMaintenance.pending(state.patient)) then
@@ -1934,7 +1935,7 @@ end
 function FirstAid.redress(helper, state, pending, wound)
     local maintenance = SC.MedicalMaintenance
     if state.firstAidRedress then
-        local status, why, receipt = SC.NativeActions.firstAidStatus(helper, state.firstAidToken)
+        local status, why, receipt = SC.NativeMedicalActions.firstAidStatus(helper, state.firstAidToken)
         if status == "active" then
             FirstAid.noteProgress(state)
             return false
@@ -2269,7 +2270,7 @@ end
 function FirstAid.poll(helper, state)
     local kind = state.firstAidKind
     local wound = state.firstAidWound
-    local status, reason, receipt = SC.NativeActions.firstAidStatus(helper, state.firstAidToken)
+    local status, reason, receipt = SC.NativeMedicalActions.firstAidStatus(helper, state.firstAidToken)
     if status == "active" then
         if not FirstAid.safe(helper, state) then
             return clearTreatment(helper, state, "danger_preempted")
@@ -3271,7 +3272,7 @@ function Medical.applyPlayerBandage(companion, player)
     if SC.PlayerCare and SC.PlayerCare.queueBandage then
         return SC.PlayerCare.queueBandage(player, companion)
     end
-    if SC.NativeActions and SC.NativeActions.startFirstAid then
+    if SC.NativeMedicalActions and SC.NativeMedicalActions.startFirstAid then
         return false, "player_care_unavailable"
     end
     local ok, reason, context = Medical.playerBandagePreflight(companion, player)

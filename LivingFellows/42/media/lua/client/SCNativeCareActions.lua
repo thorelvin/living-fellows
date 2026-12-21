@@ -545,4 +545,236 @@ function Care.guardDrying(actor, activity, action, context)
 end
 
 SC.provideRole("careActions", "NativeCareActions")
+local function validSkillBookJob(actor, intent)
+    return actor and type(intent) == "table" and type(intent.jobId) == "string"
+        and type(intent.validate) == "function" and type(intent.observe) == "function"
+        and not (type(isClient) == "function" and isClient())
+        and not (type(isServer) == "function" and isServer())
+end
+
+function Care.startSkillBookReading(actor, intent)
+    local native, carried = SC.NativeActions, SC.NativeCarriedActions
+    if not validSkillBookJob(actor, intent) or native.workKind(actor) ~= nil or intent.validate() ~= true then
+        return false, "skill_book_intent_invalid"
+    end
+    local queue = carried.queue({ actor = actor })
+    if not queue or queue.current ~= nil or type(queue.queue) ~= "table" or #queue.queue > 0 then
+        return false, "skill_book_queue_busy"
+    end
+    local item, utility = intent.item, SC.GameplayUtil
+    local _, inventory = native.invoke(actor, "getInventory")
+    local _, fullType = native.invoke(item, "getFullType")
+    local _, pages = native.invoke(item, "getNumberOfPages")
+    local _, skill = native.invoke(item, "getSkillTrained")
+    local data = type(SkillBook) == "table" and SkillBook[skill]
+    if not inventory or not item or type(fullType) ~= "string" or not data
+        or not tonumber(pages) or pages <= 0 or not ISReadABook
+        or utility.containerContainsIdentity(inventory, item) ~= true then
+        return false, "skill_book_unavailable"
+    end
+    local _, level = native.invoke(actor, "getPerkLevel", data.perk)
+    local _, low = native.invoke(item, "getLvlSkillTrained")
+    local _, high = native.invoke(item, "getMaxLevelTrained")
+    local _, prior = native.invoke(actor, "getAlreadyReadPages", fullType)
+    local _, illiterate = native.invoke(actor, "hasTrait", CharacterTrait and CharacterTrait.ILLITERATE)
+    if not tonumber(level) or not tonumber(low) or not tonumber(high) or not tonumber(prior)
+        or level + 1 < low or level + 1 > high or illiterate == true or prior >= pages then
+        return false, "skill_book_not_useful"
+    end
+    local record = { actor = actor, noInventoryMutation = true }
+    local created, action = pcall(ISReadABook.new, ISReadABook, actor, item)
+    if not created or not action or type(action.complete) ~= "function"
+        or not tonumber(action.maxTime) or action.maxTime <= 0 then
+        return false, "skill_book_native_action_unavailable"
+    end
+    local stockValid, stockStart, stockUpdate, stockComplete, stockPerform =
+        action.isValid, action.start, action.update, action.complete, action.perform
+    local proof, lastPages = {}, prior
+    record.trapping, record.baseJobId = proof, intent.jobId
+    record.downtimeActivity, record.verifySurvivingItems = intent.activity, true
+    -- Skill books can be modded print media. Keep the reading on its actor
+    -- without opening any local-player UI or reveal-map affordances.
+    action.displayPrintMedia = function() end
+    action.startLoadingPrintMediaTextures = function() end
+    action.revealPrintMediaLocationsOnMap = function() end
+
+    local function publish(phase)
+        local _, observed = native.invoke(actor, "getAlreadyReadPages", fullType)
+        if not tonumber(observed) then return false end
+        if phase == "active" and observed == lastPages then return true end
+        lastPages = observed
+        local ok, accepted = pcall(intent.observe, actor, item, phase)
+        return ok and accepted == true
+    end
+
+    local function close()
+        if proof.closed or not proof.started then return end
+        proof.closed = true
+        native.invoke(actor, "setReading", false)
+        native.invoke(item, "setJobDelta", 0)
+        local read, isBook = pcall(action.isBook, action, item)
+        native.invoke(actor, "playSound", read and isBook and "CloseBook" or "CloseMagazine")
+        if not proof.completed then publish("interrupted") end
+    end
+
+    action.isValid = function(self)
+        if proof.completed then return true end
+        if proof.cancelled or self.character ~= actor or self.item ~= item then return false end
+        local valid, reason = intent.validate()
+        if valid ~= true then
+            proof.reason = reason or "skill_book_intent_changed"
+            return false
+        end
+        if utility.containerContainsIdentity(inventory, item) ~= true then
+            proof.reason = "skill_book_missing"
+            return false
+        end
+        return stockValid(self) == true
+    end
+    action.start = function(self)
+        if not self:isValid() then return end
+        proof.started = true
+        if not pcall(stockStart, self) then
+            proof.cancelled, proof.reason = true, "skill_book_native_start_failed"
+            close()
+        end
+    end
+    action.update = function(self)
+        if not proof.started or not self:isValid() then return end
+        if not pcall(stockUpdate, self) then
+            proof.cancelled, proof.reason = true, "skill_book_native_update_failed"
+            close()
+            return
+        end
+        publish("active")
+    end
+    action.complete = function(self)
+        if proof.attempted then return proof.completed == true end
+        proof.attempted = true
+        if not proof.started or not self:isValid() then
+            proof.reason = proof.reason or "skill_book_intent_changed"
+            return false
+        end
+        local called, completed = pcall(stockComplete, self)
+        local _, finalPages = native.invoke(item, "getAlreadyReadPages")
+        if not called or completed ~= true or finalPages ~= pages then
+            proof.reason = "skill_book_completion_unverified"
+            return false
+        end
+        -- Vanilla's complete updates the physical book. Copy its proven final
+        -- page onto the same reader if their last update was one page short.
+        local _, nativePages = native.invoke(actor, "getAlreadyReadPages", fullType)
+        if nativePages ~= finalPages then native.invoke(actor, "setAlreadyReadPages", fullType, finalPages) end
+        proof.completed = publish("completed")
+        proof.reason = proof.completed and "skill_book_verified" or "skill_book_progress_unverified"
+        return proof.completed
+    end
+    action.perform = function(self)
+        if pcall(stockPerform, self) then
+            proof.closed = true
+        else
+            proof.cancelled, proof.reason = true, "skill_book_native_perform_failed"
+            close()
+            carried.stopQueueAction(record, self)
+        end
+    end
+    action.stop = function(self)
+        proof.cancelled = true
+        close()
+        carried.stopQueueAction(record, self)
+    end
+    record.closeSkillBook = close
+    local queued, reason = native.queueTrackedWork(actor, action, record, "skill_book")
+    return queued, reason, queued and tonumber(action.maxTime) or nil
+end
+
+-- Quiet chores use the same per-actor queue ownership as other native work.
+-- Every guard and effect wrapper belongs to this action instance only.
+function Care.startDowntimeAction(actor, activity, validate)
+    local native = SC.NativeActions
+    local care = SC.role("careActions")
+    if not care or not care.handles(activity.kind, activity) or type(validate) ~= "function"
+        or validate() ~= true or not care.valid(actor, activity) then return false, "native_care_stale" end
+    if native.workKind(actor) ~= nil then return false, "native_work_already_owned" end
+    local record, reason = native.prepareWorkInventory(actor, activity.nativeInputs, nil, nil)
+    if not record then return false, reason end
+    record.verifySurvivingItems, record.downtimeActivity = true, activity
+    if activity.kind == "wash_bandage" then record.washActivity = activity end
+    local support = SC.NativeActionSupport
+    local context = { recipe = support.craftRecipe, list = support.newJavaList }
+    local tracking = SC.NativeWorkActions.careTracking()
+    local made, action, effect = pcall(care.create, actor, activity, context)
+    if not made or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, made and effect or tostring(action)
+    end
+    local originalValid, originalEffect, originalStop = action.isValid, action[effect], action.stop
+    action.stop = function(self)
+        if not activity.nativeCompleted then
+            local _, dark = native.invoke(actor, "tooDarkToRead")
+            activity.nativeFailure = dark == true and "native_care_too_dark" or "native_care_interrupted"
+        end
+        return originalStop(self)
+    end
+    action.isValid = function(self)
+        return validate() == true and care.valid(actor, activity)
+            and originalValid(self) == true
+    end
+    action[effect] = function(self)
+        if activity.nativeAttempted then return activity.nativeCompleted == true end
+        if self.character ~= actor or not self:isValid() then activity.nativeFailure = "native_care_inputs_changed"; return false end
+        activity.nativeAttempted = true
+        if care.before then
+            local okay, accepted = pcall(care.before, actor, activity, self)
+            if not okay or accepted ~= true then activity.nativeFailure = "native_care_inputs_changed"; return false end
+        end
+        local logic = self.logic
+        if effect == "performRecipe" then
+            if not logic then activity.nativeFailure = "native_care_recipe_unavailable"; return false end
+            -- Observe the stock effect's own native result. Re-running the UI
+            -- preflight here can invalidate prepared recipe input data. This
+            -- proxy exists only inside this synchronous action callback.
+            self.logic = setmetatable({ performCurrentRecipe = function()
+                local result = logic:performCurrentRecipe()
+                activity.nativeRecipeSucceeded = result == true
+                return result
+            end }, { __index = function(_, key)
+                local value = logic[key]
+                if type(value) == "function" then return function(_, ...) return value(logic, ...) end end
+                return value
+            end })
+        end
+        local okay, result = pcall(originalEffect, self)
+        self.logic = logic
+        local afterOkay, verified = false, false
+        if okay and (effect == "performRecipe" and activity.nativeRecipeSucceeded == true
+            or effect ~= "performRecipe" and result == true) then
+            afterOkay, verified = pcall(care.after, actor, activity, self, context)
+        end
+        activity.nativeCompleted = okay and afterOkay and verified == true
+        if not activity.nativeCompleted then activity.nativeFailure = effect == "performRecipe"
+            and activity.nativeRecipeSucceeded ~= true and "native_care_recipe_requirements_changed"
+            or "native_care_effect_unverified" end
+        if activity.kind == "wash_bandage" and activity.nativeOutput
+            and activity.itemContainer and activity.itemContainer ~= actor:getInventory() then
+            record.moved[#record.moved + 1] = { item = activity.nativeOutput, container = activity.itemContainer }
+        end
+        if not okay then error(result) end
+        return result
+    end
+    if activity.kind == "weather_recovery" then
+        care.guardDrying(actor, activity, action, {
+            current = function() return tracking.owns(actor, record) end, validate = validate,
+            returnReplacement = function(item)
+                if activity.itemContainer and activity.itemContainer ~= actor:getInventory() then
+                    record.moved[#record.moved + 1] = { item = item, container = activity.itemContainer }
+                end
+            end,
+        })
+    end
+    local started, why = native.queueTrackedWork(actor, action, record, activity.kind)
+    if started then activity.nativeStarted, activity.nativeStartedAt = true, tracking.now() end
+    return started, why
+end
+
 return Care

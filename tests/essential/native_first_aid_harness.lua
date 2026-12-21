@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Exercise the installed game's stock timed actions with deterministic engine boundaries.
 local SC = LivingFellows
-local f, native = SC.TestFixture, SC.NativeActions
+local f, native = SC.TestFixture, SC.NativeMedicalActions
 local checks = 0
 local function check(value, label)
     checks = checks + 1

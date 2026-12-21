@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.437 - Native visual and personal action owners
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved ten native visual, medical, habit, reading and equipment starters to their owners while preserving their action order and ownership checks.
+
 ## 0.27.436 - Camp and field native work ownership
 
 Bridge protocol 42.22-isocompanion-41.

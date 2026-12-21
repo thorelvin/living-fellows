@@ -15,6 +15,8 @@ SC.NativeActions = {
     clearVisual = function() visual = "none" end,
     cancelVisual = function() visual = "cancelled" return true end,
     stopDirect = function(actor) actor.moving = false return true end,
+}
+SC.NativeVisualActions = {
     commitClothingVisual = function(actor, _, item)
         commits = commits + 1
         actor:setWornItem(item:getBodyLocation() or item:canBeEquipped(), item)

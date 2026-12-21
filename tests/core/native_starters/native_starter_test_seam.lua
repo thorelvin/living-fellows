@@ -24,11 +24,35 @@ local owners = {
     startRecipeReading = "TrapCraftWork",
     startLogStack = "LogYard",
     startLogUnstack = "LogYard",
+    startClothing = "NativeVisualActions",
+    restoreClothingNow = "NativeVisualActions",
+    commitClothingVisual = "NativeVisualActions",
+    startGlassRemovalVisual = "NativeTraversalActions",
+    startForceToolTransfer = "ForceEntry",
+    startFirstAid = "NativeMedicalActions",
+    startOwnedFirstAid = "NativeMedicalActions",
+    firstAidSupplyOwned = "NativeMedicalActions",
+    firstAidStatus = "NativeMedicalActions",
+    cancelFirstAid = "NativeMedicalActions",
+    startSmoke = "NativeHabitActions",
+    smokeStatus = "NativeHabitActions",
+    cancelSmoke = "NativeHabitActions",
+    startHabitDrink = "NativeHabitActions",
+    habitDrinkStatus = "NativeHabitActions",
+    cancelHabitDrink = "NativeHabitActions",
+    canOpenHabitDrink = "NativeHabitActions",
+    startSkillBookReading = "NativeCareActions",
+    startDowntimeAction = "NativeCareActions",
+    startWeaponEquip = "NativeCombatActions",
+    weaponEquipStatus = "NativeCombatActions",
+    cancelWeaponEquip = "NativeCombatActions",
 }
 local pending = {}
 
 local function owner(starter)
-    assert(type(starter) == "string" and starter:match("^start[A-Z]%w*$"), "expected a native starter")
+    assert(type(starter) == "string" and (owners[starter] or starter:match("^start[A-Z]%w*$")
+        or starter == "finishWork" or starter == "cancelWork" or starter == "clearVisual"),
+        "expected a native starter or its fixture follow-up")
     return LivingFellows and LivingFellows[owners[starter] or "NativeActions"]
 end
 

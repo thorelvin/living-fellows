@@ -159,7 +159,9 @@ local alcohol=F.item('Base.AlcoholBandage','Medical');function alcohol:isAlcohol
 check(M.dressingRank(plain,false,{scratched=true})<M.dressingRank(alcohol,false,{scratched=true}),'minor scratch uses plain dressing before alcohol stock')
 check(M.dressingRank(alcohol,false,{deepWound=true})<M.dressingRank(plain,false,{deepWound=true}),'deep wound retains alcohol dressing preference')
 local savedNative,savedSupervisor,savedMove,savedStop,savedRand=SC.NativeActions,SC.ActionSupervisor,SC.GameplayUtil.move,SC.GameplayUtil.stop,ZombRand
+local savedMedical = SC.NativeMedicalActions
 SC_TEST_NATIVE_STARTERS.replace(nil)
+SC.NativeMedicalActions = nil
 SC.ActionSupervisor = nil
 SC.GameplayUtil.move=function() return true end;SC.GameplayUtil.stop=function() return true end;ZombRand=function() return 1 end
 local fresh=F.item('Base.Bandage','Medical');ready.inventory:AddItem(fresh)
@@ -306,12 +308,14 @@ do
     local fresh = F.item("Base.Bandage", "Medical")
     local helper = actor(part({}), {fresh})
     helper.inventory.rejectRemoveItem = fresh
-    local playerCare, native = SC.PlayerCare, SC.NativeActions
+    local playerCare, native, medical = SC.PlayerCare, SC.NativeActions, SC.NativeMedicalActions
     SC.PlayerCare = nil
     SC_TEST_NATIVE_STARTERS.replace(nil)
+    SC.NativeMedicalActions = nil
     local applied, reason = M.applyPlayerBandage(subject, helper)
     SC.PlayerCare = playerCare
     SC_TEST_NATIVE_STARTERS.replace(native)
+    SC.NativeMedicalActions = medical
     check(not applied and reason == "bandage_consume_failed" and helper.inventory:contains(fresh)
         and covered.isBandaged and covered.bandageType == "Base.AlcoholBandage"
         and covered.bandageLife == 0 and covered.bandageAlcoholic == true,
@@ -442,8 +446,9 @@ do
     local old = Care.pending(legacy)
     check(old and old.redress and not old.nativeRedress and not Care.pinNativeRedress(legacy, 0, {}),
         "an existing unmarked receipt continues through legacy redress")
-    local saved = SC.NativeActions
-    SC_TEST_NATIVE_STARTERS.replace({startFirstAid=function() end,firstAidStatus=function() end})
+    local saved = SC.NativeMedicalActions
+    SC.NativeMedicalActions = { firstAidStatus = function() end }
+    SC_TEST_NATIVE_STARTERS.startFirstAid = function() end
     local exact = part({stitchFlag=true,stitchTime=45})
     local fresh = F.item("Base.Bandage","Medical")
     local patient = actor(exact,{fresh})
@@ -464,7 +469,7 @@ do
     check(Care.releaseNativeRedress(patient, owner) and not Care.pending(patient).redress
         and exact.removals==1 and patient.inventory:contains(fresh),
         "only the exact owner releases the native redress guard without replaying removal")
-    SC_TEST_NATIVE_STARTERS.replace(saved)
+    SC.NativeMedicalActions = saved
 end
 do
     local P, fixture = SC.MedicalProcedures, SC.TestMedicalProcedures
@@ -535,11 +540,13 @@ do
     SC_TEST_NATIVE_STARTERS.replace({
         visualStatus=function() return "none" end,
         clearVisual=function() end,
-        startOwnedFirstAid=function() end,
-        startFirstAid=function(_, _, _, kind, _, options) return queue(kind, options) end,
-        firstAidSupplyOwned=function(_, item) return patient.inventory:contains(item) end,
-        firstAidStatus=function(_, token) return token.status, token.reason, token.proof end,
     })
+    SC.NativeMedicalActions = {
+        firstAidSupplyOwned = function(_, item) return patient.inventory:contains(item) end,
+        firstAidStatus = function(_, token) return token.status, token.reason, token.proof end,
+    }
+    SC_TEST_NATIVE_STARTERS.startOwnedFirstAid = function() end
+    SC_TEST_NATIVE_STARTERS.startFirstAid = function(_, _, _, kind, _, options) return queue(kind, options) end
     SC.NativeProcedures = {
         start=function(_, _, _, kind, _, options) return queue(kind, options) end,
     }
@@ -584,5 +591,6 @@ do
     SC.NativeProcedures, F.clock = nil, clock
 end
 SC_TEST_NATIVE_STARTERS.replace(savedNative)
+SC.NativeMedicalActions = savedMedical
 SC.ActionSupervisor,SC.GameplayUtil.move,SC.GameplayUtil.stop,ZombRand=savedSupervisor,savedMove,savedStop,savedRand
 print('Medical maintenance PASS checks='..checks)

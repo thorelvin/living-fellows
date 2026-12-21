@@ -196,6 +196,42 @@ function F.cancel(actor, reason)
     return true
 end
 
+function F.startForceToolTransfer(actor, item, source, destination, validate, commit)
+    if type(validate) ~= "function" or validate() ~= true
+        or not SC.GameplayUtil.inventoryContains(source, item) then
+        return false, "force_tool_transfer_changed"
+    end
+    local native = SC.NativeActions
+    local record, reason = native.prepareWorkInventory(actor, {}, nil, nil)
+    if not record then return false, reason end
+    local made, action = pcall(ISInventoryTransferAction.new, ISInventoryTransferAction,
+        actor, item, source, destination, 100)
+    if not made or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "force_tool_transfer_unavailable"
+    end
+    local valid, start, complete = action.isValid, action.start, action.complete
+    action.canMergeAction = function() return false end
+    action.isValid = function(self)
+        return self.character == actor and validate() == true
+            and SC.GameplayUtil.inventoryContains(source, item)
+            and SC.GameplayUtil.containerHasRoom(destination, actor, item) == true
+            and valid(self) == true
+    end
+    action.start = function(self)
+        start(self)
+        self.selectedContainer = nil
+    end
+    action.complete = function(self)
+        if not self:isValid() then return false end
+        local result = complete(self)
+        if not SC.GameplayUtil.inventoryContains(source, item)
+            and SC.GameplayUtil.inventoryContains(destination, item) and commit then commit() end
+        return result
+    end
+    return native.queueTrackedWork(actor, action, record, "force_tool_transfer")
+end
+
 -- Called only by the owning order or normal safe logistics. A blocked return
 -- leaves the original tool protected and waits three minutes before checking.
 function F.returnPending(actor, snapshot)
@@ -252,7 +288,7 @@ function F.returnPending(actor, snapshot)
     end
     runtime(actor).returnAt = nil
     local source = v(item, "getContainer")
-    local accepted, why = SC.NativeActions.startForceToolTransfer(actor, item, source, container, function()
+    local accepted, why = F.startForceToolTransfer(actor, item, source, container, function()
         return marker(item) == m and m.actorId == U().idOf(actor) and owned(actor, item)
             and SC.BaseLife.storage(m.sourceId) == row
             and SC.BaseLife.storageAcceptsDeposit(row, container)

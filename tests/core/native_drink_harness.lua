@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
-local native = SC.NativeActions
+local native = SC.NativeHabitActions
 local actor, player = {}, {}
 local function newContainer()
     local value = {}

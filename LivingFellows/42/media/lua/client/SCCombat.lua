@@ -125,7 +125,7 @@ end
 function Combat.releaseWeaponEquip(actor, record, reason)
     if weaponEquips[actor] ~= record then return true, "equip_released" end
     if record.action then
-        local released, why = SC.NativeActions.cancelWeaponEquip(actor, record.action, reason)
+        local released, why = SC.NativeCombatActions.cancelWeaponEquip(actor, record.action, reason)
         if not released then return false, why end
     end
     weaponEquips[actor] = nil
@@ -140,7 +140,7 @@ end
 function Combat.updateWeaponEquip(actor, runtime)
     local record = weaponEquips[actor]
     if not record then return false, "equip_released" end
-    local service, native = actionSupervisor(), SC.NativeActions
+    local service, native = actionSupervisor(), SC.NativeCombatActions
     record.runtime = runtime or record.runtime
     if service then
         service.update(actor)
@@ -187,10 +187,10 @@ end
 
 function Combat.startWeaponEquip(actor, item, options)
     options = type(options) == "table" and options or {}
-    local utility, native, service = U(), SC.NativeActions, actionSupervisor()
+    local utility, native, service = U(), SC.NativeCombatActions, actionSupervisor()
     if not utility.isValidActor(actor) then return false, "invalid_actor" end
     if not item then return false, "equip_weapon_missing" end
-    if not native or not native.startWeaponEquip then return false, "weapon_equip_native_unavailable" end
+    if not SC.NativeActions or not native or not native.startWeaponEquip then return false, "weapon_equip_native_unavailable" end
     local commands = SC.Commands and SC.Commands.peek and SC.Commands.peek(actor)
     local serial = commands and commands.commandSerial
     local existing = weaponEquips[actor]
