@@ -2004,7 +2004,7 @@ local function threatBearing(actor, threat)
     return "front", dot
 end
 
-local TargetScoring = {}
+local TargetScoring = { priorityBonus = 12 }
 
 function TargetScoring.acquire(state, actor, player, snapshot, utility)
     local context = state and state.targetScoringContext
@@ -2019,7 +2019,7 @@ function TargetScoring.recycle(state, context)
     context.now, context.state, context.cohort, context.previousTarget = nil, nil, nil, nil
     context.pinnedAllies, context.designation = nil, nil
     context.liveSightRadius, context.actorX, context.actorY, context.actorZ = nil, nil, nil, nil
-    context.woundFocusRadius = nil
+    context.woundFocusRadius, context.hasPriority = nil, nil
     if state then state.targetScoringContext = context end
 end
 
@@ -2255,6 +2255,7 @@ function TargetScoring.filter(context, threat)
     local nativeZombie = facts and facts.zombie == true
     local gone, sameFloor
     if nativeZombie then
+        if facts.targetRule == "ignore" then return nil end
         gone = facts.gone
         sameFloor = actorZ ~= nil and facts.z ~= nil and math.floor(actorZ) == math.floor(facts.z)
     else
@@ -2412,12 +2413,27 @@ function TargetScoring.collect(context)
         if allowed then
             local record = recordCandidate(context, threat, facts, nativeZombie)
             scoreCandidate(context, record, threat, facts, nativeZombie)
+            if nativeZombie and facts.targetRule == "priority" then
+                record.targetRule = "priority"
+                record.score = record.score + TargetScoring.priorityBonus
+                context.hasPriority = true
+            end
             context[#context + 1] = record
         end
     end
 end
 
+function TargetScoring.markGrapplers(records, utility)
+    for _, record in ipairs(records) do
+        local facts = SC.ZombieFacts.get(record.actor)
+        if facts.zombie and SC.TargetRules.grappleVictim(record.actor, facts, utility) then
+            record.activeGrappler = true
+        end
+    end
+end
+
 function TargetScoring.higherScore(a, b)
+    if a.activeGrappler ~= b.activeGrappler then return a.activeGrappler == true end
     if a.score == b.score then return (a.distanceSq or math.huge) < (b.distanceSq or math.huge) end
     return a.score > b.score
 end
@@ -2440,7 +2456,13 @@ function TargetScoring.validate(context)
     if previousTarget ~= nil then
         for _, record in ipairs(context) do
             if record.actor == previousTarget then
-                checkedCount = TargetScoring.checkSight(actor, record, checked)
+                local first = context[1]
+                if record.targetRule == "priority" and first ~= record and first.activeGrappler then
+                    checkedCount = TargetScoring.checkSight(actor, first, checked)
+                end
+                if checkedCount < limit then
+                    checkedCount = checkedCount + TargetScoring.checkSight(actor, record, checked)
+                end
                 break
             end
         end
@@ -2469,6 +2491,7 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
     context.now, context.state, context.cohort, context.previousTarget = now, state, cohort, previousTarget
     TargetScoring.prepare(context)
     TargetScoring.collect(context)
+    if context.hasPriority then TargetScoring.markGrapplers(context, utility) end
     table.sort(context, TargetScoring.higherScore)
     local visible = TargetScoring.validate(context)
     TargetScoring.recycle(state, context)
@@ -2480,6 +2503,7 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
     local x, y, z = utility.position(actor)
     if not x then return end
     local state, context = states[actor], nil
+    local targetRules = SC.TargetRules and SC.TargetRules.enabled
     local seen = setmetatable({}, { __mode = "k" })
     for _, threat in ipairs(scored) do seen[threat.actor] = true end
     for dx = -1, 1 do
@@ -2489,9 +2513,10 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
                 if not seen[value] and utility.isZombie(value) and not utility.isDead(value)
                     and not utility.isCorpseProxy(value)
                     and utility.sameFloor(actor, value)
-                    and (boolCall(value, "isOnFloor") or boolCall(value, "isProne"))
-                    and canSeeCombatTarget(actor, value, square,
-                        utility.distanceSq(actor, value)) then
+                    and (boolCall(value, "isOnFloor") or boolCall(value, "isProne")) then
+                    local disposition = targetRules and SC.ZombieFacts.get(value).targetRule or nil
+                    if disposition == "ignore" or not canSeeCombatTarget(actor, value, square,
+                        utility.distanceSq(actor, value)) then return end
                     seen[value] = true
                     local record = {
                         actor = value,
@@ -2506,11 +2531,17 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
                     if not context then context = TargetScoring.acquire(state, actor, player, snapshot, utility) end
                     record.score, record.bearing, record.facingDot, record.bearingScore =
                         TargetScoring.base(context, record)
+                    if disposition == "priority" then
+                        record.targetRule = "priority"
+                        record.score = record.score + TargetScoring.priorityBonus
+                        context.hasPriority = true
+                    end
                     scored[#scored + 1] = record
                 end
             end, 10)
         end
     end
+    if context and context.hasPriority then TargetScoring.markGrapplers(scored, utility) end
     table.sort(scored, TargetScoring.higherScore)
     if context then TargetScoring.recycle(state, context) end
 end
@@ -4018,6 +4049,7 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
     local target = followUp.target
     if not target or U().isGoneTarget(target) or not U().isZombie(target)
         or not U().sameFloor(actor, target)
+        or (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(target))
         or not canSeeCombatTarget(actor, target, U().squareOf(target)) then
         state.shoveFollowUp = nil
         return nil, "shove_followup_invalid"
@@ -4843,6 +4875,8 @@ Combat._doctrineMayFightForTests = doctrineMayFight
 
 local function urgentTargetChange(candidate, previous)
     if not previous then return true end
+    if candidate.activeGrappler and previous.targetRule == "priority" then return true end
+    if previous.activeGrappler and candidate.targetRule == "priority" then return false end
     if candidate.rescue == true and previous.rescue ~= true then return true end
     if candidate.playerDesignation == "focus" and previous.playerDesignation ~= "focus" then return true end
     local radius = U().config("combatShoveDistance")
@@ -4871,9 +4905,19 @@ end
 function Combat.facingThreat(actor, snapshot)
     if type(snapshot) ~= "table" then return nil end
     local first = (snapshot.immediateAttackers or {})[1] or (snapshot.threats or {})[1]
+    if SC.TargetRules and SC.TargetRules.enabled and first and SC.ZombieFacts.ignored(first.actor) then
+        first = nil
+        for _, threat in ipairs(snapshot.threats or {}) do
+            if not SC.ZombieFacts.ignored(threat.actor) then
+                first = threat
+                break
+            end
+        end
+    end
     local state = states[actor]
     local target = state and state.target
-    if target == nil or U().isGoneTarget(target) then return first end
+    if target == nil or U().isGoneTarget(target)
+        or (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(target)) then return first end
     for index, record in ipairs(snapshot.threats or {}) do
         if index > (U().config("perceptionThreatLimit")) then break end
         if record.actor == target and record.visible ~= false and record.obstructed ~= true
@@ -5100,6 +5144,9 @@ function PairSelection.scoreOffers(context, performance, types)
 end
 
 function PairSelection.higherScore(a, b)
+    if a.target.activeGrappler ~= b.target.activeGrappler then
+        return a.target.activeGrappler == true
+    end
     if a.score == b.score then
         return (a.target.distanceSq or math.huge) < (b.target.distanceSq or math.huge)
     end
@@ -5626,6 +5673,7 @@ local function breakoutLane(actor, player, snapshot)
         local x, y, z = utility.position(square)
         local dx, dy = x and x - ax, y and y - ay
         if zombie and square and not utility.isGoneTarget(zombie)
+            and not (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(zombie))
             and z == az and math.abs(dx) + math.abs(dy) == 1
             and utility.distanceSq(actor, zombie) <= 2.25
             and not lineBlockedByFriendly(actor, zombie, player, snapshot, "melee", false, true) then
@@ -6189,7 +6237,8 @@ end
 function Retreat.considerDefense(actor, player, snapshot, contact, reach, bestScore, utility)
     local candidate = contact and contact.actor
     if not candidate or contact.visible == false or contact.obstructed == true
-        or utility.isGoneTarget(candidate) or not utility.sameFloor(actor, candidate) then return end
+        or utility.isGoneTarget(candidate) or not utility.sameFloor(actor, candidate)
+        or (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(candidate)) then return end
     local d2 = utility.distanceSq(actor, candidate)
     local floorAttack = groundedTarget(candidate)
     local score = d2 + (floorAttack and 4 or 0)
@@ -6337,7 +6386,8 @@ Combat.rescueStrikePoint, Combat.friendRescue = (function()
         for index, threat in ipairs(threats) do
             if index > 32 then break end
             local zombie = type(threat) == "table" and threat.actor or nil
-            if zombie and not utility.isGoneTarget(zombie) and utility.sameFloor(actor, zombie) then
+            if zombie and not utility.isGoneTarget(zombie) and utility.sameFloor(actor, zombie)
+                and not (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(zombie)) then
                 local facts = SC.ZombieFacts and SC.ZombieFacts.get(zombie) or nil
                 local distance = utility.distance(actor, zombie)
                 if type(facts) == "table" and facts.target == actor and distance <= selfRadius then

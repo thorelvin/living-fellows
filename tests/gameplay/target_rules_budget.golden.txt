@@ -1,0 +1,1 @@
+target-rule-budget -> 200 distinct zombies, 8 keys, 4 reads per frame; exact bounds held

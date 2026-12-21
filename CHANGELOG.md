@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.445 - Companion target rules
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add read-only companion target rules for ignoring and prioritizing marked zombies, including immediate self-defence and unchanged stock targeting before add-ons register a rule.
+
 ## 0.27.444 - Add-on stranger stays and recruitment
 
 Bridge protocol 42.22-isocompanion-41.

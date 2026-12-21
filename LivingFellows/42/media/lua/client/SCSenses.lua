@@ -43,7 +43,8 @@ local function truthyCall(value, methodName, ...)
 end
 
 local function isActiveZombie(zombie)
-    return SC.ZombieFacts.get(zombie).gone ~= true
+    local facts = SC.ZombieFacts.get(zombie)
+    return facts.gone ~= true and facts.targetRule ~= "ignore"
 end
 Senses._isActiveZombieForTests = isActiveZombie
 
@@ -953,6 +954,7 @@ end
 
 local function appendVisualCandidate(list, seen, actor, prior, discovered, urgent, priority)
     if actor == nil or seen[actor] then return end
+    if SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(actor) then return end
     seen[actor] = true
     list[#list + 1] = {
         actor = actor,
@@ -1093,7 +1095,7 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
     local U = util()
     local set = threatSets().new(threatLimit, immediateRadiusSq,
         U.config("perceptionAttackCommitRadius"))
-    local heard, checks, urgentChecks, deferred = nil, 0, 0, 0
+    local heard, heardActor, checks, urgentChecks, deferred = nil, nil, 0, 0, 0
     local limit = math.max(4,
         math.floor(U.config("perceptionVisualChecksPerSlice")))
     local urgentCap = math.max(4,
@@ -1135,7 +1137,9 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
             local audible, activity = zombieAudible(actor, zombie, record)
             if audible then
                 local candidate = heardThreatRecord(actor, zombie, record, current, activity)
-                if not heard or candidate.strength > heard.strength then heard = candidate end
+                if not heard or candidate.strength > heard.strength then
+                    heard, heardActor = candidate, zombie
+                end
             end
         end
     end
@@ -1161,7 +1165,7 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
     local result = threatSets().finish(set)
     result.visualChecks, result.visualDeferred = checks, deferred
     return result.threats, result.immediate, result.fenced, result.stealth,
-        result.grounded, heard, result
+        result.grounded, heard, result, heardActor
 end
 
 local function liveThreatLists(actor, player, actorSquare, job, threatLimit,
@@ -1234,6 +1238,40 @@ local function reflexInterval(U, state, snapshot, nearbyComplete, candidates, di
     return math.max(25, U.config("perceptionReflexIntervalMs"))
 end
 Senses._reflexIntervalForTests = reflexInterval
+
+local function rememberThreats(U, state, threats, heard, heardActor, now)
+    local ruleActive = SC.TargetRules and SC.TargetRules.enabled
+    local strongest = threats[1]
+    if strongest then
+        local tx, ty, tz = U.position(strongest.actor)
+        -- Keep the observed location. Live identity is private and only clears stale danger.
+        state.lastKnownDanger = {
+            x = tx, y = ty, z = tz, square = strongest.square,
+            score = strongest.score, seenAt = now,
+            visible = true, obstructed = false,
+        }
+        state.lastKnownDangerActor = ruleActive and strongest.actor or nil
+    elseif state.lastKnownDanger
+        and (now - (tonumber(state.lastKnownDanger.seenAt) or 0) > U.config("lastKnownThreatMs")
+            or ruleActive and SC.ZombieFacts.ignored(state.lastKnownDangerActor)) then
+        state.lastKnownDanger, state.lastKnownDangerActor = nil, nil
+    end
+    if heard then
+        state.lastHeardDanger = heard
+        state.lastHeardDangerActor = ruleActive and heardActor or nil
+    elseif state.lastHeardDanger
+        and (now - (tonumber(state.lastHeardDanger.heardAt) or 0) > U.config("heardThreatMemoryMs")
+            or ruleActive and SC.ZombieFacts.ignored(state.lastHeardDangerActor)) then
+        state.lastHeardDanger, state.lastHeardDangerActor = nil, nil
+    end
+    local heardThreats = {}
+    if state.lastHeardDanger then
+        local remembered = U.copyShallow(state.lastHeardDanger)
+        remembered.ageMs = now - (tonumber(remembered.heardAt) or now)
+        heardThreats[1] = remembered
+    end
+    return heardThreats
+end
 
 function Senses.snapshot(actor, player, runtime)
     local U = util()
@@ -1355,7 +1393,7 @@ function Senses.snapshot(actor, player, runtime)
 
     local sliceComplete = job.index > #job.offsets or #job.stealthThreats >= threatLimit
     local threats, immediate, fenced, stealthThreats, groundedThreats, heard,
-        threatMeta = liveThreatLists(
+        threatMeta, heardActor = liveThreatLists(
         actor, player, actorSquare, job, threatLimit, immediateRadiusSq, now,
         state, rootRuntime.combatTarget)
     local discoveryComplete = nativeMeta ~= nil
@@ -1391,35 +1429,7 @@ function Senses.snapshot(actor, player, runtime)
     local threatSectors, occupiedThreatSectors, closeThreatCount, closeImmediateCount =
         directionalThreats(actor, threats, immediate)
     local recentSounds = relevantSounds(actor, rootRuntime.sounds, now)
-    local strongest = threats[1]
-    if strongest then
-        local tx, ty, tz = U.position(strongest.actor)
-        -- Store the observed square, not the live actor. Otherwise a zombie that
-        -- walks behind a wall drags its "last seen" marker along in real time.
-        state.lastKnownDanger = {
-            x = tx, y = ty, z = tz,
-            square = strongest.square,
-            score = strongest.score,
-            seenAt = now,
-            visible = true,
-            obstructed = false,
-        }
-    elseif state.lastKnownDanger and now - state.lastKnownDanger.seenAt > (U.config("lastKnownThreatMs")) then
-        state.lastKnownDanger = nil
-    end
-    if heard then
-        state.lastHeardDanger = heard
-    elseif state.lastHeardDanger
-        and now - (tonumber(state.lastHeardDanger.heardAt) or 0)
-            > (U.config("heardThreatMemoryMs")) then
-        state.lastHeardDanger = nil
-    end
-    local heardThreats = {}
-    if state.lastHeardDanger then
-        local remembered = U.copyShallow(state.lastHeardDanger)
-        remembered.ageMs = now - (tonumber(remembered.heardAt) or now)
-        heardThreats[1] = remembered
-    end
+    local heardThreats = rememberThreats(U, state, threats, heard, heardActor, now)
 
     local actorRoom, actorRoomOk = U.call(actorSquare, "getRoom")
     local snapshot = {
@@ -1584,7 +1594,8 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     local nearbyCandidates = 0
     for _, candidate in ipairs(discovered or {}) do
         if candidate and visualCandidateSeen[candidate] == nil
-            and #visualCandidates < visualCandidateCap then
+            and #visualCandidates < visualCandidateCap
+            and not (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(candidate)) then
             visualCandidates[#visualCandidates + 1] = candidate
             visualCandidateSeen[candidate] = #visualCandidates
         end
@@ -1671,7 +1682,7 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
 
     phaseStarted = durationNowMs()
     local threats, immediate, fenced, stealthThreats, groundedThreats, heard,
-        threatMeta = validateVisualCandidates(actor, player, actorSquare, state,
+        threatMeta, heardActor = validateVisualCandidates(actor, player, actorSquare, state,
             snapshot, visualCandidates, threatLimit, immediateRadiusSq, now,
             rootRuntime.combatTarget)
     recordReflexPhase("visual-candidates", phaseStarted)
@@ -1687,32 +1698,7 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     phaseStarted = durationNowMs()
     local sectors, occupied, closeCount, closeImmediate =
         directionalThreats(actor, threats, immediate)
-    local strongest = threats[1]
-    if strongest then
-        local tx, ty, tz = U.position(strongest.actor)
-        state.lastKnownDanger = {
-            x = tx, y = ty, z = tz, square = strongest.square,
-            score = strongest.score, seenAt = now,
-            visible = true, obstructed = false,
-        }
-    elseif state.lastKnownDanger
-        and now - (tonumber(state.lastKnownDanger.seenAt) or 0)
-            > (U.config("lastKnownThreatMs")) then
-        state.lastKnownDanger = nil
-    end
-    if heard then
-        state.lastHeardDanger = heard
-    elseif state.lastHeardDanger
-        and now - (tonumber(state.lastHeardDanger.heardAt) or 0)
-            > (U.config("heardThreatMemoryMs")) then
-        state.lastHeardDanger = nil
-    end
-    local heardThreats = {}
-    if state.lastHeardDanger then
-        local remembered = U.copyShallow(state.lastHeardDanger)
-        remembered.ageMs = now - (tonumber(remembered.heardAt) or now)
-        heardThreats[1] = remembered
-    end
+    local heardThreats = rememberThreats(U, state, threats, heard, heardActor, now)
 
     snapshot.reflexTime = now
     snapshot.reflexScannedSquares = scanned

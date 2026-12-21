@@ -482,6 +482,7 @@ livingfellows/42/media/lua/client/scoddballpreacher.lua
 livingfellows/42/media/lua/client/scoddballsoldier.lua
 livingfellows/42/media/lua/client/scplayercare.lua
 livingfellows/42/media/lua/client/scstaircombat.lua
+livingfellows/42/media/lua/client/sctargetrules.lua
 livingfellows/42/media/lua/client/scviewui.lua
 livingfellows/42/media/lua/client/scworksteps.lua
 livingfellows/42/media/lua/server/sccampstorytellerserver.lua

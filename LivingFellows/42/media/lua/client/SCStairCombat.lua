@@ -70,6 +70,7 @@ end
 
 function Stair.onColumn(facts, column)
     if not column or not facts or not facts.x or facts.gone or not facts.zombie
+        or facts.targetRule == "ignore"
         or math.floor(facts.z or 0) ~= column.z - 1 then return false end
     local x, y = math.floor(facts.x), math.floor(facts.y)
     for i = 1, 3 do
@@ -82,7 +83,15 @@ end
 function Stair.incoming(actor, state, now)
     state.stairs = state.stairs or {}
     local memory = state.stairs
-    if now < (memory.nextIncomingAt or 0) then return memory.incoming or {} end
+    if now < (memory.nextIncomingAt or 0) then
+        local incoming = memory.incoming or {}
+        if SC.TargetRules and SC.TargetRules.enabled then
+            for index = #incoming, 1, -1 do
+                if SC.ZombieFacts.ignored(incoming[index].actor) then table.remove(incoming, index) end
+            end
+        end
+        return incoming
+    end
     memory.nextIncomingAt = now + 250
     local watched = {}
     for _, column in ipairs(Stair.columns(actor, memory, now)) do
@@ -94,7 +103,8 @@ function Stair.incoming(actor, state, now)
     end
     local records, progress, seen, known, count = {}, {}, {}, {}, 0
     for zombie, entry in pairs(memory.known or {}) do
-        if count < 24 and now - entry.seenAt <= 30000 then
+        if count < 24 and now - entry.seenAt <= 30000
+            and not (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(zombie)) then
             known[zombie], count = entry, count + 1
         end
     end
@@ -157,7 +167,8 @@ local function canOpenLanding(actor, runtime, snapshot, column, target)
         if not zombie or seen[zombie] then return end
         seen[zombie] = true
         local facts = SC.ZombieFacts.get(zombie)
-        if facts.zombie and not facts.gone and (facts.posture ~= "downed" or facts.gettingUp)
+        if facts.zombie and not facts.gone and facts.targetRule ~= "ignore"
+            and (facts.posture ~= "downed" or facts.gettingUp)
             and (Stair.onColumn(facts, column) or atLanding(zombie, column)) then count = count + 1 end
     end
     consider(target)

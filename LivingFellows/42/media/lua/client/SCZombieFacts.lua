@@ -52,7 +52,7 @@ local function compute(zombie)
                 or string.find(name, "climboverwall", 1, true) ~= nil
         end
     end
-    return {
+    local facts = {
         zombie = true, gone = false, x = x, y = y, z = z,
         square = square, floor = floor,
         posture = sitting and "sitting" or crawling and "crawler"
@@ -61,6 +61,12 @@ local function compute(zombie)
         climbing = climbing == true,
         target = select(1, utility.call(zombie, "getTarget")),
     }
+    local rules = SC.TargetRules
+    local disposition = rules and rules.enabled and rules.match(zombie, utility) or nil
+    if disposition and (disposition ~= "ignore" or not rules.defending(zombie, facts, utility)) then
+        facts.targetRule = disposition
+    end
+    return facts
 end
 
 function ZombieFacts.get(zombie)
@@ -86,6 +92,11 @@ function ZombieFacts.get(zombie)
         SC.Performance.count("zombie.facts.hit")
     end
     return entry
+end
+
+function ZombieFacts.ignored(zombie)
+    local rules = SC.TargetRules
+    return rules ~= nil and rules.enabled and ZombieFacts.get(zombie).targetRule == "ignore"
 end
 
 function ZombieFacts.forget(zombie)

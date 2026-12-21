@@ -1770,6 +1770,11 @@ function actorService.setMovement(actor, mode, intent)
     end
     local healthy, healthReason = actorService.validateNative(actor)
     if not healthy then return false, "native companion is unhealthy: " .. tostring(healthReason) end
+    if SC.TargetRules and SC.TargetRules.enabled and type(intent) == "table" then
+        local action = intent.action
+        if (action == "attack_melee" or action == "attack_firearm" or action == "shove" or action == "stomp")
+            and SC.ZombieFacts.ignored(intent.target) then return false, "combat_target_ignored" end
+    end
     local effectiveMode = mode
     local effectiveIntent = intent
     if SC.Locomotion and type(SC.Locomotion.resolveMovementMode) == "function"

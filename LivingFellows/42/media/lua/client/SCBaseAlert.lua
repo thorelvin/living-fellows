@@ -65,12 +65,13 @@ local function assess(base, snapshot, humans)
     local humanCount = humans and humans.count or 0
     local margin = U().config("baseAlertContactMargin")
     local count, inside, breach = 0, 0, false
+    local targetRules = SC.TargetRules and SC.TargetRules.enabled
     local nearest, nearestDistance
     for index = 1, math.min(#threats, 32) do
         local threat = threats[index]
         local tx, ty, tz = tonumber(threat and threat.x), tonumber(threat and threat.y),
             tonumber(threat and threat.z) or 0
-        if tx and ty then
+        if tx and ty and not (targetRules and SC.ZombieFacts.ignored(threat.actor)) then
             local distance = distanceToCamp(base, tx, ty, tz)
             if distance <= margin then
                 count = count + 1
@@ -83,13 +84,23 @@ local function assess(base, snapshot, humans)
         end
     end
     if count == 0 and humanCount == 0 then return nil end
+    local immediate = (tonumber(snapshot and snapshot.immediateCount) or 0) > 0
+    if immediate and targetRules and #(snapshot.immediateAttackers or {}) > 0 then
+        immediate = false
+        for _, threat in ipairs(snapshot.immediateAttackers) do
+            if not SC.ZombieFacts.ignored(threat.actor) then
+                immediate = true
+                break
+            end
+        end
+    end
     local level = "contact"
     if humanCount >= HUMAN_FALL_BACK_COUNT
         or count >= (U().config("baseAlertFallBackCount")) then
         level = "fall_back"
     elseif humanCount > 0 or count >= (U().config("baseAlertStandToCount"))
         or inside > 0 or breach
-        or (tonumber(snapshot and snapshot.immediateCount) or 0) > 0 then
+        or immediate then
         level = "stand_to"
     end
     local kind = "walker"

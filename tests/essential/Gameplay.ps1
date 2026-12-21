@@ -66,6 +66,7 @@ function Get-ScGameplayFiles {
         'SCGuardPost.lua',
         'SCStairCombat.lua',
         'SCPerceptionScan.lua',
+        'SCTargetRules.lua',
         'SCZombieFacts.lua',
         'SCSenses.lua',
         'SCWorkRoutes.lua',
