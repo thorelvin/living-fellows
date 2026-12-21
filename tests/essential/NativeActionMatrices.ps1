@@ -62,3 +62,22 @@ $matrixShared = @(
         (Join-Path $Core 'native_review_gaps_harness.lua')
     )
 }
+@{
+    Name = 'native-missing-starters'
+    Extended = $true
+    Golden = (Join-Path $Core 'native_missing_starters.golden.txt')
+    Files = @(
+        (Join-Path $Core 'core_fixture.lua')
+        $matrixShared
+        (Join-Path $Shared 'SCNativeList.lua')
+        foreach ($name in @('SCBedGeometry.lua', 'SCGameplayUtil.lua', 'SCTopology.lua') +
+            $matrixFamilies + @('SCNativeCareActions.lua', 'SCNativeProcedures.lua', 'SCNativeActions.lua')) {
+            Join-Path $Client $name
+        }
+        (Join-Path $Core 'native_missing_starters_stock_fixture.lua')
+        (Join-Path $GameRoot 'media/lua/shared/Vehicles/TimedActions/ISInflateTire.lua')
+        (Join-Path $GameRoot 'media/lua/shared/Vehicles/TimedActions/ISWashVehicle.lua')
+        (Join-Path $GameRoot 'media/lua/client/TimedActions/ISInventoryTransferAction.lua')
+        (Join-Path $Core 'native_missing_starters_harness.lua')
+    )
+}

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 . (Join-Path $PSScriptRoot 'GameLoadOrder.ps1')
+. (Join-Path $PSScriptRoot 'NativeStarterGoldens.ps1')
 # Real providers for arbitration fixtures that substitute individual feature APIs.
 function Get-ScDecisionOfferFiles {
     (Join-Path $Client 'SCPositioning.lua')

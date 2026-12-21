@@ -1199,4 +1199,4 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }
-} | ForEach-Object { Set-ScTestGroupGameOrder $_ }
+} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) }

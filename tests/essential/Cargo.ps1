@@ -1729,4 +1729,4 @@ $perceptionTopologyFiles = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCRadioOrders.lua'),
     (Join-Path $Core 'radio_orders_harness.lua')) }
-} | ForEach-Object { Set-ScTestGroupGameOrder $_ }
+} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) }

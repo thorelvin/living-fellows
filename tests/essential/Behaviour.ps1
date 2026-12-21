@@ -3804,4 +3804,4 @@ $decisionLoopFiles = @(
     (Join-Path $Gameplay 'camp_job_type_matrix_harness.lua')) }
 . (Join-Path $PSScriptRoot 'NativeActionMatrices.ps1')
 . (Join-Path $PSScriptRoot 'VoiceMatrices.ps1')
-} | ForEach-Object { Set-ScTestGroupGameOrder $_ }
+} | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) }

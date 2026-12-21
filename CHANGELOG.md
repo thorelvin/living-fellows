@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.433 - Native work call-order baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pinned 197 call-order traces across the 32 native companion work starters before moving them into their features.
+
 ## 0.27.432 - Add-on translations
 
 Bridge protocol 42.22-isocompanion-41.
