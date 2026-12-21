@@ -55,6 +55,17 @@ function StableValue.isAddonText(value, maximumBytes)
     return hasText
 end
 
+-- Translation boxes are also saved display metadata. This check deliberately
+-- avoids a catalog lookup so a save stays readable without its original add-on.
+function StableValue.addonTextKey(value)
+    if type(value) ~= "table" or getmetatable(value) ~= nil
+        or not StableValue.isAddonText(value.translate, 160) then return nil end
+    for field in pairs(value) do
+        if field ~= "translate" then return nil end
+    end
+    return value.translate
+end
+
 local function finite(value)
     return value == value and value ~= math.huge and value ~= -math.huge
 end

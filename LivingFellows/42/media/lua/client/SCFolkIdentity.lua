@@ -76,6 +76,35 @@ function Folk.savedFacts(folk, facts)
     return result
 end
 
+-- Keep the saved translation metadata even when there is no registered add-on
+-- or active catalog entry for a prior companion.
+function Folk.savedNameText(value)
+    if type(value) ~= "table" or not SC.StableValue or not SC.StableValue.addonTextKey then return nil end
+    local forename = SC.StableValue.addonTextKey(value.forename)
+    local surname = SC.StableValue.addonTextKey(value.surname)
+    if not forename and not surname then return nil end
+    return {
+        forename = forename and { translate = forename } or nil,
+        surname = surname and { translate = surname } or nil,
+    }
+end
+
+local renderedNames = setmetatable({}, { __mode = "k" })
+
+function Folk.nameParts(identity, locale)
+    if type(identity) ~= "table" then return nil, nil end
+    local first, last = identity.forename, identity.surname
+    local text, translator = identity.nameText, SC.AddonText
+    if type(text) ~= "table" or not translator then return first, last end
+    -- The world and map passes share a locale read for the whole roster.
+    local cached = locale and renderedNames[identity]
+    if cached and cached.locale == locale and cached.text == text then return cached.first, cached.last end
+    first = translator.resolve(text.forename, 48) or first
+    last = translator.resolve(text.surname, 48) or last
+    if locale then renderedNames[identity] = { locale = locale, text = text, first = first, last = last } end
+    return first, last
+end
+
 local function memberFor(group, key)
     for _, member in ipairs(group.members or {}) do
         if member.key == key then return member end

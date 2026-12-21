@@ -37,7 +37,7 @@ API_SHARED = "shared/LivingFellowsAPI.lua"
 API_COMPOSITION = {"client/SCBootstrap.lua", "client/SCPersistence.lua", "client/SCRuntime.lua"}
 API_BIND_POINTS = {("client/SCBootstrap.lua", "onInitGlobalModData"),
                    ("client/SCRuntime.lua", "runtime.start")}
-API_FEATURES = {"client/SCDialogue.lua", "client/SCCompanionView.lua"}
+API_FEATURES = {"client/SCDialogue.lua", "client/SCCompanionView.lua", "shared/SCAddonText.lua"}
 API_BANTER_MEMBERS = {"budgetAllows", "spendBudget"}
 
 

@@ -800,6 +800,7 @@ local function detailStructureSignature(row, tab)
             guidance = SC.Guidance and SC.Guidance.signature() or "",
             attention = SC.UIAttention and SC.UIAttention.signature() or "",
             recentProblems = UI._recentProblems == true,
+            recentProblemsLocale = UI._recentProblems and SC.AddonText and SC.AddonText.localeToken() or nil,
             recentFailure = UI._recentProblems and row and row.actionSummary
                 and row.actionSummary.lastFailure and row.actionSummary.lastFailure.at or nil,
             recruit = row ~= nil and row.recruited ~= true,
@@ -892,7 +893,8 @@ local function baseDetailSignature()
             canAuthorize = crisis.canAuthorize, canOfferBleach = crisis.canOfferBleach,
         }, 2, { count = 24 }, {})
     end
-    return "base:" .. stableSignatureValue({
+    local locale = SC.AddonText and SC.AddonText.localeToken()
+    return "base:" .. (locale and locale .. ":" or "") .. stableSignatureValue({
         configured = summary.configured, name = summary.name, zones = summary.zones,
         storages = summary.storages, residents = summary.residents, duty = summary.duty,
         jobs = summary.jobs, rows = summary.rows, zoneRows = summary.zoneRows,
@@ -1233,9 +1235,10 @@ end
 
 local function actionTitle(action)
     local stable = SC.StableValue
-    if type(action.targetLabel) == "string" and action.targetLabel ~= ""
-        and (action.action == "api_work_steps" or stable and stable.isAddonKind and stable.isAddonKind(action.action)) then
-        return action.targetLabel, true
+    if action.action == "api_work_steps" or stable and stable.isAddonKind and stable.isAddonKind(action.action) then
+        local label = action.targetLabelKey and SC.AddonText
+            and SC.AddonText.resolve({ translate = action.targetLabelKey }, 48) or action.targetLabel
+        if type(label) == "string" and label ~= "" then return label, true end
     end
     return UI.stateText(action.action), false
 end
@@ -5653,7 +5656,8 @@ function SCUIDetail:buildSupport(panel)
     local failure = row and row.actionSummary and row.actionSummary.lastFailure
     if failure then
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tostring(failure.action) .. " | " .. tostring(failure.reason) .. " | " .. tostring(failure.targetLabel or failure.targetKey))
+            tostring(failure.action) .. " | " .. tostring(failure.reason) .. " | "
+                .. tostring(failure.targetLabelKey or failure.targetLabel or failure.targetKey))
     end
     if SC.TrapperWork and SC.TrapperWork.summary then
         y = self:addTrappingStatus(panel, y, row, SC.TrapperWork.summary())

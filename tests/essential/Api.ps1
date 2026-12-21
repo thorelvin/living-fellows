@@ -144,4 +144,15 @@ try {
 } finally {
     Remove-Item -LiteralPath $outputPath, $errorPath -Force
 }
+$translatedFixture = Join-Path $ProjectRoot 'tests/api/fixtures/kit-translated'
+$translatedOutput = @(& $kit -AddonRoot $translatedFixture -GameRoot $GameRoot -PlainTextLanguage FR)
+$translatedResult = $LASTEXITCODE
+$translatedOutput | Write-Output
+if ($translatedResult -ne 0 -or
+        'ADDON_KIT_TRANSLATIONS_PASS locale=FR common=EN fallback=EN' -cnotin $translatedOutput -or
+        'VOICE_TEXT_PASS lines=4 twins=1 topics=2 errors=0 warnings=1' -cnotin $translatedOutput -or
+        -not ($translatedOutput -cmatch '^WARN missing_translation .*UI_LFKitFallback uses game fallback$')) {
+    throw 'Translated kit fixture did not verify late locale, English fallback and locale warnings.'
+}
+Write-Output 'API_KIT_TRANSLATIONS_PASS locale=FR fallback=EN warnings=1'
 Write-Output 'API_GATE_PASS stage=1.2 examples=5 search=2'

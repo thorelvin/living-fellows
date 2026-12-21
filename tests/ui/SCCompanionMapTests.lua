@@ -55,6 +55,26 @@ assert(#rows == 2, "only living recruited companions belong on the minimap")
 assert(rows[1].name == "Alice" and rows[1].id == "joined-alice")
 assert(rows[2].name == "Daryl" and rows[2].id == "joined-daryl")
 
+local identity = fixture.records[1].identity
+identity.nameText = { forename = { translate = "UI_Folk_MapName" } }
+fixture.factions[1].oddball = { id = "fixture.name:map" }
+local reads, language = 0, "PTBR"
+LivingFellows.AddonText = { localeToken = function() reads = reads + 1 return language end }
+LivingFellows.FolkIdentity = { nameParts = function(record, locale)
+    assert(record == identity and locale == language)
+    return locale == "PTBR" and "Alicia" or "Alice"
+end }
+LivingFellows.Factions.displayName = function(group, locale)
+    assert(locale == language)
+    if group.oddball and locale == "PTBR" then return "Patrulha Ashwood" end
+    return group.name
+end
+assert(Map.rows()[1].name == "Alicia" and Map.factionRows()[1].name == "Patrulha Ashwood" and reads == 2)
+language = "EN"
+assert(Map.rows()[1].name == "Alice" and Map.factionRows()[1].name == "Ashwood Rangers" and reads == 4)
+identity.nameText, fixture.factions[1].oddball = nil, nil
+LivingFellows.AddonText, LivingFellows.FolkIdentity, LivingFellows.Factions.displayName = nil, nil, nil
+
 local viewer = {}
 getSpecificPlayer = function(index) return index == 0 and viewer or nil end
 LivingFellows.Expedition = {

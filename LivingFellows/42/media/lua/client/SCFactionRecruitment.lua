@@ -63,8 +63,9 @@ end
 local function memberName(member)
     local identity = type(member) == "table" and type(member.identity) == "table"
         and member.identity or {}
-    local first = tostring(identity.forename or "Unknown")
-    local last = tostring(identity.surname or "Survivor")
+    local first, last = identity.forename, identity.surname
+    if identity.nameText and SC.FolkIdentity then first, last = SC.FolkIdentity.nameParts(identity) end
+    first, last = tostring(first or "Unknown"), tostring(last or "Survivor")
     return first .. " " .. last, first
 end
 

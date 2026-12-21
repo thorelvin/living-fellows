@@ -3206,6 +3206,16 @@ function Factions.list(discoveredOnly)
     return result
 end
 
+function Factions.displayName(group, locale)
+    local member = group.oddball and group.members and group.members[1]
+    local identity = member and member.identity
+    if identity and identity.nameText and SC.FolkIdentity then
+        local first, last = SC.FolkIdentity.nameParts(identity, locale)
+        if first and last then return first .. " " .. last end
+    end
+    return group.name
+end
+
 function Factions.summary(id)
     local group = groups[id]
     if not group then return nil end
@@ -3224,7 +3234,7 @@ function Factions.summary(id)
         capabilities[capability] = Factions.supports(group, capability)
     end
     local summary = {
-        id = group.id, name = group.name, archetype = group.archetype,
+        id = group.id, name = Factions.displayName(group), archetype = group.archetype,
         capabilities = capabilities,
         lifecycle = group.lifecycle, standing = group.standing,
         reputation = group.reputation, discovered = group.discovered == true,

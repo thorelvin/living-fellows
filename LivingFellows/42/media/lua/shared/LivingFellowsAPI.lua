@@ -5,6 +5,7 @@ local SC = LivingFellows
 if not SC.SearchDefinition and type(require) == "function" then require "SCSearchDefinition" end
 if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
+if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
 local version = "1.2"
 local API = { version = version, deprecated = {} }
 local Host = {}
@@ -34,6 +35,30 @@ local function fieldFailure(owner, refused, reason, path, rule)
     path = publicFieldPath(path)
     log(owner .. ": " .. path .. " " .. rule)
     return refused, reason, path
+end
+
+local function registrationText(value, maximumBytes, path, checks)
+    local copy, reason, rule, pending = SC.AddonText.copy(value, maximumBytes, checks ~= nil)
+    if pending then
+        checks[#checks + 1] = { value = copy, maximumBytes = maximumBytes, path = path }
+    end
+    return copy, reason, rule
+end
+
+local function checkQueuedText(owner, checks)
+    for _, check in ipairs(checks) do
+        if not (SCBridge and type(SCBridge.addonEnglishText) == "function") then
+            return fieldFailure(owner, false, "api_unavailable", check.path,
+                "translation reader unavailable for key (" .. check.value.translate .. ")")
+        end
+        local copy, reason, rule = SC.AddonText.copy(check.value, check.maximumBytes)
+        if not copy then
+            fieldFailure(owner, false, reason, check.path,
+                rule .. (reason and " (" .. reason .. ")" or ""))
+            return false
+        end
+    end
+    return true
 end
 
 local function unexpectedField(value, fields)
@@ -98,7 +123,8 @@ function API.addons()
     local result = {}
     for _, id in ipairs(sortedIds()) do
         local record = records[id]
-        result[#result + 1] = { id = id, name = record.name, version = record.version }
+        local name = type(record.name) == "string" and record.name or SC.AddonText.resolve(record.name, 96)
+        result[#result + 1] = { id = id, name = name or id, version = record.version }
     end
     return result
 end
@@ -311,39 +337,47 @@ local function inspectVoiceLines(lines, voice, contract, tally)
         local line = lines[index]
         local path = field .. "[" .. index .. "]"
         local raw, clean = line, nil
-        if type(line) == "table" then
+        local pair = type(line) == "table" and not SC.StableValue.addonTextKey(line)
+        if pair then
             raw, clean = line[1], line.clean
             for key in pairs(line) do
                 if key ~= 1 and key ~= "clean" then
                     return false, "voice_lines_invalid", path, "may contain only the line and its clean twin"
                 end
             end
-            if not SC.StableValue.isAddonText(clean, 189) then
-                return false, "voice_lines_invalid", path .. ".clean",
-                    "must be nonblank printable text of at most 189 UTF-8 bytes"
-            end
         end
-        if not SC.StableValue.isAddonText(raw, 189) then
-            return false, "voice_lines_invalid", path,
-                "must contain nonblank printable text of at most 189 UTF-8 bytes"
-        end
-        local slots = voiceMarkers(raw, contract)
-        if not slots then
+        local checked, rawReason, rawRule = registrationText(raw, 189, path, tally.checks)
+        if not checked then return false, rawReason or "voice_lines_invalid", path, rawRule end
+        local english = SC.AddonText.english(checked, 189)
+        local slots = english and voiceMarkers(english, contract)
+        if english and not slots then
             return false, "voice_placeholder_invalid", path, "must use only the topic's numbered placeholders"
         end
-        if clean and not sameVoiceSlots(slots, voiceMarkers(clean, contract)) then
-            return false, "voice_placeholder_invalid", path .. ".clean",
-                "must use the same numbered placeholders as the original line"
+        if pair then
+            local twin, cleanReason, cleanRule = registrationText(clean, 189, path .. ".clean", tally.checks)
+            if not twin then
+                return false, cleanReason or "voice_lines_invalid", path .. ".clean", cleanRule
+            end
+            local cleanEnglish = SC.AddonText.english(twin, 189)
+            local cleanSlots = cleanEnglish and voiceMarkers(cleanEnglish, contract)
+            if cleanEnglish and (not cleanSlots or slots and not sameVoiceSlots(slots, cleanSlots)) then
+                return false, "voice_placeholder_invalid", path .. ".clean",
+                    "must use the same numbered placeholders as the original line"
+            end
+            lines[index] = { checked, clean = twin }
+        else
+            lines[index] = checked
         end
-        if tally.seen[raw] then return false, "voice_line_taken", path, "duplicates another line" end
-        tally.seen[raw] = true
+        local identity = SC.AddonText.identity(checked) or checked
+        if tally.seen[identity] then return false, "voice_line_taken", path, "duplicates another line" end
+        tally.seen[identity] = true
         tally.lines = tally.lines + 1
     end
     return true
 end
 
-local function inspectVoiceSpecification(spec, contract)
-    local tally = { lines = 0, seen = {} }
+local function inspectVoiceSpecification(spec, contract, checks)
+    local tally = { lines = 0, seen = {}, checks = checks }
     local keys = {}
     for voice in pairs(spec) do
         if type(voice) ~= "string" then
@@ -411,13 +445,15 @@ local function queueVoice(record, kind, name, lines)
     if (pending and pending.entries or 0) + entries > voiceDataLimits.entries then
         return refused, "voice_limit_reached"
     end
-    local count, reason, path, rule = inspectVoiceSpecification(copy, contract)
+    local translationChecks = {}
+    local count, reason, path, rule = inspectVoiceSpecification(copy, contract, translationChecks)
     if not count then return reject(reason, path, rule) end
 
-    -- The private built-in Dialogue registry retains its stock lookup and priority.
-    copy.registers, copy.personalityMoods = copy.personalityMoods, nil
+    -- The private Dialogue registry retains its stock voice key and priority.
+    local deferred = #translationChecks > 0
+    if not deferred then copy.registers, copy.personalityMoods = copy.personalityMoods, nil end
     local dialogue = SC.Dialogue
-    if dialogue then
+    if dialogue and not deferred then
         local validate = kind == "extend" and dialogue.checkExtension or dialogue.validateSpecification
         if validate then
             local checked, invalid = validate(topic, copy)
@@ -436,6 +472,7 @@ local function queueVoice(record, kind, name, lines)
     end
     pending.requests[#pending.requests + 1] = {
         kind = kind, topic = topic, lines = copy, count = count,
+        translationChecks = deferred and translationChecks or nil,
     }
     pending.entries = pending.entries + entries
     if kind == "define" then
@@ -580,7 +617,6 @@ local workDefinition = {
         durationMs = true, cooldownMs = true, candidate = true, finish = true,
     },
     validName = function(name) return SC.StableValue.isAddonName(name) end,
-    validLabel = function(label) return SC.StableValue.isAddonText(label, 48) end,
     validTime = function(value, minimum, maximum)
         return type(value) == "number" and value >= minimum and value <= (maximum or 9007199254740991)
             and value == math.floor(value)
@@ -615,7 +651,7 @@ local function registerJob(record, definition)
     end
     local field = unexpectedField(definition, workDefinition.jobFields)
     if field then return refuse(nil, field, "is not a job field") end
-    local name, label = definition.name, definition.label
+    local name = definition.name
     if not workDefinition.validName(name) then
         return refuse("job_name_invalid", "name", "must use the local name format")
     end
@@ -623,9 +659,9 @@ local function registerJob(record, definition)
     if record.jobNames and record.jobNames[kind] then
         return refuse("job_name_taken", "name", "is already queued")
     end
-    if not workDefinition.validLabel(label) then
-        return refuse(nil, "label", "must be nonblank printable text of at most 48 UTF-8 bytes")
-    end
+    local translationChecks = {}
+    local label, labelReason, labelRule = registrationText(definition.label, 48, "label", translationChecks)
+    if not label then return refuse(labelReason, "label", labelRule) end
     local affinity, invalidAffinity = workDefinition.copyAffinity(definition.affinity)
     if not affinity then
         return refuse("job_affinity_invalid", invalidAffinity or "affinity",
@@ -656,6 +692,7 @@ local function registerJob(record, definition)
         kind = kind, label = label, affinity = affinity, outdoor = definition.outdoor == true,
         intervalMs = definition.intervalMs, limit = limit, retryMs = definition.retryMs,
         plan = definition.plan, finish = definition.finish,
+        translationChecks = #translationChecks > 0 and translationChecks or nil,
     }
     return true
 end
@@ -671,7 +708,7 @@ local function registerDowntime(record, definition)
     end
     local field = unexpectedField(definition, workDefinition.downtimeFields)
     if field then return refuse(nil, field, "is not a downtime field") end
-    local name, label = definition.name, definition.label
+    local name = definition.name
     if not workDefinition.validName(name) then
         return refuse("downtime_name_invalid", "name", "must use the local name format")
     end
@@ -688,9 +725,9 @@ local function registerDowntime(record, definition)
     end
     local allowedPoses = type(place) == "string" and publicCatalog.downtimePlaces[place]
     if not allowedPoses then return refuse(nil, "place", "must be a public downtime place") end
-    if not workDefinition.validLabel(label) then
-        return refuse(nil, "label", "must be nonblank printable text of at most 48 UTF-8 bytes")
-    end
+    local translationChecks = {}
+    local label, labelReason, labelRule = registrationText(definition.label, 48, "label", translationChecks)
+    if not label then return refuse(labelReason, "label", labelRule) end
     if not workDefinition.validTime(definition.durationMs, 1, 1200000) then
         return refuse(nil, "durationMs", "must be a whole number from 1 to 1200000 milliseconds")
     end
@@ -711,6 +748,7 @@ local function registerDowntime(record, definition)
         kind = kind, label = label, family = family, place = place, pose = pose,
         durationMs = definition.durationMs, cooldownMs = definition.cooldownMs,
         candidate = definition.candidate, finish = definition.finish,
+        translationChecks = #translationChecks > 0 and translationChecks or nil,
     }
     return true
 end
@@ -729,13 +767,13 @@ local function registerSupply(record, definition)
     end
     local field = unexpectedField(definition, searchFields)
     if field then return refuse(nil, field, "is not a supply field") end
-    local name, label = definition.name, definition.label
+    local name = definition.name
     if not workDefinition.validName(name) then
         return refuse(nil, "name", "must use the local name format")
     end
-    if not workDefinition.validLabel(label) then
-        return refuse(nil, "label", "must be nonblank printable text of at most 48 UTF-8 bytes")
-    end
+    local translationChecks = {}
+    local label, labelReason, labelRule = registrationText(definition.label, 48, "label", translationChecks)
+    if not label then return refuse(labelReason, "label", labelRule) end
     local id = record.id .. ":" .. name
     if record.tripSearchIds and record.tripSearchIds[id] then
         return refuse("supply_name_taken", "name", "is already queued")
@@ -751,6 +789,7 @@ local function registerSupply(record, definition)
     if not entry then return refuse(why, path, rule) end
     record.tripSearches = record.tripSearches or {}
     record.tripSearchIds = record.tripSearchIds or {}
+    entry.translationChecks = #translationChecks > 0 and translationChecks or nil
     record.tripSearches[#record.tripSearches + 1] = entry
     record.tripSearchIds[id] = true
     return true
@@ -759,7 +798,10 @@ end
 local function registerFolk(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
-    local entry, why, path, rule = SC.FolkDefinition.copy(definition, record.id)
+    local translationChecks = {}
+    local entry, why, path, rule = SC.FolkDefinition.copy(definition, record.id, function(value, maximumBytes, field)
+        return registrationText(value, maximumBytes, field, translationChecks)
+    end)
     if not entry then return fieldFailure(record.id, false, why or "folk_definition_invalid", path, rule) end
     if record.folkIds and record.folkIds[entry.id] then
         return fieldFailure(record.id, false, "folk_name_taken", "name", "is already queued")
@@ -769,6 +811,7 @@ local function registerFolk(record, definition)
     end
     record.folkDefinitions = record.folkDefinitions or {}
     record.folkIds = record.folkIds or {}
+    entry.translationChecks = #translationChecks > 0 and translationChecks or nil
     record.folkDefinitions[#record.folkDefinitions + 1] = entry
     record.folkIds[entry.id] = true
     return true
@@ -784,10 +827,9 @@ function API.addon(definition)
         return fieldFailure("add-on", nil, "addon_id_invalid", "id", "must use the add-on ID format")
     end
     if records[id] then return fieldFailure(id, nil, "addon_id_taken", "id", "is already registered") end
-    if not SC.StableValue.isAddonText(name, 96) then
-        return fieldFailure(id, nil, "addon_name_invalid", "name",
-            "must be nonblank printable text of at most 96 UTF-8 bytes")
-    end
+    local translationChecks = {}
+    local displayName, nameReason, nameRule = registrationText(name, 96, "name", translationChecks)
+    if not displayName then return fieldFailure(id, nil, nameReason or "addon_name_invalid", "name", nameRule) end
     if not validText(addOnVersion, 32) then
         return fieldFailure(id, nil, "addon_version_invalid", "version", "must be nonblank text of at most 32 units")
     end
@@ -805,8 +847,9 @@ function API.addon(definition)
     end
 
     local record = {
-        id = id, name = name, version = addOnVersion, api = required,
+        id = id, name = displayName, version = addOnVersion, api = required,
         errors = {}, lastErrorLog = {}, disabled = {},
+        translationChecks = #translationChecks > 0 and translationChecks or nil,
     }
     records[id] = record
     hasAddons = true
@@ -939,7 +982,46 @@ Host.bindAtSeal("folk", function(record, summary)
     return true
 end)
 
+local function validateQueuedDefinition(record, definition)
+    local checks = definition.translationChecks
+    if not checks then return true end
+    definition.translationChecks = nil
+    local owner = definition.id or definition.kind or (record.id .. " " .. definition.topic)
+    return checkQueuedText(owner, checks)
+end
+
+local function validateQueuedVoice(record, request)
+    if not request.translationChecks then return true end
+    if not validateQueuedDefinition(record, request) then return false end
+    local contract = request.kind == "extend" and publicCatalog.topics[request.topic] or nil
+    local count, reason, path, rule = inspectVoiceSpecification(request.lines, contract)
+    if not count then return fieldFailure(record.id, false, reason, path, rule .. " (" .. reason .. ")") end
+    request.lines.registers, request.lines.personalityMoods = request.lines.personalityMoods, nil
+    return true
+end
+
+local function filterQueued(definitions, record, validate)
+    if not definitions then return end
+    local kept = 0
+    for index = 1, #definitions do
+        local definition = definitions[index]
+        if validate(record, definition) then
+            kept = kept + 1
+            definitions[kept] = definition
+        end
+    end
+    for index = #definitions, kept + 1, -1 do definitions[index] = nil end
+    if kept > 0 then return definitions end
+end
+
 local function bindRecord(record)
+    record.jobDefinitions = filterQueued(record.jobDefinitions, record, validateQueuedDefinition)
+    record.downtimeDefinitions = filterQueued(record.downtimeDefinitions, record, validateQueuedDefinition)
+    record.tripSearches = filterQueued(record.tripSearches, record, validateQueuedDefinition)
+    record.folkDefinitions = filterQueued(record.folkDefinitions, record, validateQueuedDefinition)
+    if record.voicePending and not filterQueued(record.voicePending.requests, record, validateQueuedVoice) then
+        record.voicePending = nil
+    end
     record.bound = true
     local summary = { lines = 0, listeners = 0 }
     for _, binder in ipairs(sealBinders) do
@@ -959,9 +1041,15 @@ function Host.seal()
     local multiplayer = engineFlag(isClient) or engineFlag(isServer)
     for _, id in ipairs(sortedIds()) do
         local record = records[id]
-        ordered[#ordered + 1] = record
+        local checks = record.translationChecks
+        record.translationChecks = nil
+        if not multiplayer and checks and not checkQueuedText(id, checks) then
+            records[id] = nil
+        else
+            ordered[#ordered + 1] = record
+        end
         local lines, listeners = 0, 0
-        if not multiplayer then lines, listeners = bindRecord(record) end
+        if not multiplayer and records[id] then lines, listeners = bindRecord(record) end
         local summary = id .. " " .. record.version .. ": " .. lines .. (lines == 1 and " line, " or " lines, ")
             .. listeners .. (listeners == 1 and " listener" or " listeners")
         if record.tripSearches then

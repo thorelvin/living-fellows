@@ -26,7 +26,7 @@ local Descriptor = {
             reasons = {
                 "api_sealed", "addon_definition_invalid", "addon_id_invalid", "addon_id_taken",
                 "addon_name_invalid", "addon_version_invalid", "addon_api_invalid",
-                "api_version_unsupported",
+                "api_version_unsupported", "text_key_not_found",
             },
         },
         ["API.supports"] = {
@@ -43,27 +43,27 @@ local Descriptor = {
             added = "1.1", arguments = { "definition:JobDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "job_name_invalid", "job_name_taken", "job_affinity_invalid",
-                "job_definition_invalid", "job_limit_invalid" },
+                "job_definition_invalid", "job_limit_invalid", "text_key_not_found" },
             detail = "Queues a camp job under the add-on's namespace. Accepted means queued. Check the console or support report for refusals during the seal.",
         },
         ["lf.downtime.define"] = {
             added = "1.1", arguments = { "definition:DowntimeDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "downtime_name_invalid", "downtime_name_taken", "downtime_family_invalid",
-                "pose_not_found", "pose_unavailable", "downtime_definition_invalid" },
+                "pose_not_found", "pose_unavailable", "downtime_definition_invalid", "text_key_not_found" },
             detail = "Queues a downtime activity under the add-on's namespace. Accepted means queued. Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Check the console or support report for seal refusals.",
         },
         ["lf.supplies.define"] = {
             added = "1.2", arguments = { "definition:SupplyDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "supply_definition_invalid", "supply_name_taken",
-                "supply_items_invalid", "supply_limit_reached" },
+                "supply_items_invalid", "supply_limit_reached", "text_key_not_found" },
             detail = "Queues a copied category for Search for supplies under Supplies to find. Accepted means queued. Up to 16 bind globally in add-on ID order. The console and support report list seal refusals.",
         },
         ["lf.folk.define"] = {
             added = "1.2", arguments = { "definition:FolkDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
-            reasons = { "api_sealed", "folk_definition_invalid", "folk_name_taken", "folk_limit_reached" },
+            reasons = { "api_sealed", "folk_definition_invalid", "folk_name_taken", "folk_limit_reached", "text_key_not_found" },
             detail = "Queues a copied Strange Folk definition. Accepted means queued. Up to 32 bind in add-on ID order and share the stock spawn pool. The console and support report list seal refusals.",
         },
         ["lf.tasks.every"] = {
@@ -109,7 +109,7 @@ local Descriptor = {
             reasons = {
                 "api_sealed", "voice_topic_not_public", "voice_key_not_public", "voice_placeholder_invalid",
                 "voice_line_taken", "voice_pool_invalid", "voice_key_invalid", "voice_lines_invalid",
-                "voice_limit_reached",
+                "voice_limit_reached", "text_key_not_found",
             },
             detail = "Queues a defensive copy. A seal conflict disables this add-on's voice and appears in the console and support report.",
         },
@@ -120,7 +120,7 @@ local Descriptor = {
             reasons = {
                 "api_sealed", "voice_name_invalid", "voice_topic_taken", "voice_placeholder_invalid",
                 "voice_line_taken", "voice_pool_invalid", "voice_key_invalid", "voice_lines_invalid",
-                "voice_limit_reached",
+                "voice_limit_reached", "text_key_not_found",
             },
             detail = "Returns the qualified topic when it is queued. The console and support report list seal refusals.",
         },
@@ -143,7 +143,12 @@ local Descriptor = {
         },
         Text = {
             added = "1.0",
-            detail = "Nonblank, printable single-line text in any language. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.",
+            detail = "Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.",
+        },
+        TranslationKey = {
+            added = "1.2",
+            fields = { translate = "a stock game translation key, up to 160 UTF-8 bytes" },
+            detail = "Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.",
         },
         Label = {
             added = "1.1",

@@ -71,7 +71,7 @@ kit.collectFolk()
 local registered, jobs, activities, searches = 0, 0, 0, 0
 local searchItems = {}
 local function checkLabel(kind, observed)
-    assert(SC.StableValue.isAddonText(observed.label, 48), "invalid add-on label for " .. kind)
+    assert(SC.AddonText.english(observed.label, 48), "invalid add-on label for " .. kind)
 end
 
 local perimeter = kit.records[perimeterId]
@@ -83,7 +83,7 @@ for id, record in pairs(kit.records) do
     end
     for kind, observed in pairs(record.jobs) do
         checkLabel(kind, observed)
-        assert(SC.CampJobs.isAddonKind(kind) and SC.CampJobs.label(kind) == observed.label,
+        assert(SC.CampJobs.isAddonKind(kind) and SC.CampJobs.label(kind) == SC.AddonText.resolve(observed.label, 48),
             "missing exact registered job: " .. kind)
         jobs = jobs + 1
     end
@@ -95,7 +95,7 @@ for id, record in pairs(kit.records) do
     for kind, observed in pairs(record.searches) do
         checkLabel(kind, observed)
         local category = SC.SupplyCategories.byId(kind)
-        assert(category and category.added and category.label == observed.label and equal(category.items, observed.items),
+        assert(category and category.added and equal(category.label, observed.label) and equal(category.items, observed.items),
             "missing exact registered Search category: " .. kind)
         searches = searches + 1
         for _, item in ipairs(observed.items) do
@@ -125,6 +125,18 @@ if phase == "restored" then
         SC_ADDON_HARNESS_REPORT = SC_ADDON_HARNESS_REPORT .. "\nADDON_KIT_OPEN_JOB_REINSTALL_PASS"
     end
     return
+end
+
+local localized
+if kit.records["fixture.kit-translation"] then
+    local kind = "fixture.kit-translation:stationery"
+    assert(SC.UIExpeditions.searchCategoryLabel(kind) == "Paper and pencils", "English label did not read the common catalog")
+    SC_ADDON_KIT_TEST_LOCALE = "FR"
+    assert(SC.UIExpeditions.searchCategoryLabel(kind) == "Papier et crayons", "Search label did not follow the locale")
+    assert(SC.AddonText.resolve({ translate = "UI_LFKitFallback" }, 189, true) == "Take the footpath behind the shed.",
+        "missing French line did not fall back to English")
+    SC_ADDON_KIT_TEST_LOCALE = nil
+    localized = "ADDON_KIT_TRANSLATIONS_PASS locale=FR common=EN fallback=EN"
 end
 
 -- Use deterministic time and the real scheduler. The sample companion ID is
@@ -290,6 +302,7 @@ checkRefusals()
 
 SC_ADDON_HARNESS_REPORT = SCVoiceTextDump.report(kit.rows)
     .. "\nADDON_KIT_SCENARIO_PASS events=" .. eventCount .. " tasks=" .. taskCount
+appendStatus(localized)
 appendStatus(folkStatus)
 appendStatus(searchStatus)
 local folkAssets = kit.folkAssets()

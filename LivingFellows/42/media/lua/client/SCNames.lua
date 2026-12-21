@@ -234,6 +234,10 @@ local function identityOf(value)
     local actor = actorFor(value, record)
     local first = identity and identity.forename or nil
     local last = identity and identity.surname or nil
+    if identity and identity.nameText then
+        local folk = SC.role("survivorIdentity")
+        if folk then first, last = folk.nameParts(identity) end
+    end
     if (first == nil or last == nil) and actor ~= nil then
         local utility = SC.GameplayUtil
         local descriptor, called

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.432 - Add-on translations
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-on definitions can use the game translation files for names, labels and dialogue. Text follows the selected language, falls back to English, and saves keep the translation keys.
+
 ## 0.27.431 - Unify the prerelease add-on API
 
 Bridge protocol 42.22-isocompanion-41.

@@ -1069,7 +1069,8 @@ local function idleAction(state)
 end
 
 local function doingTitle(action)
-    local label = action.targetLabel
+    local label = action.targetLabelKey and SC.AddonText
+        and SC.AddonText.resolve({ translate = action.targetLabelKey }, 48) or action.targetLabel
     if type(label) ~= "string" or label == "" then return nil end
     local stable = SC.StableValue
     if action.action == "api_work_steps" then

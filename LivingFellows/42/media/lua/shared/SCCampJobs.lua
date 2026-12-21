@@ -935,20 +935,31 @@ end
 -- Add-on labels are display data associated with a successfully bound kind.
 -- They never become another save field or replace a built-in translation.
 function Jobs.defineAddon(kind, definition, label)
-    if not SC.StableValue.isAddonText(label, 48) then return false, "job_definition_invalid" end
+    local labelKey = SC.StableValue.addonTextKey(label)
+    if not labelKey and not SC.StableValue.isAddonText(label, 48) then
+        return false, "job_definition_invalid"
+    end
     local accepted, reason = Jobs.define(kind, definition)
     if accepted ~= true then return false, reason end
     registration.addonLabels = registration.addonLabels or {}
-    registration.addonLabels[kind] = label
+    registration.addonLabels[kind] = labelKey and { translate = labelKey } or label
     return true
 end
 
+function Jobs.bindAddonLabels(resolve)
+    registration.resolveAddonLabel = resolve
+end
+
 function Jobs.label(kind)
-    return registration.addonLabels and registration.addonLabels[kind] or nil
+    local label = registration.addonLabels and registration.addonLabels[kind]
+    if type(label) == "string" then return label end
+    if label and registration.resolveAddonLabel then
+        return registration.resolveAddonLabel(label, 48)
+    end
 end
 
 function Jobs.isAddonKind(kind)
-    return Jobs.label(kind) ~= nil
+    return registration.addonLabels ~= nil and registration.addonLabels[kind] ~= nil
 end
 
 function Jobs.resolveMethod(ownerName, method, raw)

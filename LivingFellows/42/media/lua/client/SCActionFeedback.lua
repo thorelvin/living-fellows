@@ -229,6 +229,7 @@ function F.failure(summary)
     if type(failure) ~= "table" then return nil end
     local result = F.reason(failure.reason)
     result.action, result.targetLabel = failure.action, failure.targetLabel
+    result.targetLabelKey = failure.targetLabelKey
     local retry = summary.retry
     if retry and retry.action == failure.action and retry.targetKey == failure.targetKey then
         result.remainingMs = math.max(0, tonumber(retry.remainingMs) or 0)

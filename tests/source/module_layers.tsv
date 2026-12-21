@@ -49,6 +49,7 @@ client/SCVehicle.lua	core	Vehicle services
 client/SCWorkRoutes.lua	core	Navigation route cache already loaded by Navigation
 client/SCZombieFacts.lua	core	Perception services
 shared/LivingFellowsAPI.lua	api	Shared public module and private add-on host
+shared/SCAddonText.lua	feature	Private add-on text validation and stock locale projection
 shared/SCCall.lua	core	Foundation and engine utility
 shared/SCConfig.lua	core	Foundation and engine utility
 shared/SCDiagnostics.lua	core	Foundation and engine utility

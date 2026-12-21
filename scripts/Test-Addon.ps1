@@ -3,7 +3,9 @@
 param(
     [Parameter(Mandatory)]
     [string]$AddonRoot,
-    [string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid'
+    [string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid',
+    [ValidatePattern('^[a-zA-Z][a-zA-Z0-9_-]*$')]
+    [string]$PlainTextLanguage = 'EN'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +30,7 @@ try {
         $writer.Dispose()
     }
     $output = Get-Content -LiteralPath $log -Encoding utf8
-    & $python -B (Join-Path $kit 'text_rules.py') $log
+    & $python -B (Join-Path $kit 'text_rules.py') $log --addon-root $addon --plain-text-language $PlainTextLanguage
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($output -cmatch '^ADDON_SEARCH_ITEM\t') {
         & $python -B (Join-Path $kit 'check_search_items.py') $log $GameRoot

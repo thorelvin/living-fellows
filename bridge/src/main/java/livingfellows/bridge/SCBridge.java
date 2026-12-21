@@ -288,6 +288,18 @@ public final class SCBridge {
         return SCBugReportDraft.open(url, zombie.network.DesktopBrowser::openURL);
     }
 
+    public static String addonEnglishText(String key) {
+        return SCAddonTranslationText.english(key);
+    }
+
+    public static String addonLocaleText(String key) {
+        return SCAddonTranslationText.locale(key);
+    }
+
+    public static String addonTextLanguage() {
+        return SCAddonTranslationText.language();
+    }
+
     public static String getDetectedGameVersion() {
         return SCGameVersion.detected();
     }

@@ -152,6 +152,7 @@ function Categories.add(spec)
     if not row then return false, reason end
     byId[id], Categories.added[id], Categories.requestIds[id] = row, row, true
     Categories.searchOptions[#Categories.searchOptions + 1] = { value = id, label = row.label }
+    if type(row.label) == "table" then Categories.localizedSearch = true end
     addedCount = addedCount + 1
     return true
 end

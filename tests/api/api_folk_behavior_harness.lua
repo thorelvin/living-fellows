@@ -3,6 +3,7 @@ local SC = LivingFellows
 local U, O, F, fixture = SC.GameplayUtil, SC.Oddballs, SC.Factions, FolkBehaviorFixture
 local prefix = "fixture.folk-behavior:"
 local tile = { x = 100, y = 100, z = 0 }
+fixture.locale = "PTBR"
 local room = { getName = function() return "garage" end }
 function tile:getRoom() return room end
 local point = { x = tile.x, y = tile.y, z = tile.z }
@@ -42,6 +43,26 @@ local group = assert(F.createOddballGroup({
 group.members[1].actorId = actor.id
 group.standing = "Wary"
 record.factionId = group.id
+record.identity = group.members[1].identity
+assert(record.identity.forename == "Fellow" and record.identity.nameText.forename.translate == "UI_FolkFixture_Mae")
+assert(F.displayName(group) == "Maia Fixture" and SC.Names.displayName(record, false) == "Maia Fixture",
+    "Folk name did not resolve in the active language")
+local englishReads = 0
+local english = SCBridge.addonEnglishText
+SCBridge.addonEnglishText = function(key)
+    englishReads = englishReads + 1
+    return english(key)
+end
+assert(SC.FolkIdentity.nameParts(record.identity, "PTBR") == "Maia" and englishReads == 1)
+assert(SC.FolkIdentity.nameParts(record.identity, "PTBR") == "Maia" and englishReads == 1,
+    "every rendering frame repeated the same Folk catalog lookup")
+fixture.locale = "EN"
+assert(SC.FolkIdentity.nameParts(record.identity, "EN") == "Mae" and englishReads == 2,
+    "the rendering cache ignored the language change")
+SCBridge.addonEnglishText = english
+assert(F.displayName(group) == "Mae Fixture" and SC.Names.displayName(record, false) == "Mae Fixture",
+    "showing the same actor after a language change reused a name")
+fixture.locale = "PTBR"
 assert(group.oddball.stage == "unmet" and not O.canRecruit(group)
     and group.oddball.stage == "unmet" and fixture.recruit == 1)
 
@@ -59,6 +80,10 @@ local function option(id)
     end
 end
 assert(option("ask").enabled and option(":recruitment_ask") == nil)
+assert(option("ask").label == "Fale com a Maia", "Folk menu ignored the active language")
+fixture.locale = "EN"
+assert(option("ask").label == "Ask Mae", "Folk menu cached its label across a language change")
+fixture.locale = "PTBR"
 local testedEnabled = fixture.enabled
 player.z = 1
 assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
@@ -83,8 +108,12 @@ assert(O.storyAction(group.id, "ask", player) == false and group.oddball.stage =
     and group.oddball.lines.answer == nil and #spoken == 1, "refused speech advanced the story")
 speechAccepted = true
 assert(O.storyAction(group.id, "ask", player) == true and group.oddball.stage == "traded"
-    and spoken[2] == "I reckon I can.")
+    and spoken[2] == "Posso, sim.", "Folk answer ignored the active language")
 assert(O.storyAction(group.id, "ask", player) == true and spoken[3] == "See how the day goes.")
+fixture.locale = "EN"
+assert(O.storyAction(group.id, "ask", player) == true and spoken[4] == "I reckon I can.",
+    "Folk line cached its translation across a language change")
+fixture.locale = "PTBR"
 assert(option(":recruitment_ask").enabled, "approved recruitment missing from Talk choices")
 assert(O.storyAction(group.id, ":recruitment_ask", player) == true
     and group.recruitment.status == "candidate", "Talk did not invoke ordinary recruitment")
@@ -116,6 +145,35 @@ local persisted = SC.FolkIdentity.savedFacts(state.folk, state.folkFacts)
 assert(persisted and persisted.voice == "caring" and SC.FolkIdentity.recruitedVoice(state) == "caring",
     "removing the add-on altered the saved companion speech preference")
 O.definition = definition
+
+-- Use the production capture boundary with a localized native descriptor
+-- string to prove the save uses the stable key and native fallback only.
+function actor:getDescriptor()
+    return {
+        getForename = function() return "Maia" end,
+        getSurname = function() return "Fixture" end,
+        isFemale = function() return true end,
+    }
+end
+local captureIdentity = SC.Persistence._captureIdentityForTests
+local savedIdentity = captureIdentity(record, actor)
+local reference = record.identity.nameText.forename
+assert(savedIdentity.forename == "Fellow" and savedIdentity.surname == "Fixture"
+    and savedIdentity.nameText.forename.translate == reference.translate
+    and savedIdentity.nameText.forename ~= reference,
+    "companion capture did not preserve a detached name key")
+local priorIdentity = captureIdentity({ identity = { forename = "Past", surname = "Save" } }, {})
+assert(priorIdentity.forename == "Past" and priorIdentity.surname == "Save" and priorIdentity.nameText == nil,
+    "ordinary pre-P3 identity changed")
+local reloaded = { identity = savedIdentity }
+fixture.locale = "EN"
+assert(SC.Names.displayName(reloaded, false) == "Mae Fixture", "saved key reused a previous locale")
+fixture.uninstalled = true
+assert(SC.Names.displayName(reloaded, false) == "Fellow Fixture"
+    and savedIdentity.nameText.forename.translate == reference.translate, "removed add-on lost the saved key")
+assert(SC.Names.displayName({ identity = priorIdentity }, false) == "Past Save",
+    "plain saved names are not interchangeable with translated keys")
+fixture.locale, fixture.uninstalled = "PTBR", nil
 
 -- A second exact actor starts a trial, then the encounter goes missing.
 actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "u2-folk-orphan" }
@@ -155,4 +213,13 @@ for _, row in ipairs({
         "registered template did not dispatch stock " .. row[1] .. " movement: " .. tostring(reason))
 end
 
-SC_ADDON_HARNESS_REPORT = "API_FOLK_BEHAVIOR_PASS movement=4 greeting=once clicks=live recruitment=stock voice=saved"
+local factionSave = assert(F.export())
+assert(factionSave.groups[group.id].name == "Fellow Fixture"
+    and factionSave.groups[group.id].members[1].identity.nameText.forename.translate == reference.translate,
+    "faction export captured localized text instead of the key")
+fixture.locale = "EN"
+assert(F.restore(factionSave))
+assert(F.displayName(assert(F.group(group.id))) == "Mae Fixture",
+    "faction restore lost the key or reused a previous locale")
+
+SC_ADDON_HARNESS_REPORT = "API_FOLK_BEHAVIOR_PASS movement=4 greeting=once clicks=live recruitment=stock voice=saved name_key=restored folk_locale=late"

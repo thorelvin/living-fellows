@@ -798,7 +798,8 @@ end
 
 local function addOddballConversations(context, groups, player)
     for _, group in ipairs(groups or {}) do
-        local option = context:addOption(tostring(group.name or "Stranger"), nil, nil)
+        local name = SC.Factions.displayName and SC.Factions.displayName(group) or group.name
+        local option = context:addOption(tostring(name or "Stranger"), nil, nil)
         local menu = ISContextMenu:getNew(context)
         context:addSubMenu(option, menu)
         addOddballStoryChoices(menu, group, player)

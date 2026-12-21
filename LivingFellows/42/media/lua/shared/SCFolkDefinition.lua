@@ -40,7 +40,7 @@ local function fieldsFit(value, allowed, path)
 end
 
 -- Historical native lookup tokens and stored story stages keep their old
--- contract. Authored names, lines and labels share StableValue.isAddonText.
+-- contract. Authored names, lines and labels use one optional text copier.
 local function fitsLegacyText(value, limit, printable)
     if type(value) ~= "string" or #value > limit or value:find("%S") == nil then return false end
     local remaining, highSurrogate = limit, false
@@ -146,12 +146,31 @@ local function copyAppearance(value)
     return result
 end
 
-local function copyIdentity(value)
+local function copyAuthoredText(value, path, maximumBytes, copyText)
+    if copyText then
+        local text, reason, rule = copyText(value, maximumBytes, path)
+        if text ~= nil then return text end
+        return nil, reason or "folk_definition_invalid", path, rule
+    end
+    if Stable.isAddonText(value, maximumBytes) then return value end
+    return reject(path, "must be nonblank printable text up to " .. maximumBytes .. " UTF-8 bytes")
+end
+
+local function copyIdentity(value, copyText)
     local okay, reason, path, rule = fieldsFit(value, identityFields, "identity")
     if not okay then return nil, reason, path, rule end
+    local identity = {}
+    local canonicalNames = { forename = "Fellow", surname = "Survivor" }
     for _, key in ipairs({ "forename", "surname" }) do
-        if not Stable.isAddonText(value[key], 48) then
-            return reject("identity." .. key, "must be nonblank printable text up to 48 UTF-8 bytes")
+        local name, nameReason, namePath, nameRule =
+            copyAuthoredText(value[key], "identity." .. key, 48, copyText)
+        if name == nil then return nil, nameReason, namePath, nameRule end
+        if type(name) == "table" then
+            identity.nameText = identity.nameText or {}
+            identity.nameText[key] = name
+            identity[key] = canonicalNames[key]
+        else
+            identity[key] = name
         end
     end
     if value.gender ~= "female" and value.gender ~= "male" then
@@ -160,7 +179,8 @@ local function copyIdentity(value)
     if value.personality ~= nil and not personalities[value.personality] then
         return reject("identity.personality", "must be brave, caring, cautious or practical")
     end
-    return { forename = value.forename, surname = value.surname, gender = value.gender }
+    identity.gender = value.gender
+    return identity
 end
 
 local function copyPlacement(where, moves)
@@ -199,7 +219,7 @@ local function copyKit(value)
     end)
 end
 
-local function copyLines(value)
+local function copyLines(value, copyText)
     if value == nil then return {} end
     if not plain(value) then return reject("lines", "must be a plain beat table") end
     local copy, beats = {}, {}
@@ -211,8 +231,7 @@ local function copyLines(value)
     table.sort(beats)
     for _, beat in ipairs(beats) do
         local lines, reason, path, rule = copyList(value[beat], "lines." .. beat, 4, 1, function(line, field)
-            if Stable.isAddonText(line, 189) then return line end
-            return reject(field, "must be nonblank printable text up to 189 UTF-8 bytes")
+            return copyAuthoredText(line, field, 189, copyText)
         end)
         if not lines then return nil, reason, path, rule end
         copy[beat] = lines
@@ -220,7 +239,7 @@ local function copyLines(value)
     return copy
 end
 
-local function copyMenu(value)
+local function copyMenu(value, copyText)
     if value == nil then return {} end
     local seen = {}
     return copyList(value, "menu", 8, 0, function(choice, path)
@@ -228,19 +247,19 @@ local function copyMenu(value)
         if not okay then return nil, reason, field, rule end
         if not Stable.isAddonName(choice.name) then return reject(path .. ".name", "must be a valid name") end
         if seen[choice.name] then return reject(path .. ".name", "must be unique in the menu") end
-        if not Stable.isAddonText(choice.label, 48) then
-            return reject(path .. ".label", "must be nonblank printable text up to 48 UTF-8 bytes")
-        end
+        local label, labelReason, labelPath, labelRule =
+            copyAuthoredText(choice.label, path .. ".label", 48, copyText)
+        if not label then return nil, labelReason, labelPath, labelRule end
         if choice.available ~= nil and type(choice.available) ~= "function" then
             return reject(path .. ".available", "must be a function")
         end
         if type(choice.run) ~= "function" then return reject(path .. ".run", "must be a function") end
         seen[choice.name] = true
-        return { id = choice.name, label = choice.label, enabled = choice.available, choose = choice.run }
+        return { id = choice.name, label = label, enabled = choice.available, choose = choice.run }
     end)
 end
 
-function Definition.copy(value, owner)
+function Definition.copy(value, owner, copyText)
     local okay, reason, path, rule = fieldsFit(value, fields)
     if not okay then return nil, reason, path, rule end
     if not Stable.isAddonName(value.name) then return reject("name", "must be a valid name") end
@@ -254,7 +273,7 @@ function Definition.copy(value, owner)
     if value.canRecruit ~= nil and type(value.canRecruit) ~= "function" then
         return reject("canRecruit", "must be a function")
     end
-    local identity, identityReason, identityPath, identityRule = copyIdentity(value.identity)
+    local identity, identityReason, identityPath, identityRule = copyIdentity(value.identity, copyText)
     if not identity then return nil, identityReason, identityPath, identityRule end
     local appearance, appearanceReason, appearancePath, appearanceRule = copyAppearance(value.appearance)
     if not appearance then return nil, appearanceReason, appearancePath, appearanceRule end
@@ -262,9 +281,9 @@ function Definition.copy(value, owner)
     if not where then return nil, whereReason, wherePath, whereRule end
     local kit, kitReason, kitPath, kitRule = copyKit(value.kit)
     if not kit then return nil, kitReason, kitPath, kitRule end
-    local lines, linesReason, linesPath, linesRule = copyLines(value.lines)
+    local lines, linesReason, linesPath, linesRule = copyLines(value.lines, copyText)
     if not lines then return nil, linesReason, linesPath, linesRule end
-    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu)
+    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu, copyText)
     if not menu then return nil, menuReason, menuPath, menuRule end
 
     identity.outfit, identity.extras = appearance.outfit, appearance.extras

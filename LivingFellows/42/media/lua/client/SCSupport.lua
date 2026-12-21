@@ -492,7 +492,7 @@ function support.summary(force)
         lines[#lines + 1] = "Companion action " .. tostring(actor.id) .. " ("
             .. tostring(actor.name) .. "): " .. tostring(current.owner or "none") .. "/"
             .. tostring(current.action or "idle") .. "/" .. tostring(current.phase or "idle")
-            .. ", target " .. tostring(current.targetLabel or "none")
+            .. ", target " .. tostring(current.targetLabelKey or current.targetLabel or "none")
             .. ", age " .. tostring(math.floor((tonumber(current.ageMs) or 0) / 1000))
             .. "s, reservations " .. tostring(current.reservationCount or 0)
         lines[#lines + 1] = "Companion navigation " .. tostring(actor.id)
@@ -535,6 +535,7 @@ function support.summary(force)
             local stable = SC.StableValue
             local label = stable and stable.isAddonKind and stable.isAddonKind(failure.action)
                 and type(failure.targetLabel) == "string" and failure.targetLabel ~= "" and failure.targetLabel
+            label = failure.targetLabelKey or label
             lines[#lines + 1] = "Companion last failure " .. tostring(actor.id) .. ": "
                 .. tostring(failure.action or "unknown") .. (label and " (" .. label .. ")" or "") .. "/"
                 .. tostring(failure.failureCategory or "unknown") .. "/"

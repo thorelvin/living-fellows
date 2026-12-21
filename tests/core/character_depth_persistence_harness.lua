@@ -2323,12 +2323,24 @@ check(intentional.roots[1].customName == decorated and P._applyInventoryForTests
 end
 
 
-local function verifyUnknownDowntimeHistory()
+local function verifyUnknownDowntimeHistory(labelKey)
     -- The saved history of a removed activity stays inert and survives the
     -- real record save, native restore adapter and next ordinary save.
     local kind = "." .. string.rep("a", 47) .. ":evening-" .. string.rep("w", 39)
-    local label = "Evening task on the porch: 100%"
-    local id = "sc-unknown-downtime-history"
+    local label = not labelKey and "Evening task on the porch: 100%" or nil
+    local id = labelKey and "sc-unknown-downtime-key" or "sc-unknown-downtime-history"
+    local originalBridge, originalEnglish, originalLocale = SCBridge
+    local language, catalogAvailable = "EN", true
+    if labelKey then
+        SCBridge = SCBridge or {}
+        originalEnglish, originalLocale = SCBridge.addonEnglishText, SCBridge.addonLocaleText
+        SCBridge.addonEnglishText = function(key)
+            if catalogAvailable and key == labelKey then return "Evening task" end
+        end
+        SCBridge.addonLocaleText = function(key)
+            if catalogAvailable and key == labelKey and language == "PTBR" then return "Tarefa da noite" end
+        end
+    end
     check(#kind == 96 and SC.StableValue.isAddonKind(kind)
         and not SC.StableValue.isAddonKind("ab:" .. "short")
         and not SC.StableValue.isAddonKind(string.rep("a", 49) .. ":valid")
@@ -2336,13 +2348,13 @@ local function verifyUnknownDowntimeHistory()
         and not SC.StableValue.isAddonKind("good:-first"),
         "only a fully bounded add-on namespace may extend the saved kind")
     local history = {
-        lastCompleted = { kind = kind, label = label, detail = "Left on the shelf", at = 4000 },
+        lastCompleted = { kind = kind, label = label, labelKey = labelKey, detail = "Left on the shelf", at = 4000 },
         facts = { { activity = kind, completedAt = 4000, weather = "rain" } },
     }
     local function validHistory(saved)
         local last, facts = saved.lastCompleted, saved.facts
         local fact = facts and facts[1]
-        return last and last.kind == kind and last.label == label
+        return last and last.kind == kind and last.label == label and last.labelKey == labelKey
             and last.detail == "Left on the shelf" and last.at == 4000
             and #facts == 1 and fact.activity == kind and fact.completedAt == 4000
             and fact.weather == "rain" and fact.definition == nil
@@ -2361,6 +2373,11 @@ local function verifyUnknownDowntimeHistory()
     local saved, first = SC.Persistence.save(player)
     check(saved and validHistory(first.companions[id].downtime),
         "the first save keeps unknown downtime history as plain data")
+    if labelKey then
+        check(SC.AddonText.resolve({ translate = first.companions[id].downtime.lastCompleted.labelKey }, 48)
+            == "Evening task", "completed downtime saved in English still resolves its source key")
+        language = "PTBR"
+    end
     check(SC.Actor.remove(actor), "orphan history fixture removes its pre-reload actor")
     store.document.companions, store.document.factionActors = { [id] = first.companions[id] }, {}
     local imported = SC.Persistence.restore(player)
@@ -2374,15 +2391,85 @@ local function verifyUnknownDowntimeHistory()
     end
     check(after.actor ~= actor and validHistory(after.state.downtime), "restored history never binds an activity")
     local restored = SC.Commands.peek(after.actor).lastDowntime
-    check(restored.kind == kind and restored.label == label and restored.at == 4000,
+    check(restored.kind == kind and restored.label == label and restored.labelKey == labelKey and restored.at == 4000,
         "the revived companion retains plain history while the add-on is absent")
+    if labelKey then
+        check(SC.AddonText.resolve({ translate = restored.labelKey }, 48) == "Tarefa da noite",
+            "restored downtime reflects the locale selected after saving")
+        catalogAvailable = false
+    end
     check(SC.Personality.adjustDowntime(after.personalityProfile, { kind = kind }) == 0,
         "the personality reader has no adjustment for a missing activity kind")
     local savedAgain, second = SC.Persistence.save(player)
     check(savedAgain and validHistory(second.companions[id].downtime),
         "a second save preserves the same unknown kind and every stored history field")
     check(SC.Actor.remove(after.actor), "orphan history fixture cleans up its restored actor")
+    if labelKey then
+        SCBridge.addonEnglishText, SCBridge.addonLocaleText = originalEnglish, originalLocale
+        SCBridge = originalBridge
+    end
 end
 verifyUnknownDowntimeHistory()
+verifyUnknownDowntimeHistory("UI_Test_RemovedDowntimeLabel")
+
+do
+    local id, key = "sc-folk-name-translation", "UI_Test_SavedFolkName"
+    local originalBridge = SCBridge
+    local locale, available = "EN", true
+    SCBridge = {
+        addonEnglishText = function(request) if available and request == key then return "Ella" end end,
+        addonLocaleText = function(request)
+            if available and request == key and locale == "PTBR" then return "Elaine" end
+        end,
+    }
+    local actor = makeActor(square)
+    function actor:getDescriptor()
+        return {
+            getForename = function() return "Ella" end,
+            getSurname = function() return "Cade" end,
+            isFemale = function() return true end,
+        }
+    end
+    local record = assert(SC.Registry.register(actor, {
+        id = id, recruited = true, identity = {
+            forename = "Fellow", surname = "Cade", gender = "female",
+            nameText = { forename = { translate = key } },
+        },
+    }))
+    check(SC.Commands.restore(actor, record), "translated identity fixture joins as an ordinary companion")
+    check(SC.Names.displayName(record, false) == "Ella Cade", "old locale projects the saved Folk identity")
+    local store = SC_TEST_SET_WORLD_STORE({})
+    local player = { getModData = function() return store end }
+    local saved, first = SC.Persistence.save(player)
+    local snapshot = saved and first.companions[id]
+    check(snapshot and snapshot.identity.forename == "Fellow"
+        and snapshot.identity.nameText.forename.translate == key,
+        "world save keeps only the stable authored key and canonical native name")
+    check(SC.Actor.remove(actor), "remove the pre-reload Folk companion")
+    store.document.companions, store.document.factionActors = { [id] = snapshot }, {}
+    locale = "PTBR"
+    local imported, importReason = SC.Persistence.restore(player)
+    local after = SC.Registry.byId(id)
+    check(imported and (after or SC.Persistence.isPending(id)),
+        "world import accepts a translated Folk identity: " .. tostring(importReason))
+    if not after then
+        check(SC.Persistence.reset(), "handoff pending load to the stock restore adapter")
+        local activated, activationReason = SC.Persistence.restoreAt(snapshot, square)
+        check(activated, "activate saved translated companion: " .. tostring(activationReason))
+        after = assert(SC.Registry.byId(id))
+    end
+    check(after.actor ~= actor and after.identity.nameText.forename.translate == key
+        and SC.Names.displayName(after, false) == "Elaine Cade",
+        "restored companion projects the new locale without changing the key")
+    available = false
+    check(SC.Names.displayName(after, false) == "Fellow Cade",
+        "a removed Folk add-on falls back to the stable native name")
+    local savedAgain, second = SC.Persistence.save(player)
+    check(savedAgain and second.companions[id].identity.forename == "Fellow"
+        and second.companions[id].identity.nameText.forename.translate == key,
+        "a later ordinary save retains keys from removed Folk add-ons")
+    check(SC.Actor.remove(after.actor), "remove the restored Folk actor")
+    SCBridge = originalBridge
+end
 
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

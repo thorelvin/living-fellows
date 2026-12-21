@@ -550,10 +550,13 @@ persistence._captureAppearanceForTests = captureAppearance
 
 local function captureIdentity(record, actor)
     local source = type(record.identity) == "table" and record.identity or {}
+    local names = SC.FolkIdentity and SC.FolkIdentity.savedNameText
+        and SC.FolkIdentity.savedNameText(source.nameText) or nil
     local female = source.gender == "female" or source.gender == "woman"
     local result = {
-        forename = text(source.forename, "Fellow", 48),
-        surname = text(source.surname, "Survivor", 48),
+        forename = names and names.forename and "Fellow" or text(source.forename, "Fellow", 48),
+        surname = names and names.surname and "Survivor" or text(source.surname, "Survivor", 48),
+        nameText = names,
         gender = female and "female" or "male",
         visualSeed = math.floor(finite(source.visualSeed, 0)),
         outfit = text(source.outfit, "", 96),
@@ -562,9 +565,13 @@ local function captureIdentity(record, actor)
     local descriptorOk, descriptor = invoke(actor, "getDescriptor")
     if descriptorOk and descriptor ~= nil then
         local ok, value = invoke(descriptor, "getForename")
-        if ok and value ~= nil then result.forename = text(value, result.forename, 48) end
+        if (not names or not names.forename) and ok and value ~= nil then
+            result.forename = text(value, result.forename, 48)
+        end
         ok, value = invoke(descriptor, "getSurname")
-        if ok and value ~= nil then result.surname = text(value, result.surname, 48) end
+        if (not names or not names.surname) and ok and value ~= nil then
+            result.surname = text(value, result.surname, 48)
+        end
         ok, value = invoke(descriptor, "isFemale")
         if ok then result.gender = value == true and "female" or "male" end
     end
@@ -574,6 +581,7 @@ local function captureIdentity(record, actor)
     end
     return result
 end
+persistence._captureIdentityForTests = captureIdentity
 
 local scalarItemFields = {
     { key = "uses", getter = "getUses", setter = "setUses", kind = "integer" },
@@ -1666,7 +1674,7 @@ function persistence.applyKnownRecipes(actor, knownRecipes)
 end
 
 -- Canonical bounded schema for the latest-downtime record (R2-06). The command
--- layer stores a structured fact {kind, label, detail, at}; capturing it as text()
+-- layer stores a structured fact {kind, label, labelKey, detail, at}; capturing it as text()
 -- turned the table into an opaque "table: ..." address. Preserve the structured
 -- fields, keep a legacy plain string, and drop anything else.
 local function captureLastDowntime(value)
@@ -1679,10 +1687,12 @@ local function captureLastDowntime(value)
     local downtimeRecord = {
         kind = type(value.kind) == "string" and text(value.kind, "", addon and 96 or 32) or nil,
         label = type(value.label) == "string" and text(value.label, "", addon and 48 or 64) or nil,
+        labelKey = addon and type(value.labelKey) == "string"
+            and SC.StableValue.addonTextKey({ translate = value.labelKey }) or nil,
         detail = type(value.detail) == "string" and text(value.detail, "", 64) or nil,
         at = at ~= nil and finite(at, nil) or nil,
     }
-    if downtimeRecord.kind == nil and downtimeRecord.label == nil
+    if downtimeRecord.kind == nil and downtimeRecord.label == nil and downtimeRecord.labelKey == nil
         and downtimeRecord.detail == nil and downtimeRecord.at == nil then
         return nil
     end

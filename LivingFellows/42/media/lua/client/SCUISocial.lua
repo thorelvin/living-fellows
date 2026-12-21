@@ -286,7 +286,8 @@ function Social.build(detail, panel, y, row)
     local recruitment, requirements, group = Social.joining(row)
     if recruitment then
         line(text("separate", "Personal trust and household standing are separate. Gifts do not complete household contracts."))
-        line(text("household", "%1: %2 standing. Contracts: %3/%4.", group.name or group.id,
+        local groupName = SC.Factions.displayName and SC.Factions.displayName(group) or group.name
+        line(text("household", "%1: %2 standing. Contracts: %3/%4.", groupName or group.id,
             SC.UI.stateText(group.standing), recruitment.contractsCompleted, recruitment.contractsRequired))
         for _, why in ipairs(requirements) do line(Social.reason(why)) end
         if recruitment.cooldownHours > 0 then line(text("cooldown", "Ask again in about %1 game hours.", math.ceil(recruitment.cooldownHours))) end

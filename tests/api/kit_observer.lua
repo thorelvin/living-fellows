@@ -136,6 +136,10 @@ local function noteFolkItems(id, purpose, items)
     end
 end
 
+local function nameText(identity, field)
+    return identity.nameText and identity.nameText[field] or identity[field]
+end
+
 local function sameItems(first, second)
     if #first ~= #second then return false end
     for index, item in ipairs(first) do
@@ -153,6 +157,10 @@ function kit.collectFolk()
             local live = assert(SC.Oddballs.definition(folk.id), "missing bound Folk: " .. folk.id)
             local identity = live.identity
             assert(identity.forename == folk.identity.forename and identity.surname == folk.identity.surname
+                and SC.StableValue.addonTextKey(nameText(identity, "forename"))
+                    == SC.StableValue.addonTextKey(nameText(folk.identity, "forename"))
+                and SC.StableValue.addonTextKey(nameText(identity, "surname"))
+                    == SC.StableValue.addonTextKey(nameText(folk.identity, "surname"))
                 and identity.gender == folk.identity.gender and identity.outfit == folk.identity.outfit
                 and sameItems(identity.extras or {}, folk.identity.extras)
                 and sameItems(live.kit and live.kit.items or {}, folk.kit),
@@ -162,8 +170,10 @@ function kit.collectFolk()
             noteAsset("ADDON_FOLK_OUTFIT", folk.id, identity.gender, identity.outfit)
             noteFolkItems(folk.id, "extra", identity.extras)
             noteFolkItems(folk.id, "kit", live.kit and live.kit.items)
-            SCVoiceTextDump.add(kit.rows, owner.id, folk.id .. "@identity.forename", "folk-name", 1, identity.forename)
-            SCVoiceTextDump.add(kit.rows, owner.id, folk.id .. "@identity.surname", "folk-name", 1, identity.surname)
+            SCVoiceTextDump.add(kit.rows, owner.id, folk.id .. "@identity.forename", "folk-name", 1,
+                nameText(identity, "forename"))
+            SCVoiceTextDump.add(kit.rows, owner.id, folk.id .. "@identity.surname", "folk-name", 1,
+                nameText(identity, "surname"))
             for beat, lines in pairs(folk.lines) do
                 SCVoiceTextDump.pool(kit.rows, owner.id, folk.id .. "@line." .. beat, "folk-line", lines)
             end

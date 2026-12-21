@@ -5290,19 +5290,31 @@ local function styleFor(state, options, fallbackVoice)
     return voice, tostring(mood)
 end
 
+local function translationIdentity(value)
+    if type(value) ~= "table" or not SC.AddonText then return nil end
+    return SC.AddonText.identity(value.translate and value or value[1])
+        or (type(value[1]) == "string" and SC.AddonText.identity(value.clean) or nil)
+end
+
 local function lineKey(value)
     if type(value) == "string" then return value ~= "" and value or nil end
-    if type(value) == "table" and type(value[1]) == "string"
-        and value[1] ~= "" and type(value.clean) == "string"
-        and value.clean ~= "" then return value[1] end
-    return nil
+    if type(value) == "table" and type(value[1]) == "string" and value[1] ~= ""
+        and (type(value.clean) == "string" and value.clean ~= ""
+            or SC.AddonText and SC.AddonText.identity(value.clean)) then return value[1] end
+    return translationIdentity(value)
 end
 
 local function lineText(value)
     if type(value) == "string" then return value end
     if type(value) ~= "table" then return nil end
-    if U() and U().config("profanityEnabled") == false then return value.clean end
-    return value[1]
+    local part = value
+    if not value.translate then
+        -- Missing clean text should still fail, as it does for stock lines.
+        if U() and U().config("profanityEnabled") == false then part = value.clean
+        else part = value[1] end
+    end
+    if type(part) == "string" then return part end
+    return SC.AddonText and SC.AddonText.resolve(part, 189, true)
 end
 
 local function appendUnique(target, source, seen)
@@ -5489,6 +5501,16 @@ function registry.samePlaceholders(text, clean)
     return true
 end
 
+function registry.copyLineText(value)
+    if registry.validText(value) then return value end
+    if type(value) == "table" and SC.AddonText then return SC.AddonText.copy(value, registry.longestLine) end
+end
+
+function registry.lineEnglish(value)
+    if type(value) == "string" then return value end
+    return SC.AddonText and SC.AddonText.english(value, registry.longestLine)
+end
+
 function registry.validLines(lines)
     if type(lines) ~= "table" or #lines == 0 or getmetatable(lines) ~= nil then return nil end
     local copy = {}
@@ -5497,15 +5519,18 @@ function registry.validLines(lines)
     end
     for index = 1, #lines do
         local line = lines[index]
-        if registry.validText(line) then
-            copy[index] = line
-        elseif type(line) == "table" and getmetatable(line) == nil
-            and registry.validText(line[1]) and registry.validText(line.clean)
-            and registry.samePlaceholders(line[1], line.clean) then
+        local checked = registry.copyLineText(line)
+        if checked then
+            copy[index] = checked
+        elseif type(line) == "table" and getmetatable(line) == nil then
+            local text = registry.copyLineText(line[1])
+            local clean = registry.copyLineText(line.clean)
+            local english, cleanEnglish = registry.lineEnglish(text), registry.lineEnglish(clean)
+            if not english or not cleanEnglish or not registry.samePlaceholders(english, cleanEnglish) then return nil end
             for key in pairs(line) do
                 if key ~= 1 and key ~= "clean" then return nil end
             end
-            copy[index] = { line[1], clean = line.clean }
+            copy[index] = { text, clean = clean }
         else
             return nil
         end
@@ -5807,7 +5832,7 @@ end
 local function savedFresh(memory, actor, topic, lines, arguments, poolSize, strict)
     if not memory or #lines == 0 then return lines end
     return memory.filter(actor, topic, lines, function(line)
-        return interpolate(lineText(line), arguments)
+        return translationIdentity(line) or interpolate(lineText(line), arguments)
     end, poolSize, strict)
 end
 
@@ -5898,6 +5923,7 @@ function Dialogue.choose(actor, topic, specification, arguments, options)
     return interpolate(lineText(selected), arguments), {
         topic = topic, voice = voice, mood = mood, poolSize = #candidates,
         sequence = runtime.sequence, lineKey = selectedKey, folk = selectedFolk,
+        translationIdentity = translationIdentity(selected),
     }
 end
 
@@ -5935,7 +5961,7 @@ function Dialogue.emitResolved(actor, topic, line, options)
     runtime.lastDisplayUntil = overhead and current + duration or current
     if SC.VoiceMemory and (SC.VoiceMemory.applies(topic) or options.folkLine
         or options.evidence and options.evidence.folk) then
-        SC.VoiceMemory.note(actor, topic, line)
+        SC.VoiceMemory.note(actor, topic, options.translationIdentity or line)
     end
     return true, line, {
         channel = overhead and "overhead" or "transcript",
@@ -5953,6 +5979,7 @@ function Dialogue.say(actor, topic, specification, arguments, options)
         if not options.packetProof then return false, "dialogue_packet_receipt_missing" end
     end
     options.folkLine = detail and detail.folk
+    options.translationIdentity = detail and detail.translationIdentity
     local spoken, result, receipt = Dialogue.emitResolved(actor, topic, line, options)
     if spoken and type(detail) == "table" then
         detail.channel = receipt.channel

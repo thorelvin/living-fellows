@@ -5,8 +5,11 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Field;
 import java.lang.reflect.Array;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import se.krka.kahlua.vm.KahluaTable;
@@ -290,7 +293,158 @@ public final class SCNativeBridgeExposureTest {
         rejectHandoverVersion(253, 251, 253);
     }
 
+    private static void testAddonTranslationCatalogs() throws Exception {
+        Path fixture = Files.createTempDirectory("lf-translation-");
+        Path base = fixture.resolve("base.json");
+        Path common = fixture.resolve("common.json");
+        Path version = fixture.resolve("version.json");
+        Path parent = fixture.resolve("parent.json");
+        Path current = fixture.resolve("current.json");
+        try {
+            Files.writeString(base, """
+                    {"UI_Read":"Use %10 and %16 at 100%.","UI_Override":"Stock"}
+                    """);
+            Files.writeString(common, """
+                    {"UI_CommonOnly":"Common","UI_Override":"Common override"}
+                    """);
+            Files.writeString(version, """
+                    {"UI_CommonOnly":"","UI_Override":"Version override"}
+                    """);
+            Files.writeString(parent, """
+                    {"UI_Inherited":"Parent text","UI_Override":"Parent override"}
+                    """);
+            Files.writeString(current, """
+                    {"UI_NoEnglish":"Idioma actual","UI_Override":"Current override"}
+                    """);
+
+            List<String> visits = new ArrayList<>();
+            var catalogs = new SCAddonTranslationText.Catalogs((language, category, visit) -> {
+                visits.add(language + "/" + category);
+                require(category.equals("UI"), "lookup opened an unrelated category");
+                switch (language) {
+                    case "EN" -> List.of(base, common, version).forEach(visit);
+                    case "PARENT" -> visit.accept(parent);
+                    case "CURRENT" -> visit.accept(current);
+                    default -> throw new AssertionError("unexpected locale directory: " + language);
+                }
+            });
+            require(visits.isEmpty(), "translation catalogs must load on demand");
+            require(SCAddonTranslationText.category("../UI.json") == null
+                            && "ContextMenu".equals(SCAddonTranslationText.category("ContextMenu_Eat"))
+                            && "SurvivorNames".equals(SCAddonTranslationText.category("SurvivorSurname_Smith")),
+                    "generic namespaces must be routed without giving text keys a filesystem role");
+            List<String> english = List.of("EN");
+            List<String> localized = List.of("EN", "PARENT", "CURRENT");
+            require("Use %10 and %16 at 100%.".equals(catalogs.find("UI_Read", "UI", english)),
+                    "stock placeholder formatting was applied to raw add-on text");
+            require("Common".equals(catalogs.find("UI_CommonOnly", "UI", english))
+                            && "Version override".equals(catalogs.find("UI_Override", "UI", english)),
+                    "an empty version value erased common text or a nonempty version value lost precedence");
+            require("Idioma actual".equals(catalogs.find("UI_NoEnglish", "UI", localized))
+                            && catalogs.find("UI_NoEnglish", "UI", english) == null,
+                    "the active language must not satisfy the independent English lookup");
+            require("Parent text".equals(catalogs.find("UI_Inherited", "UI", localized))
+                            && "Current override".equals(catalogs.find("UI_Override", "UI", localized))
+                            && "Use %10 and %16 at 100%.".equals(catalogs.find("UI_Read", "UI", localized)),
+                    "the locale stack must honor the parent, the active language and English fallback");
+            require(catalogs.find("UI_Read", "UI", List.of("../EN")) == null
+                            && visits.equals(List.of("EN/UI", "PARENT/UI", "CURRENT/UI")),
+                    "lookup visited an unrelated path or reread a cached catalog");
+            Files.writeString(base, """
+                    {"UI_Read":"Read after reset"}
+                    """);
+            require("Use %10 and %16 at 100%.".equals(catalogs.find("UI_Read", "UI", english)),
+                    "repeat lookups should reuse their cached catalog");
+            catalogs.clear();
+            require("Read after reset".equals(catalogs.find("UI_Read", "UI", english))
+                            && visits.equals(List.of("EN/UI", "PARENT/UI", "CURRENT/UI", "EN/UI")),
+                    "a new Lua catalog generation should read current content again");
+            System.out.println("ADDON_TRANSLATION_CATALOG_PASS english=independent overlay=version fallback=parent+english scans=4");
+        } finally {
+            for (Path file : List.of(base, common, version, parent, current, fixture)) {
+                Files.deleteIfExists(file);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void testAddonTranslationRoots(Object gameLanguages, Path cache) throws Exception {
+        Path fixture = Files.createTempDirectory(cache, "lf-native-translation-");
+        Path common = fixture.resolve("common");
+        Path version = fixture.resolve("version");
+        Path en = common.resolve("media/lua/shared/Translate/EN/ContextMenu.json");
+        Path enOverlay = version.resolve("media/lua/shared/Translate/EN/ContextMenu.json");
+        Path fr = version.resolve("media/lua/shared/Translate/FR/ContextMenu.json");
+        String modId = "LFTranslationFixture";
+        Class<?> chooser = Class.forName("zombie.gameStates.ChooseGameInfo");
+        Class<?> modType = Class.forName("zombie.gameStates.ChooseGameInfo$Mod");
+        Field modsField = chooser.getDeclaredField("Mods");
+        modsField.setAccessible(true);
+        Map<String, Object> registry = (Map<String, Object>) modsField.get(null);
+        Field missingMods = chooser.getDeclaredField("MissingMods");
+        missingMods.setAccessible(true);
+        java.util.Set<String> missing = (java.util.Set<String>) missingMods.get(null);
+        List<String> active = zombie.ZomboidFileSystem.instance.getModIDs();
+        Object oldLanguage = zombie.core.Translator.getLanguage();
+        Method setLanguage = zombie.core.Translator.class.getMethod("setLanguage", zombie.core.Language.class);
+        try {
+            for (Path file : List.of(en, enOverlay, fr)) Files.createDirectories(file.getParent());
+            Files.writeString(en, """
+                    {"ContextMenu_LFCommon":"Common %10 at 100%.","ContextMenu_LFOverride":"Common"}
+                    """);
+            Files.writeString(enOverlay, """
+                    {"ContextMenu_LFCommon":"","ContextMenu_LFOverride":"Version"}
+                    """);
+            Files.writeString(fr, """
+                    {"ContextMenu_LFOverride":"Version locale","ContextMenu_LFNoEnglish":"État actuel"}
+                    """);
+
+            Object mod = modType.getConstructor(String.class).newInstance(fixture.toString());
+            modType.getField("commonDir").set(mod, common.toString());
+            modType.getField("versionDir").set(mod, version.toString());
+            for (String flag : List.of("availableDone", "available")) {
+                Field available = modType.getDeclaredField(flag);
+                available.setAccessible(true);
+                available.setBoolean(mod, true);
+            }
+            require(!active.contains(modId) && !registry.containsKey(modId), "fixture mod ID is already in use");
+            missing.remove(modId);
+            registry.put(modId, mod);
+            active.add(modId);
+            Object french = gameLanguages.getClass().getMethod("getByName", String.class)
+                    .invoke(gameLanguages, "FR");
+            require(french != null, "pinned game does not advertise French");
+            setLanguage.invoke(null, french);
+
+            require("FR".equals(SCBridge.addonTextLanguage()), "bridge changed the player's selected language");
+            String activeOnly = SCBridge.addonLocaleText("ContextMenu_LFNoEnglish");
+            String englishMissing = SCBridge.addonEnglishText("ContextMenu_LFNoEnglish");
+            require("État actuel".equals(activeOnly) && englishMissing == null,
+                    "expected a French-only mod key, got active=" + activeOnly + " and English=" + englishMissing);
+            require("Common %10 at 100%.".equals(SCBridge.addonEnglishText("ContextMenu_LFCommon"))
+                            && "Common %10 at 100%.".equals(SCBridge.addonLocaleText("ContextMenu_LFCommon"))
+                            && "Version".equals(SCBridge.addonEnglishText("ContextMenu_LFOverride"))
+                            && "Version locale".equals(SCBridge.addonLocaleText("ContextMenu_LFOverride")),
+                    "native common/version root order or locale fallback differs from the stock loader");
+            active.remove(modId);
+            require(SCBridge.addonEnglishText("ContextMenu_LFCommon") == null,
+                    "removing an active mod must invalidate its cached text");
+            System.out.println("ADDON_TRANSLATION_NATIVE_PASS roots=common+version locale=FR fallback=EN mod-cache=invalidated");
+        } finally {
+            active.remove(modId);
+            registry.remove(modId);
+            setLanguage.invoke(null, oldLanguage);
+            SCAddonTranslationText.reset();
+            List<Path> paths;
+            try (var fixturePaths = Files.walk(fixture)) {
+                paths = fixturePaths.sorted(java.util.Comparator.reverseOrder()).toList();
+            }
+            for (Path path : paths) Files.deleteIfExists(path);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        testAddonTranslationCatalogs();
         require(SCBridge.isSupportedGameVersion("42.23.0")
                         && !SCBridge.isSupportedGameVersion("42.22")
                         && !SCBridge.isSupportedGameVersion("42.22.2")
@@ -320,6 +474,10 @@ public final class SCNativeBridgeExposureTest {
         fileSystemClass.getMethod("setCacheDir", String.class).invoke(fileSystem,
                 System.getProperty("java.io.tmpdir") + "LivingFellows-native-exposure-test");
         fileSystemClass.getMethod("init").invoke(fileSystem);
+        Class<?> languages = Class.forName("zombie.core.Languages");
+        Object gameLanguages = languages.getField("instance").get(null);
+        languages.getMethod("init").invoke(gameLanguages);
+        testAddonTranslationRoots(gameLanguages, Path.of((String) fileSystemClass.getMethod("getCacheDir").invoke(fileSystem)));
 
         Class<?> mainThreadClass = Class.forName("zombie.MainThread");
         mainThreadClass.getField("mainThread").set(null, Thread.currentThread());
@@ -387,6 +545,10 @@ public final class SCNativeBridgeExposureTest {
         }
         String source = "assert(SCBridge ~= nil, 'SCBridge is not exposed')\n"
                 + "assert(SCBridge.openBugReportDraft('') == false, 'report browser guard is unavailable')\n"
+                + "assert(SCBridge.addonEnglishText('ContextMenu_Eat') == 'Eat', 'native English catalog lookup failed')\n"
+                + "assert(type(SCBridge.addonLocaleText('ContextMenu_Eat')) == 'string', 'native locale catalog lookup failed')\n"
+                + "assert(type(SCBridge.addonTextLanguage()) == 'string', 'native locale ID is unavailable')\n"
+                + "assert(SCBridge.addonEnglishText('../UI.json') == nil, 'unsupported namespace was accepted')\n"
                 + "assert(AttackType ~= nil, 'AttackType is not exposed')\n"
                 + "assert(AttackType.SHOVE ~= nil, 'AttackType.SHOVE is unavailable')\n"
                 + "assert(AttackType.STOMP ~= nil, 'AttackType.STOMP is unavailable')\n"

@@ -176,6 +176,9 @@ end
 
 function Host.bindCampWork(jobCatalog, campLife, workSteps)
     catalog, camp, steps = jobCatalog, campLife, workSteps
+    if jobCatalog and jobCatalog.bindAddonLabels then
+        jobCatalog.bindAddonLabels(SC.AddonText and SC.AddonText.resolve)
+    end
     if Host.views then Host.views.bindCamp(campLife and campLife.campSnapshot) end
 end
 

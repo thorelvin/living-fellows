@@ -2,6 +2,7 @@ livingfellows/42/media/lua/shared/scnamespace.lua
 livingfellows/42/media/lua/shared/scstablevalue.lua
 livingfellows/42/media/lua/shared/scsearchdefinition.lua
 livingfellows/42/media/lua/shared/scfolkdefinition.lua
+livingfellows/42/media/lua/shared/scaddontext.lua
 livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/sccall.lua
 livingfellows/42/media/lua/shared/sccampjobs.lua

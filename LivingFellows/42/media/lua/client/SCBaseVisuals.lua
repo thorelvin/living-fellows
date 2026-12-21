@@ -738,10 +738,13 @@ playerViewport = function(index)
         right = values[1] + values[3], bottom = values[2] + values[4] }
 end
 
-local function firstName(record)
+local function firstName(record, locale)
     local identity = type(record) == "table" and type(record.identity) == "table"
         and record.identity or nil
     local value = identity and identity.forename or nil
+    if identity and identity.nameText and SC.FolkIdentity then
+        value = SC.FolkIdentity.nameParts(identity, locale)
+    end
     if type(value) ~= "string" then return nil end
     value = string.gsub(value, "^%s+", "")
     value = string.gsub(value, "%s+$", "")
@@ -749,7 +752,7 @@ local function firstName(record)
     return string.sub(value, 1, 48)
 end
 
-local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex, maximum)
+local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex, maximum, locale)
     if type(record) ~= "table" or record.recruited ~= true then return nil end
     if type(record.runtime) == "table" and record.runtime.inactive == true then return nil end
     local actor = record.actor
@@ -786,7 +789,7 @@ local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex, m
     end
     -- SCNativeCompanion lifts its chat bubble above this name anchor. Keep the
     -- name visible during speech so a busy camp still identifies its speakers.
-    local name = firstName(record)
+    local name = firstName(record, locale)
     if name == nil then return nil end
     local distance = math.sqrt(distanceSq)
     local alpha = 0.92 - (distance / maximum) * 0.30
@@ -834,8 +837,10 @@ local function renderCompanionLabels(index)
     local bottomGap = math.max(0, SC.Config.get("companionNameLabelOffsetY"))
     local labelRise = headClearance / zoom + fontHeight + bottomGap
     local maximum = math.max(1, SC.Config.get("companionNameLabelDistance"))
+    local locale = SC.AddonText and SC.AddonText.localeToken()
     for _, record in ipairs(records) do
-        local name, actor, x, y, z, alpha = visibleCompanionLabel(record, subject, px, py, pz, index, maximum)
+        local name, actor, x, y, z, alpha = visibleCompanionLabel(
+            record, subject, px, py, pz, index, maximum, locale)
         if name then
             local sx, sy = companionNamePosition(actor, x, y, z, index, zoom, labelRise)
             if sx then

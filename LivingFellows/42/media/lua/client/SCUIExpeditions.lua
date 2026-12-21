@@ -124,7 +124,9 @@ end
 local function recordName(record)
     if type(record) ~= "table" then return nil end
     local identity = type(record.identity) == "table" and record.identity or {}
-    local first, last = readableName(identity.forename), readableName(identity.surname)
+    local first, last = identity.forename, identity.surname
+    if identity.nameText and SC.FolkIdentity then first, last = SC.FolkIdentity.nameParts(identity) end
+    first, last = readableName(first), readableName(last)
     if first then return first .. (last and (" " .. last) or "") end
     if last then return last end
     local name = readableName(record.name) or readableName(record.fullName)
@@ -307,6 +309,8 @@ function Planner.viewStructureSignature()
     if mission == nil then
         local signature = deliverySignature(expedition)
         local state = campRequired() and "expedition:camp-required" or "expedition:idle"
+        local locale = SC.SupplyCategories.localizedSearch and SC.AddonText and SC.AddonText.localeToken()
+        if locale then state = state .. ":" .. locale end
         return signature == "" and state or state .. ":" .. signature
     end
     local viewer = type(getSpecificPlayer) == "function"
@@ -765,6 +769,9 @@ function Planner.refreshFuelPreview(detail)
 end
 
 local function optionLabel(option)
+    if type(option.label) == "table" then
+        return SC.AddonText and SC.AddonText.resolve(option.label, 48) or option.value
+    end
     return option.label or tr(option.key)
 end
 

@@ -1219,13 +1219,26 @@ end)()
     assert(SC.SupplyCategories.add({
         id = "test.planner:herbs", label = "Find herbs", items = { "Base.Garlic" }, maxQuantity = 16,
     }))
+    local leavesKey, locale = "UI_Test_FindLeaves", "EN"
+    SCBridge.addonEnglishText = function(key)
+        if key == leavesKey then return "Find leaves" end
+    end
+    SCBridge.addonLocaleText = function(key)
+        if key ~= leavesKey then return nil end
+        if locale == "EN" then return "Find leaves" end
+        if locale == "PTBR" then return "Procurar folhas" end
+    end
+    SCBridge.addonTextLanguage = function() return locale end
+    local leavesLabel = assert(SC.AddonText.copy({ translate = leavesKey }, 48))
     assert(SC.SupplyCategories.add({
-        id = "test.planner:leaves", label = "Find leaves", items = { "Base.Garlic" }, maxQuantity = 3,
+        id = "test.planner:leaves", label = leavesLabel, items = { "Base.Garlic" }, maxQuantity = 3,
     }))
+    leavesLabel.translate = "UI_Test_ChangedAfterAdmission"
     detail:rebuild()
     local categories = assert(child("category")).options
     assert(#categories == 9 and categories[8].data.value == "test.planner:herbs"
-        and categories[8].label == "Find herbs" and categories[9].data.value == "test.planner:leaves",
+        and categories[8].label == "Find herbs" and categories[9].data.value == "test.planner:leaves"
+        and categories[9].label == "Find leaves",
         "a category registered after planner loading appends its literal label to the live selector")
     select("category", "test.planner:herbs")
     assert(quantities() == "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16",
@@ -1248,6 +1261,19 @@ end)()
     select("category", "test.planner:leaves")
     assert(herbs.quantity == 3 and quantities() == "1,2,3",
         "switching to a smaller added category clamps the previously selected quantity")
+    local englishSignature = Planner.viewStructureSignature()
+    locale = "PTBR"
+    assert(Planner.viewStructureSignature() ~= englishSignature,
+        "an already-open Search planner refreshes on a locale change")
+    detail:rebuild(true)
+    local leaves = assert(child("category"))
+    assert(herbs.category == "test.planner:leaves" and herbs.quantity == 3
+        and leaves.selected == 9 and leaves.options[9].label == "Procurar folhas",
+        "the refreshed combo keeps its category and quantity while displaying the current locale")
+    locale = "RU"
+    detail:rebuild(true)
+    assert(child("category").options[9].label == "Find leaves",
+        "the same Search option falls back to English if the locale has no matching key")
     select("category", "food")
     assert(herbs.quantity == 2 and quantities() == "1,2,4,8",
         "leaving an added category restores the familiar stock quantity choices")

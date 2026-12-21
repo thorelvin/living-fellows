@@ -24,9 +24,9 @@ end
 local function nameOf(record)
     if type(record) ~= "table" then return tr("UI_SC_HomeTrip_Member") end
     local identity = record.identity or {}
-    local name = identity.forename and (identity.forename
-        .. (identity.surname and (" " .. identity.surname) or ""))
-        or record.name or record.fullName
+    local first, last = identity.forename, identity.surname
+    if identity.nameText and SC.FolkIdentity then first, last = SC.FolkIdentity.nameParts(identity) end
+    local name = first and (first .. (last and (" " .. last) or "")) or record.name or record.fullName
     if not name or name == "" or string.match(tostring(name), "^sc%-") then
         name = SC.GameplayUtil and SC.GameplayUtil.nameOf and record.actor
             and SC.GameplayUtil.nameOf(record.actor) or nil

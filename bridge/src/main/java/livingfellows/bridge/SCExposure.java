@@ -58,6 +58,9 @@ final class SCExposure {
         if (bridgeGlobal != null && hasRequiredAttackTypes(
                 tableClass, rawget, attackTypeGlobal)) return true;
 
+        // A rebuilt Lua environment can reload translation files under the same mod IDs.
+        SCAddonTranslationText.reset();
+
         Method setExposed = exposer.getClass().getMethod("setExposed", Class.class);
         Method expose = exposer.getClass().getMethod("exposeLikeJava", Class.class, tableClass);
         // Build 42.20.4 exposes CharacterActionAnims but not zombie.AttackType.

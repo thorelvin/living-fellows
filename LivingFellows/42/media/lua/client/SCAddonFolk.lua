@@ -50,10 +50,17 @@ local function context(group)
     return { near = true, day = math.floor(age / 24), hour = hour, standing = standing:lower() }
 end
 
+local function displayText(value, maximumBytes, preserveSlots)
+    if type(value) == "string" then return value end
+    return SC.AddonText and SC.AddonText.resolve(value, maximumBytes, preserveSlots)
+end
+
 local function speak(id, beat, pool, story, actor)
     local counters = story.lines or {}
     local next = { lines = { [beat] = counters[beat] } }
-    local line = SC.OddballKit.nextLine(pool, next, beat)
+    local entry = SC.OddballKit.nextLine(pool, next, beat)
+    local line = displayText(entry, 189, true)
+    if not line then return false, "text_key_not_found" end
     local accepted, reason = SC.Oddballs.say(actor, line, { id = id, beat = beat })
     if accepted then
         story.lines = counters
@@ -136,9 +143,12 @@ function AddonFolk.binder(guard)
             if not story or SC.FolkExchange.blocked(group) then return {} end
             local options = {}
             for _, choice in ipairs(definition.menu) do
-                options[#options + 1] = {
-                    id = choice.id, label = choice.label, enabled = allows(choice, story, group) == true,
-                }
+                local label = displayText(choice.label, 48)
+                if label then
+                    options[#options + 1] = {
+                        id = choice.id, label = label, enabled = allows(choice, story, group) == true,
+                    }
+                end
             end
             local recruitment = definition.canRecruit and SC.FactionRecruitment.summary(group)
             if recruitment and recruitment.canAsk then

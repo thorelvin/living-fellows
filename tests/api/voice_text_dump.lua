@@ -10,21 +10,34 @@ local function escape(value)
     end))
 end
 
+local function variant(value, where)
+    if type(value) == "string" then return escape(value), "", "" end
+    local SC = LivingFellows
+    local key = SC and SC.StableValue and SC.StableValue.addonTextKey(value)
+    local catalog = key and SC_ADDON_KIT_CATALOG_FOR(key)
+    local english = catalog and SC.AddonText.english(value, 189)
+    assert(type(english) == "string", "invalid voice line at " .. where)
+    return escape(english), catalog, escape(key)
+end
+
 function Dump.add(rows, corpus, topic, voice, index, value)
     local raw, clean = value, nil
-    if type(value) == "table" then
+    if type(value) == "table" and value.translate == nil then
         raw, clean = value[1], value.clean
     end
-    assert(type(raw) == "string" and (clean == nil or type(clean) == "string"),
-        "invalid voice line at " .. corpus .. "/" .. topic .. "/" .. voice .. "[" .. index .. "]")
-    rows[#rows + 1] = table.concat({
-        corpus, topic, voice, tostring(index), escape(raw),
-        clean == nil and "0" or "1", clean == nil and "" or escape(clean),
-    }, "\t")
+    local where = corpus .. "/" .. topic .. "/" .. voice .. "[" .. index .. "]"
+    local rawText, rawFile, rawKey = variant(raw, where)
+    local cleanText, cleanFile, cleanKey = "", "", ""
+    if clean ~= nil then cleanText, cleanFile, cleanKey = variant(clean, where .. ".clean") end
+    local fields = { corpus, topic, voice, tostring(index), rawText, clean == nil and "0" or "1", cleanText }
+    if rawKey ~= "" or cleanKey ~= "" then
+        fields[8], fields[9], fields[10], fields[11] = rawFile, rawKey, cleanFile, cleanKey
+    end
+    rows[#rows + 1] = table.concat(fields, "\t")
 end
 
 function Dump.pool(rows, corpus, topic, voice, lines)
-    if type(lines) == "string" then
+    if type(lines) == "string" or (type(lines) == "table" and lines.translate ~= nil) then
         Dump.add(rows, corpus, topic, voice, 1, lines)
         return
     end

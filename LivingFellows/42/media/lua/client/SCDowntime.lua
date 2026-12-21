@@ -3184,7 +3184,11 @@ function AddonActivity.offer(template, actor, state, current, desiredKind, readO
     offer.addon, offer.addonCompanion = template, id
     offer.addonAlreadySeated = seating ~= "standing"
     offer.deadlines = { selected = 0, approaching = 60000, animating = 0, waiting = 0 }
-    offer.fact = { activity = template.kind, kind = template.kind, label = template.label }
+    local labelKey = SC.StableValue.addonTextKey(template.label)
+    offer.fact = {
+        activity = template.kind, kind = template.kind, labelKey = labelKey,
+        label = type(template.label) == "string" and template.label or nil,
+    }
     return offer
 end
 

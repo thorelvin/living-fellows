@@ -362,8 +362,9 @@ end
 
 local function drawCard(map, state, row, version)
     local keyRight, keyBottom, symbolsLeft = nativeBounds(map)
+    local locale = row.task == "search" and SC.AddonText and SC.AddonText.localeToken() or ""
     local key = table.concat({row.id, version, map.width, map.height, keyRight, keyBottom, symbolsLeft,
-        state.error or ""}, "|")
+        state.error or "", locale}, "|")
     if state.cardKey ~= key then
         state.cardKey = key
         state.card, state.labels, state.buttons = buildCard(map, state, row, keyRight, keyBottom, symbolsLeft)

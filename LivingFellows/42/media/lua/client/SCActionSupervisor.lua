@@ -206,6 +206,7 @@ local function append(actor, event, token, reason, detail)
         phase = token and token.phase or nil,
         targetKey = token and token.targetKey or nil,
         targetLabel = token and token.targetLabel or nil,
+        targetLabelKey = token and token.targetLabelKey or nil,
         failureCategory = token and token.failureCategory or nil,
         recovery = token and safeDetail(token.recovery, 0) or nil,
         reason = clean(reason, 128), detail = safeDetail(detail, 0),
@@ -227,6 +228,7 @@ local function copyRecord(record)
         priority = record.priority,
         targetKey = record.targetKey,
         targetLabel = record.targetLabel,
+        targetLabelKey = record.targetLabelKey,
         startedAt = record.startedAt,
         phaseAt = record.phaseAt,
         lastProgressAt = record.lastProgressAt,
@@ -911,11 +913,15 @@ function Supervisor.begin(actor, spec)
     if spec.passengerPose == true and (action == "read" or action == "equip_weapon") then
         poseVehicle, poseSeat = passengerPose(actor)
     end
+    local labelKey = type(spec.targetLabel) == "table" and SC.StableValue
+        and SC.StableValue.addonTextKey(spec.targetLabel) or nil
     local token = {
         actor = actor, actorId = actorId(actor), serial = sequence,
         owner = owner, action = action,
         priority = tonumber(spec.priority) or Supervisor.Priority.WORK,
-        targetKey = targetKey, targetLabel = clean(spec.targetLabel, 96),
+        targetKey = targetKey,
+        targetLabel = not labelKey and clean(spec.targetLabel, 96) or nil,
+        targetLabelKey = labelKey,
         phase = validPhases[spec.phase] and not terminalPhases[spec.phase]
             and spec.phase or "selected",
         startedAt = currentTime, phaseAt = currentTime,
@@ -1300,6 +1306,7 @@ function Supervisor.summary(actor, readOnly)
         phase = source and source.phase or "idle",
         targetKey = source and source.targetKey or nil,
         targetLabel = source and source.targetLabel or nil,
+        targetLabelKey = source and source.targetLabelKey or nil,
         progress = source and safeDetail(source.progress, 0) or nil,
         reason = source and source.reason or nil,
         recovery = source and safeDetail(source.recovery, 0) or nil,
@@ -1388,6 +1395,7 @@ function Supervisor.leakedReservationDetails(limit)
                 phase = type(token) == "table" and token.phase or "unknown",
                 reason = type(token) == "table" and token.reason or nil,
                 targetLabel = type(token) == "table" and token.targetLabel or nil,
+                targetLabelKey = type(token) == "table" and token.targetLabelKey or nil,
                 terminalAt = type(token) == "table" and token.terminalAt or nil,
             }
             if #result >= limit then break end
@@ -1414,6 +1422,7 @@ function Supervisor.quarantineSnapshot(limit)
             result.owners[#result.owners + 1] = {
                 actorId = token.actorId, owner = token.owner, action = token.action,
                 phase = token.phase, targetLabel = token.targetLabel,
+                targetLabelKey = token.targetLabelKey,
                 reason = token.rollbackObligation.reason,
                 attempts = token.rollbackObligation.attempts,
                 maximumAttempts = token.rollbackObligation.maximumAttempts,

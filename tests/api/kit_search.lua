@@ -121,7 +121,7 @@ function Search.installed(records)
     local world, crew, storage = bootWorld()
     for _, id in ipairs(order) do
         local category = assert(supply.byId(id))
-        assert(SC.UIExpeditions.searchCategoryLabel(id) == category.label,
+        assert(SC.UIExpeditions.searchCategoryLabel(id) == SC.AddonText.resolve(category.label, 48),
             "named Search does not appear in the expedition planner")
         local trip = launch(crew, id)
         local item = collect(world, crew, trip, category)

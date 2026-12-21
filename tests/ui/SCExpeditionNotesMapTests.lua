@@ -257,5 +257,39 @@ end
 local signature = Planner.viewStructureSignature()
 assert(Notes.hide("fish:bank") and not UI.open("fish:bank"), "a hidden note cannot reopen through the map API")
 assert(signature ~= Planner.viewStructureSignature(), "edits refresh the last debrief map link")
+local labelKey, locale = "UI_Test_SearchReportScope", "EN"
+SCBridge = SCBridge or {}
+SCBridge.addonEnglishText = function(key)
+    if key == labelKey then return "Repair supplies" end
+end
+SCBridge.addonLocaleText = function(key)
+    if key ~= labelKey then return nil end
+    if locale == "EN" then return "Repair supplies" end
+    if locale == "PTBR" then return "Material de reparo" end
+end
+SCBridge.addonTextLanguage = function() return locale end
+local category = "example.notes:repair"
+local label = assert(SC.AddonText.copy({ translate = labelKey }, 48))
+assert(SC.SupplyCategories.add({ id = category, label = label, items = { "Base.NailsBox" } }))
+assert(Notes.publishReceipt({tripId = "localized", leader = "Ada", observations = {{
+    task = "search", siteId = "localized", status = "searched",
+    at = {x = 1200, y = 1200, z = 0}, facts = {searchCategory = category},
+}}}))
+assert(SC.CompanionMap.closeWorldMap(map))
+assert(UI.open("search:localized"))
+labels = {}
+UI.render(map)
+assert(labels["Scope Repair supplies"], "report scope starts with the English label")
+locale = "PTBR"
+labels = {}
+UI.render(map)
+assert(labels["Scope Material de reparo"] and not labels["Scope Repair supplies"],
+    "a locale change refreshes the already-open map card without changing the report")
+locale = "RU"
+labels = {}
+UI.render(map)
+assert(labels["Scope Repair supplies"], "map report uses English when the current scope label is missing")
+assert(Notes.export().rows["search:localized"].facts.searchCategory == category,
+    "the save-owned map report carries the category ID")
 UI.closed(map)
 print("EXPEDITION_NOTES_MAP_PASS")

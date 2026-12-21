@@ -43,6 +43,24 @@ assert(fixture.labels[2].red == 0.84 and fixture.labels[2].green == 0.92,
     "unselected companion names must keep their usual blue color")
 local baseLabelY = fixture.labels[2].y
 
+local identity = fixture.records[1].identity
+identity.nameText = { forename = { translate = "UI_Folk_WorldName" } }
+local reads, language = 0, "PTBR"
+LivingFellows.AddonText = { localeToken = function() reads = reads + 1 return language end }
+LivingFellows.FolkIdentity = { nameParts = function(record, locale)
+    assert(record == identity and locale == language)
+    return locale == "PTBR" and "Ada" or "Addy"
+end }
+fixture.labels = {}
+fixture.drawWorldNames()
+assert(fixture.labels[2].value == "Ada" and reads == 1, "world name did not use the current locale")
+language = "EN"
+fixture.labels = {}
+fixture.drawWorldNames()
+assert(fixture.labels[2].value == "Addy" and reads == 2, "world-name locale did not change")
+identity.nameText = nil
+LivingFellows.AddonText, LivingFellows.FolkIdentity = nil, nil
+
 -- Names must show once in every world frame, even when the UI skips frames.
 local actor = fixture.companion
 local actorX, actorY = actor.x, actor.y

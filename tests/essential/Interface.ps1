@@ -111,6 +111,7 @@ $interfacePanelFiles = @(
 ) }
 @{ Name = 'interface-expedition-panel'; Files = @(
     (Join-Path $UI 'SCUIExpeditionZoomFixture.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIExpeditionPresets.lua'),
@@ -128,6 +129,7 @@ $interfacePanelFiles = @(
 
 @{ Name = 'interface-expedition-notes-map'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
     (Join-Path $Client 'SCUIExpeditionNotes.lua'),

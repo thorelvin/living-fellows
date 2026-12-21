@@ -75,7 +75,7 @@ local function boundedText(value, maximumLength)
 end
 
 -- Canonical bounded schema for the latest-downtime record (R2-06). A structured
--- fact {kind, label, detail, at} is preserved field by field; a legacy plain
+-- fact {kind, label, labelKey, detail, at} is preserved field by field; a legacy plain
 -- string is kept as-is. Anything else (including a stray table address) yields nil.
 local function normalizeLastDowntime(value)
     if type(value) == "string" then return boundedText(value, 64) end
@@ -85,11 +85,13 @@ local function normalizeLastDowntime(value)
     local record = {
         kind = boundedText(value.kind, addon and 96 or 32),
         label = boundedText(value.label, addon and 48 or 64),
+        labelKey = addon and type(value.labelKey) == "string"
+            and SC.StableValue.addonTextKey({ translate = value.labelKey }) or nil,
         detail = boundedText(value.detail, 64),
         at = finite(at) and at or nil,
     }
-    if record.kind == nil and record.label == nil and record.detail == nil
-        and record.at == nil then
+    if record.kind == nil and record.label == nil and record.labelKey == nil
+        and record.detail == nil and record.at == nil then
         return nil
     end
     return record

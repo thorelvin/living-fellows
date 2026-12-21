@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import livingfellows.bridge.AddonKitTranslations;
 import se.krka.kahlua.j2se.J2SEPlatform;
 import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.JavaFunction;
@@ -114,6 +115,7 @@ public final class AddonKahluaRunner {
                 }
                 return 0;
             });
+            AddonKitTranslations.mount(platform, environment, game, project.resolve("LivingFellows"), addons);
             execute(fixtures.resolve("voice_text_dump.lua"));
             Object world = environment.rawget("SC_ADDON_KIT_WORLD");
             if (world != null) environment.rawset("SC_TEST_GLOBAL_MOD_DATA", copy(world));

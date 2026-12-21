@@ -33,12 +33,14 @@ local function taxiText(key, ...)
     return type(getText) == "function" and getText(key, ...) or key
 end
 
-local function firstName(record)
+local function firstName(record, locale)
     local identity = type(record) == "table" and type(record.identity) == "table"
         and record.identity or nil
-    if identity and type(identity.forename) == "string" and identity.forename ~= "" then
-        return identity.forename
+    local name = identity and identity.forename
+    if identity and identity.nameText and SC.FolkIdentity then
+        name = SC.FolkIdentity.nameParts(identity, locale)
     end
+    if type(name) == "string" and name ~= "" then return name end
     local full = record and record.actor and U().nameOf(record.actor) or "Survivor"
     return string.match(tostring(full), "^%s*([^%s]+)") or "Survivor"
 end
@@ -48,6 +50,7 @@ function CompanionMap.rows()
     if not SC.Registry or type(SC.Registry.records) ~= "function" then return rows end
     local viewer = type(getSpecificPlayer) == "function"
         and getSpecificPlayer(0) or nil
+    local locale = SC.AddonText and SC.AddonText.localeToken()
     for _, record in ipairs(SC.Registry.records() or {}) do
         local actor = type(record) == "table" and record.actor or nil
         local remote = actor and SC.Expedition
@@ -60,7 +63,7 @@ function CompanionMap.rows()
             local x, y, z = U().position(actor)
             if x ~= nil and y ~= nil then
                 rows[#rows + 1] = {
-                    id = record.id, actor = actor, name = firstName(record),
+                    id = record.id, actor = actor, name = firstName(record, locale),
                     x = x, y = y, z = z or 0,
                 }
             end
@@ -94,14 +97,16 @@ end
 function CompanionMap.factionRows()
     local rows = {}
     if not SC.Factions or type(SC.Factions.list) ~= "function" then return rows end
+    local locale = SC.AddonText and SC.AddonText.localeToken()
     for _, group in ipairs(SC.Factions.list(true) or {}) do
         if type(group) == "table" and group.discovered == true
             and group.lifecycle ~= "destroyed" then
             local x, y, z = factionPosition(group)
             if x ~= nil and y ~= nil then
+                local name = SC.Factions.displayName and SC.Factions.displayName(group, locale) or group.name
                 rows[#rows + 1] = {
                     id = group.id,
-                    name = tostring(group.name or "Faction"),
+                    name = tostring(name or "Faction"),
                     archetype = group.archetype,
                     standing = group.standing,
                     x = x, y = y, z = z,

@@ -70,7 +70,8 @@ end
 
 function Definition.validHeader(spec)
     return type(spec) == "table" and getmetatable(spec) == nil
-        and Stable.isAddonKind(spec.id) and Stable.isAddonText(spec.label, 48)
+        and Stable.isAddonKind(spec.id)
+        and (Stable.isAddonText(spec.label, 48) or Stable.addonTextKey(spec.label) ~= nil)
 end
 
 -- Callers validate the common header first. This snapshots the accepted options.
@@ -95,8 +96,10 @@ function Definition.copyOptions(spec)
     local types, tags, keyPath, keyRule = matchKeys(items)
     if not types then return nil, tags, keyPath, keyRule end
 
+    local labelKey = Stable.addonTextKey(spec.label)
     return {
-        id = spec.id, label = spec.label, added = true, items = items, roomContains = rooms,
+        id = spec.id, label = labelKey and { translate = labelKey } or spec.label,
+        added = true, items = items, roomContains = rooms,
         storage = destination, maxQuantity = quantity, itemTypes = types, itemTags = tags,
     }
 end

@@ -404,10 +404,12 @@ function World.new(player, object)
                     local summary = row.actionSummary
                     if type(summary) == "table" and summary.active == true and SC.UI then
                         local stable = SC.StableValue
-                        if type(summary.targetLabel) == "string" and summary.targetLabel ~= ""
+                        local label = summary.targetLabelKey and SC.AddonText
+                            and SC.AddonText.resolve({ translate = summary.targetLabelKey }, 48) or summary.targetLabel
+                        if type(label) == "string" and label ~= ""
                             and (summary.action == "api_work_steps"
                                 or stable and stable.isAddonKind and stable.isAddonKind(summary.action)) then
-                            person.doing, person.authoredDoing = summary.targetLabel, true
+                            person.doing, person.authoredDoing = label, true
                         else
                             person.doing = SC.UI.stateText(summary.action)
                         end

@@ -19,6 +19,12 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
         )
     }
 }
+@{ Name = 'api-addon-text'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_addon_text_harness.lua'))
+}
 @{ Name = 'api-search-registration'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
@@ -85,6 +91,16 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiViews.lua'),
     (Join-Path $Client 'SCApiTasks.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'downtime_definition_harness.lua'))
+}
+@{ Name = 'api-translated-voice'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
+    (Join-Path $Client 'SCApiVoice.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_voice_translation_harness.lua'))
 }
 @{ Name = 'api-voice'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
@@ -682,6 +698,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
 @{ Name = 'character-depth-persistence'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
@@ -711,6 +728,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCFolkIdentity.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),

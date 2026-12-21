@@ -130,6 +130,7 @@ Available since API 1.0.
 - `addon_version_invalid`
 - `addon_api_invalid`
 - `api_version_unsupported`
+- `text_key_not_found`
 
 ### `API.addons`
 
@@ -214,6 +215,7 @@ Available since API 1.1.
 - `pose_not_found`
 - `pose_unavailable`
 - `downtime_definition_invalid`
+- `text_key_not_found`
 
 **Detail**
 
@@ -280,6 +282,7 @@ Available since API 1.2.
 - `folk_definition_invalid`
 - `folk_name_taken`
 - `folk_limit_reached`
+- `text_key_not_found`
 
 **Detail**
 
@@ -315,6 +318,7 @@ Available since API 1.1.
 - `job_affinity_invalid`
 - `job_definition_invalid`
 - `job_limit_invalid`
+- `text_key_not_found`
 
 **Detail**
 
@@ -365,6 +369,7 @@ Available since API 1.2.
 - `supply_name_taken`
 - `supply_items_invalid`
 - `supply_limit_reached`
+- `text_key_not_found`
 
 **Detail**
 
@@ -424,6 +429,7 @@ Available since API 1.0.
 - `voice_key_invalid`
 - `voice_lines_invalid`
 - `voice_limit_reached`
+- `text_key_not_found`
 
 **Detail**
 
@@ -455,6 +461,7 @@ Available since API 1.0.
 - `voice_key_invalid`
 - `voice_lines_invalid`
 - `voice_limit_reached`
+- `text_key_not_found`
 
 **Detail**
 
@@ -1017,7 +1024,19 @@ Available since API 1.0.
 
 **Detail**
 
-`Nonblank, printable single-line text in any language. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.`
+`Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.`
+
+### `TranslationKey`
+
+Available since API 1.2.
+
+**Fields**
+
+- `translate` — a stock game translation key, up to 160 UTF-8 bytes
+
+**Detail**
+
+`Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.`
 
 ### `VoiceArguments`
 

@@ -6,6 +6,7 @@ foreach ($path in [IO.File]::ReadLines((Join-Path $PSScriptRoot 'GameLuaOrder.tx
 }
 
 $script:ScFixtureAfter = @{
+    'api_voice_collect_harness.lua' = @('SCAddonText.lua')
     'cleaning_mixtures_harness.lua' = @('SCCleaningSupplies.lua', 'SCNativeActions.lua')
     'gameplay_fixture.lua' = @('SCGameplayUtil.lua')
     'folk_meeting_fixture.lua' = @('SCGameplayUtil.lua')
@@ -97,6 +98,10 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         }
         if ($needsSupplyCategories) {
             'LivingFellows/42/media/lua/client/SCSupplyCategories.lua'
+        }
+        if ($production.Name -cmatch '^(?:LivingFellowsAPI|SCAddonText).lua$') {
+            'LivingFellows/42/media/lua/shared/SCStableValue.lua'
+            'LivingFellows/42/media/lua/shared/SCAddonText.lua'
         }
         if ($production.Name -cmatch '^(?:LivingFellowsAPI|SCAddonFolk)\.lua$') {
             'LivingFellows/42/media/lua/shared/SCFolkDefinition.lua'

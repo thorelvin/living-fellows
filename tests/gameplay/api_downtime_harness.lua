@@ -40,9 +40,19 @@ SC.State.active = true
 assert(Life.create(centre, "Downtime fixture"))
 local enabled, offers, deliveries, scheduled = {}, {}, {}, {}
 local name, kind, duration, cooldown = "whittle", "example.downtime:whittle", 2000, 60000
+local labelKey, language, textAvailable = "UI_Test_Whittle", "EN", true
+SCBridge = SCBridge or {}
+SCBridge.addonEnglishText = function(key)
+    if textAvailable and key == labelKey then return "Whittling" end
+end
+SCBridge.addonLocaleText = function(key)
+    if textAvailable and language == "PTBR" and key == labelKey then return "Talhando madeira" end
+end
+SCBridge.addonTextLanguage = function() return language end
+local labelInput = { translate = labelKey }
 local author = assert(API.addon({ id = "example.downtime", name = "Downtime fixture", version = "1", api = "1.0" }))
 assert(author.downtime.define({
-    name = name, label = "Whittling", family = "habits", place = "seat", pose = "work_hands",
+    name = name, label = labelInput, family = "habits", place = "seat", pose = "work_hands",
     durationMs = duration, cooldownMs = cooldown,
     candidate = function(id, camp)
         check(type(id) == "string" and camp.id == Life.active().id and camp.center.x == 2,
@@ -55,6 +65,7 @@ assert(author.downtime.define({
         deliveries[#deliveries + 1] = { id = id, outcome = outcome }
     end,
 }))
+labelInput.translate = "UI_Test_ChangedAfterAdmission"
 Host.bindCampWork(SC.CampJobs, Life, Steps)
 Host.bindDowntime(D)
 assert(Host.seal())
@@ -210,6 +221,14 @@ local finished = worker("finished")
 local candidateWorked = D.canPerform(finished, kind)
 check(not candidateWorked and offers[finished.id] == nil, "read-only probes never invoke a candidate")
 local token = start(finished, true)
+local summary = S.summary(finished)
+check(summary.targetLabel == nil and summary.targetLabelKey == labelKey,
+    "supervision keeps the admitted activity key, even when the caller edits its definition")
+check(SC.AddonText.resolve({ translate = summary.targetLabelKey }, 48) == "Whittling",
+    "the active key resolves to English before a locale change")
+language = "PTBR"
+check(S.isCurrent(token) and SC.AddonText.resolve({ translate = S.summary(finished).targetLabelKey }, 48)
+    == "Talhando madeira", "the same active token can show a different locale without restarting the activity")
 check(offers[finished.id] == 1, "ordinary ownership polls never reevaluate the selected candidate")
 finished.blockGetUp = true
 F.clock = F.clock + duration
@@ -224,8 +243,9 @@ check(token.phase == "completed" and D.peek(finished).active == nil and not Step
     "completion releases posture, runner and exact token while keeping the inventory")
 deliver(finished, "completed", 0)
 local saved = assert(Commands.export(finished))
-check(saved.lastDowntime.activity == kind and saved.lastDowntime.label == "Whittling",
-    "the completed activity writes a standalone display label to command history")
+check(saved.lastDowntime.activity == kind and saved.lastDowntime.labelKey == labelKey
+    and saved.lastDowntime.label == nil,
+    "completed activity history contains the source key without a localized text copy")
 F.clock = F.clock + 1
 D.update(finished, F.player, runtime)
 check(offers[finished.id] == 1, "the completed actor's per-kind cooldown skips the guarded candidate")
@@ -273,10 +293,19 @@ deliver(ordered, "cancelled", 4)
 
 local restored = worker("restored")
 saved.lastDowntime.activity, saved.lastDowntime.kind = "removed.pack:whittle", "removed.pack:whittle"
+textAvailable = false
 assert(Commands.restore(restored, saved))
 local surviving = assert(Commands.export(restored)).lastDowntime
 check(not SC.DowntimeActivities.forRequest(surviving.activity)
     and surviving.activity == "removed.pack:whittle" and surviving.kind == "removed.pack:whittle"
-    and surviving.label == "Whittling", "history keeps its label when the activity kind no longer exists")
+    and surviving.labelKey == labelKey and surviving.label == nil,
+    "history keeps its key when the activity and catalog no longer exist")
+local blocked = worker("localized-failure")
+local attempt = assert(S.begin(blocked, { owner = "downtime", action = kind,
+    targetLabel = { translate = labelKey }, targetKey = "fixture-failure" }))
+S.fail(attempt, "fixture_failure")
+local failure = S.summary(blocked).blocker
+check(failure and failure.targetLabelKey == labelKey and failure.targetLabel == nil,
+    "the existing blocker cache keeps the authored key without catalog access")
 
 SC_TEST_REPORT = "API_DOWNTIME_RUNTIME_PASS checks=" .. checks

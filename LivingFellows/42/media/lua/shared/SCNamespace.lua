@@ -9,7 +9,7 @@ local SC = LivingFellows
 SC.Identity = SC.Identity or {
     displayName = "Living Fellows",
     modId = "LivingFellows",
-    release = "0.27.431",
+    release = "0.27.432",
     gameVersion = "42.23.0",
     bridgeProtocol = "42.22-isocompanion-41",
     worldSaveKey = "SC_WorldV1",
@@ -79,7 +79,7 @@ SC.RoleContracts = SC.RoleContracts or {
     speechIdentity = { kind = "single", members = { "assign", "forRecord", "normalize", "reset" } },
     stairThreats = { kind = "single", members = { "incoming" } },
     survivorGroups = { kind = "single", members = { "group", "list", "preparePartyAllyCheck", "relationshipBetween" } },
-    survivorIdentity = { kind = "single", members = { "savedFacts", "savedId" } },
+    survivorIdentity = { kind = "single", members = { "savedFacts", "savedId", "nameParts" } },
     terminalPower = { kind = "single", members = { "powered" } },
     meleeRules = { kind = "single", members = { "meleeRange", "friendlyFireBlocked" } },
     companionSpeech = { kind = "single", members = { "say", "lastSpokenAt" } },

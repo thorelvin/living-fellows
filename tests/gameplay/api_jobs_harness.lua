@@ -44,8 +44,18 @@ local function finish(job, outcome)
 end
 
 local weights = { generalist = 25, guard = 9 }
+local jobLabelKey, jobLocale = "UI_Test_PerimeterLabel", "EN"
+SCBridge = SCBridge or {}
+SCBridge.addonEnglishText = function(key)
+    if key == jobLabelKey then return "walking the perimeter" end
+end
+SCBridge.addonLocaleText = function(key)
+    if key ~= jobLabelKey then return nil end
+    if jobLocale == "EN" then return "walking the perimeter" end
+    if jobLocale == "PTBR" then return "andando pelo perimetro" end
+end
 local specification = {
-    name = "perimeter-walk", label = "walking the perimeter", affinity = weights,
+    name = "perimeter-walk", label = { translate = jobLabelKey }, affinity = weights,
     intervalMs = 30000, retryMs = 30000, limit = 1, outdoor = true,
     plan = function(view)
         planInputs[#planInputs + 1] = view
@@ -162,6 +172,13 @@ assert(SC.CampJobs.isSealed())
 check(SC.CampJobs.label(".perimeter:perimeter-walk") == "walking the perimeter"
     and SC.CampJobs.definition(".perimeter:perimeter-walk").affinity.generalist == 25,
     "seal uses copied affinity and approved label and preserves punctuation namespaces")
+jobLocale = "PTBR"
+check(SC.CampJobs.label(".perimeter:perimeter-walk") == "andando pelo perimetro"
+    and SC.CampJobs.isAddonKind(".perimeter:perimeter-walk"),
+    "job labels resolve on read without changing camp job identity")
+jobLocale = "RU"
+check(SC.CampJobs.label(".perimeter:perimeter-walk") == "walking the perimeter",
+    "a missing locale keeps the English label for the same bound job")
 local late, why = plannable.jobs.define(specification)
 check(not late and why == "api_sealed", "definitions close before world restoration")
 

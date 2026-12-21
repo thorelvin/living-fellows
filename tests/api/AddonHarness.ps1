@@ -90,6 +90,8 @@ function Invoke-AddonGoldens([hashtable[]]$Groups,[string]$Case,[string]$Noop) {
 try {
     $javac = & (Join-Path $ProjectRoot 'scripts/Resolve-TestJavac.ps1')
     $compile = @('-cp', $jar, '-d', $tools, (Join-Path $PSScriptRoot 'AddonKahluaRunner.java'),
+        (Join-Path $PSScriptRoot 'AddonKitTranslations.java'),
+        (Join-Path $ProjectRoot 'bridge/src/main/java/livingfellows/bridge/SCAddonTranslationText.java'),
         (Join-Path $Gameplay 'KahluaTestRunner.java'))
     & $javac @compile
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the add-on Lua driver.' }
