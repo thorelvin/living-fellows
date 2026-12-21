@@ -648,6 +648,11 @@ local function unknownValue()
 end
 
 function UI.stateText(value)
+    local registry = SC.OrderRegistry
+    if registry and registry.addonOrderLabel then
+        local label = registry.addonOrderLabel(value)
+        if label then return label end
+    end
     return Format.stateText(value, UI.text)
 end
 

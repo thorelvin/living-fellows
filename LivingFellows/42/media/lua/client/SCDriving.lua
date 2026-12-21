@@ -928,6 +928,10 @@ function Driving.drive(actor, goal, options)
     return true, job.reason or "driving"
 end
 
+function Driving.ownsControl(actor)
+    return jobs[actor] ~= nil or Driving.isDriver(actor)
+end
+
 function Driving.jobStatus(actor)
     local job = jobs[actor]
     return job and snapshot(job) or outcomes[actor]

@@ -2226,6 +2226,7 @@ local function personMenu(parent, row, player, popup, direct, withRecall)
     if row.recruited == true then OrderMenu.renderMenu("person.stock", menu, facts) end
     if withRecall then addExpeditionCancellation(menu, row, player) end
     OrderMenu.renderMenu("person.tail", menu, facts)
+    OrderMenu.renderMenu("person.addonOrders", menu, facts)
     return menu
 end
 
@@ -2696,6 +2697,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
     elseif not ambiguous and selected and targetPayload then
         local facts = { row = selected, player = player, popup = popup }
         OrderMenu.renderMenu("ground.move", context, facts)
+        OrderMenu.renderMenu("ground.addonOrders", rootMenu, facts)
         if forcePayload then
             OrderMenu.renderMenu("ground.force", rootMenu, facts)
         else

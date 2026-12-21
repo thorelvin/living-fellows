@@ -103,7 +103,9 @@ local function hookWork(id, definitions, handle, surface, callbackName)
             local kind = id .. ":" .. spec.name
             observed.label, observed.interval = spec.label, spec.intervalMs
             definitions[kind] = observed
-            SCVoiceTextDump.add(kit.rows, id, kind .. "@label", surface .. "-label", 1, observed.label)
+            if observed.label ~= nil then
+                SCVoiceTextDump.add(kit.rows, id, kind .. "@label", surface .. "-label", 1, observed.label)
+            end
         end
         return outcome(id .. "." .. surface .. ".define", registered, define(passed))
     end
@@ -236,13 +238,30 @@ local function hookSave(id, record, handle)
     end
 end
 
+local function hookPeople13(id, record, handle)
+    if not handle.people then return end
+    hookWork(id, record.orders, handle.orders, "orders", "apply")
+    hookWork(id, record.behaviors, handle.behaviors, "behaviors", "propose")
+    hookWork(id, record.actions, handle.timedActions, "timedActions", "start")
+    hookWork(id, record.interactions, handle.interactions, "interactions", "run")
+    hookWork(id, record.targets, handle.targets, "targets", "define")
+    local spawn, bind = handle.people.spawn, handle.people.bindRecruitment
+    handle.people.spawn = function(request)
+        return outcome(id .. ".people.spawn", nil, spawn(request))
+    end
+    handle.people.bindRecruitment = function(key, callback)
+        return outcome(id .. ".people.bindRecruitment", nil, bind(key, callback))
+    end
+end
+
 local api = LivingFellows.API
 local addon = api.addon
 api.addon = function(spec)
     local function registered(handle)
         local id = spec.id
         local record = { events = {}, tasks = {}, definitions = {}, jobs = {}, activities = {},
-            searches = {}, folk = {}, handle = handle }
+            searches = {}, folk = {}, orders = {}, behaviors = {}, actions = {},
+            interactions = {}, targets = {}, handle = handle }
         kit.records[id] = record
         local voice = handle.voice
         local operations = { extend = voice.extend, define = voice.define }
@@ -255,6 +274,7 @@ api.addon = function(spec)
         hookFolk(id, handle.folk)
         hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
         hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
+        hookPeople13(id, record, handle)
     end
     return outcome("API.addon", registered, addon(spec))
 end

@@ -243,8 +243,14 @@ local function isKnownOrder(kind)
         and definitions.isAddonOrderRegistered(kind) == true
 end
 
-function registry.savedOrder(kind, recruited)
-    if isKnownOrder(kind) then return kind end
+function registry.savedOrder(kind, recruited, addonIntent, serial)
+    if isKnownOrder(kind) then
+        if orders[kind] or serial == nil or not SC.OrderRegistry.copyAddonIntent then return kind end
+        local normalized = boundedNumber(serial, 0, 0, 10000000, true)
+        if SC.OrderRegistry.copyAddonIntent(kind, addonIntent, normalized) then
+            return kind
+        end
+    end
     local default = "wander"
     if recruited == true then default = SC.Config.get("defaultOrder") end
     if not orders[default] then default = recruited and "follow" or "wander" end
@@ -256,7 +262,8 @@ local function defaultState(source, recruited)
     local order = type(source.order) == "table" and source.order or {}
     local personality = type(source.personality) == "table" and source.personality or {}
     local downtime = type(source.downtime) == "table" and source.downtime or {}
-    local currentOrder, missingOrder = registry.savedOrder(order.current, recruited)
+    local commandSerial = boundedNumber(order.commandSerial, 0, 0, 10000000, true)
+    local currentOrder, missingOrder = registry.savedOrder(order.current, recruited, order.addonIntent, commandSerial)
     local workMode = not missingOrder and workModes[order.workMode] and order.workMode or "auto"
     local workTarget
     if not missingOrder and type(order.workTarget) == "table" and finite(tonumber(order.workTarget.x))
@@ -371,7 +378,10 @@ local function defaultState(source, recruited)
             and source.refugeeLeaveHour < math.huge and source.refugeeLeaveHour or nil,
         order = {
             current = currentOrder,
-            commandSerial = boundedNumber(order.commandSerial,0,0,10000000,true),
+            commandSerial = commandSerial,
+            addonIntent = order.addonIntent and not missingOrder and SC.OrderRegistry
+                and SC.OrderRegistry.copyAddonIntent
+                and SC.OrderRegistry.copyAddonIntent(currentOrder, order.addonIntent, commandSerial) or nil,
             followDistance = followDistance,
             allowOverload = order.allowOverload == true,
             anchor = anchor,

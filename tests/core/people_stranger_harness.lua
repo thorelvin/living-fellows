@@ -46,7 +46,7 @@ SC.People = {
     end,
 }
 SC.Persistence = { pendingStrangerCount = function() return pendingCount end }
-SC.Lifecycle = { notify = function(channel, payload)
+SC.Lifecycle = { has = function() return true end, notify = function(channel, payload)
     events[#events + 1] = { channel = channel, value = payload }
     SC.PeopleStrangers.pulse()
 end }

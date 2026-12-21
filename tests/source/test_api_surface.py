@@ -25,7 +25,7 @@ VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
 REGISTRATION_EXCEPTIONS = {"API.addon", "lf.save.section", "lf.tasks.every", "lf.voice.extend"}
 REFUSAL = re.compile(
     r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*_"
-    r"(?:invalid|taken|limit_reached|unavailable|not_found|not_public|unsupported|disabled|cooldown|sealed)"
+    r"(?:invalid|taken|limit_reached|unavailable|not_found|not_public|unsupported|disabled|cooldown|sealed|unsafe|interrupted)"
 )
 VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 PERSONALITY_MOOD = "personalityMoods.brave.steady"
@@ -170,7 +170,7 @@ def check_naming(declarations):
         arguments, returns = entry.get("arguments", []), entry.get("returns", [])
         definition = next((field.rsplit(":", 1)[-1] for field in arguments
                            if field.startswith("definition:")), None)
-        registration = definition is not None or "fieldPath?:string" in returns or name.endswith(".define")
+        registration = definition is not None or name.endswith(".define")
         if registration and name not in REGISTRATION_EXCEPTIONS and not re.fullmatch(r"lf\.[a-z][A-Za-z0-9]*\.define", name):
             raise ValueError(f"{name}: registration must use define")
         if name.endswith(".define"):
@@ -249,19 +249,21 @@ def runtime_catalog(declarations):
         lines.append(f"        [{quote(name)}] = {{ voices = {{ {keys} }}, placeholders = {{ {slots} }} }},")
     lines.append("    },")
     events = sorted(name for kind, name in declarations if kind == "events")
-    ordered_events = {name: declarations["events", name]["payload"] for name in events
-                      if "payload" in declarations["events", name]}
-    if ordered_events:
+    if events:
         lifecycle = PROJECT / "LivingFellows/42/media/lua/shared/SCLifecycle.lua"
         source = LuaSource(lifecycle.read_text(encoding="utf-8-sig"))
         contracts = source.find(["Lifecycle", ".", "contracts", "=", "{"])
         if len(contracts) != 1:
             raise ValueError("expected one SCLifecycle contract table")
         runtime_events = Literal(source.tokens, contracts[0] + 4).table()
-        for name, payload in ordered_events.items():
+        for name in events:
             event = runtime_events.get(name, {})
-            if event.get("public") is not True or event.get("payload") != payload:
+            descriptor = declarations["events", name]
+            if event.get("public") is not True or ("payload" in descriptor
+                    and event.get("payload") != descriptor["payload"]):
                 raise ValueError(f"{name}: public payload order differs from SCLifecycle")
+            if set(event.get("additions", [])) != set(descriptor.get("additions", {})):
+                raise ValueError(f"{name}: versioned payload fields differ from SCLifecycle")
     if events:
         lines.append("    events = {")
         lines.extend(f"        [{quote(name)}] = true," for name in events)

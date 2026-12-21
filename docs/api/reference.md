@@ -22,7 +22,15 @@ Available since API 1.0.
 
 **Value**
 
-`1.2`
+`1.3`
+
+### `lf.behaviors`
+
+Available since API 1.3.
+
+**Type**
+
+`BehaviorHandle`
 
 ### `lf.camp`
 
@@ -64,6 +72,14 @@ Available since API 1.2.
 
 `FolkHandle`
 
+### `lf.interactions`
+
+Available since API 1.3.
+
+**Type**
+
+`InteractionHandle`
+
 ### `lf.jobs`
 
 Available since API 1.1.
@@ -71,6 +87,22 @@ Available since API 1.1.
 **Type**
 
 `JobHandle`
+
+### `lf.orders`
+
+Available since API 1.3.
+
+**Type**
+
+`OrderHandle`
+
+### `lf.people`
+
+Available since API 1.3.
+
+**Type**
+
+`PeopleHandle`
 
 ### `lf.save`
 
@@ -88,6 +120,14 @@ Available since API 1.2.
 
 `SupplyHandle`
 
+### `lf.targets`
+
+Available since API 1.3.
+
+**Type**
+
+`TargetHandle`
+
 ### `lf.tasks`
 
 Available since API 1.0.
@@ -95,6 +135,14 @@ Available since API 1.0.
 **Type**
 
 `Tasks`
+
+### `lf.timedActions`
+
+Available since API 1.3.
+
+**Type**
+
+`TimedActionHandle`
 
 ### `lf.voice`
 
@@ -152,6 +200,31 @@ Available since API 1.0.
 
 - `supported:boolean`
 
+### `lf.behaviors.define`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `definition:BehaviorDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `behavior_invalid`
+- `behavior_taken`
+- `behavior_limit_reached`
+
+**Detail**
+
+`Queues a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.`
+
 ### `lf.camp.get`
 
 Available since API 1.1.
@@ -163,6 +236,33 @@ Available since API 1.1.
 **Detail**
 
 `Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.`
+
+### `lf.companions.adjust`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `id:string`
+- `changes:CompanionAdjustment`
+
+**Returns**
+
+- `measured:CompanionAdjustment|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `companion_not_found`
+- `companion_unavailable`
+- `adjustment_invalid`
+- `skill_cooldown`
+
+**Detail**
+
+`Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day.`
 
 ### `lf.companions.get`
 
@@ -191,6 +291,54 @@ Available since API 1.0.
 **Detail**
 
 `Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.`
+
+### `lf.companions.sendAway`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `id:string`
+- `reason?:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `companion_not_found`
+- `companion_unavailable`
+- `send_away_invalid`
+
+**Detail**
+
+`Starts ordinary dismissal and departure. The optional reason is private printable text up to 120 UTF-8 bytes. The departure event uses sent_away when the actor has been removed.`
+
+### `lf.companions.zombify`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `zombify_unavailable`
+
+**Detail**
+
+`Starts the ordinary body-damage and death flow for a loaded companion when the sandbox allows reanimation. One transformation may start per in-game hour.`
 
 ### `lf.downtime.define`
 
@@ -288,6 +436,32 @@ Available since API 1.2.
 
 `Queues a copied Strange Folk definition. Accepted means queued. Up to 32 bind in add-on ID order and share the stock spawn pool. The console and support report list seal refusals.`
 
+### `lf.interactions.define`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `definition:InteractionDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `interaction_invalid`
+- `interaction_taken`
+- `interaction_limit_reached`
+- `text_key_not_found`
+
+**Detail**
+
+`Queues up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name.`
+
 ### `lf.isActive`
 
 Available since API 1.0.
@@ -323,6 +497,150 @@ Available since API 1.1.
 **Detail**
 
 `Queues a camp job under the add-on's namespace. Accepted means queued. Check the console or support report for refusals during the seal.`
+
+### `lf.orders.define`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `definition:OrderDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `order_invalid`
+- `order_taken`
+- `order_limit_reached`
+- `text_key_not_found`
+
+**Detail**
+
+`Queues an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.`
+
+### `lf.people.bindRecruitment`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `key:Name`
+- `callback:function(PersonRecruitContext):boolean`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `recruitment_binding_invalid`
+- `recruitment_binding_limit_reached`
+- `recruitment_binding_unavailable`
+
+**Detail**
+
+`Binds a recruitment check for the calling add-on's named guarded stranger. File-load registration is checked against the restored identity when Talk evaluates it. An active save needs an exact guarded stranger or pending request. Up to 64 named bindings per add-on.`
+
+### `lf.people.find`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `key:Name`
+
+**Returns**
+
+- `id:string|nil`
+- `fate?:PersonFate`
+
+**Detail**
+
+`Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died.`
+
+### `lf.people.get`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `person:PersonSnapshot|nil`
+
+**Detail**
+
+`Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent.`
+
+### `lf.people.spawn`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `request:PersonSpawnRequest`
+
+**Returns**
+
+- `handle:number|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `spawn_invalid`
+- `spawn_limit_reached`
+- `companion_limit_reached`
+- `spawn_key_taken`
+- `square_unavailable`
+- `square_unsafe`
+- `bridge_unavailable`
+- `multiplayer_unsupported`
+- `spawn_interrupted`
+- `text_key_not_found`
+
+**Detail**
+
+`A durable accepted request returns its handle. A later refusal appears in its status and spawn.finished event. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. Two add-on strangers share the companion cap.`
+
+### `lf.people.spawnStatus`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `handle:number`
+
+**Returns**
+
+- `status:SpawnStatus`
+- `idOrReason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `spawn_not_found`
+- `spawn_invalid`
+- `spawn_interrupted`
+- `square_unsafe`
+- `companion_limit_reached`
+- `bridge_unavailable`
+
+**Detail**
+
+`Checks a retained request from the calling add-on. Pending has no second value. Spawned returns the exact person ID and failed returns a reason. The journal retains 64 finished requests across all add-ons.`
 
 ### `lf.save.section`
 
@@ -375,6 +693,31 @@ Available since API 1.2.
 
 `Queues a copied category for Search for supplies under Supplies to find. Accepted means queued. Up to 16 bind globally in add-on ID order. The console and support report list seal refusals.`
 
+### `lf.targets.define`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `definition:TargetRuleDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `target_rule_invalid`
+- `target_rule_taken`
+- `target_rule_limit_reached`
+
+**Detail**
+
+`Queues up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities.`
+
 ### `lf.tasks.every`
 
 Available since API 1.0.
@@ -402,6 +745,31 @@ Available since API 1.0.
 **Detail**
 
 `Queues a task for later scheduler binding.`
+
+### `lf.timedActions.define`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `definition:TimedActionDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_sealed`
+- `timed_action_invalid`
+- `timed_action_taken`
+- `timed_action_limit_reached`
+
+**Detail**
+
+`Queues a native start definition. The exact actor and work kit are available for the duration of its supervised start callback.`
 
 ### `lf.voice.define`
 
@@ -517,16 +885,22 @@ Available since API 1.0.
 
 **Fields**
 
+- `behaviors` — API 1.3 BehaviorHandle
 - `camp` — CampHandle
 - `companions` — CompanionHandle
 - `downtime` — DowntimeHandle
 - `events` — EventHandle
 - `folk` — FolkHandle
+- `interactions` — API 1.3 InteractionHandle
 - `isActive` — function
 - `jobs` — JobHandle
+- `orders` — API 1.3 OrderHandle
+- `people` — API 1.3 PeopleHandle
 - `save` — SaveHandle
 - `supplies` — SupplyHandle
+- `targets` — API 1.3 TargetHandle
 - `tasks` — Tasks
+- `timedActions` — API 1.3 TimedActionHandle
 - `voice` — VoiceHandle
 
 ### `AddonSummary`
@@ -538,6 +912,38 @@ Available since API 1.0.
 - `id` — string
 - `name` — string
 - `version` — string
+
+### `BehaviorDefinition`
+
+Available since API 1.3.
+
+**Fields**
+
+- `intervalMs` — whole milliseconds from 250 to 60000
+- `name` — Name
+- `propose` — function(id, context):BehaviorOffer or nil
+- `tier` — idle or routine
+
+**Detail**
+
+`Context holds the current order, position and known threat count. An explicit order also provides data and recentThreats, which indicates danger observed within five real-time seconds. Define up to four behaviors per add-on. Sixteen bind globally.`
+
+### `BehaviorHandle`
+
+Available since API 1.3.
+
+**Fields**
+
+- `define` — function
+
+### `BehaviorOffer`
+
+Available since API 1.3.
+
+**Fields**
+
+- `action` — qualified timed action ID owned by this add-on
+- `data` — optional bounded plain data
 
 ### `CampArea`
 
@@ -610,14 +1016,27 @@ Available since API 1.2.
 - `tint` — optional array of three finite RGB values from 0 to 1
 - `type` — exact wearable item type
 
+### `CompanionAdjustment`
+
+Available since API 1.3.
+
+**Fields**
+
+- `health` — optional delta up to 50 points in either direction, clamped to 25–100
+- `needs` — optional hunger, thirst, fatigue and stress deltas from -1 to 1, clamped to 0–1
+- `skills` — optional exact perk IDs with whole deltas from -1 to 1, clamped to levels 0–10
+
 ### `CompanionHandle`
 
 Available since API 1.0.
 
 **Fields**
 
+- `adjust` — API 1.3 function
 - `get` — function
 - `list` — function
+- `sendAway` — API 1.3 function
+- `zombify` — API 1.3 function
 
 ### `DowntimeDefinition`
 
@@ -809,6 +1228,29 @@ Available since API 1.2.
 
 `A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.`
 
+### `InteractionDefinition`
+
+Available since API 1.3.
+
+**Fields**
+
+- `available` — function(id):boolean
+- `label` — Label
+- `name` — Name
+- `run` — function(id)
+
+**Detail**
+
+`Available must return true. A valid click executes once and its result is informational.`
+
+### `InteractionHandle`
+
+Available since API 1.3.
+
+**Fields**
+
+- `define` — function
+
 ### `JobDefinition`
 
 Available since API 1.1.
@@ -920,14 +1362,79 @@ Available since API 1.0.
 
 `A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.`
 
+### `OrderDefinition`
+
+Available since API 1.3.
+
+**Fields**
+
+- `apply` — function(id, payload, context):OrderIntent or nil
+- `available` — function(id, context):boolean
+- `groupable` — optional boolean
+- `label` — Label
+- `menu` — person or ground
+- `name` — Name
+- `payload` — optional function(id, context):plain data
+
+**Detail**
+
+`Context holds the menu location and at for a ground target. Define up to four orders per add-on. Sixteen bind globally.`
+
+### `OrderHandle`
+
+Available since API 1.3.
+
+**Fields**
+
+- `define` — function
+
+### `OrderIntent`
+
+Available since API 1.3.
+
+**Fields**
+
+- `behavior` — qualified behavior ID owned by this add-on
+- `data` — optional bounded plain data
+
+### `PeopleHandle`
+
+Available since API 1.3.
+
+**Fields**
+
+- `bindRecruitment` — function
+- `find` — function
+- `get` — function
+- `spawn` — function
+- `spawnStatus` — function
+
 ### `PersonAppearance`
 
 Available since API 1.2.
 
 **Fields**
 
+- `beard` — spawn only, optional native beard model name up to 96 UTF-8 bytes
+- `bodyVisuals` — spawn only, optional dense list of up to eight exact item types with a body visual
 - `clothes` — optional dense array of up to eight exact clothing item types or ClothingEntry records
+- `hair` — spawn only, optional native hair model name up to 96 UTF-8 bytes
+- `hairColor` — spawn only, optional array of three finite RGB values from 0 to 1
 - `outfit` — exact native outfit ID, up to 160 bytes
+- `skin` — spawn only, optional native skin index from 0 to 31
+
+**Detail**
+
+`The outfit and clothes field limits above are for Folk. A spawn takes an outfit ID up to 96 UTF-8 bytes and up to 24 distinct wearable items.`
+
+### `PersonFate`
+
+Available since API 1.3.
+
+**Values**
+
+- `left`
+- `died`
 
 ### `PersonIdentity`
 
@@ -935,10 +1442,86 @@ Available since API 1.2.
 
 **Fields**
 
+- `background` — optional Living Fellows background ID for spawn
 - `forename` — Label
 - `gender` — female or male
 - `personality` — optional Personality, defaults to practical for Folk
 - `surname` — Label
+
+**Detail**
+
+`Folk require both names. A spawn can omit either name to use the native name generator.`
+
+### `PersonRecruitContext`
+
+Available since API 1.3.
+
+**Fields**
+
+- `person` — exact person ID
+- `stage` — only for add-on Folk, current story stage
+
+### `PersonSnapshot`
+
+Available since API 1.3.
+
+**Fields**
+
+- `recruited` — boolean
+
+**Detail**
+
+`The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role.`
+
+### `PersonSpawnPoint`
+
+Available since API 1.3.
+
+**Fields**
+
+- `x` — finite map coordinate
+- `y` — finite map coordinate
+- `z` — finite whole map level
+
+### `PersonSpawnRequest`
+
+Available since API 1.3.
+
+**Fields**
+
+- `appearance` — optional PersonAppearance
+- `at` — PersonSpawnPoint
+- `canRecruit` — stranger only, optional function(PersonRecruitContext):boolean
+- `greeting` — stranger only, optional own dialogue topic
+- `health` — optional starting health from 25 to 100
+- `how` — appear or walk_in
+- `identity` — PersonIdentity
+- `key` — optional local Name scoped to the calling add-on
+- `kit` — optional dense list of up to 20 exact item types
+- `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1
+- `recruited` — boolean
+- `refusal` — stranger only, optional own dialogue topic
+- `skills` — optional exact native perk IDs mapped to whole starting levels from 0 to 5, up to 64
+- `stayGameHours` — stranger only, optional stay from 1 to 72 game hours, defaults to 24
+- `weapon` — optional PersonSpawnWeapon
+
+**Detail**
+
+`Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.`
+
+### `PersonSpawnWeapon`
+
+Available since API 1.3.
+
+**Fields**
+
+- `ammo` — optional whole loose reserve rounds from 0 to 60 for a ranged weapon
+- `loaded` — optional boolean for a ranged weapon
+- `type` — exact weapon item type
+
+**Detail**
+
+`A loaded ranged weapon receives a full native magazine or tube and a chambered round if supported.`
 
 ### `Personality`
 
@@ -974,6 +1557,16 @@ Available since API 1.0.
 
 `The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.`
 
+### `SpawnStatus`
+
+Available since API 1.3.
+
+**Values**
+
+- `pending`
+- `spawned`
+- `failed`
+
 ### `SupplyDefinition`
 
 Available since API 1.2.
@@ -998,6 +1591,28 @@ Available since API 1.2.
 **Fields**
 
 - `define` — function
+
+### `TargetHandle`
+
+Available since API 1.3.
+
+**Fields**
+
+- `define` — function
+
+### `TargetRuleDefinition`
+
+Available since API 1.3.
+
+**Fields**
+
+- `modDataKey` — nonblank plain string
+- `name` — Name
+- `rule` — ignore or priority
+
+**Detail**
+
+`A zombie matches when the exact mod-data key has boolean value true.`
 
 ### `TaskDefinition`
 
@@ -1025,6 +1640,43 @@ Available since API 1.0.
 **Detail**
 
 `Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.`
+
+### `TimedActionDefinition`
+
+Available since API 1.3.
+
+**Fields**
+
+- `name` — Name
+- `start` — function(actor, kit:TimedActionKit, data)
+
+**Detail**
+
+`The start callback can queue one exact supervised action on that actor. Define up to four timed actions per add-on. Sixteen bind globally.`
+
+### `TimedActionHandle`
+
+Available since API 1.3.
+
+**Fields**
+
+- `define` — function
+
+### `TimedActionKit`
+
+Available since API 1.3.
+
+**Fields**
+
+- `invoke` — function(object, method, ...):called, result
+- `limitWorkWaterFill` — function(action, maximum):accepted, reason
+- `prepareWorkInventory` — function(items, primary?, secondary?):accepted, reason
+- `queueTrackedWork` — function(action):accepted, reason
+- `restoreWorkInventory` — function():accepted, reason
+
+**Detail**
+
+`Use dot calls during start. The kit belongs to the exact actor and expires when start returns. Queue one stock timed action. Living Fellows observes completion or cancellation before restoring staged inventory.`
 
 ### `TranslationKey`
 
@@ -1935,6 +2587,10 @@ Available since API 1.1.
 
 Available since API 1.0.
 
+**Additions**
+
+- `cause` — API 1.3 optional zombified cause
+
 **Fields**
 
 - `at` — real-time milliseconds
@@ -1943,6 +2599,10 @@ Available since API 1.0.
 ### `companion.left`
 
 Available since API 1.0.
+
+**Additions**
+
+- `source` — API 1.3 origin add-on ID or builtin
 
 **Fields**
 
@@ -1958,6 +2618,11 @@ Available since API 1.0.
 
 Available since API 1.0.
 
+**Additions**
+
+- `key` — API 1.3 optional local Name
+- `source` — API 1.3 origin add-on ID or builtin
+
 **Fields**
 
 - `at` — real-time milliseconds
@@ -1970,6 +2635,10 @@ Available since API 1.2.
 **Payload**
 
 - `folk`
+
+**Additions**
+
+- `person` — API 1.3 optional exact add-on Folk member ID
 
 **Fields**
 
@@ -2049,6 +2718,92 @@ Available since API 1.0.
 - `order` — new order
 - `previous` — previous order or nil
 - `serial` — order change sequence number
+
+**Projection**
+
+`API 1.3 includes exact add-on order IDs. Earlier handlers receive other for those orders.`
+
+### `person.died`
+
+Available since API 1.3.
+
+**Payload**
+
+- `id`
+- `key`
+- `source`
+- `at`
+
+**Optional**
+
+- `key`
+
+**Fields**
+
+- `at` — real-time milliseconds
+- `id` — exact person ID
+- `key` — optional local Name
+- `source` — creating add-on ID
+
+### `person.left`
+
+Available since API 1.3.
+
+**Payload**
+
+- `id`
+- `key`
+- `source`
+- `reason`
+- `at`
+
+**Optional**
+
+- `key`
+
+**Fields**
+
+- `at` — real-time milliseconds
+- `id` — exact person ID
+- `key` — optional local Name
+- `reason` — stay_ended or addon_missing
+- `source` — creating add-on ID
+
+### `spawn.finished`
+
+Available since API 1.3.
+
+**Payload**
+
+- `request`
+- `key`
+- `source`
+- `how`
+- `recruited`
+- `outcome`
+- `id`
+- `reason`
+
+**Optional**
+
+- `key`
+- `id`
+- `reason`
+
+**Fields**
+
+- `how` — appear or walk_in
+- `id` — exact person ID on success
+- `key` — optional local Name
+- `outcome` — spawned or failed
+- `reason` — stable reason on failure
+- `recruited` — boolean
+- `request` — durable request handle
+- `source` — creating add-on ID
+
+**Detail**
+
+`Queued once after an accepted request reaches its terminal result.`
 
 ### `trip.departed`
 
@@ -2143,6 +2898,16 @@ Available since API 1.1.
 ### `CompanionSnapshot`
 
 Available since API 1.0.
+
+**Additions**
+
+- `key` — API 1.3 optional local Name
+- `mood` — API 1.3 observed mood
+- `needs` — API 1.3 observed need bands
+- `personality` — API 1.3 Personality
+- `role` — API 1.3 optional camp role
+- `skills` — API 1.3 positive observed perk levels
+- `source` — API 1.3 origin add-on ID or builtin
 
 **Detail**
 

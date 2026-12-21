@@ -1283,8 +1283,13 @@ function Offers.order(context)
     end
 end
 
+function Offers.currentAddonOrder(commands)
+    local intent = commands.addonIntent
+    return intent and intent.order == commands.order and intent.serial == commands.commandSerial
+end
+
 function Offers.scavenge(context)
-    if not context.recruitedOffers then return end
+    if not context.recruitedOffers or Offers.currentAddonOrder(context.commands) then return end
     local actor, player, commands = context.actor, context.player, context.commands
     local snapshot, state, current = context.snapshot, context.state, context.current
     local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
@@ -1342,7 +1347,7 @@ function Offers.scavenge(context)
 end
 
 function Offers.downtime(context)
-    if not context.recruitedOffers then return end
+    if not context.recruitedOffers or Offers.currentAddonOrder(context.commands) then return end
     local commands, snapshot = context.commands, context.snapshot
     local threatCount, bleeding = context.threatCount, context.bleeding
     local stayMayRest, stayHabit = context.stayMayRest, context.stayHabit
@@ -1412,11 +1417,17 @@ local CANDIDATE_OFFERS = {
         sets = { "downtimeAdded" } },
 }
 
+local addonOffers
+function Decision.bindAddonOffers(offers)
+    addonOffers = offers
+end
+
 local function runCandidateOffers(context)
     for i = 1, #CANDIDATE_OFFERS do
         local offer = CANDIDATE_OFFERS[i]
         offer.run(context, offer)
     end
+    if addonOffers then addonOffers(context, addCandidate) end
     U().sortByScoreDescending(context.candidates)
 end
 
@@ -3526,6 +3537,8 @@ local retainedApproachKinds = {
 }
 
 local function candidateDue(actor, candidate, current)
+    if addonOffers and candidate.detail and candidate.detail.receipt
+        and SC.StableValue.isAddonKind(candidate.kind) then return true end
     return U().isDue(actor, "decision_" .. candidate.kind, candidateInterval(candidate), current)
 end
 
@@ -4146,6 +4159,12 @@ function OwnedActivity.supervised(ctx)
     local serialChanged = token.owner == "downtime"
         and type(token.metadata) == "table"
         and tonumber(token.metadata.commandSerial) ~= (tonumber(commands.commandSerial) or 0)
+    -- The generic native hold runs before scored leave policy. A reissued
+    -- authored order must release its previous timer here, even if the
+    -- behavior kind is the same at the new post.
+    local authoredChanged = token.owner == "addon_timed_action" and type(token.metadata) == "table"
+        and token.metadata.addonCommandSerial ~= nil
+        and (token.metadata.addonCommandSerial ~= commands.commandSerial or token.metadata.addonOrder ~= commands.order)
     -- Job IDs belong to BaseLife. Other work-step owners use their own IDs.
     local workStepsJob = token.action == "api_work_steps" and type(token.targetKey) == "string"
         and string.sub(token.targetKey, 1, 4) == "job:"
@@ -4158,7 +4177,7 @@ function OwnedActivity.supervised(ctx)
         and (select(1, U().call(actor, "getVehicle")) ~= nil
             or commands.order == "follow" and commands.rideWithPlayer ~= false and player ~= nil
                 and select(1, U().call(player, "getVehicle")) ~= nil)
-    if urgent or serialChanged or jobReleased or addonBoarding then
+    if urgent or serialChanged or authoredChanged or jobReleased or addonBoarding then
         local cancelled, cancelReason = SC.ActionSupervisor.cancel(actor,
             urgent and "survival_priority" or jobReleased and "base_job_released"
                 or addonBoarding and "vehicle_boarding" or "command_changed",

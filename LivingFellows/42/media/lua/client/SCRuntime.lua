@@ -769,7 +769,9 @@ local function vitalsTask(current)
         end
         if lifecycle then lifecycle.notify("companion-death", record) end
         if firstReport and record.recruited == true and lifecycle and lifecycle.has("companion.died") then
-            lifecycle.notify("companion.died", { companion = record.id, at = current })
+            local life = SC.CompanionLife
+            local cause = life and life.deathCause and life.deathCause(record)
+            lifecycle.notify("companion.died", { companion = record.id, at = current }, { cause = cause })
         end
         finishNativeDeath(record)
         return

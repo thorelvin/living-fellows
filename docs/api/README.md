@@ -2,11 +2,13 @@
 
 # Living Fellows add-on API
 
-The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. API 1.0 supports voice lines, event listeners, companion snapshots, save sections and background tasks. API 1.1 adds camp snapshots, camp jobs, downtime templates and events for work and activity. API 1.2 adds supply categories for Search expeditions and Strange Folk encounters.
+The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. API 1.0 supports voice lines, event listeners, companion snapshots, save sections and background tasks. API 1.1 adds camp snapshots, camp jobs, downtime templates and events for work and activity. API 1.2 adds supply categories for Search expeditions and Strange Folk encounters. API 1.3 adds person lifecycle calls, companion orders, behavior offers and supervised timed actions.
 
 Start with the [Event Logger](../../addons/examples/event-logger) for a complete 1.0 add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a 1.1 camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
 
 For API 1.2, Lynn's Repair Shop demonstrates conversation, barter and permanent recruitment. Repair Supplies Search adds a list of items for the existing expedition planner. [Strange Folk guide](strange-folk.md) · [Search expeditions guide](search-trips.md)
+
+For API 1.3, start with the [people guide](people.md) or the [Lua starter](first-addon.md). The four examples cover paid arrivals, target rules, serum treatment and a doorway order.
 
 ## Set up your mod folder
 

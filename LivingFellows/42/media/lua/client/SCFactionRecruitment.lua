@@ -494,7 +494,9 @@ local function returnToHousehold(group, state, record, reason)
     say(group, member, "faction.recruit.return", "IGUI_SC_FactionRecruit_Return",
         "I am going home. This is where I belong.")
     if SC.Lifecycle then
-        SC.Lifecycle.publishDeparture(record.id, reason == "player_ended_trial" and "dismissed" or "departed")
+        local story = group.oddball
+        SC.Lifecycle.publishDeparture(record.id, reason == "player_ended_trial" and "dismissed" or "departed",
+            record.source, type(story) == "table" and story.id or nil)
     end
     publishTrialOrder(record, previous)
     return true, "returned_home"

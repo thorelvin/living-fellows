@@ -105,7 +105,23 @@ function AddonFolk.clothingStyles(id)
     return clothingStylesById[id]
 end
 
-function AddonFolk.binder(guard)
+local function recruitmentPerson(group, id)
+    local member = group.members and group.members[1]
+    if not member or group.members[2] ~= nil or not member.actorId
+        or member.alive == false or member.hibernated or member.departed then return nil end
+    local record = SC.Registry.byId(member.actorId)
+    local actor = record and record.actor
+    if not actor or record.id ~= member.actorId or record.recruited ~= false
+        or actor ~= SC.OddballKit.livingActor(group)
+        or not SC.Registry.isActive(actor, record.id)
+        or (record.runtime and record.runtime.removalPending) then return nil end
+    local affiliation = SC.Factions.affiliation(record)
+    if not affiliation or affiliation.group ~= group or affiliation.member ~= member
+        or group.oddball.id ~= id then return nil end
+    return record, actor
+end
+
+function AddonFolk.binder(guard, isPublic13)
     return function(record, definition)
         local id = definition.id
         local moves = SC.FolkMoves.style(definition.moves)
@@ -114,6 +130,8 @@ function AddonFolk.binder(guard)
         for _, choice in ipairs(definition.menu) do choices[choice.id] = choice end
         local nextGreeting = setmetatable({}, { __mode = "k" })
         local behavior = { siteFor = moves.siteFor }
+        local useRecruitmentPerson = isPublic13 and isPublic13(record)
+        local checkingRecruitment = useRecruitmentPerson and setmetatable({}, { __mode = "k" })
 
         local function allows(choice, story, group)
             if not choice.enabled then return true end
@@ -134,8 +152,22 @@ function AddonFolk.binder(guard)
         function behavior.canRecruit(group)
             local story = activeStory(group, id)
             if not story or not definition.canRecruit or SC.FolkExchange.blocked(group) then return false end
-            local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, snapshot(story))
-            return ok and allowed == true
+            if not useRecruitmentPerson then
+                local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, snapshot(story))
+                return ok and allowed == true
+            end
+            local companion, actor = recruitmentPerson(group, id)
+            if not companion or checkingRecruitment[group] then return false end
+            local arguments = snapshot(story)
+            arguments.person = companion.id
+            checkingRecruitment[group] = true
+            local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, arguments)
+            checkingRecruitment[group] = nil
+            if not ok or allowed ~= true or activeStory(group, id) ~= story or SC.FolkExchange.blocked(group) then
+                return false
+            end
+            local current, currentActor = recruitmentPerson(group, id)
+            return current == companion and currentActor == actor
         end
 
         function behavior.menuOptions(group, player, sourceActor)
@@ -181,7 +213,7 @@ function AddonFolk.binder(guard)
             local accepted, detail = exchange.run(group, actor, player, result, result.say and function()
                 return speak(id, result.say, definition.lines[result.say], story, actor)
             end or nil)
-            if accepted == true then SC.Oddballs.markMet(group, "faction")
+            if accepted == true then SC.Oddballs.markMet(group, "faction", actor)
             else reportChoice(id, group, choice.id, detail) end
             return accepted, detail
         end
@@ -195,7 +227,7 @@ function AddonFolk.binder(guard)
             local _, actor = interaction(group, player, id)
             if not actor then return true end
             if blocked and not exchange.settled(group, actor, player) then return true end
-            if group.discovered ~= true then SC.Oddballs.markMet(group, "faction") end
+            if group.discovered ~= true then SC.Oddballs.markMet(group, "faction", actor) end
             if greet
                 and current >= (nextGreeting[group] or 0) then
                 nextGreeting[group] = current + GREETING_RETRY_MS

@@ -239,6 +239,95 @@ end
 LivingFellows.__testDecisionQuietHold()
 LivingFellows.__testDecisionQuietHold = nil
 
+function LivingFellows.__testDecisionAuthoredOrder()
+    local SC = LivingFellows
+    local oldSenses, oldNative = SC.Senses, SC.NativeActions
+    local snapshot = {
+        valid = true, threats = {}, threatCount = 0, immediateCount = 0, pressure = 0,
+        escapeSquares = {}, allies = {}, player = { danger = 0 },
+    }
+    local holder = actor("sc-decision-authored-order", 24, 28, { recruited = true })
+    registry[holder.id] = holder
+    local commands = SC.Commands.peek(holder)
+    commands.order, commands.commandSerial, commands.scavenge = "example.test:doorway", 10, true
+    commands.addonIntent = { order = commands.order, serial = 10 }
+
+    local function offers(view)
+        local kinds = {}
+        local candidates = SC.Decision._evaluateForTests(holder, player, snapshot, view,
+            { bleedingCount = 0 }, { active = true }, nil, f.clock)
+        for _, candidate in ipairs(candidates) do kinds[candidate.kind] = true end
+        return kinds
+    end
+    local authored = offers(commands)
+    check(not authored.scavenge, "AUTHORED_ORDER_NO_STOCK_SCAVENGE")
+    check(not authored.downtime, "AUTHORED_ORDER_NO_STOCK_DOWNTIME")
+    check(authored.needs, "AUTHORED_ORDER_KEEPS_STOCK_NEEDS")
+    commands.addonIntent.serial = 9
+    local stale = offers(commands)
+    check(stale.scavenge and stale.downtime, "STALE_AUTHORED_SERIAL_KEEPS_BOTH_STOCK_OFFERS")
+    commands.addonIntent.serial = 10
+    local temporary = assert(SC.Commands.beginTemporaryStay(holder, "fixture_inventory"))
+    local temporaryView = SC.Commands.effective(holder)
+    local temporaryOffers = offers(temporaryView)
+    check(temporaryView.order == "stay" and temporaryView.temporaryStay == true
+            and temporaryOffers.downtime and not temporaryOffers.scavenge,
+        "TEMPORARY_STAY_KEEPS_ITS_STOCK_OFFERS")
+    SC.Commands.endTemporaryStay(holder, temporary)
+    commands.order = "check_room"
+    local effectiveStock = offers(commands)
+    check(effectiveStock.tactical and effectiveStock.scavenge and effectiveStock.downtime,
+        "DIFFERENT_EFFECTIVE_ORDER_KEEPS_ITS_STOCK_OFFERS")
+    commands.order = commands.addonIntent.order
+
+    SC.Senses = {
+        snapshot = function() return snapshot end,
+        refreshImmediate = function() return snapshot end,
+    }
+    local active, allowStop, stops = false, false, {}
+    SC.NativeActions = { activityStatus = function(subject)
+        if subject == holder and active then return "active", "work", "example.test:take_post" end
+        return "none"
+    end }
+    local Supervisor = SC.ActionSupervisor
+    local token
+    token = assert(Supervisor.begin(holder, {
+        owner = "addon_timed_action", action = "addon_timed_action", targetKey = "example.test:take_post",
+        phase = "animating", priority = Supervisor.Priority.DOWNTIME,
+        metadata = { addonOrder = commands.order, addonCommandSerial = 10 },
+        verifiedCancel = true,
+        cancelVerified = function() return not active end,
+        onCancel = function(subject, reason, current)
+            check(subject == holder and current == token, "AUTHORED_REISSUE_STOPS_EXACT_OWNER")
+            stops[#stops + 1] = reason
+            if not allowStop then return false, "fixture_old_timer_still_owned" end
+            active = false
+            return true
+        end,
+    }))
+    active = true
+    local runtime = { snapshot = snapshot }
+    local handled, reason = SC.Decision.update(holder, player, runtime)
+    check(handled and reason == "work:example.test:take_post" and #stops == 0 and Supervisor.isCurrent(token),
+        "AUTHORED_CURRENT_ORDER_RETAINS_ITS_NATIVE_TIMER: " .. tostring(reason))
+    commands.commandSerial, commands.addonIntent.serial = 11, 11
+    f.clock = f.clock + 500
+    handled, reason = SC.Decision.update(holder, player, runtime)
+    check(handled and reason == "fixture_old_timer_still_owned" and #stops == 1
+            and stops[1] == "command_changed" and Supervisor.isCurrent(token),
+        "AUTHORED_REISSUE_WAITS_FOR_EXACT_OLD_TIMER: " .. tostring(reason))
+    allowStop = true
+    f.clock = f.clock + 500
+    SC.Decision.update(holder, player, runtime)
+    check(#stops == 2 and stops[2] == "command_changed" and not Supervisor.isCurrent(token),
+        "AUTHORED_REISSUE_RELEASES_ONLY_AFTER_NATIVE_STOP")
+    SC.Decision.reset(holder)
+    registry[holder.id] = nil
+    SC.Senses, SC.NativeActions = oldSenses, oldNative
+end
+LivingFellows.__testDecisionAuthoredOrder()
+LivingFellows.__testDecisionAuthoredOrder = nil
+
 function LivingFellows.__testLogisticsAuditReuse()
     local SC = LivingFellows
     local carrier = actor("sc-logistics-audit-reuse", 32, 30, { recruited = true })

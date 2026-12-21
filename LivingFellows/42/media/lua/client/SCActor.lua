@@ -1039,7 +1039,8 @@ local function attemptActorCleanup(actor)
     reportOwnership("native actor cleanup completed after retry",
         "attempts=" .. tostring(entry.attempts))
     if entry.permadead == true and releasedRecord and releasedRecord.recruited == true then
-        SC.Lifecycle.publishDeparture(releasedRecord.id, "retired")
+        local state = releasedRecord.state
+        SC.Lifecycle.publishDeparture(releasedRecord.id, "retired", releasedRecord.source, state and state.folk)
     end
     return true, releasedRecord
 end

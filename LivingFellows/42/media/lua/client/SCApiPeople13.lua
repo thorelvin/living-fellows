@@ -1,0 +1,188 @@
+-- SPDX-License-Identifier: MIT
+local SC = LivingFellows
+local Host = SC.ApiHost
+local People = {}
+SC.ApiPeople13 = People
+
+local spawnRules = {
+    request = "must be a plain table of spawn fields",
+    owner = "comes from the registered add-on",
+    how = "must be appear or walk_in",
+    recruited = "must be a boolean",
+    at = "must give a reachable, safe location near the player",
+    key = "must be an unused local Name",
+    identity = "must give a gender and valid optional names, background and personality",
+    ["identity.gender"] = "must be female or male",
+    ["identity.forename"] = "must be a valid Label",
+    ["identity.surname"] = "must be a valid Label",
+    ["identity.background"] = "must be a Living Fellows background ID",
+    ["identity.personality"] = "must be brave, caring, cautious or practical",
+    appearance = "must contain supported native appearance values",
+    health = "must be between 25 and 100",
+    needs = "must contain hunger, thirst, fatigue or stress between 0 and 1",
+    skills = "must contain exact native perk IDs with whole levels from 0 to 5",
+    kit = "must contain up to 20 exact item types in a dense list",
+    weapon = "must give an exact weapon type and optional ranged loadout",
+    ["weapon.type"] = "must be an exact weapon item type",
+    ["weapon.loaded"] = "must be a boolean for a ranged weapon",
+    ["weapon.ammo"] = "must be a whole number of reserve rounds from 0 to 60 for a ranged weapon",
+    stayGameHours = "must give a stranger a stay from 1 to 72 game hours",
+    canRecruit = "must be a function on a stranger request",
+    greeting = "must be one of the add-on's registered dialogue topics on a stranger request",
+    refusal = "must be one of the add-on's registered dialogue topics on a stranger request",
+}
+
+local function active(record, surface)
+    return Host.isPublic13(record) and Host.isActive(record) and not Host.disabledReason(record, surface)
+end
+
+local function recruitmentCallback(record, callback)
+    return function(id)
+        if not active(record, "people") then return false end
+        return callback({ person = id })
+    end
+end
+
+local function fieldFailure(record, refused, reason, path, rule)
+    if not path then return refused, reason end
+    return Host.fieldFailure(record.id, refused, reason, path, rule)
+end
+
+local function spawnFailure(record, reason, path)
+    local root = path and path:match("^[^%.%[]+")
+    local rule = path and (spawnRules[path] or root and spawnRules[root])
+    if path == "at.x" or path == "at.y" then rule = "must be a finite map coordinate"
+    elseif path == "at.z" then rule = "must be a finite, whole map level" end
+    return fieldFailure(record, nil, reason, path, rule or "is not a supported spawn field")
+end
+
+function People.spawn(record, value)
+    if not active(record, "people") or not SC.People then return nil, "api_unavailable" end
+    if type(value) ~= "table" or getmetatable(value) ~= nil then
+        return spawnFailure(record, "spawn_invalid", "request")
+    end
+    if value.owner ~= nil then return spawnFailure(record, "spawn_invalid", "owner") end
+    local request = { owner = record.id }
+    for field, entry in pairs(value) do request[field] = entry end
+    for _, option in ipairs({ "greeting", "refusal" }) do
+        local topic = value[option]
+        if topic ~= nil and (type(topic) ~= "string" or not record.voiceOwned or not record.voiceOwned[topic]) then
+            return spawnFailure(record, "spawn_invalid", option)
+        end
+    end
+    if type(value.canRecruit) == "function" then
+        request.canRecruit = recruitmentCallback(record, value.canRecruit)
+    end
+    local handle, reason, path = SC.People.spawn(request, nil, true)
+    if handle then return handle end
+    return spawnFailure(record, reason, path)
+end
+
+function People.spawnStatus(record, handle)
+    if not active(record, "people") or not SC.People then return "failed", "api_unavailable" end
+    local status, detail = SC.People.spawnStatus(handle, record.id)
+    if detail == "spawn_not_found" and not record.spawnStatusRefusalReported then
+        record.spawnStatusRefusalReported = true
+        Host.fieldFailure(record.id, "failed", detail, "handle", "must identify a retained request from this add-on")
+    end
+    return status, detail
+end
+
+local startupRecruitment = {}
+local startupProviderBound
+
+local function registeredRecruitment(person)
+    local callbacks = startupRecruitment[person.source]
+    local callback = callbacks and callbacks[person.key]
+    if callback and SC.People.recruitmentCandidate(person.source, person.key) == person.id then
+        return callback
+    end
+end
+
+Host.bindAtSeal("people", function(record)
+    local pending = record.startupRecruitment
+    if pending then
+        local callbacks = {}
+        for key, callback in pairs(pending.callbacks) do
+            callbacks[key] = recruitmentCallback(record, callback)
+        end
+        startupRecruitment[record.id] = callbacks
+        record.startupRecruitment = nil
+    end
+    if not startupProviderBound and SC.PeopleStrangers then
+        SC.PeopleStrangers.bindStartupRecruitment(registeredRecruitment)
+        startupProviderBound = true
+    end
+    return true
+end)
+
+function People.bindRecruitment(record, key, callback)
+    local arrivals, strangers = SC.People, SC.PeopleStrangers
+    if not active(record, "people") or not arrivals or not strangers then return false, "api_unavailable" end
+    local id = arrivals.recruitmentCandidate(record.id, key)
+    if id and strangers.bindCurrentRecruitment(id, record.id, key, recruitmentCallback(record, callback)) then
+        return true
+    end
+    return fieldFailure(record, false, "recruitment_binding_unavailable", "key",
+        "must identify this add-on's current or pending guarded stranger")
+end
+
+function People.find(record, key)
+    if active(record, "people") and SC.People then return SC.People.find(record.id, key) end
+end
+
+function People.get(record, id)
+    if active(record, "people") and Host.views then return Host.views.readPerson(id) end
+end
+
+function People.adjust(record, id, changes)
+    if not active(record, "companions") or not SC.CompanionAdjust then return nil, "api_unavailable" end
+    local measured, reason, path, rule = SC.CompanionAdjust.adjust(id, changes)
+    if measured then return measured end
+    return fieldFailure(record, nil, reason, path, rule)
+end
+
+function People.sendAway(record, id, reason)
+    if not active(record, "companions") or not SC.CompanionLife then return false, "api_unavailable" end
+    if reason ~= nil and not SC.StableValue.isAddonText(reason, 120) then
+        return fieldFailure(record, false, "send_away_invalid", "reason", "must be plain printable text up to 120 bytes")
+    end
+    return SC.CompanionLife.sendAway(id, reason)
+end
+
+function People.zombify(record, id)
+    if not active(record, "companions") or not SC.CompanionLife then return false, "api_unavailable" end
+    return SC.CompanionLife.zombify(id, record.id)
+end
+
+Host.bindAtSeal("interactions", function(record)
+    for _, definition in ipairs(record.interactionDefinitions or {}) do
+        local id, reason, path, rule = SC.Interactions.register(record.id, record.name, definition)
+        if not id then
+            Host.fieldFailure(record.id .. ":" .. definition.name, false, reason,
+                path or "definition", (rule or "could not bind") .. " (" .. reason .. ")")
+        end
+    end
+    return true
+end)
+
+local targetReasons = {
+    target_rule_duplicate = { "target_rule_taken", "is already registered" },
+    target_rule_limit = { "target_rule_limit_reached", "allows up to eight target rules across add-ons" },
+}
+
+Host.bindAtSeal("targets", function(record)
+    for _, definition in ipairs(record.targetDefinitions or {}) do
+        local accepted, reason, path = SC.TargetRules.define(definition)
+        if not accepted then
+            local refusal = targetReasons[reason]
+            local code = refusal and refusal[1] or reason
+            local rule = refusal and refusal[2] or "could not bind as a target rule"
+            Host.fieldFailure(record.id .. ":" .. definition.name, false, code,
+                path or "definition", rule .. " (" .. code .. ")")
+        end
+    end
+    return true
+end)
+
+return People

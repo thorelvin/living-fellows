@@ -343,6 +343,9 @@ local function snapshotState(actor, entry)
         returnWorkMode = valueFrom(data, { "SC_ReturnWorkMode" },
             valueFrom(entry, { "returnWorkMode" }, persistedOrder.returnWorkMode)),
     }
+    if persistedOrder.addonIntent and SC.OrderRegistry.copyAddonIntent then
+        state.addonIntent = SC.OrderRegistry.copyAddonIntent(state.order, persistedOrder.addonIntent, state.commandSerial)
+    end
     if not followDistances[state.followDistance] then state.followDistance = 3 end
     -- Version 2 introduces Copy player as the recruited-companion default.
     -- Existing saves have no policy marker, so migrate them once instead of
@@ -603,6 +606,8 @@ local function writeStable(actor, entry, state)
             order = {
                 current = state.order,
                 commandSerial = state.commandSerial,
+                addonIntent = state.addonIntent and SC.OrderRegistry.copyAddonIntent
+                    and SC.OrderRegistry.copyAddonIntent(state.order, state.addonIntent, state.commandSerial) or nil,
                 followDistance = state.followDistance,
                 guardSide = state.order == "guard" and SC.GuardPost.copySide(state.guardSide) or nil,
                 scavenge = state.scavenge,
@@ -752,6 +757,12 @@ end
 
 local function markCommand(actor, entry, state)
     state.commandSerial = (state.commandSerial or 0) + 1
+    if state.addonIntent and state.addonIntent.order == state.order then
+        state.addonIntent = U().copyShallow(state.addonIntent)
+        state.addonIntent.serial = state.commandSerial
+    else
+        state.addonIntent = nil
+    end
     state.lastCommandAt = U().nowMs()
     if groupStaging then return end
     temporaryStaySuperseded(actor, state)
@@ -784,6 +795,7 @@ local function resolve(id)
 end
 
 local function clearWorkState(state)
+    state.addonIntent = nil
     if state.workMode == "build" then state.workMode = state.returnWorkMode or "auto" end
     state.workTarget = nil
     state.returnOrder = nil
@@ -2463,8 +2475,8 @@ local convoyClearingCommands = {
     board_vehicle = true, exit_vehicle = true, dismiss = true,
 }
 
-local function preemptDrivingForOrder(actor, command)
-    if not driveControlCommands[command] or not SC.Driving
+local function preemptDrivingForOrder(actor, command, addon)
+    if not (addon or driveControlCommands[command]) or not SC.Driving
         or type(SC.Driving.stop) ~= "function" then return true end
     local called, stopped, why = pcall(SC.Driving.stop, actor, "player_order")
     if not called or stopped ~= true then
@@ -2569,20 +2581,29 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
         return showConversation(actor, entry, state, companionId, command, player)
     end
     local handler = orders.resolve(command)
-    if not handler then return false, "unsupported_command" end
+    local addon = not handler and SC.OrderRegistry.resolveAddonOrder and SC.OrderRegistry.resolveAddonOrder(command)
+    if not handler and not addon then return false, "unsupported_command" end
     if not state.recruited and command ~= "recruit" and command ~= "dismiss"
         and command ~= "open_health" and command ~= "send_away" then return false, "not_recruited" end
+    local intent
+    if addon then
+        local failure
+        intent, failure = SC.OrderRegistry.prepareAddonOrder(addon, companionId, payload)
+        if not intent then return false, failure end
+    end
     local before, copyReason = copyCommandState(state)
     if not before then return false, "command_state_copy_failed:" .. tostring(copyReason) end
     local storageBefore = snapshotStorage(actor, entry)
-    if driveControlCommands[command] and state.workTarget and state.workTarget.kind == "force_open"
+    if (addon or driveControlCommands[command]) and state.workTarget and state.workTarget.kind == "force_open"
         and SC.ForceEntry then
         local stopped, why = SC.ForceEntry.cancel(actor, "force_open_new_order")
         if stopped ~= true then return false, why end
     end
-    local driveReleased, driveReason = preemptDrivingForOrder(actor, command)
+    local driveReleased, driveReason = preemptDrivingForOrder(actor, command, addon)
     if not driveReleased then return false, driveReason end
     local ok, a, b, c = U().safeSubsystem("commands", actor, function()
+        if intent then return setOrder(actor, entry, state, command, intent.anchor or actor,
+            { addonIntent = intent }) end
         return handler(actor, entry, state, payload, player)
     end)
     if not ok or a ~= true then
@@ -2608,13 +2629,13 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
         end
         return false, b
     end
-    if driveControlCommands[command] or command == "hotwire_vehicle" then
+    if addon or driveControlCommands[command] or command == "hotwire_vehicle" then
         pendingBaseOrders[actor] = nil
     end
     -- A faction-trial return commits a detached replacement state. Continue
     -- its accepted transaction, rather than persisting the old trial state.
     state = states[actor] or state
-    if convoyClearingCommands[command] and state.followCarSqlId ~= nil then
+    if (addon or convoyClearingCommands[command]) and state.followCarSqlId ~= nil then
         state.followCarSqlId = nil
         -- The handler already recorded this command and cancelled its old
         -- owner. Persist the convoy option without issuing a second command.
@@ -2645,7 +2666,7 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
             if SC.PeopleStrangers then SC.PeopleStrangers.recruited(entry) end
             lifecycle.publishRecruitment(companionId, nil, entry.source, entry.key)
         elseif b == "dismissed" and before.recruited and not sendAway then
-            lifecycle.publishDeparture(companionId, "dismissed")
+            lifecycle.publishDeparture(companionId, "dismissed", entry.source, before.folk)
         end
         if b ~= "returned_home" then
             publishOrderChange(companionId, before.order, before.commandSerial, state)
@@ -2663,7 +2684,8 @@ local function groupPayload(payload)
     return copy
 end
 
-local function validatePayload(command, payload)
+local function validatePayload(command, payload, addon)
+    if addon then return addon.groupable, "non_groupable" end
     if OrderContract.group(command) ~= "atomic" then return false, "non_groupable" end
     if command == "set_follow_distance" then
         local value = type(payload) == "table" and payload.distance or payload
@@ -2752,7 +2774,8 @@ end
 
 local function issueMemberSetAtomic(members, command, payload, player)
     local cleanPayload = groupPayload(payload)
-    local valid, validationReason = validatePayload(command, cleanPayload)
+    local addon = SC.OrderRegistry.resolveAddonOrder and SC.OrderRegistry.resolveAddonOrder(command)
+    local valid, validationReason = validatePayload(command, cleanPayload, addon)
     if not valid then return false, validationReason, {} end
     if #members == 0 then return true, "issued", {} end
     local handled, recalled, recallReason, recallResults = homeRecallForMembers(members, command, player, true)
@@ -2778,6 +2801,12 @@ local function issueMemberSetAtomic(members, command, payload, player)
         end
         local current = states[actor] or stateFor(actor, entry)
         if not current.recruited then return false, "not_recruited", {} end
+        if addon and (current.factionId ~= nil or SC.CompanionLife and SC.CompanionLife.ownsDeparture(entry)) then
+            return false, "group_prevalidation:companion_unavailable", {}
+        end
+        if addon and SC.Driving and SC.Driving.ownsControl and SC.Driving.ownsControl(actor) then
+            return false, "group_prevalidation:driver_has_control", {}
+        end
         local before, beforeReason = copyCommandState(current)
         if not before then
             return false, "group_prevalidation:command_state_copy_failed:"
@@ -2804,14 +2833,18 @@ local function issueMemberSetAtomic(members, command, payload, player)
     for _, plan in ipairs(plans) do
         groupStaging = true
         groupCurrentPlan = plan
-        local ok, accepted, reason = pcall(
-            orders.resolve(command),
-            plan.actor,
-            plan.entry,
-            plan.staged,
-            cleanPayload,
-            player
-        )
+        local ok, accepted, reason
+        if addon then
+            ok, accepted, reason = pcall(function()
+                local intent, failure = SC.OrderRegistry.prepareAddonOrder(addon, plan.id, cleanPayload)
+                if not intent then return false, failure end
+                return setOrder(plan.actor, plan.entry, plan.staged, command,
+                    intent.anchor or plan.actor, { addonIntent = intent })
+            end)
+        else
+            ok, accepted, reason = pcall(orders.resolve(command),
+                plan.actor, plan.entry, plan.staged, cleanPayload, player)
+        end
         groupCurrentPlan = nil
         groupStaging = false
         if not ok or accepted ~= true then
@@ -2908,9 +2941,11 @@ local function issueMemberSetAtomic(members, command, payload, player)
 
     -- Persist the staged states. A failure restores every member's exact prior
     -- command state and stable storage, including the member that failed.
-    for _, plan in ipairs(plans) do
-        local released, releaseReason = preemptDrivingForOrder(plan.actor, command)
-        if not released then return false, "group_prevalidation:" .. releaseReason, results end
+    if not addon then
+        for _, plan in ipairs(plans) do
+            local released, releaseReason = preemptDrivingForOrder(plan.actor, command)
+            if not released then return false, "group_prevalidation:" .. releaseReason, results end
+        end
     end
     for index, plan in ipairs(plans) do
         local persisted, persistenceError = pcall(writeStable, plan.actor, plan.entry, plan.staged)
@@ -3100,6 +3135,7 @@ local function issueGroupVehicle(group, command, payload, player)
 end
 
 function Commands.issue(companionId, command, payload, player)
+    if SC.OrderRegistry.addonOrderCallbackBusy and SC.OrderRegistry.addonOrderCallbackBusy() then return false, "addon_callback_busy" end
     if type(payload) == "table" and payload.scope == "team" then
         if command == "stop_field_work" and SC.FieldWork then
             return SC.FieldWork.stop("stopped_by_player")
@@ -3264,6 +3300,9 @@ function Commands.cancelBaseJob(jobId, reason)
 end
 
 function Commands.issueGroup(group, command, payload, player)
+    if SC.OrderRegistry.addonOrderCallbackBusy and SC.OrderRegistry.addonOrderCallbackBusy() then
+        return false, "addon_callback_busy", {}
+    end
     return issueGroupAtomic(group, command, payload, player)
 end
 
@@ -3961,6 +4000,8 @@ function Commands.export(actor)
         factionRole = detached.factionRole,
         order = detached.order,
         commandSerial = detached.commandSerial,
+        addonIntent = detached.addonIntent and SC.OrderRegistry.copyAddonIntent
+            and SC.OrderRegistry.copyAddonIntent(detached.order, detached.addonIntent, detached.commandSerial) or nil,
         guardSide = detached.order == "guard" and SC.GuardPost.copySide(detached.guardSide) or nil,
         followDistance = detached.followDistance,
         scavenge = detached.scavenge,
@@ -4019,6 +4060,7 @@ function Commands.restore(actor, record)
 end
 
 function Commands.reset(actor)
+    if SC.OrderRegistry.resetAddonOrders then SC.OrderRegistry.resetAddonOrders(actor) end
     if actor then
         states[actor] = nil
         temporaryStays[actor] = nil

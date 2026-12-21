@@ -27,7 +27,7 @@ class Site:
     line: int
     owner: str
     arguments: str
-    fields: tuple[str, ...]
+    fields: tuple[tuple[str, ...], ...]
 
     def row(self):
         role = {"on": "listener", "off": "detach", "has": "guard"}.get(self.method, "sender")
@@ -83,12 +83,13 @@ class LifecycleScan(LayerScan):
                 arguments = identity
             else:
                 arguments = ", ".join("".join(self.words[start:stop]) for start, stop in args)
-            fields = ()
-            if len(args) == 1:
-                start, stop = args[0]
-                if self.words[start] == "{" and self.ends[start] == stop - 1:
-                    fields = tuple(named_fields(self, start))
-            yield Site(event, method, self.filename, self.line(index), self.owners[index], arguments, fields)
+            fields = []
+            for start, stop in args:
+                if self.words[start] != "{" or self.ends[start] != stop - 1:
+                    fields = []
+                    break
+                fields.append(tuple(named_fields(self, start)))
+            yield Site(event, method, self.filename, self.line(index), self.owners[index], arguments, tuple(fields))
 
 
 def find_sites(root, overlay=None):
@@ -132,13 +133,19 @@ def declared_contracts(path):
         if kind not in {"notify", "call", "prepare"} or public not in {"true", "false"}:
             raise ValueError(f"{event}: invalid kind or public flag")
         shape = "payload" if public == "true" else "args"
-        if set(fields) != {"kind", "public", "senders", shape}:
+        expected_fields = {"kind", "public", "senders", shape}
+        if public == "true" and "additions" in fields:
+            expected_fields.add("additions")
+        if set(fields) != expected_fields:
             raise ValueError(f"{event}: contract needs {shape} and senders")
         opening, _ = fields[shape]
         field_names = [] if scan.words[opening:opening + 2] == ["{", "}"] else string_list(
             scan, fields[shape], f"{event} {shape}")
+        additions = string_list(scan, fields["additions"], f"{event} additions") if "additions" in fields else []
+        if set(field_names).intersection(additions) or len(additions) != len(set(additions)):
+            raise ValueError(f"{event}: additive fields must be distinct from its base fields")
         senders = string_list(scan, fields["senders"], f"{event} senders")
-        contracts[event] = kind, public == "true", field_names, senders
+        contracts[event] = kind, public == "true", field_names, additions, senders
     return contracts
 
 
@@ -151,7 +158,7 @@ def verify_contracts(sites, contracts, expected):
     if contracts.keys() != by_event.keys():
         raise ValueError(f"unused lifecycle events: {sorted(contracts.keys() - by_event.keys())}")
 
-    for event, (kind, public, shape, senders) in contracts.items():
+    for event, (kind, public, shape, additions, senders) in contracts.items():
         calls = by_event[event]
         notifications = [site for site in calls if site.method in {"call", "notify", "prepare"}]
         for site in notifications:
@@ -168,7 +175,10 @@ def verify_contracts(sites, contracts, expected):
             if sorted(binds) != expected_binds:
                 raise ValueError(f"{event!r} requires one API listener and matching detach")
             sender = notifications[0]
-            if sender.arguments[:1] != "{" or sender.arguments[-1:] != "}" or sender.fields != tuple(shape):
+            expected_payload = (tuple(shape),)
+            if additions:
+                expected_payload += (tuple(additions),)
+            if sender.fields != expected_payload:
                 raise ValueError(f"{sender.file}:{sender.line} mismatched public payload for {event!r}")
             if not any(site.method == "has" and site.file == sender.file and site.owner == sender.owner
                        for site in calls):

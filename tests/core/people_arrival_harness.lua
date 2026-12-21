@@ -15,15 +15,21 @@ function cell:getGridSquare(x, y, z)
     if not squares[key] then
         local square = { x = x, y = y, z = z, seen = x == 0 and y == 0 }
         function square:getCell() return cell end
-        function square:isFree() return self.occupied ~= true end
+        function square:getChunk() return cell end
+        function square:isSolid() return false end
+        function square:isSolidTrans() return false end
+        function square:isFree(checkMoving)
+            return self.occupied ~= true and (not checkMoving or self.movingSubject == nil)
+        end
         function square:TreatAsSolidFloor() return true end
         function square:isSafeToSpawn() return true end
         function square:getVehicleContainer() return nil end
         function square:isCanSee() return self.seen end
         function square:getMovingObjects()
+            local subject = self.zombie or self.movingSubject
             return {
-                size = function() return self.zombie and 1 or 0 end,
-                get = function() return self.zombie end,
+                size = function() return subject and 1 or 0 end,
+                get = function() return subject end,
             }
         end
         squares[key] = square
@@ -35,6 +41,7 @@ local player = cell:getGridSquare(0, 0, 0)
 function player:getPlayerNum() return 0 end
 function getSpecificPlayer(index) if index == 0 then return player end end
 SC.GameplayUtil = {
+    isSafeSpawnSquare = SC.GameplayUtil.isSafeSpawnSquare,
     call = function(object, key, ...)
         if object and type(object[key]) == "function" then return object[key](object, ...), true end
         return nil, false
@@ -153,14 +160,30 @@ SC.Commands = {
     end,
 }
 SC.Lifecycle = {
-    publishRecruitment = function(id, definition, source)
-        assert(jobs[id] and definition == nil and source == nil and actorRecords[id].source == "test.people")
+    publishRecruitment = function(id, definition, source, key)
+        assert(jobs[id] and definition == nil and source == "test.people" and actorRecords[id].key == key)
         observed = observed + 1
     end,
 }
 
+local eventReceipts, initialized, coldReconcile = {}, false, false
+SC.Lifecycle.has = function(name) return name == "spawn.finished" end
+SC.Lifecycle.notify = function(name, payload)
+    assert(name == "spawn.finished")
+    assert(journal.requests[payload.request].state == payload.outcome,
+        "the public spawn event must follow the durable result")
+    if payload.outcome == "spawned" and not coldReconcile then
+        assert(initialized, "the public spawn event preceded the completed arrival callback")
+        if payload.recruited then
+            assert(observed > 0 and jobs[payload.id], "the public spawn event preceded companion recruitment")
+        end
+    end
+    eventReceipts[#eventReceipts + 1] = payload
+end
+
 local function reset()
     P.reset()
+    eventReceipts, initialized, coldReconcile = {}, false, false
     journal, stageAllowed, ready, actorRecords, tickets, held = nil, true, true, {}, {}, {}
     calls, observed, sequence, limit, messages, jobs = 0, 0, 0, 16, 0, {}
     player.occupied = false
@@ -316,6 +339,17 @@ P.reset()
 assert(P.restore(), "a raw journal without a document did not restore")
 
 reset()
+local welcome = request(nil, "occupied_welcome", false, "walk_in")
+welcome.at = { x = 0, y = 0, z = 0 }
+local firstOrigin = cell:getGridSquare(14, 0, 0)
+player.movingSubject, firstOrigin.movingSubject = player, { name = "Other survivor" }
+local welcomeHandle = assert(P.spawn(welcome))
+assert(tickets[1].square ~= firstOrigin, "walk-in selected an occupied native origin")
+assert(journal.requests[welcomeHandle].at.x == 0 and journal.requests[welcomeHandle].at.y == 0,
+    "walk-in changed a welcome point occupied by the player")
+player.movingSubject, firstOrigin.movingSubject = nil, nil
+
+reset()
 local walking = request(nil, "walker", false, "walk_in")
 walking.at = { x = 0, y = 0, z = 0 }
 player.occupied = true
@@ -369,6 +403,74 @@ assert(P.find("missing.owner", "waiting") == nil
     "an already committed companion keeps their original source and key")
 P.bindOwnerCheck(nil)
 SC.Persistence.pendingPeopleRecord = nil
+
+reset()
+local public = assert(P.spawn(request(nil, "published"), function() initialized = true end, true))
+assert(journal.requests[public].public == true and #eventReceipts == 0)
+tickets[1].pending = false
+stageAllowed = false
+P.pulse()
+assert(#eventReceipts == 0, "failed durable settlement published a spawn event")
+stageAllowed = true
+P.pulse()
+P.pulse()
+local success = eventReceipts[1]
+assert(#eventReceipts == 1 and success.request == public and success.outcome == "spawned"
+    and success.source == "test.people" and success.key == "published" and success.id == tickets[1].profile.id
+    and success.reason == nil and success.how == "appear" and success.recruited == true)
+
+local private = assert(P.spawn(request(nil, "private")))
+tickets[2].pending, tickets[2].reject = false, "square_unsafe"
+P.pulse()
+assert(P.spawnStatus(private) == "failed" and #eventReceipts == 1, "private native arrival became a public event")
+
+local pending = assert(P.spawn(request(nil, "lost_public", false), nil, true))
+local saved = assert(P.export())
+P.reset()
+assert(P.restore(saved))
+P.bindOwnerCheck(function() return false end)
+P.pulse()
+P.pulse()
+P.bindOwnerCheck(nil)
+local failure = eventReceipts[2]
+assert(#eventReceipts == 2 and failure.request == pending and failure.outcome == "failed"
+    and failure.key == "lost_public" and failure.recruited == false and failure.id == nil
+    and failure.reason == "spawn_interrupted" and #tickets == 3,
+    "cold missing-owner settlement did not report exactly once without creating an actor")
+
+reset()
+assert(P.spawn(request(nil, "neutral_public", false), function()
+    initialized = true
+    error("fixture post-commit callback failure")
+end, true))
+tickets[1].pending = false
+local okay, reason = pcall(P.pulse)
+assert(not okay and tostring(reason):find("fixture post-commit callback failure", 1, true))
+P.pulse()
+assert(#eventReceipts == 1 and eventReceipts[1].outcome == "spawned" and eventReceipts[1].recruited == false,
+    "a post-commit callback error hid or replayed the completed public event")
+
+reset()
+local recovered = assert(P.spawn(request(nil, "recovered_public"), nil, true))
+local savedPublic = assert(P.export())
+local id = tickets[1].profile.id
+P.reset()
+local malformedPublic = assert(SC.StableValue.copyStrict(savedPublic))
+malformedPublic.requests[recovered].public = false
+assert(not P.restore(malformedPublic), "invalid public receipt values must not survive a cold load")
+assert(P.restore(savedPublic))
+actorRecords[id] = { id = id, actor = { id = id }, recruited = true, source = "test.people", key = "recovered_public" }
+coldReconcile = true
+P.pulse()
+P.pulse()
+local done = eventReceipts[1]
+assert(#eventReceipts == 1 and done.request == recovered and done.id == id and done.outcome == "spawned"
+    and observed == 0 and #tickets == 1, "cold exact owned actor did not settle without any new gameplay action")
+local completedSaved = assert(P.export())
+P.reset()
+assert(P.restore(completedSaved))
+P.pulse()
+assert(#eventReceipts == 1, "an already completed saved request repeated its public event")
 
 print = previousPrint
 SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true"

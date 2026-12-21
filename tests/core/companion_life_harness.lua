@@ -64,10 +64,10 @@ SC.Actor = {
         return true
     end,
 }
-SC.Lifecycle = { publishDeparture = function(id, reason)
-    check(records[id] == nil, "departure follows exact native unregister")
-    events[#events + 1] = { id, reason }
-end }
+SC.Lifecycle.on("companion.left", "companion-life-fixture", function(payload, additions)
+    check(records[payload.companion] == nil, "departure follows exact native unregister")
+    events[#events + 1] = { payload.companion, payload.reason, additions.source }
+end)
 local fateBlocked
 SC.People = { personFate = function(record)
     return fates[1] and fates[1][1] == record.id and fates[1][4] or nil
@@ -132,7 +132,7 @@ Life.pulse(primary, 4800)
 check(records["sc-away"] == nil and #events == 0, "named fate must settle before the departure notice")
 fateBlocked = false
 Life.pulse(primary, 5100)
-check(#events == 1 and events[1][2] == "sent_away" and fates[1][2] == "addon.owner"
+check(#events == 1 and events[1][2] == "sent_away" and events[1][3] == "addon.owner" and fates[1][2] == "addon.owner"
     and fates[1][4] == "left", "once-only confirmed named departure")
 Life.pulse(primary, 6000)
 check(#events == 1, "retirement removal cannot publish twice")
@@ -176,4 +176,12 @@ check(endCalls == afterCold, "no repeated native fatal action after successful c
 Life.retired(loaded)
 hours = 11
 check(Life.zombify(other.id) == true and Life.deathCause(other) == "zombified", "rolling hour reopens")
+local folk = make("sc-folk-away")
+folk.state = { folk = "addon.folk:resident" }
+check(Life.sendAway(folk.id), "accepted departure for an already recruited Folk member")
+Life.pulse(primary, 12000)
+Life.pulse(primary, 12250)
+Life.pulse(primary, 14500)
+check(#events == 2 and events[2][1] == folk.id and events[2][3] == "addon.folk",
+    "the creating Folk add-on is retained when the departure event settles")
 SC_TEST_REPORT = "COMPANION_LIFE_PASS checks=" .. checks

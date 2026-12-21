@@ -141,6 +141,8 @@
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCSearchDefinition.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCSupplyCategories.lua'),

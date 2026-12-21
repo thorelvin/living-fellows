@@ -4,6 +4,8 @@ livingfellows/42/media/lua/shared/scsearchdefinition.lua
 livingfellows/42/media/lua/shared/scfolkdefinition.lua
 livingfellows/42/media/lua/shared/scaddontext.lua
 livingfellows/42/media/lua/shared/livingfellowsapi.lua
+livingfellows/42/media/lua/shared/scapipersondefinitions13.lua
+livingfellows/42/media/lua/shared/scapiworkdefinitions.lua
 livingfellows/42/media/lua/shared/sccall.lua
 livingfellows/42/media/lua/shared/sccampjobs.lua
 livingfellows/42/media/lua/shared/scconfig.lua
@@ -44,6 +46,7 @@ livingfellows/42/media/lua/client/scnativeactions.lua
 livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
 livingfellows/42/media/lua/client/scaddonfolk.lua
+livingfellows/42/media/lua/client/scaddontimedactions.lua
 livingfellows/42/media/lua/client/scalifeadapter.lua
 livingfellows/42/media/lua/client/scallegiance.lua
 livingfellows/42/media/lua/client/scanimalshearing.lua
@@ -53,10 +56,12 @@ livingfellows/42/media/lua/client/scapidescriptor.lua
 livingfellows/42/media/lua/client/scapidowntime.lua
 livingfellows/42/media/lua/client/scapievents.lua
 livingfellows/42/media/lua/client/scapijobs.lua
+livingfellows/42/media/lua/client/scapipeople13.lua
 livingfellows/42/media/lua/client/scapisave.lua
 livingfellows/42/media/lua/client/scapitasks.lua
 livingfellows/42/media/lua/client/scapiviews.lua
 livingfellows/42/media/lua/client/scapivoice.lua
+livingfellows/42/media/lua/client/scapiwork.lua
 livingfellows/42/media/lua/client/scdialogue.lua
 livingfellows/42/media/lua/client/sclifeevents.lua
 livingfellows/42/media/lua/client/scsharedhistory.lua

@@ -131,8 +131,8 @@ check(record.adjustmentSerial == 1 and record.addonAdjustments.skillDays.Axe == 
     and record.addonAdjustments.stress and record.addonAdjustments.exactPassive.Strength,
     "one commit records the game day and exact persistence policy")
 
-local _, why = adjust(record.id, { health = -30, skills = { Axe = -1 } })
-check(why == "skill_cooldown" and near(actor.health, 80) and actor.level.Axe == 2,
+local _, why, coolingPath = adjust(record.id, { health = -30, skills = { Axe = -1 } })
+check(why == "skill_cooldown" and coolingPath == "skills.Axe" and near(actor.health, 80) and actor.level.Axe == 2,
     "a cooling-down skill rejects the whole request before any mutation")
 local damage = adjust(record.id, { health = -50 })
 check(damage and near(actor.body:getOverallBodyHealth(), 30), "bounded nominal damage is durable")
@@ -191,9 +191,12 @@ failed.onAward = nil
 result = adjust(failedRecord.id, { health = 2, skills = { Axe = 1 } })
 check(result and result.skills.Axe == 1, "verified rollback did not spend the skill cooldown")
 local before = failed.health
-local _, invalid = adjust(failedRecord.id, { health = -20, skills = { IncorrectSkill = 1 } })
-check(invalid == "adjustment_invalid" and near(failed.health, before),
-    "unknown native perk is refused without health or needs changes")
+local _, invalid, invalidPath = adjust(failedRecord.id, { health = -20, skills = { IncorrectSkill = 1 } })
+check(invalid == "adjustment_invalid" and invalidPath == "skills.IncorrectSkill" and near(failed.health, before),
+    "unknown native perk identifies its exact key without changing health or needs")
+local _, overLimit, needsPath, needsRule = adjust(failedRecord.id, { needs = { hunger = -2 } })
+check(overLimit == "adjustment_invalid" and needsPath == "needs.hunger" and needsRule:find("-1 to 1", 1, true),
+    "invalid need delta identifies its exact key and allowed limits")
 
 local draft = { records = { failedRecord }, actorProofs = {}, document = { companions = {} } }
 local staged, stagedReason = persistence.scheduledActor(draft, failedRecord)

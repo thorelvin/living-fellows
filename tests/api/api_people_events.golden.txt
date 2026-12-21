@@ -1,0 +1,35 @@
+1.0	companion.recruited	sc-first	90	-	-
+1.2	companion.recruited	sc-first	90	-	-
+1.3	companion.recruited	sc-first	90	example.writer	first
+1.0	companion.recruited	sc-stock	90	-	-
+1.2	companion.recruited	sc-stock	90	-	-
+1.3	companion.recruited	sc-stock	90	builtin	-
+1.0	companion.left	sc-first	sent_away	90	-
+1.2	companion.left	sc-first	sent_away	90	-
+1.3	companion.left	sc-first	sent_away	90	example.writer
+1.0	companion.left	sc-stock	retired	90	-
+1.2	companion.left	sc-stock	retired	90	-
+1.3	companion.left	sc-stock	retired	90	builtin
+1.0	companion.died	sc-first	190	-
+1.2	companion.died	sc-first	190	-
+1.3	companion.died	sc-first	190	zombified
+1.0	companion.died	sc-stock	191	-
+1.2	companion.died	sc-stock	191	-
+1.3	companion.died	sc-stock	191	-
+1.2	folk.met	example.writer:tinker	-
+1.3	folk.met	example.writer:tinker	sc-tinker
+1.2	folk.met	example.writer:tinker	-
+1.3	folk.met	example.writer:tinker	-
+1.2	folk.met	builtin	-
+1.3	folk.met	builtin	-
+1.3	spawn.finished	1	first	example.writer	walk_in	true	spawned	sc-first	-
+1.3	spawn.finished	2	-	example.writer	appear	false	failed	-	spawn_interrupted
+1.3	person.left	sc-visitor	visitor	example.writer	stay_ended	110
+1.3	person.left	sc-orphan	-	example.writer	addon_missing	111
+1.3	person.died	sc-visitor	visitor	example.writer	112
+1.0	order.changed	sc-first	other	other	4
+1.2	order.changed	sc-first	other	other	4
+1.3	order.changed	sc-first	example.writer:doorway	example.writer:perimeter	4
+1.0	order.changed	sc-stock	follow	-	5
+1.2	order.changed	sc-stock	follow	-	5
+1.3	order.changed	sc-stock	follow	-	5

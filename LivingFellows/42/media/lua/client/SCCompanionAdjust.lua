@@ -13,31 +13,38 @@ local function bounded(value, minimum, maximum)
 end
 
 local function validate(change)
-    if type(change) ~= "table" or getmetatable(change) ~= nil then return false end
+    if type(change) ~= "table" or getmetatable(change) ~= nil then
+        return "changes", "must be a plain table"
+    end
     local entries = 0
     for field, value in pairs(change) do
         if field == "health" then
-            if not bounded(value, -50, 50) then return false end
+            if not bounded(value, -50, 50) then return field, "must be a delta from -50 to 50" end
             entries = entries + 1
         elseif field == "needs" or field == "skills" then
-            if type(value) ~= "table" or getmetatable(value) ~= nil then return false end
+            if type(value) ~= "table" or getmetatable(value) ~= nil then return field, "must be a plain table" end
             local count = 0
             for key, delta in pairs(value) do
                 count = count + 1
-                if not bounded(delta, -1, 1) then return false end
-                if field == "needs" then
-                    if not needFields[key] then return false end
-                elseif type(key) ~= "string" or #key == 0 or #key > 96 or delta ~= math.floor(delta)
-                    or count > 128 then
-                    return false
+                if field == "needs" and not needFields[key] then
+                    return type(key) == "string" and field .. "." .. key or field,
+                        "must name hunger, thirst, fatigue or stress"
+                elseif field == "skills" then
+                    if type(key) ~= "string" or #key == 0 or #key > 96 then
+                        return field, "must use exact native perk IDs"
+                    end
+                    if count > 128 then return field, "allows up to 128 perks" end
+                end
+                if not bounded(delta, -1, 1) or field == "skills" and delta ~= math.floor(delta) then
+                    return field .. "." .. key, field == "skills" and "must be -1, 0 or 1" or "must be a delta from -1 to 1"
                 end
             end
             entries = entries + count
         else
-            return false
+            return type(field) == "string" and field or "changes", "is not an adjustment field"
         end
     end
-    return entries > 0
+    if entries == 0 then return "changes", "must include at least one delta" end
 end
 
 local function currentDay(utility)
@@ -145,19 +152,28 @@ end
 function Adjust.adjust(id, change)
     local record, reason = eligible(id)
     if not record then return nil, reason end
-    if not validate(change) then return nil, "adjustment_invalid" end
+    local path, rule = validate(change)
+    if path then return nil, "adjustment_invalid", path, rule end
     local persistence, utility = SC.Persistence, SC.GameplayUtil
     local ledger = persistence.copyAdjustmentLedger(record.addonAdjustments) or {}
     local measured, skills, day = {}, {}, nil
     if change.skills then
-        skills, measured.skills = persistence.prepareSkillAdjustment(record.actor, change.skills)
-        if not skills then return nil, "adjustment_invalid" end
+        local invalidPerk
+        skills, measured.skills, invalidPerk = persistence.prepareSkillAdjustment(record.actor, change.skills)
+        if not skills then
+            if invalidPerk then
+                return nil, "adjustment_invalid", "skills." .. invalidPerk, "must name an exact native perk"
+            end
+            return nil, "adjustment_invalid"
+        end
         if #skills > 0 then
             day = currentDay(utility)
             if day == nil then return nil, "adjustment_invalid" end
             for _, row in ipairs(skills) do
                 local previous = ledger.skillDays and ledger.skillDays[row.after.id]
-                if previous and previous >= day then return nil, "skill_cooldown" end
+                if previous and previous >= day then
+                    return nil, "skill_cooldown", "skills." .. row.after.id, "can change once per companion per game day"
+                end
             end
             local used = #skills
             for _, previous in pairs(ledger.skillDays or {}) do

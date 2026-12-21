@@ -42,6 +42,18 @@ end
 -- Menu placement order belongs to each surface, independently of apply rank.
 local menus = {}
 
+-- Installed by Package V before the host seals. The Registry remains the
+-- shared boundary for commands and the persisted order codec.
+function Registry.bindAddonOrders(adapter)
+    Registry.isAddonOrderRegistered = adapter.isRegistered
+    Registry.resolveAddonOrder = adapter.resolve
+    Registry.prepareAddonOrder = adapter.prepare
+    Registry.copyAddonIntent = adapter.copyIntent
+    Registry.addonOrderCallbackBusy = adapter.callbackBusy
+    Registry.addonOrderLabel = adapter.label
+    Registry.resetAddonOrders = adapter.reset
+end
+
 local function checkPlacement(order, placement)
     if not order then return end
     local spec = SC.OrderContract.describe(order)

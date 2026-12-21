@@ -156,3 +156,44 @@ if ($translatedResult -ne 0 -or
 }
 Write-Output 'API_KIT_TRANSLATIONS_PASS locale=FR fallback=EN warnings=1'
 Write-Output 'API_GATE_PASS stage=1.2 examples=5 search=2'
+
+foreach ($name in @('hired-hand', 'zombie-pen', 'field-serum', 'hold-the-doorway')) {
+    $example = Join-Path $ProjectRoot "addons/examples/$name"
+    $output = @(& $kit -AddonRoot $example -GameRoot $GameRoot)
+    $result = $LASTEXITCODE
+    $output | Write-Output
+    if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
+        throw "API 1.3 example or removal round trip failed: $name"
+    }
+}
+& $kit -AddonRoot (Join-Path $ProjectRoot 'addons/templates/lua-starter') -GameRoot $GameRoot
+if ($LASTEXITCODE -ne 0) { throw 'Lua starter example failed.' }
+
+$refusal13 = Join-Path $ProjectRoot 'tests/api/fixtures/kit-fields13'
+$outputPath = [IO.Path]::GetTempFileName()
+$errorPath = [IO.Path]::GetTempFileName()
+try {
+    $powerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $kit),
+        '-AddonRoot', ('"{0}"' -f $refusal13), '-GameRoot', ('"{0}"' -f $GameRoot))
+    $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru `
+        -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath
+    $output = Get-Content -LiteralPath $outputPath -Encoding utf8
+    $errors = Get-Content -LiteralPath $errorPath -Raw -Encoding utf8
+    $output | Write-Output
+    if ($process.ExitCode -ne 1 -or $errors -notmatch 'add-on refused registration or callback:') {
+        throw 'API 1.3 field refusals did not fail the author kit.'
+    }
+    foreach ($message in @(
+        'menu must be person or ground', 'tier must be idle or routine', 'start must be a function',
+        'available must be a function', 'modDataKey must be a nonblank printable string',
+        'callback must be a function'
+    )) {
+        if ("[LivingFellows/api] fixture.fields13: $message" -cnotin $output) {
+            throw "API 1.3 field refusal lost its diagnostic: $message"
+        }
+    }
+    Write-Output 'API_1_3_KIT_FIELD_REFUSALS_PASS fields=6'
+} finally {
+    Remove-Item -LiteralPath $outputPath, $errorPath -Force
+}

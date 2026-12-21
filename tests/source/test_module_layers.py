@@ -38,7 +38,18 @@ API_COMPOSITION = {"client/SCBootstrap.lua", "client/SCPersistence.lua", "client
 API_BIND_POINTS = {("client/SCBootstrap.lua", "onInitGlobalModData"),
                    ("client/SCRuntime.lua", "runtime.start")}
 API_FEATURES = {"client/SCDialogue.lua", "client/SCCompanionView.lua", "shared/SCAddonText.lua"}
-API_BANTER_MEMBERS = {"budgetAllows", "spendBudget"}
+API_FEATURE_MEMBERS = {
+    "client/SCBanter.lua": {"budgetAllows", "spendBudget"},
+    "client/SCPeople.lua": {"spawn", "spawnStatus", "find", "isSpawnFailure", "recruitmentCandidate"},
+    "client/SCPeopleStrangers.lua": {"bindStartupRecruitment", "bindCurrentRecruitment"},
+    "client/SCCompanionAdjust.lua": {"adjust"},
+    "client/SCCompanionLife.lua": {"sendAway", "zombify"},
+    "client/SCInteractions.lua": {"register"},
+    "client/SCContextMenu.lua": {"group", "action"},
+    "client/SCCommands.lua": {"issue", "peekExisting"},
+    "client/SCRuntime.lua": {"frameSerial"},
+    "client/SCDecision.lua": {"define", "bindAddonOffers"},
+}
 
 
 @dataclass(frozen=True)
@@ -504,12 +515,12 @@ def api_layer_errors(files, layers, scans, target_for):
     # literal-name rules as all existing senders.
     from test_lifecycle_inventory import LifecycleScan, declared_contracts
 
-    public = {name for name, (_, exposed, _, _) in declared_contracts(
-        files["shared/SCLifecycle.lua"]).items() if exposed}
+    public = {name for name, contract in declared_contracts(
+        files["shared/SCLifecycle.lua"]).items() if contract[1]}
     errors = []
     for filename, lua in files.items():
         here = layers.get(filename, "feature")
-        belongs = filename == API_SHARED or filename.startswith("client/SCApi")
+        belongs = filename == API_SHARED or filename.startswith(("client/SCApi", "shared/SCApi"))
         if belongs != (here == "api"):
             errors.append(f"{filename}: API modules must use the api layer")
         code = lua.read_text(encoding="utf-8-sig")
@@ -535,12 +546,14 @@ def api_layer_errors(files, layers, scans, target_for):
                     if not allowed:
                         errors.append(f"{location}: only composition bind points may access the API ({slot})")
                 elif here == "api" and there not in {"api", "core"} and target not in API_FEATURES:
-                    if target != "client/SCBanter.lua" or member is not None and member not in API_BANTER_MEMBERS:
+                    allowed = API_FEATURE_MEMBERS.get(target)
+                    if allowed is None or member is not None and member not in allowed:
                         errors.append(f"{location}: API names a feature outside its contract ({slot})")
             if here == "api":
                 for owner, line, kind, slot, member in scan.alias_members():
-                    if kind == "module" and slot == "Banter" and member not in API_BANTER_MEMBERS:
-                        errors.append(f"{filename}:{line} {owner}: API names an unsupported Banter member ({member})")
+                    allowed = API_FEATURE_MEMBERS.get(target_for(slot, False)) if kind == "module" else None
+                    if allowed is not None and member not in allowed:
+                        errors.append(f"{filename}:{line} {owner}: API names an unsupported {slot} member ({member})")
         if here != "api" and "Lifecycle" in code and any(event in code for event in public):
             lifecycle = LifecycleScan(code, filename)
             lifecycle.parse()

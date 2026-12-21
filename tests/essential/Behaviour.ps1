@@ -554,6 +554,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCSpawnSafety.lua'),
     (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
@@ -3867,5 +3868,41 @@ $decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
 . (Join-Path $PSScriptRoot 'NativeActionMatrices.ps1')
 . (Join-Path $PSScriptRoot 'NativeWorkKit.ps1')
 Get-ScNativeWorkKitGroups -ProjectRoot $ProjectRoot
+@{ Name = 'addon-timed-action-supervision'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Core 'addon_timed_action_stock_fixture.lua'),
+    (Join-Path $GameRoot 'media/lua/shared/ISBaseObject.lua'),
+    (Join-Path $GameRoot 'media/lua/shared/TimedActions/ISBaseTimedAction.lua'),
+    (Join-Path $GameRoot 'media/lua/client/TimedActions/ISTimedActionQueue.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCNativeActionSupport.lua'),
+    (Join-Path $Client 'SCNativeCarriedActions.lua'),
+    (Join-Path $Client 'SCNativeCareActions.lua'),
+    (Join-Path $Client 'SCNativeMedicalActions.lua'),
+    (Join-Path $Client 'SCNativeHabitActions.lua'),
+    (Join-Path $Client 'SCNativeTraversalActions.lua'),
+    (Join-Path $Client 'SCNativeVisualActions.lua'),
+    (Join-Path $Client 'SCNativeCombatActions.lua'),
+    (Join-Path $Client 'SCNativeWorkActions.lua'),
+    (Join-Path $Client 'SCNativeFireActions.lua'),
+    (Join-Path $Client 'SCNativeFishingNets.lua'),
+    (Join-Path $Client 'SCNativeMovementActions.lua'),
+    (Join-Path $Client 'SCNativeActions.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCAddonTimedActions.lua'),
+    (Join-Path $Core 'addon_timed_action_supervision_harness.lua')) }
+@{ Name = 'hold-doorway-example'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Core 'addon_timed_action_stock_fixture.lua'),
+    (Join-Path $GameRoot 'media/lua/shared/ISBaseObject.lua'),
+    (Join-Path $GameRoot 'media/lua/shared/TimedActions/ISBaseTimedAction.lua'),
+    (Join-Path $GameRoot 'media/lua/client/TimedActions/ISTimedActionQueue.lua'),
+    (Join-Path $GameRoot 'media/lua/client/Vehicles/TimedActions/ISPathFindAction.lua'),
+    (Join-Path $ProjectRoot 'tests/api/doorway_example_fixture.lua'),
+    (Join-Path $ProjectRoot 'addons/examples/hold-the-doorway/42/media/lua/shared/LFExampleHoldDoorway.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_doorway_example_harness.lua')) }
 . (Join-Path $PSScriptRoot 'VoiceMatrices.ps1')
 } | ForEach-Object { Add-ScNativeStarterGolden (Set-ScTestGroupGameOrder $_) } | ForEach-Object { Add-ScPeopleBaseline $_ }

@@ -15,7 +15,7 @@ end
 
 assert(API.version == SC.ApiDescriptor.properties["API.version"].value)
 for _ in pairs(API.deprecated) do error("A1 declares no deprecated methods") end
-assert(API.supports("1.0") and API.supports("1.1") and API.supports("1.2") and not API.supports("1.3")
+assert(API.supports("1.0") and API.supports("1.1") and API.supports("1.2") and API.supports("1.3") and not API.supports("1.4")
     and not API.supports("2.0") and not API.supports("1.00") and not API.supports(nil), "API version comparison")
 for key, values in pairs({
     jobKinds = SC.ApiDescriptor.records.JobKind.values,
@@ -56,12 +56,12 @@ assert(saved == false and saveReason == "save_section_invalid" and saveField == 
     and logs[1] == "[LivingFellows/api] alpha-addon: restore must be a function",
     "save validation reports the exact malformed field")
 logs = {}
-local incompatible, higher, field = API.addon(definition("future.addon", "1.3"))
+local incompatible, higher, field = API.addon(definition("future.addon", "1.4"))
 assert(incompatible == nil and higher == "api_version_unsupported" and field == "api",
     "unsupported API versions return a stable code and the api field")
-API.addon(definition("future.addon", "1.3"))
+API.addon(definition("future.addon", "1.4"))
 assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true)
-    and string.find(logs[1], "needs API 1.3; this Living Fellows provides 1.2", 1, true),
+    and string.find(logs[1], "needs API 1.4; this Living Fellows provides 1.3", 1, true),
     "the version refusal preserves the detailed message and logs once")
 local scan = API.addons()
 assert(#scan == 2 and scan[1].id == "alpha-addon" and scan[2].id == "zeta.addon"

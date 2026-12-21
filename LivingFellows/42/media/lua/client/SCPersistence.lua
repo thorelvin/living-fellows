@@ -1987,6 +1987,8 @@ function persistence.captureRecord(record, vehicleState, options)
         order = {
             current = savedOrderText(order.current, SC.Config.get("defaultOrder")),
             commandSerial = commandSerial,
+            addonIntent = order.addonIntent and SC.OrderRegistry and SC.OrderRegistry.copyAddonIntent
+                and SC.OrderRegistry.copyAddonIntent(order.current, order.addonIntent, commandSerial) or nil,
             followDistance = finite(order.followDistance, SC.Config.get("defaultFollowDistance")),
             anchor = orderAnchor,
             guardSide = SC.GuardPost and SC.GuardPost.copySide(order.guardSide) or nil,
@@ -4909,7 +4911,7 @@ function persistence.prepareSkillAdjustment(actor, changes)
         local perkOk, perk = staticInvoke(perks, "FromString", id)
         local idOk, actualId = invoke(perk, "getId")
         if not perkOk or not perk or perk == maximum or perk == none or not idOk or actualId ~= id then
-            return nil
+            return nil, nil, id
         end
         local levelOk, before = invoke(actor, "getPerkLevel", perk)
         before = levelOk and finite(before, nil) or nil
@@ -5221,7 +5223,8 @@ end
 
 local function noteRestoredOrder(record, saved)
     if type(saved.order) ~= "table" or not SC.StableValue.isAddonKind(saved.order.current) then return end
-    local _, missing = SC.Registry.savedOrder(saved.order.current, saved.recruited)
+    local _, missing = SC.Registry.savedOrder(saved.order.current, saved.recruited, saved.order.addonIntent,
+        saved.order.commandSerial or 0)
     if not missing or record.order == missing then return end
 
     local notices = missingOrderNotices[record.id]
@@ -5992,8 +5995,9 @@ function persistence.pendingPeopleRecord(id)
     local entry = pending[id]
     local record = entry and entry.record
     if record and record.source then
-        return { id = record.id, recruited = record.recruited,
-            source = record.source, key = record.key }
+        return { id = record.id, recruited = record.recruited, factionId = record.factionId,
+            source = record.source, key = record.key, personStayUntil = record.personStayUntil,
+            personRecruitGuarded = record.personRecruitGuarded }
     end
 end
 

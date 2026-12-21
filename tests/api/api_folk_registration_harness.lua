@@ -27,7 +27,7 @@ local function refuse(handle, definition, expected, path)
         .. ", received " .. tostring(reason) .. " at " .. tostring(field))
 end
 
-assert(API.version == "1.2", "Folk uses the existing API 1.2 version")
+assert(API.supports("1.2"), "Folk uses the existing API 1.2 version")
 local zeta = addOn("zeta.folk")
 local alpha = addOn("alpha.folk", "1.1")
 assert(type(alpha.folk) == "table" and type(alpha.folk.define) == "function", "Folk requires the approved public handle")

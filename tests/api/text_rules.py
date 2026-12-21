@@ -14,7 +14,8 @@ from typing import Iterable
 
 LINE_BYTES = 189
 LABEL_BYTES = 48
-LABELS = frozenset({"folk-menu", "folk-name", "jobs-label", "downtime-label", "supply-label"})
+LABELS = frozenset({"folk-menu", "folk-name", "jobs-label", "downtime-label", "supply-label",
+                    "orders-label", "interactions-label"})
 BLANK_SPACES = frozenset({0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000})
 WARN_WORD_COUNT = 18
 FAIL_WORDS = frozenset({

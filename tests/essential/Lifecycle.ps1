@@ -50,6 +50,81 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'events_harness.lua'))
 }
+@{ Name = 'api-people-events'; Extended = $true; NoConfig = $true
+    Golden = (Join-Path $ProjectRoot 'tests/api/api_people_events.golden.txt')
+    Files = @(
+        (Join-Path $Core 'core_fixture.lua'),
+        (Join-Path $Shared 'SCNamespace.lua'),
+        (Join-Path $Shared 'SCStableValue.lua'),
+        (Join-Path $Shared 'SCCall.lua'),
+        (Join-Path $Shared 'SCSaveSections.lua'),
+        (Join-Path $Shared 'SCLifecycle.lua'),
+        (Join-Path $Shared 'LivingFellowsAPI.lua'),
+        (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+        (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+        (Join-Path $Client 'SCGameplayUtil.lua'),
+        (Join-Path $Client 'SCSpawnSafety.lua'),
+        (Join-Path $Client 'SCPeople.lua'),
+        (Join-Path $Client 'SCPeopleStrangers.lua'),
+        (Join-Path $Client 'SCOddballKit.lua'),
+        (Join-Path $Client 'SCApiEvents.lua'),
+        (Join-Path $ProjectRoot 'tests/api/api_people_events.lua'))
+}
+@{ Name = 'api-people13'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCOrderContract.lua'),
+    (Join-Path $Shared 'SCOrderRegistry.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Client 'SCInteractions.lua'),
+    (Join-Path $Client 'SCTargetRules.lua'),
+    (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCPeople.lua'),
+    (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCApiVoice.lua'),
+    (Join-Path $Client 'SCApiPeople13.lua'),
+    (Join-Path $ProjectRoot 'tests/api/people13_harness.lua')) }
+@{ Name = 'api-people13-folk-context'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCAddonFolk.lua'),
+    (Join-Path $ProjectRoot 'tests/api/people13_folk_context_harness.lua')) }
+@{ Name = 'api-hired-hand-example'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $ProjectRoot 'tests/api/hired_hand_example_fixture.lua'),
+    (Join-Path $ProjectRoot 'addons/examples/hired-hand/42/media/lua/shared/LFExampleHiredHand.lua'),
+    (Join-Path $ProjectRoot 'tests/api/hired_hand_example_harness.lua')) }
+@{ Name = 'api-work'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCTransaction.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCOrderContract.lua'),
+    (Join-Path $Shared 'SCOrderRegistry.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Client 'SCGuardPost.lua'),
+    (Join-Path $Client 'SCCommands.lua'),
+    (Join-Path $Client 'SCApiWork.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_work_harness.lua')) }
 @{ Name = 'api-folk-event-payload'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
@@ -1244,6 +1319,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCCompanionLife.lua'),
     (Join-Path $Core 'companion_life_harness.lua')) }

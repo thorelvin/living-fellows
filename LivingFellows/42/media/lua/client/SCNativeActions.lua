@@ -4262,9 +4262,23 @@ function actions.cancelStuckClimb(actor)
     return true, "stuck_climb_cancelled"
 end
 
+-- Add-on timers use the same native work ledger as the stock feature starters.
+function actions.trackAddonWork(actor, record)
+    if activeWork[actor] ~= nil then return false end
+    record.addonWork, record.kind, record.startedAt = true, record.id, nowMs()
+    activeWork[actor] = record
+    return true
+end
+
+function actions.releaseAddonWork(actor, record)
+    if activeWork[actor] ~= record then return false end
+    activeWork[actor] = nil
+    return true
+end
+
 function actions.isWorkActive(actor)
     local record = actor and activeWork[actor] or nil
-    return record ~= nil and workActionIsActive(actor, record)
+    return record ~= nil and (record.addonWork == true or workActionIsActive(actor, record))
 end
 
 function actions.workActionStatus(actor, expectedJobId)
@@ -4283,6 +4297,7 @@ end
 function actions.finishWork(actor)
     local record = actor and activeWork[actor] or nil
     if not record then return true, "no_tracked_work" end
+    if record.addonWork then return false, "addon_work_owner_required" end
     if workActionIsActive(actor, record) then return false, "work_action_still_active" end
     if record.closeSkillBook then record.closeSkillBook() end
     local restored, reason = restoreWorkInventory(actor, record)
@@ -4297,6 +4312,7 @@ end
 function actions.cancelWork(actor, reason)
     local record = actor and activeWork[actor] or nil
     if not record then return true, reason or "no_tracked_work" end
+    if record.addonWork then return SC.AddonTimedActions.cancel(actor, reason) end
     local proof = record.trapping
     if proof then
         proof.cancelled = true
@@ -4330,8 +4346,13 @@ function actions.cancelWork(actor, reason)
 end
 
 function actions.resetWork(actor)
-    if actor ~= nil then activeWork[actor] = nil
-    else activeWork = setmetatable({}, { __mode = "k" }) end
+    if actor ~= nil then
+        if SC.AddonTimedActions then SC.AddonTimedActions.retire(actor) end
+        activeWork[actor] = nil
+    else
+        if SC.AddonTimedActions then SC.AddonTimedActions.reset() end
+        activeWork = setmetatable({}, { __mode = "k" })
+    end
 end
 
 function actions.workKind(actor)
@@ -4555,6 +4576,11 @@ function actions.activityStatus(actor)
         return "active", "crisis", "drink_bleach", final.startedAt
     end
     local work = activeWork[actor]
+    if work and work.addonWork then
+        local phase, owner, name, at = SC.AddonTimedActions.activity(actor, work)
+        if phase ~= "none" then return phase, owner, name, at end
+        work = nil
+    end
     if work then
         if workActionIsActive(actor, work) then
             work.resultPendingAt = nil
@@ -5004,6 +5030,7 @@ function actions.releaseActor(actor)
     SC.NativeCombatActions.retireEquipment(actor)
     SC.NativeMedicalActions.retireActor(actor)
     SC.NativeHabitActions.retireActor(actor)
+    if SC.AddonTimedActions then SC.AddonTimedActions.retire(actor) end
     activeWork[actor] = nil
     activeNeeds[actor] = nil
     activeFinal[actor] = nil

@@ -5,7 +5,8 @@ SC.PeopleStrangers = Strangers
 
 local MAX_STRANGERS, DEFAULT_STAY = 2, 24
 local settings, bindings, terminal = {}, {}, {}
-local ownerPresent
+local ownerPresent, startupRecruitment
+local currentBindings = {}
 local terminalCount = 0
 local notices, noticeOrder, delivered, deliveryOrder = {}, {}, {}, {}
 
@@ -103,6 +104,21 @@ function Strangers.bindRecruitment(owner, key, callback)
     return true
 end
 
+function Strangers.bindStartupRecruitment(resolve)
+    startupRecruitment = resolve
+end
+
+function Strangers.bindCurrentRecruitment(id, owner, key, callback)
+    local state = settings[id]
+    if terminal[id] or (state and (state.checking or state.removalActor)) then return false end
+    currentBindings[id] = { owner = owner, key = key, callback = callback }
+    return true
+end
+
+function Strangers.clearCurrentRecruitment(id)
+    currentBindings[id] = nil
+end
+
 local function say(record, topic, channel)
     if not ownedTopic(topic, record.source) or not record.actor
         or not SC.Dialogue or not SC.Dialogue.has(topic) then return end
@@ -132,8 +148,12 @@ function Strangers.canRecruit(record)
         or record.runtime and record.runtime.removalPending then return false end
     if not record.personRecruitGuarded then return true end
     if state and state.checking then return false end
-    local callback = state and state.callback
-        or record.key and bindings[record.source .. ":" .. record.key]
+    local bound = currentBindings[record.id]
+    local current = bound and bound.owner == record.source and bound.key == record.key and bound.callback
+    local callback = current or (state and state.callback)
+        or (record.key and startupRecruitment and startupRecruitment(record))
+        or (record.key and bindings[record.source .. ":" .. record.key])
+    local actor = record.actor
     local allowed, passed
     if callback then
         state = state or {}
@@ -142,10 +162,14 @@ function Strangers.canRecruit(record)
         passed, allowed = pcall(callback, record.id)
         state.checking = nil
     end
-    if passed and allowed == true and SC.Registry.byId(record.id) == record then return true end
+    if passed and allowed == true and SC.Registry.byId(record.id) == record and record.actor == actor
+        and Strangers.is(record) and not terminal[record.id]
+        and not (record.runtime and record.runtime.removalPending) then return true end
     noteOnce(record.id, "stranger recruitment deferred", callback and (passed and "declined" or "callback_error")
         or "callback_unavailable")
-    if record.personRefusal then say(record, record.personRefusal, "refusedAt") end
+    if record.personRefusal and record.actor == actor and SC.Registry.byId(record.id) == record then
+        say(record, record.personRefusal, "refusedAt")
+    end
     return false
 end
 
@@ -205,7 +229,7 @@ local function stageTerminal(record, source, reason)
         at = U().nowMs(), reason = reason }
     terminal[record.id] = payload
     terminalCount = terminalCount + 1
-    settings[record.id] = nil
+    settings[record.id], currentBindings[record.id] = nil, nil
 end
 
 function Strangers.noteDeath(record)
@@ -300,6 +324,7 @@ end
 function Strangers.recruited(record)
     if record and customOwner(record.source) and record.personStayUntil ~= nil then
         settings[record.id] = nil
+        currentBindings[record.id] = nil
         record.personStayUntil, record.personRecruitGuarded = nil, nil
         record.personGreeting, record.personRefusal = nil, nil
         if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
@@ -315,9 +340,15 @@ local function settleQueued()
             terminal[id] = nil
             terminalCount = terminalCount - 1
             remember(delivered, deliveryOrder, id)
-            if SC.Lifecycle then
-                if payload.reason then SC.Lifecycle.notify("person.left", payload)
-                else SC.Lifecycle.notify("person.died", payload) end
+            local lifecycle = SC.Lifecycle
+            if lifecycle and payload.reason and lifecycle.has("person.left") then
+                lifecycle.notify("person.left", {
+                    id = payload.id, key = payload.key, source = payload.source, reason = payload.reason, at = payload.at,
+                })
+            elseif lifecycle and not payload.reason and lifecycle.has("person.died") then
+                lifecycle.notify("person.died", {
+                    id = payload.id, key = payload.key, source = payload.source, at = payload.at,
+                })
             end
         end
     end
@@ -333,7 +364,7 @@ function Strangers.pulse()
 end
 
 function Strangers.reset()
-    settings, terminal, terminalCount = {}, {}, 0
+    settings, currentBindings, terminal, terminalCount = {}, {}, {}, 0
     notices, noticeOrder, delivered, deliveryOrder = {}, {}, {}, {}
 end
 

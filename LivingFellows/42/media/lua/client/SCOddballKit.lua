@@ -132,7 +132,7 @@ SC.Oddballs = SC.Oddballs or {}
 
 -- Direct contact makes the encounter visible. Faction-backed contact also
 -- records the day and nearest street, including on later contacts.
-function SC.Oddballs.markMet(group, how)
+function SC.Oddballs.markMet(group, how, actor)
     local discovered = type(group) == "table" and group.discovered == true
     local met, reason
     if how == "direct" then
@@ -147,7 +147,16 @@ function SC.Oddballs.markMet(group, how)
     if met == true and not discovered and group.discovered == true and lifecycle
         and lifecycle.has("folk.met") and type(group.oddball) == "table" then
         local folk = lifecycle.folkEventId(group.oddball.id)
-        if folk then lifecycle.notify("folk.met", { folk = folk }) end
+        if folk then
+            local person
+            if folk ~= "builtin" and actor and SC.PeopleStrangers then
+                local id = SC.Registry.idOf(actor)
+                local record = id and SC.Registry.byId(id)
+                local _, definition = SC.PeopleStrangers.source(record)
+                if record and record.actor == actor and record.factionId == group.id and definition == folk then person = id end
+            end
+            lifecycle.notify("folk.met", { folk = folk }, { person = person })
+        end
     end
     if reason ~= nil then return met, reason end
     return met

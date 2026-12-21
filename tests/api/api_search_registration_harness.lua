@@ -20,7 +20,7 @@ local function expectRefusal(handle, definition, expected, expectedPath)
         "expected " .. expected .. " at " .. tostring(expectedPath) .. ", received " .. tostring(reason) .. " at " .. tostring(path))
 end
 
-assert(API.version == "1.2" and API.supports("1.0") and API.supports("1.1") and API.supports("1.2"),
+assert(API.supports("1.2") and API.supports("1.0") and API.supports("1.1") and API.supports("1.2"),
     "Search requires API 1.2 while retaining earlier handles")
 local zeta = addOn("zeta.example", "1.2")
 local alpha = addOn("alpha.example", "1.2")

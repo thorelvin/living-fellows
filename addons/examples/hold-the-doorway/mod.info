@@ -1,0 +1,4 @@
+name=Hold the Doorway
+id=LivingFellowsHoldTheDoorway
+modversion=1.0.0
+require=\LivingFellows

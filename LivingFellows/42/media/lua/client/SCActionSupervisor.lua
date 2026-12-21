@@ -549,7 +549,7 @@ local function runCancel(token, reason, force, terminalFailure, recoveryAttempt)
         end
         if accepted ~= true then
             token.cancelling = false
-            if obligation then
+            if obligation or force and token.verifiedCancel then
                 obligation = retainRollback(token, reason, terminalFailure,
                     callbackReason or "cancel_rejected")
                 return false, obligation.exhausted and "rollback_quarantined"
@@ -934,6 +934,7 @@ function Supervisor.begin(actor, spec)
         posePassengerVehicle = poseVehicle, posePassengerSeat = poseSeat,
         onCancel = spec.onCancel,
         cancelVerified = spec.cancelVerified,
+        verifiedCancel = spec.verifiedCancel == true and type(spec.cancelVerified) == "function",
         deadlines = type(spec.deadlines) == "table" and spec.deadlines or nil,
         deadlineClock = type(spec.deadlineClock) == "function" and spec.deadlineClock or nil,
         allowedActions = type(spec.allowedActions) == "table" and spec.allowedActions or {},

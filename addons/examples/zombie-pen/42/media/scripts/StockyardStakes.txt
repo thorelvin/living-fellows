@@ -1,0 +1,12 @@
+module LFExampleZombiePen
+{
+    item StockyardStakes
+    {
+        DisplayCategory = Gardening,
+        DisplayName = Stockyard stakes,
+        ItemType = base:normal,
+        Weight = 0.5,
+        Icon = Stake,
+        Tooltip = Tooltip_StockyardStakes,
+    }
+}

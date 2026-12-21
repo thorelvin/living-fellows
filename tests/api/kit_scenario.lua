@@ -224,6 +224,12 @@ local samples = {
     serial = 1, reason = "dismissed", trip = "kit-trip", kind = "scout",
     members = { "sc-kit-companion" }, outcome = "completed", job = "job:1",
 }
+local lifecycleSamples = {
+    ["spawn.finished"] = { request = 1, how = "appear", recruited = false,
+        source = "example.kit", outcome = "spawned", id = "sc-kit-person" },
+    ["person.left"] = { id = "sc-kit-person", source = "example.kit", reason = "addon_missing", at = SC_TEST_CLOCK },
+    ["person.died"] = { id = "sc-kit-person", source = "example.kit", at = SC_TEST_CLOCK },
+}
 local workKinds = {
     ["job.started"] = "sort", ["job.finished"] = "sort",
     ["activity.started"] = "resting", ["activity.finished"] = "resting",
@@ -244,9 +250,12 @@ for _, name in ipairs(names) do
     local payload, optional = {}, {}
     for _, key in ipairs(contract.optional or {}) do optional[key] = true end
     for key in pairs(contract.fields) do
-        local value = key == "kind" and workKinds[name] or samples[key]
+        local example = lifecycleSamples[name]
+        local value = example and example[key]
+        if not example then value = key == "kind" and workKinds[name] or samples[key] end
         if value ~= nil or not optional[key] then
-            payload[key] = assert(value, "missing kit sample for " .. name .. "." .. key)
+            assert(value ~= nil, "missing kit sample for " .. name .. "." .. key)
+            payload[key] = value
         end
     end
     SC.Lifecycle.notify(name, payload)

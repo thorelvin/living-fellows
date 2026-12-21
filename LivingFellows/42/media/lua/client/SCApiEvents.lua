@@ -61,6 +61,18 @@ local hooks = {
         if fn then Lifecycle.on("folk.recruited", "api", fn)
         else Lifecycle.off("folk.recruited", "api") end
     end,
+    ["spawn.finished"] = function(fn)
+        if fn then Lifecycle.on("spawn.finished", "api", fn)
+        else Lifecycle.off("spawn.finished", "api") end
+    end,
+    ["person.left"] = function(fn)
+        if fn then Lifecycle.on("person.left", "api", fn)
+        else Lifecycle.off("person.left", "api") end
+    end,
+    ["person.died"] = function(fn)
+        if fn then Lifecycle.on("person.died", "api", fn)
+        else Lifecycle.off("person.died", "api") end
+    end,
     ["game.ready"] = function(fn)
         if fn then Lifecycle.on("game.ready", "api", fn)
         else Lifecycle.off("game.ready", "api") end
@@ -107,8 +119,53 @@ local function membersCopy(source)
     if seen == #source then return copy end
 end
 
+local personEvents = { ["person.left"] = true, ["person.died"] = true, ["spawn.finished"] = true }
+
+local function addonSource(value)
+    return type(value) == "string" and value ~= "builtin"
+        and SC.StableValue.isAddonKind(value .. ":event")
+end
+
+local function copyPersonPayload(name, source)
+    if not addonSource(source.source) or source.key ~= nil and not SC.StableValue.isAddonName(source.key) then return end
+    if name == "spawn.finished" then
+        local request, how, outcome = source.request, source.how, source.outcome
+        if not SC.StableValue.isFinite(request) or request < 1 or request > 10000000 or request % 1 ~= 0
+            or (how ~= "appear" and how ~= "walk_in") or type(source.recruited) ~= "boolean" then return end
+        if outcome == "spawned" then
+            if not id(source.id) or source.reason ~= nil then return end
+        elseif outcome == "failed" then
+            if source.id ~= nil or not SC.People or not SC.People.isSpawnFailure(source.reason) then return end
+        else
+            return
+        end
+        return { request = request, key = source.key, source = source.source, how = how, recruited = source.recruited,
+            outcome = outcome, id = source.id, reason = source.reason }
+    end
+    if not id(source.id) or not SC.StableValue.isFinite(source.at) or source.at < 0 then return end
+    if name == "person.left" and source.reason ~= "stay_ended" and source.reason ~= "addon_missing" then return end
+    return { id = source.id, key = source.key, source = source.source, at = source.at,
+        reason = name == "person.left" and source.reason or nil }
+end
+
+local function copyAdditions(name, payload, source)
+    if type(source) ~= "table" or getmetatable(source) ~= nil then source = nil end
+    if name == "companion.recruited" or name == "companion.left" then
+        local owner = source and source.source
+        local key = source and source.key
+        local addon = addonSource(owner)
+        return { source = addon and owner or "builtin",
+            key = name == "companion.recruited" and addon and SC.StableValue.isAddonName(key) and key or nil }
+    elseif name == "companion.died" and source and source.cause == "zombified" then
+        return { cause = source.cause }
+    elseif name == "folk.met" and payload.folk ~= "builtin" and source and id(source.person) then
+        return { person = source.person }
+    end
+end
+
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
+    if personEvents[name] then return copyPersonPayload(name, source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}
@@ -152,14 +209,15 @@ local function push(entry)
     if entry.record then privateCount = privateCount + 1 end
 end
 
-local function enqueue(name, source)
+local function enqueue(name, source, additions)
     -- Runtime also notifies its internal listeners on a bridge-disabled commit.
     if name == "game.ready" and (not SC.State or SC.State.active ~= true) then return end
     local channel = listeners[name]
     if not channel then return end
     local payload = copyPayload(name, source)
     if not payload then return end
-    push({ channel = channel, targets = channel.ordered, cursor = 1, name = name, data = payload })
+    push({ channel = channel, targets = channel.ordered, cursor = 1, name = name, data = payload,
+        additions = copyAdditions(name, payload, additions) })
 end
 
 local adjustSchedule
@@ -186,6 +244,12 @@ local function deliver(_, remaining)
             if entry.cursor > #entry.targets then pop() end
             if entry.channel.byId[target.record.id] == target and Host.isActive(target.record) then
                 local data = copyPayload(entry.name, entry.data)
+                if target.public13 and entry.additions then
+                    for field, value in pairs(entry.additions) do data[field] = value end
+                elseif not target.public13 and entry.name == "order.changed" then
+                    if SC.StableValue.isAddonKind(data.order) then data.order = "other" end
+                    if SC.StableValue.isAddonKind(data.previous) then data.previous = "other" end
+                end
                 Host.guard(target.record, "events", entry.name, target.callback, data)
             end
         end
@@ -325,8 +389,11 @@ local function attach(record, name, callback)
         channel = { byId = {} }
         listeners[name] = channel
     end
-    if callback then channel.byId[record.id] = { record = record, callback = callback }
-    else channel.byId[record.id] = nil end
+    if callback then
+        channel.byId[record.id] = { record = record, callback = callback, public13 = Host.isPublic13(record) }
+    else
+        channel.byId[record.id] = nil
+    end
     local ordered = {}
     for _, subscription in pairs(channel.byId) do ordered[#ordered + 1] = subscription end
     table.sort(ordered, function(a, b) return a.record.id < b.record.id end)
@@ -341,7 +408,7 @@ local function attach(record, name, callback)
             adjustSchedule()
         end
     elseif opening then
-        hooks[name](function(payload) enqueue(name, payload) end)
+        hooks[name](function(payload, additions) enqueue(name, payload, additions) end)
         Work.updateAdapter(name)
         attached = attached + 1
         if attached == 1 and privateCount == 0 and not deliveringPrivate then adjustSchedule() end

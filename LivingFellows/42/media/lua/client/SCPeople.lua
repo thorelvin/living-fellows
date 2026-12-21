@@ -44,14 +44,18 @@ local function validKey(key, owner)
 end
 
 local function point(value)
-    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil end
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "at" end
     for key in pairs(value) do
-        if key ~= "x" and key ~= "y" and key ~= "z" then return nil end
+        if key ~= "x" and key ~= "y" and key ~= "z" then
+            return nil, type(key) == "string" and "at." .. key or "at"
+        end
     end
     for _, key in ipairs({ "x", "y", "z" }) do
-        if not SC.StableValue.isFinite(value[key]) or math.abs(value[key]) > 1000000 then return nil end
+        if not SC.StableValue.isFinite(value[key]) or math.abs(value[key]) > 1000000 then
+            return nil, "at." .. key
+        end
     end
-    if math.floor(value.z) ~= value.z then return nil end
+    if math.floor(value.z) ~= value.z then return nil, "at.z" end
     return { x = value.x, y = value.y, z = value.z }
 end
 
@@ -163,7 +167,7 @@ local function idInUse(id)
     return false
 end
 
-local function stage(owner, recruited, how, at, key, existingId)
+local function stage(owner, recruited, how, at, key, existingId, public, guarded)
     local room, refusal = People.hasRoom(owner)
     if not room then return nil, refusal end
     if key then
@@ -189,6 +193,7 @@ local function stage(owner, recruited, how, at, key, existingId)
     candidate.requests[handle] = {
         id = id, owner = owner, recruited = recruited, how = how, state = "pending", at = at, key = key,
         previousNamed = key and candidate.named[key] or nil,
+        public = public == true or nil, guarded = guarded == true or nil,
     }
     if key then candidate.named[key] = { id = id, request = handle } end
     if not publish(candidate) then return nil, "spawn_interrupted" end
@@ -209,7 +214,18 @@ local function trimHistory(candidate)
     for index = 1, #terminal - MAX_HISTORY do candidate.requests[terminal[index]] = nil end
 end
 
-local function settle(handle, outcome, reason)
+local function publishSpawnFinished(handle, request)
+    local lifecycle = SC.Lifecycle
+    if request.public == true and lifecycle and lifecycle.has("spawn.finished") then
+        lifecycle.notify("spawn.finished", {
+            request = handle, key = request.key and request.key:sub(#request.owner + 2), source = request.owner,
+            how = request.how, recruited = request.recruited, outcome = request.state,
+            id = request.state == "spawned" and request.id or nil, reason = request.reason,
+        })
+    end
+end
+
+local function settle(handle, outcome, reason, deferEvent)
     local candidate = copy(ledger)
     if not candidate then return false end
     local request = candidate.requests[handle]
@@ -221,19 +237,33 @@ local function settle(handle, outcome, reason)
     end
     request.previousNamed = nil
     trimHistory(candidate)
-    return publish(candidate)
+    if not publish(candidate) then return false end
+    local strangers = SC.PeopleStrangers
+    if outcome == "failed" and request.guarded and strangers then
+        strangers.clearCurrentRecruitment(request.id)
+    end
+    if not deferEvent then publishSpawnFinished(handle, request) end
+    return request
+end
+
+function People.isSpawnFailure(reason)
+    return reasons[reason] == true
 end
 
 local function primary()
     return type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
 end
 
-local function nativeSquare(square)
+local function welcomeSquare(square)
     if not square then return false end
     return U().call(square, "isFree", false) == true
         and U().call(square, "TreatAsSolidFloor") == true
         and U().call(square, "isSafeToSpawn") == true
         and not U().call(square, "getVehicleContainer")
+end
+
+local function arrivalOrigin(square)
+    return U().isSafeSpawnSquare(square) and not U().call(square, "getVehicleContainer")
 end
 
 local function unseen(square, player)
@@ -252,18 +282,18 @@ local function locate(how, at, player)
     local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
     if not target then return nil, "square_unavailable" end
     if how == "appear" then
-        if nativeSquare(target) and SC.SpawnSafety.checkArrival(target) then return target, nil, at end
+        if arrivalOrigin(target) and SC.SpawnSafety.checkArrival(target) then return target, nil, at end
         return nil, "square_unsafe"
     end
     if not SC.Navigation or not SC.Navigation.findPath then return nil, "square_unavailable" end
-    if not nativeSquare(target) then
+    if not welcomeSquare(target) then
         for _, offset in ipairs({ {1, 0}, {-1, 0}, {0, 1}, {0, -1} }) do
             local nearby = U().gridSquare(math.floor(at.x) + offset[1],
                 math.floor(at.y) + offset[2], at.z)
-            if nativeSquare(nearby) then target = nearby; break end
+            if welcomeSquare(nearby) then target = nearby; break end
         end
     end
-    if not nativeSquare(target) or not SC.SpawnSafety.checkArrival(target) then return nil, "square_unsafe" end
+    if not welcomeSquare(target) or not SC.SpawnSafety.checkArrival(target) then return nil, "square_unsafe" end
     local tx, ty, tz = U().position(target)
     local welcome = { x = tx, y = ty, z = tz }
 
@@ -273,7 +303,7 @@ local function locate(how, at, player)
             local angle = index * math.pi / 4
             local square = U().gridSquare(math.floor(at.x + math.cos(angle) * radius),
                 math.floor(at.y + math.sin(angle) * radius), at.z)
-            if nativeSquare(square) and unseen(square, player) then
+            if arrivalOrigin(square) and unseen(square, player) then
                 checks = checks + 1
                 if SC.SpawnSafety.checkArrival(square) then
                     local path = SC.Navigation.findPath(square, target, { nodeBudget = 192, reachabilityOnly = true })
@@ -301,7 +331,9 @@ local function dispatch(handle, square, profile, onFinish)
         session.ticket = ticket
         return true
     end
-    session.failed, session.reason = true, "spawn_interrupted"
+    local request = ledger.requests[handle]
+    session.failed = true
+    session.reason = request and request.public and reasons[reason] and reason or "spawn_interrupted"
     if settle(handle, "failed", session.reason) then active[handle] = nil end
     return false, reason or session.reason
 end
@@ -329,21 +361,31 @@ local function multiplayer()
         or (type(isServer) == "function" and isServer())
 end
 
-function People.spawn(request, onFinish)
+function People.spawn(request, onFinish, public)
     if multiplayer() then return nil, "multiplayer_unsupported" end
-    if type(request) ~= "table" or getmetatable(request) ~= nil
-        or not validOwner(request.owner)
-        or request.how ~= "appear" and request.how ~= "walk_in"
-        or type(request.recruited) ~= "boolean" then return nil, "spawn_invalid" end
+    if type(request) ~= "table" or getmetatable(request) ~= nil then
+        return nil, "spawn_invalid", public and "request" or nil
+    end
+    if not validOwner(request.owner) or public and request.owner == "builtin" then
+        return nil, "spawn_invalid", public and "owner" or nil
+    end
+    if request.how ~= "appear" and request.how ~= "walk_in" then
+        return nil, "spawn_invalid", public and "how" or nil
+    end
+    if type(request.recruited) ~= "boolean" then
+        return nil, "spawn_invalid", public and "recruited" or nil
+    end
     for field in pairs(request) do
-        if not requestFields[field] then return nil, "spawn_invalid", tostring(field) end
+        if not requestFields[field] then
+            return nil, "spawn_invalid", type(field) == "string" and field or "request"
+        end
     end
     local persistence = SC.Persistence
     if persistence and persistence.restoreStatus and persistence.restoreStatus() ~= true then
         return nil, "spawn_interrupted"
     end
-    local at = point(request.at)
-    if not at then return nil, "spawn_invalid", "at" end
+    local at, atPath = point(request.at)
+    if not at then return nil, "spawn_invalid", public and atPath or "at" end
     local key
     if request.key ~= nil then
         if request.owner == "builtin" or not SC.StableValue.isAddonName(request.key) then
@@ -367,9 +409,10 @@ function People.spawn(request, onFinish)
     if not setup then return nil, reason, path end
     local player = primary()
     local square, unavailable, welcome = locate(request.how, at, player)
-    if not square then return nil, unavailable end
-    local handle, id = stage(request.owner, request.recruited, request.how, welcome, key)
-    if not handle then return nil, id end
+    if not square then return nil, unavailable, public and "at" or nil end
+    local guarded = public == true and not request.recruited and type(options) == "table" and options.canRecruit ~= nil
+    local handle, id = stage(request.owner, request.recruited, request.how, welcome, key, nil, public, guarded)
+    if not handle then return nil, id, public and id == "spawn_key_taken" and "key" or nil end
     local built, profile, setupFailure, setupPath = pcall(SC.PeopleSetup.profile, id,
         request.recruited, request.owner, request.key, setup)
     if not built or type(profile) ~= "table" then
@@ -377,6 +420,7 @@ function People.spawn(request, onFinish)
         if not settle(handle, "failed", refused) then
             active[handle] = { failed = true, reason = refused }
         end
+        if public then return handle end
         return nil, refused, setupPath
     end
     local initialize = profile.initialize
@@ -398,13 +442,19 @@ function People.spawn(request, onFinish)
         if onFinish then onFinish(result) end
     end
     local started, failure = dispatch(handle, square, profile, completed)
-    if not started then return nil, reasons[failure] and failure or "spawn_interrupted" end
+    if not started and not public then return nil, reasons[failure] and failure or "spawn_interrupted" end
     return handle
 end
 
-function People.spawnStatus(handle)
-    local row = ledger.requests[handle]
-    if not row then return nil, "spawn_interrupted" end
+function People.spawnStatus(handle, owner)
+    local row = serial(handle, MAX_SEQUENCE) and handle > 0 and ledger.requests[handle] or nil
+    if owner ~= nil then
+        if not row or row.owner ~= owner or row.public ~= true then
+            return "failed", "spawn_not_found"
+        end
+    elseif not row then
+        return nil, "spawn_interrupted"
+    end
     if row.state == "spawned" then return row.state, row.id end
     return row.state, row.reason
 end
@@ -415,6 +465,31 @@ function People.find(owner, key)
     if not row then return nil end
     if row.fate then return nil, row.fate end
     return row.id
+end
+
+function People.recruitmentCandidate(owner, key)
+    if not validOwner(owner) or owner == "builtin" or not SC.StableValue.isAddonName(key) then return nil end
+    local full = owner .. ":" .. key
+    local named = ledger.named[full]
+    if not named or named.fate then return nil end
+    local record = SC.Registry.byId(named.id)
+    local pending = SC.Persistence and SC.Persistence.pendingPeopleRecord
+    if not record and pending then record = pending(named.id) end
+    if record then
+        local strangers = SC.PeopleStrangers
+        if strangers and strangers.is(record) and record.personRecruitGuarded == true
+            and not (record.runtime and record.runtime.removalPending)
+            and not (record.actor and U().isDead(record.actor))
+            and record.id == named.id and record.source == owner and record.key == key then
+            return named.id
+        end
+        return nil
+    end
+    local request = ledger.requests[named.request]
+    if request and request.state == "pending" and request.public and request.guarded
+        and request.id == named.id and request.owner == owner and request.key == full then
+        return named.id
+    end
 end
 
 local function applyFate(key, id, fate)
@@ -484,7 +559,7 @@ local function settlePerson(request, record)
         if SC.Guidance and SC.Guidance.report then
             SC.Guidance.report("recruited", { actor = record.actor, player = primary() })
         end
-        if SC.Lifecycle then SC.Lifecycle.publishRecruitment(record.id) end
+        if SC.Lifecycle then SC.Lifecycle.publishRecruitment(record.id, nil, record.source, record.key) end
     end
     if request.how == "walk_in" then
         if request.recruited then
@@ -495,16 +570,7 @@ local function settlePerson(request, record)
     end
 end
 
-local function finish(handle, session, request)
-    local record = SC.Registry.byId(request.id)
-    local success = session.actor ~= nil and owns(record, request) and record.actor == session.actor and isLive(record)
-    local reason = not success and (session.reason or "spawn_interrupted") or nil
-    if not settle(handle, success and "spawned" or "failed", reason) then return end
-    active[handle] = nil
-    if request.how == "radio" then
-        if session.onFinish then session.onFinish(success, session.actor) end
-        return
-    end
+local function finishPerson(handle, session, request, record, success, reason)
     if success then settlePerson(request, record) end
     if session.onFinish then
         if success then
@@ -513,6 +579,26 @@ local function finish(handle, session, request)
         else
             session.onFinish({ request = handle, reason = reason })
         end
+    end
+end
+
+local function finish(handle, session, request)
+    local record = SC.Registry.byId(request.id)
+    local success = session.actor ~= nil and owns(record, request) and record.actor == session.actor and isLive(record)
+    local reason = not success and (session.reason or "spawn_interrupted") or nil
+    local completed = settle(handle, success and "spawned" or "failed", reason, true)
+    if not completed then return end
+    active[handle] = nil
+    if request.how == "radio" then
+        if session.onFinish then session.onFinish(success, session.actor) end
+    elseif completed.public then
+        -- The public event follows recruitment and neutral activation. The
+        -- durable result still needs reporting if a post-commit effect throws.
+        local okay, failure = pcall(finishPerson, handle, session, request, record, success, reason)
+        publishSpawnFinished(handle, completed)
+        if not okay then error(failure, 0) end
+    else
+        finishPerson(handle, session, request, record, success, reason)
     end
 end
 
@@ -599,6 +685,8 @@ local function accepted(source)
             or not states[row.state] or not methods[row.how] or type(row.recruited) ~= "boolean"
             or not point(row.at) or (row.key ~= nil and not validKey(row.key, row.owner))
             or (row.reason ~= nil and not reasons[row.reason])
+            or (row.public ~= nil and (row.public ~= true or row.owner == "builtin" or row.how == "radio"))
+            or (row.guarded ~= nil and (row.guarded ~= true or row.public ~= true or row.recruited))
             or (row.settled ~= nil and (row.state == "pending" or not serial(row.settled, value.revision)
                 or row.settled == 0))
             or (row.how == "radio" and row.owner ~= "builtin") then return nil end

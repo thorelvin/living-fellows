@@ -35,20 +35,26 @@ Lifecycle.contracts = {
     ["persistence-after-restore"] = { kind = "notify", public = false, args = {},
         senders = { "SCPersistence.notifyRestored" } },
     ["companion.recruited"] = { kind = "notify", public = true, payload = { "companion", "at" },
+        additions = { "source", "key" },
         senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
-    ["folk.met"] = { kind = "notify", public = true, payload = { "folk" },
+    ["folk.met"] = { kind = "notify", public = true, payload = { "folk" }, additions = { "person" },
         senders = { "SCOddballKit.SC.Oddballs.markMet" } },
     ["folk.recruited"] = { kind = "notify", public = true, payload = { "folk", "companion" },
         senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
-    ["person.left"] = { kind = "notify", public = false, args = { "payload" },
+    ["person.left"] = { kind = "notify", public = true, payload = { "id", "key", "source", "reason", "at" },
         senders = { "SCPeopleStrangers.settleQueued" } },
-    ["person.died"] = { kind = "notify", public = false, args = { "payload" },
+    ["person.died"] = { kind = "notify", public = true, payload = { "id", "key", "source", "at" },
         senders = { "SCPeopleStrangers.settleQueued" } },
+    ["spawn.finished"] = { kind = "notify", public = true,
+        payload = { "request", "key", "source", "how", "recruited", "outcome", "id", "reason" },
+        senders = { "SCPeople.publishSpawnFinished" } },
     ["companion-recruitment"] = { kind = "notify", public = false, args = { "payload" },
         senders = { "SCLifecycle.Lifecycle.publishRecruitment" } },
     ["companion.died"] = { kind = "notify", public = true, payload = { "companion", "at" },
+        additions = { "cause" },
         senders = { "SCRuntime.vitalsTask" } },
     ["companion.left"] = { kind = "notify", public = true, payload = { "companion", "reason", "at" },
+        additions = { "source" },
         senders = { "SCLifecycle.Lifecycle.publishDeparture" } },
     ["order.changed"] = { kind = "notify", public = true,
         payload = { "companion", "order", "previous", "serial" },
@@ -163,7 +169,7 @@ end
 function Lifecycle.publishRecruitment(id, definitionId, source, key)
     if Lifecycle.has("companion.recruited") then
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
-        Lifecycle.notify("companion.recruited", { companion = id, at = at })
+        Lifecycle.notify("companion.recruited", { companion = id, at = at }, { source = source or "builtin", key = key })
     end
     if type(source) == "string" and source ~= "builtin" and Lifecycle.has("companion-recruitment") then
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
@@ -175,10 +181,12 @@ function Lifecycle.publishRecruitment(id, definitionId, source, key)
     end
 end
 
-function Lifecycle.publishDeparture(id, reason)
+function Lifecycle.publishDeparture(id, reason, source, definitionId)
     if Lifecycle.has("companion.left") then
+        local folk = not source and Lifecycle.folkEventId(definitionId)
+        if folk and folk ~= "builtin" then source = folk:match("^([^:]+):") end
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
-        Lifecycle.notify("companion.left", { companion = id, reason = reason, at = at })
+        Lifecycle.notify("companion.left", { companion = id, reason = reason, at = at }, { source = source or "builtin" })
     end
 end
 

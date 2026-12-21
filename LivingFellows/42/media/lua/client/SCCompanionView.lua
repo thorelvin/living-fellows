@@ -273,6 +273,8 @@ function View.snapshot(id, player, public, includePeople, details)
         snapshot.z = coordinate(actor, "getZ")
     end
     if details then
+        if SC.OrderRegistry and SC.OrderRegistry.isAddonOrderRegistered
+            and SC.OrderRegistry.isAddonOrderRegistered(row.order) then snapshot.order = row.order end
         local source, folk
         if strangers and strangers.source then source, folk = strangers.source(record) end
         addDetails(snapshot, record, actor, source, folk)

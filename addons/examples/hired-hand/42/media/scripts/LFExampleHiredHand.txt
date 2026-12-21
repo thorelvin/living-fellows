@@ -1,0 +1,29 @@
+module LFExampleHiredHand
+{
+    item HiringNotice
+    {
+        DisplayCategory = Literature,
+        ItemType = base:normal,
+        Weight = 0.01,
+        Icon = Paper,
+        WorldStaticModel = SheetOfPaper,
+        Tooltip = Tooltip_LFExampleHiredHand_HiringNotice,
+    }
+
+    craftRecipe LF_WriteHiringNotice
+    {
+        timedAction = Making,
+        time = 30,
+        Tags = AnySurfaceCraft,
+        category = Miscellaneous,
+        inputs
+        {
+            item 1 [Base.SheetPaper2],
+            item 1 [Base.Pencil;Base.Pen;Base.BluePen;Base.RedPen] mode:keep,
+        }
+        outputs
+        {
+            item 1 LFExampleHiredHand.HiringNotice,
+        }
+    }
+}

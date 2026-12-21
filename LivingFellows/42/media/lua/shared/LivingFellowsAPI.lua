@@ -6,7 +6,7 @@ if not SC.SearchDefinition and type(require) == "function" then require "SCSearc
 if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
-local version = "1.2"
+local version = "1.3"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host
@@ -129,6 +129,16 @@ function API.addons()
     return result
 end
 
+function Host.isPublic13(record)
+    local _, requested = apiVersion(record.api)
+    return requested ~= nil and requested >= 3
+end
+
+Host.fieldFailure = fieldFailure
+Host.registrationText = registrationText
+Host.checkQueuedText = checkQueuedText
+Host.unexpectedField = unexpectedField
+
 function Host.isActive(record)
     return record.bound == true and not record.disabled.all and SC.State ~= nil and SC.State.active == true
 end
@@ -188,6 +198,9 @@ local publicCatalog = {
         ["job.finished"] = true,
         ["job.started"] = true,
         ["order.changed"] = true,
+        ["person.died"] = true,
+        ["person.left"] = true,
+        ["spawn.finished"] = true,
         ["trip.departed"] = true,
         ["trip.returned"] = true,
     },
@@ -499,6 +512,9 @@ end
 
 local function setEvent(record, event, callback)
     if type(event) ~= "string" or not publicCatalog.events[event] then return false, "event_not_public" end
+    if not Host.isPublic13(record) and (event == "spawn.finished" or event == "person.left" or event == "person.died") then
+        return false, "event_not_public"
+    end
     if callback and Host.disabledReason(record, "events") then return false, "addon_disabled" end
     if Host.events then return Host.events.set(record, event, callback) end
     record.eventListeners = record.eventListeners or {}
@@ -523,7 +539,9 @@ local function companionHandle(record)
             return {}
         end,
         get = function(id)
-            if Host.views and Host.isActive(record) then return Host.views.get(id) end
+            if not Host.isActive(record) or not Host.views then return nil end
+            if Host.isPublic13(record) then return Host.views.readCompanion(id) end
+            return Host.views.get(id)
         end,
     }
 end
@@ -853,7 +871,7 @@ function API.addon(definition)
     }
     records[id] = record
     hasAddons = true
-    return {
+    local handle = {
         isActive = function() return Host.isActive(record) end,
         voice = voiceHandle(record),
         events = eventHandle(record),
@@ -869,6 +887,13 @@ function API.addon(definition)
         supplies = { define = function(specification) return registerSupply(record, specification) end },
         folk = { define = function(specification) return registerFolk(record, specification) end },
     }
+    if Host.isPublic13(record) then
+        require "SCApiPersonDefinitions13"
+        require "SCApiWorkDefinitions"
+        SC.ApiPersonDefinitions13.install(handle, record)
+        SC.ApiWorkDefinitions.install(handle, record)
+    end
+    return handle
 end
 
 function Host.registrationAllowed()
@@ -934,6 +959,10 @@ function Host.guard(record, surface, name, callback, ...)
     local disabled = Host.disabledReason(record, surface)
     if disabled then return false, disabled end
     return callbackResult(record, surface, name, false, pcall(callback, ...))
+end
+
+function Host.rejectCallback(record, surface, name, detail)
+    return callbackResult(record, surface, name, false, false, detail)
 end
 
 function Host.guardOnce(record, surface, name, callback, ...)

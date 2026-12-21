@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.448 - Living Fellows API 1.3
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add companion and stranger lifecycle calls, orders, behaviors, supervised timed actions, and four author examples. Add-ons requiring API 1.0 through 1.2 keep their existing callbacks.
+
 ## 0.27.447 - Person interactions and save recovery
 
 Bridge protocol 42.22-isocompanion-41.

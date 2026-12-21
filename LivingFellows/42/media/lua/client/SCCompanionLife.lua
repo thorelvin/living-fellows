@@ -104,7 +104,7 @@ local function publishDeparture(record)
         return
     end
     departed[record.id] = nil
-    SC.Lifecycle.publishDeparture(record.id, "sent_away")
+    SC.Lifecycle.publishDeparture(record.id, "sent_away", record.source, record.state and record.state.folk)
 end
 
 function Life.sendAway(id, reason)

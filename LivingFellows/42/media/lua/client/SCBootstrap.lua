@@ -284,6 +284,9 @@ require "SCUI"
 require "SCViewControl"
 require "SCSteering"
 require "SCInteractions"
+require "SCApiPeople13"
+require "SCAddonTimedActions"
+require "SCApiWork"
 require "SCUIContext"
 require "SCDiaryUI"
 require "SCTerminalLines"
@@ -700,7 +703,7 @@ local function onInitGlobalModData(isNewGame)
             SC.ApiHost.bindSearch(SC.SupplyCategories.add)
         end
         if SC.ApiHost.bindFolk and SC.ApiHost.hasAddons() then
-            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard))
+            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13))
         end
         SC.ApiHost.seal()
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then

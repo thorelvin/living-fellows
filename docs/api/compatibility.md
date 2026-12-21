@@ -6,7 +6,7 @@
 
 Living Fellows versions and API versions advance independently. An add-on declares the lowest API version it needs in `API.addon`. From the first Workshop release that includes the API, 1.x keeps published names, argument order, payload fields, return shapes and validation rules compatible. New releases can add names, fields and optional arguments. For an unsupported required version, API.addon returns api_version_unsupported and the api field. The console records both the requested and available versions.
 
-Living Fellows supports API 1.0, 1.1 and 1.2. Declare `api = "1.2"` for add-on Search categories, Strange Folk definitions or the `folk.met` and `folk.recruited` events. Declare `api = "1.1"` if the add-on uses `camp.get`, `jobs.define`, `downtime.define`, or the `job.started`, `job.finished`, `activity.started` or `activity.finished` events. Keep `api = "1.0"` when the add-on uses the original API alone. The supported baseline and all sample add-ons are checked together. [API reference](reference.md)
+Living Fellows supports API 1.0 through 1.3. Declare 1.3 for person lifecycle calls, extended companion reads and events, orders, behaviors or native timed actions. Declare `api = "1.2"` for add-on Search categories, Strange Folk definitions or the `folk.met` and `folk.recruited` events. Declare `api = "1.1"` if the add-on uses `camp.get`, `jobs.define`, `downtime.define`, or the `job.started`, `job.finished`, `activity.started` or `activity.finished` events. Keep `api = "1.0"` when the add-on uses the original API alone. The supported baseline and all sample add-ons are checked together. [API reference](reference.md)
 
 A function deprecated after the Workshop release continues working through 1.x and has a replacement listed in `API.deprecated`. The planned next major version will have a migration guide.
 
@@ -29,6 +29,8 @@ Each add-on owns one save section under its add-on ID. Save data lives in the ga
 With API 1.1, Living Fellows clears open jobs from a missing add-on when the world loads. Previously recorded downtime keeps its display label. Re-enable the same add-on to plan fresh work and recover its last saved data. For example, **Perimeter Walk** keeps the count of completed rounds for each companion and can queue a new round after you re-enable it. [Perimeter Walk example](../../addons/examples/perimeter-walk)
 
 In API 1.2, permanent Folk recruits stay with the party after their add-on is removed. Pre-recruitment encounters retire once they are out of sight and exchange recovery is clear. An active Search makes a recovery return with any cargo already collected if its category has been removed. [Folk removal](strange-folk.md#events-saves-and-removal) · [Search recovery](search-trips.md#reload-and-remove-the-add-on)
+
+In API 1.3, a placed recruit stays with the party when the add-on is removed. An unplaced request fails and an unrecruited stranger leaves once unseen. An order from a removed add-on returns to the companion's default. A named stranger's recruitment guard can be rebound by the original add-on after a restart. [People guide](people.md)
 
 Keep an ID stable across updates, or plan for the old ID's data to stay behind. Use a small version field in your own data if you expect its schema to evolve. Capture and restore receive plain values and tables. Each call has bounded depth, size and text length. A capture error keeps the last committed section without affecting the game's save.
 
