@@ -151,14 +151,14 @@ function M.cancel(actor,job,state,reason)
     return true
 end
 function M.startFarmManure(actor,tool,square,jobId,validate,commit)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or not ISPickupDung or type(validate)~="function" or validate(true)~=true then
         return false,"animal_manure_changed"
     end
-    local record,reason=native.prepareWorkInventory(actor,{tool},tool,nil)
+    local record,reason=workKit.prepareWorkInventory(actor,{tool},tool,nil)
     if not record then return false,reason end
     local made,action=pcall(ISPickupDung.new,ISPickupDung,actor,tool,square,1)
-    if not made or not action then native.restoreWorkInventory(actor,record) return false,"animal_manure_action_missing" end
+    if not made or not action then workKit.restoreWorkInventory(actor,record) return false,"animal_manure_action_missing" end
     local original=action.complete
     action.isValid=function(self) return self.character==actor and self.item==tool and validate(false)==true end
     action.complete=function(self)
@@ -168,7 +168,7 @@ function M.startFarmManure(actor,tool,square,jobId,validate,commit)
         return commit()==true
     end
     record.baseJobId=jobId
-    return native.queueTrackedWork(actor,action,record,"farm_animal_manure")
+    return workKit.queueTrackedWork(actor,action,record,"farm_animal_manure")
 end
 
 function M.update(actor,baseState,job,runtime,state)

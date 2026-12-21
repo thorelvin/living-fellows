@@ -207,17 +207,17 @@ end
 -- completion rather than comparing distant tank readings: an activated
 -- generator burns fuel while the companion is pouring.
 function Refuel.startGeneratorRefuel(actor, generator, item, jobId)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if actor == nil or generator == nil or item == nil
         or type(ISAddFuel) ~= "table" or type(ISAddFuel.new) ~= "function" then
         return false, "generator_refuel_action_unavailable"
     end
-    local record, reason = native.prepareWorkInventory(actor, { item }, item, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, { item }, item, nil)
     if not record then return false, reason end
     local created, timedAction = pcall(ISAddFuel.new,
         ISAddFuel, actor, generator, item)
     if not created or not timedAction or type(timedAction.complete) ~= "function" then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "generator_refuel_action_creation_failed"
     end
     local nativeValid, nativeComplete = timedAction.isValid, timedAction.complete
@@ -230,13 +230,13 @@ function Refuel.startGeneratorRefuel(actor, generator, item, jobId)
         return type(nativeValid) ~= "function" or nativeValid(self) == true
     end
     timedAction.complete = function(self)
-        local fluidOkay, fluid = native.invoke(item, "getFluidContainer")
-        local fuelOkay, fuelBefore = native.invoke(generator, "getFuel")
+        local fluidOkay, fluid = workKit.invoke(item, "getFluidContainer")
+        local fuelOkay, fuelBefore = workKit.invoke(generator, "getFuel")
         local canOkay, canBefore = false, nil
-        if fluidOkay then canOkay, canBefore = native.invoke(fluid, "getAmount") end
+        if fluidOkay then canOkay, canBefore = workKit.invoke(fluid, "getAmount") end
         local result = nativeComplete(self)
-        local afterFuelOkay, fuelAfter = native.invoke(generator, "getFuel")
-        local afterCanOkay, canAfter = native.invoke(fluid, "getAmount")
+        local afterFuelOkay, fuelAfter = workKit.invoke(generator, "getFuel")
+        local afterCanOkay, canAfter = workKit.invoke(fluid, "getAmount")
         if fuelOkay and canOkay and afterFuelOkay and afterCanOkay
             and SC.role("generatorFuelling")
             and type(SC.role("generatorFuelling").recordTransfer) == "function" then
@@ -245,7 +245,7 @@ function Refuel.startGeneratorRefuel(actor, generator, item, jobId)
         end
         return result
     end
-    return native.queueTrackedWork(actor, timedAction, record, "generator_refuel")
+    return workKit.queueTrackedWork(actor, timedAction, record, "generator_refuel")
 end
 
 local function settleFuel(job, item)

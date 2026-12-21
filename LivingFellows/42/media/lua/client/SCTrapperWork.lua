@@ -819,6 +819,7 @@ end
 -- success even when their target has gone away.
 function Trapper.startTrapping(actor, intent)
     local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or type(intent) ~= "table" or type(intent.jobId) ~= "string"
         or type(intent.validate) ~= "function" or type(intent.observe) ~= "function" then
         return false, "trapping_intent_invalid"
@@ -844,12 +845,12 @@ function Trapper.startTrapping(actor, intent)
     end
     local utility = SC.GameplayUtil
     local function knifeUsable()
-        local ok, condition = native.invoke(knife, "getCondition")
+        local ok, condition = workKit.invoke(knife, "getCondition")
         return ok and (tonumber(condition) or 0) > 0
             and utility.itemHasTag(knife, "BUTCHER_ANIMAL") == true
     end
     local function hasLiveAnimal()
-        local readable, animal = native.invoke(item, "getAnimal")
+        local readable, animal = workKit.invoke(item, "getAnimal")
         return readable and animal ~= nil
     end
     -- TrapBO is loaded by the stock server Lua files during single-player startup.
@@ -864,7 +865,7 @@ function Trapper.startTrapping(actor, intent)
     end
 
     local carried = operation == "butcher" and knife or item
-    local record, reason = native.prepareWorkInventory(actor, carried and { carried } or {},
+    local record, reason = workKit.prepareWorkInventory(actor, carried and { carried } or {},
         operation == "butcher" and knife or nil, nil)
     if not record then return false, reason end
     record.baseJobId, record.verifySurvivingItems = intent.jobId, true
@@ -899,7 +900,7 @@ function Trapper.startTrapping(actor, intent)
     end)
     local method = operation == "place" and "perform" or "complete"
     if not created or not action or type(action[method]) ~= "function" then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "trapping_native_action_creation_failed"
     end
     local nativeValid, nativeEffect, nativeStop = action.isValid, action[method], action.stop
@@ -915,11 +916,11 @@ function Trapper.startTrapping(actor, intent)
         elseif operation == "kill" then
             return self.animalItem == item and hasLiveAnimal()
         elseif operation == "drop" then
-            return self.item == item and select(2, native.invoke(actor, "getCurrentSquare")) == square
+            return self.item == item and select(2, workKit.invoke(actor, "getCurrentSquare")) == square
         end
-        local _, index = native.invoke(body, "getStaticMovingObjectIndex")
+        local _, index = workKit.invoke(body, "getStaticMovingObjectIndex")
         return self.body == body and (tonumber(index) or -1) >= 0 and knifeUsable()
-            and select(2, native.invoke(actor, "getPrimaryHandItem")) == knife
+            and select(2, workKit.invoke(actor, "getPrimaryHandItem")) == knife
     end
     action.isValid = function(self)
         if proof.attempted then return proof.completed == true end
@@ -946,8 +947,8 @@ function Trapper.startTrapping(actor, intent)
         if operation == "place" or operation == "collect" then
             -- Keep unrelated gear out of the stock build/tool and heavy-item
             -- paths. The work record restores the exact surviving hand items.
-            local primary = native.invoke(actor, "setPrimaryHandItem", nil)
-            local secondary = native.invoke(actor, "setSecondaryHandItem", nil)
+            local primary = workKit.invoke(actor, "setPrimaryHandItem", nil)
+            local secondary = workKit.invoke(actor, "setSecondaryHandItem", nil)
             if not primary or not secondary then
                 return rejectEffect(self, "trapping_hands_unavailable")
             end
@@ -962,7 +963,7 @@ function Trapper.startTrapping(actor, intent)
             or (checked and type(detail) == "string" and detail or "trapping_result_unverified")
         return proof.completed
     end
-    return native.queueTrackedWork(actor, action, record, "trapping_" .. operation)
+    return workKit.queueTrackedWork(actor, action, record, "trapping_" .. operation)
 end
 
 return Trapper

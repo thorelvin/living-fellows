@@ -554,6 +554,7 @@ end
 
 function Care.startSkillBookReading(actor, intent)
     local native, carried = SC.NativeActions, SC.NativeCarriedActions
+    local workKit = SC.NativeWorkKit
     if not validSkillBookJob(actor, intent) or native.workKind(actor) ~= nil or intent.validate() ~= true then
         return false, "skill_book_intent_invalid"
     end
@@ -562,21 +563,21 @@ function Care.startSkillBookReading(actor, intent)
         return false, "skill_book_queue_busy"
     end
     local item, utility = intent.item, SC.GameplayUtil
-    local _, inventory = native.invoke(actor, "getInventory")
-    local _, fullType = native.invoke(item, "getFullType")
-    local _, pages = native.invoke(item, "getNumberOfPages")
-    local _, skill = native.invoke(item, "getSkillTrained")
+    local _, inventory = workKit.invoke(actor, "getInventory")
+    local _, fullType = workKit.invoke(item, "getFullType")
+    local _, pages = workKit.invoke(item, "getNumberOfPages")
+    local _, skill = workKit.invoke(item, "getSkillTrained")
     local data = type(SkillBook) == "table" and SkillBook[skill]
     if not inventory or not item or type(fullType) ~= "string" or not data
         or not tonumber(pages) or pages <= 0 or not ISReadABook
         or utility.containerContainsIdentity(inventory, item) ~= true then
         return false, "skill_book_unavailable"
     end
-    local _, level = native.invoke(actor, "getPerkLevel", data.perk)
-    local _, low = native.invoke(item, "getLvlSkillTrained")
-    local _, high = native.invoke(item, "getMaxLevelTrained")
-    local _, prior = native.invoke(actor, "getAlreadyReadPages", fullType)
-    local _, illiterate = native.invoke(actor, "hasTrait", CharacterTrait and CharacterTrait.ILLITERATE)
+    local _, level = workKit.invoke(actor, "getPerkLevel", data.perk)
+    local _, low = workKit.invoke(item, "getLvlSkillTrained")
+    local _, high = workKit.invoke(item, "getMaxLevelTrained")
+    local _, prior = workKit.invoke(actor, "getAlreadyReadPages", fullType)
+    local _, illiterate = workKit.invoke(actor, "hasTrait", CharacterTrait and CharacterTrait.ILLITERATE)
     if not tonumber(level) or not tonumber(low) or not tonumber(high) or not tonumber(prior)
         or level + 1 < low or level + 1 > high or illiterate == true or prior >= pages then
         return false, "skill_book_not_useful"
@@ -599,7 +600,7 @@ function Care.startSkillBookReading(actor, intent)
     action.revealPrintMediaLocationsOnMap = function() end
 
     local function publish(phase)
-        local _, observed = native.invoke(actor, "getAlreadyReadPages", fullType)
+        local _, observed = workKit.invoke(actor, "getAlreadyReadPages", fullType)
         if not tonumber(observed) then return false end
         if phase == "active" and observed == lastPages then return true end
         lastPages = observed
@@ -610,10 +611,10 @@ function Care.startSkillBookReading(actor, intent)
     local function close()
         if proof.closed or not proof.started then return end
         proof.closed = true
-        native.invoke(actor, "setReading", false)
-        native.invoke(item, "setJobDelta", 0)
+        workKit.invoke(actor, "setReading", false)
+        workKit.invoke(item, "setJobDelta", 0)
         local read, isBook = pcall(action.isBook, action, item)
-        native.invoke(actor, "playSound", read and isBook and "CloseBook" or "CloseMagazine")
+        workKit.invoke(actor, "playSound", read and isBook and "CloseBook" or "CloseMagazine")
         if not proof.completed then publish("interrupted") end
     end
 
@@ -656,15 +657,15 @@ function Care.startSkillBookReading(actor, intent)
             return false
         end
         local called, completed = pcall(stockComplete, self)
-        local _, finalPages = native.invoke(item, "getAlreadyReadPages")
+        local _, finalPages = workKit.invoke(item, "getAlreadyReadPages")
         if not called or completed ~= true or finalPages ~= pages then
             proof.reason = "skill_book_completion_unverified"
             return false
         end
         -- Vanilla's complete updates the physical book. Copy its proven final
         -- page onto the same reader if their last update was one page short.
-        local _, nativePages = native.invoke(actor, "getAlreadyReadPages", fullType)
-        if nativePages ~= finalPages then native.invoke(actor, "setAlreadyReadPages", fullType, finalPages) end
+        local _, nativePages = workKit.invoke(actor, "getAlreadyReadPages", fullType)
+        if nativePages ~= finalPages then workKit.invoke(actor, "setAlreadyReadPages", fullType, finalPages) end
         proof.completed = publish("completed")
         proof.reason = proof.completed and "skill_book_verified" or "skill_book_progress_unverified"
         return proof.completed
@@ -684,7 +685,7 @@ function Care.startSkillBookReading(actor, intent)
         carried.stopQueueAction(record, self)
     end
     record.closeSkillBook = close
-    local queued, reason = native.queueTrackedWork(actor, action, record, "skill_book")
+    local queued, reason = workKit.queueTrackedWork(actor, action, record, "skill_book")
     return queued, reason, queued and tonumber(action.maxTime) or nil
 end
 
@@ -692,11 +693,12 @@ end
 -- Every guard and effect wrapper belongs to this action instance only.
 function Care.startDowntimeAction(actor, activity, validate)
     local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     local care = SC.role("careActions")
     if not care or not care.handles(activity.kind, activity) or type(validate) ~= "function"
         or validate() ~= true or not care.valid(actor, activity) then return false, "native_care_stale" end
     if native.workKind(actor) ~= nil then return false, "native_work_already_owned" end
-    local record, reason = native.prepareWorkInventory(actor, activity.nativeInputs, nil, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, activity.nativeInputs, nil, nil)
     if not record then return false, reason end
     record.verifySurvivingItems, record.downtimeActivity = true, activity
     if activity.kind == "wash_bandage" then record.washActivity = activity end
@@ -705,13 +707,13 @@ function Care.startDowntimeAction(actor, activity, validate)
     local tracking = SC.NativeWorkActions.careTracking()
     local made, action, effect = pcall(care.create, actor, activity, context)
     if not made or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, made and effect or tostring(action)
     end
     local originalValid, originalEffect, originalStop = action.isValid, action[effect], action.stop
     action.stop = function(self)
         if not activity.nativeCompleted then
-            local _, dark = native.invoke(actor, "tooDarkToRead")
+            local _, dark = workKit.invoke(actor, "tooDarkToRead")
             activity.nativeFailure = dark == true and "native_care_too_dark" or "native_care_interrupted"
         end
         return originalStop(self)
@@ -772,7 +774,7 @@ function Care.startDowntimeAction(actor, activity, validate)
             end,
         })
     end
-    local started, why = native.queueTrackedWork(actor, action, record, activity.kind)
+    local started, why = workKit.queueTrackedWork(actor, action, record, activity.kind)
     if started then activity.nativeStarted, activity.nativeStartedAt = true, tracking.now() end
     return started, why
 end

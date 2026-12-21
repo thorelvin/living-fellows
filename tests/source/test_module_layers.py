@@ -447,6 +447,8 @@ def load_sources(root, layer_table):
     for filename, path in sorted(files.items(), key=lambda item: ("shared" not in item[1].parts, item[0])):
         if path.stem.startswith("SC"):
             paths.setdefault(path.stem, filename)
+    if "client/SCNativeActions.lua" in files:
+        paths["SCNativeWorkKit"] = "client/SCNativeActions.lua"
     if API_SHARED in files:
         for slot in ("LivingFellowsAPI", "SCAPI", "SCApiHost"):
             paths[slot] = API_SHARED

@@ -2400,16 +2400,16 @@ A.shearingSupport={findDevice=findDevice,refresh=refreshTarget,claim=claim,relea
 A.manureSupport={claim=claim,release=release,findDevice=findDevice,refreshTarget=refreshTarget}
 -- Run the stock animal action under the farm worker's existing job.
 function A.startAnimal(actor, intent)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or type(intent) ~= "table" or type(intent.validate) ~= "function"
         or intent.validate() ~= true then return false, "animal_action_invalid" end
     local item, object = intent.item, intent.object
-    local record, reason = native.prepareWorkInventory(actor, intent.items or (item and { item } or {}), item, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, intent.items or (item and { item } or {}), item, nil)
     if not record then return false, reason end
     local action, created
     if intent.operation == "animal_water" and ISFluidTransferAction and ISFluidContainer then
-        local _, donor = native.invoke(item, "getFluidContainer")
-        local _, receiver = native.invoke(object, "getFluidContainer")
+        local _, donor = workKit.invoke(item, "getFluidContainer")
+        local _, receiver = workKit.invoke(object, "getFluidContainer")
         if donor and receiver then
             local amount = math.min(donor:getAmount(), math.max(0, intent.high - receiver:getAmount()))
             if amount > 0 then
@@ -2432,7 +2432,7 @@ function A.startAnimal(actor, intent)
             end
         end
     elseif intent.operation == "animal_feed" and ISInventoryTransferAction then
-        local okay, destination = native.invoke(object, "getContainer")
+        local okay, destination = workKit.invoke(object, "getContainer")
         if okay and destination then
             created, action = pcall(ISInventoryTransferAction.new, ISInventoryTransferAction,
                 actor, item, actor:getInventory(), destination, 100)
@@ -2487,10 +2487,10 @@ function A.startAnimal(actor, intent)
             local function cleanup(self)
                 if self.character~=actor or self.animal~=object then return end
                 pcall(self.stopSound,self)
-                native.invoke(actor,"setVariable","shearanimal",false)
+                workKit.invoke(actor,"setVariable","shearanimal",false)
                 if intent.shearOwns() then
-                    local _,behavior=native.invoke(object,"getBehavior")
-                    native.invoke(behavior,"setBlockMovement",false)
+                    local _,behavior=workKit.invoke(object,"getBehavior")
+                    workKit.invoke(behavior,"setBlockMovement",false)
                 end
             end
             result.cleanup=function() cleanup(action) end
@@ -2533,18 +2533,18 @@ function A.startAnimal(actor, intent)
         and type(intent.sootheResult) == "table" and type(intent.shearOwns) == "function" then
         -- Empty real hands before stock forceDropHeavyItems: retain bags/tools
         -- in their inventory and restore them using the ordinary work record.
-        local a = native.invoke(actor, "setPrimaryHandItem", nil)
-        local b = native.invoke(actor, "setSecondaryHandItem", nil)
+        local a = workKit.invoke(actor, "setPrimaryHandItem", nil)
+        local b = workKit.invoke(actor, "setSecondaryHandItem", nil)
         if a and b then created, action = pcall(ISPetAnimal.new, ISPetAnimal, actor, object) end
         if created and action then
             local result, nativeComplete = intent.sootheResult, action.complete
             local attempted = false
             local function cleanup()
                 if not intent.shearOwns() then return end
-                native.invoke(actor, "setVariable", "petanimal", false)
-                native.invoke(object, "clearVariable", "idleAction")
-                local _, behavior = native.invoke(object, "getBehavior")
-                native.invoke(behavior, "setBlockMovement", false)
+                workKit.invoke(actor, "setVariable", "petanimal", false)
+                workKit.invoke(object, "clearVariable", "idleAction")
+                local _, behavior = workKit.invoke(object, "getBehavior")
+                workKit.invoke(behavior, "setBlockMovement", false)
             end
             result.cleanup = cleanup
             local start = action.start
@@ -2594,7 +2594,7 @@ function A.startAnimal(actor, intent)
         if created and action then action.tree = object end
     end
     if not created or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "animal_native_action_unavailable"
     end
     local valid = action.isValid
@@ -2623,7 +2623,7 @@ function A.startAnimal(actor, intent)
             end
         end
     end
-    return native.queueTrackedWork(actor, action, record, "farm_" .. intent.operation)
+    return workKit.queueTrackedWork(actor, action, record, "farm_" .. intent.operation)
 end
 
 return A

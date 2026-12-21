@@ -2560,7 +2560,7 @@ do
     end
 
     function FarmWork.startFarm(actor, intent)
-        local native = SC.NativeActions
+        local workKit = SC.NativeWorkKit
         if actor == nil or type(intent) ~= "table" then
             return false, "farm intent is required"
         end
@@ -2568,7 +2568,7 @@ do
         local item = intent.item
         local items = item and { item } or {}
         local primary = item
-        local record, prepareReason = native.prepareWorkInventory(actor, items, primary, nil)
+        local record, prepareReason = workKit.prepareWorkInventory(actor, items, primary, nil)
         if not record then return false, prepareReason end
 
         local created, timedAction
@@ -2605,20 +2605,20 @@ do
         elseif operation == "fill_water" and type(ISTakeWaterAction) == "table"
             and type(ISTakeWaterAction.new) == "function" and item ~= nil
             and intent.object ~= nil then
-            local taintedOk, tainted = native.invoke(intent.object, "isTaintedWater")
+            local taintedOk, tainted = workKit.invoke(intent.object, "isTaintedWater")
             created, timedAction = pcall(ISTakeWaterAction.new, ISTakeWaterAction,
                 actor, item, intent.object, taintedOk and tainted == true)
         else
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, "native farm action is unavailable or incomplete: " .. operation
         end
         if not created or timedAction == nil then
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, created and "farm action was not created" or tostring(timedAction)
         end
-        if operation == "fill_water" and not native.limitWorkWaterFill(
+        if operation == "fill_water" and not workKit.limitWorkWaterFill(
             actor, timedAction, intent.amount, intent.validate) then
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, "farm_water_carry_capacity_low"
         end
         if operation == "harvest" then FarmWork.shareHarvestXp(actor, timedAction)
@@ -2631,7 +2631,7 @@ do
                 timedAction.maxTimeInit = timedAction.maxTime
             end
         end
-        return native.queueTrackedWork(actor, timedAction, record, "farm_" .. operation)
+        return workKit.queueTrackedWork(actor, timedAction, record, "farm_" .. operation)
     end
 end
 

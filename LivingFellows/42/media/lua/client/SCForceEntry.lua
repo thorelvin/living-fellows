@@ -201,13 +201,13 @@ function F.startForceToolTransfer(actor, item, source, destination, validate, co
         or not SC.GameplayUtil.inventoryContains(source, item) then
         return false, "force_tool_transfer_changed"
     end
-    local native = SC.NativeActions
-    local record, reason = native.prepareWorkInventory(actor, {}, nil, nil)
+    local workKit = SC.NativeWorkKit
+    local record, reason = workKit.prepareWorkInventory(actor, {}, nil, nil)
     if not record then return false, reason end
     local made, action = pcall(ISInventoryTransferAction.new, ISInventoryTransferAction,
         actor, item, source, destination, 100)
     if not made or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "force_tool_transfer_unavailable"
     end
     local valid, start, complete = action.isValid, action.start, action.complete
@@ -229,7 +229,7 @@ function F.startForceToolTransfer(actor, item, source, destination, validate, co
             and SC.GameplayUtil.inventoryContains(destination, item) and commit then commit() end
         return result
     end
-    return native.queueTrackedWork(actor, action, record, "force_tool_transfer")
+    return workKit.queueTrackedWork(actor, action, record, "force_tool_transfer")
 end
 
 -- Called only by the owning order or normal safe logistics. A blocked return

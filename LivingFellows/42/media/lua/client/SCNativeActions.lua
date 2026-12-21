@@ -2529,16 +2529,10 @@ local function queueTrackedWork(actor, timedAction, record, kind)
     return true, tostring(kind) .. "_timed_action_started"
 end
 
--- Feature starters share inventory staging and the same tracked work ledger.
-actions.invoke = invoke
-actions.prepareWorkInventory = prepareWorkInventory
-actions.restoreWorkInventory = restoreWorkInventory
-actions.queueTrackedWork = queueTrackedWork
-
 -- Water weighs a kilogram per litre, including tainted water. The stock
 -- action uses inventory capacity (often 50), rather than safe carry weight.
 -- Cap its own transfers; never remove fluid or replay a partially filled can.
-function actions.limitWorkWaterFill(actor, action, maximum, validate)
+local function limitWorkWaterFill(actor, action, maximum, validate)
     local U = SC.GameplayUtil
     if not U or not U.projectedCarryLoad or not action.item then return false end
     -- Native hand models still show the bucket. Keep its real weight in the
@@ -2581,12 +2575,14 @@ function actions.limitWorkWaterFill(actor, action, maximum, validate)
     return true
 end
 
--- Camp crops are shared. Vanilla gives harvest XP only to the character whose
--- player number planted the crop: 0 for the player, 3 for every companion. A
--- companion harvesting the player's crop, or the player harvesting one a
--- companion sowed, earned nothing. These two wrappers make whoever harvests a
--- camp crop earn vanilla's own harvest XP, exactly once.
-
+-- Feature starters share inventory staging and the same tracked work ledger.
+SC.NativeWorkKit = {
+    invoke = invoke,
+    prepareWorkInventory = prepareWorkInventory,
+    restoreWorkInventory = restoreWorkInventory,
+    queueTrackedWork = queueTrackedWork,
+    limitWorkWaterFill = limitWorkWaterFill,
+}
 
 local function removeBarricadeTool(actor, object)
     local barricadeOk, barricade = invoke(object, "getBarricadeForCharacter", actor)

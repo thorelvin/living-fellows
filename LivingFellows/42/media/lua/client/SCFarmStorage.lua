@@ -158,16 +158,16 @@ end
 -- The caller selects policy and supplies; this adapter only validates and
 -- starts the native action. Real Farming skill remains the source of yield.
 function F.startFarmFluidDeposit(actor,item,object,amount,jobId,validate,observe)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or type(validate)~="function" or type(observe)~="function"
         or validate()~=true or not amount or amount<=0 then return false,"farm_fluid_invalid" end
-    local record,reason=native.prepareWorkInventory(actor,{item},item,nil)
+    local record,reason=workKit.prepareWorkInventory(actor,{item},item,nil)
     if not record then return false,reason end
-    local _,donor=native.invoke(item,"getFluidContainer")
-    local _,receiver=native.invoke(object,"getFluidContainer")
+    local _,donor=workKit.invoke(item,"getFluidContainer")
+    local _,receiver=workKit.invoke(object,"getFluidContainer")
     local made,action=pcall(ISFluidTransferAction.new,ISFluidTransferAction,actor,
         ISFluidContainer:new(donor),donor,ISFluidContainer:new(receiver),receiver,amount)
-    if not made or not action then native.restoreWorkInventory(actor,record) return false,"farm_fluid_unavailable" end
+    if not made or not action then workKit.restoreWorkInventory(actor,record) return false,"farm_fluid_unavailable" end
     action.isValid=function(self)
         return self.character==actor and self.source:getOwner()==item and self.target:getOwner()==object
             and validate()==true and FluidContainer.CanTransfer(donor,receiver)==true
@@ -183,7 +183,7 @@ function F.startFarmFluidDeposit(actor,item,object,amount,jobId,validate,observe
     action.update=function(self) return effect(self,update) end
     action.complete=function(self) return effect(self,complete) end
     record.baseJobId=jobId
-    return native.queueTrackedWork(actor,action,record,"farm_milk_store")
+    return workKit.queueTrackedWork(actor,action,record,"farm_milk_store")
 end
 
 function F.deliverMilk(actor,baseState,job,state,output)

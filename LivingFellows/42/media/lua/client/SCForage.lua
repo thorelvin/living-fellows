@@ -378,6 +378,7 @@ do
 
     function Forage.startForaging(actor, intent)
         local native = SC.NativeActions
+        local workKit = SC.NativeWorkKit
         if not actor or type(intent) ~= "table" or type(intent.jobId) ~= "string" or intent.square == nil
             or type(intent.validate) ~= "function" or type(intent.effect) ~= "function" then
             return false, "foraging_intent_invalid"
@@ -395,7 +396,7 @@ do
         if not owns() then return false, "foraging_intent_changed" end
         local class = forageActionClass()
         if not class then return false, "foraging_native_action_unavailable" end
-        local record, reason = native.prepareWorkInventory(actor, {}, nil, nil)
+        local record, reason = workKit.prepareWorkInventory(actor, {}, nil, nil)
         if not record then return false, reason end
         record.baseJobId, record.verifySurvivingItems = intent.jobId, true
         local proof = {}
@@ -403,10 +404,10 @@ do
         record.trapping = proof
         local created, action = pcall(class.new, class, actor, intent.square, owns, intent.effect, proof)
         if not created or not action then
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, "foraging_native_action_creation_failed"
         end
-        return native.queueTrackedWork(actor, action, record, "foraging")
+        return workKit.queueTrackedWork(actor, action, record, "foraging")
     end
 end
 

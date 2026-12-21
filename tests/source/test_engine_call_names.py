@@ -32,7 +32,7 @@ CORE = {
     "SC.ControlUtil.call", "SC.GameplayUtil.call",
     "Call.method", "Call.resolve", "Call.static", "Call.value",
     "SC.Call.method", "SC.Call.resolve", "SC.Call.static", "SC.Call.value",
-    "SC.NativeActions.invoke", "native.invoke",
+    "SC.NativeWorkKit.invoke", "workKit.invoke",
 }
 NAME_HEADER = ("name", "source")
 EXCEPTION_HEADER = ("file", "function", "name", "kind", "reason")

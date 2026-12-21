@@ -280,14 +280,14 @@ function K.cancel(actor,reason)
 end
 function K.busy(actor) return states[actor] and states[actor].work~=nil or false end
 function K.startMedicKitTransfer(actor,item,source,destination,kit,validate)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if type(validate)~="function" or validate()~=true
         or not SC.GameplayUtil.inventoryContains(source,item) then return false,"medic_kit_transfer_changed" end
-    local record,reason=native.prepareWorkInventory(actor,{},nil,nil)
+    local record,reason=workKit.prepareWorkInventory(actor,{},nil,nil)
     if not record then return false,reason end
     local made,action=pcall(ISInventoryTransferAction.new,ISInventoryTransferAction,
         actor,item,source,destination,100)
-    if not made or not action then native.restoreWorkInventory(actor,record) return false,"medic_kit_action_missing" end
+    if not made or not action then workKit.restoreWorkInventory(actor,record) return false,"medic_kit_action_missing" end
     local original,start=action.isValid,action.start
     action.canMergeAction=function() return false end
     action.isValid=function(self)
@@ -297,10 +297,10 @@ function K.startMedicKitTransfer(actor,item,source,destination,kit,validate)
     action.start=function(self)
         start(self)
         self.selectedContainer=nil
-        local model=select(2,native.invoke(kit,"getStaticModel"))
+        local model=select(2,workKit.invoke(kit,"getStaticModel"))
         if model then self:setOverrideHandModels(nil,model) end
     end
-    return native.queueTrackedWork(actor,action,record,"medic_kit")
+    return workKit.queueTrackedWork(actor,action,record,"medic_kit")
 end
 
 function K.step(actor,audit)

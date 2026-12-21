@@ -137,7 +137,7 @@ function G.canContinue(actor,generator,jobId)
         and select(1,SC.GameplayUtil.directInteractionAccess(actor,generator))==true
 end
 function G.startGeneratorService(actor, generator, operation, jobId)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     local class = operation == "repair" and ISFixGenerator or ISActivateGenerator
     if not class or not class.new then return false, "generator_service_action_unavailable" end
     local items={}
@@ -147,10 +147,10 @@ function G.startGeneratorService(actor, generator, operation, jobId)
         if not scrap then return false,"missing_supply:Base.ElectronicsScrap" end
         items[1]=scrap
     end
-    local record, reason = native.prepareWorkInventory(actor, items, nil, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, items, nil, nil)
     if not record then return false, reason end
     local okay, action = pcall(class.new, class, actor, generator, operation == "start")
-    if not okay or not action then native.restoreWorkInventory(actor, record) return false, "generator_service_action_creation_failed" end
+    if not okay or not action then workKit.restoreWorkInventory(actor, record) return false, "generator_service_action_creation_failed" end
     local valid, complete = action.isValid, action.complete
     -- The base job owns repair continuation, cancellation and retry, rather
     -- than allowing stock repair to enqueue untracked follow-up actions.
@@ -162,7 +162,7 @@ function G.startGeneratorService(actor, generator, operation, jobId)
         if not self:isValid() then return false end
         return complete(self)
     end
-    return native.queueTrackedWork(actor, action, record, "generator_service")
+    return workKit.queueTrackedWork(actor, action, record, "generator_service")
 end
 
 function G.update(actor,state,job)

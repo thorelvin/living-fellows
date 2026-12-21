@@ -214,18 +214,18 @@ end
 -- Use the same stock timed action as a player. Its fluid and tank updates are
 -- performed by the game; VehicleRefuel verifies both readings afterwards.
 function Refuel.startVehicleRefuel(actor, vehicle, part, item, jobId)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if actor == nil or vehicle == nil or part == nil or item == nil
         or type(ISAddGasolineToVehicle) ~= "table"
         or type(ISAddGasolineToVehicle.new) ~= "function" then
         return false, "vehicle_refuel_action_unavailable"
     end
-    local record, reason = native.prepareWorkInventory(actor, { item }, item, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, { item }, item, nil)
     if not record then return false, reason end
     local created, timedAction = pcall(ISAddGasolineToVehicle.new,
         ISAddGasolineToVehicle, actor, part, item)
     if not created or not timedAction then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "vehicle_refuel_action_creation_failed"
     end
     local nativeValid = timedAction.isValid
@@ -236,7 +236,7 @@ function Refuel.startVehicleRefuel(actor, vehicle, part, item, jobId)
         end
         return type(nativeValid) ~= "function" or nativeValid(self) == true
     end
-    return native.queueTrackedWork(actor, timedAction, record, "vehicle_refuel")
+    return workKit.queueTrackedWork(actor, timedAction, record, "vehicle_refuel")
 end
 
 local function settleFuel(actor, job, item)

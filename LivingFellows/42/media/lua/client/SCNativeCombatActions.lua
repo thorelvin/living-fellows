@@ -6,12 +6,12 @@ local SC = LivingFellows
 SC.NativeCombatActions = SC.NativeCombatActions or {}
 local Combat = SC.NativeCombatActions
 local context
-local native, carried
+local workKit, carried
 
 function Combat.configure(value)
     assert(type(value) == "table", "native combat context is required")
     context = value
-    native, carried = SC.NativeActions, SC.NativeCarriedActions
+    workKit, carried = SC.NativeWorkKit, SC.NativeCarriedActions
     return Combat
 end
 
@@ -81,15 +81,15 @@ end
 local equip = { records = setmetatable({}, { __mode = "k" }) }
 
 function equip.hands(actor)
-    local primaryRead, primary = native.invoke(actor, "getPrimaryHandItem")
-    local secondaryRead, secondary = native.invoke(actor, "getSecondaryHandItem")
+    local primaryRead, primary = workKit.invoke(actor, "getPrimaryHandItem")
+    local secondaryRead, secondary = workKit.invoke(actor, "getSecondaryHandItem")
     return primaryRead and secondaryRead, primary, secondary
 end
 
 function equip.attachment(actor, item)
-    local read, slots = native.invoke(actor, "getAttachedItems")
+    local read, slots = workKit.invoke(actor, "getAttachedItems")
     if not read or not slots then return false end
-    return native.invoke(slots, "getLocation", item)
+    return workKit.invoke(slots, "getLocation", item)
 end
 
 function equip.knownHands(actor, primary, secondary)
@@ -100,23 +100,23 @@ end
 function equip.safeTarget(record)
     local actor, item = record.actor, record.item
     local read, location = equip.attachment(actor, item)
-    local wornRead, worn = native.invoke(actor, "isEquippedClothing", item)
-    local _, broken = native.invoke(item, "isBroken")
-    local _, back = native.invoke(actor, "getClothingItem_Back")
-    local _, replacing = native.invoke(back, "hasTag", ItemTag and ItemTag.REPLACE_PRIMARY)
+    local wornRead, worn = workKit.invoke(actor, "isEquippedClothing", item)
+    local _, broken = workKit.invoke(item, "isBroken")
+    local _, back = workKit.invoke(actor, "getClothingItem_Back")
+    local _, replacing = workKit.invoke(back, "hasTag", ItemTag and ItemTag.REPLACE_PRIMARY)
     return read and location == record.location and wornRead and worn ~= true
         and broken ~= true and replacing ~= true
         and equip.knownHands(actor, record.primary, record.secondary)
-        and select(2, native.invoke(record.primary, "isForceDropHeavyItem")) ~= true
-        and select(2, native.invoke(record.secondary, "isForceDropHeavyItem")) ~= true
-        and (not location or select(2, native.invoke(actor, "getAttachedItem", location)) == item)
+        and select(2, workKit.invoke(record.primary, "isForceDropHeavyItem")) ~= true
+        and select(2, workKit.invoke(record.secondary, "isForceDropHeavyItem")) ~= true
+        and (not location or select(2, workKit.invoke(actor, "getAttachedItem", location)) == item)
 end
 
 function equip.clearPresentation(record)
     if record.presentationCleared or not record.started then return end
     record.presentationCleared = true
-    native.invoke(record.item, "setJobDelta", 0)
-    native.invoke(record.timedAction, "restoreWeaponType")
+    workKit.invoke(record.item, "setJobDelta", 0)
+    workKit.invoke(record.timedAction, "restoreWeaponType")
 end
 
 function equip.snapshot(record)
@@ -130,11 +130,11 @@ function equip.apply(record)
     local actor, item = record.actor, record.item
     local location = record.location
     record.invoked = true
-    local detached = not location or native.invoke(actor, "removeAttachedItem", item)
-        and select(2, native.invoke(actor, "getAttachedItem", location)) == nil
-    local assigned = detached and native.invoke(actor, "setPrimaryHandItem", item)
-    if assigned and select(2, native.invoke(actor, "getSecondaryHandItem")) ~= record.nextSecondary then
-        assigned = native.invoke(actor, "setSecondaryHandItem", record.nextSecondary)
+    local detached = not location or workKit.invoke(actor, "removeAttachedItem", item)
+        and select(2, workKit.invoke(actor, "getAttachedItem", location)) == nil
+    local assigned = detached and workKit.invoke(actor, "setPrimaryHandItem", item)
+    if assigned and select(2, workKit.invoke(actor, "getSecondaryHandItem")) ~= record.nextSecondary then
+        assigned = workKit.invoke(actor, "setSecondaryHandItem", record.nextSecondary)
     end
     if assigned and equip.knownHands(actor, item, record.nextSecondary)
         and carried.rootOwns(record, item) then
@@ -152,15 +152,15 @@ function equip.apply(record)
     if read and (primary == item or primary == record.primary or primary == nil)
         and (secondary == item or secondary == record.secondary or secondary == nil) then
         if primary ~= record.primary and (not record.primary or carried.rootOwns(record, record.primary)) then
-            native.invoke(actor, "setPrimaryHandItem", record.primary)
+            workKit.invoke(actor, "setPrimaryHandItem", record.primary)
         end
         if secondary ~= record.secondary and (not record.secondary or carried.rootOwns(record, record.secondary)) then
-            native.invoke(actor, "setSecondaryHandItem", record.secondary)
+            workKit.invoke(actor, "setSecondaryHandItem", record.secondary)
         end
     end
-    if location and select(2, native.invoke(actor, "getAttachedItem", location)) == nil
+    if location and select(2, workKit.invoke(actor, "getAttachedItem", location)) == nil
         and equip.knownHands(actor, record.primary, record.secondary) and carried.rootOwns(record, item) then
-        native.invoke(actor, "setAttachedItem", location, item)
+        workKit.invoke(actor, "setAttachedItem", location, item)
     end
     record.uncertain = not equip.safeTarget(record)
     return false, record.uncertain and "weapon_equip_unverified" or "weapon_equip_refused"
@@ -218,10 +218,10 @@ function equip.wrap(record, action, options)
     action.perform = function(self)
         equip.clearPresentation(record)
         if record.achieved then
-            local _, emitter = native.invoke(record.actor, "getEmitter")
-            local _, sound = native.invoke(record.item, "getEquipSound")
-            if sound then native.invoke(emitter, "playSound", sound) end
-            native.invoke(record.inventory, "setDrawDirty", true)
+            local _, emitter = workKit.invoke(record.actor, "getEmitter")
+            local _, sound = workKit.invoke(record.item, "getEquipSound")
+            if sound then workKit.invoke(emitter, "playSound", sound) end
+            workKit.invoke(record.inventory, "setDrawDirty", true)
         end
         if not pcall(ISBaseTimedAction.perform, self) then carried.stopQueueAction(record, self) end
     end
@@ -250,13 +250,13 @@ function Combat.startWeaponEquip(actor, item, options)
     if (type(isClient) == "function" and isClient()) or (type(isServer) == "function" and isServer()) then
         return false, "weapon_equip_singleplayer_required"
     end
-    local read, localPlayer = native.invoke(actor, "isLocalPlayer")
+    local read, localPlayer = workKit.invoke(actor, "isLocalPlayer")
     if not read or localPlayer ~= false then return false, "weapon_equip_companion_required" end
     local hands, primary, secondary = equip.hands(actor)
-    local twoRead, twoHand = native.invoke(item, "isTwoHandWeapon")
-    local requiresRead, requiresBoth = native.invoke(item, "isRequiresEquippedBothHands")
+    local twoRead, twoHand = workKit.invoke(item, "isTwoHandWeapon")
+    local requiresRead, requiresBoth = workKit.invoke(item, "isRequiresEquippedBothHands")
     local attached, location = equip.attachment(actor, item)
-    local _, inventory = native.invoke(actor, "getInventory")
+    local _, inventory = workKit.invoke(actor, "getInventory")
     if not hands or not twoRead or not requiresRead or not attached or not inventory then
         return false, "weapon_equip_inventory_unavailable"
     end
@@ -272,7 +272,7 @@ function Combat.startWeaponEquip(actor, item, options)
     end
     local prior = equip.records[actor]
     if prior and not prior.cleaned then return false, "weapon_equip_busy" end
-    if context.activity(actor) ~= "none" or select(2, native.invoke(actor, "isAttackStarted")) == true then
+    if context.activity(actor) ~= "none" or select(2, workKit.invoke(actor, "isAttackStarted")) == true then
         return false, "weapon_equip_busy"
     end
     local standing, why = context.leaveSeating(actor)
@@ -281,8 +281,8 @@ function Combat.startWeaponEquip(actor, item, options)
     if type(ISEquipWeaponAction) ~= "table" or not ISBaseTimedAction then
         return false, "weapon_equip_native_unavailable"
     end
-    local _, swing = native.invoke(item, "getSwingAnim")
-    local _, secondaryBoth = native.invoke(secondary, "isRequiresEquippedBothHands")
+    local _, swing = workKit.invoke(item, "getSwingAnim")
+    local _, secondaryBoth = workKit.invoke(secondary, "isRequiresEquippedBothHands")
     if twoHands then record.nextSecondary = item
     elseif secondary ~= item and secondary ~= primary and secondaryBoth ~= true
         and (swing ~= "Handgun" or not SC.GameplayUtil.instanceOf(secondary, "HandWeapon")) then
@@ -294,7 +294,7 @@ function Combat.startWeaponEquip(actor, item, options)
     local action = ISBaseTimedAction.new(ISEquipWeaponAction, actor)
     action.item, action.primary, action.twoHands = item, true, twoHands
     action.maxTimeInit = location and 20 or 50
-    action.maxTime = select(2, native.invoke(actor, "isTimedActionInstant")) == true and 1 or action.maxTimeInit
+    action.maxTime = select(2, workKit.invoke(actor, "isTimedActionInstant")) == true and 1 or action.maxTimeInit
     action.stopOnAim, action.stopOnWalk, action.stopOnRun = false, false, true
     action.ignoreHandsWounds, action.useProgressBar, action.fromHotbar = true, location == nil, false
     record.timedAction = action

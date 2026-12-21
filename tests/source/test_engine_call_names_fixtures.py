@@ -88,9 +88,9 @@ class EngineMethodGate(unittest.TestCase):
             SC.Call.method(actor, "jarName")
             SC.Call.static(actor, "jarName")
             SC.Call.resolve(actor, "jarName")
-            SC.NativeActions.invoke(actor, "jarName")
-            local native = SC.NativeActions
-            native.invoke(actor, "jarName")
+            SC.NativeWorkKit.invoke(actor, "jarName")
+            local workKit = SC.NativeWorkKit
+            workKit.invoke(actor, "jarName")
             ControlUtil.call(actor, "jarName")
             SC.ControlUtil.call(actor, runtimeName)
             actor:ignoreColonCall("isWeaponX")

@@ -1361,7 +1361,7 @@ end
 
 do
     local function startLogCraft(actor, intent, unstack)
-        local native = SC.NativeActions
+        local workKit = SC.NativeWorkKit
         if not actor or type(intent) ~= "table" or type(intent.validate) ~= "function"
             or intent.validate() ~= true then
             return false, "log_yard_inputs_changed"
@@ -1384,16 +1384,16 @@ do
         if not recipe or not ISHandcraftAction or not ItemContainer then
             return false, "log_yard_native_recipe_unavailable"
         end
-        local inputsOk, inputs = native.invoke(recipe, "getInputs")
+        local inputsOk, inputs = workKit.invoke(recipe, "getInputs")
         if not inputsOk or SC.NativeActionSupport.nativeListSize(inputs) ~= (unstack and 1 or 2) then
             return false, "log_yard_native_recipe_changed"
         end
         local manual, seen = {}, {}
         for index = 0, SC.NativeActionSupport.nativeListSize(inputs) - 1 do
             local input = SC.NativeActionSupport.nativeListGet(inputs, index)
-            local _, count = native.invoke(input, "getIntAmount")
-            local _, keep = native.invoke(input, "isKeep")
-            local _, io = native.invoke(recipe, "getIndexForIO", input)
+            local _, count = workKit.invoke(input, "getIntAmount")
+            local _, keep = workKit.invoke(input, "isKeep")
+            local _, io = workKit.invoke(recipe, "getIndexForIO", input)
             count = tonumber(count)
             if keep ~= false or (unstack and count ~= 1)
                 or (not unstack and count ~= 4 and count ~= 2) or seen[count]
@@ -1404,17 +1404,17 @@ do
         end
         local made, floor = pcall(ItemContainer.new, "floor", intent.square, nil)
         if not made or not floor then return false, "log_yard_floor_unavailable" end
-        local _, floorItems = native.invoke(floor, "getItems")
+        local _, floorItems = workKit.invoke(floor, "getItems")
         for _, item in ipairs(ground) do
-            if not native.invoke(floorItems, "add", item) then return false, "log_yard_floor_unavailable" end
+            if not workKit.invoke(floorItems, "add", item) then return false, "log_yard_floor_unavailable" end
         end
-        local record, why = native.prepareWorkInventory(actor, carried, nil, nil)
+        local record, why = workKit.prepareWorkInventory(actor, carried, nil, nil)
         if not record then return false, why end
         local containers = SC.NativeActionSupport.newJavaList({ actor:getInventory(), floor })
         local madeAction, action = pcall(ISHandcraftAction.new, ISHandcraftAction, actor,
             recipe, containers, nil, nil, manual, nil, nil, 1, 0)
         if not madeAction or not action then
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, "log_yard_native_action_unavailable"
         end
         record.baseJobId = intent.jobId
@@ -1435,7 +1435,7 @@ do
             local output = unstack and {} or nil
             if self.logic then
                 local created = SC.NativeActionSupport.newJavaList({})
-                if created and native.invoke(self.logic, "getCreatedOutputItems", created) then
+                if created and workKit.invoke(self.logic, "getCreatedOutputItems", created) then
                     if unstack then
                         for i = 0, SC.NativeActionSupport.nativeListSize(created) - 1 do output[#output + 1] = SC.NativeActionSupport.nativeListGet(created, i) end
                     elseif SC.NativeActionSupport.nativeListSize(created) == 1 then output = SC.NativeActionSupport.nativeListGet(created, 0) end
@@ -1444,7 +1444,7 @@ do
             intent.onResult(output, okay)
             if not okay then error(failure) end
         end
-        return native.queueTrackedWork(actor, action, record, unstack and "unstack_logs" or "stack_logs")
+        return workKit.queueTrackedWork(actor, action, record, unstack and "unstack_logs" or "stack_logs")
     end
 
     function Yard.startLogStack(actor, intent) return startLogCraft(actor, intent, false) end

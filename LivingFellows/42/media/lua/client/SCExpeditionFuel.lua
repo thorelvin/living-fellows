@@ -498,7 +498,7 @@ end
 -- Fuel trips use the native actions without borrowing a camp job or changing
 -- global player/queue bindings. Every callback retains its exact mission guard.
 function F.startExpeditionFuel(actor, intent)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or type(intent) ~= "table" or type(intent.validate) ~= "function"
         or intent.validate() ~= true then return false, "fuel_action_stale" end
     local paths = { pump_can="TimedActions/ISTakeFuel", pump_car="Vehicles/TimedActions/ISRefuelFromGasPump",
@@ -508,7 +508,7 @@ function F.startExpeditionFuel(actor, intent)
         starter="Fluids/ISFluidTransferAction" }
     if paths[intent.kind] and type(require)=="function" then pcall(require,paths[intent.kind]) end
     local item, donor = intent.item, intent.donor
-    local record, reason = native.prepareWorkInventory(actor, donor and {item,donor} or item and {item} or {}, item, donor)
+    local record, reason = workKit.prepareWorkInventory(actor, donor and {item,donor} or item and {item} or {}, item, donor)
     if not record then return false,reason end
     local okay, action
     if intent.kind=="pump_can" and ISTakeFuel then
@@ -593,7 +593,7 @@ function F.startExpeditionFuel(actor, intent)
             end
         end
     end
-    if not okay or not action then native.restoreWorkInventory(actor,record) return false,"fuel_native_action_unavailable" end
+    if not okay or not action then workKit.restoreWorkInventory(actor,record) return false,"fuel_native_action_unavailable" end
     local valid,complete=action.isValid,action.complete
     action.isValid=function(self)
         if self.character~=actor or intent.validate()~=true then return false end
@@ -613,7 +613,7 @@ function F.startExpeditionFuel(actor, intent)
         if result~=false and intent.completed then intent.completed(running,connected) end
         return result
     end
-    return native.queueTrackedWork(actor,action,record,"expedition_fuel")
+    return workKit.queueTrackedWork(actor,action,record,"expedition_fuel")
 end
 
 local function runAction(active,actor,intent,row)

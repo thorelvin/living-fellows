@@ -786,7 +786,7 @@ do
     end
 
     function trapCraft.track(actor, intent, record, action, effect, exact, verify, kind)
-        local native = SC.NativeActions
+        local workKit = SC.NativeWorkKit
         local nativeEffect, nativeValid, nativeStop = action[effect], action.isValid, action.stop
         local proof = {}
         record.trapping, record.baseJobId, record.verifySurvivingItems = proof, intent.jobId, true
@@ -827,13 +827,14 @@ do
                 or (observed and reason or reasonPrefix .. "effect_unverified")
             return proof.completed
         end
-        return native.queueTrackedWork(actor, action, record, kind)
+        return workKit.queueTrackedWork(actor, action, record, kind)
     end
 
     -- Input groups use the recipe's stock order, e.g. saw, plank, twine for a
     -- snare. A spool can cover multiple uses. The native logic checks quantities.
     function trapCraft.startCraft(actor, intent, readyCheck, outputType, kind, surface)
         local native = SC.NativeActions
+        local workKit = SC.NativeWorkKit
         if not trapCraft.validJob(actor, intent) or native.workKind(actor) ~= nil or intent.validate() ~= true then
             return false, "trap_craft_intent_invalid"
         end
@@ -877,7 +878,7 @@ do
             if tonumber(io) == nil or not list or manual[io] then return false, "trap_craft_inputs_changed" end
             manual[io] = list
         end
-        local record, reason = native.prepareWorkInventory(actor, carried, nil, nil)
+        local record, reason = workKit.prepareWorkInventory(actor, carried, nil, nil)
         if not record then return false, reason end
         local containers = SC.NativeActionSupport.newJavaList({ inventory })
         local created, action = pcall(function()
@@ -895,7 +896,7 @@ do
             return ISHandcraftAction:new(actor, recipe, containers, surface, nil, manual, nil, nil, 1, 0)
         end)
         if not created or not action or type(action.performRecipe) ~= "function" then
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, "trap_craft_native_requirements_unmet"
         end
         local function exact(self)
@@ -951,6 +952,7 @@ do
 
     function Work.startRecipeReading(actor, intent)
         local native = SC.NativeActions
+        local workKit = SC.NativeWorkKit
         if not trapCraft.validJob(actor, intent) or native.workKind(actor) ~= nil or intent.validate() ~= true then
             return false, "recipe_read_intent_invalid"
         end
@@ -961,11 +963,11 @@ do
         end
         local unknown = Work.recipeLiterature(actor, item)
         if not unknown then return false, "recipe_literature_not_useful" end
-        local record, reason = native.prepareWorkInventory(actor, { item }, nil, nil)
+        local record, reason = workKit.prepareWorkInventory(actor, { item }, nil, nil)
         if not record then return false, reason end
         local created, action = pcall(ISReadABook.new, ISReadABook, actor, item)
         if not created or not action or type(action.complete) ~= "function" then
-            native.restoreWorkInventory(actor, record)
+            workKit.restoreWorkInventory(actor, record)
             return false, "recipe_read_native_action_unavailable"
         end
         local _, itemData = SC.Call.method(item, "getModData")

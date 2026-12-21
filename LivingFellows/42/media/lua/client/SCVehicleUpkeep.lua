@@ -509,18 +509,18 @@ function Upkeep.canApproach(actor, vehicle, jobId)
         and SC.BaseLife.withinWorkReach(actor) == true
 end
 function Upkeep.startTireInflation(actor, vehicle, part, pump, jobId, targetPsi)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or not part or not pump or not targetPsi
         or type(ISInflateTire) ~= "table"
         or type(ISInflateTire.new) ~= "function" then
         return false, "tire_inflation_action_unavailable"
     end
-    local record, reason = native.prepareWorkInventory(actor, { pump }, pump, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, { pump }, pump, nil)
     if not record then return false, reason end
     local created, action = pcall(ISInflateTire.new, ISInflateTire,
         actor, part, pump, targetPsi)
     if not created or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "tire_inflation_action_creation_failed"
     end
     local nativeValid = action.isValid
@@ -530,22 +530,22 @@ function Upkeep.startTireInflation(actor, vehicle, part, pump, jobId, targetPsi)
                 part:getArea(), part) == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
-    return native.queueTrackedWork(actor, action, record, "inflate_tires")
+    return workKit.queueTrackedWork(actor, action, record, "inflate_tires")
 end
 
 function Upkeep.startVehicleAreaApproach(actor, vehicle, area, jobId)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or not vehicle or not area
         or type(ISPathFindAction) ~= "table"
         or type(ISPathFindAction.pathToVehicleArea) ~= "function" then
         return false, "vehicle_area_path_unavailable"
     end
-    local record, reason = native.prepareWorkInventory(actor, {}, nil, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, {}, nil, nil)
     if not record then return false, reason end
     local created, action = pcall(ISPathFindAction.pathToVehicleArea,
         ISPathFindAction, actor, vehicle, area)
     if not created or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "vehicle_area_path_creation_failed"
     end
     -- The companion queue treats the player's unlimited (-1) duration as
@@ -557,29 +557,29 @@ function Upkeep.startVehicleAreaApproach(actor, vehicle, area, jobId)
             and SC.role("vehicleUpkeep").canApproach(actor, vehicle, jobId) == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
-    return native.queueTrackedWork(actor, action, record, "vehicle_area_approach")
+    return workKit.queueTrackedWork(actor, action, record, "vehicle_area_approach")
 end
 
 function Upkeep.startVehicleWash(actor, vehicle, areaId, area, item, jobId)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or not vehicle or not item or not areaId or not area
         or type(ISWashVehicle) ~= "table"
         or type(ISWashVehicle.new) ~= "function" then
         return false, "vehicle_wash_action_unavailable"
     end
-    local record, reason = native.prepareWorkInventory(actor, { item }, nil, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, { item }, nil, nil)
     if not record then return false, reason end
     local created, action = pcall(ISWashVehicle.new, ISWashVehicle,
         actor, vehicle, areaId, area)
     if not created or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "vehicle_wash_action_creation_failed"
     end
     -- The stock action uses maxTime=-1 for a player. The native companion
     -- queue completes that duration immediately, before updateWashing runs.
     -- A bounded segment still uses the stock animation and wash updates;
     -- VehicleUpkeep reads back progress and queues another segment if needed.
-    local instantOkay, instant = native.invoke(actor, "isTimedActionInstant")
+    local instantOkay, instant = workKit.invoke(actor, "isTimedActionInstant")
     action.maxTime = instantOkay and instant == true and 1 or 1800
     local nativeValid, nativeRemove = action.isValid, action.removeBlood
     action.isValid = function(self)
@@ -591,20 +591,20 @@ function Upkeep.startVehicleWash(actor, vehicle, areaId, area, item, jobId)
     -- Vanilla scans every water container in the actor's inventory. The job
     -- has borrowed one exact container and must never spend personal water.
     action.useWater = function(_, units)
-        local okay, fluid = native.invoke(item, "getFluidContainer")
+        local okay, fluid = workKit.invoke(item, "getFluidContainer")
         if not okay or not fluid then return end
-        local hasAmount, amount = native.invoke(fluid, "getAmount")
+        local hasAmount, amount = workKit.invoke(fluid, "getAmount")
         if not hasAmount then return end
         local spent = math.min(tonumber(units) or 0, tonumber(amount) or 0)
         if spent <= 0 then return end
-        native.invoke(fluid, "adjustAmount", amount - spent)
+        workKit.invoke(fluid, "adjustAmount", amount - spent)
         if type(sendItemStats) == "function" then pcall(sendItemStats, item) end
     end
     action.removeBlood = function(self, bloodRemoved, waterUsed)
-        local okay, fluid = native.invoke(item, "getFluidContainer")
+        local okay, fluid = workKit.invoke(item, "getFluidContainer")
         local hasAmount, amount = false, nil
         if okay and fluid then
-            hasAmount, amount = native.invoke(fluid, "getAmount")
+            hasAmount, amount = workKit.invoke(fluid, "getAmount")
         end
         local units = hasAmount and math.min(math.floor(tonumber(amount) or 0),
             tonumber(waterUsed) or 0) or 0
@@ -621,28 +621,28 @@ function Upkeep.startVehicleWash(actor, vehicle, areaId, area, item, jobId)
         if self.sound then self.character:stopOrTriggerSound(self.sound) end
         return ISBaseTimedAction.perform(self)
     end
-    return native.queueTrackedWork(actor, action, record, "wash_vehicle")
+    return workKit.queueTrackedWork(actor, action, record, "wash_vehicle")
 end
 
 -- Fill the job's borrowed empty vessel from a fixed clean source. The native
 -- take-water action accounts for both the sink and container fluid exactly.
 function Upkeep.startVehicleWashFill(actor, item, source, jobId)
-    local native = SC.NativeActions
+    local workKit = SC.NativeWorkKit
     if not actor or not item or not source
         or type(ISTakeWaterAction) ~= "table"
         or type(ISTakeWaterAction.new) ~= "function" then
         return false, "wash_sink_action_unavailable"
     end
-    local record, reason = native.prepareWorkInventory(actor, { item }, nil, nil)
+    local record, reason = workKit.prepareWorkInventory(actor, { item }, nil, nil)
     if not record then return false, reason end
     local created, action = pcall(ISTakeWaterAction.new, ISTakeWaterAction,
         actor, item, source, false)
     if not created or not action then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "wash_sink_action_creation_failed"
     end
     if (tonumber(action.waterUnit) or 0) < 1 then
-        native.restoreWorkInventory(actor, record)
+        workKit.restoreWorkInventory(actor, record)
         return false, "wash_sink_carry_capacity_low"
     end
     local nativeValid = action.isValid
@@ -651,7 +651,7 @@ function Upkeep.startVehicleWashFill(actor, item, source, jobId)
             actor, item, source, jobId) == true
             and (type(nativeValid) ~= "function" or nativeValid(self) == true)
     end
-    return native.queueTrackedWork(actor, action, record, "wash_vehicle_fill")
+    return workKit.queueTrackedWork(actor, action, record, "wash_vehicle_fill")
 end
 
 local function clearTarget(target)

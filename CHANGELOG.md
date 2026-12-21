@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.438 - Native work kit contract
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declared five shared native work operations and verified item staging, exact queue ownership, rollback and water limits.
+
 ## 0.27.437 - Native visual and personal action owners
 
 Bridge protocol 42.22-isocompanion-41.

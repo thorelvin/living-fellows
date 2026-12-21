@@ -274,18 +274,19 @@ function actor:hasFullInventory() return false end
 function sink:hasFluid() return self.water>0 end
 function sink:transferFluidTo(target,amount) target.amount=target.amount+amount self.water=self.water-amount end
 function sendItemStats() end
+local kit=SC.NativeWorkKit
 local oldLoad,limit=U.projectedCarryLoad,8
 sink.water=100
 U.projectedCarryLoad=function(who) check(who==actor,"water uses the exact worker") return 6+fluid.amount,limit end
 local fillAction=ISTakeWaterAction:new(actor,bucket,sink,false)
-check(N.limitWorkWaterFill(actor,fillAction),"native fill has safe headroom")
+check(kit.limitWorkWaterFill(actor,fillAction),"native fill has safe headroom")
 fillAction:updateUse(0.5)
 check(math.abs(fluid.amount-0.925)<0.0001,"native incremental transfer respects the initial cap: "..tostring(fluid.amount).." / "..tostring(fillAction.waterUnit))
 limit=7.4; fillAction:complete(); fillAction:complete()
 check(math.abs(fluid.amount-1.25)<0.0001,"completion cannot exceed a lower carry limit or replay water")
 limit=8
 local denied=ISTakeWaterAction:new(actor,bucket,sink,false)
-check(N.limitWorkWaterFill(actor,denied,nil,function() return false end),"guarded fill can be staged")
+check(kit.limitWorkWaterFill(actor,denied,nil,function() return false end),"guarded fill can be staged")
 local prior=fluid.amount; denied:complete(); check(fluid.amount==prior,"stale job cannot fill")
 U.projectedCarryLoad=oldLoad
 
