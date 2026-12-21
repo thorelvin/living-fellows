@@ -126,7 +126,7 @@ SC.BaseWork = {
     end,
 }
 local action
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     workActionStatus = function(_, jobId)
         if action and action.queued then return action.jobId == jobId and "active" or "different" end
         return "none"
@@ -138,7 +138,7 @@ SC.NativeActions = {
         action = intent
         return true, "started"
     end,
-}
+})
 
 for _ = 1, 100 do
     clock = clock + 2500

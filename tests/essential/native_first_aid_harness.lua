@@ -154,7 +154,7 @@ local options = {
     commit = function(effect) return effect() end,
 }
 local function start(actor, target, bodyPart, kind, item, settings)
-    local okay, reason, token = native.startFirstAid(actor, target, bodyPart, kind, item, settings or options)
+    local okay, reason, token = SC_TEST_NATIVE_STARTERS.startFirstAid(actor, target, bodyPart, kind, item, settings or options)
     check(okay and token, kind .. " starts exact stock timed action: " .. tostring(reason))
     return token
 end
@@ -258,10 +258,10 @@ receipt = finish(helper, action, "completed")
 check(#receipt.returnedItems == 2 and helper.doctorXp == 20, "improvised stock removal returns two verified parts")
 
 local playerDressing = supply("Base.Bandage", patient:getInventory())
-check(not native.startFirstAid(patient, helper, selfPart, "bandage", playerDressing, options),
+check(not SC_TEST_NATIVE_STARTERS.startFirstAid(patient, helper, selfPart, "bandage", playerDressing, options),
     "a local player requires explicit stock queue permission")
 options.allowLocal = true
-check(not native.startFirstAid(patient, helper, selfPart, "bandage", playerDressing, options)
+check(not SC_TEST_NATIVE_STARTERS.startFirstAid(patient, helper, selfPart, "bandage", playerDressing, options)
     and playerQueue.current == unrelatedPlayerAction, "explicit patient care cannot replace unrelated human action")
 playerQueue.current, playerQueue.queue = nil, {}
 action = start(patient, helper, selfPart, "bandage", playerDressing)

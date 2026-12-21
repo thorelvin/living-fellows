@@ -192,7 +192,7 @@ local function trap(at, owner)
     native[key(at)] = row
     return row
 end
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     workActionStatus = function(_, jobId)
         if not queued then return "none" end
         if queued.jobId ~= jobId then return "different" end
@@ -212,7 +212,7 @@ SC.NativeActions = {
         storagePose, cancelledPoses = nil, cancelledPoses + 1
         return true
     end,
-}
+})
 
 local function stockEffect()
     if not queued or actionState ~= "active" then return end

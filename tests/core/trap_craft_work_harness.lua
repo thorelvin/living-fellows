@@ -119,7 +119,7 @@ SC.BaseWork = {
         return move(source or actor, storage, value), "base_supply_returned"
     end,
 }
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     refreshTrapRecipeUnlocks = function() end,
     trapRecipeStatus = function(_, name) return known and name == "MakeSnareTrap", nil, {} end,
     workActionStatus = function() return status end,
@@ -136,7 +136,7 @@ SC.NativeActions = {
         pending, status = intent, "active"
         return true
     end,
-}
+})
 SC.TrapperWork = { summary = function() return { set = 0 } end }
 local Work = SC.TrapCraftWork
 check(not Work.ensureAutomaticJob(actor, resident), "unknown recipe cannot withdraw supplies")

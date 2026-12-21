@@ -101,7 +101,7 @@ function syncItemFields(helper, item)
     completions = completions + 1
 end
 local function start(job)
-    local okay, reason, duration = native.startSkillBookReading(reader, {
+    local okay, reason, duration = SC_TEST_NATIVE_STARTERS.startSkillBookReading(reader, {
         item = exact,
         jobId = job,
         activity = {},

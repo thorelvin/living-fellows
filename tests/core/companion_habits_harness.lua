@@ -46,7 +46,7 @@ SC.Logistics = {
     end,
 }
 local starts = 0
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     startSmoke = function(_, item, light)
         assert(item == tobacco and light == igniter, "wrong native items")
         starts = starts + 1
@@ -58,7 +58,7 @@ SC.NativeActions = {
         status.active = false
         return true, "cancelled", status
     end,
-}
+})
 local H = SC.Habits
 local commands = { recruited = true, order = "base_duty" }
 local function calm(t)
@@ -157,7 +157,7 @@ SC.Logistics.habitCarriedSupply = function(_, _, predicate)
     return whiskey
 end
 local drinkStarts = 0
-SC.NativeActions.startHabitDrink = function(_, item, cap)
+SC_TEST_NATIVE_STARTERS.startHabitDrink = function(_, item, cap)
     assert(item == whiskey and cap == 0.03, "wrong exact drink or serving")
     drinkStarts = drinkStarts + 1
     return true

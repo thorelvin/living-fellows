@@ -271,7 +271,7 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
     -- Weapon swaps are timed stock draws since 0.27.162. The fallback queues
     -- the bat's draw, and the hands change only after its verified completion.
     local drawNative, draw, draws = SC.NativeActions, nil, 0
-    SC.NativeActions = {
+    SC_TEST_NATIVE_STARTERS.replace({
         startWeaponEquip = function(value, item, options)
             if value ~= actor or not options.valid() then return false, "draw_refused" end
             draws = draws + 1
@@ -287,7 +287,7 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
             draw.status, draw.reason = "failed", reason
             return true, reason
         end,
-    }
+    })
     local drawing, drawReason = fight()
     check(drawing and drawReason == "weapon_equip_started" and draws == 1 and draw and draw.item == bat
             and intent == nil and actor.primary == gun,
@@ -301,7 +301,7 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
     check(not stillDrawing and settled == "weapon_equipped" and actor.primary == bat
             and not SC.Combat.hasWeaponEquip(actor),
         "the verified draw leaves the bat in hand and releases its owner: " .. tostring(settled))
-    SC.NativeActions = drawNative
+    SC_TEST_NATIVE_STARTERS.replace(drawNative)
     actor.primary, reject = gun, true
     magazine.ammo = 12
     local accepted, failure = fight()

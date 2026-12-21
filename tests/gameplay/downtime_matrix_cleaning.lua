@@ -23,7 +23,7 @@ function U.directInteractionAccess(actor, object)
     return interactionAccess(actor, object)
 end
 
-function N.startCleanBlood(actor, square, tool, cleaner)
+function SC_TEST_NATIVE_STARTERS.startCleanBlood(actor, square, tool, cleaner)
     if actor.matrixCleanWork or actor.matrixCleanSquare ~= square
         or actor.matrixCleanTool ~= tool or actor.matrixCleanBottle ~= cleaner then
         return false, "fixture_clean_target_changed"
@@ -89,6 +89,6 @@ function M.prepareCleaning(actor, activity)
 end
 
 function M.queueCleaning(actor, activity, stockComplete)
-    assert(N.startCleanBlood(actor, activity.square, activity.item, activity.material))
+    assert(SC_TEST_NATIVE_STARTERS.startCleanBlood(actor, activity.square, activity.item, activity.material))
     if stockComplete then actor.matrixCleanWork.active = false end
 end

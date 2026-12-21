@@ -113,7 +113,7 @@ SC.Commands = {
     peek = function(actor) return actor.commands end,
     noteDowntime = function(actor, fact) actor.commands.lastDowntime = fact end,
 }
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     activityStatus = function() return "none" end,
     startSkillBookReading = function(actor, intent)
         if actor.stockRead or not intent.validate() or actor:tooDarkToRead() then
@@ -161,7 +161,7 @@ SC.NativeActions = {
     seatingStatus = function() return "standing" end,
     leaveSeating = function() return true end,
     noteResult = function() return true end,
-}
+})
 function SC_READING_SKILL_PAGES(actor, pages, phase)
     local read = assert(actor.stockRead)
     phase = phase or "active"

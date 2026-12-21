@@ -178,7 +178,7 @@ SC.Navigation = { requestAny = function(_, candidates, mode, intent)
     return true, "moving"
 end }
 local work
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     workActionStatus = function(_, jobId)
         if not work then return "none" end
         if work.jobId ~= jobId then return "different" end
@@ -200,7 +200,7 @@ SC.NativeActions = {
         work = { jobId = intent.jobId, intent = intent }
         return true, "foraging_timed_action_started"
     end,
-}
+})
 local spoken = {}
 SC.Dialogue = { say = function(who, topic, _, arguments)
     spoken[#spoken + 1] = { actor = who, topic = topic, arguments = arguments }

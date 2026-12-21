@@ -121,7 +121,7 @@ check(SC.Vehicle.safeExitSquares(exitCar, 0) == nil,
     end}
     local intent={operation="animal_close",object={},validate=function() return not closed end,
         beforeCommit=function() return allow end}
-    check(SC.NativeActions.startAnimal(worker,intent),"native door adapter queues the exact Farmer action")
+    check(SC_TEST_NATIVE_STARTERS.startAnimal(worker,intent),"native door adapter queues the exact Farmer action")
     local action=queue.current
     allow=false
     check(action:complete()==false and toggles==0 and stops==1,
@@ -162,7 +162,7 @@ end)()
             check(math.abs(beforeMilk-udder-(volume-beforeAmount))<.0001,"native milk and udder deltas match")
             return verified
         end}
-    check(SC.NativeActions.startAnimal(worker,intent),"exact native milking instance queues for the companion")
+    check(SC_TEST_NATIVE_STARTERS.startAnimal(worker,intent),"exact native milking instance queues for the companion")
     local action=queue.current
     action:milk()
     check(steps==0 and stops==1 and result.reason=="calf_reserve","reserve guard runs before the native effect")

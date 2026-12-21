@@ -166,7 +166,7 @@ local requirements = {
     CarveSpear = { { types = { "Base.LongStick" }, count = 1 },
         { types = { "Base.KitchenKnife" }, count = 1, keep = true } },
 }
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     campRecipeStatus = function(_, name)
         if requirements[name] then
             local copy = {}
@@ -190,7 +190,7 @@ SC.NativeActions = {
         status = "active"
         return true
     end,
-}
+})
 SC.Navigation = { requestAny = function(actor, stands, mode, options)
     walks[#walks + 1] = { actor = actor, stands = stands, mode = mode, options = options }
     return true, "walking"

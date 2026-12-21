@@ -257,8 +257,8 @@ local function rowFor(starter)
 end
 
 for _, name in ipairs(selection.starters) do
-    local native = assert(SC.NativeActions[name], "no real starter " .. name)
-    SC.NativeActions[name] = function(actor, ...)
+    local native = assert(SC_TEST_NATIVE_STARTERS[name], "no real starter " .. name)
+    SC_TEST_NATIVE_STARTERS[name] = function(actor, ...)
         local row = rowFor(name)
         row.invoked = true
         calls[#calls + 1] = row

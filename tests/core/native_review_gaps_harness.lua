@@ -64,7 +64,7 @@ do
     function ISActivateGenerator:isValid() return true end
     function ISActivateGenerator:start() end
     function ISActivateGenerator:complete() completed = completed + 1 return true end
-    assert(Actions.startGeneratorService(actor, generator, "start", "generator-job"))
+    assert(SC_TEST_NATIVE_STARTERS.startGeneratorService(actor, generator, "start", "generator-job"))
     local action = currentAction(actor)
     assert(action:isValid() == true)
     permitted = false
@@ -85,7 +85,7 @@ do
     end
     function ISPathFindAction:isValid() return true end
     function ISPathFindAction:start() end
-    assert(Actions.startVehicleAreaApproach(actor, vehicle, "Engine", "vehicle-job"))
+    assert(SC_TEST_NATIVE_STARTERS.startVehicleAreaApproach(actor, vehicle, "Engine", "vehicle-job"))
     local action = currentAction(actor)
     assert(action:isValid() == true)
     permitted = false
@@ -116,7 +116,7 @@ do
     function ISTakeWaterAction:isValid() return true end
     function ISTakeWaterAction:start() end
     function ISTakeWaterAction:transferFluid(amount) transferred = transferred + amount end
-    assert(Actions.startCleaningFluidTransfer(actor, source, bucket, 1, "cleaning-job", true))
+    assert(SC_TEST_NATIVE_STARTERS.startCleaningFluidTransfer(actor, source, bucket, 1, "cleaning-job", true))
     local action = currentAction(actor)
     action:transferFluid(0.25)
     assert(transferred == 0.25, "test needs a live world-water transfer")
@@ -153,7 +153,7 @@ do
             return false
         end,
     })
-    local accepted, reason = Actions.startCampCraft(actor, { recipe = "needs_surface", surface = surface })
+    local accepted, reason = SC_TEST_NATIVE_STARTERS.startCampCraft(actor, { recipe = "needs_surface", surface = surface })
     assert(checked and not accepted and reason == "camp_craft_surface_unavailable"
         and ISTimedActionQueue.getTimedActionQueue(actor).current == nil,
         "r10: a surface recipe must refuse an invalid work surface")

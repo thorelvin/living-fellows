@@ -7,7 +7,7 @@ local F,T,C=SC.TestMedicalMedicines,SC.TestFixture,SC.TestMedicalProcedures
 local checks,transfers=0,0
 local function check(value,why) checks=checks+1;assert(value,'Phase3 kit '..checks..': '..why) end
 local nativeWork={}
-SC.NativeActions={
+SC_TEST_NATIVE_STARTERS.replace({
     stopDirect=function() return true end,needsStatus=function() return false end,
     isWorkActive=function() return false end,workKind=function(actor) return nativeWork[actor] and 'medic_kit' end,
     startMedicKitTransfer=function(actor,item,source,destination,kit,validate)
@@ -21,7 +21,7 @@ SC.NativeActions={
         nativeWork[actor]=nil;if okay then transfers=transfers+1 end;return okay,why
     end,
     cancelWork=function(actor) nativeWork[actor]=nil;return true end,
-}
+})
 local function item(kind,options) return F.item(kind,options or {}) end
 local function kit()
     local value=item('Base.FirstAidKit');value.category='Container';value.nestedInventory=T.inventory({})

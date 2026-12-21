@@ -565,9 +565,9 @@ do
     local work,starts,cancels=nil,0,0
     SC.ActionSupervisor={current=function() return nil end}
     SC.GameplayUtil.directInteractionAccess=function() return true end
-    SC.NativeActions={isWorkActive=function() return work=="active" end,workKind=function() return work and "generator_service" end,
+    SC_TEST_NATIVE_STARTERS.replace({isWorkActive=function() return work=="active" end,workKind=function() return work and "generator_service" end,
         startGeneratorService=function() starts=starts+1 work="active" return true,"started" end,
-        finishWork=function() work=nil return true end,cancelWork=function() work=nil cancels=cancels+1 return true end}
+        finishWork=function() work=nil return true end,cancelWork=function() work=nil cancels=cancels+1 return true end})
     check(G.requestLocal(player,generator,"start"),"local generator work chooses an idle recruited companion")
     local job=G.fieldPending(helper)
     check(job and job.commandSerial==7,"field request binds the actual command generation")

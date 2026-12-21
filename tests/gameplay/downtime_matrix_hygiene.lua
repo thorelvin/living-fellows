@@ -18,7 +18,7 @@ local function note(actor, name, detail)
     calls[#calls + 1] = { name = name, detail = detail }
 end
 
-function N.startClothing(actor, item, remove, valid, location)
+function SC_TEST_NATIVE_STARTERS.startClothing(actor, item, remove, valid, location)
     if not valid() then return false, "fixture_clothing_refused" end
     actor.matrixWardrobeAction = { item = item, remove = remove, valid = valid, location = location }
     note(actor, "clothing_queued", item:getFullType())

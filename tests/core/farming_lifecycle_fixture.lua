@@ -435,7 +435,7 @@ SC.Navigation = {
     cancel = function() return true end,
 }
 
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     startFarm = function(actor, intent)
         F.nativeStarts[#F.nativeStarts + 1] = { actor = actor, intent = intent }
         F.native[actor] = { kind = "farm_" .. tostring(intent.operation), active = true }
@@ -457,6 +457,6 @@ SC.NativeActions = {
         F.nativeStops = F.nativeStops + 1
         return true
     end,
-}
+})
 
 F.reset()

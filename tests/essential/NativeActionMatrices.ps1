@@ -81,3 +81,12 @@ $matrixShared = @(
         (Join-Path $Core 'native_missing_starters_harness.lua')
     )
 }
+@{
+    Name = 'k1-native-starter-seam'
+    Extended = $true
+    Files = @(
+        (Join-Path $Shared 'SCNamespace.lua')
+        (Join-Path $Core 'native_starters/native_starter_test_seam.lua')
+        (Join-Path $Core 'native_starters/native_starter_test_seam_harness.lua')
+    )
+}

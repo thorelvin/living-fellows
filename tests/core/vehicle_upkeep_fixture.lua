@@ -54,16 +54,16 @@ SC.BaseLife.storage = function(id)
     if id == second.id then return second end
 end
 local native
-SC.NativeActions.startTireInflation = function(_, _, part, item)
+SC_TEST_NATIVE_STARTERS.startTireInflation = function(_, _, part, item)
     native = { kind = "inflate_tires", part = part, item = item, active = true }
     return true
 end
-SC.NativeActions.startVehicleWash = function(_, _, areaId, area, item)
+SC_TEST_NATIVE_STARTERS.startVehicleWash = function(_, _, areaId, area, item)
     native = { kind = "wash_vehicle", areaId = areaId, area = area,
         item = item, active = true }
     return true
 end
-SC.NativeActions.startVehicleWashFill = function(_, item, source)
+SC_TEST_NATIVE_STARTERS.startVehicleWashFill = function(_, item, source)
     native = { kind = "wash_vehicle_fill", item = item,
         source = source, active = true }
     return true

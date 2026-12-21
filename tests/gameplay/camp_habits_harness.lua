@@ -27,17 +27,12 @@ function sink:isTaintedWater() return false end
 function sink:useFluid(amount) self.fluid = self.fluid - amount end
 function sink:transmitModData() self.transmitted = true end
 washSquare.objects[#washSquare.objects + 1] = sink
--- Since 0.27.10 washing runs the stock timed actions through
--- SC.NativeActions.startDowntimeAction; their completion, water use and
--- cleaning are covered by tests/essential/native_care_harness.lua in the
--- release gate. Here only Downtime's own choice is checked: which wash,
--- at which source, for which item.
+-- The native care fixture covers completion, water use and cleaning.
+-- Here the starter seam observes Downtime's chosen wash, source and item.
 local createdNativeActions = LivingFellows.NativeActions == nil
-local nativeActions = LivingFellows.NativeActions or {}
-LivingFellows.NativeActions = nativeActions
-local savedStartDowntime = nativeActions.startDowntimeAction
+local savedStartDowntime = SC_TEST_NATIVE_STARTERS.startDowntimeAction
 local startedCare = {}
-nativeActions.startDowntimeAction = function(careActor, activity)
+SC_TEST_NATIVE_STARTERS.startDowntimeAction = function(careActor, activity)
     startedCare[careActor] = activity
     return true, "native_care_started"
 end
@@ -69,8 +64,8 @@ check(gearWashStarted == true and gearWashKind == "wash_equipment" and gearCare
     and gearCare.item == dirtyJacket and gearCare.object == sink,
     "downtime inventory inspection reaches inside bags and starts washing dirty equipment")
 LivingFellows.Downtime.cancel(gearWashActor, "test_complete")
-nativeActions.startDowntimeAction = savedStartDowntime
-if createdNativeActions then LivingFellows.NativeActions = nil end
+SC_TEST_NATIVE_STARTERS.startDowntimeAction = savedStartDowntime
+if createdNativeActions then SC_TEST_NATIVE_STARTERS.replace(nil) end
 
 do
     local showerActivity = LivingFellows.Downtime._showerForTests()

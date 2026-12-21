@@ -94,7 +94,7 @@ SC.ForagerWork = {
 }
 SC.ExpeditionForests = { forageType = function(name) return name == "Forest" end }
 local statuses, intents, cancelled, starts = {}, {}, 0, 0
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     workActionStatus = function(actor, jobId)
         local row = statuses[actor]
         if not row then return nil end
@@ -108,7 +108,7 @@ SC.NativeActions = {
         statuses[actor] = { jobId = intent.jobId, status = "active" }
         return true
     end,
-}
+})
 SC.Navigation = {
     requestAny = function(actor, stands, _, options)
         assert(options.action == "approach_forage_expedition", "forage approach is labelled")

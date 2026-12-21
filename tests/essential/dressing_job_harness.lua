@@ -71,7 +71,7 @@ local impostor = f.item('Base.Bandage', 'Item', {})
 function impostor:getID() return 73403 end
 actor.inventory:AddItem(impostor)
 check(not W.reserved(impostor), 'same-type personal cargo never acquires a camp claim')
-SC.NativeActions = { cancelWork = function() return true end }
+SC_TEST_NATIVE_STARTERS.replace({ cancelWork = function() return true end })
 local restored = SC.BaseWork.restoreDepositToStorage
 local returned = 0
 SC.BaseWork.restoreDepositToStorage = function(who, row, container, item)
@@ -169,7 +169,7 @@ SC.Navigation = {
 }
 U.directInteractionAccess = function() return true, { waterSquare } end
 SC.NativeCareActions.prepare = function() return true end
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     isWorkActive = function() return active end,
     workKind = function() return activity and 'wash_bandage' end,
     ownsDowntimeAction = function(_, value) return activity ~= nil and activity == value end,
@@ -183,7 +183,7 @@ SC.NativeActions = {
         attempts, activity, validator, active = attempts + 1, value, validate, true
         return true
     end,
-}
+})
 SC.BaseWork.withdrawFromStorage = function(who, _, row, container, value, options)
     if lateTake then lateTake(value, options) end
     if not options or not options.validate or options.validate() ~= true then return false, 'base_supply_changed' end
@@ -642,5 +642,6 @@ SC.BaseWork.withdrawFromStorage, SC.BaseWork.depositToStorage = priorTake, prior
 SC.BaseWork.restoreToStorage, SC.BaseWork.restoreDepositToStorage = priorReturn, priorRestore
 SC.BaseWork.workerUnregistered = priorGone
 U.directInteractionAccess, SC.Navigation, SC.NativeCareActions.prepare = priorAccess, priorNavigation, priorPrepare
-SC.BaseLife, SC.NativeActions = priorBase, priorNative
+SC.BaseLife = priorBase
+SC_TEST_NATIVE_STARTERS.replace(priorNative)
 SC_TEST_REPORT = 'DRESSING_JOB_PASS checks=' .. checks

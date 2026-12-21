@@ -195,7 +195,7 @@ case("startGlassRemovalVisual", "pose", function()
         call("animation.variable", key, value)
         return variable(self, key, value)
     end
-    local accepted, reason = Native.startGlassRemovalVisual(subject, window, { directNative = true })
+    local accepted, reason = SC_TEST_NATIVE_STARTERS.startGlassRemovalVisual(subject, window, { directNative = true })
     call("starter.return", accepted, reason)
     assert(accepted, tostring(reason))
     local action = assert(Native.visualToken(subject, "remove_broken_glass"))
@@ -241,7 +241,7 @@ case("startTireInflation", "borrowed-pump", function()
         assert(pump.container == subject.root and subject.primary == pump)
         return nativeNew(self, who, wheel, tool, pressure)
     end
-    local action = work(subject, "inflate_tires", Native.startTireInflation(subject, vehicle, part, pump, "upkeep", 32))
+    local action = work(subject, "inflate_tires", SC_TEST_NATIVE_STARTERS.startTireInflation(subject, vehicle, part, pump, "upkeep", 32))
     assert(action:complete() and part.psi == 32)
     finish(subject, action)
     assert(pump.container == shelf)
@@ -283,7 +283,7 @@ case("startVehicleWash", "exact-water-and-no-chaining", function()
     function ISWashVehicle.chooseArea() error("stock wash chained another car side") end
     function sendItemStats(updated) call("stats.sync", updated) end
     local action = work(subject, "wash_vehicle",
-        Native.startVehicleWash(subject, vehicle, "Front", "Engine", water, "wash"))
+        SC_TEST_NATIVE_STARTERS.startVehicleWash(subject, vehicle, "Front", "Engine", water, "wash"))
     assert(action.maxTime == 1800)
     action:removeBlood(40, 4)
     assert(supply.amount == 0 and own.amount == 10 and math.abs(vehicle.blood - 0.6) < 0.0001)
@@ -304,12 +304,12 @@ case("startVehicleWashFill", "whole-litre-admission", function()
         assert(bucket == water and source == sink and tainted == false)
         action.waterUnit = amount
     end)
-    local accepted, reason = Native.startVehicleWashFill(subject, water, sink, "fill")
+    local accepted, reason = SC_TEST_NATIVE_STARTERS.startVehicleWashFill(subject, water, sink, "fill")
     call("starter.return", accepted, reason)
     assert(not accepted and reason == "wash_sink_carry_capacity_low"
         and water.container == shelf and not Native.isWorkActive(subject))
     amount = 2
-    local action = work(subject, "wash_vehicle_fill", Native.startVehicleWashFill(subject, water, sink, "fill"))
+    local action = work(subject, "wash_vehicle_fill", SC_TEST_NATIVE_STARTERS.startVehicleWashFill(subject, water, sink, "fill"))
     assert(action:complete())
     finish(subject, action)
     assert(water.container == shelf)
@@ -340,7 +340,7 @@ case("startFarmFluidDeposit", "native-effect-receipt", function()
     end
     function ISFluidTransferAction:update() return pour("native.update") end
     function ISFluidTransferAction:complete() return pour("native.complete") end
-    local accepted, reason = Native.startFarmFluidDeposit(subject, jug, barrel, 2, "milk",
+    local accepted, reason = SC_TEST_NATIVE_STARTERS.startFarmFluidDeposit(subject, jug, barrel, 2, "milk",
         function() call("farm.validate") return true end,
         function(beforeDonor, beforeReceiver)
             call("farm.observe", beforeDonor, beforeReceiver, donor.amount, receiver.amount)
@@ -386,9 +386,9 @@ local function transfer(family, kind)
     end
     local accepted, reason
     if family == "medic" then
-        accepted, reason = Native.startMedicKitTransfer(subject, exact, source, destination, kit, validate)
+        accepted, reason = SC_TEST_NATIVE_STARTERS.startMedicKitTransfer(subject, exact, source, destination, kit, validate)
     else
-        accepted, reason = Native.startForceToolTransfer(subject, exact, source, destination, validate, commit)
+        accepted, reason = SC_TEST_NATIVE_STARTERS.startForceToolTransfer(subject, exact, source, destination, validate, commit)
     end
     local action = work(subject, kind, accepted, reason)
     assert(action.selectedContainer == nil and not action:canMergeAction())
@@ -430,7 +430,7 @@ case("startFarmManure", "native-before-receipt", function()
         return collected
     end
     local action = work(subject, "farm_animal_manure",
-        Native.startFarmManure(subject, tool, square, "animal-loo", validate, commit))
+        SC_TEST_NATIVE_STARTERS.startFarmManure(subject, tool, square, "animal-loo", validate, commit))
     assert(Native.workJobId(subject) == "animal-loo")
     permitted = false
     assert(not action:complete() and not collected)
@@ -470,7 +470,7 @@ local function cropAction(operation, className, expect)
             return true
         end
         _G[className] = class
-        local action = work(subject, "farm_" .. operation, Native.startFarm(subject, {
+        local action = work(subject, "farm_" .. operation, SC_TEST_NATIVE_STARTERS.startFarm(subject, {
             operation = operation, item = supply, square = square, plant = plant,
             farmerRole = true, cropType = "Turnip", uses = 3, cure = "Aphids",
         }))
@@ -522,7 +522,7 @@ case("startFarm", "fill_water", function()
         call("native.transferFluid", amount)
         contents.amount = contents.amount + amount
     end
-    local action = work(subject, "farm_fill_water", Native.startFarm(subject, {
+    local action = work(subject, "farm_fill_water", SC_TEST_NATIVE_STARTERS.startFarm(subject, {
         operation = "fill_water", item = bucket, object = source, amount = 1,
         validate = function() call("farm.fill.validate") return true end,
     }))
@@ -548,7 +548,7 @@ local function clean(twoHanded)
             assert(subject.secondary == (twoHanded and tool or cleaner))
         end)
         function ISCleanBlood:complete() call("native.cleanBlood", square) square.blood = false return true end
-        local action = work(subject, "clean_base", Native.startCleanBlood(subject, square, tool, cleaner))
+        local action = work(subject, "clean_base", SC_TEST_NATIVE_STARTERS.startCleanBlood(subject, square, tool, cleaner))
         assert(action:complete() and not square.blood)
         finish(subject, action)
         assert(tool.container == shelf and cleaner.container == shelf)

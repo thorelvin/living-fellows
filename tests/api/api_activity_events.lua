@@ -68,7 +68,7 @@ U.move = function(actor, mode, intent)
     return baseMove(actor, mode, intent)
 end
 
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     groundStatus = function(actor) return actor.seat == "ground" and "entered" or actor.seat or "none" end,
     seatingStatus = function(actor) return actor.seat == "ground" and "ground" or "standing" end,
     leaveSeating = function(actor)
@@ -100,7 +100,7 @@ SC.NativeActions = {
         helper.aid = nil
         return true
     end,
-}
+})
 
 local function startStock(actor)
     return begin(actor, stateOf(actor), { kind = "rest_floor", durationMs = 80,

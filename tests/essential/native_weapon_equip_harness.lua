@@ -92,7 +92,7 @@ function queue:onCompleted(completed)
     if self.current then self.current:begin() end
 end
 local function start(weapon)
-    local okay, reason, action = native.startWeaponEquip(actor, weapon, options)
+    local okay, reason, action = SC_TEST_NATIVE_STARTERS.startWeaponEquip(actor, weapon, options)
     check(okay and action and queue.current == action, "request acquires exact stock action: " .. tostring(reason))
     check(action.Type == "ISEquipWeaponAction" and action.character == actor and action.item == weapon,
         "stock timed action is owned by the exact actor and item")
@@ -150,7 +150,7 @@ check(result.fromAttachment == slot and actor:getAttachedItem(slot) == nil
     and actor:getPrimaryHandItem() == bat and actor:getSecondaryHandItem() == bat
     and torch:getContainer() == root and otherBat:getContainer() == root,
     "timed attachment handoff equips the exact two-handed reference with no lost items")
-local already, text, token = native.startWeaponEquip(actor, bat, options)
+local already, text, token = SC_TEST_NATIVE_STARTERS.startWeaponEquip(actor, bat, options)
 check(already and text == "weapon_already_equipped" and token == nil and queue.current == nil,
     "the exact already-held item is a synchronous no-op")
 
@@ -171,10 +171,10 @@ check(not result.invoked and actor:getPrimaryHandItem() == torch and actor:getAt
 
 local heavy = item("Base.WaterDispenser", "Item", root, { heavy = true })
 actor:setPrimaryHandItem(heavy)
-check(not native.startWeaponEquip(actor, revolver, options) and heavy:getContainer() == root
+check(not SC_TEST_NATIVE_STARTERS.startWeaponEquip(actor, revolver, options) and heavy:getContainer() == root
     and actor:getPrimaryHandItem() == heavy and queue.current == nil, "heavy hand custody is preserved without a stock world drop")
 actor.localPlayer = true
-check(not native.startWeaponEquip(actor, bat, options) and actor:getPrimaryHandItem() == heavy,
+check(not SC_TEST_NATIVE_STARTERS.startWeaponEquip(actor, bat, options) and actor:getPrimaryHandItem() == heavy,
     "the human player has no companion-owned equip request")
 
 SC_TEST_REPORT = "Stock weapon equip ownership: " .. checks .. " checks"

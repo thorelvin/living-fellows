@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local SC, F = LivingFellows, SC_TEST_WORK_TRANSPORT
 local C, checks = SC.CleaningSupplies, 0
-local actualTransfer, actualFinish = SC.NativeActions.startCleaningFluidTransfer, SC.NativeActions.finishWork
+local actualTransfer, actualFinish = SC_TEST_NATIVE_STARTERS.startCleaningFluidTransfer, SC.NativeActions.finishWork
 local function check(value, message)
     checks = checks + 1
     if not value then error("cleaning check " .. checks .. ": " .. message) end
@@ -80,7 +80,7 @@ local function scene(workers)
             return true, "cleaned"
         end,
     }
-    SC.NativeActions.startCleaningFluidTransfer = function(actor, source, bucket, amount, jobId, world)
+    SC_TEST_NATIVE_STARTERS.startCleaningFluidTransfer = function(actor, source, bucket, amount, jobId, world)
         check(SC.BaseWork.canMixCleaning(actor, jobId, source, bucket, world), "only the exact owned preparation may pour")
         native.starts = native.starts + 1
         if native.partial then

@@ -207,7 +207,7 @@ local nativeComplete=ISTakeFuel.complete
 local sample=can(0.25)
 put(actor.inventory,sample)
 square.grid=true pump.stock=4
-local accepted,failure=SC.NativeActions.startExpeditionFuel(actor,{kind="pump_can",pump=pump,item=sample,validate=function() return true end})
+local accepted,failure=SC_TEST_NATIVE_STARTERS.startExpeditionFuel(actor,{kind="pump_can",pump=pump,item=sample,validate=function() return true end})
 check(accepted,"native can action starts: "..tostring(failure))
 local action=ISTimedActionQueue.getTimedActionQueue(actor).current
 action:updateUse(0.13) action:updateUse(0.51) action:updateUse(0.99)
@@ -407,7 +407,7 @@ fuel.cleanupRequested=true fuel.cleaned=nil
 check(select(3,F.cleanup(active,actor,{}))==true and gen.running,"an originally running generator stays on")
 local claimed=false
 gen.running=false gen.connected=true gen.fuel=2
-check(SC.NativeActions.startExpeditionFuel(actor,{kind="generator_start",generator=gen,validate=function() return true end,
+check(SC_TEST_NATIVE_STARTERS.startExpeditionFuel(actor,{kind="generator_start",generator=gen,validate=function() return true end,
     completed=function() claimed=true end}),"a generator start can be staged")
 gen.running=true -- somebody else starts it before the LF action commits.
 completeCurrent() SC.NativeActions.finishWork(actor)
@@ -576,7 +576,7 @@ do
     end }
     SC.provideRole("vehicleFuelling", "VehicleRefuel")
     SC.VehicleRefuel = nil
-    local accepted, why = N.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard")
+    local accepted, why = SC_TEST_NATIVE_STARTERS.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard")
     check(not accepted and why == "vehicle_refuel action rejected its tools or target",
         "missing requester may not admit a stock vehicle action")
     check(ISTimedActionQueue.getTimedActionQueue(vehicleWorker).current == nil,
@@ -586,7 +586,7 @@ do
         return worker == vehicleWorker and vehicle == car and part == tank
             and item == vehicleFuel and job == "vehicle-guard"
     end }
-    check(N.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard"),
+    check(SC_TEST_NATIVE_STARTERS.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard"),
         "the correct vehicle refuel requester admits the stock action")
     local vehicleAction = ISTimedActionQueue.getTimedActionQueue(vehicleWorker).current
     SC.VehicleRefuel = { canContinue = function() return "still checking" end }
@@ -616,7 +616,7 @@ do
         return worker == generatorWorker and target == generator
             and item == generatorFuel and job == "generator-guard"
     end, recordTransfer = function() error("generator completion cached the old requester") end }
-    check(N.startGeneratorRefuel(generatorWorker, generator, generatorFuel, "generator-guard"),
+    check(SC_TEST_NATIVE_STARTERS.startGeneratorRefuel(generatorWorker, generator, generatorFuel, "generator-guard"),
         "the exact generator requester admits the stock action")
     local generatorAction = ISTimedActionQueue.getTimedActionQueue(generatorWorker).current
     local receipts = {}

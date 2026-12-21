@@ -314,6 +314,7 @@ do
     local _, _, _, _, available = D._readingForTests()
     local native, utility, oldBase = SC.NativeActions, SC.GameplayUtil, SC.BaseLife
     local originalNative = utility.copyShallow(native)
+    local originalStartRecipeReading = SC_TEST_NATIVE_STARTERS.startRecipeReading
     local magazine = SC_READING_BOOK("Hunting", -1)
     local fishing = SC_READING_BOOK("Fishing", -1)
     local titles = { [magazine] = "MakeSnareTrap", [fishing] = "MakeFishingRod" }
@@ -365,7 +366,7 @@ do
         and nextDay.borrowedFrom == source, "the next bounded shelf slice favors an unknown trap recipe")
 
     local active
-    native.startRecipeReading = function(reader, intent)
+    SC_TEST_NATIVE_STARTERS.startRecipeReading = function(reader, intent)
         check(reader == actor and intent.item == magazine and intent.validate()
             and magazine.container == actor.inventory, "the native action sees the exact checked-out shelf copy")
         active = intent
@@ -434,6 +435,8 @@ do
     local laterStorage = available(reader, reader.inventory.items, true)
     check(laterStorage and laterStorage.item == otherMagazine,
         "the next daily pass rotates through the remaining marked shelf")
-    SC.BaseLife, getGameTime, SC.NativeActions = oldBase, nil, originalNative
+    SC.BaseLife, getGameTime = oldBase, nil
+    SC_TEST_NATIVE_STARTERS.replace(originalNative)
+    SC_TEST_NATIVE_STARTERS.startRecipeReading = originalStartRecipeReading
 end
 SC_TEST_REPORT = "READING_SESSION_PASS checks=" .. tostring(checks)

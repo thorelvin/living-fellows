@@ -1203,4 +1203,4 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCPickupUILayoutFixture.lua'),
     (Join-Path $Client 'SCPickupUI.lua'),
     (Join-Path $UI 'SCPickupUILayoutTests.lua')) }
-} | ForEach-Object { Set-ScTestGroupGameOrder $_ }
+} | ForEach-Object { Add-ScNativeStarterSeam (Set-ScTestGroupGameOrder $_) }

@@ -132,7 +132,7 @@ SC.BaseWork = {
 SC.Navigation = { requestAny = function()
     return true, "approaching_generator"
 end }
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     startGeneratorRefuel = function(_, target, item, jobId)
         native = { generator = target, item = item, jobId = jobId, active = true }
         return true, "generator_refuel_action_started"
@@ -145,7 +145,7 @@ SC.NativeActions = {
         return true
     end,
     cancelWork = function() native = nil return true end,
-}
+})
 
 SC_GENERATOR_REFUEL_TEST = {
     actor = actor, generator = generator, square = square, base = base,

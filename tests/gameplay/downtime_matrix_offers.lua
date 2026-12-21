@@ -486,19 +486,19 @@ local function beginRow(kind, mode)
     end
     if mode.seatingFor then activity.fact.seatingFor = mode.seatingFor end
     if mode.dryShower then activity.object.fluid = 0 end
-    local native, startCare = SC.NativeActions, SC.NativeActions.startDowntimeAction
+    local startCare = SC_TEST_NATIVE_STARTERS.startDowntimeAction
     local careMode = mode.nativeCare
     if not careMode and (kind == "wash_self" or kind == "shower") then careMode = "available" end
     if careMode == "missing" then
-        native.startDowntimeAction = nil
+        SC_TEST_NATIVE_STARTERS.startDowntimeAction = nil
     elseif careMode then
-        native.startDowntimeAction = function(_, _, validate)
+        SC_TEST_NATIVE_STARTERS.startDowntimeAction = function(_, _, validate)
             if validate() and careMode == "available" then return true, "fixture_native_care_accepted" end
             return false, "fixture_native_care_rejected"
         end
     end
     local started, reason, ownerPhases = captureBegin(actor, state, activity, captures)
-    native.startDowntimeAction = startCare
+    SC_TEST_NATIVE_STARTERS.startDowntimeAction = startCare
     if restoreWorkout then restoreWorkout() end
     local owner = SC.ActionSupervisor.current(actor)
     local reservations = reservationState(activity, captures)

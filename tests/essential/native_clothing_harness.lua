@@ -66,7 +66,7 @@ function actor:isEquippedClothing(item) return self:getWornItems():contains(item
 function actor:removeWornItem(item) for slot,value in pairs(worn) do if value==item then worn[slot]=nil end end end
 function actor:getHumanVisual() return {getHairModel=function() return {contains=function() return false end} end} end
 owned=true; worn[ItemBodyLocation.BACK]=item
-assert(N.startClothing(actor,item,true,function() return owned end))
+assert(SC_TEST_NATIVE_STARTERS.startClothing(actor,item,true,function() return owned end))
 action=N.visualToken(actor,"wear_clothing")
 assert(action.Type=="ISUnequipAction" and not action.fromHotbar,"stock NPC unequip instance")
 action:animEvent("attachConnect"); action:complete(); action:perform()
@@ -78,7 +78,7 @@ assert(N.restoreClothingNow(actor,item,ItemBodyLocation.SATCHEL,function() retur
 item.activatable,item.activated=true,true
 function item:playDeactivateSound() end
 function syncItemActivated(who) assert(who==actor,"activation belongs to the companion") end
-assert(N.startClothing(actor,item,true,function() return owned end) and not item.activated)
+assert(SC_TEST_NATIVE_STARTERS.startClothing(actor,item,true,function() return owned end) and not item.activated)
 action=N.visualToken(actor,"wear_clothing"); assert(N.cancelVisualOwned(actor,action,"combat"))
 assert(item.activated and worn[ItemBodyLocation.SATCHEL]==item,"cancelled native undress restores an activated wearable")
 local D=SC.Downtime

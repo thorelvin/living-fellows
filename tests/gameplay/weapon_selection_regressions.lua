@@ -3,7 +3,7 @@
 function SC_WEAPON_SELECTION_REGRESSIONS(f)
     local SC, checks, actors = LivingFellows, 0, {}
     local native, draws = SC.NativeActions, {}
-    SC.NativeActions = {
+    SC_TEST_NATIVE_STARTERS.replace({
         startWeaponEquip = function(actor, item, options)
             if not options.valid() then return false, "draw_refused" end
             local draw = { item = item, options = options, status = "active" }
@@ -20,7 +20,7 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
             draws[actor] = nil
             return true, reason
         end,
-    }
+    })
     local function finishDraw(actor)
         local draw = assert(draws[actor])
         local completed = draw.options.commit(function()
@@ -359,7 +359,7 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
             if value.square.moving[index] == value then table.remove(value.square.moving, index) end
         end
     end
-    SC.NativeActions = native
+    SC_TEST_NATIVE_STARTERS.replace(native)
     print("WEAPON_SELECTION_PASS checks=" .. tostring(checks))
     SC_WEAPON_SELECTION_CHECKS = checks
 end

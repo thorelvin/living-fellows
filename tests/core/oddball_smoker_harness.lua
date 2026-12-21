@@ -178,13 +178,13 @@ IsoObject = { new = function(square, spriteName, name)
         sprite = { spriteName = spriteName } }
 end }
 SeatingManager = { getInstance = function() return {} end }
-SC.NativeActions = { leaveSeating = function(value)
+SC_TEST_NATIVE_STARTERS.replace({ leaveSeating = function(value)
     value.seated, value.seatObject, value.ground = false, nil, false
     return true
 end, seatingStatus = function(value)
     return value.ground and "ground"
         or value.seated and "furniture" or "standing"
-end }
+end })
 local forcedStanding = 0
 SC.Factions = { forceStanding = function(id, standing)
     assert(id == group.id)
@@ -205,7 +205,7 @@ SC.FactionRecruitment = {
     end,
 }
 local currentSmoke
-SC.NativeActions.startSmoke = function(value, tobacco, lighter)
+SC_TEST_NATIVE_STARTERS.startSmoke = function(value, tobacco, lighter)
     assert(value == actor and tobacco.kind == "Base.CigaretteSingle"
         and lighter.kind == "Base.Lighter" and currentSmoke == nil)
     currentSmoke = { active = true }
@@ -317,7 +317,7 @@ assert(Smoker.update(actor, player, nil,
 assert(actor.seated and actor.seatObject == chair,
     "retry reaches the exact native chair")
 group.oddball.nextSmokeAt = 0
-SC.NativeActions.startSmoke = function(value)
+SC_TEST_NATIVE_STARTERS.startSmoke = function(value)
     assert(value == actor)
     return false, "smoke_native_creation_failed"
 end

@@ -261,7 +261,7 @@ do
     local combat, utility, supervisor = SC.Combat, SC.GameplayUtil, SC.ActionSupervisor
     local oldNative = SC.NativeActions
     local active, starts, cancellations = nil, 0, 0
-    SC.NativeActions = {
+    SC_TEST_NATIVE_STARTERS.replace({
         startWeaponEquip = function(actor, item, options)
             if not options.valid() then return false, "equip_inputs_changed" end
             starts = starts + 1
@@ -279,7 +279,7 @@ do
             action.status, action.reason = "failed", reason
             return true, reason
         end,
-    }
+    })
     local function scene(id, x, distance, broken)
         LosUtil.openGround(x, 50, 5)
         local actor = f.actor(id, x, 50, {forwardX=1,forwardY=0})
@@ -507,7 +507,7 @@ do
         and backup:getModData().SC_ManualEquipFor==backing.id and not supervisor.current(backing),
         "terminal proof settles the exact manual equipment and clears the draw")
     combat.reset(backing)
-    SC.NativeActions = oldNative
+    SC_TEST_NATIVE_STARTERS.replace(oldNative)
 end
 -- 0.27.249 help a friend in contact: a zombie biting a friend stays on that
 -- friend, so a fit fellow with no zombie of its own walks to the zombie's far

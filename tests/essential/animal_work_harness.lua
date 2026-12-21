@@ -231,8 +231,8 @@ do
         return item
     end
     -- Live selection and interleaving through the public job/cancellation paths.
-    local originalStart = SC.NativeActions.startAnimal
-    SC.NativeActions.startAnimal = SC.NativeActions.startFarm
+    local originalStart = SC_TEST_NATIVE_STARTERS.startAnimal
+    SC_TEST_NATIVE_STARTERS.startAnimal = SC_TEST_NATIVE_STARTERS.startFarm
     local function startEgg(item)
         nest.eggs = {item}
         local current = F.job("animal_egg", 2, 2, candidate)
@@ -269,7 +269,7 @@ do
     for pulse=1,4 do farm.update(worker2, {}, stopped, {}) end
     check(stopped.state=="completed" and stoppedReceipt.phase=="consumed" and #F.nativeStarts==starts
         and nest.eggs[1]==spare, "stopped grab completes without picking the replacement")
-    SC.NativeActions.startAnimal = originalStart
+    SC_TEST_NATIVE_STARTERS.startAnimal = originalStart
     -- Uncertainty and the inclusive nest boundary.
     local absent = shell(2013)
     local pending = selectEgg(absent)

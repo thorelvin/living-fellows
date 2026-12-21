@@ -160,7 +160,7 @@ end)()
     end }
     local trap = {}
     local function start(operation, supplied)
-        return actions.startTrapping(actor, { operation = operation, jobId = "job:trap", item = supplied,
+        return SC_TEST_NATIVE_STARTERS.startTrapping(actor, { operation = operation, jobId = "job:trap", item = supplied,
             square = square, trap = trap, body = body, knife = knife, validate = function() return current end,
             observe = function(timedAction)
                 observations = observations + 1
@@ -266,11 +266,11 @@ end)()
     }
     local current, effects, result, detail = true, 0, true, nil
     local function start()
-        return actions.startForaging(actor, { jobId = "job:forage", square = square,
+        return SC_TEST_NATIVE_STARTERS.startForaging(actor, { jobId = "job:forage", square = square,
             validate = function() return current end,
             effect = function() effects = effects + 1 return result, detail end })
     end
-    check(not actions.startForaging(actor, { jobId = "job:forage", square = square,
+    check(not SC_TEST_NATIVE_STARTERS.startForaging(actor, { jobId = "job:forage", square = square,
         validate = function() return true end }), "a pick without an effect is refused")
     current = false
     local accepted, why = start()
@@ -422,14 +422,14 @@ end)()
             return crafted:getFullType() == "Base.TrapSnare" and inventory:contains(crafted)
         end,
     }
-    local ready, reason = actions.startTrapCraft(actor, intent)
+    local ready, reason = SC_TEST_NATIVE_STARTERS.startTrapCraft(actor, intent)
     check(not ready and reason == "trap_recipe_unknown", "native knowledge gates a recipe")
     actor.known[snare] = true
-    ready, reason = actions.startTrapCraft(actor, intent)
+    ready, reason = SC_TEST_NATIVE_STARTERS.startTrapCraft(actor, intent)
     check(not ready and reason == "trap_recipe_skill_required", "knowing it cannot waive the native skill")
     actor.known[snare], actor.level = false, 1
     check(actions.refreshTrapRecipeUnlocks(actor) and actor.known[snare], "the native level hook unlocks the trap")
-    check(actions.startTrapCraft(actor, intent) and queue.current:performRecipe()
+    check(SC_TEST_NATIVE_STARTERS.startTrapCraft(actor, intent) and queue.current:performRecipe()
         and queue.current:performRecipe() and effects == 1 and observations == 1,
         "only native handcraft performs the exact-input recipe and emits one observed result")
     check(inventory:contains(saw) and inventory:contains(twine) and not inventory:contains(wood),
@@ -455,7 +455,7 @@ end)()
     check(unknown and #unknown == 2 and unknown[1] == fishing and unknown[2] == "Basic Mechanics"
         and not actions.recipeLiterature(actor, skillBook), "stock recipes and native license names qualify")
     local activity = {}
-    check(actions.startRecipeReading(actor, {
+    check(SC_TEST_NATIVE_STARTERS.startRecipeReading(actor, {
         jobId = "read:camp", activity = activity, item = reading, validate = function() return true end,
         observe = function(new)
             observations = observations + 1
@@ -515,10 +515,10 @@ end)()
         validate = function() return reachable end,
         observe = function(result) return result == crafted and inventory:contains(result) end,
     }
-    check(not actions.startCampCraft(actor, intent) and not queue.current,
+    check(not SC_TEST_NATIVE_STARTERS.startCampCraft(actor, intent) and not queue.current,
         "surface recipes refuse an otherwise valid input set with no worktop")
     intent.surface = worktop
-    check(actions.startCampCraft(actor, intent) and queue.current.isoObject == worktop and passedToLogic == worktop,
+    check(SC_TEST_NATIVE_STARTERS.startCampCraft(actor, intent) and queue.current.isoObject == worktop and passedToLogic == worktop,
         "both exact native surfaces receive the worktop")
     reachable = false
     check(not queue.current:performRecipe() and inventory:contains(leaves[1]),
@@ -527,7 +527,7 @@ end)()
     check(actions.workActionStatus(actor, intent.jobId) == "failed" and actions.finishWork(actor),
         "the rejected action settles before retry")
     reachable = true
-    check(actions.startCampCraft(actor, intent) and queue.current:performRecipe() and crafted
+    check(SC_TEST_NATIVE_STARTERS.startCampCraft(actor, intent) and queue.current:performRecipe() and crafted
         and inventory:contains(mortar) and not inventory:contains(leaves[5]),
         "one verified poultice and the exact retained mortar")
     settle(intent.jobId)

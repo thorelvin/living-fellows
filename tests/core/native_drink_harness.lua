@@ -107,30 +107,30 @@ ISDrinkFluidAction = {
 }
 
 local whiskey = beverage("Whiskey", "Whiskey", true, bag)
-assert(not native.startHabitDrink(player, whiskey, 0.04))
-assert(not native.startHabitDrink(actor, whiskey, 0/0))
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(player, whiskey, 0.04))
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0/0))
 actor.mask = true
-assert(not native.startHabitDrink(actor, whiskey, 0.04) and bag:contains(whiskey),
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04) and bag:contains(whiskey),
     "a restrictive mask is preserved")
 actor.mask, actor.vehicle = nil, {}
-assert(not native.startHabitDrink(actor, whiskey, 0.04), "no drinking in a vehicle")
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04), "no drinking in a vehicle")
 actor.vehicle = nil
 whiskey.fluid.mixed = 0.02
-assert(not native.startHabitDrink(actor, whiskey, 0.04), "no mixed beverage")
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04), "no mixed beverage")
 whiskey.fluid.mixed, whiskey.fluid.poisoned = nil, true
-assert(not native.startHabitDrink(actor, whiskey, 0.04), "no poisonous beverage")
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04), "no poisonous beverage")
 whiskey.fluid.poisoned, whiskey.fluid.tainted = nil, true
-assert(not native.startHabitDrink(actor, whiskey, 0.04), "no tainted beverage")
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04), "no tainted beverage")
 whiskey.fluid.tainted = nil
 local disinf = beverage("Disinfectant", "Alcohol", true)
-assert(not native.startHabitDrink(actor, disinf, 0.04), "industrial alcohol is not a beverage")
+assert(not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, disinf, 0.04), "industrial alcohol is not a beverage")
 local shared = beverage("BeerBottle", "Beer", true, shelf)
 local sharedAllowed, sharedName = native.canOpenHabitDrink(actor, shared, true)
 assert(not native.canOpenHabitDrink(actor, shared) and sharedAllowed and sharedName == "Beer"
-    and not native.startHabitDrink(actor, shared, 0.04) and shelf:contains(shared),
+    and not SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, shared, 0.04) and shelf:contains(shared),
     "shelf preview is read-only, actual execution accepts only carried drinks")
 
-assert(native.startHabitDrink(actor, whiskey, 0.04), "known pure beverage enters the real timed action")
+assert(SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04), "known pure beverage enters the real timed action")
 local action = queue.current
 action:updateEat(0.01)
 assert(near(whiskey.fluid:getAmount(), 0.3) and near(native.habitDrinkStatus(actor).consumedLiters, 0.0004)
@@ -149,7 +149,7 @@ assert(cancelled and why == "fixture_interrupted" and receipt.consumed and near(
     "partial consumption is receipted while the original bag and unrelated queued action are retained")
 assert(not action:complete() and near(whiskey.fluid.amount, 0.28), "late completion cannot consume after cancellation")
 queue:onCompleted(unrelated)
-assert(native.startHabitDrink(actor, whiskey, 0.04))
+assert(SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04))
 action = queue.current
 action:updateEat(9)
 assert(action:complete() and action:complete(), "stock completion is idempotent after cap is reached")
@@ -158,7 +158,7 @@ receipt = native.habitDrinkStatus(actor)
 assert(not receipt.active and receipt.reason == "drink_completed" and near(receipt.consumedLiters, 0.04)
     and near(whiskey.fluid.amount, 0.24), "actual fluid removed is the requested capped volume")
 
-assert(native.startHabitDrink(actor, whiskey, 0.04))
+assert(SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, whiskey, 0.04))
 action = queue.current
 whiskey.fluid.amount = 0.23
 action:updateEat(0.5)
@@ -169,14 +169,14 @@ assert(not receipt.active and not receipt.consumed and near(whiskey.fluid.amount
 
 local almostEmpty = beverage("Whiskey", "Whiskey", true)
 almostEmpty.fluid.amount = 0.04005
-assert(native.startHabitDrink(actor, almostEmpty, 0.04))
+assert(SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, almostEmpty, 0.04))
 action = queue.current
 assert(action:complete())
 queue:onCompleted(action)
 receipt = native.habitDrinkStatus(actor)
 assert(receipt.consumedLiters < 0.04 and near(almostEmpty.fluid.amount, 0.00011),
     "the native empty-container threshold cannot overspend a smaller serving cap")
-assert(native.startHabitDrink(actor, almostEmpty, 0.04))
+assert(SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, almostEmpty, 0.04))
 action = queue.current
 assert(action:complete())
 queue:onCompleted(action)
@@ -217,7 +217,7 @@ ISHandcraftAction = { new = function(_, character, stockRecipe, _, _, _, manual)
         performRecipe = function() can.fluid.open = true opened = opened + 1 end,
     }
 end }
-assert(native.canOpenHabitDrink(actor, can) and native.startHabitDrink(actor, can, 0.08))
+assert(native.canOpenHabitDrink(actor, can) and SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, can, 0.08))
 action = queue.current
 assert(action:performRecipe() and action:performRecipe() and can.fluid.open and not untouched.fluid.open
     and near(can.fluid.amount, 0.3) and opened == 1, "only the selected native can is opened once")
@@ -282,7 +282,7 @@ ISHandcraftAction = { new = function(_, character, stockRecipe, _, _, _, manual)
         performRecipe = function() wine.fluid.open = true end,
     }
 end }
-assert(native.startHabitDrink(actor, wine, 0.04) and inventory:contains(tool))
+assert(SC_TEST_NATIVE_STARTERS.startHabitDrink(actor, wine, 0.04) and inventory:contains(tool))
 action = queue.current
 assert(action:performRecipe() and wine.fluid.open)
 queue:onCompleted(action)

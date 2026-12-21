@@ -196,7 +196,7 @@ SC.Navigation = {
     end,
     cancel = function() return true end,
 }
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     stopDirect = function() return true end,
     startFarm = function(value, intent)
         value.active = true
@@ -206,7 +206,7 @@ SC.NativeActions = {
     isWorkActive = function(value) return value.active end,
     finishWork = function(value) value.pending = nil return true end,
     cancelWork = function(value) value.active = false return true end,
-}
+})
 CFarmingSystem = { instance = { getLuaObjectOnSquare = function(self, tile)
     return tile.plant
 end } }

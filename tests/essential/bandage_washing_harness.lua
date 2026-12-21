@@ -160,7 +160,7 @@ end}
 Actions={addOrDropItem=function(actor,x) actor:getInventory():AddItem(x) end}
 local function begin(activity)
     check(C.prepare(worker,activity),"prepare exact dirty and bottle inputs")
-    local okay,why=N.startDowntimeAction(worker,activity,function() return activity.cancelled~=true end)
+    local okay,why=SC_TEST_NATIVE_STARTERS.startDowntimeAction(worker,activity,function() return activity.cancelled~=true end)
     check(okay,"queue stock action: "..tostring(why))
     return ISTimedActionQueue.getTimedActionQueue(worker).current
 end

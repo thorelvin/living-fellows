@@ -79,7 +79,7 @@ function getScriptManager() return {getRecipe=function() return nil end,
 local function begin(activity)
     activity.fact=activity.fact or {activity=activity.kind}
     check(C.prepare(actor,activity),"prepare exact input list")
-    local okay,why=N.startDowntimeAction(actor,activity,function() return activity.cancelled~=true end)
+    local okay,why=SC_TEST_NATIVE_STARTERS.startDowntimeAction(actor,activity,function() return activity.cancelled~=true end)
     check(okay,"native action starts: "..tostring(why))
     return ISTimedActionQueue.getTimedActionQueue(actor).current
 end
@@ -302,7 +302,7 @@ function actor:setIsAiming() end
 function forceDropHeavyItems(who) check(who:getPrimaryHandItem()==nil and who:getSecondaryHandItem()==nil,"petting cannot drop held property") end
 local eligible=true
 local result={}
-local queued,why=N.startAnimal(actor,{operation="animal_soothe",object=animal,sootheResult=result,
+local queued,why=SC_TEST_NATIVE_STARTERS.startAnimal(actor,{operation="animal_soothe",object=animal,sootheResult=result,
     shearOwns=function() return true end,validate=function() return eligible end})
 check(queued,"native pet action queued: "..tostring(why))
 local pet=ISTimedActionQueue.getTimedActionQueue(actor).current
@@ -311,7 +311,7 @@ pet:complete(); pet:complete(); pet:animEvent("pettingFinished")
 check(animal.pets==1 and result.applied,"native pet applies once across completion and animation callbacks")
 pet:perform(); check(N.finishWork(actor) and not behavior.blocked,"petting releases movement and hands")
 result={}
-check(N.startAnimal(actor,{operation="animal_soothe",object=animal,sootheResult=result,
+check(SC_TEST_NATIVE_STARTERS.startAnimal(actor,{operation="animal_soothe",object=animal,sootheResult=result,
     shearOwns=function() return true end,validate=function() return eligible end}),"second pet action queued")
 pet=ISTimedActionQueue.getTimedActionQueue(actor).current; pet:start(); eligible=false
 pet:complete(); pet:stop(); N.finishWork(actor)

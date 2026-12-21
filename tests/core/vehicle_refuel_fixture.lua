@@ -139,7 +139,7 @@ SC.BaseWork = {
 SC.Navigation = { requestAny = function()
     return true, "approaching_car_fuel"
 end }
-SC.NativeActions = {
+SC_TEST_NATIVE_STARTERS.replace({
     startVehicleRefuel = function(_, _, _, item)
         native = { item = item, active = true }
         return true, "car_refuel_action_started"
@@ -155,7 +155,7 @@ SC.NativeActions = {
         native = nil
         return true
     end,
-}
+})
 SC_REFUEL_TEST = {
     actor = actor, car = car, part = part, base = base,
     storage = storage, memorial = memorial,

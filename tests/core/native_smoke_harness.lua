@@ -89,14 +89,14 @@ ISEatFoodAction = {
 }
 
 local cigarette, lighter, other = item("CigaretteSingle", 1, bag), item("Lighter", 1, bag), item("Lighter", 10)
-check(not native.startSmoke(player, cigarette, lighter), "only a companion can use this action")
+check(not SC_TEST_NATIVE_STARTERS.startSmoke(player, cigarette, lighter), "only a companion can use this action")
 constructorRaises = true
-check(not native.startSmoke(actor, cigarette, lighter), "stock constructor rejection returns safely")
+check(not SC_TEST_NATIVE_STARTERS.startSmoke(actor, cigarette, lighter), "stock constructor rejection returns safely")
 check(ISInventoryPaneContextMenu.hasOpenFlame == originalFlame and bag:contains(cigarette) and bag:contains(lighter),
     "the fire lookup and both exact item locations are restored after rejection")
 constructorRaises = false
-check(native.startSmoke(actor, cigarette, lighter), "queue a real single while the last charge is available")
-check(not native.startSmoke(actor, cigarette, other), "an active cigarette cannot be restarted with a different igniter")
+check(SC_TEST_NATIVE_STARTERS.startSmoke(actor, cigarette, lighter), "queue a real single while the last charge is available")
+check(not SC_TEST_NATIVE_STARTERS.startSmoke(actor, cigarette, other), "an active cigarette cannot be restarted with a different igniter")
 local action = queue.current
 action:start()
 check(native.smokeStatus(actor).lit and lighter.uses == 0 and other.uses == 10 and action:isValid(),
@@ -108,7 +108,7 @@ check(not receipt.active and receipt.lit and receipt.consumed and consumed == 1 
     "verified consumption is retained and the exact lighter is restored")
 
 local rolled = item("CigaretteRolled", 1, bag)
-check(native.startSmoke(actor, rolled, other), "queue a rolled cigarette")
+check(SC_TEST_NATIVE_STARTERS.startSmoke(actor, rolled, other), "queue a rolled cigarette")
 action = queue.current
 local queued = {}
 queue.queue[2] = queued
@@ -117,7 +117,7 @@ check(cancelled and reason == "fixture_pre_light" and not interrupted.lit and no
     and other.uses == 10 and bag:contains(rolled) and queue.current == queued,
     "before-light cancellation leaves both supplies intact and advances the unrelated queue")
 queue:onCompleted(queued)
-check(native.startSmoke(actor, rolled, other), "start another rolled cigarette")
+check(SC_TEST_NATIVE_STARTERS.startSmoke(actor, rolled, other), "start another rolled cigarette")
 action = queue.current
 action:start()
 cancelled, reason, interrupted = native.cancelSmoke(actor, "fixture_post_light")
@@ -167,10 +167,10 @@ ISHandcraftAction = { new = function(_, character, stockRecipe, _, _, _, manual)
         end }
 end }
 inventory.free = 0
-check(not native.startSmoke(actor, pack, other) and bag:contains(pack) and pack.uses == 1,
+check(not SC_TEST_NATIVE_STARTERS.startSmoke(actor, pack, other) and bag:contains(pack) and pack.uses == 1,
     "a full inventory rejects extraction without dropping the output")
 inventory.free = nil
-check(native.startSmoke(actor, pack, other), "native one-cigarette recipe starts for the exact pack")
+check(SC_TEST_NATIVE_STARTERS.startSmoke(actor, pack, other), "native one-cigarette recipe starts for the exact pack")
 local extract = queue.current
 check(extract:performRecipe() and extract:performRecipe() and pack.uses == 0 and untouched.uses == 5,
     "only one use of the exact selected pack is committed")

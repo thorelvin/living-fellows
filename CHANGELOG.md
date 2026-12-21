@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.434 - Native starter fixture seams
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Routed native work fixtures through one test seam and preserved all recorded call-order and policy goldens.
+
 ## 0.27.433 - Native work call-order baselines
 
 Bridge protocol 42.22-isocompanion-41.
