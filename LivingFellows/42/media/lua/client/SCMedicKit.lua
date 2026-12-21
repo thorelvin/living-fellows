@@ -279,6 +279,30 @@ function K.cancel(actor,reason)
     return true
 end
 function K.busy(actor) return states[actor] and states[actor].work~=nil or false end
+function K.startMedicKitTransfer(actor,item,source,destination,kit,validate)
+    local native = SC.NativeActions
+    if type(validate)~="function" or validate()~=true
+        or not SC.GameplayUtil.inventoryContains(source,item) then return false,"medic_kit_transfer_changed" end
+    local record,reason=native.prepareWorkInventory(actor,{},nil,nil)
+    if not record then return false,reason end
+    local made,action=pcall(ISInventoryTransferAction.new,ISInventoryTransferAction,
+        actor,item,source,destination,100)
+    if not made or not action then native.restoreWorkInventory(actor,record) return false,"medic_kit_action_missing" end
+    local original,start=action.isValid,action.start
+    action.canMergeAction=function() return false end
+    action.isValid=function(self)
+        return self.character==actor and validate()==true and SC.GameplayUtil.inventoryContains(source,item)
+            and SC.GameplayUtil.containerHasRoom(destination,actor,item)==true and original(self)==true
+    end
+    action.start=function(self)
+        start(self)
+        self.selectedContainer=nil
+        local model=select(2,native.invoke(kit,"getStaticModel"))
+        if model then self:setOverrideHandModels(nil,model) end
+    end
+    return native.queueTrackedWork(actor,action,record,"medic_kit")
+end
+
 function K.step(actor,audit)
     local state=states[actor] or {} states[actor]=state
     if state.work then
@@ -372,7 +396,7 @@ function K.step(actor,audit)
             if SC.Navigation then SC.Navigation.cancel(actor,"medic_kit_packing") end
             local stopped,reason=SC.NativeActions.stopDirect(actor)
             if not stopped then SC.ActionSupervisor.fail(token,reason) return false,reason end
-            local started,reason=SC.NativeActions.startMedicKitTransfer(actor,move.item,move.source,
+            local started,reason=K.startMedicKitTransfer(actor,move.item,move.source,
                 facts.container,facts.kit,function()
                     return SC.ActionSupervisor.isCurrent(token) and current(actor,state)
                         and v(facts.kit,"getInventory")==facts.container

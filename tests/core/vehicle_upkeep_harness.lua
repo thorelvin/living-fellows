@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+SC_TEST_NATIVE_STARTERS.apply("VehicleUpkeep")
 local SC, T = LivingFellows, SC_UPKEEP_TEST
 local Upkeep = SC.VehicleUpkeep
 local checks = 0

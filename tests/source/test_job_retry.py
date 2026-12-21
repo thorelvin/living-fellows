@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import sys
 
-from custody_registrations import members, named_fields, nesting
+from custody_registrations import members, named_fields, nesting, skip_function
 from test_job_types import LuaSource, registry_entries, table_fields, unique_object
 
 
@@ -28,6 +28,20 @@ RETRY_LIMIT_KEYS = (
     "baseJobRetryMs", "baseJobRetryMaxMs", "baseJobParkAfterFailures", "baseJobBlockedRetryMs",
 )
 HISTORY_ATTEMPTS = {"first": 0, "sixth": 5, "after-park": 6}
+
+# K0's native starter entry points keep their names as they move into feature
+# files. Their setup/queue returns were outside the job-controller inventory.
+NATIVE_STARTER_NAMES = {
+    "startAnimal", "startCampCraft", "startCleanBlood", "startCleaningFluidTransfer",
+    "startClothing", "startDowntimeAction", "startExpeditionFuel", "startFarm",
+    "startFarmFluidDeposit", "startFarmManure", "startFirstAid", "startForaging",
+    "startForceToolTransfer", "startGeneratorRefuel", "startGeneratorService",
+    "startGlassRemovalVisual", "startHabitDrink", "startLogStack", "startLogUnstack",
+    "startMedicKitTransfer", "startOwnedFirstAid", "startRecipeReading",
+    "startSkillBookReading", "startSmoke", "startTireInflation", "startTrapCraft",
+    "startTrapping", "startVehicleAreaApproach", "startVehicleRefuel",
+    "startVehicleWash", "startVehicleWashFill", "startWeaponEquip",
+}
 
 PREFIX_EXAMPLES = {
     "missing_build_supply:": "Base.Plank",
@@ -114,6 +128,26 @@ def false_returns(lua, first=0, stop=None):
             reason = literal(lua, index + 3)
             if reason is not None:
                 yield reason
+
+
+def controller_false_returns(lua):
+    cursor = 0
+    words = lua.words
+    for start in lua.find(["function"]):
+        if start < cursor:
+            continue
+        name = start + 1
+        if words[name] == "(":
+            if words[start - 1:start] != ["="]:
+                continue
+            name = start - 2
+        else:
+            while words[name + 1] in {".", ":"}:
+                name += 2
+        if words[name] in NATIVE_STARTER_NAMES:
+            yield from false_returns(lua, cursor, start)
+            cursor = skip_function(lua.tokens, start)
+    yield from false_returns(lua, cursor)
 
 
 def function_ranges(lua, names):
@@ -547,7 +581,7 @@ def collect(root):
         if len(matches) != 1:
             raise ValueError(f"expected one job owner module SC{owner}.lua")
         file = matches[0]
-        for reason in false_returns(load(file)):
+        for reason in controller_false_returns(load(file)):
             inventory.add(reason, file)
     return inventory.render(), model, retry_limits(load(CONFIG))
 

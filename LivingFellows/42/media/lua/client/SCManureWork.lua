@@ -150,6 +150,27 @@ function M.cancel(actor,job,state,reason)
     SC.FarmStorage.release(actor,job) H().release(actor,job)
     return true
 end
+function M.startFarmManure(actor,tool,square,jobId,validate,commit)
+    local native = SC.NativeActions
+    if not actor or not ISPickupDung or type(validate)~="function" or validate(true)~=true then
+        return false,"animal_manure_changed"
+    end
+    local record,reason=native.prepareWorkInventory(actor,{tool},tool,nil)
+    if not record then return false,reason end
+    local made,action=pcall(ISPickupDung.new,ISPickupDung,actor,tool,square,1)
+    if not made or not action then native.restoreWorkInventory(actor,record) return false,"animal_manure_action_missing" end
+    local original=action.complete
+    action.isValid=function(self) return self.character==actor and self.item==tool and validate(false)==true end
+    action.complete=function(self)
+        if not self:isValid() or validate(true)~=true then return false end
+        local result=original(self)
+        if result~=true then return false end
+        return commit()==true
+    end
+    record.baseJobId=jobId
+    return native.queueTrackedWork(actor,action,record,"farm_animal_manure")
+end
+
 function M.update(actor,baseState,job,runtime,state)
     local target=job.target
     if not state.manureRecovered then
@@ -269,7 +290,7 @@ function M.update(actor,baseState,job,runtime,state)
         for _,item in ipairs(current) do if not expected[item] then return false end end
         return true
     end
-    local started,why=SC.NativeActions.startFarmManure(actor,toolItem,object,job.id,valid,function()
+    local started,why=M.startFarmManure(actor,toolItem,object,job.id,valid,function()
         for index,item in ipairs(items) do
             if v(item,"getContainer")~=U().inventory(actor) or v(item,"getWorldItem")~=nil then return false end
             SC.BaseLife.updateFarmReceipt(receipts[index].id,{phase="carried"})

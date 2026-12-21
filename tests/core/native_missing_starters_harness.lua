@@ -163,9 +163,9 @@ local function finish(subject, action)
         "original hands were not restored")
 end
 
-local function role(name, implementation)
-    SC.K0NativeBoundary = implementation
-    assert(SC.provideRole(name, "K0NativeBoundary"))
+local function vehicleUpkeepBoundary(implementation)
+    for key, callback in pairs(implementation) do SC.VehicleUpkeep[key] = callback end
+    assert(SC.provideRole("vehicleUpkeep", "VehicleUpkeep"))
 end
 
 case("startGlassRemovalVisual", "pose", function()
@@ -229,11 +229,11 @@ case("startTireInflation", "borrowed-pump", function()
         assert(wheel == part)
     end
     function vehicle:setTireInflation(index, fraction) call("car.tireFraction", index, fraction) end
-    role("vehicleUpkeep", { canContinue = function(who, car, tool, job, area, wheel)
+    vehicleUpkeepBoundary { canContinue = function(who, car, tool, job, area, wheel)
         call("upkeep.canContinue", who, car, tool, job, area, wheel)
         return who == subject and car == vehicle and tool == pump
             and job == "upkeep" and area == "wheel-front" and wheel == part
-    end })
+    end }
     local nativeNew = ISInflateTire.new
     function ISInflateTire:new(who, wheel, tool, pressure)
         call("ISInflateTire.new", who, wheel, tool, pressure)
@@ -266,10 +266,10 @@ case("startVehicleWash", "exact-water-and-no-chaining", function()
     function subject:stopOrTriggerSound(handle) call("stopSound", handle) end
     local water, personal = item("borrowed-water", shelf), item("personal-water", subject.root)
     local supply, own = fluid("borrowed-fluid", water, 2), fluid("personal-fluid", personal, 10)
-    role("vehicleUpkeep", { canContinue = function(who, car, bucket, job, area)
+    vehicleUpkeepBoundary { canContinue = function(who, car, bucket, job, area)
         call("upkeep.canContinue", who, car, bucket, job, area)
         return who == subject and car == vehicle and bucket == water and job == "wash" and area == "Engine"
-    end })
+    end }
     local nativeNew, nativeRemove = ISWashVehicle.new, ISWashVehicle.removeBlood
     function ISWashVehicle:new(who, car, side, area)
         call("ISWashVehicle.new", who, car, side, area)
@@ -296,10 +296,10 @@ case("startVehicleWashFill", "whole-litre-admission", function()
     local subject, shelf = actor(), container("shelf")
     local sink, water = named({}, "sink"), item("borrowed-water", shelf)
     local amount = 0.25
-    role("vehicleUpkeep", { canFill = function(who, bucket, source, job)
+    vehicleUpkeepBoundary { canFill = function(who, bucket, source, job)
         call("upkeep.canFill", who, bucket, source, job)
         return who == subject and bucket == water and source == sink and job == "fill"
-    end })
+    end }
     ISTakeWaterAction = timed("ISTakeWaterAction", function(action, bucket, source, tainted)
         assert(bucket == water and source == sink and tainted == false)
         action.waterUnit = amount

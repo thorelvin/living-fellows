@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+SC_TEST_NATIVE_STARTERS.apply("GeneratorRefuel")
 local SC, T = LivingFellows, SC_GENERATOR_REFUEL_TEST
 local Refuel = SC.GeneratorRefuel
 local checks = 0

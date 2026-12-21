@@ -54,9 +54,12 @@ $matrixShared = @(
         (Join-Path $Core 'native_review_gaps_fixture.lua')
         $matrixShared
         (Join-Path $Shared 'SCNativeList.lua')
+        (Join-Path $Shared 'SCCustody.lua')
+        (Join-Path $Shared 'SCCustodyWorkChecks.lua')
+        (Join-Path $Shared 'SCCampJobs.lua')
         foreach ($name in @('SCBedGeometry.lua', 'SCGameplayUtil.lua', 'SCTopology.lua') +
             $matrixFamilies + @('SCNativeCareActions.lua', 'SCNativeProcedures.lua',
-                'SCNativeActions.lua', 'SCDecision.lua')) {
+                'SCNativeActions.lua', 'SCDecision.lua', 'SCGeneratorServices.lua', 'SCVehicleUpkeep.lua')) {
             Join-Path $Client $name
         }
         (Join-Path $Core 'native_review_gaps_harness.lua')
@@ -70,8 +73,12 @@ $matrixShared = @(
         (Join-Path $Core 'core_fixture.lua')
         $matrixShared
         (Join-Path $Shared 'SCNativeList.lua')
+        (Join-Path $Shared 'SCCustody.lua')
+        (Join-Path $Shared 'SCCustodyWorkChecks.lua')
+        (Join-Path $Shared 'SCCampJobs.lua')
         foreach ($name in @('SCBedGeometry.lua', 'SCGameplayUtil.lua', 'SCTopology.lua') +
-            $matrixFamilies + @('SCNativeCareActions.lua', 'SCNativeProcedures.lua', 'SCNativeActions.lua')) {
+            $matrixFamilies + @('SCNativeCareActions.lua', 'SCNativeProcedures.lua', 'SCNativeActions.lua',
+                'SCVehicleUpkeep.lua', 'SCFarmStorage.lua', 'SCMedicKit.lua', 'SCManureWork.lua')) {
             Join-Path $Client $name
         }
         (Join-Path $Core 'native_missing_starters_stock_fixture.lua')

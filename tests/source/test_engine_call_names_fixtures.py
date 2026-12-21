@@ -88,6 +88,9 @@ class EngineMethodGate(unittest.TestCase):
             SC.Call.method(actor, "jarName")
             SC.Call.static(actor, "jarName")
             SC.Call.resolve(actor, "jarName")
+            SC.NativeActions.invoke(actor, "jarName")
+            local native = SC.NativeActions
+            native.invoke(actor, "jarName")
             ControlUtil.call(actor, "jarName")
             SC.ControlUtil.call(actor, runtimeName)
             actor:ignoreColonCall("isWeaponX")
@@ -98,7 +101,7 @@ class EngineMethodGate(unittest.TestCase):
         gate.write_manifest(self.namefile, {"jarName": "jar"})
         result, out, err = self.run_gate("--report")
         self.assertEqual(result, 0, err)
-        self.assertIn("names=1 literal_uses=12 literal_sites=12 dynamic_sites=1", out)
+        self.assertIn("names=1 literal_uses=14 literal_sites=14 dynamic_sites=1", out)
         self.assertNotIn("ignoreColonCall", out)
         self.assertNotIn("notAnEngineCall", out)
         self.assertNotIn("ignoredComment", out)

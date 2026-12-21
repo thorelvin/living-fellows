@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+SC_TEST_NATIVE_STARTERS.apply("VehicleRefuel")
 local SC, T = LivingFellows, SC_REFUEL_TEST
 local Refuel = SC.VehicleRefuel
 local checks = 0

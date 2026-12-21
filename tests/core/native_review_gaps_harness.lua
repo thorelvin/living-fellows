@@ -56,10 +56,12 @@ end
 
 do
     local actor, generator, permitted, completed = newActor(), {}, true, 0
-    role("generatorServicing", "GeneratorServices", { canContinue = function(subject, target, id)
+    local owner = SC.GeneratorServices
+    local originalGuard = owner.canContinue
+    owner.canContinue = function(subject, target, id)
         assert(subject == actor and target == generator and id == "generator-job")
         return permitted
-    end })
+    end
     ISActivateGenerator = ISBaseTimedAction:derive("ISActivateGenerator")
     function ISActivateGenerator:isValid() return true end
     function ISActivateGenerator:start() end
@@ -70,14 +72,17 @@ do
     permitted = false
     assert(action:isValid() == false and action:complete() == false and completed == 0,
         "r3: invalid generator service must not complete")
+    owner.canContinue = originalGuard
 end
 
 do
     local actor, vehicle, permitted = newActor(), {}, true
-    role("vehicleUpkeep", "VehicleUpkeep", { canApproach = function(subject, target, id)
+    local owner = SC.VehicleUpkeep
+    local originalGuard = owner.canApproach
+    owner.canApproach = function(subject, target, id)
         assert(subject == actor and target == vehicle and id == "vehicle-job")
         return permitted
-    end })
+    end
     ISPathFindAction = ISBaseTimedAction:derive("ISPathFindAction")
     function ISPathFindAction:pathToVehicleArea(subject, target, area)
         assert(subject == actor and target == vehicle and area == "Engine")
@@ -90,6 +95,7 @@ do
     assert(action:isValid() == true)
     permitted = false
     assert(action:isValid() == false, "r4: cancelled vehicle work must invalidate its approach")
+    owner.canApproach = originalGuard
 end
 
 do

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.435 - Native work feature ownership
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved 11 fuel, vehicle, farm and medic native starters to their feature owners and kept the same tracked queue and call order.
+
 ## 0.27.434 - Native starter fixture seams
 
 Bridge protocol 42.22-isocompanion-41.

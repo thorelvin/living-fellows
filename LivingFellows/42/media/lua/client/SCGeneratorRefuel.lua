@@ -203,6 +203,51 @@ function Refuel.recordTransfer(jobId, generator, item, beforeFuel, beforeCan,
     return true
 end
 
+-- The stock generator action owns the fluid transfer. Snapshot its immediate
+-- completion rather than comparing distant tank readings: an activated
+-- generator burns fuel while the companion is pouring.
+function Refuel.startGeneratorRefuel(actor, generator, item, jobId)
+    local native = SC.NativeActions
+    if actor == nil or generator == nil or item == nil
+        or type(ISAddFuel) ~= "table" or type(ISAddFuel.new) ~= "function" then
+        return false, "generator_refuel_action_unavailable"
+    end
+    local record, reason = native.prepareWorkInventory(actor, { item }, item, nil)
+    if not record then return false, reason end
+    local created, timedAction = pcall(ISAddFuel.new,
+        ISAddFuel, actor, generator, item)
+    if not created or not timedAction or type(timedAction.complete) ~= "function" then
+        native.restoreWorkInventory(actor, record)
+        return false, "generator_refuel_action_creation_failed"
+    end
+    local nativeValid, nativeComplete = timedAction.isValid, timedAction.complete
+    timedAction.isValid = function(self)
+        if not SC.role("generatorFuelling")
+            or type(SC.role("generatorFuelling").canContinue) ~= "function"
+            or SC.role("generatorFuelling").canContinue(actor, generator, item, jobId) ~= true then
+            return false
+        end
+        return type(nativeValid) ~= "function" or nativeValid(self) == true
+    end
+    timedAction.complete = function(self)
+        local fluidOkay, fluid = native.invoke(item, "getFluidContainer")
+        local fuelOkay, fuelBefore = native.invoke(generator, "getFuel")
+        local canOkay, canBefore = false, nil
+        if fluidOkay then canOkay, canBefore = native.invoke(fluid, "getAmount") end
+        local result = nativeComplete(self)
+        local afterFuelOkay, fuelAfter = native.invoke(generator, "getFuel")
+        local afterCanOkay, canAfter = native.invoke(fluid, "getAmount")
+        if fuelOkay and canOkay and afterFuelOkay and afterCanOkay
+            and SC.role("generatorFuelling")
+            and type(SC.role("generatorFuelling").recordTransfer) == "function" then
+            SC.role("generatorFuelling").recordTransfer(jobId, generator, item,
+                fuelBefore, canBefore, fuelAfter, canAfter)
+        end
+        return result
+    end
+    return native.queueTrackedWork(actor, timedAction, record, "generator_refuel")
+end
+
 local function settleFuel(job, item)
     local target = job.target
     local receipt = target.receipt
@@ -374,7 +419,7 @@ function Refuel.update(actor, baseState, job)
         target.canBefore = Fuel.gasAmount(item)
         target.actionStartedAt, target.stage = U().nowMs(), "refueling"
         target.stageStartedAt = U().nowMs()
-        local started, reason = SC.NativeActions.startGeneratorRefuel(actor,
+        local started, reason = Refuel.startGeneratorRefuel(actor,
             generator, item, job.id)
         if started ~= true then
             target.stage, target.canBefore = "carrying", nil

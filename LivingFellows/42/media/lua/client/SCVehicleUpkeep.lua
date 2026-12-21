@@ -508,6 +508,152 @@ function Upkeep.canApproach(actor, vehicle, jobId)
         and (not job.target.zoneId or info.zoneId == job.target.zoneId)
         and SC.BaseLife.withinWorkReach(actor) == true
 end
+function Upkeep.startTireInflation(actor, vehicle, part, pump, jobId, targetPsi)
+    local native = SC.NativeActions
+    if not actor or not part or not pump or not targetPsi
+        or type(ISInflateTire) ~= "table"
+        or type(ISInflateTire.new) ~= "function" then
+        return false, "tire_inflation_action_unavailable"
+    end
+    local record, reason = native.prepareWorkInventory(actor, { pump }, pump, nil)
+    if not record then return false, reason end
+    local created, action = pcall(ISInflateTire.new, ISInflateTire,
+        actor, part, pump, targetPsi)
+    if not created or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "tire_inflation_action_creation_failed"
+    end
+    local nativeValid = action.isValid
+    action.isValid = function(self)
+        return SC.role("vehicleUpkeep")
+            and SC.role("vehicleUpkeep").canContinue(actor, vehicle, pump, jobId,
+                part:getArea(), part) == true
+            and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    return native.queueTrackedWork(actor, action, record, "inflate_tires")
+end
+
+function Upkeep.startVehicleAreaApproach(actor, vehicle, area, jobId)
+    local native = SC.NativeActions
+    if not actor or not vehicle or not area
+        or type(ISPathFindAction) ~= "table"
+        or type(ISPathFindAction.pathToVehicleArea) ~= "function" then
+        return false, "vehicle_area_path_unavailable"
+    end
+    local record, reason = native.prepareWorkInventory(actor, {}, nil, nil)
+    if not record then return false, reason end
+    local created, action = pcall(ISPathFindAction.pathToVehicleArea,
+        ISPathFindAction, actor, vehicle, area)
+    if not created or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "vehicle_area_path_creation_failed"
+    end
+    -- The companion queue treats the player's unlimited (-1) duration as
+    -- immediately complete. The path action still force-completes on arrival.
+    action.maxTime = 5400
+    local nativeValid = action.isValid
+    action.isValid = function(self)
+        return SC.role("vehicleUpkeep")
+            and SC.role("vehicleUpkeep").canApproach(actor, vehicle, jobId) == true
+            and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    return native.queueTrackedWork(actor, action, record, "vehicle_area_approach")
+end
+
+function Upkeep.startVehicleWash(actor, vehicle, areaId, area, item, jobId)
+    local native = SC.NativeActions
+    if not actor or not vehicle or not item or not areaId or not area
+        or type(ISWashVehicle) ~= "table"
+        or type(ISWashVehicle.new) ~= "function" then
+        return false, "vehicle_wash_action_unavailable"
+    end
+    local record, reason = native.prepareWorkInventory(actor, { item }, nil, nil)
+    if not record then return false, reason end
+    local created, action = pcall(ISWashVehicle.new, ISWashVehicle,
+        actor, vehicle, areaId, area)
+    if not created or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "vehicle_wash_action_creation_failed"
+    end
+    -- The stock action uses maxTime=-1 for a player. The native companion
+    -- queue completes that duration immediately, before updateWashing runs.
+    -- A bounded segment still uses the stock animation and wash updates;
+    -- VehicleUpkeep reads back progress and queues another segment if needed.
+    local instantOkay, instant = native.invoke(actor, "isTimedActionInstant")
+    action.maxTime = instantOkay and instant == true and 1 or 1800
+    local nativeValid, nativeRemove = action.isValid, action.removeBlood
+    action.isValid = function(self)
+        return SC.role("vehicleUpkeep")
+            and SC.role("vehicleUpkeep").canContinue(actor, vehicle, item, jobId, area)
+                == true
+            and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    -- Vanilla scans every water container in the actor's inventory. The job
+    -- has borrowed one exact container and must never spend personal water.
+    action.useWater = function(_, units)
+        local okay, fluid = native.invoke(item, "getFluidContainer")
+        if not okay or not fluid then return end
+        local hasAmount, amount = native.invoke(fluid, "getAmount")
+        if not hasAmount then return end
+        local spent = math.min(tonumber(units) or 0, tonumber(amount) or 0)
+        if spent <= 0 then return end
+        native.invoke(fluid, "adjustAmount", amount - spent)
+        if type(sendItemStats) == "function" then pcall(sendItemStats, item) end
+    end
+    action.removeBlood = function(self, bloodRemoved, waterUsed)
+        local okay, fluid = native.invoke(item, "getFluidContainer")
+        local hasAmount, amount = false, nil
+        if okay and fluid then
+            hasAmount, amount = native.invoke(fluid, "getAmount")
+        end
+        local units = hasAmount and math.min(math.floor(tonumber(amount) or 0),
+            tonumber(waterUsed) or 0) or 0
+        if units < 1 then
+            if type(self.forceStop) == "function" then self:forceStop() end
+            return
+        end
+        return nativeRemove(self, math.min(tonumber(bloodRemoved) or 0,
+            units * ISWashVehicle.BLOOD_PER_WATER), units)
+    end
+    -- The native perform() automatically queues the next car side, which
+    -- escapes the base-job receipt. This job selects and verifies each side.
+    action.perform = function(self)
+        if self.sound then self.character:stopOrTriggerSound(self.sound) end
+        return ISBaseTimedAction.perform(self)
+    end
+    return native.queueTrackedWork(actor, action, record, "wash_vehicle")
+end
+
+-- Fill the job's borrowed empty vessel from a fixed clean source. The native
+-- take-water action accounts for both the sink and container fluid exactly.
+function Upkeep.startVehicleWashFill(actor, item, source, jobId)
+    local native = SC.NativeActions
+    if not actor or not item or not source
+        or type(ISTakeWaterAction) ~= "table"
+        or type(ISTakeWaterAction.new) ~= "function" then
+        return false, "wash_sink_action_unavailable"
+    end
+    local record, reason = native.prepareWorkInventory(actor, { item }, nil, nil)
+    if not record then return false, reason end
+    local created, action = pcall(ISTakeWaterAction.new, ISTakeWaterAction,
+        actor, item, source, false)
+    if not created or not action then
+        native.restoreWorkInventory(actor, record)
+        return false, "wash_sink_action_creation_failed"
+    end
+    if (tonumber(action.waterUnit) or 0) < 1 then
+        native.restoreWorkInventory(actor, record)
+        return false, "wash_sink_carry_capacity_low"
+    end
+    local nativeValid = action.isValid
+    action.isValid = function(self)
+        return SC.role("vehicleUpkeep") and SC.role("vehicleUpkeep").canFill(
+            actor, item, source, jobId) == true
+            and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    return native.queueTrackedWork(actor, action, record, "wash_vehicle_fill")
+end
+
 local function clearTarget(target)
     target.stage, target.sourceStorageId, target.itemId = nil, nil, nil
     target.sourceKind, target.sinkFilled, target.fillBefore = nil, nil, nil
@@ -678,7 +824,7 @@ function Upkeep.update(actor, baseState, job)
         target.fillBefore = number(call(item, "getFluidContainer"), "getAmount") or 0
         target.stage, target.stageStartedAt = "filling_water", U().nowMs()
         target.actionStartedAt = U().nowMs()
-        local started, reason = SC.NativeActions.startVehicleWashFill(
+        local started, reason = Upkeep.startVehicleWashFill(
             actor, item, source, job.id)
         if started ~= true then
             target.stage, target.fillBefore = "seeking_water", nil
@@ -773,7 +919,7 @@ function Upkeep.update(actor, baseState, job)
                 return true, "upkeep_approach_finished"
             else
                 SC.Navigation.cancel(actor, "upkeep_native_vehicle_area")
-                local started, approachReason = native.startVehicleAreaApproach(
+                local started, approachReason = Upkeep.startVehicleAreaApproach(
                     actor, vehicle, need.area, job.id)
                 return started == true,
                     approachReason or "upkeep_approaching_car",
@@ -806,10 +952,10 @@ function Upkeep.update(actor, baseState, job)
         target.actionStartedAt = U().nowMs()
         local started, reason
         if job.type == "inflate_tires" then
-            started, reason = SC.NativeActions.startTireInflation(actor, vehicle,
+            started, reason = Upkeep.startTireInflation(actor, vehicle,
                 need.part, item, job.id, need.capacity)
         else
-            started, reason = SC.NativeActions.startVehicleWash(actor, vehicle,
+            started, reason = Upkeep.startVehicleWash(actor, vehicle,
                 need.areaId, need.area, item, job.id)
         end
         if started ~= true then

@@ -458,8 +458,12 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCNativeMovementActions.lua'),
     (Join-Path $Client 'SCNativeActions.lua'),
     (Join-Path $Client 'SCFuelStations.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCBaseFuel.lua'),
+    (Join-Path $Client 'SCVehicleRefuel.lua'),
+    (Join-Path $Client 'SCGeneratorRefuel.lua'),
     (Join-Path $Client 'SCExpeditionFuel.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Essential 'fuel_expedition_harness.lua')) }

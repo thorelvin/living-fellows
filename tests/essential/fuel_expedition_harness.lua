@@ -171,7 +171,7 @@ end,cargo=function() return car,cargo end,transfer=function(from,to,a,item) retu
     approach=function() return true,"arrived" end}
 SC.Vehicle={loadedBySqlId=function(id) return id==41 and car or nil end,cargoPart=function() return {},cargo end,
     isStationary=function() return true end}
-SC.VehicleRefuel={physicalAccess=function() return true end}
+SC.VehicleRefuel.physicalAccess=function() return true end
 SC.BaseLife={active=function() return base end,storageRows=function() return {storage} end,
     storage=function(id) return id==storage.id and storage or nil end,withdrawable=function() return true end,
     resolveContainer=function(s) return s.container end,availableCountExact=function() return 100 end,
@@ -553,10 +553,11 @@ gridCalls=0
 local generators=originalGenerators(pump,{})
 check(generators==nil and gridCalls==64,"generator discovery is also sliced")
 check(F.normalizeRequest({mode="count",quantity=0})==nil and F.normalizeRequest({mode="car"}).mode=="car","invalid counts and explicit car-only requests are distinguished")
--- The facade wraps stock validity and completion with requester-owned guards.
--- Use independent queues so a previous expedition cannot admit either action.
+-- The starters keep asking the current requester about admission and completion.
+-- Capture each observed starter before replacing its requester with the fixture.
 do
-    local N = SC.NativeActions
+    local startVehicleRefuel = SC_TEST_NATIVE_STARTERS.startVehicleRefuel
+    local startGeneratorRefuel = SC_TEST_NATIVE_STARTERS.startGeneratorRefuel
     local function requester(name)
         return setmetatable({
             id = name, dead = false, inventory = container(50), characterActions = list()
@@ -576,7 +577,7 @@ do
     end }
     SC.provideRole("vehicleFuelling", "VehicleRefuel")
     SC.VehicleRefuel = nil
-    local accepted, why = SC_TEST_NATIVE_STARTERS.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard")
+    local accepted, why = startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard")
     check(not accepted and why == "vehicle_refuel action rejected its tools or target",
         "missing requester may not admit a stock vehicle action")
     check(ISTimedActionQueue.getTimedActionQueue(vehicleWorker).current == nil,
@@ -586,7 +587,7 @@ do
         return worker == vehicleWorker and vehicle == car and part == tank
             and item == vehicleFuel and job == "vehicle-guard"
     end }
-    check(SC_TEST_NATIVE_STARTERS.startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard"),
+    check(startVehicleRefuel(vehicleWorker, car, tank, vehicleFuel, "vehicle-guard"),
         "the correct vehicle refuel requester admits the stock action")
     local vehicleAction = ISTimedActionQueue.getTimedActionQueue(vehicleWorker).current
     SC.VehicleRefuel = { canContinue = function() return "still checking" end }
@@ -616,7 +617,7 @@ do
         return worker == generatorWorker and target == generator
             and item == generatorFuel and job == "generator-guard"
     end, recordTransfer = function() error("generator completion cached the old requester") end }
-    check(SC_TEST_NATIVE_STARTERS.startGeneratorRefuel(generatorWorker, generator, generatorFuel, "generator-guard"),
+    check(startGeneratorRefuel(generatorWorker, generator, generatorFuel, "generator-guard"),
         "the exact generator requester admits the stock action")
     local generatorAction = ISTimedActionQueue.getTimedActionQueue(generatorWorker).current
     local receipts = {}

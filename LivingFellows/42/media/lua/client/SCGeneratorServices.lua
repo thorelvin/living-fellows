@@ -136,6 +136,35 @@ function G.canContinue(actor,generator,jobId)
         and SC.BaseLife.resolveObject(job.target)==generator and U().call(actor,"isDead")~=true
         and select(1,SC.GameplayUtil.directInteractionAccess(actor,generator))==true
 end
+function G.startGeneratorService(actor, generator, operation, jobId)
+    local native = SC.NativeActions
+    local class = operation == "repair" and ISFixGenerator or ISActivateGenerator
+    if not class or not class.new then return false, "generator_service_action_unavailable" end
+    local items={}
+    if operation=="repair" then
+        local inventory=SC.ControlUtil.inventory(actor)
+        local scrap=SC.ControlUtil.call(inventory,"getFirstTypeRecurse","ElectronicsScrap")
+        if not scrap then return false,"missing_supply:Base.ElectronicsScrap" end
+        items[1]=scrap
+    end
+    local record, reason = native.prepareWorkInventory(actor, items, nil, nil)
+    if not record then return false, reason end
+    local okay, action = pcall(class.new, class, actor, generator, operation == "start")
+    if not okay or not action then native.restoreWorkInventory(actor, record) return false, "generator_service_action_creation_failed" end
+    local valid, complete = action.isValid, action.complete
+    -- The base job owns repair continuation, cancellation and retry, rather
+    -- than allowing stock repair to enqueue untracked follow-up actions.
+    if operation == "repair" then action.continueFixing = function() end end
+    action.isValid = function(self)
+        return SC.role("generatorServicing").canContinue(actor, generator, jobId) == true and valid(self) == true
+    end
+    action.complete = function(self)
+        if not self:isValid() then return false end
+        return complete(self)
+    end
+    return native.queueTrackedWork(actor, action, record, "generator_service")
+end
+
 function G.update(actor,state,job)
     local target=job.target
     local generator=SC.BaseLife.resolveObject(target)
@@ -183,7 +212,7 @@ function G.update(actor,state,job)
         if okay then owned[actor]=job.id end
         return okay,why,not okay
     end
-    local okay,why=SC.NativeActions.startGeneratorService(actor,generator,target.operation,job.id)
+    local okay,why=G.startGeneratorService(actor,generator,target.operation,job.id)
     if okay then target.serviceStarted=true owned[actor]=job.id end
     return okay,why,not okay
 end
