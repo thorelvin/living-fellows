@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.449 - API 1.3 review follow-up
+
+Bridge protocol 42.22-isocompanion-41.
+
+- API: rename `lf.people.bindRecruitment` to `lf.people.setCanRecruit`. Its refusals are now `can_recruit_invalid`, `can_recruit_limit_reached`, `person_not_found` and `person_unavailable`. The API has not been published to the Workshop, so no alias is kept.
+- Release tags now also name the add-on API version: `v<version>-pz<game version>-api<API version>`.
+- The Lua compile check in the standalone, Workshop and offline-playtest builds no longer fails when the payload paths exceed the Windows command-line limit.
+- Test that `sendAway` refuses a companion in the frame `zombify` starts their death, and that an arrival refuses when its square becomes unsafe, seen or overcrowded just before the person appears.
+
 ## 0.27.448 - Living Fellows API 1.3
 
 Bridge protocol 42.22-isocompanion-41.

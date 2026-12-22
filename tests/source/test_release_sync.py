@@ -141,6 +141,29 @@ require(capture(r'^SC-Bridge-Protocol:\s*(\S+)', packaged_manifest, "packaged JA
         and capture(r'^Implementation-Version:\s*(\S+)', packaged_manifest, "packaged JAR release") == version,
         "packaged bridge metadata disagrees with source constants")
 
+# Release tags name the add-on API version (from 0.27.449). LivingFellowsAPI.lua
+# holds the only source value; the tag workflow reads it with the same pattern.
+API_VERSION_PATTERN = r'(?m)^local version = "(\d+\.\d+)"\r?$'
+api_source = (ROOT / "LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua").read_text(
+    encoding="utf-8")
+api_versions = re.findall(API_VERSION_PATTERN, api_source)
+require(len(api_versions) == 1, "LivingFellowsAPI.lua must declare exactly one API version")
+api_version = api_versions[0]
+surface_golden = (ROOT / "tests/api/api_surface.golden.txt").read_text(encoding="utf-8")
+require(f'properties\tAPI.version\t{{"added": "1.0", "type": "string", "value": "{api_version}"}}'
+        in surface_golden, "the surface golden's API.version disagrees with LivingFellowsAPI.lua")
+compatibility = (ROOT / "docs/api/compatibility.md").read_text(encoding="utf-8")
+require(f"Living Fellows supports API 1.0 through {api_version}." in compatibility,
+        "docs/api/compatibility.md names a different supported API version")
+tag_workflow = (ROOT / ".github/workflows/real-jar-compatibility.yml").read_text(encoding="utf-8")
+require("'" + API_VERSION_PATTERN + "'" in tag_workflow
+        and "./LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua" in tag_workflow
+        and '$expected = "v$version-pz$game-api$api"' in tag_workflow,
+        "the release tag workflow must read the API version from LivingFellowsAPI.lua")
+contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+require("Tags use `v<version>-pz<game version>-api<API version>`" in contributing,
+        "CONTRIBUTING.md must describe the API version in release tags")
+
 print(
     "RELEASE_SYNC_PASS "
     f"release={version} protocol={lua_protocol} game={lua_game} "

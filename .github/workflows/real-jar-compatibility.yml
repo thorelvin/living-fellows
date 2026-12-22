@@ -26,12 +26,18 @@ jobs:
         env:
           RELEASE_REF_NAME: ${{ github.ref_name }}
         run: |
-          # Release tags name the Project Zomboid build they target:
-          # v<VERSION>-pz<pinned game version>, e.g. v0.27.189-pz42.23.0.
+          # Release tags name the Project Zomboid build and the add-on API:
+          # v<VERSION>-pz<pinned game version>-api<API version>,
+          # e.g. v0.27.449-pz42.23.0-api1.3.
           $version = (Get-Content -LiteralPath './VERSION.txt' -Raw).Trim()
           $game = (Get-Content -LiteralPath './tests/core/pz-runtime.json' -Raw |
             ConvertFrom-Json).gameVersion
-          $expected = "v$version-pz$game"
+          $apiSource = Get-Content -LiteralPath './LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua' -Raw
+          if ($apiSource -notmatch '(?m)^local version = "(\d+\.\d+)"\r?$') {
+            throw 'The API version is missing from LivingFellowsAPI.lua'
+          }
+          $api = $Matches[1]
+          $expected = "v$version-pz$game-api$api"
           if ($env:RELEASE_REF_NAME -ne $expected) {
             throw "Release tag $env:RELEASE_REF_NAME does not match $expected"
           }

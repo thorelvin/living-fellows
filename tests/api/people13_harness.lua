@@ -44,21 +44,21 @@ check(not legacy.people and not legacy.interactions and not legacy.targets
 
 local startupNora, startupOther = 0, 0
 local staleStartup = function() error("an overwritten startup guard ran") end
-refused("recruitment_binding_invalid", "key", alpha.people.bindRecruitment("alpha.people:reload", function() end))
-refused("recruitment_binding_invalid", "callback", alpha.people.bindRecruitment("reload", {}))
-check(alpha.people.bindRecruitment("reload", staleStartup)
-    and alpha.people.bindRecruitment("reload", function(context)
+refused("can_recruit_invalid", "key", alpha.people.setCanRecruit("alpha.people:reload", function() end))
+refused("can_recruit_invalid", "callback", alpha.people.setCanRecruit("reload", {}))
+check(alpha.people.setCanRecruit("reload", staleStartup)
+    and alpha.people.setCanRecruit("reload", function(context)
         check(type(context.person) == "string" and context.stage == nil, "restored stranger context changed shape")
         startupNora = startupNora + 1
         return true
     end), "the owner could not replace a staged callback")
-check(rival.people.bindRecruitment("reload", function() startupOther = startupOther + 1; return false end),
+check(rival.people.setCanRecruit("reload", function() startupOther = startupOther + 1; return false end),
     "another owner could not stage its own namespaced key")
 for index = 1, 63 do
-    check(alpha.people.bindRecruitment("future-" .. index, function() return false end), "startup scope ended too early")
+    check(alpha.people.setCanRecruit("future-" .. index, function() return false end), "startup scope ended too early")
 end
-refused("recruitment_binding_limit_reached", "key", alpha.people.bindRecruitment("too-many", function() end))
-check(alpha.people.bindRecruitment("future-1", function() return true end), "replacement at startup cap was refused")
+refused("can_recruit_limit_reached", "key", alpha.people.setCanRecruit("too-many", function() end))
+check(alpha.people.setCanRecruit("future-1", function() return true end), "replacement at startup cap was refused")
 
 local ownedTopic = assert(alpha.voice.define("greet", { common = { "Come on inside." } }))
 local foreignTopic = assert(rival.voice.define("greet", { common = { "There's room at the table." } }))
@@ -285,18 +285,18 @@ check(SC.PeopleStrangers.canRecruit(records[id]) and checksSeen == 2, "same exac
 records[id].recruited = true
 check(alpha.companions.get(id).source == "alpha.people" and legacy.companions.get(id).source == nil,
     "legacy and 1.3 companion getters disagreed on API version")
-refused("recruitment_binding_unavailable", "key", alpha.people.bindRecruitment("visitor", function() return true end))
+refused("person_not_found", "key", alpha.people.setCanRecruit("visitor", function() return true end))
 
 local reload = stranger()
 reload.key, reload.canRecruit = "reload", function() return false end
 local reloadTicket = assert(alpha.people.spawn(reload))
 local reloadId = assert(alpha.people.find("reload"))
 check(nativeJournal.requests[reloadTicket].guarded == true, "the saved pending guard was lost")
-refused("recruitment_binding_unavailable", "key", rival.people.bindRecruitment("reload", function() return true end))
+refused("person_not_found", "key", rival.people.setCanRecruit("reload", function() return true end))
 local runtimeSeen = 0
-check(alpha.people.bindRecruitment("reload", function(context)
+check(alpha.people.setCanRecruit("reload", function(context)
     check(context.person == reloadId, "runtime binding used a different pending identity")
-    refused("recruitment_binding_unavailable", "key", alpha.people.bindRecruitment("reload", function() return false end))
+    refused("person_unavailable", "key", alpha.people.setCanRecruit("reload", function() return false end))
     runtimeSeen = runtimeSeen + 1
     return true
 end), "an exact guarded pending row could not bind")
@@ -304,7 +304,7 @@ Arrivals.pulse()
 check(SC.PeopleStrangers.canRecruit(records[reloadId]) and runtimeSeen == 1 and startupNora == 0 and startupOther == 0,
     "a late actor activation bypassed an accepted runtime binding")
 local oldActor = records[reloadId].actor
-check(alpha.people.bindRecruitment("reload", function()
+check(alpha.people.setCanRecruit("reload", function()
     records[reloadId].actor = { id = reloadId }
     return true
 end), "runtime exact owner could not replace a settled guard")
@@ -317,21 +317,21 @@ check(Arrivals.restore(bootJournal) and SC.PeopleStrangers.canRecruit(records[re
 local stored = records[reloadId]
 records[reloadId] = nil
 SC.Persistence.pendingPeopleRecord = function(candidate) if candidate == reloadId then return stored end end
-check(alpha.people.bindRecruitment("reload", function() return false end),
+check(alpha.people.setCanRecruit("reload", function() return false end),
     "an exact unloaded guarded record could not be rebound")
 records[reloadId] = stored
 SC.Persistence.pendingPeopleRecord = nil
 check(not SC.PeopleStrangers.canRecruit(stored), "a bound unloaded record ignored the replacement on load")
 check(Arrivals.markFate(stored, "left"), "fixture could not retire the rebound stranger")
 records[reloadId] = nil
-refused("recruitment_binding_unavailable", "key", alpha.people.bindRecruitment("reload", function() return true end))
+refused("person_not_found", "key", alpha.people.setCanRecruit("reload", function() return true end))
 
 local unguarded = stranger()
 unguarded.key = "unguarded"
 assert(alpha.people.spawn(unguarded))
-refused("recruitment_binding_unavailable", "key", alpha.people.bindRecruitment("unguarded", function() return true end))
+refused("person_not_found", "key", alpha.people.setCanRecruit("unguarded", function() return true end))
 Arrivals.pulse()
-refused("recruitment_binding_unavailable", "key", alpha.people.bindRecruitment("unguarded", function() return true end))
+refused("person_not_found", "key", alpha.people.setCanRecruit("unguarded", function() return true end))
 
 local definite = stranger()
 definite.key = "definite"
@@ -387,7 +387,7 @@ local cancelled = stranger()
 cancelled.key, cancelled.canRecruit = "cancelled", function() return false end
 local cancelledHandle = assert(alpha.people.spawn(cancelled))
 local cancelledId = alpha.people.find("cancelled")
-check(alpha.people.bindRecruitment("cancelled", function() return true end), "pending candidate did not bind before refusal")
+check(alpha.people.setCanRecruit("cancelled", function() return true end), "pending candidate did not bind before refusal")
 local clear, cleared = SC.PeopleStrangers.clearCurrentRecruitment
 SC.PeopleStrangers.clearCurrentRecruitment = function(id)
     cleared = id
@@ -409,9 +409,9 @@ local stagedId = staged.requests[pendingHandle].id
 staged.named["zeta.people:cold_pending"] = { id = stagedId, request = pendingHandle }
 Arrivals.reset()
 check(Arrivals.restore(staged), "the stale named index fixture was not loaded")
-refused("recruitment_binding_unavailable", "key",
-    rival.people.bindRecruitment("cold_pending", function() return true end))
-check(alpha.people.bindRecruitment("cold_pending", function() return true end),
+refused("person_not_found", "key",
+    rival.people.setCanRecruit("cold_pending", function() return true end))
+check(alpha.people.setCanRecruit("cold_pending", function() return true end),
     "the authenticated owner lost its exact pending guard across a cold load")
 
 print = nativePrint

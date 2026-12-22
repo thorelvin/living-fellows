@@ -472,5 +472,51 @@ assert(P.restore(completedSaved))
 P.pulse()
 assert(#eventReceipts == 1, "an already completed saved request repeated its public event")
 
+-- The arrival checks its square again in profile.initialize, just before the
+-- actor appears. Each case passes the request-time checks and then changes the
+-- world before the native poll runs initialize.
+local function lateRefusal(key, how, change, expected)
+    reset()
+    local handle = assert(P.spawn(request(nil, key, true, how), nil, true), key .. " request was refused early")
+    local ticket = tickets[1]
+    local id = ticket.profile.id
+    assert(P.find("test.people", key) == id and P.reservedCount() == 1, key .. " was not reserved")
+    change(ticket)
+    ticket.pending = false
+    P.pulse()
+    P.pulse()
+    local state, why = P.spawnStatus(handle)
+    assert(state == "failed" and why == expected, key .. " settled as " .. tostring(state) .. "/" .. tostring(why))
+    assert(#eventReceipts == 1 and eventReceipts[1].request == handle and eventReceipts[1].outcome == "failed"
+        and eventReceipts[1].reason == expected and eventReceipts[1].id == nil,
+        key .. " did not report one failed spawn.finished")
+    local found, fate = P.find("test.people", key)
+    assert(actorRecords[id] == nil and P.reservedCount() == 0 and found == nil and fate == nil,
+        key .. " published an actor or kept its slot or key")
+    P.pulse()
+    assert(#eventReceipts == 1, key .. " repeated its failed spawn.finished")
+    return ticket
+end
+
+local lateSquare = cell:getGridSquare(5, 0, 0)
+lateRefusal("late_zombie", "appear", function(ticket)
+    assert(ticket.square == lateSquare, "fixture: appear did not choose the requested square")
+    lateSquare.zombie = seenThreat
+end, "square_unsafe")
+assert(lateSquare.zombie == seenThreat, "the late safety recheck removed the observed zombie")
+lateSquare.zombie = nil
+
+local seenTicket = lateRefusal("late_seen", "walk_in", function(ticket)
+    assert(ticket.square.seen ~= true, "fixture: walk_in chose a seen square")
+    ticket.square.seen = true
+end, "square_unsafe")
+seenTicket.square.seen = false
+
+lateRefusal("late_crowd", "appear", function()
+    limit = 2
+    actorRecords["sc-late-one"] = { id = "sc-late-one", actor = { id = "sc-late-one" }, recruited = true }
+    actorRecords["sc-late-two"] = { id = "sc-late-two", actor = { id = "sc-late-two" }, recruited = true }
+end, "companion_limit_reached")
+
 print = previousPrint
-SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true"
+SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true late_recheck=true"

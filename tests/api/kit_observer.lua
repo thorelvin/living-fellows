@@ -245,12 +245,12 @@ local function hookPeople13(id, record, handle)
     hookWork(id, record.actions, handle.timedActions, "timedActions", "start")
     hookWork(id, record.interactions, handle.interactions, "interactions", "run")
     hookWork(id, record.targets, handle.targets, "targets", "define")
-    local spawn, bind = handle.people.spawn, handle.people.bindRecruitment
+    local spawn, bind = handle.people.spawn, handle.people.setCanRecruit
     handle.people.spawn = function(request)
         return outcome(id .. ".people.spawn", nil, spawn(request))
     end
-    handle.people.bindRecruitment = function(key, callback)
-        return outcome(id .. ".people.bindRecruitment", nil, bind(key, callback))
+    handle.people.setCanRecruit = function(key, callback)
+        return outcome(id .. ".people.setCanRecruit", nil, bind(key, callback))
     end
 end
 

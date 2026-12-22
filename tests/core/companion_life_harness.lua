@@ -176,6 +176,24 @@ check(endCalls == afterCold, "no repeated native fatal action after successful c
 Life.retired(loaded)
 hours = 11
 check(Life.zombify(other.id) == true and Life.deathCause(other) == "zombified", "rolling hour reopens")
+-- The bridge applies the fatal injury on a later native update, so the
+-- companion is still alive in the frame zombify returns. An add-on must not
+-- start a dismissal on the dying companion in that frame.
+local leftBeforeTurn, fatalCalls = #events, endCalls
+check(not SC.GameplayUtil.isDead(other.actor), "fixture: the zombify frame still has a living actor")
+local sentWhileTurning, turningRefusal = Life.sendAway(other.id, "Contract ended")
+check(sentWhileTurning == false and turningRefusal == "companion_unavailable"
+    and not Life.ownsDeparture(other) and Life.departurePhase(other) == nil,
+    "sendAway in the zombify frame refuses the dying companion")
+-- One pulse on the existing 250 ms cadence; the Folk case below keeps its 12000 ms slot.
+Life.pulse(primary, 11750)
+check(#events == leftBeforeTurn and not Life.ownsDeparture(other), "no sent_away departure starts while turning")
+other.actor.dead = true
+check(Life.deathCause(other) == "zombified" and not Life.ownsDeparture(other) and #events == leftBeforeTurn,
+    "the landed death keeps the zombified cause and no departure")
+Life.retired(other)
+check(Life.deathCause(other) == nil and not Life.ownsTurning(other) and endCalls == fatalCalls
+    and #events == leftBeforeTurn, "the ordinary death flow settles the turning once")
 local folk = make("sc-folk-away")
 folk.state = { folk = "addon.folk:resident" }
 check(Life.sendAway(folk.id), "accepted departure for an already recruited Folk member")

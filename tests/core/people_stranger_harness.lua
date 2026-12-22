@@ -144,7 +144,7 @@ local saved = actor("sc-saved", owner, "guarded")
 assert(S.initialize(saved, assert(S.validate(request(1, function() return true end)))))
 S.reset()
 assert(not S.canRecruit(saved), "saved guarded recruit cannot bypass a missing callback")
-assert(S.bindRecruitment(owner, "guarded", function(id) return id == saved.id end))
+assert(S.setCanRecruit(owner, "guarded", function(id) return id == saved.id end))
 assert(S.canRecruit(saved), "rebound checked callback works on the exact cold ID")
 S.recruited(saved)
 saved.recruited = true

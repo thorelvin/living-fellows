@@ -63,12 +63,12 @@ local Descriptor = {
             returns = { "id:string|nil", "fate?:PersonFate" },
             detail = "Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died.",
         },
-        ["lf.people.bindRecruitment"] = {
+        ["lf.people.setCanRecruit"] = {
             added = "1.3", arguments = { "key:Name", "callback:function(PersonRecruitContext):boolean" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
-            reasons = { "api_unavailable", "recruitment_binding_invalid", "recruitment_binding_limit_reached",
-                "recruitment_binding_unavailable" },
-            detail = "Binds a recruitment check for the calling add-on's named guarded stranger. File-load registration is checked against the restored identity when Talk evaluates it. An active save needs an exact guarded stranger or pending request. Up to 64 named bindings per add-on.",
+            reasons = { "api_unavailable", "can_recruit_invalid", "can_recruit_limit_reached",
+                "person_not_found", "person_unavailable" },
+            detail = "Sets the recruitment check for the calling add-on's named guarded stranger. At file load it restores the check for a saved stranger, matched to the restored identity when Talk evaluates it. During play it replaces the check of an exact guarded stranger or pending request. Up to 64 named checks per add-on.",
         },
         ["lf.people.get"] = {
             added = "1.3", arguments = { "id:string" }, returns = { "person:PersonSnapshot|nil" },
@@ -250,7 +250,7 @@ local Descriptor = {
         TimedActionDefinition = { added = "1.3", fields = {
             name = "Name", start = "function(actor, kit:TimedActionKit, data)",
         }, detail = "The start callback can queue one exact supervised action on that actor. Define up to four timed actions per add-on. Sixteen bind globally." },
-        PeopleHandle = { added = "1.3", fields = { spawn = "function", spawnStatus = "function", find = "function", get = "function", bindRecruitment = "function" } },
+        PeopleHandle = { added = "1.3", fields = { spawn = "function", spawnStatus = "function", find = "function", get = "function", setCanRecruit = "function" } },
         InteractionHandle = { added = "1.3", fields = { define = "function" } },
         TargetHandle = { added = "1.3", fields = { define = "function" } },
         SpawnStatus = { added = "1.3", values = { "pending", "spawned", "failed" } },

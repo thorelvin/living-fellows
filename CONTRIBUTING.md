@@ -6,7 +6,7 @@ Thank you for helping make survivors more believable, useful, and safe to play a
 
 ## Branches
 
-Living Fellows release branches use `living_fellows/<version>`, with the current version in `VERSION.txt`. The separately retained PZ Radio Link line uses `pz_radio_link/<version>`. Public tags and packages are cut after Source CI, the five-check release profile and relevant in-game acceptance. Tags use `v<version>-pz<game version>`, using the pinned game version in `tests/core/pz-runtime.json`. A bridge protocol bump ships under a new version; the current changelog entry names the protocol, including when it remains unchanged.
+Living Fellows release branches use `living_fellows/<version>`, with the current version in `VERSION.txt`. The separately retained PZ Radio Link line uses `pz_radio_link/<version>`. Public tags and packages are cut after Source CI, the five-check release profile and relevant in-game acceptance. Tags use `v<version>-pz<game version>-api<API version>`, from 0.27.449 on: the version in `VERSION.txt`, the pinned game version in `tests/core/pz-runtime.json` and the add-on API version in `LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua`. Earlier tags use `v<version>-pz<game version>`. A bridge protocol bump ships under a new version; the current changelog entry names the protocol, including when it remains unchanged.
 
 ## Before opening a pull request
 

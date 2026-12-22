@@ -116,15 +116,19 @@ Host.bindAtSeal("people", function(record)
     return true
 end)
 
-function People.bindRecruitment(record, key, callback)
+function People.setCanRecruit(record, key, callback)
     local arrivals, strangers = SC.People, SC.PeopleStrangers
     if not active(record, "people") or not arrivals or not strangers then return false, "api_unavailable" end
     local id = arrivals.recruitmentCandidate(record.id, key)
-    if id and strangers.bindCurrentRecruitment(id, record.id, key, recruitmentCallback(record, callback)) then
+    if not id then
+        return fieldFailure(record, false, "person_not_found", "key",
+            "must identify this add-on's current or pending guarded stranger")
+    end
+    if strangers.bindCurrentRecruitment(id, record.id, key, recruitmentCallback(record, callback)) then
         return true
     end
-    return fieldFailure(record, false, "recruitment_binding_unavailable", "key",
-        "must identify this add-on's current or pending guarded stranger")
+    return fieldFailure(record, false, "person_unavailable", "key",
+        "names a stranger that is mid-check, leaving or gone")
 end
 
 function People.find(record, key)

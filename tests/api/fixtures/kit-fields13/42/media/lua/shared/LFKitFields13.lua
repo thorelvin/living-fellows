@@ -7,4 +7,4 @@ lf.behaviors.define { name = "fixture", tier = "urgent" }
 lf.timedActions.define { name = "fixture", start = false }
 lf.interactions.define { name = "fixture", label = "Talk", available = false }
 lf.targets.define { name = "fixture", modDataKey = "", rule = "ignore" }
-lf.people.bindRecruitment("fixture", false)
+lf.people.setCanRecruit("fixture", false)

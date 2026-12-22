@@ -524,32 +524,6 @@ Available since API 1.3.
 
 `Queues an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.`
 
-### `lf.people.bindRecruitment`
-
-Available since API 1.3.
-
-**Arguments**
-
-- `key:Name`
-- `callback:function(PersonRecruitContext):boolean`
-
-**Returns**
-
-- `accepted:boolean`
-- `reason?:string`
-- `fieldPath?:string`
-
-**Reasons**
-
-- `api_unavailable`
-- `recruitment_binding_invalid`
-- `recruitment_binding_limit_reached`
-- `recruitment_binding_unavailable`
-
-**Detail**
-
-`Binds a recruitment check for the calling add-on's named guarded stranger. File-load registration is checked against the restored identity when Talk evaluates it. An active save needs an exact guarded stranger or pending request. Up to 64 named bindings per add-on.`
-
 ### `lf.people.find`
 
 Available since API 1.3.
@@ -582,6 +556,33 @@ Available since API 1.3.
 **Detail**
 
 `Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent.`
+
+### `lf.people.setCanRecruit`
+
+Available since API 1.3.
+
+**Arguments**
+
+- `key:Name`
+- `callback:function(PersonRecruitContext):boolean`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `can_recruit_invalid`
+- `can_recruit_limit_reached`
+- `person_not_found`
+- `person_unavailable`
+
+**Detail**
+
+`Sets the recruitment check for the calling add-on's named guarded stranger. At file load it restores the check for a saved stranger, matched to the restored identity when Talk evaluates it. During play it replaces the check of an exact guarded stranger or pending request. Up to 64 named checks per add-on.`
 
 ### `lf.people.spawn`
 
@@ -1403,9 +1404,9 @@ Available since API 1.3.
 
 **Fields**
 
-- `bindRecruitment` — function
 - `find` — function
 - `get` — function
+- `setCanRecruit` — function
 - `spawn` — function
 - `spawnStatus` — function
 

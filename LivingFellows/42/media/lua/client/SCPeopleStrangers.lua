@@ -95,7 +95,7 @@ end
 -- The API owner installs this during registration, when it needs a guarded
 -- named person to keep the same rule on a cold load. The saved row carries
 -- the requirement, and these functions remain in the current session.
-function Strangers.bindRecruitment(owner, key, callback)
+function Strangers.setCanRecruit(owner, key, callback)
     if not customOwner(owner) or not SC.StableValue.isAddonName(key)
         or type(callback) ~= "function" then return false end
     local full = owner .. ":" .. key

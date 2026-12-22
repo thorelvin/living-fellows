@@ -45,13 +45,27 @@ try {
     & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler --verify-debug-limit
     if ($LASTEXITCODE -ne 0) { throw 'Kahlua debug compiler fixture failed.' }
 
-    & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler @LuaFiles | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Payload Lua compilation failed.' }
-
-    # PZ records cumulative local declarations in a fixed debug array. This
-    # pass catches functions that compile normally but fail for debug players.
-    & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler --debug-compile @LuaFiles | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Payload Lua debug compilation failed.' }
+    # Hundreds of full paths exceed Windows' 32,767-character command line.
+    # Java reads them from an argument file instead, so the command length no
+    # longer grows with the file count (same quoting as Test-Project.ps1).
+    $Utf8 = New-Object Text.UTF8Encoding($false)
+    foreach ($Mode in @('normal', 'debug')) {
+        $CompilerArgs = @('-cp', "$BuildRoot;$Jar", 'ReflectLuaCompiler')
+        # PZ records cumulative local declarations in a fixed debug array. The
+        # debug pass catches functions that compile normally but fail for debug players.
+        if ($Mode -eq 'debug') { $CompilerArgs += '--debug-compile' }
+        $CompilerArgs += $LuaFiles
+        $ArgumentFile = Join-Path $BuildRoot "lua-$Mode.args"
+        $QuotedArgs = @($CompilerArgs | ForEach-Object {
+            '"' + $_.Replace('\', '\\').Replace('"', '\"') + '"'
+        })
+        [IO.File]::WriteAllLines($ArgumentFile, [string[]]$QuotedArgs, $Utf8)
+        & $GameJava "@$ArgumentFile" | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            if ($Mode -eq 'debug') { throw 'Payload Lua debug compilation failed.' }
+            throw 'Payload Lua compilation failed.'
+        }
+    }
 }
 finally {
     $ResolvedBuildRoot = [System.IO.Path]::GetFullPath($BuildRoot)

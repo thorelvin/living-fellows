@@ -96,13 +96,13 @@ local function runtime(record, name, refused, ...)
     return refused, "api_unavailable"
 end
 
-local function bindRecruitment(record, key, callback)
+local function setCanRecruit(record, key, callback)
     local host = SC.ApiHost
     if not SC.StableValue.isAddonName(key) then
-        return host.fieldFailure(record.id, false, "recruitment_binding_invalid", "key", "must use the add-on Name format")
+        return host.fieldFailure(record.id, false, "can_recruit_invalid", "key", "must use the add-on Name format")
     end
     if type(callback) ~= "function" then
-        return host.fieldFailure(record.id, false, "recruitment_binding_invalid", "callback", "must be a function")
+        return host.fieldFailure(record.id, false, "can_recruit_invalid", "callback", "must be a function")
     end
     if host.registrationAllowed() then
         local pending = record.startupRecruitment
@@ -112,15 +112,15 @@ local function bindRecruitment(record, key, callback)
         end
         if not pending.callbacks[key] then
             if pending.count >= 64 then
-                return host.fieldFailure(record.id, false, "recruitment_binding_limit_reached", "key",
-                    "allows up to 64 named recruitment bindings per add-on")
+                return host.fieldFailure(record.id, false, "can_recruit_limit_reached", "key",
+                    "allows up to 64 named recruitment checks per add-on")
             end
             pending.count = pending.count + 1
         end
         pending.callbacks[key] = callback
         return true
     end
-    return runtime(record, "bindRecruitment", false, key, callback)
+    return runtime(record, "setCanRecruit", false, key, callback)
 end
 
 function Definitions.install(handle, record)
@@ -130,7 +130,7 @@ function Definitions.install(handle, record)
     handle.people = {
         spawn = function(request) return runtime(record, "spawn", nil, request) end,
         spawnStatus = function(request) return runtime(record, "spawnStatus", "failed", request) end,
-        bindRecruitment = function(key, callback) return bindRecruitment(record, key, callback) end,
+        setCanRecruit = function(key, callback) return setCanRecruit(record, key, callback) end,
         find = function(key)
             if SC.ApiPeople13 then return SC.ApiPeople13.find(record, key) end
         end,

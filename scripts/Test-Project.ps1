@@ -194,6 +194,10 @@ function Invoke-EssentialBuild {
                 throw "Required stock companion outfit is not available for both sexes: $outfit"
             }
         }
+        # Builders run the compile check without a receipt; its file list must
+        # not depend on the Windows command-line limit.
+        Invoke-EssentialScript 'lua-compile-long-paths' (Join-Path $Core 'test_lua_compile_long_paths.ps1') @(
+            '-ProjectRoot', $ProjectRoot, '-GameRoot', $GameRoot)
     }
     if ($Release) {
         Invoke-EssentialScript 'installer' (Join-Path $Core 'test_installer.ps1') @(
