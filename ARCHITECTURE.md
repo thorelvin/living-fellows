@@ -104,7 +104,10 @@ event and voice services, the companion view and the shared speech budget.
 and generated reference. Add-ons exchange bounded plain data and use stable
 companion IDs. `LF_AddonsV1` is separate from the Living Fellows save document.
 Save callbacks run after Living Fellows commits, and saved sections remain when
-their add-ons are absent.
+their add-ons are absent. Since 0.27.450 the store also keeps `seen`: up to 256
+add-on IDs that have reached `game.ready` in the save, oldest first. It backs
+API 1.4's first-load flag. A loaded add-on's ID is never dropped, and an
+unreadable list is kept unchanged and reports no first load.
 
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 

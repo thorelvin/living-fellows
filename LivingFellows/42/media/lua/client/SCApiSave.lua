@@ -8,8 +8,13 @@ Host.save = Save
 
 local key, schema = "LF_AddonsV1", 1
 local maximumEntries, maximumTotal, maximumDepth = 8192, 32768, 8
-local installed = {}
+local installed, bound = {}, {}
 local warned = {}
+-- LF_AddonsV1.seen lists the add-on IDs that have reached game.ready in this
+-- save, oldest first. nil means unknown: not restored yet, or unreadable.
+local seenLimit = 256
+local seenList, seenSet, seenChanged
+local readyFacts = {}
 
 local function integer(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
@@ -58,8 +63,93 @@ local function savedEntries(entry)
     return reason and maximumEntries or count, reason
 end
 
+local function addonId(value)
+    return type(value) == "string" and #value >= 3 and #value <= 48
+        and string.match(value, "^[a-z0-9.%-]+$") ~= nil
+end
+
+-- The whole list is unreadable if any entry is: a partly trusted list could
+-- report a first load twice.
+local function readSeen(store)
+    local value = store.seen
+    if value == nil then return {}, {} end
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil end
+    local size = #value
+    if size > seenLimit then return nil end
+    local list, set, count = {}, {}, 0
+    for index, id in pairs(value) do
+        if type(index) ~= "number" or index < 1 or index > size or index % 1 ~= 0
+            or not addonId(id) or set[id] then return nil end
+        set[id] = true
+        list[index] = id
+        count = count + 1
+    end
+    if count ~= size then return nil end
+    return list, set
+end
+
+local function registered(id)
+    for _, record in ipairs(bound) do
+        if record.id == id then return true end
+    end
+    return false
+end
+
+-- Past the limit the oldest ID of an add-on that is not loaded now makes
+-- room; a loaded add-on's ID is never dropped.
+local function remember(id)
+    if #seenList >= seenLimit then
+        local drop
+        for index, old in ipairs(seenList) do
+            if not registered(old) then
+                drop = index
+                break
+            end
+        end
+        if not drop then return end
+        seenSet[table.remove(seenList, drop)] = nil
+    end
+    seenList[#seenList + 1] = id
+    seenSet[id] = true
+    seenChanged = true
+end
+
+local function restoreSeen(store)
+    seenList, seenSet, seenChanged, readyFacts = nil, nil, false, {}
+    if not store then return end
+    seenList, seenSet = readSeen(store)
+    if not seenList then
+        note("save", "save_seen_invalid")
+        return
+    end
+    -- A section saved before the list existed marks its add-on seen.
+    for _, record in ipairs(bound) do
+        if store.addons[record.id] ~= nil and not seenSet[record.id] then remember(record.id) end
+    end
+end
+
+-- Host.startRuntime calls this just before Runtime publishes game.ready, so
+-- each queued game.ready keeps the facts of its own start.
+function Save.reachReady()
+    if not SC.State or SC.State.active ~= true then return end
+    local facts = {}
+    for _, record in ipairs(bound) do
+        if Host.isActive(record) then
+            local first = seenList ~= nil and not seenSet[record.id]
+            facts[record.id] = first
+            if first then remember(record.id) end
+        end
+    end
+    readyFacts = facts
+end
+
+function Save.readyFacts()
+    return readyFacts
+end
+
 local function restore()
     local store, failure = read()
+    restoreSeen(store)
     for _, record in ipairs(installed) do
         if not Host.disabledReason(record, "save") then
             local data, reason
@@ -71,6 +161,8 @@ local function restore()
             end
             if reason then
                 note(record.id, reason)
+                -- lf.save.data never keeps the previous world's values.
+                if record.saveSection.reset then record.saveSection.reset() end
             else
                 local called, accepted = Host.guard(record, "save", "restore", record.saveSection.restore, data)
                 if not called or accepted == false then Host.disable(record, "all", "save_restore_failed") end
@@ -116,13 +208,23 @@ local function capture()
         end
     end
 
-    if not updated then return end
+    local writeSeen = seenList ~= nil and seenChanged == true
+    if not updated and not writeSeen then return end
     local replacement = {}
     for field, value in pairs(store) do replacement[field] = value end
-    replacement.addons = updated
+    if updated then replacement.addons = updated end
+    if writeSeen then
+        local list = {}
+        for index, id in ipairs(seenList) do list[index] = id end
+        replacement.seen = list
+    end
     if type(ModData.add) ~= "function" then note("save", "save_storage_write_failed") return end
     local okay, accepted = pcall(ModData.add, key, replacement)
-    if not okay or accepted == false then note("save", "save_storage_write_failed") end
+    if not okay or accepted == false then
+        note("save", "save_storage_write_failed")
+    elseif writeSeen then
+        seenChanged = false
+    end
 end
 
 function Save.sections()
@@ -143,9 +245,9 @@ function Save.sections()
 end
 
 local function bind(record)
-    if not record.saveSection then return end
-    installed[#installed + 1] = record
-    if #installed == 1 then
+    bound[#bound + 1] = record
+    if record.saveSection then installed[#installed + 1] = record end
+    if #bound == 1 then
         Lifecycle.on("persistence-after-restore", "api-save", restore)
         Lifecycle.on("persistence-after-save", "api-save", capture)
     end

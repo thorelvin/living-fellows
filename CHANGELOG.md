@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.450 - API 1.4 groundwork: save data and first load
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Groundwork for API 1.4, not yet public: add-ons will be able to keep their save data in one table with `lf.save.data(defaults)`, and `game.ready` will tell each 1.4 add-on whether this is its first load in the save and the world's age in hours. Add-ons for API 1.0 to 1.3 work as before.
+- The add-on save store now also lists which add-ons have loaded in the save, so a first load is reported once, also for add-ons without saved data.
+
 ## 0.27.449 - API 1.3 review follow-up
 
 Bridge protocol 42.22-isocompanion-41.

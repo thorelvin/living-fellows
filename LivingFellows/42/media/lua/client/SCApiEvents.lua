@@ -190,6 +190,18 @@ local function copyPayload(name, source)
     return copy
 end
 
+local function worldAgeHours()
+    if type(getGameTime) ~= "function" then return nil end
+    local okay, hours = pcall(function() return getGameTime():getWorldAgeHours() end)
+    if okay and SC.StableValue.isFinite(hours) and hours >= 0 then return hours end
+end
+
+-- API 1.4 adds per-add-on facts to game.ready; earlier versions keep {}.
+local function addReadyFacts(data, entry, record)
+    data.firstLoad = entry.ready ~= nil and entry.ready[record.id] == true
+    data.worldAgeHours = worldAgeHours()
+end
+
 local function pop()
     local entry = ring[head]
     ring[head], head, count = nil, head % capacity + 1, count - 1
@@ -217,7 +229,8 @@ local function enqueue(name, source, additions)
     local payload = copyPayload(name, source)
     if not payload then return end
     push({ channel = channel, targets = channel.ordered, cursor = 1, name = name, data = payload,
-        additions = copyAdditions(name, payload, additions) })
+        additions = copyAdditions(name, payload, additions),
+        ready = name == "game.ready" and Host.save and Host.save.readyFacts() or nil })
 end
 
 local adjustSchedule
@@ -250,6 +263,7 @@ local function deliver(_, remaining)
                     if SC.StableValue.isAddonKind(data.order) then data.order = "other" end
                     if SC.StableValue.isAddonKind(data.previous) then data.previous = "other" end
                 end
+                if target.public14 and entry.name == "game.ready" then addReadyFacts(data, entry, target.record) end
                 Host.guard(target.record, "events", entry.name, target.callback, data)
             end
         end
@@ -390,7 +404,8 @@ local function attach(record, name, callback)
         listeners[name] = channel
     end
     if callback then
-        channel.byId[record.id] = { record = record, callback = callback, public13 = Host.isPublic13(record) }
+        channel.byId[record.id] = { record = record, callback = callback,
+            public13 = Host.isPublic13(record), public14 = Host.isPublic14(record) }
     else
         channel.byId[record.id] = nil
     end

@@ -94,10 +94,19 @@ local function apiVersion(value)
 end
 
 local major, minor = apiVersion(version)
+-- Set only by Host.preview, which test harnesses call while the next minor
+-- version is being built. Play never opens it.
+local previewMinor
 
 local function supports(requested)
     local needsMajor, needsMinor = apiVersion(requested)
     return needsMajor == major and needsMinor <= minor
+end
+
+local function registrationSupports(requested)
+    local needsMajor, needsMinor = apiVersion(requested)
+    return needsMajor == major and needsMinor ~= nil
+        and (needsMinor <= minor or previewMinor ~= nil and needsMinor <= previewMinor)
 end
 
 API.supports = supports
@@ -132,6 +141,23 @@ end
 function Host.isPublic13(record)
     local _, requested = apiVersion(record.api)
     return requested ~= nil and requested >= 3
+end
+
+function Host.isPublic14(record)
+    local _, requested = apiVersion(record.api)
+    return requested ~= nil and requested >= 4
+end
+
+-- Test hook for the version being built: lets API.addon accept the next
+-- minor version before it is published. Only before the first add-on
+-- registers; API.supports and API.version never change.
+function Host.preview(requested)
+    local needsMajor, needsMinor = apiVersion(requested)
+    if hasAddons or sealed or collectionClosed or needsMajor ~= major or needsMinor ~= minor + 1 then
+        return false
+    end
+    previewMinor = needsMinor
+    return true
 end
 
 Host.fieldFailure = fieldFailure
@@ -546,8 +572,50 @@ local function companionHandle(record)
     }
 end
 
+-- lf.save.data: one save section whose root table never changes identity.
+-- Restore refills it: fresh defaults first, then the saved top-level keys.
+local saveDataLimits = { entries = 2048, depth = 8 }
+local saveDataRules = {
+    api_data_entries = "must hold at most 2048 values",
+    api_data_depth = "must nest at most 8 tables deep",
+    api_data_string = "must use strings of at most 4096 bytes",
+}
+
+local function saveData(record, defaults)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return nil, reason end
+    if record.saveSection then return nil, "save_section_taken" end
+    if type(defaults) ~= "table" or getmetatable(defaults) ~= nil then
+        return fieldFailure(record.id, nil, "save_data_invalid", "defaults", "must be a plain table")
+    end
+    local checked, problem = Host.copyData(defaults, saveDataLimits)
+    if problem then
+        return fieldFailure(record.id, nil, "save_data_invalid", "defaults",
+            saveDataRules[problem] or "must hold only plain data: tables, strings, finite numbers and booleans")
+    end
+    local root = {}
+    local function refill(saved)
+        local fields = {}
+        for field in pairs(root) do fields[#fields + 1] = field end
+        for _, field in ipairs(fields) do root[field] = nil end
+        for field, value in pairs(Host.copyData(checked, saveDataLimits)) do root[field] = value end
+        if type(saved) == "table" then
+            for field, value in pairs(saved) do root[field] = value end
+        end
+        return true
+    end
+    refill(nil)
+    record.saveSection = {
+        capture = function() return root end,
+        restore = refill,
+        reset = function() refill(nil) end,
+        limits = { entries = saveDataLimits.entries, depth = saveDataLimits.depth },
+    }
+    return root
+end
+
 local function saveHandle(record)
-    return {
+    local handle = {
         section = function(definition)
             local allowed, reason = Host.registrationAllowed()
             if not allowed then return false, reason end
@@ -572,9 +640,19 @@ local function saveHandle(record)
             return true
         end,
     }
+    if Host.isPublic14(record) then
+        handle.data = function(defaults) return saveData(record, defaults) end
+    end
+    return handle
 end
 
 function Host.startRuntime(scheduler, performance)
+    -- Runtime publishes game.ready right after this; every active add-on has
+    -- now reached it.
+    if Host.save and Host.save.reachReady then
+        local okay = pcall(Host.save.reachReady)
+        if not okay then log("add-on first-load record unavailable") end
+    end
     if Host.events then
         local okay = pcall(Host.events.startRuntime, scheduler, performance and performance.preciseNowMs)
         if not okay then log("event scheduler unavailable") end
@@ -854,7 +932,7 @@ function API.addon(definition)
     if not apiVersion(required) then
         return fieldFailure(id, nil, "addon_api_invalid", "api", "must use a major.minor version")
     end
-    if not supports(required) then
+    if not registrationSupports(required) then
         local reason = "needs API " .. required .. "; this Living Fellows provides " .. version
         local key = id .. ":" .. required
         if not versionNotices[key] then

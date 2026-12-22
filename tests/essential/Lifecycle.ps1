@@ -50,6 +50,16 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'events_harness.lua'))
 }
+@{ Name = 'api-save-data'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiSave.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_save_data_harness.lua'))
+}
 @{ Name = 'api-people-events'; Extended = $true; NoConfig = $true
     Golden = (Join-Path $ProjectRoot 'tests/api/api_people_events.golden.txt')
     Files = @(

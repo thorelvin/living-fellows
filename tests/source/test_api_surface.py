@@ -431,6 +431,20 @@ def markdown(records):
     return "\n".join(lines)
 
 
+PREVIEW_CALL = re.compile(r"Host\s*[.:]\s*preview\b|\[\s*[\"']preview[\"']\s*\]")
+
+
+def check_preview_hook(project=PROJECT):
+    """Host.preview opens the next API version for tests; no shipped file calls it."""
+    payload = project / "LivingFellows"
+    for path in sorted(payload.rglob("*.lua")):
+        text = path.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            code = line.split("--", 1)[0].strip()
+            if PREVIEW_CALL.search(code) and code != "function Host.preview(requested)":
+                raise ValueError(f"{path.relative_to(project).as_posix()}: only test harnesses may call Host.preview")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
@@ -444,6 +458,7 @@ def main():
     try:
         declarations = load_descriptor(args.descriptor)
         check_naming(declarations)
+        check_preview_hook()
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)
             check_history(published, declarations)
