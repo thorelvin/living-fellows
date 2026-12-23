@@ -3,6 +3,7 @@ client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCAddonTimedActions.lua	core	Exact supervised native timed-action scope
 client/SCApiCompanionControl.lua	api	Public companion moves, built-in orders and emotes
+client/SCApiDialogue.lua	api	Public add-on conversations
 client/SCApiPeopleEscort.lua	api	Public escorts for an add-on's strangers
 client/SCApiPlaces.lua	api	Public watched spots and place words
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
@@ -62,6 +63,7 @@ client/SCZombieFacts.lua	core	Perception services
 client/SCTargetRules.lua	core	Companion target classifications
 shared/LivingFellowsAPI.lua	api	Shared public module and private add-on host
 shared/SCAddonText.lua	feature	Private add-on text validation and stock locale projection
+shared/SCApiDialogueDefinitions.lua	api	Author-time conversation definition validation
 shared/SCApiPersonDefinitions13.lua	api	Author-time person definition validation
 shared/SCApiWorkDefinitions.lua	api	Author-time order and decision definition validation
 shared/SCCall.lua	core	Foundation and engine utility

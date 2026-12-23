@@ -285,6 +285,8 @@ param(
     [switch]$EscortProbe,
     # API 1.4 zombie clearing: a 10 m clear around the player, and a spawn that asks for one.
     [switch]$ClearProbe,
+    # API 1.4 conversations: a companion walks over, holds, and the conversation closes as it should.
+    [switch]$DialogueProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2294,6 +2296,7 @@ $config = @(
     ('places_probe=' + $PlacesProbe.IsPresent.ToString().ToLowerInvariant()),
     ('escort_probe=' + $EscortProbe.IsPresent.ToString().ToLowerInvariant()),
     ('clear_probe=' + $ClearProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('dialogue_probe=' + $DialogueProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2501,6 +2504,7 @@ $manifest = [ordered]@{
     placesProbe = $PlacesProbe.IsPresent
     escortProbe = $EscortProbe.IsPresent
     clearProbe = $ClearProbe.IsPresent
+    dialogueProbe = $DialogueProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3084,7 +3088,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

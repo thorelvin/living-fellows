@@ -1,0 +1,290 @@
+-- SPDX-License-Identifier: MIT
+-- Disposable clone only. API 1.4 conversations on a real companion. When the
+-- run's config asks for this probe, a test add-on registers on the 1.4
+-- preview as the game loads and defines a two-node conversation. A staying
+-- companion 5 to 9 m away is asked to talk: LF's own Talk approach walks
+-- them over, the first node opens on arrival, and they stay and face the
+-- player well past LF's five-second hold. One choice runs the add-on's code
+-- and moves on, a close choice finishes it, and dialogue.closed says so.
+-- Reopened, the player steps 20 m away and it closes as distance.
+local Probe = {}
+local CONFIG_FILE = "LivingFellowsHarness/config.ini"
+local NAME = "probe"
+
+local function configured(key)
+    local storage = type(getModStorage) == "function" and getModStorage() or nil
+    local reader = storage and storage:reader(CONFIG_FILE)
+        or type(getFileReader) == "function" and getFileReader(CONFIG_FILE, true) or nil
+    if not reader then return nil end
+    local found
+    while true do
+        local line = reader:readLine()
+        if line == nil then break end
+        local name, value = string.match(line, "^([%w_]+)=(.*)$")
+        if name == key then found = value end
+    end
+    reader:close()
+    return found
+end
+
+-- Registration has to happen while the game loads, before add-ons seal.
+local addon, registerFailure, defined, defineWhy
+local runs = 0
+if configured("dialogue_probe") == "true" then
+    local SC = LivingFellows
+    if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
+        local okay, value, reason = pcall(SC.API.addon,
+            { id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
+        addon = okay and value or nil
+        registerFailure = okay and reason or value
+        if addon then
+            defined, defineWhy = addon.dialogue.define({ name = NAME, start = "hello", nodes = {
+                hello = { text = { "Live probe, first line.", "And a second." }, choices = {
+                    { label = "Go on", next = "more", run = function() runs = runs + 1; return true end },
+                    { label = "Never shown", next = "more", available = function() return false end },
+                    { label = "Leave", close = true },
+                } },
+                more = { text = "Live probe, second node.", choices = { { label = "Done", close = true } } },
+            } })
+        end
+    else
+        registerFailure = "preview_unavailable"
+    end
+end
+
+local function disableArrivals(SC)
+    local sandbox = type(SandboxVars) == "table" and SandboxVars.LivingFellows
+    for option, key in pairs({ EncountersEnabled = "productionEncounterEnabled", FirstMeetingEnabled = "firstMeetingEnabled",
+        HouseholdSpawnsEnabled = "factionEnabled", OddballsEnabled = "oddballsEnabled",
+        BanditCampsEnabled = "banditFactionEnabled" }) do
+        if sandbox then sandbox[option] = false end
+        SC.Config._setForTests(key, false)
+    end
+end
+
+local function squareAt(x, y, z) return getCell():getGridSquare(x, y, z) end
+
+-- A free square 5 to 9 m from the player along a straight clear line in one
+-- of 16 directions: every square on the way free, nothing between them, on
+-- the player's side of the walls. LF's approach has a certain way over.
+local function startSquare(U, player, nearest, farthest)
+    local px, py, z = player:getX(), player:getY(), math.floor(player:getZ())
+    local from = player:getCurrentSquare()
+    local outside = from and from:isOutside()
+    local best, bestReach
+    for step = 0, 15 do
+        local angle = step * math.pi / 8
+        local dx, dy = math.cos(angle), math.sin(angle)
+        local previous, reach = from, nil
+        for half = 1, farthest * 2 do
+            local square = squareAt(math.floor(px + dx * half / 2), math.floor(py + dy * half / 2), z)
+            if square ~= previous then
+                if not square or not U.isSquareFree(square) or square:isOutside() ~= outside
+                    or previous and previous:isBlockedTo(square) then break end
+                previous = square
+            end
+            if half / 2 >= nearest then reach = square end
+        end
+        if reach then
+            local rx, ry = reach:getX() + 0.5 - px, reach:getY() + 0.5 - py
+            local length = math.sqrt(rx * rx + ry * ry)
+            if not bestReach or length > bestReach then best, bestReach = reach, length end
+        end
+    end
+    return best
+end
+
+local function distance(a, b)
+    local dx, dy = a:getX() - b:getX(), a:getY() - b:getY()
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function labels(view)
+    local list = {}
+    for _, choice in ipairs(view and view.choices or {}) do list[#list + 1] = choice.label end
+    return table.concat(list, "|")
+end
+
+-- What the companion is doing: the decision loop, navigation, LF's
+-- conversation and the latest look around.
+local function trace(SC, s, player)
+    local record = SC.Registry.byId(s.id)
+    local runtime = record and record.runtime or {}
+    local decision = SC.Decision.peek(s.actor) or {}
+    local navigation = SC.Navigation.peek(s.actor) or {}
+    local conversation = SC.Positioning.activeConversation(s.actor)
+    local snapshot = SC.Senses.cached(s.actor, runtime) or {}
+    return "at=" .. string.format("%.1f", distance(s.actor, player))
+        .. " last=" .. tostring(runtime.lastDecision) .. " handled=" .. tostring(runtime.lastDecisionHandled)
+        .. " state=" .. tostring(decision.current) .. " intent=" .. tostring(decision.intent)
+        .. " nav=" .. tostring(navigation.pathReason)
+        .. " talk=" .. tostring(conversation and conversation.action)
+        .. "/" .. tostring(conversation and conversation.onReady ~= nil)
+        .. " threats=" .. tostring(snapshot.threatCount) .. "/" .. tostring(snapshot.immediateCount)
+        .. "/" .. tostring(snapshot.humanThreat ~= nil)
+end
+
+local function restore(H, s)
+    if s.home then
+        pcall(function() H.player:teleportTo(s.home.x, s.home.y, s.home.z) end)
+        s.home = nil
+    end
+    local dialogue = LivingFellows.AddonDialogue
+    if dialogue and dialogue.isOpen() then dialogue.close() end
+end
+
+function Probe.step(H, current, check, result, setPhase)
+    local SC, U = LivingFellows, LivingFellows.GameplayUtil
+    local Dialogue = SC.AddonDialogue
+    H.dialogue = H.dialogue or {}
+    local s = H.dialogue
+    local function fail(name, detail)
+        restore(H, s)
+        result("FAIL", "dialogue_" .. name, tostring(detail))
+        setPhase("finish", current)
+    end
+    local function waited(ms) return current - H.phaseStartedAt >= ms end
+    local player = H.player
+    if H.phase == "dialogue_load" then
+        if not s.loadAt then
+            disableArrivals(SC)
+            s.loadAt = current
+            return
+        end
+        if current - s.loadAt < 1500 then return end
+        if not addon then return fail("addon", "the test add-on did not register: " .. tostring(registerFailure)) end
+        if defined ~= true or not Dialogue then return fail("define", tostring(defineWhy)) end
+        local square = startSquare(U, player, 5, 9)
+        if not square then return fail("site", "no clear line 5 to 9 m from the player") end
+        H.clearZombiesNear(square, 80)
+        s.closed = {}
+        addon.events.on("dialogue.closed", function(data) s.closed[#s.closed + 1] = data end)
+        local ticket, why = SC.Actor.beginSpawn(square, { recruited = true,
+            background = { profession = "unemployed", aptitude = "fast_learner", abilitySeed = "dialogue-probe" },
+            state = { personality = { version = 2, courage = 60, caution = 50, compassion = 50, practicality = 50 } },
+            identity = { forename = "Talk", surname = "Tester", gender = "woman", outfit = "Generic01", visualSeed = 4411 } })
+        if not ticket then return fail("spawn", why) end
+        s.ticket = ticket
+        setPhase("dialogue_poll", current)
+        return
+    end
+    if H.phase == "dialogue_poll" then
+        local actor, why = SC.Actor.pollSpawn(s.ticket)
+        if not actor then
+            if why ~= "spawn_pending" or current - H.phaseStartedAt > 15000 then return fail("spawn", why) end
+            return
+        end
+        s.actor, s.id = actor, SC.Registry.idOf(actor)
+        local stayed, stayWhy = addon.companions.order(s.id, "stay")
+        if not stayed then return fail("stay", stayWhy) end
+        setPhase("dialogue_open", current)
+        return
+    end
+    if H.phase == "dialogue_open" then
+        if not waited(3000) then return end
+        s.from = distance(s.actor, player)
+        local opened, why = addon.dialogue.open(s.id, NAME)
+        local again, busy = addon.dialogue.open(s.id, NAME)
+        check("dialogue_open", opened == true and s.from >= 4.5 and again == false and busy == "dialogue_busy",
+            "opened=" .. tostring(opened) .. "/" .. tostring(why) .. " from=" .. string.format("%.1f", s.from)
+                .. " again=" .. tostring(busy))
+        if opened ~= true then return fail("open", why) end
+        setPhase("dialogue_walk", current)
+        return
+    end
+    if H.phase == "dialogue_walk" then
+        local view = Dialogue.current()
+        if not view then return fail("walk", "the conversation ended during the walk: "
+            .. tostring(s.closed[#s.closed] and s.closed[#s.closed].reason)) end
+        if view.node == nil then
+            if waited(30000) then return fail("walk", "no arrival after 30 s: " .. trace(SC, s, player)) end
+            if current >= (s.traceAt or 0) then
+                s.traceAt = current + 2000
+                print("SC_DIALOGUE_PROBE|walk|" .. trace(SC, s, player))
+            end
+            return
+        end
+        local near = distance(s.actor, player)
+        check("dialogue_walked_over", near <= 3.2 and view.text[1] == "Live probe, first line."
+                and view.text[2] == "And a second." and labels(view) == "Go on|Leave",
+            "from=" .. string.format("%.1f", s.from) .. " to=" .. string.format("%.1f", near)
+                .. " after=" .. (current - H.phaseStartedAt) .. "ms choices=" .. labels(view))
+        setPhase("dialogue_hold", current)
+        return
+    end
+    if H.phase == "dialogue_hold" then
+        if not waited(9000) then
+            if not Dialogue.isOpen() then return fail("hold", "closed while held: "
+                .. tostring(s.closed[#s.closed] and s.closed[#s.closed].reason)) end
+            return
+        end
+        local conversation = SC.Positioning.activeConversation(s.actor)
+        local near = distance(s.actor, player)
+        check("dialogue_held", Dialogue.isOpen() and conversation ~= nil and conversation.action == "addon_dialogue"
+                and near <= 3.2,
+            "open=" .. tostring(Dialogue.isOpen()) .. " held=" .. tostring(conversation and conversation.action)
+                .. " near=" .. string.format("%.1f", near))
+        local view = Dialogue.current()
+        local moved, how = Dialogue.choose(view.view, 1)
+        local second = Dialogue.current()
+        local done, doneHow = Dialogue.choose(second.view, 1)
+        check("dialogue_choices", moved == true and how == "moved" and runs == 1 and second.node == "more"
+                and second.text[1] == "Live probe, second node." and done == true and doneHow == "finished",
+            "first=" .. tostring(how) .. " runs=" .. runs .. " node=" .. tostring(second.node)
+                .. " second=" .. tostring(doneHow))
+        setPhase("dialogue_finished", current)
+        return
+    end
+    if H.phase == "dialogue_finished" then
+        local last = s.closed[#s.closed]
+        if not last and not waited(5000) then return end
+        check("dialogue_closed_finished", last ~= nil and last.reason == "finished" and last.id == s.id
+                and last.name == NAME and SC.Positioning.activeConversation(s.actor) == nil,
+            "event=" .. tostring(last and last.reason) .. " held=" .. tostring(SC.Positioning.activeConversation(s.actor) ~= nil))
+        s.heard = #s.closed
+        setPhase("dialogue_reopen", current)
+        return
+    end
+    if H.phase == "dialogue_reopen" then
+        if not s.reopened then
+            if not waited(2000) then return end
+            local opened, why = addon.dialogue.open(s.id, NAME)
+            if opened ~= true then return fail("reopen", why) end
+            s.reopened = true
+            return
+        end
+        local view = Dialogue.current()
+        if not view then return fail("reopen", "closed before arrival") end
+        if view.node == nil then
+            if waited(30000) then return fail("reopen", "no arrival after 30 s") end
+            return
+        end
+        -- The player walks off: 20 m along a clear square on this floor.
+        local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+        local away
+        for _, offset in ipairs({ { 20, 0 }, { -20, 0 }, { 0, 20 }, { 0, -20 } }) do
+            local square = squareAt(x + offset[1], y + offset[2], z)
+            if not away and square and U.isSquareFree(square) then away = square end
+        end
+        if not away then return fail("site", "no free square 20 m from the player") end
+        s.home = { x = player:getX(), y = player:getY(), z = player:getZ() }
+        player:teleportTo(away:getX() + 0.5, away:getY() + 0.5, away:getZ())
+        setPhase("dialogue_distance", current)
+        return
+    end
+    if H.phase == "dialogue_distance" then
+        local last = s.closed[#s.closed]
+        if #s.closed == s.heard and not waited(5000) then return end
+        check("dialogue_closed_distance", #s.closed == s.heard + 1 and last.reason == "distance"
+                and not Dialogue.isOpen() and SC.Positioning.activeConversation(s.actor) == nil,
+            "events=" .. (#s.closed - s.heard) .. " reason=" .. tostring(last and last.reason)
+                .. " after=" .. (current - H.phaseStartedAt) .. "ms")
+        restore(H, s)
+        setPhase("finish", current)
+        return
+    end
+end
+
+SCRealSandboxHarnessProbes = SCRealSandboxHarnessProbes or {}
+SCRealSandboxHarnessProbes.SCDialogueProbe = Probe
+return Probe

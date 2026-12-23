@@ -1390,6 +1390,16 @@ local function registerTasks()
                 return true
             end },
         -- An add-on's zombie clear: one bounded pass in small steps, only while one runs.
+        -- An add-on's conversation: its close checks and the person's hold, only while one runs.
+        -- Never more than a second late, so LF's five-second hold cannot lapse under load.
+        { name = "addon-dialogue", intervalMs = 250, priority = 21, lane = "background", fixedInterval = true,
+            maxDelayMs = 1000, enabled = function()
+                return SC.AddonDialogue ~= nil and SC.AddonDialogue.isOpen()
+            end,
+            run = function()
+                SC.Diagnostics.guard("addon-dialogue", nil, SC.AddonDialogue.pulse)
+                return true
+            end },
         { name = "place-clearing", intervalMs = 100, priority = 21, lane = "background", fixedInterval = true,
             enabled = function()
                 return SC.PlaceClearing ~= nil and SC.PlaceClearing.activeCount() > 0
@@ -2364,6 +2374,7 @@ function runtime.reset(detach)
     resetModule("places", SC.Places, "reset")
     resetModule("people-escort", SC.PeopleEscort, "reset")
     resetModule("place-clearing", SC.PlaceClearing, "reset")
+    resetModule("addon-dialogue", SC.AddonDialogue, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
     resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")

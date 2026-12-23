@@ -223,6 +223,26 @@ request with `clear` stages its ledger row, waits for its own clear (at most
 40 s), then picks and checks its square as usual, so a zombie left near the
 spot fails the arrival through the ordinary check.
 
+Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
+not yet a window. `lf.dialogue.define` copies a definition at file load
+(`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines
+and one to eight choices that go to a node or close, with optional
+`available` checks and `run` callbacks; 16 per add-on. Translation keys are
+checked again against English at seal (`SCApiDialogue`). `lf.dialogue.open`
+admits whom interactions admit: companions and the add-on's own strangers and
+Folk, within 16 m on the player's floor with no danger near. One conversation
+runs at a time. The person walks over through LF's Talk approach
+(`SCPositioning.beginConversation`, no in-place reply, `keepOnCancel`), and the
+first node's checks run on arrival. While it is open, a 250 ms background task,
+woken only then, renews the hold with `Positioning.holdConversation` and
+closes the conversation on danger, distance, a floor change, departure or
+death. Checks and choice code run in the add-on's guard. A busy flag makes a
+check read-only towards the conversation, and a lock holds clicks, opens and
+closing while a `run` is going. A click names the drawing it came from, so a
+repeated or stale click does nothing. The owner hears `dialogue.closed`, and
+nothing is saved. `current`, `choose`, `close` and `listen` are the seam the
+0.27.460 window draws through.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

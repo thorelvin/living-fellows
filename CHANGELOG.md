@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.459 - API 1.4 groundwork: conversations for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.dialogue.define` sets up a small branching conversation while the game loads. Each step shows one to four lines and up to eight choices; a choice moves to another step or ends the conversation. An add-on's own check can hide a choice, and its own code can run when a choice is picked. If that code says no, the conversation stays on the step.
+- `lf.dialogue.open` starts one with a companion, or with one of the add-on's own strangers or people, within 16 meters on your floor with no danger near. They walk over as they do for Talk and stay facing you while it lasts. It ends when you close it, when danger comes, when you move 16 meters apart or onto another floor, or when they leave or die. The add-on then hears `dialogue.closed` with the reason. Nothing about an open conversation is saved.
+- The window that shows these conversations comes in the next release; this one carries the model and its checks.
+
 ## 0.27.458 - API 1.4 groundwork: zombie clearing for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

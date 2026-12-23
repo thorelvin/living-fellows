@@ -541,7 +541,7 @@ end
 local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
     ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
-    ["escort.finished"] = true, ["clear.finished"] = true,
+    ["escort.finished"] = true, ["clear.finished"] = true, ["dialogue.closed"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -612,6 +612,20 @@ local function placesHandle(record)
         describe = function(point) return placesCall(record, "describe", nil, point) end,
         clear = function(area, onFinished) return placesCall(record, "clear", nil, area, onFinished) end,
         clearStatus = function(handle) return placesCall(record, "clearStatus", nil, handle) end,
+    }
+end
+
+-- lf.dialogue 1.4: conversations. Definitions queue at file load
+-- (SCApiDialogueDefinitions); open runs through SCApiDialogue.
+local function dialogueHandle(record)
+    require "SCApiDialogueDefinitions"
+    return {
+        define = function(definition) return SC.ApiDialogueDefinitions.define(record, definition) end,
+        open = function(id, name)
+            local dialogue = SC.ApiDialogue
+            if dialogue then return dialogue.open(record, id, name) end
+            return false, "api_unavailable"
+        end,
     }
 end
 
@@ -1043,6 +1057,7 @@ function API.addon(definition)
     if Host.isPublic14(record) then
         handle.inventory = inventoryHandle(record)
         handle.places = placesHandle(record)
+        handle.dialogue = dialogueHandle(record)
         addCompanionControl(handle.companions, record)
     end
     if Host.isPublic13(record) then

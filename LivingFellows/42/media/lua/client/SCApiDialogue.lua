@@ -1,0 +1,53 @@
+-- SPDX-License-Identifier: MIT
+-- API 1.4 lf.dialogue: conversations defined at file load
+-- (SCApiDialogueDefinitions) and run by SCAddonDialogue.
+local SC = LivingFellows
+local Host = SC.ApiHost
+local Api = {}
+SC.ApiDialogue = Api
+
+local function active(record)
+    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "dialogue")
+end
+
+-- The add-on's checks and choice code run in its guard: five errors
+-- disable its conversations, and the one open closes.
+local function hooks(record)
+    return {
+        available = function(callback, id) return Host.guard(record, "dialogue", "available", callback, id) end,
+        run = function(callback, id) return Host.guard(record, "dialogue", "run", callback, id) end,
+        closed = function(id, name, reason)
+            if SC.Lifecycle then SC.Lifecycle.publishDialogueClosed(record.id, id, name, reason) end
+        end,
+    }
+end
+
+Host.bindAtSeal("dialogue", function(record)
+    local dialogue = SC.AddonDialogue
+    for _, definition in ipairs(record.dialogueDefinitions or {}) do
+        local bound, reason, path, rule
+        if dialogue then
+            bound, reason, path, rule = dialogue.bind(record.id, definition, hooks(record))
+        else
+            reason, path, rule = "api_unavailable", "definition", "conversations are unavailable"
+        end
+        if not bound then
+            Host.fieldFailure(record.id .. ":" .. definition.name, false, reason,
+                path or "definition", (rule or "could not bind") .. " (" .. reason .. ")")
+        end
+    end
+    return true
+end)
+
+function Api.open(record, id, name)
+    local dialogue = SC.AddonDialogue
+    if not active(record) or not dialogue then return false, "api_unavailable" end
+    local opened, reason = dialogue.open(record.id, id, name)
+    return opened == true, reason
+end
+
+Host.onDisable("dialogue", function(record)
+    if SC.AddonDialogue then SC.AddonDialogue.dropOwner(record.id) end
+end)
+
+return Api

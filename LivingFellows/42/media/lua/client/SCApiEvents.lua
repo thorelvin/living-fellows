@@ -97,6 +97,10 @@ local hooks = {
         if fn then Lifecycle.on("clear.finished", "api", fn)
         else Lifecycle.off("clear.finished", "api") end
     end,
+    ["dialogue.closed"] = function(fn)
+        if fn then Lifecycle.on("dialogue.closed", "api", fn)
+        else Lifecycle.off("dialogue.closed", "api") end
+    end,
     ["move.reached"] = function(fn)
         if fn then Lifecycle.on("move.reached", "api", fn)
         else Lifecycle.off("move.reached", "api") end
@@ -241,6 +245,16 @@ local function copyClear(source)
     return { handle = handle, outcome = source.outcome, reason = reason, removed = removed, left = left }
 end
 
+local dialogueReasons = { finished = true, player = true, danger = true, distance = true, departed = true,
+    died = true, disabled = true, error = true }
+
+local function copyDialogue(source)
+    if not id(source.id) or not SC.StableValue.isAddonName(source.name) or not dialogueReasons[source.reason] then
+        return
+    end
+    return { id = source.id, name = source.name, reason = source.reason }
+end
+
 local escortOutcomes = { arrived = true, died = true, abandoned = true, timed_out = true, interrupted = true }
 
 local function copyEscort(source)
@@ -279,6 +293,7 @@ local function copyPayload(name, source)
     if name == "place.entered" then return copyPlace(source) end
     if name == "escort.finished" then return copyEscort(source) end
     if name == "clear.finished" then return copyClear(source) end
+    if name == "dialogue.closed" then return copyDialogue(source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}

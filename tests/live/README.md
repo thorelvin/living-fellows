@@ -108,6 +108,17 @@ and the callback must report the same counts as the world. Then a hidden
 zombie is put 1 to 2 m from a free spot, which makes the spot fail the arrival
 check, and a spawn there with `clear = 5` must arrive with the zombie gone.
 
+`-DialogueProbe` checks API 1.4 conversations on a real companion. A test
+add-on registers on the 1.4 preview while the game loads and defines a
+two-node conversation. A companion told to stay at the end of a straight
+clear line 5 to 9 m from the player is asked to talk: LF's Talk approach must
+walk them within 3.2 m before the first node opens, with its hidden choice
+left out. Nine seconds later, past LF's
+five-second hold, they must still be there, held by the conversation. One
+choice runs the add-on's code and moves on, a close choice finishes it, and
+`dialogue.closed` must say `finished` and let the companion go. Reopened, the
+player steps 20 m away and it must close as `distance`.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

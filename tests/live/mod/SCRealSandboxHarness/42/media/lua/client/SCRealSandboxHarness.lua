@@ -16039,6 +16039,9 @@ end
 Harness.probeClear = function(...)
     return externalProbe("SCClearProbe", ...)
 end
+Harness.probeDialogue = function(...)
+    return externalProbe("SCDialogueProbe", ...)
+end
 
 Harness.probeStairCombat = function(...)
     return externalProbe("SCStairCombatProbe", ...)
@@ -16556,6 +16559,8 @@ local function tick()
         Harness.probeEscort(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "clear_" then
         Harness.probeClear(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 9) == "dialogue_" then
+        Harness.probeDialogue(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "squad_combat_" then
         Harness.probeSquadCombat(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "stair_combat_" then
@@ -17614,6 +17619,8 @@ local function onGameStart()
         setPhase("escort_load", Harness.startedAt)
     elseif Harness.config.clear_probe == "true" then
         setPhase("clear_load", Harness.startedAt)
+    elseif Harness.config.dialogue_probe == "true" then
+        setPhase("dialogue_load", Harness.startedAt)
     elseif Harness.config.squad_combat_probe == "true" then
         setPhase("squad_combat_setup", Harness.startedAt)
     elseif Harness.config.stair_combat_probe == "true" then

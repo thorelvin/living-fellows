@@ -96,6 +96,9 @@ Lifecycle.contracts = {
     ["clear.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "removed", "left" },
         senders = { "SCLifecycle.Lifecycle.publishClearFinished" } },
+    ["dialogue.closed"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "id", "name", "reason" },
+        senders = { "SCLifecycle.Lifecycle.publishDialogueClosed" } },
 }
 
 local channels = {}
@@ -253,6 +256,12 @@ function Lifecycle.publishClearFinished(owner, handle, outcome, reason, removed,
     if Lifecycle.has("clear.finished") then
         Lifecycle.notify("clear.finished",
             { handle = handle, outcome = outcome, reason = reason, removed = removed, left = left }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishDialogueClosed(owner, id, name, reason)
+    if Lifecycle.has("dialogue.closed") then
+        Lifecycle.notify("dialogue.closed", { id = id, name = name, reason = reason }, { owner = owner })
     end
 end
 

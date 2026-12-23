@@ -1606,6 +1606,7 @@ function Positioning.beginConversation(actor, partner, options)
             and (options.allowInPlaceReply == true or options.allowSeatedReply == true),
         onReady = type(options) == "table" and options.onReady or nil,
         onCancel = type(options) == "table" and options.onCancel or nil,
+        keepOnCancel = type(options) == "table" and options.keepOnCancel == true or nil,
         exchangeId = type(options) == "table" and options.exchangeId or nil,
     }
     return true, "conversation_staged"
@@ -1637,6 +1638,15 @@ function Positioning.activeConversation(actor)
         return nil
     end
     return conversation
+end
+
+-- Keeps an arrived conversation going for another hold period. Only the
+-- action that started it may extend it.
+function Positioning.holdConversation(actor, action)
+    local conversation = Positioning.activeConversation(actor)
+    if not conversation or conversation.action ~= action then return false end
+    conversation.expires = U().nowMs() + U().config("conversationHoldMs")
+    return true
 end
 
 function Positioning.cancelConversation(actor, reason)
@@ -1728,7 +1738,8 @@ local function updateConversation(actor, snapshot, posture)
         end
         conversation.expires = utility.nowMs()
             + (utility.config("conversationHoldMs"))
-        conversation.onCancel = nil
+        -- A held conversation (holdConversation) still hears how it ends.
+        if not conversation.keepOnCancel then conversation.onCancel = nil end
         if inPlace then
             local state = stateFor(actor)
             if state.conversation == conversation then state.conversation = nil end
