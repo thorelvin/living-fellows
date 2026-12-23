@@ -25,7 +25,9 @@ local function loadedRecruit(id)
         or not record and SC.Persistence.pendingRestoreStatus(id) then
         return nil, "companion_unavailable"
     end
-    if not record or record.recruited ~= true then return nil, "companion_not_found" end
+    if not record or record.recruited ~= true or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
+        return nil, "companion_not_found"
+    end
     local actor = record.actor
     if not actor or record.runtime and (record.runtime.inactive or record.runtime.adjustmentPending)
         or U().isDead(actor)

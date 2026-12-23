@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.457 - API 1.4 groundwork: escorts for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.people.escort` has one of the add-on's own strangers follow you to a spot, riding along and fighting with the squad like a companion on trial. While escorted they talk but take no orders, items, camp jobs or trips; their order options say "They want you to take them to the house on Ash Street first." The escort ends when you both get there, when you leave them more than 100 meters behind for two minutes, when you or they die, or when the add-on's time limit runs out. Then they stay where they are as a stranger. `lf.people.stopEscort` and `lf.people.escortStatus` stop and check an escort, and the add-on hears `escort.finished`. Escorts are saved with the game.
+
 ## 0.27.456 - API 1.4 groundwork: watched spots and place names for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

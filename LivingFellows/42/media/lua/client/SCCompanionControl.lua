@@ -60,7 +60,9 @@ local function companion(id)
     local registry = SC.Registry
     if not registry or not registry.isValidId(id) then return nil, "companion_not_found" end
     local record = registry.byId(id)
-    if record == nil or record.recruited ~= true then return nil, "companion_not_found" end
+    if record == nil or record.recruited ~= true or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
+        return nil, "companion_not_found"
+    end
     if unavailable(id) or record.factionId ~= nil then return nil, "companion_unavailable" end
     local actor = record.actor
     if actor == nil or not registry.isActive(actor, id) or U().isDead(actor) then

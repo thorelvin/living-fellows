@@ -3,6 +3,7 @@ client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCAddonTimedActions.lua	core	Exact supervised native timed-action scope
 client/SCApiCompanionControl.lua	api	Public companion moves, built-in orders and emotes
+client/SCApiPeopleEscort.lua	api	Public escorts for an add-on's strangers
 client/SCApiPlaces.lua	api	Public watched spots and place words
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
 client/SCApiDowntime.lua	api	Bound add-on downtime selection and deferred finish delivery

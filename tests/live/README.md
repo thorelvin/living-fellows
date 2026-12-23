@@ -89,6 +89,15 @@ to 12 m away must call back once when the harness places the player inside,
 stay quiet while the player stays, call back again after the player leaves
 and returns, and stay quiet after `unwatch`.
 
+`-EscortProbe` checks API 1.4 escorts on a real stranger. Only in that run, a
+test add-on registers on the 1.4 preview while the game loads, then spawns its
+own stranger beside the player. It escorts them to a spot 5 to 16 m away down
+a clear line, which closes the stranger's orders with the lock line while Talk
+stays open. The harness places the player at the spot, and LF's own follow
+must bring the stranger inside the 3 m circle. They must arrive, become a
+stranger holding the spot with a fresh 24-hour stay, stay put when the player
+leaves, and end a second escort as interrupted when the add-on stops it.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

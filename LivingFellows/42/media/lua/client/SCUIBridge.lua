@@ -64,6 +64,13 @@ local function arrivalFrozen(actor)
         and SC.HomeTrip.inventoryFrozen(actor) == true
 end
 
+-- Someone on an add-on's escort neither takes nor gives items until it ends.
+local function escortLock(actor)
+    local escort = SC.PeopleEscort
+    if not escort or not SC.GameplayUtil then return nil end
+    return escort.lockFor(SC.GameplayUtil.idOf(actor))
+end
+
 local function bagTransferReceipts(source, destination)
     local snap = ownedLootPane
     if not snap or not snap.bagItem then return nil end
@@ -411,7 +418,7 @@ function Bridge.nearbyInventories(player)
     for _, record in ipairs(SC.Registry.snapshot()) do
         local actor = record.actor
         if record.recruited == true and actor
-            and not arrivalFrozen(actor)
+            and not arrivalFrozen(actor) and not escortLock(actor)
             and not (type(record.runtime) == "table"
                 and record.runtime.inactive == true) then
             local square = safeMethod(actor, "getSquare")
@@ -511,6 +518,8 @@ end
 
 function Bridge.equipOnCompanion(actor, item, player, kind)
     if arrivalFrozen(actor) then return false, "UI_SC_HomeTrip_FinishBusy" end
+    local lock, place = escortLock(actor)
+    if lock then return false, lock, place end
     local valid, reason = Bridge.validateNearbyActor(actor, player,
         Bridge.NEARBY_DISTANCE)
     if not valid then return false, reason end
@@ -693,7 +702,7 @@ function Bridge.fillInventoryContextMenu(playerIndex, context, entries)
     local actor = Bridge.ownerOfContainer(safeMethod(item, "getContainer"))
     if not actor then return end
     local valid = Bridge.validateNearbyActor(actor, player, Bridge.NEARBY_DISTANCE)
-    if not valid then return end
+    if not valid or escortLock(actor) then return end
     local actorSquare = safeMethod(actor, "getSquare")
     local playerSquare = safeMethod(player, "getSquare")
     if safeMethod(actorSquare, "getZ") ~= safeMethod(playerSquare, "getZ") then
@@ -743,6 +752,8 @@ end
 
 local function validateBagOwner(actor, player)
     if arrivalFrozen(actor) then return false, "UI_SC_HomeTrip_FinishBusy" end
+    local lock, place = escortLock(actor)
+    if lock then return false, lock, place end
     local valid, reason, argument = Bridge.validateNearbyActor(actor, player, Bridge.NEARBY_DISTANCE)
     if not valid then return false, reason, argument end
     local actorSquare, playerSquare = safeMethod(actor, "getSquare"), safeMethod(player, "getSquare")
@@ -859,6 +870,8 @@ end
 
 function Bridge.openInventory(actor, player)
     if arrivalFrozen(actor) then return false, "UI_SC_HomeTrip_FinishBusy" end
+    local lock, place = escortLock(actor)
+    if lock then return false, lock, place end
     local valid, reason, argument = Bridge.validateNearbyActor(actor, player, Bridge.NEARBY_DISTANCE)
     if not valid then return false, reason, argument end
     local inventory = safeMethod(actor, "getInventory")

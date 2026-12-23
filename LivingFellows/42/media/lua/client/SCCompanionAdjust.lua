@@ -72,7 +72,9 @@ local function eligible(id)
         or SC.Persistence.pendingRestoreStatus and SC.Persistence.pendingRestoreStatus(id) then
         return nil, "companion_unavailable"
     end
-    if record == nil or record.recruited ~= true then return nil, "companion_not_found" end
+    if record == nil or record.recruited ~= true or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
+        return nil, "companion_not_found"
+    end
     local actor = record.actor
     if actor == nil or not registry.isActive(actor, id)
         or utility.isDead(actor) or utility.squareOf(actor) == nil

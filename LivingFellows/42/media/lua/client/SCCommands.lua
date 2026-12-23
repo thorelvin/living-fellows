@@ -2548,6 +2548,10 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
     if not actor then return false, reason end
     if SC.CompanionLife and SC.CompanionLife.ownsDeparture(entry) and not sendAway
         and not conversationActions[command] then return false, "companion_unavailable" end
+    -- Someone on an add-on's escort takes no orders until it ends.
+    if SC.PeopleEscort and SC.PeopleEscort.isEscorted(entry) and not conversationActions[command] then
+        return false, "person_escorted"
+    end
     local handled, recalled, recallReason = homeRecallForMembers({ { id = companionId } }, command, player, false)
     if handled then return recalled, recallReason end
     if SC.TraderVisits and SC.TraderVisits.isActor(actor) then return false, "trader_is_visiting" end
@@ -3955,6 +3959,28 @@ function Commands.beginFactionTrial(actor, origin, player)
         Commands.persist(actor)
     end
     return true, "faction_trial_started"
+end
+
+-- An add-on's escort: its stranger follows the player as a companion on
+-- trial, and becomes a stranger again holding the spot where they stand.
+function Commands.beginEscort(actor, player)
+    local accepted, result = transitionFactionMembership(actor, {
+        expectedRecruited = false,
+        recruited = true,
+        order = "follow",
+    }, player)
+    if not accepted then return false, result end
+    return true, "escort_started"
+end
+
+function Commands.endEscort(actor)
+    local accepted, result = transitionFactionMembership(actor, {
+        expectedRecruited = true,
+        recruited = false,
+        order = "stay",
+    })
+    if not accepted then return false, result end
+    return true, "escort_ended"
 end
 
 function Commands.returnFactionTrial(actor, origin)

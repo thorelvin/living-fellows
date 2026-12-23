@@ -72,6 +72,10 @@ SC_TEST_CLOCK = 100000
 reject("companion_not_found", first.voice.say("sc-npc", topic, { "shed" }))
 reject("companion_not_found", first.voice.say("sc-dead", topic, { "shed" }))
 reject("companion_not_found", first.voice.say("sc-unknown", topic, { "shed" }))
+-- Someone on an add-on's escort is a person, not a companion, to add-ons.
+LivingFellows.PeopleEscort = { isEscorted = function(record) return record == found["sc-fixture"] end }
+reject("companion_not_found", first.voice.say("sc-fixture", topic, { "shed" }))
+LivingFellows.PeopleEscort = nil
 reject("voice_topic_not_public", first.voice.say("sc-fixture", secondTopic, { "shed" }))
 reject("voice_topic_not_public", first.voice.say("sc-fixture", "radio_work.banter"))
 reject("voice_arguments_invalid", first.voice.say("sc-fixture", topic, { [2] = "shed" }))

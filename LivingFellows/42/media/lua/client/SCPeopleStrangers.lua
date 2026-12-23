@@ -209,6 +209,7 @@ function Strangers.get(id)
     if not snapshot then return nil end
     local record = SC.Registry.byId(id)
     snapshot.recruited = record.recruited == true
+        and not (SC.PeopleEscort and SC.PeopleEscort.isEscorted(record))
     snapshot.source, snapshot.key = Strangers.source(record) or "builtin", record.key
     if not snapshot.recruited then
         snapshot.order, snapshot.activity, snapshot.role = nil, nil, nil
@@ -233,7 +234,8 @@ local function stageTerminal(record, source, reason)
 end
 
 function Strangers.noteDeath(record)
-    local source = Strangers.is(record) and record.source or folkSource(record)
+    local escorted = SC.PeopleEscort and SC.PeopleEscort.isEscorted(record)
+    local source = (Strangers.is(record) or escorted) and record.source or folkSource(record)
     if source then stageTerminal(record, source) end
 end
 

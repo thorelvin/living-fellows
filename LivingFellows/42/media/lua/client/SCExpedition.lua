@@ -1639,7 +1639,8 @@ function Expedition.start(records, plan, stampWorkTrip)
         if SC.BaseLife and SC.BaseLife.restriction and SC.BaseLife.restriction(record.id) then
             return false, "infection_restriction"
         end
-        if not alive(record) or seen[record.actor] then
+        if not alive(record) or seen[record.actor]
+            or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
             return false, "expedition_member_unavailable"
         end
         seen[record.actor] = true

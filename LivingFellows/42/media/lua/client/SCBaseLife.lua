@@ -6550,6 +6550,7 @@ function BaseLife.auditJobRecovery()
 end
 
 function BaseLife.assign(actorId, role, duty)
+    if SC.PeopleEscort and SC.PeopleEscort.isEscortedId(actorId) then return false, "person_escorted" end
     local base = activeBase()
     if not base or type(actorId) ~= "string" then return false, "base_or_actor_missing" end
     if duty == false and SC.BaseWatch and SC.BaseWatch.isLeaderId

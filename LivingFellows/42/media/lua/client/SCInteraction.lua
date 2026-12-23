@@ -77,6 +77,11 @@ function Interaction.availability(row, action, player)
     local descriptor = Interaction.actions[action]
     if not descriptor then return false, "UI_SC_Disabled_CommandService" end
     if not row or not row.id or row.id == "" then return false, "UI_SC_Disabled_NoSelection" end
+    -- Someone on an add-on's escort only talks until the trip ends.
+    if descriptor.kind ~= "talk" and SC.PeopleEscort then
+        local lock, place = SC.PeopleEscort.lockFor(row.id)
+        if lock then return false, lock, place end
+    end
     local home = SC.HomeTrip
     if action == "send_home" then
         if not home or not home.eligibility then return false, "UI_SC_HomeTrip_Unavailable" end

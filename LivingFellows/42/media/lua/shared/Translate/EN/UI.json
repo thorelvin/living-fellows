@@ -242,6 +242,8 @@
     "UI_SC_HomeTrip_Resting": "Resting on the way home.",
     "UI_SC_HomeTrip_PlanningBlocked": "Planning is unavailable until they are home.",
     "UI_SC_HomeTrip_OrdersAway": "On a trip home. Use the radio controls in Squad, or get near them to call off the trip.",
+    "UI_SC_Escort_Locked": "They want you to take them to %1 first.",
+    "UI_SC_Escort_LockedSomewhere": "They want you to take them somewhere first.",
     "UI_SC_HomeTrip_Debrief": "Home at %1: %2.",
     "UI_SC_HomeTrip_DebriefDuty": "Home at %1: %2. Now on base duty.",
     "UI_SC_HomeTrip_DebriefPending": "Home at %1: %2. Camp handover pending.",

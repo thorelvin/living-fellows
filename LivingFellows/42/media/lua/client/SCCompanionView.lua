@@ -165,7 +165,9 @@ function View.listIds()
     local registry = SC.Registry
     if registry and type(registry.snapshot) == "function" then
         for _, record in ipairs(registry.snapshot()) do
-            if record.recruited == true then ids[#ids + 1] = record.id end
+            if record.recruited == true and not (SC.PeopleEscort and SC.PeopleEscort.isEscorted(record)) then
+                ids[#ids + 1] = record.id
+            end
         end
     end
     return ids
@@ -256,10 +258,12 @@ function View.snapshot(id, player, public, includePeople, details, relationship)
     end
     local record = registry.byId(id)
     if not record then return nil end
-    local recruited = record.recruited == true
+    -- Someone on an add-on's escort is still a person to add-ons.
+    local escorted = SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) or false
+    local recruited = record.recruited == true and not (public and escorted)
     local strangers = SC.PeopleStrangers
     if public and not recruited and (not includePeople or not strangers
-        or not (strangers.is(record) or strangers.isFolk(record))) then return nil end
+        or not (escorted or strangers.is(record) or strangers.isFolk(record))) then return nil end
     local row, showNicknames = ui.describeSnapshotEntry(record.actor or record, player, public)
     local actor = row.actor == record.actor and row.actor or nil
     local vehicle = row.vehicleStatus and row.vehicleStatus.status

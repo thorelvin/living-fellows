@@ -311,6 +311,28 @@ frozen = false
 assert(ISTransferAction:transferItem(player, held, bagInventory, playerInventory) == held
     and held.container == playerInventory, "aborted handover immediately restores ordinary travel transfers")
 
+-- Someone on an add-on's escort neither takes nor gives items until it ends.
+do
+    local util = LivingFellows.GameplayUtil
+    LivingFellows.GameplayUtil = setmetatable({ idOf = function(value)
+        return value == companion and "sc-escorted" or nil
+    end }, { __index = util })
+    LivingFellows.PeopleEscort = { lockFor = function(id)
+        if id == "sc-escorted" then return "UI_SC_Escort_Locked", "the house on Ash Street" end
+    end }
+    local okay, why, place = bridge.openInventory(companion, player)
+    assert(okay == false and why == "UI_SC_Escort_Locked" and place == "the house on Ash Street",
+        "an escorted person's inventory stays closed with the lock line")
+    okay, why = bridge.equipOnCompanion(companion, crowbar, player, "weapon")
+    assert(okay == false and why == "UI_SC_Escort_Locked", "nothing is equipped on an escorted person")
+    local escortMenu = menuWithVanilla("Wear", vanillaWear)
+    bridge.fillInventoryContextMenu(0, escortMenu, { shoulderPads })
+    assert(#escortMenu.options == 1 and escortMenu.options[1].name == "Wear"
+        and escortMenu.options[1].onSelect == vanillaWear,
+        "an escorted person's item menu keeps only the player's own actions")
+    LivingFellows.PeopleEscort, LivingFellows.GameplayUtil = nil, util
+end
+
 do
     assert(bridge.restoreInventory() and lootPage.inventoryPane.inventory == otherInventory,
         "ordinary companion inventory restores the original pane before opening bags")

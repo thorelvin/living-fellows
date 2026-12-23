@@ -281,6 +281,8 @@ param(
     [switch]$CompanionControlProbe,
     # API 1.4 places: the player's spot in words from real street data, and a watched circle entered twice.
     [switch]$PlacesProbe,
+    # API 1.4 escorts: a test add-on's stranger follows the player to a spot, then holds it.
+    [switch]$EscortProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2288,6 +2290,7 @@ $config = @(
     ('inventory_exchange_resume=' + $InventoryExchangeResume.IsPresent.ToString().ToLowerInvariant()),
     ('companion_control_probe=' + $CompanionControlProbe.IsPresent.ToString().ToLowerInvariant()),
     ('places_probe=' + $PlacesProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('escort_probe=' + $EscortProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2493,6 +2496,7 @@ $manifest = [ordered]@{
     inventoryExchangeResume = $InventoryExchangeResume.IsPresent
     companionControlProbe = $CompanionControlProbe.IsPresent
     placesProbe = $PlacesProbe.IsPresent
+    escortProbe = $EscortProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3076,7 +3080,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

@@ -47,6 +47,7 @@ API_FEATURE_MEMBERS = {
     "client/SCCompanionExchange.lua": {"list", "exchange", "status"},
     "client/SCCompanionControl.lua": {"moveTo", "moveStatus", "stopMove", "order", "emote", "dropOwner"},
     "client/SCPlaces.lua": {"watch", "unwatch", "describe", "dropOwner"},
+    "client/SCPeopleEscort.lua": {"start", "stop", "status", "dropOwner", "isEscorted"},
     "client/SCInteractions.lua": {"register"},
     "client/SCContextMenu.lua": {"group", "action"},
     "client/SCCommands.lua": {"issue", "peekExisting"},

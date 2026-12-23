@@ -541,6 +541,7 @@ end
 local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
     ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
+    ["escort.finished"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -610,6 +611,21 @@ local function placesHandle(record)
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
     }
+end
+
+-- lf.people 1.4: escorts (SCApiPeopleEscort).
+local function escortCall(record, name, refused, ...)
+    local escort = SC.ApiPeopleEscort
+    if escort then return escort[name](record, ...) end
+    return refused, "api_unavailable"
+end
+
+local function addEscorts(people, record)
+    people.escort = function(id, target, onFinished)
+        return escortCall(record, "escort", nil, id, target, onFinished)
+    end
+    people.stopEscort = function(handle) return escortCall(record, "stopEscort", false, handle) end
+    people.escortStatus = function(handle) return escortCall(record, "escortStatus", nil, handle) end
 end
 
 -- lf.companions 1.4: moves, built-in orders and emotes (SCApiCompanionControl).
@@ -1033,6 +1049,7 @@ function API.addon(definition)
         SC.ApiPersonDefinitions13.install(handle, record)
         SC.ApiWorkDefinitions.install(handle, record)
     end
+    if Host.isPublic14(record) and handle.people then addEscorts(handle.people, record) end
     return handle
 end
 

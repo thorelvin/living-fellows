@@ -224,7 +224,8 @@ end
 function Home.recordEligibility(record, viewer, selection, popupFacts)
     if type(record)~="table" or not validId(record.id) or not record.actor then return false,"home_member_unavailable" end
     local registered=SC.Registry and SC.Registry.byId(record.id)
-    if not registered or registered.actor~=record.actor or registered.recruited~=true then return false,"home_not_recruited" end
+    if not registered or registered.actor~=record.actor or registered.recruited~=true
+        or SC.PeopleEscort and SC.PeopleEscort.isEscorted(registered) then return false,"home_not_recruited" end
     if not SC.Registry.isActive(record.actor,record.id) or U().isDead(record.actor) then return false,"home_member_unavailable" end
     if E() and E().isMemberId(record.id) then return false,"home_member_away" end
     if SC.BaseLife and SC.BaseLife.isInside(record.actor) then return false,"home_already_home" end

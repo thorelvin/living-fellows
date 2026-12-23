@@ -549,6 +549,32 @@ function People.walkNeutral(actor, snapshot)
     return okay == true, status or "person_walking_in"
 end
 
+-- An add-on's stranger told to stay, as after an escort, holds that spot:
+-- back to it after taking cover, and still while there.
+function People.holdNeutral(actor, commands, snapshot)
+    local utility, id = U(), SC.Registry.idOf(actor)
+    local record = id and SC.Registry.byId(id)
+    local strangers = SC.PeopleStrangers
+    if not record or record.actor ~= actor or not strangers or not strangers.is(record)
+        or type(commands) ~= "table" or commands.order ~= "stay" or type(commands.anchor) ~= "table" then
+        return nil
+    end
+    if snapshot and ((snapshot.threatCount or 0) > 0 or snapshot.humanThreat ~= nil) then return nil end
+    local anchor = commands.anchor
+    local x, y, z = tonumber(anchor.x), tonumber(anchor.y), tonumber(anchor.z) or 0
+    local square = x and y and utility.gridSquare(math.floor(x), math.floor(y), math.floor(z))
+    if not square then return nil end
+    if utility.sameSquare(utility.squareOf(actor), square) then
+        utility.stop(actor)
+        return true, "person_holding"
+    end
+    if not SC.Navigation or not SC.Navigation.request then return nil end
+    local okay, status = SC.Navigation.request(actor, square, "walk", {
+        action = "walk_to_square", snapshot = snapshot, orderedFloor = math.floor(z),
+    })
+    return okay == true, status or "person_returning"
+end
+
 local function settlePerson(request, record)
     if request.recruited then
         if SC.BaseLife and SC.BaseLife.active() then

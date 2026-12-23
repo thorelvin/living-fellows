@@ -88,6 +88,9 @@ function Convoy.preflight(actor, car, player, popupFacts)
     local order
     if popupFacts then order = popupFacts.commands[actor] else order = state(actor) end
     if not order or order.recruited ~= true then return nil, "not_recruited" end
+    if SC.PeopleEscort and SC.PeopleEscort.isEscortedId(SC.GameplayUtil.idOf(actor)) then
+        return nil, "not_recruited"
+    end
     if not SC.Driving or not SC.Driving.available() then
         return nil, "driving_bridge_unavailable"
     end

@@ -38,6 +38,9 @@ F.records[1].actor.z=1 blocked("home_ground_floor_only",{record=F.records[1]}) F
 F.records[1].actor.vehicle={} blocked("home_member_seated",{record=F.records[1]}) F.records[1].actor.vehicle=nil
 F.records[1].recruited=false
 assert(H.eligibility({record=F.records[1]}).hidden,"unrecruited menu is hidden") F.records[1].recruited=true
+SC.PeopleEscort={isEscorted=function(record) return record==F.records[1] end}
+assert(select(2,H.recordEligibility(F.records[1],F.player,{record=F.records[1]}))=="home_not_recruited"
+    and H.eligibility({record=F.records[1]}).hidden,"someone on an add-on's escort is not sent home") SC.PeopleEscort=nil
 at(F.records[1].actor,200,200)
 assert(H.eligibility({record=F.records[1]}).hidden,"already-home menu is hidden") at(F.records[1].actor,101,100)
 local before=F.routeCalls H.eligibility(F.selection) H.roster(F.selection)
@@ -50,6 +53,16 @@ draft=H.draft(F.selection,true)
 assert(draft.canStart and draft.routeFallback and draft.travelMode=="straight","road failure explicitly falls back to straight")
 at(F.records[1].actor,1500,100) blocked("home_too_far",{record=F.records[1],travelMode="straight"}) at(F.records[1].actor,101,100)
 F.roadAvailable=true
+-- The person goes onto an add-on's escort after the trip's own admission.
+local validateStart=H.validateStart
+H.validateStart=function(records,...)
+    local ready,reason=validateStart(records,...)
+    SC.PeopleEscort={isEscorted=function(record) return record==records[1] end}
+    return ready,reason
+end
+local refusedStart,refusedWhy=H.start(F.selection) H.validateStart,SC.PeopleEscort=validateStart,nil
+assert(not refusedStart and refusedWhy=="expedition_member_unavailable" and E.current()==nil,
+    "the trip itself refuses someone on an add-on's escort: "..tostring(refusedWhy))
 local okay,active=H.start(F.selection)
 assert(okay and active.scout.kind=="home" and active.scout.phase=="inbound" and not active.scout.search and not active.scout.site,"home starts inbound with no outbound work")
 blocked("home_view_trip")

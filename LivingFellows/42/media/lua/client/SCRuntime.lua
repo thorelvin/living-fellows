@@ -768,7 +768,9 @@ local function vitalsTask(current)
             end
         end
         if lifecycle then lifecycle.notify("companion-death", record) end
-        if firstReport and record.recruited == true and lifecycle and lifecycle.has("companion.died") then
+        local escorted = SC.PeopleEscort and SC.PeopleEscort.isEscorted(record)
+        if firstReport and record.recruited == true and not escorted
+            and lifecycle and lifecycle.has("companion.died") then
             local life = SC.CompanionLife
             local cause = life and life.deathCause and life.deathCause(record)
             lifecycle.notify("companion.died", { companion = record.id, at = current }, { cause = cause })
@@ -1375,6 +1377,7 @@ local function registerTasks()
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse, current) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
+                if SC.PeopleEscort then guard("people-escort", nil, SC.PeopleEscort.pulse, current) end
                 if SC.CompanionLife then guard("companion-life", nil, SC.CompanionLife.pulse, player(), current) end
                 if SC.PeopleStrangers then guard("people", nil, SC.PeopleStrangers.pulse) end
                 if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
@@ -2350,6 +2353,7 @@ function runtime.reset(detach)
     resetModule("people", SC.People, "reset")
     resetModule("companion control", SC.CompanionControl, "reset")
     resetModule("places", SC.Places, "reset")
+    resetModule("people-escort", SC.PeopleEscort, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
     resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")

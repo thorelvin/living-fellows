@@ -33,7 +33,8 @@ function Host.sayVoice(record, companionId, topic, arguments)
         return false, "voice_topic_not_public"
     end
     local subject = SC.Registry and SC.Registry.byId(companionId)
-    local actor = subject and subject.recruited == true and subject.actor
+    local escorted = subject and SC.PeopleEscort and SC.PeopleEscort.isEscorted(subject)
+    local actor = subject and subject.recruited == true and not escorted and subject.actor
     if not actor or SC.GameplayUtil.isDead(actor) then return false, "companion_not_found" end
     local dialogue, banter = SC.Dialogue, SC.Banter
     if not dialogue or not dialogue.has(topic) then return false, "voice_topic_unavailable" end

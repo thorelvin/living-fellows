@@ -2223,6 +2223,14 @@ local function personMenu(parent, row, player, popup, direct, withRecall)
     local menu = Menus.group(parent, "person:" .. row.id, row.name)
     local facts = { row = row, player = player, popup = popup, direct = direct }
     if not direct then OrderMenu.renderMenu("person.talk", menu, facts) end
+    -- Someone on an add-on's escort talks; every order waits for the trip's end.
+    local lock, place
+    if SC.PeopleEscort then lock, place = SC.PeopleEscort.lockFor(row.id) end
+    if lock then
+        Menus.reason(Menus.action(menu, "escort:" .. row.id, text("UI_SC_Talk_OpenOrders"), nil, nil),
+            text(lock, place))
+        return menu
+    end
     if row.recruited == true then OrderMenu.renderMenu("person.stock", menu, facts) end
     if withRecall then addExpeditionCancellation(menu, row, player) end
     OrderMenu.renderMenu("person.tail", menu, facts)

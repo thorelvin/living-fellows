@@ -2283,6 +2283,78 @@ do
     getGameTime = previousTime
 end
 
+-- API 1.4 escorts: an add-on's stranger follows on trial, takes no orders,
+-- saves with the escort, and becomes a stranger holding the spot at the end.
+do
+    local previousTime = getGameTime
+    local worldHour = 600
+    getGameTime = function() return { getWorldAgeHours = function() return worldHour end } end
+    local escorted = makeActor(square)
+    local id = "sc-escort-persistence"
+    local record = assert(SC.Registry.register(escorted, {
+        id = id, recruited = false, source = "test.escort", key = "escorted-ann", personStayUntil = 610,
+        identity = { forename = "Ann", surname = "Moss", gender = "female" },
+    }))
+    check(SC.Commands.restore(escorted, record), "an add-on's stranger loads with neutral commands")
+    local begun, beginReason = SC.Commands.beginEscort(escorted, nil)
+    local commands = SC.Commands.peek(escorted)
+    check(begun and record.recruited == true and commands.recruited == true and commands.order == "follow"
+        and commands.rideWithPlayer == true and record.factionId == nil and record.personStayUntil == 610,
+        "an escort makes the stranger a following companion on trial: " .. tostring(beginReason))
+    check(not SC.Commands.beginEscort(escorted, nil), "a second trial start is refused")
+    local receipt = SC.PeopleEscort.copySaved({ source = "test.escort", key = "escorted-ann",
+        handle = "lf-escort:1:1", at = { x = 25, y = 30, z = 0 }, radius = 4, untilHour = 612,
+        stayHours = 6, phase = "escort" }, "test.escort", "escorted-ann")
+    check(receipt and SC.PeopleEscort.bindRestored(record, receipt), "the escort holds the person")
+    local refused, refusedReason = SC.Commands.issue(id, "stay", nil)
+    check(not refused and refusedReason == "person_escorted" and SC.Commands.peek(escorted).order == "follow",
+        "the escorted person takes no orders")
+    local dismissed, dismissReason = SC.Commands.issue(id, "dismiss", nil)
+    check(not dismissed and dismissReason == "person_escorted" and record.recruited == true,
+        "and cannot be dismissed")
+    check(select(2, SC.BaseLife.assign(id, "generalist", false)) == "person_escorted", "and takes no camp job")
+
+    local store = SC_TEST_SET_WORLD_STORE({})
+    local savePlayer = { getModData = function() return store end }
+    local savedOkay, saveWhy = SC.Persistence.save(savePlayer)
+    check(savedOkay, "the escort saves: " .. tostring(saveWhy))
+    local saved = store.document.companions[id]
+    check(saved and saved.recruited == true and saved.source == "test.escort" and saved.key == "escorted-ann"
+        and saved.personStayUntil == 610 and type(saved.escort) == "table"
+        and saved.escort.handle == "lf-escort:1:1" and saved.escort.radius == 4
+        and saved.escort.stayHours == 6 and saved.escort.untilHour == 612 and saved.escort.phase == "escort",
+        "the saved person carries the escort")
+
+    check(SC.Actor.remove(escorted), "pre-reload escort actor cleanup verified")
+    SC.PeopleEscort.reset()
+    store.document.companions = { [id] = saved }
+    store.document.factionActors = {}
+    local imported, importReason = SC.Persistence.restore(savePlayer)
+    local nativeRestored = SC.Registry.byId(id)
+    local restored, reason
+    if nativeRestored then restored = nativeRestored.actor
+    else
+        SC.Persistence.reset()
+        restored, reason = SC.Persistence.restoreAt(saved, square)
+    end
+    check(imported and restored and restored ~= escorted,
+        "the escorted person loads: " .. tostring(importReason) .. " " .. tostring(reason))
+    local same = assert(SC.Registry.byId(id))
+    check(same.recruited == true and SC.PeopleEscort.isEscorted(same)
+        and SC.PeopleEscort.status("test.escort", "lf-escort:1:1") == "pending",
+        "the escort goes on after loading")
+
+    local ended, endReason = SC.Commands.endEscort(restored)
+    local after = SC.Commands.peek(restored)
+    check(ended and same.recruited == false and after.recruited == false and after.order == "stay"
+        and type(after.anchor) == "table" and after.rideWithPlayer == false and same.factionId == nil
+        and same.personStayUntil == 610,
+        "the end makes them a stranger holding the spot: " .. tostring(endReason))
+    check(not SC.Commands.endEscort(restored), "a second end is refused")
+    SC.PeopleEscort.reset()
+    getGameTime = previousTime
+end
+
 do
 local P = SC.Persistence
 local food = makeItem("Base.Rabbitmeat", { __class = "Food" })

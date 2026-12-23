@@ -507,6 +507,28 @@ do
     SC.Actor.retireDead, SC.Factions, SC.BaseLife = oldRetire, oldFactions, oldBase
 end
 
+-- Someone on an add-on's escort dies as a person: no companion.died.
+do
+    local vitalsTask = SC.Runtime._vitalsTaskForTests
+    local oldRetire, oldBase = SC.Actor.retireDead, SC.BaseLife
+    local heard = 0
+    SC.Lifecycle.on("companion.died", "event-escort-death-fixture", function() heard = heard + 1 end)
+    local escortee = makeRecord(902, {})
+    escortee.recruited = true
+    function escortee.actor:isDead() return true end
+    SC.PeopleEscort = { isEscorted = function(record) return record == escortee end }
+    SC.BaseLife = { forgetGoneResident = function() end }
+    SC.Actor.retireDead = function() records = {} return true, { permadead = true } end
+    records = { escortee }
+    SC.Scheduler.dueFor(escortee.id, "vitals", 1000, 1004000)
+    vitalsTask(1005000)
+    SC.PeopleEscort, SC.Actor.retireDead, SC.BaseLife = nil, oldRetire, oldBase
+    SC.Lifecycle.off("companion.died", "event-escort-death-fixture")
+    check(heard == 0 and #records == 0, "an escorted person's death is not a companion's: heard="
+        .. tostring(heard) .. " records=" .. tostring(#records))
+    records = {}
+end
+
 -- A posted companion whose area unloaded while the player was away comes back
 -- as soon as its last verified square is loaded again, as a restored save does.
 -- The chunk map reaches about 76 tiles; waiting until the player stood within

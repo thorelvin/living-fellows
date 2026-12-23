@@ -136,4 +136,32 @@ check(validated and validated.source == stranger.source and validated.key == str
 stranger.source = "builtin"
 check(P._validateRecordForTests(stranger.id, stranger) == nil,
     "an ordinary stock neutral cannot use the add-on persistence rule")
+-- An API 1.4 escort is saved with its following stranger.
+local function escortee()
+    local record = savedRecord()
+    record.recruited, record.source, record.key, record.personStayUntil = true, "test.people", "escorted", 38
+    record.escort = { source = "test.people", key = "escorted", handle = "lf-escort:5:1",
+        at = { x = 3, y = 4 }, radius = 6, stayHours = 24, phase = "escort" }
+    return record
+end
+local following = escortee()
+local kept = P._validateRecordForTests(following.id, following)
+check(kept and kept.escort and kept.escort.handle == "lf-escort:5:1" and kept.escort ~= following.escort
+    and kept.escort.at ~= following.escort.at and kept.recruited == true and kept.personStayUntil == 38,
+    "an escort receipt is kept as a detached copy")
+local function refusesEscort(change, label)
+    local bad = escortee()
+    change(bad)
+    check(P._validateRecordForTests(bad.id, bad) == nil, "a bad escort receipt blocks the record: " .. label)
+end
+local loose = escortee()
+loose.escort.note = "not part of a receipt"
+local tidy = P._validateRecordForTests(loose.id, loose)
+check(tidy and tidy.escort and tidy.escort.note == nil and tidy.escort.handle == "lf-escort:5:1",
+    "the saved receipt keeps only its own fields")
+refusesEscort(function(bad) bad.recruited = false end, "not following")
+refusesEscort(function(bad) bad.escort.key = "someone-else" end, "another person's")
+refusesEscort(function(bad) bad.personStayUntil = nil end, "no stranger stay")
+refusesEscort(function(bad) bad.escort.radius = 0 end, "a bad radius")
+refusesEscort(function(bad) bad.escort.phase = "release" end, "a release with no outcome")
 print('PERSISTENCE_BOOTSTRAP_KAHLUA_PASS checks=' .. checks)

@@ -291,6 +291,7 @@ require "SCApiPeople13"
 require "SCApiInventory"
 require "SCApiCompanionControl"
 require "SCApiPlaces"
+require "SCApiPeopleEscort"
 require "SCAddonTimedActions"
 require "SCApiWork"
 require "SCUIContext"
@@ -353,6 +354,7 @@ require "SCPeopleSetup"
 require "SCPeople"
 require "SCCompanionLife"
 require "SCPeopleStrangers"
+require "SCPeopleEscort"
 require "SCRadioWork"
 require "SCGridControl"
 require "SCGridRadio"
@@ -715,6 +717,7 @@ local function onInitGlobalModData(isNewGame)
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
+            if SC.PeopleEscort then SC.PeopleEscort.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
         end
     end
     SC.SupplyCategories.seal()

@@ -175,6 +175,33 @@ finds the nearest street through `Factions.describeLocation`, measured from
 the building's middle or from the point outdoors. It then writes the
 approved phrase. The last 128 described squares are kept for the session,
 because the street lookup reads the whole map's street data.
+
+Since 0.27.457, `SCPeopleEscort` lets an API 1.4 add-on escort a stranger it
+spawned itself. The escort starts with `Commands.beginEscort`, the same
+membership transition as a household's field trial: the stranger becomes a
+following companion, so LF's follow, boarding and squad fighting apply as
+they are. While the escort holds the person, every door that picks
+companions treats them as a person, not a companion. The doors are:
+
+- `Commands.issue` refuses orders and dismissal (`person_escorted`);
+- `Interaction.availability`, the context menu and the item windows show one
+  lock line built from `Places.describe` words, and Talk and first aid stay
+  open;
+- camp jobs, expeditions, trips home and convoy driving refuse them;
+- the add-on companion calls, views and death events see them as a person.
+
+On the one-second services slice the module judges each escort: the person's
+death, the player's death or two minutes more than 100 m away, the optional
+game-hour limit, or both on foot inside the circle. It sends the owner-only
+`escort.finished`, then `Commands.endEscort` makes the person a stranger with
+order `stay` and a fresh stay clock. A seated person is released once they
+are on foot. A failed release is retried every five seconds, and a body
+keeps its hold until the vitals task retires it, so its death is told as a
+person's. The escort is saved with the person as a receipt that
+`SCPersistence` captures, validates and binds back like the sent-away and
+turning receipts. An escort whose add-on is gone or disabled ends quietly. A
+stranger told to stay holds that spot through `People.holdNeutral` in
+`Encounter.update`.
 Handles carry a per-session prefix, at most 32 finished moves are kept per
 add-on, and nothing is saved. A camp worker who cannot stop yet refuses an
 add-on order or move, and `Commands.dropPendingOrder` removes the retry that

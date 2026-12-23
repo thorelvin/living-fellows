@@ -725,6 +725,22 @@ local emptyWorld = fill({ floor })
 check(#emptyWorld.options == 0, "an empty world click never exposes an empty Living Fellows root")
 actors, SC.UI.instance.selectedId = knownActors, selectedId
 
+-- Someone on an add-on's escort talks; their orders wait with the lock line.
+SC.PeopleEscort = { lockFor = function(id)
+    if id == a.id then return "UI_SC_Escort_Locked", "the house on Ash Street" end
+end }
+local escorted = fill({ a })
+local escortPerson = group(escorted, "person:" .. a.id)
+local escortLock = escortPerson and find(escortPerson, "escort:" .. a.id, true)
+check(escortLock and escortLock.isDisabled == true and escortLock.toolTip
+        and escortLock.toolTip.description == "UI_SC_Escort_Locked"
+        and not find(escortPerson, orderKeys.regroup, true) and not find(escortPerson, "UI_SC_HomeTrip_Menu", true)
+        and not find(escortPerson, "Watch Alice", true),
+    "an escorted person's submenu holds one closed orders row with the lock line and nothing else")
+check(find(group(fill({ b }), "person:" .. b.id), orderKeys.regroup, true),
+    "a companion's submenu is unchanged while someone else is escorted")
+SC.PeopleEscort = nil
+
 local probe = root()
 local untouched = probe:addOption("Native option", foreignTarget, foreignCallback, "kept")
 local creationsBefore = T.nativeCreations or 0

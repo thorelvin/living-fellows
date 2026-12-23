@@ -113,6 +113,14 @@ do
         and SC.Convoy.preflight(other, car, player, facts) == 909
         and scans == 0 and writes == 0 and SC.Commands.peekExisting(other) == nil,
         "many popup preflights reuse captured facts without state writes or nested roster scans")
+    -- Someone on an add-on's escort never takes a car's wheel.
+    local idOf = SC.GameplayUtil.idOf
+    SC.GameplayUtil.idOf = function(value) return value == actor and "sc-escorted" or idOf(value) end
+    SC.PeopleEscort = { isEscortedId = function(id) return id == "sc-escorted" end }
+    check(select(2, SC.Convoy.preflight(actor, car, player, facts)) == "not_recruited"
+        and SC.Convoy.preflight(other, car, player, facts) == 909,
+        "the escorted person is refused as a driver while a companion is not")
+    SC.PeopleEscort, SC.GameplayUtil.idOf = nil, idOf
     local assigned = SC.Convoy.popupFacts({ actor, other }, states)
     check(select(2, SC.Convoy.preflight(actor, car, player, assigned)) == "one_follow_car_at_a_time",
         "one popup snapshot records the other follow-car assignment")
