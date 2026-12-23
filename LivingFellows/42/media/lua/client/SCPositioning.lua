@@ -1576,8 +1576,13 @@ local function conversationTarget(actor, partner, snapshot, excludeCurrent)
             -- getX/Y. Leave room for its stopping radius inside talk range.
             local sx, sy = utility.targetPosition(square, "square")
             local distance = sx and math.sqrt((sx-px)^2 + (sy-py)^2) or math.huge
+            -- Never a square someone else stands on: a route only pays a crowd
+            -- cost for it, so the last step makes the search comb a wide area
+            -- first. Live, a stranger left on the spot kept the next person
+            -- searching past the add-on conversation's 30 s limit.
             return distance >= minimum and distance <= maximum - conversationArrivalDistance
                 and (not excludeCurrent or not utility.sameSquare(actor, square))
+                and utility.movingBlocker(square, actor) == nil
                 and SC.Navigation
                 and type(SC.Navigation.conversationStandAccessible) == "function"
                 and SC.Navigation.conversationStandAccessible(actor, square, partner)
@@ -1608,6 +1613,10 @@ function Positioning.beginConversation(actor, partner, options)
         onCancel = type(options) == "table" and options.onCancel or nil,
         keepOnCancel = type(options) == "table" and options.keepOnCancel == true or nil,
         exchangeId = type(options) == "table" and options.exchangeId or nil,
+        -- The walk over goes to the game's own pathfinder: a short approach
+        -- through people near the player re-plans each time one of them
+        -- moves, and the sliced search under load could not keep up.
+        engineRoute = type(options) == "table" and options.engineRoute == true or nil,
     }
     return true, "conversation_staged"
 end
@@ -1716,6 +1725,7 @@ local function updateConversation(actor, snapshot, posture)
             desiredDistance = 0,
             requireSameSquare = true,
             continuousApproach = true,
+            engineRoute = conversation.engineRoute,
         })
     end
 

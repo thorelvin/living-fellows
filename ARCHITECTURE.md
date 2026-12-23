@@ -282,6 +282,15 @@ add-on conversations do not allow. So `open` ends that activity with
 `Downtime.cancel(actor, "addon_dialogue")`, the same release a camp job uses,
 and the model's pulse tries again once a second while the person is still on
 the way. An asleep companion is unavailable and is not woken.
+`SCPositioning`'s spot to talk from now skips a square someone else stands on
+(`movingBlocker`). LF's route search only adds a crowd cost for one, so with
+the goal itself taken it searched a wide area first; this applies to LF's
+own Talk as well. `beginConversation` takes `engineRoute = true`, which add-on
+conversations set and LF's own Talk does not: the walk over is a
+`Navigation.request` with `engineRoute`, handled by the game's pathfinder
+under LF's native lease. Found live: with people standing near the player, the
+search under load restarted every time one of them moved, and ran past the
+30 s limit.
 
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 

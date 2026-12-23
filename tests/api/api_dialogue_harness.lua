@@ -375,6 +375,7 @@ check(select(2, Dialogue.choose(view.view, 1)) == "stale", "nothing can be chose
 local active = Positioning.activeConversation(ally.actor)
 check(active and active.action == "addon_dialogue" and active.allowInPlaceReply == false,
     "LF's approach is staged without an in-place reply")
+check(active and active.engineRoute == true, "the walk over goes to the game's own pathfinder")
 check(arrive(ally) == true and stops == 1, "on arrival the person stops")
 view = Dialogue.current()
 check(view.phase == "open" and view.node == "ask" and view.text[1] == "Got any bandage at all?"

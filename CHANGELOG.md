@@ -11,6 +11,8 @@ Bridge protocol 42.22-isocompanion-41.
 - An add-on's Folk can open one of its conversations from their own menu.
 - Each add-on can offer up to 4 topics, and up to 16 show in all.
 - A companion busy with something around camp, such as sitting in a chair, reading or washing up, now stops and comes over when one of these conversations starts. Before, a companion sitting down never came, and the conversation closed after 30 seconds. A sleeping companion is not woken: their topics are greyed with "They can't talk right now."
+- Someone walking over to talk no longer picks a spot another person is already standing on. Before, they could keep re-planning beside the player and arrive late. This also applies to Living Fellows' own Talk.
+- For these add-on conversations, the walk over now uses the game's own pathfinder. Before, with other people standing near the player and the game busy, the walk could take longer than the 30-second limit.
 
 ## 0.27.460 - API 1.4 groundwork: the conversation window
 

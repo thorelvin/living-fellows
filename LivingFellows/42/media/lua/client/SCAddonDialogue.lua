@@ -306,9 +306,11 @@ function Dialogue.open(owner, id, name)
         end
     end
     -- No in-place reply: a seated person stands up, walks over and stays
-    -- facing the player while the conversation is open.
+    -- facing the player while the conversation is open. The game's own
+    -- pathfinder takes the walk (found live: through people standing near
+    -- the player, LF's search under load ran past the 30 s limit).
     local accepted = positioning.beginConversation(actor, player, {
-        action = ACTION, timeoutMs = APPROACH_MS, keepOnCancel = true,
+        action = ACTION, timeoutMs = APPROACH_MS, keepOnCancel = true, engineRoute = true,
         onReady = function()
             if session ~= state or state.phase ~= "approaching" then return false end
             local reason = closeReason(state, localPlayer())

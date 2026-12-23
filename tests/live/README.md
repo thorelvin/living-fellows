@@ -137,7 +137,17 @@ Leave choice must close it as `finished`. Then the add-on spawns its own strange
 The real right-click menu (`fillWorldObjectContextMenu`) must hold the topic
 in the add-on's submenu, enabled; choosing it must open the conversation with
 that stranger, titled with their name (`lf-dialogue-topic-stranger.png`), and
-Leave must close it as `finished`.
+Leave must close it as `finished`. Last, the add-on's own Folk, whose menu choice
+"Ask about the Folk probe" opens a conversation, is placed 3 to 5 m away along a
+clear line. Before that, a second stranger appears on the spot LF would first
+pick for the Folk to talk from (`dialogue_folk_spot_taken`). In the Folk's real
+right-click menu the choice must be enabled next to their plain "Wave" choice.
+Choosing it must open the conversation, and the Folk must walk over within
+10 s to a spot that is not the taken one (`lf-dialogue-folk.png`, titled "Folk
+Tester"). While it is open the choice must be greyed. The Folk must count as
+met once (on first sight, before the choice), and Leave must close it as
+`finished`. If the walk fails, the console gets an `LF_DIALOGUE_FOLK_SAMPLE`
+line every 2 s with the Folk's navigation search.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager

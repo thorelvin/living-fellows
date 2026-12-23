@@ -143,6 +143,42 @@ do
     SC.Navigation.request = navigation
 end
 do
+    -- Someone already standing on the chosen spot: the speaker picks another.
+    local navigation = SC.Navigation.request
+    local partner = f.actor("talk-partner-crowd", 40, 20, {})
+    local speaker = f.actor("talk-approach-crowd", 45, 20, {})
+    f.registry[speaker.id] = speaker
+    local destination, intent
+    SC.Navigation.request = function(actor, target, mode, options)
+        destination, intent = target, options
+        return navigation(actor, target, mode, options)
+    end
+    local quiet = { allies = {}, threatCount = 0, immediateCount = 0 }
+    SC.Positioning.beginConversation(speaker, partner, { onReady = function() return true end })
+    SC.Positioning.updateConversation(speaker, quiet)
+    local first = destination
+    check(first ~= nil, "a free spot is chosen to talk from")
+    check(intent and intent.engineRoute == nil, "an ordinary walk over keeps LF's own route search")
+    local bystander = f.actor("talk-bystander", first:getX(), first:getY(), {})
+    SC.Positioning.reset(speaker)
+    destination = nil
+    SC.Positioning.beginConversation(speaker, partner, { onReady = function() return true end })
+    SC.Positioning.updateConversation(speaker, quiet)
+    local px, py = SC.GameplayUtil.position(partner)
+    local x, y = SC.GameplayUtil.targetPosition(destination or first, "square")
+    local distance = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+    check(destination ~= nil and destination ~= first and bystander.square == first
+            and distance <= SC.Config.get("conversationMaximumDistance"),
+        "a spot someone stands on is passed over for another within talking range")
+    SC.Positioning.reset(speaker)
+    intent = nil
+    SC.Positioning.beginConversation(speaker, partner, { onReady = function() return true end, engineRoute = true })
+    SC.Positioning.updateConversation(speaker, quiet)
+    check(intent and intent.engineRoute == true, "a walk over staged for the game's pathfinder asks for it")
+    SC.Positioning.reset(speaker)
+    SC.Navigation.request = navigation
+end
+do
     local downtime, navigation, actorService = SC.Downtime, SC.Navigation, SC.Actor
     local oldPeek, oldUpdate, oldAccess, oldStop = downtime.peek, downtime.update,
         navigation.conversationAccess, actorService.stop

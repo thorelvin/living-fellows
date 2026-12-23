@@ -14,10 +14,18 @@
 -- From 0.27.461 a second conversation is a topic: it shows in the real Talk
 -- tab under Check in, greys with LF's reason while the player is 20 m off,
 -- and opens on a click. Then the add-on's own stranger appears and the same
--- topic is chosen from the real right-click menu.
+-- topic is chosen from the real right-click menu. Last, the add-on's own
+-- Folk is placed 3 to 5 m away, and a bystander stands on the spot LF would
+-- first pick for them to talk from: they must pick another (found live with
+-- the stranger left on it, they searched past the 30 s limit). A menu
+-- choice of theirs that names a conversation is picked from the real
+-- right-click menu: it opens, the Folk walks over, the choice greys while
+-- it is open, and they count as met.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local NAME = "probe"
+local FOLK_ID = "live.probe:pike"
+local FOLK_CHOICE = "Ask about the Folk probe"
 
 local function configured(key)
     local storage = type(getModStorage) == "function" and getModStorage() or nil
@@ -37,6 +45,7 @@ end
 
 -- Registration has to happen while the game loads, before add-ons seal.
 local addon, registerFailure, defined, defineWhy, topicDefined, topicWhy
+local folkTalk, folkTalkWhy, folkDefined, folkWhy
 local runs, topicIds = 0, {}
 if configured("dialogue_probe") == "true" then
     local SC = LivingFellows
@@ -58,6 +67,16 @@ if configured("dialogue_probe") == "true" then
                 a = { text = "Live probe topic.", choices = { { label = "Leave", close = true } } },
             }, topic = { label = "Ask about the probe", under = "check_in",
                 available = function(id) topicIds[#topicIds + 1] = id; return true end } })
+            -- An add-on Folk whose menu choice opens a conversation. LF's own
+            -- arrivals are off in the run, so it appears only when placed.
+            folkTalk, folkTalkWhy = addon.dialogue.define({ name = "folkchat", start = "a", nodes = {
+                a = { text = "Live probe Folk.", choices = { { label = "Leave", close = true } } },
+            } })
+            folkDefined, folkWhy = addon.folk.define({ name = "pike",
+                identity = { forename = "Folk", surname = "Tester", gender = "female" },
+                appearance = { outfit = "Tourist" }, where = { roadside = true }, moves = "roadside",
+                menu = { { name = "chat", label = FOLK_CHOICE, dialogue = "folkchat" },
+                    { name = "wave", label = "Wave", run = function() return nil end } } })
         end
     else
         registerFailure = "preview_unavailable"
@@ -106,6 +125,58 @@ local function startSquare(U, player, nearest, farthest)
     return best
 end
 
+-- LF's first choice of a spot to talk from, for someone standing at (fx,
+-- fy): the player's position plus the preferred distance toward them, when
+-- that square's centre is inside LF's talking window.
+local function firstSpot(player, fx, fy, z)
+    local config = LivingFellows.Config
+    local px, py = player:getX(), player:getY()
+    local dx, dy = fx - px, fy - py
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < 0.5 then return nil end
+    local radius = config.get("conversationPreferredDistance")
+    local square = squareAt(math.floor(px + dx / length * radius), math.floor(py + dy / length * radius), z)
+    if not square then return nil end
+    local cx, cy = square:getX() + 0.5 - px, square:getY() + 0.5 - py
+    local reach = math.sqrt(cx * cx + cy * cy)
+    if reach < config.get("conversationMinimumDistance")
+        or reach > config.get("conversationMaximumDistance") - 0.15 then return nil end
+    return square
+end
+
+-- A square 3 to 5 m from the player along a clear straight line, free to
+-- spawn on, whose first spot to talk from is free for someone else to
+-- stand on: the person placed there will find that spot taken.
+local function crowdedApproach(U, player, nearest, farthest)
+    local px, py, z = player:getX(), player:getY(), math.floor(player:getZ())
+    local from = player:getCurrentSquare()
+    local outside = from and from:isOutside()
+    local best, bestSpot, bestReach
+    for step = 0, 63 do
+        local angle = step * math.pi / 32
+        local dx, dy = math.cos(angle), math.sin(angle)
+        local previous = from
+        for half = 1, farthest * 2 do
+            local square = squareAt(math.floor(px + dx * half / 2), math.floor(py + dy * half / 2), z)
+            if square ~= previous then
+                if not square or not U.isSquareFree(square) or square:isOutside() ~= outside
+                    or previous and previous:isBlockedTo(square) then break end
+                previous = square
+            end
+            local fx, fy = square:getX() + 0.5, square:getY() + 0.5
+            local reach = math.sqrt((fx - px) ^ 2 + (fy - py) ^ 2)
+            if reach >= nearest and reach <= farthest and (not bestReach or reach > bestReach)
+                and U.isClearActorSpawnSquare(square) then
+                local spot = firstSpot(player, fx, fy, z)
+                if spot and spot ~= square and U.isClearActorSpawnSquare(spot) then
+                    best, bestSpot, bestReach = square, spot, reach
+                end
+            end
+        end
+    end
+    return best, bestSpot
+end
+
 local function distance(a, b)
     local dx, dy = a:getX() - b:getX(), a:getY() - b:getY()
     return math.sqrt(dx * dx + dy * dy)
@@ -144,9 +215,39 @@ local function trace(SC, s, player)
         .. " chair=" .. tostring(s.actor:isSittingOnFurniture()) .. " ground=" .. tostring(s.actor:isSitOnGround())
 end
 
+-- The scalar fields of a table, sorted, for a failure message.
+local function scalars(value, limit)
+    if type(value) ~= "table" then return tostring(value) end
+    local keys = {}
+    for key, entry in pairs(value) do
+        local kind = type(entry)
+        if kind == "string" or kind == "number" or kind == "boolean" then keys[#keys + 1] = tostring(key) end
+    end
+    table.sort(keys)
+    local out = {}
+    for index = 1, math.min(#keys, limit or 30) do out[#out + 1] = keys[index] .. "=" .. tostring(value[keys[index]]) end
+    return "{" .. table.concat(out, ",") .. "}"
+end
+
+-- A person's navigation search, sampled while they should be walking.
+local function searchSample(SC, actor, player, started, current, other)
+    local state = SC.Navigation.peek(actor) or {}
+    local pending = state.pathSearch
+    local status = SC.Navigation.status(actor) or {}
+    return "[" .. (current - started) .. "ms at=" .. string.format("%.1f", distance(actor, player))
+        .. " folk=" .. string.format("%.2f,%.2f", actor:getX(), actor:getY())
+        .. " player=" .. string.format("%.2f,%.2f", player:getX(), player:getY())
+        .. " stranger=" .. (other and string.format("%.2f,%.2f", other:getX(), other:getY()) or "nil")
+        .. " decision=" .. scalars(SC.Decision.peek(actor), 16)
+        .. " talk=" .. scalars(SC.Positioning.activeConversation(actor), 20)
+        .. " phase=" .. tostring(status.phase) .. " target=" .. tostring(status.target)
+        .. " move=" .. tostring(status.lastMovementReason) .. " term=" .. tostring(status.terminalReason)
+        .. " pending=" .. scalars(pending, 24) .. " route=" .. scalars(pending and pending.route, 24) .. "]"
+end
+
 -- The real window, checked against the screen: on it, titled, one button
 -- per choice.
-local function windowReport(expectedButtons)
+local function windowReport(expectedButtons, title)
     local UI = LivingFellows.AddonDialogueUI
     local window = UI and UI.window()
     if not window then return false, "window=nil" end
@@ -156,7 +257,7 @@ local function windowReport(expectedButtons)
         and window:getY() + window:getHeight() <= core:getScreenHeight()
     local buttons = {}
     for _, button in ipairs(window.lfButtons or {}) do buttons[#buttons + 1] = table.concat(button.lfLines, " ") end
-    local okay = window.javaObject ~= nil and window:isVisible() and inside and window.title == "Talk Tester"
+    local okay = window.javaObject ~= nil and window:isVisible() and inside and window.title == (title or "Talk Tester")
         and table.concat(buttons, "|") == expectedButtons
     return okay, "title=" .. tostring(window.title) .. " visible=" .. tostring(window:isVisible())
         .. " box=" .. window:getX() .. "," .. window:getY() .. "," .. window:getWidth() .. "x" .. window:getHeight()
@@ -189,6 +290,27 @@ local function findOption(menu, key, depth)
             end
         end
     end
+end
+
+-- A right-click menu row by its text, in any submenu.
+local function findNamed(menu, name, depth)
+    if not menu or depth > 6 then return nil end
+    for _, option in ipairs(menu.options or {}) do
+        if type(option) == "table" then
+            if option.name == name then return option end
+            if option.subOption then
+                local found = findNamed(menu:getSubMenu(option.subOption), name, depth + 1)
+                if found then return found end
+            end
+        end
+    end
+end
+
+-- The real right-click menu with this person clicked; the named row in it.
+local function menuRow(SC, actor, name)
+    local context = ISContextMenu.get(0, 200, 200)
+    SC.UIContext.fillWorldObjectContextMenu(0, context, { actor }, false)
+    return context, findNamed(context, name, 1)
 end
 
 local function awaySquare(U, player)
@@ -263,8 +385,9 @@ function Probe.step(H, current, check, result, setPhase)
         local square = startSquare(U, player, 5, 9)
         if not square then return fail("site", "no clear line 5 to 9 m from the player") end
         H.clearZombiesNear(square, 80)
-        s.closed, s.addon = {}, addon
+        s.closed, s.addon, s.folkMet = {}, addon, {}
         addon.events.on("dialogue.closed", function(data) s.closed[#s.closed + 1] = data end)
+        addon.events.on("folk.met", function(data) s.folkMet[#s.folkMet + 1] = data end)
         local ticket, why = SC.Actor.beginSpawn(square, { recruited = true,
             background = { profession = "unemployed", aptitude = "fast_learner", abilitySeed = "dialogue-probe" },
             state = { personality = { version = 2, courage = 60, caution = 50, compassion = 50, practicality = 50 } },
@@ -527,7 +650,7 @@ function Probe.step(H, current, check, result, setPhase)
                 .. " reason=" .. tostring(last and last.reason))
         if stranger then
             restore(H, s)
-            setPhase("finish", current)
+            setPhase("dialogue_folk_spawn", current)
         else
             pcall(SC.UI.close)
             setPhase("dialogue_stranger_spawn", current)
@@ -567,6 +690,8 @@ function Probe.step(H, current, check, result, setPhase)
         end
         check("dialogue_stranger_menu", option ~= nil and option.name == "Ask about the probe" and not option.isDisabled,
             "option=" .. tostring(option and option.name) .. " disabled=" .. tostring(option and option.isDisabled)
+                .. " why=" .. tostring((Dialogue.readiness("live.probe", s.strangerId, "topic")))
+                .. " at=" .. string.format("%.1f", distance(record.actor, player))
                 .. " top=" .. table.concat(names, " / "))
         if not option then
             pcall(function() context:setVisible(false) end)
@@ -582,6 +707,149 @@ function Probe.step(H, current, check, result, setPhase)
                 .. " id=" .. tostring(view and view.id))
         if not view then return fail("stranger_menu", "nothing opened") end
         setPhase("dialogue_stranger_open", current)
+        return
+    end
+    -- The add-on's own Folk: a menu choice that opens a conversation.
+    if H.phase == "dialogue_folk_spawn" then
+        if not s.bystander then
+            if not waited(1500) then return end
+            if folkTalk ~= true or folkDefined ~= true then
+                return fail("folk_define", tostring(folkTalkWhy) .. " / " .. tostring(folkWhy))
+            end
+            local square, spot = crowdedApproach(U, player, 3, 5)
+            if not square then return fail("site", "no clear line 3 to 5 m out with a free first spot") end
+            s.folkSquare, s.spotSquare = square, spot
+            s.bystander, s.bystanderWhy = addon.people.spawn({ how = "appear", recruited = false, key = "bystander",
+                at = { x = spot:getX(), y = spot:getY(), z = spot:getZ() },
+                identity = { gender = "female", forename = "Stand", surname = "Tester" }, stayGameHours = 24 })
+            if not s.bystander then return fail("bystander_spawn", tostring(s.bystanderWhy)) end
+            return
+        end
+        if not s.bystanderId then
+            local state, value = addon.people.spawnStatus(s.bystander)
+            if state == "pending" and not waited(20000) then return end
+            if state ~= "spawned" then return fail("bystander_spawn", tostring(state) .. " " .. tostring(value)) end
+            s.bystanderId = value
+            return
+        end
+        if not s.folk then
+            local bystander = SC.Registry.byId(s.bystanderId)
+            local stands = bystander and bystander.actor and bystander.actor:getCurrentSquare()
+            if stands ~= s.spotSquare and not waited(25000) then return end
+            check("dialogue_folk_spot_taken", stands == s.spotSquare,
+                "bystander on LF's first spot " .. s.spotSquare:getX() .. "," .. s.spotSquare:getY()
+                    .. " stands=" .. tostring(stands and stands:getX()) .. "," .. tostring(stands and stands:getY()))
+            local square = s.folkSquare
+            local definition = SC.Oddballs.definition(FOLK_ID)
+            if not definition then return fail("folk_define", "the Folk is not bound") end
+            local point = { x = square:getX(), y = square:getY(), z = square:getZ() }
+            local group, why = SC.Factions.createOddballGroup({ kind = "roamer", spawn = point, anchor = point,
+                house = { id = "dialogue-live-folk", anchor = point, interior = { point }, openings = {},
+                    bounds = { x1 = point.x - 8, x2 = point.x + 8, y1 = point.y - 8, y2 = point.y + 8, z = point.z },
+                    roomGroup = "outdoor_fixture" } }, definition, false)
+            if not group then return fail("folk_spawn", tostring(why)) end
+            group.discovered = false
+            s.folk = group
+            local cancel = SC.Positioning.cancelConversation
+            SC.Positioning.cancelConversation = function(actor, reason, ...)
+                if actor ~= nil and actor == s.folkActor then s.folkCancel = reason end
+                return cancel(actor, reason, ...)
+            end
+            return
+        end
+        local actor = SC.OddballKit.livingActor(s.folk)
+        if not actor then
+            if waited(60000) then return fail("folk_spawn", "no Folk body after 60 s") end
+            return
+        end
+        s.folkActor, s.folkId = actor, SC.Registry.idOf(actor)
+        setPhase("dialogue_folk_menu", current)
+        return
+    end
+    if H.phase == "dialogue_folk_menu" then
+        if not waited(3000) then return end
+        local context, option = menuRow(SC, s.folkActor, FOLK_CHOICE)
+        local wave = findNamed(context, "Wave", 1)
+        check("dialogue_folk_menu", option ~= nil and option.notAvailable ~= true and option.onSelect ~= nil
+                and wave ~= nil,
+            "option=" .. tostring(option and option.name) .. " greyed=" .. tostring(option and option.notAvailable)
+                .. " wave=" .. tostring(wave ~= nil) .. " at=" .. string.format("%.1f", distance(s.folkActor, player)))
+        if not option or option.notAvailable or not option.onSelect then
+            pcall(function() context:setVisible(false) end)
+            return fail("folk_menu", "no open conversation choice in the Folk's menu")
+        end
+        s.heard, s.met = #s.closed, #s.folkMet
+        local okay, why = pcall(option.onSelect, option.target, option.param1, option.param2, option.param3,
+            option.param4, option.param5, option.param6)
+        pcall(function() context:setVisible(false) end)
+        local view = Dialogue.current()
+        check("dialogue_folk_opens", okay and view ~= nil and view.name == "folkchat" and view.id == s.folkId,
+            "ok=" .. tostring(okay) .. "/" .. tostring(why) .. " view=" .. tostring(view and view.name)
+                .. " id=" .. tostring(view and view.id) .. " met=" .. tostring(s.folk.discovered))
+        if not view then return fail("folk_menu", "nothing opened") end
+        setPhase("dialogue_folk_open", current)
+        return
+    end
+    if H.phase == "dialogue_folk_open" then
+        local view = Dialogue.current()
+        local folk = { id = s.folkId, actor = s.folkActor }
+        if not view then
+            local last = s.closed[#s.closed]
+            return fail("folk_open", "closed early: reason=" .. tostring(last and last.reason) .. " lf="
+                .. tostring(s.folkCancel) .. " " .. trace(SC, folk, player))
+        end
+        if view.node == nil then
+            s.folkSamples = s.folkSamples or {}
+            if current >= (s.sampleAt or 0) then
+                s.sampleAt = current + 2000
+                local stranger = SC.Registry.byId(s.strangerId)
+                local sample = searchSample(SC, s.folkActor, player, H.phaseStartedAt, current, stranger and stranger.actor)
+                s.folkSamples[#s.folkSamples + 1] = sample
+                print("LF_DIALOGUE_FOLK_SAMPLE " .. sample)
+            end
+            if waited(30000) then
+                return fail("folk_open", "no arrival after 30 s " .. trace(SC, folk, player)
+                    .. " (samples in console.txt, LF_DIALOGUE_FOLK_SAMPLE)")
+            end
+            return
+        end
+        if not s.shownAt then s.shownAt = current end
+        if current - s.shownAt < 700 then return end
+        s.shownAt = nil
+        local where = trace(SC, folk, player)
+        local shown, report = windowReport("Leave", "Folk Tester")
+        getCore():TakeFullScreenshot("lf-dialogue-folk.png")
+        local stood = s.folkActor:getCurrentSquare()
+        -- Clean runs walk the 5 m in about 3 s; LF's own search under load
+        -- took 13 s to more than 30 s.
+        check("dialogue_folk_window", shown and view.text[1] == "Live probe Folk." and stood ~= s.spotSquare
+                and current - H.phaseStartedAt < 10000,
+            report .. " walked=" .. (current - H.phaseStartedAt) .. "ms stood=" .. tostring(stood and stood:getX())
+                .. "," .. tostring(stood and stood:getY()) .. " " .. where)
+        -- While a conversation is open the Folk's choice is listed but greyed.
+        local context, busy = menuRow(SC, s.folkActor, FOLK_CHOICE)
+        pcall(function() context:setVisible(false) end)
+        check("dialogue_folk_busy_greyed", busy ~= nil and busy.notAvailable == true,
+            "option=" .. tostring(busy and busy.name) .. " greyed=" .. tostring(busy and busy.notAvailable))
+        -- Met once, on first sight within 6 m; the conversation adds nothing.
+        local met = s.folkMet[#s.folkMet]
+        check("dialogue_folk_met", #s.folkMet == 1 and s.folk.discovered == true,
+            "events=" .. #s.folkMet .. " beforeChoice=" .. tostring(s.met) .. " folk=" .. tostring(met and met.folk)
+                .. " person=" .. tostring(met and met.person))
+        s.heard = #s.closed
+        clickButton("Leave")
+        setPhase("dialogue_folk_closed", current)
+        return
+    end
+    if H.phase == "dialogue_folk_closed" then
+        local last = s.closed[#s.closed]
+        if #s.closed == s.heard and not waited(5000) then return end
+        check("dialogue_folk_closed", #s.closed == s.heard + 1 and last.name == "folkchat"
+                and last.reason == "finished" and last.id == s.folkId and not Dialogue.isOpen(),
+            "events=" .. (#s.closed - s.heard) .. " name=" .. tostring(last and last.name)
+                .. " reason=" .. tostring(last and last.reason))
+        restore(H, s)
+        setPhase("finish", current)
         return
     end
 end
