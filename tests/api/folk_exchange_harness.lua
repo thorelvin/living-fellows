@@ -145,6 +145,15 @@ check(not ok and originalOwners() and not Exchange.blocked(group),
 ok, reason = Exchange.run(group, folk, player, result, function() return false end)
 check(not ok and reason == "folk_choice_speech_refused" and originalOwners()
     and group.oddball.stage == "unmet", "speech refusal rolls back the exchange")
+-- The group can change between selection and the move: the transaction
+-- checks the exact actor again before anything leaves an inventory.
+local factionsGroup, lookups = SC.Factions.group, 0
+SC.Factions.group = function(id) lookups = lookups + 1; if lookups == 1 then return factionsGroup(id) end end
+before = playerInventory.mutations + folkInventory.mutations
+ok, reason = Exchange.run(group, folk, player, result, failBeforeSpeech)
+SC.Factions.group = factionsGroup
+check(not ok and reason == "trade_selection_changed" and originalOwners()
+    and playerInventory.mutations + folkInventory.mutations == before, "a changed group is refused before any move")
 
 -- The final item reaches the player before native insertion throws. Refuse
 -- removal there so rollback must record the actual recipient and hold the item.

@@ -109,6 +109,17 @@ function Custody.live(item, mark)
         and holderLive(item, data, mark)
 end
 
+-- True when any registered owner's mark on the item is live. Reads only the
+-- item's own keys, so a plain item costs one empty walk.
+function Custody.anyLive(item)
+    local data = markData(item)
+    if not data then return false end
+    for mark in pairs(data) do
+        if ownersByMark[mark] and holderLive(item, data, mark) then return true end
+    end
+    return false
+end
+
 -- unregisteredCheck preserves the Fuel API's support for callers with their
 -- own marker. A registered mark always uses its declared owner's rule.
 function Custody.mark(item, mark, value, unregisteredCheck)

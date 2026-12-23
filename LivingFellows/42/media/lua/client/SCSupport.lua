@@ -383,6 +383,12 @@ function support.summary(force)
             .. " | item " .. redact(entry.itemType or "unknown")
             .. " | attempts " .. tostring(entry.attempts)
     end
+    for _, entry in ipairs(safeCall(SC.Trade and SC.Trade.pendingCompanionReturns, {})) do
+        lines[#lines + 1] = "Companion exchange return pending: "
+            .. redact(tostring(entry.factionId)):gsub("[%c]", "")
+            .. " | item " .. redact(entry.itemType or "unknown")
+            .. " | attempts " .. tostring(entry.attempts)
+    end
     if expedition.active then
         lines[#lines + 1] = "Expedition: active"
             .. (expedition.phase and " | phase " .. tostring(expedition.phase) or "")

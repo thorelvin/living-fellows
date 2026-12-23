@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.452 - API 1.4 groundwork: companion item exchange
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Groundwork for API 1.4's item exchange, not yet public: a recruited companion who is here can now swap exact items with the player through the same checked step and durable recovery as Strange Folk trades. Nothing moves unless both sides have the items; a failure puts the original objects back, or keeps them in recovery until they can be returned, also after a reload.
+- A companion never hands over a favourite, an item in hand or worn, a keepsake, a loan, a quest item, or an item a camp job or chore still holds.
+- Support lists a pending companion return separately from Folk returns.
+- Strange Folk trades work as before; their test now also covers the trader changing between choosing the items and moving them.
+
 ## 0.27.451 - API 1.4 groundwork: relationships
 
 Bridge protocol 42.22-isocompanion-41.

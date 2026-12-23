@@ -1282,10 +1282,10 @@ function Trade.pendingRecoveryCount()
     return pendingRecoveryCount()
 end
 
-function Trade.pendingFolkReturns()
+local function pendingChoiceReturns(kind)
     local rows = {}
     for _, transfer in pairs(pendingRecoveries) do
-        if transfer.folkChoice and transfer.sourceOwner.kind ~= "retired"
+        if transfer.folkChoice and transfer.exchangeKind == kind and transfer.sourceOwner.kind ~= "retired"
             and transfer.destinationOwner.kind ~= "retired" then
             local roots = transfer.itemState and transfer.itemState.roots
             rows[#rows + 1] = {
@@ -1298,6 +1298,14 @@ function Trade.pendingFolkReturns()
     end
     table.sort(rows, function(left, right) return left.serial < right.serial end)
     return rows
+end
+
+function Trade.pendingFolkReturns()
+    return pendingChoiceReturns(nil)
+end
+
+function Trade.pendingCompanionReturns()
+    return pendingChoiceReturns("companion")
 end
 
 function Trade.hasPendingFaction(factionId)
@@ -1579,14 +1587,16 @@ local function transaction(group, player, playerRows, factionRows, options)
         -- Snapshot before native mutation so a verified detached item can be
         -- recovered even when its source cannot accept it during rollback.
         local persistence = SC.Persistence
+        local refusal = options.snapshotRefusal or "folk_choice_recovery_unavailable"
         for _, transfer in ipairs(journal) do
             if type(U().modData(transfer.item)) ~= "table" or not persistence
                 or type(persistence.captureDetachedItem) ~= "function" then
-                return false, "folk_choice_recovery_unavailable"
+                return false, refusal
             end
             local called, snapshot = pcall(persistence.captureDetachedItem, transfer.item)
-            if not called or not snapshot then return false, "folk_choice_recovery_unavailable" end
+            if not called or not snapshot then return false, refusal end
             transfer.folkSnapshot = snapshot
+            transfer.exchangeKind = options.exchangeKind
         end
     end
     local stashTrade
@@ -1725,6 +1735,52 @@ function Trade.giveToActor(actor, player, row, options)
     return transaction(context, player, { row }, {}, options)
 end
 
+-- The smallest proven transfer step beneath Folk and companion exchanges:
+-- distinct exact objects on both sides, a durable snapshot of each before any
+-- inventory changes, then the ownership journal with its recovery. The caller
+-- owns who the actor is; current() rechecks that inside the transaction.
+local function selectExact(owner, types, eligible, missingReason)
+    if #types == 0 then return {} end
+    local inventory = actorInventory(owner)
+    if not inventory then return nil, "inventory_unavailable" end
+    local requested = {}
+    for _, itemType in ipairs(types) do
+        requested[itemType] = (requested[itemType] or 0) + 1
+    end
+    local rows, selected, used = {}, {}, {}
+    collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") })
+    for _, row in ipairs(rows) do
+        local itemType = fullType(row.item)
+        local remaining = requested[itemType]
+        if remaining and remaining > 0 and not used[row.item] and not hasContents(row.item)
+            and not protected(owner, row.item) and (not eligible or eligible(owner, row.item)) then
+            selected[#selected + 1] = row
+            requested[itemType] = remaining - 1
+            used[row.item] = true
+            if #selected == #types then return selected end
+        end
+    end
+    return nil, missingReason
+end
+
+local function exchangeExact(context, actor, player, ask, give, step)
+    local payment, reason = selectExact(player, ask, nil, step.missingReason)
+    if not payment then return false, reason end
+    local stock
+    stock, reason = selectExact(actor, give, step.actorEligible, step.missingReason)
+    if not stock then return false, reason end
+    return transaction(context, player, payment, stock, {
+        folkChoice = true,
+        exchangeKind = step.kind,
+        snapshotRefusal = step.snapshotRefusal,
+        finalize = step.finalize,
+        validate = function(_, _, actual)
+            if actual == actor and step.current() then return true end
+            return false, "trade_selection_changed"
+        end,
+    })
+end
+
 -- Add-on choices reserve existing items on both sides before touching either
 -- inventory. Native validation, capacity checks and recovery stay in transaction.
 function Trade.exchangeFolk(group, actor, player, ask, give, finalize)
@@ -1733,48 +1789,46 @@ function Trade.exchangeFolk(group, actor, player, ask, give, finalize)
             and actorForGroup(group) == actor
     end
     if actor == player or not currentActor() then return false, "trade_actor_unavailable" end
-
-    local function selectItems(owner, types)
-        if #types == 0 then return {} end
-        local inventory = actorInventory(owner)
-        if not inventory then return nil, "inventory_unavailable" end
-        local requested = {}
-        for _, itemType in ipairs(types) do
-            requested[itemType] = (requested[itemType] or 0) + 1
-        end
-        local rows, selected, used = {}, {}, {}
-        collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") })
-        for _, row in ipairs(rows) do
-            local itemType = fullType(row.item)
-            local remaining = requested[itemType]
-            if remaining and remaining > 0 and not used[row.item] and not hasContents(row.item)
-                and not protected(owner, row.item) then
-                selected[#selected + 1] = row
-                requested[itemType] = remaining - 1
-                used[row.item] = true
-                if #selected == #types then return selected end
-            end
-        end
-        return nil, "folk_choice_items_missing"
-    end
-
-    local payment, reason = selectItems(player, ask)
-    if not payment then return false, reason end
-    local stock
-    stock, reason = selectItems(actor, give)
-    if not stock then return false, reason end
     local context = {
         id = group.id, standing = group.standing, lifecycle = group.lifecycle,
         members = { { actorId = U().idOf(actor), role = "leader" } },
     }
-    return transaction(context, player, payment, stock, {
-        folkChoice = true,
-        finalize = finalize,
-        validate = function(_, _, actual)
-            if actual == actor and currentActor() then return true end
-            return false, "trade_selection_changed"
-        end,
+    return exchangeExact(context, actor, player, ask, give, {
+        current = currentActor, finalize = finalize, missingReason = "folk_choice_items_missing",
     })
+end
+
+-- A companion's own item leaves them only when no LF owner holds it: no
+-- favourite, no live custody mark and no chore reservation, on top of the
+-- trade view's equipped, quest, keepsake and loan checks.
+local function companionMayGive(actor, item)
+    if select(2, invoke(item, "isFavorite")) == true then return false end
+    if Custody.anyLive(item) then return false end
+    local work = SC.BaseWork
+    return not (work and type(work.choreReserved) == "function" and work.choreReserved(item))
+end
+
+-- A recruited companion who is here exchanges exact items with the player,
+-- with the same durable recovery as a Folk choice. Recovery keys on the two
+-- owners, so it needs no faction and survives the requester's removal.
+function Trade.exchangeCompanion(actor, player, ask, give, finalize)
+    local id = actor and U().idOf(actor)
+    local function current()
+        local record = type(id) == "string" and SC.Registry and SC.Registry.byId(id)
+        return record ~= nil and record.actor == actor and record.recruited == true
+            and not U().isDead(actor)
+            and not (SC.Expedition and SC.Expedition.isMemberId and SC.Expedition.isMemberId(id))
+            and not (SC.Vehicle and SC.Vehicle.contains and SC.Vehicle.contains(id))
+    end
+    if actor == player or not current() then return false, "trade_actor_unavailable" end
+    local contextId = "companion:" .. id
+    -- Recovery records cap their owner IDs; real companion IDs are far shorter.
+    if #contextId > 96 then return false, "trade_actor_unavailable" end
+    return exchangeExact({ id = contextId, members = { { actorId = id, role = "leader" } } },
+        actor, player, ask, give, {
+            kind = "companion", current = current, finalize = finalize, actorEligible = companionMayGive,
+            missingReason = "exchange_items_missing", snapshotRefusal = "exchange_recovery_unavailable",
+        })
 end
 
 -- A traveling merchant is an exact actor. Keep the recovery journal and both
@@ -2641,6 +2695,7 @@ function Trade.export()
             serial = transfer.serial,
             factionId = transfer.factionId,
             folkChoice = transfer.folkChoice,
+            exchangeKind = transfer.exchangeKind,
             reason = transfer.reason,
             rollbackReason = transfer.rollbackReason,
             recordedAt = transfer.recordedAt,
@@ -2719,6 +2774,14 @@ function Trade.restore(source)
                 return false, "invalid Folk choice recovery identity"
             end
         end
+        if entry.exchangeKind ~= nil then
+            local owner = sourceOwner.kind == "player" and destinationOwner
+                or destinationOwner.kind == "player" and sourceOwner
+            if entry.exchangeKind ~= "companion" or entry.folkChoice ~= true or not owner
+                or entry.factionId ~= "companion:" .. tostring(owner.id) then
+                return false, "invalid companion exchange recovery identity"
+            end
+        end
         if stashSource or stashDestination then
             local stash = stashSource and sourceOwner or destinationOwner
             local payer = stashSource and destinationOwner or sourceOwner
@@ -2732,6 +2795,7 @@ function Trade.restore(source)
             recoveryId = recoveryId, serial = serial,
             factionId = type(entry.factionId) == "string" and entry.factionId or nil,
             folkChoice = entry.folkChoice,
+            exchangeKind = entry.exchangeKind,
             reason = tostring(entry.reason or "transaction_failed"),
             rollbackReason = tostring(entry.rollbackReason or "ownership_unverified"),
             recordedAt = phase == "recovery_pending" and restoredAt
