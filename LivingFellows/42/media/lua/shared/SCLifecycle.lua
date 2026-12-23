@@ -75,6 +75,8 @@ Lifecycle.contracts = {
         senders = { "SCLifecycle.Lifecycle.publishActivityFinished" } },
     ["game.ready"] = { kind = "notify", public = true, payload = {},
         senders = { "SCRuntime.runtime.start" } },
+    ["relationship.changed"] = { kind = "notify", public = true, payload = { "id", "trust", "bond", "tier" },
+        senders = { "SCLifecycle.Lifecycle.publishRelationship" } },
 }
 
 local channels = {}
@@ -187,6 +189,14 @@ function Lifecycle.publishDeparture(id, reason, source, definitionId)
         if folk and folk ~= "builtin" then source = folk:match("^([^:]+):") end
         local at = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
         Lifecycle.notify("companion.left", { companion = id, reason = reason, at = at }, { source = source or "builtin" })
+    end
+end
+
+-- SCCommands calls this once a recruited companion's trust or bond change
+-- has committed; the values are the new absolute ones.
+function Lifecycle.publishRelationship(id, trust, bond, tier)
+    if Lifecycle.has("relationship.changed") then
+        Lifecycle.notify("relationship.changed", { id = id, trust = trust, bond = bond, tier = tier })
     end
 end
 

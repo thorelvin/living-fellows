@@ -30,6 +30,7 @@ local spawnRules = {
     canRecruit = "must be a function on a stranger request",
     greeting = "must be one of the add-on's registered dialogue topics on a stranger request",
     refusal = "must be one of the add-on's registered dialogue topics on a stranger request",
+    relationship = "must give trust, bond or both as whole numbers from 0 to 50, with API 1.4",
 }
 
 local function active(record, surface)
@@ -62,6 +63,9 @@ function People.spawn(record, value)
         return spawnFailure(record, "spawn_invalid", "request")
     end
     if value.owner ~= nil then return spawnFailure(record, "spawn_invalid", "owner") end
+    if value.relationship ~= nil and not Host.isPublic14(record) then
+        return spawnFailure(record, "spawn_invalid", "relationship")
+    end
     local request = { owner = record.id }
     for field, entry in pairs(value) do request[field] = entry end
     for _, option in ipairs({ "greeting", "refusal" }) do
@@ -136,12 +140,12 @@ function People.find(record, key)
 end
 
 function People.get(record, id)
-    if active(record, "people") and Host.views then return Host.views.readPerson(id) end
+    if active(record, "people") and Host.views then return Host.views.readPerson(id, Host.isPublic14(record)) end
 end
 
 function People.adjust(record, id, changes)
     if not active(record, "companions") or not SC.CompanionAdjust then return nil, "api_unavailable" end
-    local measured, reason, path, rule = SC.CompanionAdjust.adjust(id, changes)
+    local measured, reason, path, rule = SC.CompanionAdjust.adjust(id, changes, Host.isPublic14(record))
     if measured then return measured end
     return fieldFailure(record, nil, reason, path, rule)
 end

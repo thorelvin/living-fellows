@@ -222,9 +222,19 @@ local function readPersonality(live, saved, folk)
 end
 
 local emptyState = {}
-local function addDetails(snapshot, record, actor, source, folk)
+local function readRelationship(live, saved)
+    local state = live or saved.personality
+    if type(state) ~= "table" or not SC.Relationship then return nil end
+    local trust, bond = tonumber(state.trust) or 0, tonumber(state.bond) or 0
+    local values = { trust = math.max(0, math.min(100, trust)), bond = math.max(0, math.min(100, bond)) }
+    values.score, values.tier = SC.Relationship.score(values), SC.Relationship.tier(values)
+    return values
+end
+
+local function addDetails(snapshot, record, actor, source, folk, relationship)
     local saved = record.state or emptyState
     local live = actor and SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor)
+    if relationship and record.recruited == true then snapshot.relationship = readRelationship(live, saved) end
     snapshot.source = source or record.source or "builtin"
     snapshot.key = record.key
     snapshot.personality = readPersonality(live, saved, folk)
@@ -238,7 +248,7 @@ local function addDetails(snapshot, record, actor, source, folk)
     end
 end
 
-function View.snapshot(id, player, public, includePeople, details)
+function View.snapshot(id, player, public, includePeople, details, relationship)
     local registry, ui = SC.Registry, SC.UI
     if type(id) ~= "string" or not registry or not ui
         or type(registry.byId) ~= "function" or type(ui.describeSnapshotEntry) ~= "function" then
@@ -277,7 +287,7 @@ function View.snapshot(id, player, public, includePeople, details)
             and SC.OrderRegistry.isAddonOrderRegistered(row.order) then snapshot.order = row.order end
         local source, folk
         if strangers and strangers.source then source, folk = strangers.source(record) end
-        addDetails(snapshot, record, actor, source, folk)
+        addDetails(snapshot, record, actor, source, folk, relationship)
     end
     if includePeople then
         snapshot.recruited = recruited

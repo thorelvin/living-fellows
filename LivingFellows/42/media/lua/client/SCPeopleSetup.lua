@@ -11,6 +11,7 @@ local appearanceFields = { outfit = true, skin = true, hair = true, hairColor = 
     beard = true, clothes = true, bodyVisuals = true }
 local needFields = { hunger = true, thirst = true, fatigue = true, stress = true }
 local weaponFields = { type = true, loaded = true, ammo = true }
+local relationshipFields = { trust = true, bond = true }
 
 local function reject(path, code)
     return nil, code or "spawn_invalid", path
@@ -132,6 +133,21 @@ local function needsOf(value)
     return result
 end
 
+-- A starting relationship: whole numbers 0-50, set once when the person
+-- first appears. Values above 50 stay for the player to earn.
+local function relationshipOf(value)
+    if value == nil then return nil end
+    local unknown = fieldError(value, relationshipFields, "relationship")
+    if unknown then return reject(unknown) end
+    if value.trust == nil and value.bond == nil then return reject("relationship") end
+    for _, field in ipairs({ "trust", "bond" }) do
+        if value[field] ~= nil and not bounded(value[field], 0, 50, true) then
+            return reject("relationship." .. field)
+        end
+    end
+    return { trust = value.trust, bond = value.bond }
+end
+
 local function skillsOf(value)
     if value == nil then return nil end
     if type(value) ~= "table" or getmetatable(value) ~= nil then return reject("skills") end
@@ -182,8 +198,11 @@ function Setup.validate(request)
     if reason then return nil, reason, path end
     weapon, reason, path = weaponOf(request.weapon)
     if reason then return nil, reason, path end
+    local relationship
+    relationship, reason, path = relationshipOf(request.relationship)
+    if reason then return nil, reason, path end
     return { identity = identity, appearance = appearance, health = health,
-        needs = needs, skills = skills, kit = kit, weapon = weapon }
+        needs = needs, skills = skills, kit = kit, weapon = weapon, relationship = relationship }
 end
 
 function Setup.captureBodyVisuals(actor)
@@ -314,6 +333,16 @@ local function prepareItems(actor, setup)
     return true
 end
 
+-- Command state reads trust and bond from the record's saved personality
+-- the first time it is built for the new actor.
+local function startingState(archetype, relationship)
+    if not archetype and not relationship then return nil end
+    local personality = {}
+    if archetype then personality.profile = { version = 2, archetype = archetype } end
+    if relationship then personality.trust, personality.bond = relationship.trust, relationship.bond end
+    return { personality = personality }
+end
+
 function Setup.profile(id, recruited, source, key, setup)
     local authored, appearance = setup.identity, setup.appearance
     local identity = { gender = authored.gender, outfit = appearance.outfit }
@@ -336,9 +365,7 @@ function Setup.profile(id, recruited, source, key, setup)
     return {
         id = id, recruited = recruited, source = source, key = key, identity = identity,
         background = authored.background and { profession = authored.background } or nil,
-        state = authored.personality and { personality = { profile = {
-            version = 2, archetype = authored.personality,
-        } } } or nil,
+        state = startingState(authored.personality, setup.relationship),
         dressFromAppearance = appearance.outfit == nil and appearance.clothes ~= nil,
         initialize = function(actor)
             local okay, field = prepareAppearance(actor, appearance)

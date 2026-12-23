@@ -308,6 +308,7 @@ local function recordEvent(state, kind, changes)
     if type(changes.subjectName) == "string" then memory.subjectName = changes.subjectName end
     if type(changes.eventId)=="string" then memory.eventId=changes.eventId:sub(1,100) end
     if changes.witnessed ~= nil then memory.witnessed = changes.witnessed == true end
+    local trustBefore, bondBefore = state.trust, state.bond
     state.memories[#state.memories + 1] = memory
     local maximum = U().config("maxMemories")
     while #state.memories > maximum do table.remove(state.memories, 1) end
@@ -318,7 +319,28 @@ local function recordEvent(state, kind, changes)
     if type(changes.counter) == "string" then
         state.care[changes.counter] = (tonumber(state.care[changes.counter]) or 0) + 1
     end
+    if SC.Commands and SC.Commands.relationshipWritten then
+        SC.Commands.relationshipWritten(state, trustBefore, bondBefore)
+    end
     return memory
+end
+
+-- Add-on changes move trust and bond without adding a memory the companion
+-- could not explain. Returns the measured change of each requested field.
+function Relationship.shift(state, trust, bond)
+    Relationship.initialize(nil, state)
+    local measured = {}
+    if trust ~= nil then
+        local before = state.trust
+        state.trust = clamp(before + trust, 0, 100)
+        measured.trust = state.trust - before
+    end
+    if bond ~= nil then
+        local before = state.bond
+        state.bond = clamp(before + bond, 0, 100)
+        measured.bond = state.bond - before
+    end
+    return measured
 end
 
 function Relationship.noteEvent(state, kind, changes)

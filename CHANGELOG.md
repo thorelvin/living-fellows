@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.451 - API 1.4 groundwork: relationships
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Groundwork for API 1.4, not yet public: `lf.companions.adjust` will accept whole-number `trust` and `bond` changes from -10 to 10. Each companion takes at most 10 trust and 10 bond change per game day from all add-ons together; a bigger request is refused with `relationship_limit_reached`. A clamp at 0 or 100 counts only what changed. A later failure in the same request puts trust and bond back.
+- 1.4 add-ons will see a `relationship` block (trust, bond, score and tier) on recruited companions in `lf.companions.get` and `lf.people.get`, and a `relationship.changed` event each time a recruited companion's trust or bond changes, from play or from an add-on. An order that rolls back sends nothing.
+- 1.4 spawn requests will be able to set a starting `relationship = { trust, bond }` from 0 to 50.
+- Add-ons for API 1.0 to 1.3 work as before.
+
 ## 0.27.450 - API 1.4 groundwork: save data and first load
 
 Bridge protocol 42.22-isocompanion-41.

@@ -12,7 +12,7 @@ local fates = { died = true, left = true }
 local methods = { appear = true, walk_in = true, radio = true }
 local requestFields = { owner = true, how = true, recruited = true, at = true, key = true,
     identity = true, appearance = true, health = true, needs = true, skills = true, kit = true, weapon = true,
-    stayGameHours = true, canRecruit = true, greeting = true, refusal = true }
+    stayGameHours = true, canRecruit = true, greeting = true, refusal = true, relationship = true }
 local reasons = {
     spawn_invalid = true, spawn_limit_reached = true, companion_limit_reached = true,
     square_unavailable = true, square_unsafe = true, bridge_unavailable = true,

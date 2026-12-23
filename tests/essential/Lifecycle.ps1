@@ -404,6 +404,18 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCCompanionAdjust.lua'),
     (Join-Path $Core 'companion_adjust_harness.lua')) }
+@{ Name = 'api-relationship'; Extended = $true; Files = @((Join-Path $Core 'companion_adjust_fixture.lua')) +
+    @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCCompanionAdjust.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiViews.lua'),
+    (Join-Path $Client 'SCCompanionView.lua'),
+    (Join-Path $Client 'SCApiPeople13.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_relationship_harness.lua')) }
 @{ Name = 'skill-book-persistence'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
     (Join-Path $Gameplay 'medical_medicines_fixture.lua'),

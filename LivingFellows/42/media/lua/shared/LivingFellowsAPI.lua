@@ -536,8 +536,15 @@ local function voiceHandle(record)
     }
 end
 
+-- API 1.4 events that are not in the published catalog yet. They move into
+-- SCApiDescriptor when 1.4 is published.
+local previewEvents = { ["relationship.changed"] = true }
+
 local function setEvent(record, event, callback)
-    if type(event) ~= "string" or not publicCatalog.events[event] then return false, "event_not_public" end
+    if type(event) ~= "string"
+        or not publicCatalog.events[event] and not (previewEvents[event] and Host.isPublic14(record)) then
+        return false, "event_not_public"
+    end
     if not Host.isPublic13(record) and (event == "spawn.finished" or event == "person.left" or event == "person.died") then
         return false, "event_not_public"
     end
@@ -566,7 +573,7 @@ local function companionHandle(record)
         end,
         get = function(id)
             if not Host.isActive(record) or not Host.views then return nil end
-            if Host.isPublic13(record) then return Host.views.readCompanion(id) end
+            if Host.isPublic13(record) then return Host.views.readCompanion(id, Host.isPublic14(record)) end
             return Host.views.get(id)
         end,
     }

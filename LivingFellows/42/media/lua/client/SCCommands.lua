@@ -21,6 +21,9 @@ if not SC.StableValue and type(require) == "function" then pcall(require, "SCSta
 SC.Commands = SC.Commands or {}
 local Commands = SC.Commands
 local states = setmetatable({}, { __mode = "k" })
+-- An order changes the live state and may still roll back; relationship
+-- reports for that actor wait for the order to commit.
+local relationshipHeld = setmetatable({}, { __mode = "k" })
 -- Inventory inspection borrows control of one companion without changing the
 -- saved order. Keeping this outside command state prevents an autosave/persist
 -- while the pane is open from turning a temporary hold into a permanent Stay.
@@ -2357,8 +2360,10 @@ local function commitConversation(actor, entry, state, id, action, player)
             restoreStorage(actor, entry, storageBefore)
             return false, persistenceReason
         end
+        local trustBefore, bondBefore = state.trust, state.bond
         states[actor] = staged
         state = staged
+        Commands.reportRelationship(actor, trustBefore, bondBefore)
     end
     if changed == true and (action == "praise" or action == "background" or action == "encourage")
         and SC.Diary and type(SC.Diary.noteConversation) == "function" then
@@ -2601,11 +2606,14 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
     end
     local driveReleased, driveReason = preemptDrivingForOrder(actor, command, addon)
     if not driveReleased then return false, driveReason end
+    local held = relationshipHeld[actor]
+    relationshipHeld[actor] = true
     local ok, a, b, c = U().safeSubsystem("commands", actor, function()
         if intent then return setOrder(actor, entry, state, command, intent.anchor or actor,
             { addonIntent = intent }) end
         return handler(actor, entry, state, payload, player)
     end)
+    relationshipHeld[actor] = held
     if not ok or a ~= true then
         states[actor] = before
         restoreStorage(actor, entry, storageBefore)
@@ -2635,6 +2643,7 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
     -- A faction-trial return commits a detached replacement state. Continue
     -- its accepted transaction, rather than persisting the old trial state.
     state = states[actor] or state
+    if not held then Commands.reportRelationship(actor, before.trust, before.bond) end
     if (addon or convoyClearingCommands[command]) and state.followCarSqlId ~= nil then
         state.followCarSqlId = nil
         -- The handler already recorded this command and cancelled its old
@@ -3606,7 +3615,8 @@ function Commands.recordHelp(actor, kind, item, relief)
     if not inventory or not U().inventoryContains(inventory, item) then
         return false, "help_transfer_unverified"
     end
-    local staged, reason = copyCommandState(stateFor(actor, entry))
+    local prior = stateFor(actor, entry)
+    local staged, reason = copyCommandState(prior)
     if not staged then return false, reason end
     local beforeScore, beforeTier = SC.Relationship.score(staged), SC.Relationship.tier(staged)
     local accepted, result = SC.Relationship.noteHelp(staged, kind, relief)
@@ -3616,7 +3626,66 @@ function Commands.recordHelp(actor, kind, item, relief)
     if not saved then restoreStorage(actor, entry, storage); return false, failure end
     states[actor] = staged
     pcall(relationshipMilestone, actor, beforeScore, beforeTier, staged)
+    Commands.reportRelationship(actor, prior.trust, prior.bond)
     return true, result
+end
+
+-- relationship.changed reports a recruited companion's new trust and bond
+-- once the change is the live, saved command state. Nothing changed, nobody
+-- listening, or someone not recruited: no event.
+function Commands.reportRelationship(actor, trust, bond)
+    local state = actor and states[actor]
+    if type(state) ~= "table" or state.recruited ~= true or state.trust == trust and state.bond == bond
+        or not SC.Lifecycle or not SC.Lifecycle.has("relationship.changed") then return end
+    local id = U().idOf(actor)
+    if type(id) ~= "string" or not SC.Registry.byId(id) then return end
+    SC.Lifecycle.publishRelationship(id, state.trust, state.bond, SC.Relationship.tier(state))
+end
+
+-- Writes to a live command state report through here. A staged copy is not
+-- in states yet; the commit that makes it live reports it instead.
+function Commands.relationshipWritten(state, trust, bond)
+    if type(state) ~= "table" or state.trust == trust and state.bond == bond
+        or not SC.Lifecycle or not SC.Lifecycle.has("relationship.changed") then return end
+    for actor, current in pairs(states) do
+        if current == state then
+            if relationshipHeld[actor] then return end
+            return Commands.reportRelationship(actor, trust, bond)
+        end
+    end
+end
+
+-- Add-on trust and bond changes (lf.companions.adjust). Commits a staged copy
+-- and returns the measured change with a receipt: the caller undoes it if the
+-- rest of its request fails, or finishes it, which adds the stock milestone
+-- note and the event.
+function Commands.adjustRelationship(actor, trust, bond)
+    local id = actor and U().idOf(actor)
+    if not id then return nil, "invalid_actor" end
+    local resolved, entry = U().resolveActor(id)
+    if resolved ~= actor then return nil, "invalid_actor" end
+    local current = states[actor] or stateFor(actor, entry)
+    local staged, reason = copyCommandState(current)
+    if not staged then return nil, reason end
+    local measured = SC.Relationship.shift(staged, trust, bond)
+    local storage = snapshotStorage(actor, entry)
+    local saved, failure = pcall(writeStable, actor, entry, staged)
+    if not saved then restoreStorage(actor, entry, storage); return nil, failure end
+    states[actor] = staged
+    return measured, { actor = actor, entry = entry, prior = current, staged = staged, storage = storage,
+        score = SC.Relationship.score(current), tier = SC.Relationship.tier(current) }
+end
+
+function Commands.undoRelationship(receipt)
+    if states[receipt.actor] ~= receipt.staged then return false end
+    states[receipt.actor] = receipt.prior
+    restoreStorage(receipt.actor, receipt.entry, receipt.storage)
+    return true
+end
+
+function Commands.finishRelationship(receipt)
+    pcall(relationshipMilestone, receipt.actor, receipt.score, receipt.tier, receipt.staged)
+    Commands.reportRelationship(receipt.actor, receipt.prior.trust, receipt.prior.bond)
 end
 
 local function transitionFactionMembership(actor, specification, player)

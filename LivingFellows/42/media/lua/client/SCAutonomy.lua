@@ -1244,7 +1244,11 @@ function Autonomy.respond(actorOrId, choice, player)
     if choice == "soon" then
         SC.Community.addExpectation(actor, "supply_run",
             simNow() + hours(U().config("mindSupplyPromiseGameHours")))
+        local trustBefore = state.trust
         state.trust = clamp(finite(state.trust, 0) + 1, 0, 100)
+        if SC.Commands and SC.Commands.relationshipWritten then
+            SC.Commands.relationshipWritten(state, trustBefore, state.bond)
+        end
         response = dialogueLine(actor, "supply.answer.soon", nil,
             "All right. I will hold you to that.", { state = state })
     elseif choice == "come_with_me" then
@@ -1253,7 +1257,11 @@ function Autonomy.respond(actorOrId, choice, player)
         if SC.Commands and type(SC.Commands.issue) == "function" then
             pcall(SC.Commands.issue, U().idOf(actor), "follow", nil, player)
         end
+        local trustBefore = state.trust
         state.trust = clamp(finite(state.trust, 0) + 2, 0, 100)
+        if SC.Commands and SC.Commands.relationshipWritten then
+            SC.Commands.relationshipWritten(state, trustBefore, state.bond)
+        end
         response = dialogueLine(actor, "supply.answer.join", nil,
             "Good. I will get my gear ready.", { state = state })
     elseif choice == "not_now" then

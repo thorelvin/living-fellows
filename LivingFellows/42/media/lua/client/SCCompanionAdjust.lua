@@ -6,19 +6,28 @@ local Adjust = {}
 SC.CompanionAdjust = Adjust
 
 local needFields = { hunger = true, thirst = true, fatigue = true, stress = true }
+local relationshipFields = { trust = true, bond = true }
 local skillOptions = { strict = true, exactPassive = true }
+-- Each companion takes at most this much trust and this much bond change per
+-- game day from all add-ons together, counted in measured size.
+local RELATIONSHIP_BUDGET = 10
 
 local function bounded(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum
 end
 
-local function validate(change)
+local function validate(change, relationship)
     if type(change) ~= "table" or getmetatable(change) ~= nil then
         return "changes", "must be a plain table"
     end
     local entries = 0
     for field, value in pairs(change) do
-        if field == "health" then
+        if relationship and relationshipFields[field] then
+            if not bounded(value, -10, 10) or value ~= math.floor(value) then
+                return field, "must be a whole-number delta from -10 to 10"
+            end
+            entries = entries + 1
+        elseif field == "health" then
             if not bounded(value, -50, 50) then return field, "must be a delta from -50 to 50" end
             entries = entries + 1
         elseif field == "needs" or field == "skills" then
@@ -119,8 +128,30 @@ local function transact(record, plan, skills, measured)
     return nil
 end
 
+-- Today's remaining budget, or the field that would overspend it.
+local function relationshipUsed(ledger, day)
+    if ledger.relationshipDay ~= day then return 0, 0 end
+    return ledger.trustUsed or 0, ledger.bondUsed or 0
+end
+
+local function overspent(ledger, day, change)
+    local trustUsed, bondUsed = relationshipUsed(ledger, day)
+    if change.trust and math.abs(change.trust) > RELATIONSHIP_BUDGET - trustUsed then return "trust" end
+    if change.bond and math.abs(change.bond) > RELATIONSHIP_BUDGET - bondUsed then return "bond" end
+end
+
+local function spend(ledger, day, measured)
+    local trustUsed, bondUsed = relationshipUsed(ledger, day)
+    trustUsed = math.min(RELATIONSHIP_BUDGET, trustUsed + math.abs(measured.trust or 0))
+    bondUsed = math.min(RELATIONSHIP_BUDGET, bondUsed + math.abs(measured.bond or 0))
+    if trustUsed == 0 and bondUsed == 0 then return false end
+    ledger.relationshipDay, ledger.trustUsed, ledger.bondUsed = day, trustUsed, bondUsed
+    return true
+end
+
 local function commitAdjustment(record, ledger, skills, day, measured)
     local changed = measured.health ~= nil and math.abs(measured.health) > 0.001
+    if (measured.trust or measured.bond) and spend(ledger, day, measured) then changed = true end
     for field, delta in pairs(measured.needs or {}) do
         if math.abs(delta) > 0.001 then
             changed = true
@@ -149,14 +180,20 @@ local function commitAdjustment(record, ledger, skills, day, measured)
     end
 end
 
-function Adjust.adjust(id, change)
+-- relationship is true for API 1.4 callers, which may also send trust and bond.
+function Adjust.adjust(id, change, relationship)
     local record, reason = eligible(id)
     if not record then return nil, reason end
-    local path, rule = validate(change)
+    local path, rule = validate(change, relationship == true)
     if path then return nil, "adjustment_invalid", path, rule end
     local persistence, utility = SC.Persistence, SC.GameplayUtil
     local ledger = persistence.copyAdjustmentLedger(record.addonAdjustments) or {}
     local measured, skills, day = {}, {}, nil
+    local native, nativeFields = {}, false
+    for field, value in pairs(change) do
+        if not relationshipFields[field] then native[field], nativeFields = value, true end
+    end
+    local shifting = change.trust ~= nil or change.bond ~= nil
     if change.skills then
         local invalidPerk
         skills, measured.skills, invalidPerk = persistence.prepareSkillAdjustment(record.actor, change.skills)
@@ -182,17 +219,48 @@ function Adjust.adjust(id, change)
             if used > 128 then return nil, "adjustment_invalid" end
         end
     end
-    local plan = SC.Vitals.prepareAdjustment(record.actor, change)
-    if not plan then return nil, "adjustment_invalid" end
-    local actual, runtime = transact(record, plan, skills, measured)
-    if actual == nil then return nil, "adjustment_invalid" end
-    if actual.health then measured.health = actual.health - plan.health.before end
-    if actual.needs then
-        measured.needs = {}
-        for field, value in pairs(actual.needs) do measured.needs[field] = value - plan.needs[field].before end
+    if shifting then
+        day = day or currentDay(utility)
+        if day == nil then return nil, "adjustment_invalid" end
+        local field = overspent(ledger, day, change)
+        if field then
+            return nil, "relationship_limit_reached", field,
+                "can change at most 10 per companion per game day across all add-ons"
+        end
+    end
+    local plan
+    if nativeFields then
+        plan = SC.Vitals.prepareAdjustment(record.actor, native)
+        if not plan then return nil, "adjustment_invalid" end
+    end
+    -- Trust and bond commit first because only their save write can fail
+    -- cleanly; a later native failure puts them back exactly.
+    local receipt
+    if shifting then
+        local shifted
+        shifted, receipt = SC.Commands.adjustRelationship(record.actor, change.trust, change.bond)
+        if not shifted then return nil, "adjustment_invalid" end
+        measured.trust, measured.bond = shifted.trust, shifted.bond
+    end
+    local runtime
+    if nativeFields then
+        local actual
+        actual, runtime = transact(record, plan, skills, measured)
+        if actual == nil then
+            if receipt and not SC.Commands.undoRelationship(receipt) and SC.Diagnostics then
+                SC.Diagnostics.report("companion-adjust", record.id, "relationship rollback found a newer state")
+            end
+            return nil, "adjustment_invalid"
+        end
+        if actual.health then measured.health = actual.health - plan.health.before end
+        if actual.needs then
+            measured.needs = {}
+            for field, value in pairs(actual.needs) do measured.needs[field] = value - plan.needs[field].before end
+        end
     end
     commitAdjustment(record, ledger, skills, day, measured)
-    runtime.adjustmentPending = nil
+    if runtime then runtime.adjustmentPending = nil end
+    if receipt then SC.Commands.finishRelationship(receipt) end
     return measured
 end
 

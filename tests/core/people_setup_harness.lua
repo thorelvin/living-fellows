@@ -171,4 +171,24 @@ invalid({ identity = identity, weapon = { type = "Base.Bandage" } }, "weapon.typ
 invalid({ identity = identity, appearance = { clothes = { "Base.Bandage" } } }, "appearance.clothes[1]")
 invalid({ identity = identity, weapon = { type = "Base.Crowbar", loaded = true } }, "weapon.loaded")
 
+-- API 1.4 starting relationship: whole numbers 0-50 seeded into the saved
+-- personality the command state reads first.
+local warm = assert(setup.validate({ identity = { gender = "female", personality = "brave" },
+    relationship = { trust = 30, bond = 12 } }))
+local warmProfile = assert(setup.profile("sc-people-warm", false, "test.people", "warm", warm))
+check(warmProfile.state.personality.trust == 30 and warmProfile.state.personality.bond == 12
+    and warmProfile.state.personality.profile.archetype == "brave", "starting trust and bond keep the personality")
+local trustOnly = assert(setup.validate({ identity = identity, relationship = { trust = 50 } }))
+local trustProfile = assert(setup.profile("sc-people-trust", false, "test.people", "trust", trustOnly))
+check(trustProfile.state.personality.trust == 50 and trustProfile.state.personality.bond == nil
+    and trustProfile.state.personality.profile == nil, "trust alone needs no personality")
+check(setup.profile("sc-people-none", false, "test.people", "none",
+    assert(setup.validate({ identity = identity }))).state == nil, "no relationship and no personality adds no state")
+invalid({ identity = identity, relationship = { trust = 51 } }, "relationship.trust")
+invalid({ identity = identity, relationship = { bond = -1 } }, "relationship.bond")
+invalid({ identity = identity, relationship = { trust = 2.5 } }, "relationship.trust")
+invalid({ identity = identity, relationship = { trust = 5, morale = 5 } }, "relationship.morale")
+invalid({ identity = identity, relationship = {} }, "relationship")
+invalid({ identity = identity, relationship = 20 }, "relationship")
+
 SC_TEST_REPORT = "PEOPLE_SETUP_PASS checks=" .. passed

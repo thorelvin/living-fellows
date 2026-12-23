@@ -14,9 +14,9 @@ function Views.list()
     return SC.CompanionView.listIds()
 end
 
-local function read(metric, id, includePeople, details)
+local function read(metric, id, includePeople, details, relationship)
     local started = nowMs and nowMs()
-    local ok, snapshot = pcall(SC.CompanionView.snapshot, id, nil, true, includePeople, details)
+    local ok, snapshot = pcall(SC.CompanionView.snapshot, id, nil, true, includePeople, details, relationship)
     if started ~= nil and recordMetric then
         recordMetric(metric, nil, math.max(0, nowMs() - started))
     end
@@ -28,12 +28,13 @@ function Views.get(id)
     return read("api.companions.get", id)
 end
 
-function Views.readCompanion(id)
-    return read("api.companions.get", id, false, true)
+-- relationship adds the API 1.4 trust and bond block for recruited companions.
+function Views.readCompanion(id, relationship)
+    return read("api.companions.get", id, false, true, relationship == true)
 end
 
-function Views.readPerson(id)
-    return read("api.people.get", id, true, true)
+function Views.readPerson(id, relationship)
+    return read("api.people.get", id, true, true, relationship == true)
 end
 
 function Views.bindCamp(reader)

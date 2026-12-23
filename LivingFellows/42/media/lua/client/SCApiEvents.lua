@@ -77,6 +77,10 @@ local hooks = {
         if fn then Lifecycle.on("game.ready", "api", fn)
         else Lifecycle.off("game.ready", "api") end
     end,
+    ["relationship.changed"] = function(fn)
+        if fn then Lifecycle.on("relationship.changed", "api", fn)
+        else Lifecycle.off("relationship.changed", "api") end
+    end,
 }
 
 local function id(value)
@@ -120,6 +124,15 @@ local function membersCopy(source)
 end
 
 local personEvents = { ["person.left"] = true, ["person.died"] = true, ["spawn.finished"] = true }
+local tiers = { cautious = true, ally = true, trusted = true, close = true, family = true }
+
+local function copyRelationship(source)
+    local trust, bond = source.trust, source.bond
+    if not id(source.id) or not tiers[source.tier]
+        or not SC.StableValue.isFinite(trust) or trust < 0 or trust > 100
+        or not SC.StableValue.isFinite(bond) or bond < 0 or bond > 100 then return end
+    return { id = source.id, trust = trust, bond = bond, tier = source.tier }
+end
 
 local function addonSource(value)
     return type(value) == "string" and value ~= "builtin"
@@ -166,6 +179,7 @@ end
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
+    if name == "relationship.changed" then return copyRelationship(source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}

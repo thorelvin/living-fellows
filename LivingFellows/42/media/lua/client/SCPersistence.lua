@@ -1722,7 +1722,20 @@ function persistence.copyAdjustmentLedger(source)
         end
         if count > 0 then result.skillDays = days end
     end
-    if result.stress or result.exactPassive or result.skillDays then return result end
+    -- Add-on trust and bond spent on one game day, in measured size (0-10).
+    -- A damaged amount counts as the whole day spent, never as a fresh budget.
+    local day = source.relationshipDay
+    if type(day) == "number" and finite(day, nil) ~= nil and day >= 0 and day == math.floor(day) then
+        local function used(value)
+            if value == nil then return 0 end
+            return type(value) == "number" and finite(value, nil) ~= nil and value >= 0 and value <= 10 and value or 10
+        end
+        local trust, bond = used(source.trustUsed), used(source.bondUsed)
+        if trust > 0 or bond > 0 then
+            result.relationshipDay, result.trustUsed, result.bondUsed = day, trust, bond
+        end
+    end
+    if result.stress or result.exactPassive or result.skillDays or result.relationshipDay then return result end
 end
 
 function persistence.isPersistentRecord(record)

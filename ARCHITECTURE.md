@@ -109,6 +109,14 @@ add-on IDs that have reached `game.ready` in the save, oldest first. It backs
 API 1.4's first-load flag. A loaded add-on's ID is never dropped, and an
 unreadable list is kept unchanged and reports no first load.
 
+Since 0.27.451, companion trust and bond changes reach add-ons as
+`relationship.changed`, published only by `SCCommands.reportRelationship` once
+the change is the live, saved command state. Staged copies report when their
+commit makes them live. An order handler changes the live state and may still
+roll back, so `issueOne` holds that actor's reports and reports once after the
+commit. Add-on trust and bond changes spend a per-companion daily budget kept
+in `record.addonAdjustments`.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop
