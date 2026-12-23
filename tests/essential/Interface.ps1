@@ -64,6 +64,7 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCUIBaseRefreshTests.lua'),
     (Join-Path $UI 'SCUICrisisControlsTests.lua'),
     (Join-Path $UI 'SCUISocialTests.lua'),
+    (Join-Path $UI 'SCUITalkTopicsTests.lua'),
     (Join-Path $UI 'SCHomeTripObservationTests.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),

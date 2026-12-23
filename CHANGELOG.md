@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.461 - API 1.4 groundwork: conversation topics in Talk and right-click menus
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-ons on the API 1.4 preview can offer a conversation as a topic. On a companion it shows in the Talk tab after Living Fellows' own choices, under Check in, Get to know or Support. On the add-on's own strangers and Folk it shows in the add-on's part of the right-click menu.
+- A topic that cannot start now is greyed, and its tooltip says why: "Get within 16 meters to talk.", "Deal with the danger first.", "Move to the same floor to talk.", "Finish this conversation first." or "They can't talk right now."
+- An add-on's Folk can open one of its conversations from their own menu.
+- Each add-on can offer up to 4 topics, and up to 16 show in all.
+- A companion busy with something around camp, such as sitting in a chair, reading or washing up, now stops and comes over when one of these conversations starts. Before, a companion sitting down never came, and the conversation closed after 30 seconds. A sleeping companion is not woken: their topics are greyed with "They can't talk right now."
+
 ## 0.27.460 - API 1.4 groundwork: the conversation window
 
 Bridge protocol 42.22-isocompanion-41.

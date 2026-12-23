@@ -16,7 +16,7 @@ local identityFields = { forename = true, surname = true, gender = true, persona
 local appearanceFields = { outfit = true, clothes = true }
 local clothingFields = { type = true, tint = true, texture = true, baseTexture = true }
 local placementFields = { rooms = true, roomContains = true, roadside = true, landmark = true }
-local choiceFields = { name = true, label = true, available = true, run = true }
+local choiceFields = { name = true, label = true, available = true, run = true, dialogue = true }
 local resultFields = { say = true, stage = true, ask = true, give = true }
 local personalities = { brave = true, caring = true, cautious = true, practical = true }
 
@@ -247,7 +247,9 @@ local function copyLines(value, copyText)
     return copy
 end
 
-local function copyMenu(value, copyText)
+-- options.dialogue: the add-on is on API 1.4, so a choice may open one of
+-- its conversations instead of running code.
+local function copyMenu(value, copyText, options)
     if value == nil then return {} end
     local seen = {}
     return copyList(value, "menu", 8, 0, function(choice, path)
@@ -261,13 +263,22 @@ local function copyMenu(value, copyText)
         if choice.available ~= nil and type(choice.available) ~= "function" then
             return reject(path .. ".available", "must be a function")
         end
-        if type(choice.run) ~= "function" then return reject(path .. ".run", "must be a function") end
+        if choice.dialogue ~= nil then
+            if not (options and options.dialogue) then return reject(path .. ".dialogue", "needs API 1.4") end
+            if not Stable.isAddonName(choice.dialogue) then
+                return reject(path .. ".dialogue", "must name one of the add-on's conversations")
+            end
+            if choice.run ~= nil then return reject(path, "must have either run or dialogue") end
+        elseif type(choice.run) ~= "function" then
+            return reject(path .. ".run", "must be a function")
+        end
         seen[choice.name] = true
-        return { id = choice.name, label = label, enabled = choice.available, choose = choice.run }
+        return { id = choice.name, label = label, enabled = choice.available, choose = choice.run,
+            dialogue = choice.dialogue }
     end)
 end
 
-function Definition.copy(value, owner, copyText)
+function Definition.copy(value, owner, copyText, options)
     local okay, reason, path, rule = fieldsFit(value, fields)
     if not okay then return nil, reason, path, rule end
     if not Stable.isAddonName(value.name) then return reject("name", "must be a valid name") end
@@ -291,7 +302,7 @@ function Definition.copy(value, owner, copyText)
     if not kit then return nil, kitReason, kitPath, kitRule end
     local lines, linesReason, linesPath, linesRule = copyLines(value.lines, copyText)
     if not lines then return nil, linesReason, linesPath, linesRule end
-    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu, copyText)
+    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu, copyText, options)
     if not menu then return nil, menuReason, menuPath, menuRule end
 
     identity.outfit, identity.extras = appearance.outfit, appearance.extras

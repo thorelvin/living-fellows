@@ -19,6 +19,11 @@ do
     local savedBind, savedRadioReset = SC.Persistence.bindWorldStore, SC.GridRadio.reset
     local savedOddballs = SC.Oddballs
     local folkBound, folkSealed, folkBoundAtSeal = false, false, false
+    local savedBinder, folkConversations = SC.AddonFolk.binder, nil
+    SC.AddonFolk.binder = function(guard, isPublic13, conversations)
+        folkConversations = conversations
+        return savedBinder(guard, isPublic13, conversations)
+    end
     SC.Oddballs = { seal = function()
         folkBoundAtSeal, folkSealed = folkBound, true
     end }
@@ -73,6 +78,9 @@ do
     Events.OnInitGlobalModData.fire(false)
     check(#lines == 1 and lines[1] == "OnInitGlobalModData failed",
         "next world's report clears old teardown and retains its own startup failure")
+    check(SC.ApiDialogue ~= nil and folkConversations == SC.ApiDialogue,
+        "Folk menu choices are given the API's conversation side")
+    SC.AddonFolk.binder = savedBinder
     SC.Diagnostics, SC.HandoverRescue = savedDiagnostics, savedRescue
     SC.Persistence.bindWorldStore, SC.GridRadio.reset = savedBind, savedRadioReset
     SC.Oddballs = savedOddballs

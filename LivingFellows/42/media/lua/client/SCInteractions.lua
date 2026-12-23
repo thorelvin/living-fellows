@@ -104,9 +104,7 @@ local function run(binding, group, entry)
     return false, "addon_callback_failed"
 end
 
-local function render(menu, facts)
-    if #ordered == 0 then return end
-    local row = facts and facts.row
+local function renderInteractions(menu, row)
     local record = row and current(row.id, row.actor)
     if not record then return end
     for _, group in ipairs(ordered) do
@@ -129,6 +127,13 @@ local function render(menu, facts)
             end
         end
     end
+end
+
+-- Since 0.27.461 the add-on's conversation topics follow in the same submenu.
+local function render(menu, facts)
+    local row = facts and facts.row
+    if #ordered > 0 then renderInteractions(menu, row) end
+    if SC.AddonDialogueTopics then SC.AddonDialogueTopics.renderMenu(menu, row) end
 end
 
 SC.OrderRegistry.defineMenu("person.tail", { { render = render } })

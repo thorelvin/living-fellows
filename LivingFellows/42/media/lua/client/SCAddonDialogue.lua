@@ -5,13 +5,15 @@
 -- is open. Nodes show text and choices; a choice may run the add-on's code
 -- and moves on, stays, or closes. Nothing is saved: progress lives in the
 -- add-on's own save data, and a reload starts with no conversation.
+-- Since 0.27.461 a conversation may be a topic, listed in a companion's Talk
+-- tab or a stranger's or Folk's right-click menu (SCAddonDialogueTopics).
 require "SCAddonText"
 local SC = LivingFellows
 local Dialogue = {}
 SC.AddonDialogue = Dialogue
 
 local RANGE_M, APPROACH_MS = 16, 30000
-local TEXT_BYTES = 189
+local TEXT_BYTES, LABEL_BYTES, OWNER_BYTES, TOPIC_LIMIT = 189, 48, 96, 16
 local ACTION = "addon_dialogue"
 -- LF's Talk approach and hold end with these; add-ons see the approved
 -- close reasons. Anything else (no way through, timed out) is distance.
@@ -21,6 +23,8 @@ local CANCEL_REASONS = {
 }
 
 local definitions = {}
+-- Topics in add-on ID order, then name; the add-ons' display names.
+local topics, ownerLabels = {}, {}
 local session, checking = nil, false
 local listeners = {}
 
@@ -65,7 +69,8 @@ end
 
 local function away(record)
     local actor = record.actor
-    if select(1, U().call(actor, "getVehicle")) ~= nil then return true end
+    -- Asleep: not woken for an add-on's conversation.
+    if select(1, U().call(actor, "getVehicle")) ~= nil or U().isSleeping(actor) then return true end
     if SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor) then return true end
     return SC.HomeTrip and type(SC.HomeTrip.isMemberId) == "function" and SC.HomeTrip.isMemberId(record.id) or false
 end
@@ -91,6 +96,21 @@ end
 
 local closeReason
 
+-- A companion busy with a camp activity (a chair, a book, a wash) stops it
+-- and comes over, as a camp job would make them; a refused stop is tried
+-- again once a second while they are on the way.
+local STOP_MS = 1000
+local function stopActivity(state)
+    local downtime = SC.Downtime
+    if not downtime or type(downtime.peek) ~= "function" or type(downtime.cancel) ~= "function" then return end
+    local quiet = downtime.peek(state.actor)
+    if not (quiet and quiet.active) then return end
+    local now = U().nowMs()
+    if now < (state.stopAt or 0) then return end
+    state.stopAt = now + STOP_MS
+    downtime.cancel(state.actor, "addon_dialogue")
+end
+
 -- Binds a definition copied at file load. Every text is checked now against
 -- the English catalog; hooks wrap the add-on's callbacks in its guard.
 function Dialogue.bind(owner, definition, hooks)
@@ -112,6 +132,67 @@ function Dialogue.bind(owner, definition, hooks)
     definitions[owner] = byName
     byName[definition.name] = { definition = definition, hooks = hooks }
     return true
+end
+
+-- A bound conversation's topic, after the conversation itself bound. The
+-- label is checked against English now; 16 topics bind in add-on ID order.
+function Dialogue.bindTopic(owner, name, ownerLabel)
+    local entry = definitions[owner] and definitions[owner][name]
+    local topic = entry and entry.definition.topic
+    if not topic then return nil, "dialogue_not_found", "topic", "needs a bound conversation" end
+    local label, reason, rule = SC.AddonText.copy(topic.label, LABEL_BYTES)
+    if not label then return nil, reason or "dialogue_invalid", "topic.label", rule end
+    if #topics >= TOPIC_LIMIT then
+        return nil, "dialogue_limit_reached", "topic", "allows 16 topics across add-ons"
+    end
+    if not ownerLabels[owner] then
+        local text
+        text, reason, rule = SC.AddonText.copy(ownerLabel, OWNER_BYTES)
+        if not text then return nil, reason or "dialogue_invalid", "topic", rule end
+        ownerLabels[owner] = text
+    end
+    topics[#topics + 1] = { owner = owner, name = name, label = label, under = topic.under,
+        available = topic.available, hooks = entry.hooks }
+    return true
+end
+
+local function topicOf(owner, name)
+    for _, topic in ipairs(topics) do
+        if topic.owner == owner and topic.name == name then return topic end
+    end
+end
+
+-- The add-on's own check, read-only: nothing may open, click or close.
+local function topicShown(topic, id)
+    if not topic.available then return true end
+    checking = true
+    local okay, value = topic.hooks.available(topic.available, id)
+    checking = false
+    return okay == true and value == true
+end
+
+-- The topics a person offers: "talk" lists a companion's under one of LF's
+-- three topics, "menu" a stranger's or Folk's own add-on's. Each topic's
+-- check runs; whether it can open now is readiness.
+function Dialogue.topics(id, place, under)
+    local list = {}
+    if #topics == 0 or checking or session and session.locked then return list end
+    local record = type(id) == "string" and current(id) or nil
+    if not record or (place == "talk") ~= (record.recruited == true) then return list end
+    -- A check's fifth error disables its add-on mid-list: walk a copy.
+    local all = {}
+    for index, topic in ipairs(topics) do all[index] = topic end
+    for _, topic in ipairs(all) do
+        if not topic.dropped and (place == "menu" or topic.under == under) and admits(record, topic.owner)
+            and topicShown(topic, id) and current(id, record.actor) == record then
+            local label = SC.AddonText.resolve(topic.label, LABEL_BYTES, true)
+            if label then
+                list[#list + 1] = { owner = topic.owner, name = topic.name, label = label,
+                    ownerLabel = SC.AddonText.resolve(ownerLabels[topic.owner], OWNER_BYTES) }
+            end
+        end
+    end
+    return list
 end
 
 local function finish(state, reason)
@@ -165,22 +246,56 @@ closeReason = function(state, player)
     if danger(state.actor, record) then return "danger" end
 end
 
-function Dialogue.open(owner, id, name)
+-- Why a conversation cannot open now, and for the Talk tab a finer cause
+-- (another floor, an expedition); or nil, the record and the player.
+local function refusal(owner, id, name)
     -- During the add-on's own checks or run a conversation is open already.
-    if session then return nil, "dialogue_busy" end
-    local entry = definitions[owner] and definitions[owner][name]
-    if not entry then return nil, "dialogue_not_found" end
+    if session or checking then return "dialogue_busy" end
+    if not (definitions[owner] and definitions[owner][name]) then return "dialogue_not_found" end
     local player, positioning = localPlayer(), SC.Positioning
-    if not player or U().isDead(player) or not positioning then return nil, "api_unavailable" end
+    if not player or U().isDead(player) or not positioning then return "api_unavailable" end
     local record = type(id) == "string" and current(id) or nil
-    if not record or not admits(record, owner) then return nil, "person_not_found" end
+    if not record or not admits(record, owner) then return "person_not_found" end
     local actor = record.actor
     if U().isDead(actor) or away(record) or select(1, U().call(player, "getVehicle")) ~= nil
         or positioning.activeConversation(actor) then
-        return nil, "person_unavailable"
+        local expedition = SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor)
+        return "person_unavailable", expedition and "expedition" or nil
     end
-    if not inRange(actor, player) then return nil, "person_too_far" end
-    if danger(actor, record) then return nil, "danger_nearby" end
+    if not inRange(actor, player) then
+        return "person_too_far", not U().sameFloor(actor, player) and "floor" or nil
+    end
+    if danger(actor, record) then return "danger_nearby" end
+    return nil, record, player
+end
+
+-- Whether a conversation could open now, without calling the add-on.
+function Dialogue.readiness(owner, id, name)
+    local reason, detail = refusal(owner, id, name)
+    if reason then return reason, detail end
+end
+
+function Dialogue.has(owner, name)
+    return type(name) == "string" and definitions[owner] ~= nil and definitions[owner][name] ~= nil
+end
+
+-- A click on a topic: LF's own readiness first, then the add-on's check
+-- again, then open. topic_unavailable means the check now says no, so the
+-- list is stale.
+function Dialogue.openTopic(owner, id, name)
+    local topic = topicOf(owner, name)
+    if not topic then return nil, "dialogue_not_found" end
+    local reason = refusal(owner, id, name)
+    if reason then return nil, reason end
+    if not topicShown(topic, id) then return nil, "topic_unavailable" end
+    return Dialogue.open(owner, id, name)
+end
+
+function Dialogue.open(owner, id, name)
+    local reason, record, player = refusal(owner, id, name)
+    if reason then return nil, reason end
+    local positioning, actor = SC.Positioning, record.actor
+    local entry = definitions[owner][name]
     local state = { owner = owner, name = name, id = id, actor = actor,
         definition = entry.definition, hooks = entry.hooks, phase = "approaching", view = 0 }
     session = state
@@ -210,6 +325,7 @@ function Dialogue.open(owner, id, name)
         session = nil
         return nil, "person_unavailable"
     end
+    stopActivity(state)
     wake(true)
     changed()
     return true
@@ -307,6 +423,7 @@ function Dialogue.pulse()
         finish(state, reason)
         return true
     end
+    if state.phase == "approaching" then stopActivity(state) end
     if state.phase == "open" and not SC.Positioning.holdConversation(state.actor, ACTION) then
         -- Another of LF's conversations took the person over.
         finish(state, "player")
@@ -314,8 +431,16 @@ function Dialogue.pulse()
     return true
 end
 
+-- A disabled add-on: its open conversation closes and its topics leave the
+-- lists (opening is refused as api_unavailable from then on).
 function Dialogue.dropOwner(owner)
     if session and session.owner == owner then finish(session, "disabled") end
+    for index = #topics, 1, -1 do
+        if topics[index].owner == owner then
+            topics[index].dropped = true
+            table.remove(topics, index)
+        end
+    end
 end
 
 -- Teardown: the conversation ends with no event. Definitions bind once at
@@ -330,7 +455,7 @@ function Dialogue.reset()
 end
 
 function Dialogue._unbindForTests()
-    definitions, listeners = {}, {}
+    definitions, listeners, topics, ownerLabels = {}, {}, {}, {}
 end
 
 function Dialogue.isOpen()

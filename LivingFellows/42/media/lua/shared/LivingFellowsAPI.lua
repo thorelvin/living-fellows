@@ -986,7 +986,7 @@ local function registerFolk(record, definition)
     local translationChecks = {}
     local entry, why, path, rule = SC.FolkDefinition.copy(definition, record.id, function(value, maximumBytes, field)
         return registrationText(value, maximumBytes, field, translationChecks)
-    end)
+    end, { dialogue = Host.isPublic14(record) })
     if not entry then return fieldFailure(record.id, false, why or "folk_definition_invalid", path, rule) end
     if record.folkIds and record.folkIds[entry.id] then
         return fieldFailure(record.id, false, "folk_name_taken", "name", "is already queued")

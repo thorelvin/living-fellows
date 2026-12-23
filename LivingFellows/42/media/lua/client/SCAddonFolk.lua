@@ -121,7 +121,9 @@ local function recruitmentPerson(group, id)
     return record, actor
 end
 
-function AddonFolk.binder(guard, isPublic13)
+-- conversations: the API's dialogue side (readiness, open), for menu
+-- choices that open one of the add-on's conversations (API 1.4).
+function AddonFolk.binder(guard, isPublic13, conversations)
     return function(record, definition)
         local id = definition.id
         local moves = SC.FolkMoves.style(definition.moves)
@@ -170,15 +172,25 @@ function AddonFolk.binder(guard, isPublic13)
             return current == companion and currentActor == actor
         end
 
+        -- A conversation choice (API 1.4) is listed while its conversation is
+        -- bound, and enabled only while it could open now.
+        local function conversation(choice, actor)
+            local dialogue = SC.AddonDialogue
+            if not conversations or not dialogue or not dialogue.has(record.id, choice.dialogue) then return nil end
+            return conversations.readiness(record, SC.Registry.idOf(actor), choice.dialogue) == nil
+        end
+
         function behavior.menuOptions(group, player, sourceActor)
-            local story = interaction(group, player, id, sourceActor)
+            local story, actor = interaction(group, player, id, sourceActor)
             if not story or SC.FolkExchange.blocked(group) then return {} end
             local options = {}
             for _, choice in ipairs(definition.menu) do
                 local label = displayText(choice.label, 48)
-                if label then
+                local ready = true
+                if choice.dialogue then ready = conversation(choice, actor) end
+                if label and ready ~= nil then
                     options[#options + 1] = {
-                        id = choice.id, label = label, enabled = allows(choice, story, group) == true,
+                        id = choice.id, label = label, enabled = ready and allows(choice, story, group) == true,
                     }
                 end
             end
@@ -202,6 +214,16 @@ function AddonFolk.binder(guard, isPublic13)
             if choiceId == START_TRIAL then return SC.FactionRecruitment.startTrial(group, player, false) end
             local choice = choices[choiceId]
             if not choice or not allows(choice, story, group) then return false, "folk_choice_unavailable" end
+            if choice.dialogue then
+                if not conversations then return false, "folk_choice_unavailable" end
+                local opened, why = conversations.open(record, SC.Registry.idOf(actor), choice.dialogue)
+                if opened ~= true then
+                    reportChoice(id, group, choice.id, why)
+                    return false, why
+                end
+                SC.Oddballs.markMet(group, "faction", actor)
+                return true
+            end
             local ok, raw = guard(record, "folk", id .. "." .. choice.id .. ".choose",
                 choice.choose, snapshot(story), context(group))
             if not ok then return false, raw end

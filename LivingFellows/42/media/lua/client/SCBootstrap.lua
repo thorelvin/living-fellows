@@ -285,6 +285,7 @@ require "SCPlaces"
 require "SCPlaceClearing"
 require "SCAddonDialogue"
 require "SCAddonDialogueUI"
+require "SCAddonDialogueTopics"
 require "SCSupport"
 require "SCUI"
 require "SCViewControl"
@@ -715,7 +716,7 @@ local function onInitGlobalModData(isNewGame)
             SC.ApiHost.bindSearch(SC.SupplyCategories.add)
         end
         if SC.ApiHost.bindFolk and SC.ApiHost.hasAddons() then
-            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13))
+            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13, SC.ApiDialogue))
         end
         SC.ApiHost.seal()
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then

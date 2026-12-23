@@ -2,13 +2,19 @@
 -- API 1.4 lf.dialogue.define: author-time checks for a small branching
 -- conversation. A definition is copied whole at file load; its translation
 -- keys are checked again against the English catalog when it binds at seal.
+-- Since 0.27.461 a conversation may offer itself as a topic: in a companion's
+-- Talk tab under one of LF's three topics, and in the right-click menu of the
+-- add-on's own strangers and Folk.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 local Definitions = {}
 SC.ApiDialogueDefinitions = Definitions
 
 local LIMIT, NODES, CHOICES, LINES, TEXT_BYTES = 16, 32, 8, 4, 189
-local definitionFields = { name = true, start = true, nodes = true }
+local TOPICS, LABEL_BYTES = 4, 48
+local definitionFields = { name = true, start = true, nodes = true, topic = true }
+local topicFields = { label = true, under = true, available = true }
+local UNDER = { check_in = true, get_to_know = true, support = true }
 local nodeFields = { text = true, choices = true }
 local choiceFields = { label = true, next = true, close = true, available = true, run = true }
 
@@ -37,9 +43,9 @@ local function sortedKeys(value)
     return keys
 end
 
-local function copyText(host, value, path)
+local function copyText(host, value, path, bytes)
     -- Plain text and translation keys; a key is checked again at seal.
-    local text, reason, rule = host.registrationText(value, TEXT_BYTES, path, {})
+    local text, reason, rule = host.registrationText(value, bytes or TEXT_BYTES, path, {})
     if not text then return nil, reason or "dialogue_invalid", path, rule end
     return text
 end
@@ -107,6 +113,22 @@ local function copyNode(host, value, path, nodes)
     return { text = text, choices = choices }
 end
 
+-- The Talk topic: a label, one of LF's three topics, an optional check.
+local function copyTopic(host, value)
+    if not plain(value) then return nil, "dialogue_invalid", "topic", "must be a plain table" end
+    local field = host.unexpectedField(value, topicFields)
+    if field then return nil, "dialogue_invalid", "topic." .. field, "is not a topic field" end
+    local label, reason, path, rule = copyText(host, value.label, "topic.label", LABEL_BYTES)
+    if not label then return nil, reason, path, rule end
+    if not UNDER[value.under] then
+        return nil, "dialogue_invalid", "topic.under", "must be check_in, get_to_know or support"
+    end
+    if value.available ~= nil and type(value.available) ~= "function" then
+        return nil, "dialogue_invalid", "topic.available", "must be a function"
+    end
+    return { label = label, under = value.under, available = value.available }
+end
+
 -- Returns a defensive copy, or nil, reason, field path, rule.
 function Definitions.copy(host, value)
     if not plain(value) then return nil, "dialogue_invalid", "definition", "must be a plain table" end
@@ -132,7 +154,13 @@ function Definitions.copy(host, value)
     if type(value.start) ~= "string" or not nodes[value.start] then
         return nil, "dialogue_invalid", "start", "must name a node of this conversation"
     end
-    return { name = value.name, start = value.start, nodes = nodes }
+    local topic
+    if value.topic ~= nil then
+        local reason, path, rule
+        topic, reason, path, rule = copyTopic(host, value.topic)
+        if not topic then return nil, reason, path, rule end
+    end
+    return { name = value.name, start = value.start, nodes = nodes, topic = topic }
 end
 
 function Definitions.define(record, value)
@@ -149,6 +177,15 @@ function Definitions.define(record, value)
     end
     if entries and #entries >= LIMIT then
         return host.fieldFailure(record.id, false, "dialogue_limit_reached", "name", "allows up to 16 per add-on")
+    end
+    if copy.topic then
+        local topics = 0
+        for _, entry in ipairs(entries or {}) do
+            if entry.topic then topics = topics + 1 end
+        end
+        if topics >= TOPICS then
+            return host.fieldFailure(record.id, false, "dialogue_limit_reached", "topic", "allows up to 4 topics per add-on")
+        end
     end
     if not entries then
         entries = {}

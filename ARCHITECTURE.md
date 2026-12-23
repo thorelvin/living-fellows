@@ -256,6 +256,33 @@ button does nothing. The X, Escape (`isKeyConsumed`) and gamepad B call
 `close()` (reason `player`). The window takes and returns the gamepad focus.
 A reload (`AddonDialogue.reset`) tells it to go without an event.
 
+Since 0.27.461, a conversation may carry `topic = { label, under, available }`:
+a label of up to 48 bytes and one of LF's three Talk topics (`check_in`,
+`get_to_know`, `support`). An add-on gets 4 topics; 16 bind in all, in add-on
+ID order, at seal (`AddonDialogue.bindTopic`; an unbound topic leaves its
+conversation bound). `AddonDialogue.topics(id, "talk", under)` lists a
+companion's topics and `topics(id, "menu")` a stranger's or Folk's own add-on's.
+Each listing runs the add-on's `available(id)` read-only: under the busy flag,
+so it can neither open nor close anything. The list is empty during a check or
+while a choice's code runs. `readiness(owner, id, name)` is LF's own check (range,
+floor, danger, an expedition, another conversation) and never calls the add-on.
+`openTopic` runs readiness first, then the add-on's check again, then `open`.
+`SCAddonDialogueTopics` draws them: Talk tab buttons after LF's own choices
+(`SCUIDetail:buildTalk`), rechecking readiness every 500 ms in their own
+prerender to grey them with LF's reason; and entries in the add-on's
+`addon.interactions:<id>` submenu after its 1.3 interactions, greyed with
+`SC.ContextMenu.reason`. A topic check the add-on's guard disables mid-list
+drops its add-on's topics (`dropOwner`); the walk is over a copy. A Folk menu
+choice may name `dialogue` instead of `run` (1.4 add-ons only, checked by
+`SCFolkDefinition.copy`'s `options.dialogue`); `SCAddonFolk` greys it with
+`SC.ApiDialogue.readiness` and opens it with `SC.ApiDialogue.open`, so a
+disabled dialogue area refuses it as `api_unavailable`. Downtime owns a
+companion in a camp activity and answers a conversation only in place, which
+add-on conversations do not allow. So `open` ends that activity with
+`Downtime.cancel(actor, "addon_dialogue")`, the same release a camp job uses,
+and the model's pulse tries again once a second while the person is still on
+the way. An asleep companion is unavailable and is not woken.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

@@ -67,6 +67,7 @@ function Element:getHeight() return self.height end
 function Element:setHeight(value) self.height = value end
 function Element:bringToTop() self.onTop = true end
 function Element:setAlwaysOnTop(value) self.alwaysOnTop = value end
+function Element:setEnable(value) self.enable = value end
 function Element:setWantKeyEvents(value) self.wantKeys = value end
 function Element:drawText(text, x, y) F.drawn[#F.drawn + 1] = { text = text, x = x, y = y, owner = self } end
 function Element:prerender() end

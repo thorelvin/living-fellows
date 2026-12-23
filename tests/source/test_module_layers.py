@@ -49,7 +49,7 @@ API_FEATURE_MEMBERS = {
     "client/SCPlaces.lua": {"watch", "unwatch", "describe", "dropOwner"},
     "client/SCPeopleEscort.lua": {"start", "stop", "status", "dropOwner", "isEscorted"},
     "client/SCPlaceClearing.lua": {"start", "status", "dropOwner"},
-    "client/SCAddonDialogue.lua": {"bind", "open", "dropOwner"},
+    "client/SCAddonDialogue.lua": {"bind", "bindTopic", "open", "readiness", "dropOwner"},
     "client/SCInteractions.lua": {"register"},
     "client/SCContextMenu.lua": {"group", "action"},
     "client/SCCommands.lua": {"issue", "peekExisting"},

@@ -31,6 +31,11 @@ Host.bindAtSeal("dialogue", function(record)
         else
             reason, path, rule = "api_unavailable", "definition", "conversations are unavailable"
         end
+        -- A topic that cannot bind (one too many, an untranslated label)
+        -- leaves the conversation itself bound.
+        if bound and definition.topic then
+            bound, reason, path, rule = dialogue.bindTopic(record.id, definition.name, record.name)
+        end
         if not bound then
             Host.fieldFailure(record.id .. ":" .. definition.name, false, reason,
                 path or "definition", (rule or "could not bind") .. " (" .. reason .. ")")
@@ -44,6 +49,13 @@ function Api.open(record, id, name)
     if not active(record) or not dialogue then return false, "api_unavailable" end
     local opened, reason = dialogue.open(record.id, id, name)
     return opened == true, reason
+end
+
+-- For LF's own menus (Folk choices): why it cannot open now, or nil.
+function Api.readiness(record, id, name)
+    local dialogue = SC.AddonDialogue
+    if not active(record) or not dialogue then return "api_unavailable" end
+    return dialogue.readiness(record.id, id, name)
 end
 
 Host.onDisable("dialogue", function(record)

@@ -125,6 +125,19 @@ the run's `cache/Screenshots`. The probe clicks the window's own buttons, then
 reopens the conversation twice, closing it with the title bar's X and then
 with Escape. Each must remove the window at once and report `player`, and the
 `distance` close must remove the window too.
+Since 0.27.461 the add-on also defines a second conversation as a topic under
+Check in. In LF's real Talk tab for the companion its button must show,
+enabled, after the add-on's check ran for that companion
+(`lf-dialogue-topic-tab.png`). With the player 20 m away it must grey within
+two seconds with "Get within 16 meters to talk." (`lf-dialogue-topic-far.png`).
+Back in range, a click must check again and open it. If the companion is busy
+with a camp activity (often a chair by then), they must stop it and come over:
+the check reports what they were doing (`was=`) and how long the walk took. Its
+Leave choice must close it as `finished`. Then the add-on spawns its own stranger 3 to 6 m away.
+The real right-click menu (`fillWorldObjectContextMenu`) must hold the topic
+in the add-on's submenu, enabled; choosing it must open the conversation with
+that stranger, titled with their name (`lf-dialogue-topic-stranger.png`), and
+Leave must close it as `finished`.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager

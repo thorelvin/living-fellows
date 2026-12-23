@@ -11,6 +11,10 @@
 -- buttons are clicked. Reopened, the window's X and then Escape close it
 -- as the player. Reopened once more, the player steps 20 m away and it
 -- closes as distance, taking the window with it.
+-- From 0.27.461 a second conversation is a topic: it shows in the real Talk
+-- tab under Check in, greys with LF's reason while the player is 20 m off,
+-- and opens on a click. Then the add-on's own stranger appears and the same
+-- topic is chosen from the real right-click menu.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local NAME = "probe"
@@ -32,8 +36,8 @@ local function configured(key)
 end
 
 -- Registration has to happen while the game loads, before add-ons seal.
-local addon, registerFailure, defined, defineWhy
-local runs = 0
+local addon, registerFailure, defined, defineWhy, topicDefined, topicWhy
+local runs, topicIds = 0, {}
 if configured("dialogue_probe") == "true" then
     local SC = LivingFellows
     if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
@@ -50,6 +54,10 @@ if configured("dialogue_probe") == "true" then
                 } },
                 more = { text = "Live probe, second node.", choices = { { label = "Done", close = true } } },
             } })
+            topicDefined, topicWhy = addon.dialogue.define({ name = "topic", start = "a", nodes = {
+                a = { text = "Live probe topic.", choices = { { label = "Leave", close = true } } },
+            }, topic = { label = "Ask about the probe", under = "check_in",
+                available = function(id) topicIds[#topicIds + 1] = id; return true end } })
         end
     else
         registerFailure = "preview_unavailable"
@@ -109,6 +117,12 @@ local function labels(view)
     return table.concat(list, "|")
 end
 
+local function quietKind(SC, actor)
+    local quiet = SC.Downtime and type(SC.Downtime.peek) == "function" and SC.Downtime.peek(actor) or nil
+    local active = quiet and quiet.active
+    return active and active.kind or nil
+end
+
 -- What the companion is doing: the decision loop, navigation, LF's
 -- conversation and the latest look around.
 local function trace(SC, s, player)
@@ -126,6 +140,8 @@ local function trace(SC, s, player)
         .. "/" .. tostring(conversation and conversation.onReady ~= nil)
         .. " threats=" .. tostring(snapshot.threatCount) .. "/" .. tostring(snapshot.immediateCount)
         .. "/" .. tostring(snapshot.humanThreat ~= nil)
+        .. " downtime=" .. tostring(quietKind(SC, s.actor))
+        .. " chair=" .. tostring(s.actor:isSittingOnFurniture()) .. " ground=" .. tostring(s.actor:isSitOnGround())
 end
 
 -- The real window, checked against the screen: on it, titled, one button
@@ -145,6 +161,42 @@ local function windowReport(expectedButtons)
     return okay, "title=" .. tostring(window.title) .. " visible=" .. tostring(window:isVisible())
         .. " box=" .. window:getX() .. "," .. window:getY() .. "," .. window:getWidth() .. "x" .. window:getHeight()
         .. " screen=" .. core:getScreenWidth() .. "x" .. core:getScreenHeight() .. " buttons=" .. table.concat(buttons, "|")
+end
+
+-- A control anywhere in a panel's tree.
+local function find(root, predicate)
+    if not root then return nil end
+    if predicate(root) then return root end
+    for _, child in pairs(root.children or {}) do
+        local match = find(child, predicate)
+        if match then return match end
+    end
+end
+
+local function topicButton()
+    return find(LivingFellows.UI.instance, function(control) return control.lfOwner == "live.probe" end)
+end
+
+-- An option anywhere in a context menu's submenus, by LF's menu key.
+local function findOption(menu, key, depth)
+    if not menu or depth > 6 then return nil end
+    for _, option in ipairs(menu.options or {}) do
+        if type(option) == "table" then
+            if option.scMenuKey == key then return option end
+            if option.subOption then
+                local found = findOption(menu:getSubMenu(option.subOption), key, depth + 1)
+                if found then return found end
+            end
+        end
+    end
+end
+
+local function awaySquare(U, player)
+    local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+    for _, offset in ipairs({ { 20, 0 }, { -20, 0 }, { 0, 20 }, { 0, -20 } }) do
+        local square = squareAt(x + offset[1], y + offset[2], z)
+        if square and U.isSquareFree(square) then return square end
+    end
 end
 
 local function clickButton(label)
@@ -356,12 +408,7 @@ function Probe.step(H, current, check, result, setPhase)
             return
         end
         -- The player walks off: 20 m along a clear square on this floor.
-        local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
-        local away
-        for _, offset in ipairs({ { 20, 0 }, { -20, 0 }, { 0, 20 }, { 0, -20 } }) do
-            local square = squareAt(x + offset[1], y + offset[2], z)
-            if not away and square and U.isSquareFree(square) then away = square end
-        end
+        local away = awaySquare(U, player)
         if not away then return fail("site", "no free square 20 m from the player") end
         s.home = { x = player:getX(), y = player:getY(), z = player:getZ() }
         player:teleportTo(away:getX() + 0.5, away:getY() + 0.5, away:getZ())
@@ -377,7 +424,164 @@ function Probe.step(H, current, check, result, setPhase)
             "events=" .. (#s.closed - s.heard) .. " reason=" .. tostring(last and last.reason)
                 .. " after=" .. (current - H.phaseStartedAt) .. "ms")
         restore(H, s)
-        setPhase("finish", current)
+        setPhase("dialogue_topic_tab", current)
+        return
+    end
+    -- 0.27.461: the topic in LF's real Talk tab.
+    if H.phase == "dialogue_topic_tab" then
+        if topicDefined ~= true then return fail("topic_define", tostring(topicWhy)) end
+        if not s.panel then
+            if not waited(2000) then return end
+            s.panel = SC.UI.open("talk", s.id)
+            if not s.panel or not s.panel.detail then return fail("topic_tab", "the panel did not open") end
+            s.panel.detail.talkTopic = "check_in"
+            s.panel.detail:rebuild()
+            return
+        end
+        if not waited(4000) then return end
+        local button = topicButton()
+        check("dialogue_topic_tab", button ~= nil and button.title == "Ask about the probe" and button.enable == true
+                and button:isVisible() and topicIds[#topicIds] == s.id,
+            "button=" .. tostring(button and button.title) .. " enabled=" .. tostring(button and button.enable)
+                .. " checks=" .. #topicIds .. " id=" .. tostring(topicIds[#topicIds]))
+        if not button then return fail("topic_tab", "no topic button in the Talk tab") end
+        getCore():TakeFullScreenshot("lf-dialogue-topic-tab.png")
+        local away = awaySquare(U, player)
+        if not away then return fail("site", "no free square 20 m from the player") end
+        s.home = { x = player:getX(), y = player:getY(), z = player:getZ() }
+        player:teleportTo(away:getX() + 0.5, away:getY() + 0.5, away:getZ())
+        setPhase("dialogue_topic_far", current)
+        return
+    end
+    if H.phase == "dialogue_topic_far" then
+        if not waited(2000) then return end
+        local button = topicButton()
+        check("dialogue_topic_greyed", button ~= nil and button.enable == false
+                and button.tooltip == "Get within 16 meters to talk.",
+            "enabled=" .. tostring(button and button.enable) .. " tooltip=" .. tostring(button and button.tooltip))
+        getCore():TakeFullScreenshot("lf-dialogue-topic-far.png")
+        player:teleportTo(s.home.x, s.home.y, s.home.z)
+        s.home = nil
+        setPhase("dialogue_topic_click", current)
+        return
+    end
+    if H.phase == "dialogue_topic_click" then
+        if not waited(2000) then return end
+        local button = topicButton()
+        if not button or button.enable ~= true then
+            return fail("topic_click", "button=" .. tostring(button) .. " enabled=" .. tostring(button and button.enable)
+                .. " tooltip=" .. tostring(button and button.tooltip))
+        end
+        s.heard, s.checks = #s.closed, #topicIds
+        -- Busy with a camp activity (a chair, a book) they stop and come over.
+        s.wasDoing = quietKind(SC, s.actor) or "none"
+        button:forceClick()
+        local view = Dialogue.current()
+        check("dialogue_topic_opens", view ~= nil and view.name == "topic" and view.id == s.id
+                and #topicIds == s.checks + 1,
+            "view=" .. tostring(view and view.name) .. " checks=" .. (#topicIds - s.checks))
+        if not view then return fail("topic_click", "nothing opened") end
+        setPhase("dialogue_topic_open", current)
+        return
+    end
+    if H.phase == "dialogue_topic_open" or H.phase == "dialogue_stranger_open" then
+        local view = Dialogue.current()
+        if not view then
+            local last = s.closed[#s.closed]
+            return fail(H.phase, "closed early: events=" .. (#s.closed - (s.heard or 0)) .. " reason="
+                .. tostring(last and last.reason) .. " after=" .. (current - H.phaseStartedAt) .. "ms shownAt="
+                .. tostring(s.shownAt and current - s.shownAt) .. " " .. trace(SC, s, player))
+        end
+        if view.node == nil then
+            if waited(30000) then return fail(H.phase, "no arrival after 30 s " .. trace(SC, s, player)) end
+            return
+        end
+        -- Let the new window draw before it is checked and captured.
+        if not s.shownAt then s.shownAt = current end
+        if current - s.shownAt < 700 then return end
+        s.shownAt = nil
+        local shown, report = windowReport("Leave")
+        local stranger = H.phase == "dialogue_stranger_open"
+        if stranger then
+            -- The window's title is the stranger's name.
+            local window = SC.AddonDialogueUI.window()
+            shown = window ~= nil and window:isVisible() and window.title == "Menu Tester"
+            getCore():TakeFullScreenshot("lf-dialogue-topic-stranger.png")
+        end
+        check(H.phase .. "_window", shown and view.text[1] == "Live probe topic."
+                and (stranger or quietKind(SC, s.actor) == nil),
+            report .. (stranger and "" or " was=" .. tostring(s.wasDoing) .. " walked="
+                .. (current - H.phaseStartedAt) .. "ms now=" .. tostring(quietKind(SC, s.actor))))
+        s.heard = #s.closed
+        clickButton("Leave")
+        setPhase(stranger and "dialogue_stranger_closed" or "dialogue_topic_closed", current)
+        return
+    end
+    if H.phase == "dialogue_topic_closed" or H.phase == "dialogue_stranger_closed" then
+        local last = s.closed[#s.closed]
+        if #s.closed == s.heard and not waited(5000) then return end
+        local stranger = H.phase == "dialogue_stranger_closed"
+        check(H.phase, #s.closed == s.heard + 1 and last.name == "topic" and last.reason == "finished"
+                and last.id == (stranger and s.strangerId or s.id) and not Dialogue.isOpen(),
+            "events=" .. (#s.closed - s.heard) .. " name=" .. tostring(last and last.name)
+                .. " reason=" .. tostring(last and last.reason))
+        if stranger then
+            restore(H, s)
+            setPhase("finish", current)
+        else
+            pcall(SC.UI.close)
+            setPhase("dialogue_stranger_spawn", current)
+        end
+        return
+    end
+    -- The add-on's own stranger: the topic in the real right-click menu.
+    if H.phase == "dialogue_stranger_spawn" then
+        if not s.spawn then
+            if not waited(1500) then return end
+            local square = startSquare(U, player, 3, 6)
+            if not square then return fail("site", "no clear line 3 to 6 m from the player") end
+            s.spawn, s.spawnWhy = addon.people.spawn({ how = "appear", recruited = false, key = "talker",
+                at = { x = square:getX(), y = square:getY(), z = square:getZ() },
+                identity = { gender = "male", forename = "Menu", surname = "Tester" }, stayGameHours = 24 })
+            if not s.spawn then return fail("stranger_spawn", tostring(s.spawnWhy)) end
+            return
+        end
+        local state, value = addon.people.spawnStatus(s.spawn)
+        if state == "pending" and not waited(20000) then return end
+        if state ~= "spawned" then return fail("stranger_spawn", tostring(state) .. " " .. tostring(value)) end
+        s.strangerId = value
+        setPhase("dialogue_stranger_menu", current)
+        return
+    end
+    if H.phase == "dialogue_stranger_menu" then
+        if not waited(3000) then return end
+        -- A right-click on the stranger: their body is among the clicked objects.
+        local record = SC.Registry.byId(s.strangerId)
+        if not record or not record.actor then return fail("stranger_menu", "no stranger actor") end
+        local context = ISContextMenu.get(0, 200, 200)
+        SC.UIContext.fillWorldObjectContextMenu(0, context, { record.actor }, false)
+        local option = findOption(context, "addon.topic:live.probe:topic", 1)
+        local names = {}
+        for _, row in ipairs(context.options or {}) do
+            if type(row) == "table" then names[#names + 1] = tostring(row.name) end
+        end
+        check("dialogue_stranger_menu", option ~= nil and option.name == "Ask about the probe" and not option.isDisabled,
+            "option=" .. tostring(option and option.name) .. " disabled=" .. tostring(option and option.isDisabled)
+                .. " top=" .. table.concat(names, " / "))
+        if not option then
+            pcall(function() context:setVisible(false) end)
+            return fail("stranger_menu", "no topic in the right-click menu")
+        end
+        s.heard, s.checks = #s.closed, #topicIds
+        local okay, why = pcall(option.onSelect, option.target, option.param1, option.param2, option.param3)
+        pcall(function() context:setVisible(false) end)
+        local view = Dialogue.current()
+        check("dialogue_stranger_opens", okay and view ~= nil and view.name == "topic" and view.id == s.strangerId
+                and topicIds[#topicIds] == s.strangerId,
+            "ok=" .. tostring(okay) .. "/" .. tostring(why) .. " view=" .. tostring(view and view.name)
+                .. " id=" .. tostring(view and view.id))
+        if not view then return fail("stranger_menu", "nothing opened") end
+        setPhase("dialogue_stranger_open", current)
         return
     end
 end

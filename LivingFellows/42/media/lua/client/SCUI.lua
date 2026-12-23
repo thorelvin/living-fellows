@@ -719,6 +719,7 @@ local function makeButtonTranslucent(button)
     button.backgroundColorMouseOver = { r = 0.28, g = 0.30, b = 0.25,
         a = configuredOpacity(1.18, 0.48, 0.9) }
 end
+UI.makeButtonTranslucent = makeButtonTranslucent
 
 local signatureExcludedFields = {
     actor = true,
@@ -3763,6 +3764,8 @@ function SCUIDetail:buildTalk(panel, row)
         local descriptor = SC.Interaction.descriptor(choice.action)
         y = self:addCommand(panel, y, descriptor.key, choice.action)
     end
+    -- Add-on conversation topics filed under this topic.
+    if SC.AddonDialogueTopics then y = SC.AddonDialogueTopics.build(self, panel, y, row, topic) end
     if SC.UISocial then y = SC.UISocial.build(self, panel, y + 4, row) end
     local portraitY = y
     local portraitHeight = 104
