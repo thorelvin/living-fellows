@@ -3040,5 +3040,6 @@
     "UI_SC_Social_new_stage": "Now %1.",
     "UI_SC_ModOptions_EmmaMissedLog": "Record misunderstood EMMA messages locally",
     "UI_SC_ModOptions_EmmaMissedLog_Tooltip": "Keep up to 600 misunderstood messages in two local text files under Zomboid/Lua/LivingFellows. Nothing is uploaded. Care conversations, names and saved notes are excluded. Disable this option to stop recording.",
-    "UI_SC_AddonOrder_Group": "%1 (squad)"
+    "UI_SC_AddonOrder_Group": "%1 (squad)",
+    "UI_SC_Dialogue_Refused": "You can't do that now."
 }

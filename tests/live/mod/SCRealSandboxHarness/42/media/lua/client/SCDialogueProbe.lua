@@ -6,7 +6,11 @@
 -- them over, the first node opens on arrival, and they stay and face the
 -- player well past LF's five-second hold. One choice runs the add-on's code
 -- and moves on, a close choice finishes it, and dialogue.closed says so.
--- Reopened, the player steps 20 m away and it closes as distance.
+-- From 0.27.460 the run goes through LF's conversation window: it appears
+-- on arrival with the companion's name, a screenshot is taken, and its real
+-- buttons are clicked. Reopened, the window's X and then Escape close it
+-- as the player. Reopened once more, the player steps 20 m away and it
+-- closes as distance, taking the window with it.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local NAME = "probe"
@@ -124,6 +128,56 @@ local function trace(SC, s, player)
         .. "/" .. tostring(snapshot.humanThreat ~= nil)
 end
 
+-- The real window, checked against the screen: on it, titled, one button
+-- per choice.
+local function windowReport(expectedButtons)
+    local UI = LivingFellows.AddonDialogueUI
+    local window = UI and UI.window()
+    if not window then return false, "window=nil" end
+    local core = getCore()
+    local inside = window:getX() >= 0 and window:getY() >= 0
+        and window:getX() + window:getWidth() <= core:getScreenWidth()
+        and window:getY() + window:getHeight() <= core:getScreenHeight()
+    local buttons = {}
+    for _, button in ipairs(window.lfButtons or {}) do buttons[#buttons + 1] = table.concat(button.lfLines, " ") end
+    local okay = window.javaObject ~= nil and window:isVisible() and inside and window.title == "Talk Tester"
+        and table.concat(buttons, "|") == expectedButtons
+    return okay, "title=" .. tostring(window.title) .. " visible=" .. tostring(window:isVisible())
+        .. " box=" .. window:getX() .. "," .. window:getY() .. "," .. window:getWidth() .. "x" .. window:getHeight()
+        .. " screen=" .. core:getScreenWidth() .. "x" .. core:getScreenHeight() .. " buttons=" .. table.concat(buttons, "|")
+end
+
+local function clickButton(label)
+    local window = LivingFellows.AddonDialogueUI.window()
+    for _, button in ipairs(window and window.lfButtons or {}) do
+        if table.concat(button.lfLines, " ") == label then
+            button:forceClick()
+            return true
+        end
+    end
+    return false
+end
+
+-- Opens the conversation again and waits for the first node: "open" once
+-- it shows, nil while waiting, or a failure.
+local function reopen(s, current, started)
+    if not s.again then
+        if current - started < 2000 then return nil end
+        local opened, why = s.addon.dialogue.open(s.id, NAME)
+        if opened ~= true then return "open: " .. tostring(why) end
+        s.again = true
+        return nil
+    end
+    local view = LivingFellows.AddonDialogue.current()
+    if not view then return "closed before arrival" end
+    if view.node == nil then
+        if current - started > 32000 then return "no arrival after 30 s" end
+        return nil
+    end
+    s.again = nil
+    return "open"
+end
+
 local function restore(H, s)
     if s.home then
         pcall(function() H.player:teleportTo(s.home.x, s.home.y, s.home.z) end)
@@ -157,7 +211,7 @@ function Probe.step(H, current, check, result, setPhase)
         local square = startSquare(U, player, 5, 9)
         if not square then return fail("site", "no clear line 5 to 9 m from the player") end
         H.clearZombiesNear(square, 80)
-        s.closed = {}
+        s.closed, s.addon = {}, addon
         addon.events.on("dialogue.closed", function(data) s.closed[#s.closed + 1] = data end)
         local ticket, why = SC.Actor.beginSpawn(square, { recruited = true,
             background = { profession = "unemployed", aptitude = "fast_learner", abilitySeed = "dialogue-probe" },
@@ -209,6 +263,8 @@ function Probe.step(H, current, check, result, setPhase)
                 and view.text[2] == "And a second." and labels(view) == "Go on|Leave",
             "from=" .. string.format("%.1f", s.from) .. " to=" .. string.format("%.1f", near)
                 .. " after=" .. (current - H.phaseStartedAt) .. "ms choices=" .. labels(view))
+        local shown, report = windowReport("Go on|Leave")
+        check("dialogue_window_shown", shown, report)
         setPhase("dialogue_hold", current)
         return
     end
@@ -216,6 +272,11 @@ function Probe.step(H, current, check, result, setPhase)
         if not waited(9000) then
             if not Dialogue.isOpen() then return fail("hold", "closed while held: "
                 .. tostring(s.closed[#s.closed] and s.closed[#s.closed].reason)) end
+            if waited(2000) and not s.shot then
+                s.shot = true
+                getCore():TakeFullScreenshot("lf-dialogue-window.png")
+                print("SC_DIALOGUE_PROBE|screenshot|" .. tostring(getMyDocumentFolder()) .. "|lf-dialogue-window.png")
+            end
             return
         end
         local conversation = SC.Positioning.activeConversation(s.actor)
@@ -224,14 +285,20 @@ function Probe.step(H, current, check, result, setPhase)
                 and near <= 3.2,
             "open=" .. tostring(Dialogue.isOpen()) .. " held=" .. tostring(conversation and conversation.action)
                 .. " near=" .. string.format("%.1f", near))
-        local view = Dialogue.current()
-        local moved, how = Dialogue.choose(view.view, 1)
+        -- The window's own buttons.
+        local window = SC.AddonDialogueUI.window()
+        local clicked = clickButton("Go on")
         local second = Dialogue.current()
-        local done, doneHow = Dialogue.choose(second.view, 1)
-        check("dialogue_choices", moved == true and how == "moved" and runs == 1 and second.node == "more"
-                and second.text[1] == "Live probe, second node." and done == true and doneHow == "finished",
-            "first=" .. tostring(how) .. " runs=" .. runs .. " node=" .. tostring(second.node)
-                .. " second=" .. tostring(doneHow))
+        local same, secondReport = windowReport("Done")
+        local rows = window and window.lfRows or {}
+        local kept = SC.AddonDialogueUI.window() == window
+        local done = clickButton("Done")
+        check("dialogue_choices", clicked and runs == 1 and second and second.node == "more" and same
+                and kept and rows[1] and rows[1].text == "Live probe, second node."
+                and done and not Dialogue.isOpen() and SC.AddonDialogueUI.window() == nil
+                and window and not window:isVisible(),
+            "clicked=" .. tostring(clicked) .. " runs=" .. runs .. " node=" .. tostring(second and second.node)
+                .. " " .. secondReport .. " done=" .. tostring(done) .. " open=" .. tostring(Dialogue.isOpen()))
         setPhase("dialogue_finished", current)
         return
     end
@@ -242,7 +309,36 @@ function Probe.step(H, current, check, result, setPhase)
                 and last.name == NAME and SC.Positioning.activeConversation(s.actor) == nil,
             "event=" .. tostring(last and last.reason) .. " held=" .. tostring(SC.Positioning.activeConversation(s.actor) ~= nil))
         s.heard = #s.closed
-        setPhase("dialogue_reopen", current)
+        setPhase("dialogue_x", current)
+        return
+    end
+    -- The title bar's X, then Escape, close it as the player. The window
+    -- goes at once; dialogue.closed reaches the add-on a moment later.
+    if H.phase == "dialogue_x" or H.phase == "dialogue_escape" then
+        if not s.acted then
+            local state = reopen(s, current, H.phaseStartedAt)
+            if state == nil then return end
+            if state ~= "open" then return fail(H.phase, state) end
+            local window = SC.AddonDialogueUI.window()
+            local shown, report = windowReport("Go on|Leave")
+            local consumed = window and window:isKeyConsumed(Keyboard.KEY_ESCAPE)
+            if H.phase == "dialogue_x" then
+                if window then window.closeButton:forceClick() end
+            elseif window then
+                window:onKeyRelease(Keyboard.KEY_ESCAPE)
+            end
+            local gone = not Dialogue.isOpen() and SC.AddonDialogueUI.window() == nil and window and not window:isVisible()
+            s.acted = { at = current, okay = shown and consumed and gone,
+                report = report .. " consumed=" .. tostring(consumed) .. " gone=" .. tostring(gone) }
+            return
+        end
+        local last = s.closed[#s.closed]
+        if #s.closed == s.heard and current - s.acted.at < 5000 then return end
+        check(H.phase .. "_closes", s.acted.okay and #s.closed == s.heard + 1 and last.reason == "player",
+            s.acted.report .. " events=" .. (#s.closed - s.heard) .. " reason=" .. tostring(last and last.reason)
+                .. " after=" .. (current - s.acted.at) .. "ms")
+        s.acted, s.heard = nil, #s.closed
+        setPhase(H.phase == "dialogue_x" and "dialogue_escape" or "dialogue_reopen", current)
         return
     end
     if H.phase == "dialogue_reopen" then
@@ -276,7 +372,8 @@ function Probe.step(H, current, check, result, setPhase)
         local last = s.closed[#s.closed]
         if #s.closed == s.heard and not waited(5000) then return end
         check("dialogue_closed_distance", #s.closed == s.heard + 1 and last.reason == "distance"
-                and not Dialogue.isOpen() and SC.Positioning.activeConversation(s.actor) == nil,
+                and not Dialogue.isOpen() and SC.Positioning.activeConversation(s.actor) == nil
+                and SC.AddonDialogueUI.window() == nil,
             "events=" .. (#s.closed - s.heard) .. " reason=" .. tostring(last and last.reason)
                 .. " after=" .. (current - H.phaseStartedAt) .. "ms")
         restore(H, s)

@@ -220,7 +220,7 @@ function Dialogue.current()
     local state = session
     if not state then return nil end
     local view = { owner = state.owner, name = state.name, id = state.id, phase = state.phase,
-        view = state.view, refused = state.refused == true }
+        view = state.view, refused = state.refused == true, personName = U().nameOf(state.actor) }
     -- Nothing is drawn until the first node's checks have run.
     if not state.node then return view end
     local node = state.definition.nodes[state.node]
@@ -325,6 +325,8 @@ function Dialogue.reset()
     session, checking = nil, false
     if state and ours(state.actor) then SC.Positioning.cancelConversation(state.actor, "addon_dialogue_closed") end
     wake(false)
+    -- The window goes too.
+    if state then changed() end
 end
 
 function Dialogue._unbindForTests()

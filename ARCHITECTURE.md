@@ -243,6 +243,19 @@ repeated or stale click does nothing. The owner hears `dialogue.closed`, and
 nothing is saved. `current`, `choose`, `close` and `listen` are the seam the
 0.27.460 window draws through.
 
+Since 0.27.460, `SCAddonDialogueUI` is that window. It listens to the model and
+redraws from `current()` on every change; it holds no conversation state of
+its own. It exists only while a node is shown, so not during the walk over,
+and is removed when the model closes. It is a collapsable joypad window titled
+with the person's name (`current().personName`), always on top, and not
+resizable. It shows the node's lines, LF's refusal line
+(`UI_SC_Dialogue_Refused`) after a turned-down choice, and one button per
+visible choice; it grows from 440 to 760 px wide when a step is taller than the
+screen. Each button carries the view number it was drawn for, so a stale
+button does nothing. The X, Escape (`isKeyConsumed`) and gamepad B call
+`close()` (reason `player`). The window takes and returns the gamepad focus.
+A reload (`AddonDialogue.reset`) tells it to go without an event.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

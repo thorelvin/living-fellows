@@ -47,6 +47,7 @@ livingfellows/42/media/lua/client/scnativeactions.lua
 livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
 livingfellows/42/media/lua/client/scaddondialogue.lua
+livingfellows/42/media/lua/client/scaddondialogueui.lua
 livingfellows/42/media/lua/client/scaddonfolk.lua
 livingfellows/42/media/lua/client/scaddontimedactions.lua
 livingfellows/42/media/lua/client/scalifeadapter.lua

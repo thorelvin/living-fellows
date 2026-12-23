@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.460 - API 1.4 groundwork: the conversation window
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Conversations started by add-ons on the API 1.4 preview now show in a small window of their own once the person has walked over. The window is titled with their name and shows only the current step: its lines, then one button per choice. The game keeps running while it is open.
+- When the add-on's code turns a choice down, the window says "You can't do that now." under the lines and stays on the step.
+- The X in the title bar and the Escape key close the conversation. With a gamepad, A picks the highlighted choice and B closes. The window sits low in the middle of the screen, above the Living Fellows panel, and grows wider when a step would not fit the screen's height.
+
 ## 0.27.459 - API 1.4 groundwork: conversations for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

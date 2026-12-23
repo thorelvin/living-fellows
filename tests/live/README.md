@@ -118,6 +118,13 @@ five-second hold, they must still be there, held by the conversation. One
 choice runs the add-on's code and moves on, a close choice finishes it, and
 `dialogue.closed` must say `finished` and let the companion go. Reopened, the
 player steps 20 m away and it must close as `distance`.
+Since 0.27.460 the probe goes through the real conversation window. It must
+appear on arrival, titled with the companion's name, on the screen, with one
+button per visible choice. A screenshot, `lf-dialogue-window.png`, is saved in
+the run's `cache/Screenshots`. The probe clicks the window's own buttons, then
+reopens the conversation twice, closing it with the title bar's X and then
+with Escape. Each must remove the window at once and report `player`, and the
+`distance` close must remove the window too.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
