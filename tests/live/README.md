@@ -134,6 +134,8 @@ Back in range, a click must check again and open it. If the companion is busy
 with a camp activity (often a chair by then), they must stop it and come over:
 the check reports what they were doing (`was=`) and how long the walk took. Its
 Leave choice must close it as `finished`. Then the add-on spawns its own stranger 3 to 6 m away.
+The probe first waits up to 20 s for any meeting banter of LF's own between the
+stranger and a companion to end; while it lasts the topic is greyed.
 The real right-click menu (`fillWorldObjectContextMenu`) must hold the topic
 in the add-on's submenu, enabled; choosing it must open the conversation with
 that stranger, titled with their name (`lf-dialogue-topic-stranger.png`), and
@@ -148,6 +150,21 @@ Tester"). While it is open the choice must be greyed. The Folk must count as
 met once (on first sight, before the choice), and Leave must close it as
 `finished`. If the walk fails, the console gets an `LF_DIALOGUE_FOLK_SAMPLE`
 line every 2 s with the Folk's navigation search.
+Since 0.27.462 the companion then gets a two-stop route: the first stop is the
+square they stand on, the second a clear square 1 to 2 m away. The legs are
+short on purpose. Among the probe's people, a leg of even 2 to 6 m could spend
+its whole time limit in LF's route search under load and in personal-space
+yields, and the walking is `-CompanionControlProbe`'s. The first stop's line
+must be said as `addon.live.probe.stop` and shown overhead
+(`lf-dialogue-stop-line.png`), with `move.reached` reporting `said`. The second
+stop's conversation must report `opened`, open in the window once they have
+walked over, and hold the route at point 2 for 6 s. After Leave, the route must
+finish as `arrived` at least 2 s later (the stop's wait), with each stop
+reached once. Last, the add-on's stranger from the menu step ("Menu Tester") is
+escorted to a spot 3 to 5 m from them (radius 5 m) with the same conversation,
+and the player is moved there. `escort.finished` must report `arrived` and
+`opened`, the person must be a stranger again, and the window titled "Menu
+Tester" must show (`lf-dialogue-escort.png`) and close as `finished`.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager

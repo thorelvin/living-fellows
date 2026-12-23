@@ -19,6 +19,8 @@ local OUTCOMES = { arrived = true, interrupted = true, failed = true }
 local ACTIVE_LIMIT, HISTORY_PER_OWNER = 32, 32
 local TIME_BASE_MS, TIME_PER_METER_MS, TIME_MAX_MS = 30000, 1500, 300000
 local POINTS_MAX, WAIT_MAX_S = 16, 600
+-- A stop's line: the same limit as a conversation's line.
+local LINE_BYTES = 189
 -- A stop with an emote holds long enough to play it, and the next leg waits
 -- until a played emote has run.
 local EMOTE_TRY_MS, EMOTE_HOLD_MS = 3000, 2500
@@ -28,7 +30,9 @@ local rules = {
     level = "must be a whole map level from -32 to 31",
     points = "must be a list of 1 to 16 points",
     loop = "must be true or false, and a loop needs at least two points",
-    point = "must be a plain table with whole-number x, y and z, and an optional wait and emote",
+    point = "must be a plain table with whole-number x, y and z, and an optional wait, emote, and say or dialogue",
+    talk = "may have say or dialogue, not both",
+    dialogue = "must name one of the add-on's conversations",
     wait = "must be a number of seconds from 0 to 600",
     emote = "must be one of the game's emote names",
 }
@@ -129,12 +133,22 @@ function Control.emote(id, name)
     return true
 end
 
--- A plain target is x, y and z only; a route point may add a wait and emote.
-local function checkPoint(point, path, stop)
+local STOP_FIELDS = { wait = true, emote = true, say = true, dialogue = true }
+-- A stop's line or conversation runs through SCApiDialogue.atStop, bound by
+-- the bootstrap after the add-ons seal.
+local stopTalk
+
+function Control.bindStopTalk(run)
+    stopTalk = run
+end
+
+-- A plain target is x, y and z only; a route point may add a wait, an emote,
+-- and a line (say) or one of the add-on's conversations (dialogue).
+local function checkPoint(point, path, stop, owner)
     local shape = stop and rules.point or rules.target
     if type(point) ~= "table" or getmetatable(point) ~= nil then return nil, path, shape end
     for key in pairs(point) do
-        if key ~= "x" and key ~= "y" and key ~= "z" and not (stop and (key == "wait" or key == "emote")) then
+        if key ~= "x" and key ~= "y" and key ~= "z" and not (stop and STOP_FIELDS[key]) then
             return nil, path, shape
         end
     end
@@ -148,11 +162,21 @@ local function checkPoint(point, path, stop)
     if emote ~= nil and not (SC.Relationship and SC.Relationship.isEmote(emote)) then
         return nil, path .. ".emote", rules.emote
     end
-    return { x = point.x, y = point.y, z = point.z, wait = wait or 0, emote = emote }
+    local say, dialogue = point.say, point.dialogue
+    if say ~= nil and dialogue ~= nil then return nil, path, rules.talk end
+    if say ~= nil then
+        local copied, _, rule = SC.AddonText.copy(say, LINE_BYTES)
+        if copied == nil then return nil, path .. ".say", rule end
+        say = copied
+    end
+    if dialogue ~= nil and not (SC.AddonDialogue and SC.AddonDialogue.has(owner, dialogue)) then
+        return nil, path .. ".dialogue", rules.dialogue
+    end
+    return { x = point.x, y = point.y, z = point.z, wait = wait or 0, emote = emote, say = say, dialogue = dialogue }
 end
 
 -- Returns a copied route: points (1 to 16) and loop.
-local function checkTarget(target)
+local function checkTarget(target, owner)
     if type(target) ~= "table" or getmetatable(target) ~= nil then return nil, "target", rules.target end
     if target.points == nil then
         local point, path, rule = checkPoint(target, "target", false)
@@ -173,7 +197,7 @@ local function checkTarget(target)
     if target.loop == true and count < 2 then return nil, "target.loop", rules.loop end
     local points = {}
     for index = 1, count do
-        local point, path, rule = checkPoint(list[index], "target.points[" .. tostring(index) .. "]", true)
+        local point, path, rule = checkPoint(list[index], "target.points[" .. tostring(index) .. "]", true, owner)
         if not point then return nil, path, rule end
         points[index] = point
     end
@@ -186,7 +210,7 @@ local function legLimit(actor, point)
 end
 
 function Control.moveTo(owner, id, target, onFinished)
-    local route, path, rule = checkTarget(target)
+    local route, path, rule = checkTarget(target, owner)
     if not route then return nil, "move_invalid", path, rule end
     if onFinished ~= nil and type(onFinished) ~= "function" then
         return nil, "move_invalid", "onFinished", "must be a function"
@@ -218,7 +242,13 @@ function Control.moveTo(owner, id, target, onFinished)
         { x = first.x, y = first.y, z = first.z }, player)
     if not called then return nil, "move_refused" end
     if accepted ~= true then
-        return nil, reason == "invalid_destination" and "destination_invalid" or "move_refused"
+        if reason == "invalid_destination" then return nil, "destination_invalid" end
+        -- Another LF action holds them (looting a container, a camp chore):
+        -- busy, as a camp worker who cannot stop yet is. Found live.
+        if type(reason) == "string" and string.sub(reason, 1, 13) == "action_owned:" then
+            return nil, "companion_busy"
+        end
+        return nil, "move_refused"
     end
     if reason == "base_order_pending" then
         commands.dropPendingOrder(actor, "move_to")
@@ -292,14 +322,25 @@ local function issueLeg(move)
     return state.commandSerial, utility.squareKey(square)
 end
 
--- Arrival at a stop: tell the add-on, then hold for the stop's wait.
+-- Arrival at a stop: its line or conversation, tell the add-on, then hold
+-- for the stop's wait. An opened conversation holds the route until it
+-- closes; the wait starts then.
 local function reach(move, now, held)
     local point = move.points[move.index]
     move.phase, move.held = "holding", held
     move.holdUntil, move.emotePending = now + point.wait * 1000, point.emote
     if point.emote then move.holdUntil = math.max(move.holdUntil, now + EMOTE_TRY_MS) end
+    local talk, talkReason
+    if point.say or point.dialogue then
+        if stopTalk then
+            talk, talkReason = stopTalk(move.owner, move.id, point.say, point.dialogue)
+        else
+            talk, talkReason = "skipped", "api_unavailable"
+        end
+    end
+    move.talking = talk == "opened" or nil
     if SC.Lifecycle then
-        SC.Lifecycle.publishMoveReached(move.owner, move.id, move.handle, move.index, move.round)
+        SC.Lifecycle.publishMoveReached(move.owner, move.id, move.handle, move.index, move.round, talk, talkReason)
     end
 end
 
@@ -327,6 +368,17 @@ end
 -- arrival even when the order changed after the wait was over.
 local function hold(move, now, actor, record, state)
     local changed = state.commandSerial ~= move.held
+    if move.talking then
+        local point = move.points[move.index]
+        if SC.AddonDialogue.isOpenWith(move.owner, move.id, point.dialogue) then
+            if changed then return "interrupted", "order_changed" end
+            return nil, nil, nil, true
+        end
+        -- Closed: the stop's own wait and emote start now.
+        move.talking = nil
+        move.holdUntil = now + point.wait * 1000
+        if move.emotePending then move.holdUntil = math.max(move.holdUntil, now + EMOTE_TRY_MS) end
+    end
     local emote = move.emotePending
     if emote and not changed and not danger(actor, record) and not busy(actor) then
         local called, played = pcall(SC.Relationship.playEmote, actor, emote)

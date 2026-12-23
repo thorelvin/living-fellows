@@ -21,11 +21,17 @@
 -- choice of theirs that names a conversation is picked from the real
 -- right-click menu: it opens, the Folk walks over, the choice greys while
 -- it is open, and they count as met.
+-- From 0.27.462 the companion walks a two-stop route: the first stop's line
+-- must show overhead, and the second stop's conversation must open, hold
+-- the route while open, and let it finish only after its wait. Then the
+-- add-on's stranger from the menu step is escorted to a spot 4 to 9 m
+-- away; on arrival, a stranger again, they open the escort's conversation.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local NAME = "probe"
 local FOLK_ID = "live.probe:pike"
 local FOLK_CHOICE = "Ask about the Folk probe"
+local STOP_LINE = "Live probe stop line."
 
 local function configured(key)
     local storage = type(getModStorage) == "function" and getModStorage() or nil
@@ -45,7 +51,7 @@ end
 
 -- Registration has to happen while the game loads, before add-ons seal.
 local addon, registerFailure, defined, defineWhy, topicDefined, topicWhy
-local folkTalk, folkTalkWhy, folkDefined, folkWhy
+local folkTalk, folkTalkWhy, folkDefined, folkWhy, stopTalk, stopTalkWhy
 local runs, topicIds = 0, {}
 if configured("dialogue_probe") == "true" then
     local SC = LivingFellows
@@ -69,6 +75,10 @@ if configured("dialogue_probe") == "true" then
                 available = function(id) topicIds[#topicIds + 1] = id; return true end } })
             -- An add-on Folk whose menu choice opens a conversation. LF's own
             -- arrivals are off in the run, so it appears only when placed.
+            -- A route stop's and an escort end's conversation (0.27.462).
+            stopTalk, stopTalkWhy = addon.dialogue.define({ name = "stopchat", start = "a", nodes = {
+                a = { text = "Live probe stop.", choices = { { label = "Leave", close = true } } },
+            } })
             folkTalk, folkTalkWhy = addon.dialogue.define({ name = "folkchat", start = "a", nodes = {
                 a = { text = "Live probe Folk.", choices = { { label = "Leave", close = true } } },
             } })
@@ -98,6 +108,11 @@ local function squareAt(x, y, z) return getCell():getGridSquare(x, y, z) end
 -- A free square 5 to 9 m from the player along a straight clear line in one
 -- of 16 directions: every square on the way free, nothing between them, on
 -- the player's side of the walls. LF's approach has a certain way over.
+local function occupied(square)
+    local movers = square and square:getMovingObjects()
+    return movers ~= nil and movers:size() > 0
+end
+
 local function startSquare(U, player, nearest, farthest)
     local px, py, z = player:getX(), player:getY(), math.floor(player:getZ())
     local from = player:getCurrentSquare()
@@ -114,7 +129,9 @@ local function startSquare(U, player, nearest, farthest)
                     or previous and previous:isBlockedTo(square) then break end
                 previous = square
             end
-            if half / 2 >= nearest then reach = square end
+            -- Never a square someone stands on (found live: a route stop on
+            -- the player's square was never reached; LF keeps its distance).
+            if half / 2 >= nearest and not occupied(square) then reach = square end
         end
         if reach then
             local rx, ry = reach:getX() + 0.5 - px, reach:getY() + 0.5 - py
@@ -350,6 +367,35 @@ local function reopen(s, current, started)
     end
     s.again = nil
     return "open"
+end
+
+-- A square about `meters` from the player toward `square` on a clear line.
+local function along(player, square, meters)
+    local px, py = player:getX(), player:getY()
+    local dx, dy = square:getX() + 0.5 - px, square:getY() + 0.5 - py
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < meters + 1 then return nil end
+    return squareAt(math.floor(px + dx / length * meters), math.floor(py + dy / length * meters), square:getZ())
+end
+
+local function point(square, extra)
+    local value = { x = square:getX(), y = square:getY(), z = square:getZ() }
+    for key, field in pairs(extra or {}) do value[key] = field end
+    return value
+end
+
+-- What LF's readiness reads when it calls someone unavailable.
+local function awayDetail(SC, U, actor)
+    if not actor then return "actor=nil" end
+    local conversation = SC.Positioning and SC.Positioning.activeConversation(actor)
+    local quiet = SC.Downtime and type(SC.Downtime.peek) == "function" and SC.Downtime.peek(actor) or nil
+    return "asleep=" .. tostring((U.call(actor, "isAsleep"))) .. " onBed=" .. tostring((U.call(actor, "isOnBed")))
+        .. " bedAnim=" .. tostring((U.call(actor, "getVariableString", "OnBedAnim")))
+        .. " vehicle=" .. tostring((U.call(actor, "getVehicle")) ~= nil)
+        .. " talk=" .. tostring(conversation and conversation.action)
+        .. " downtime=" .. tostring(quiet and quiet.active and (quiet.kind or "active"))
+        .. " expedition=" .. tostring(SC.Expedition and type(SC.Expedition.isMember) == "function"
+            and SC.Expedition.isMember(actor))
 end
 
 local function restore(H, s)
@@ -678,6 +724,9 @@ function Probe.step(H, current, check, result, setPhase)
     end
     if H.phase == "dialogue_stranger_menu" then
         if not waited(3000) then return end
+        -- LF's own meeting banter between the stranger and a companion holds
+        -- them a moment (greyed, correctly); give it up to 20 s to end.
+        if Dialogue.readiness("live.probe", s.strangerId, "topic") ~= nil and not waited(20000) then return end
         -- A right-click on the stranger: their body is among the clicked objects.
         local record = SC.Registry.byId(s.strangerId)
         if not record or not record.actor then return fail("stranger_menu", "no stranger actor") end
@@ -692,6 +741,7 @@ function Probe.step(H, current, check, result, setPhase)
             "option=" .. tostring(option and option.name) .. " disabled=" .. tostring(option and option.isDisabled)
                 .. " why=" .. tostring((Dialogue.readiness("live.probe", s.strangerId, "topic")))
                 .. " at=" .. string.format("%.1f", distance(record.actor, player))
+                .. " " .. awayDetail(SC, U, record.actor)
                 .. " top=" .. table.concat(names, " / "))
         if not option then
             pcall(function() context:setVisible(false) end)
@@ -846,6 +896,221 @@ function Probe.step(H, current, check, result, setPhase)
         if #s.closed == s.heard and not waited(5000) then return end
         check("dialogue_folk_closed", #s.closed == s.heard + 1 and last.name == "folkchat"
                 and last.reason == "finished" and last.id == s.folkId and not Dialogue.isOpen(),
+            "events=" .. (#s.closed - s.heard) .. " name=" .. tostring(last and last.name)
+                .. " reason=" .. tostring(last and last.reason))
+        restore(H, s)
+        setPhase("dialogue_stop_route", current)
+        return
+    end
+    -- A two-stop route (0.27.462): a line at the first stop, a conversation
+    -- with a 2 s wait at the second.
+    if H.phase == "dialogue_stop_route" then
+        if not waited(2000) then return end
+        if stopTalk ~= true then return fail("stop_define", tostring(stopTalkWhy)) end
+        -- The first stop is where the companion stands and the second a clear
+        -- square 1 to 2 m away: this checks the stops, and the walking is the
+        -- companion-control probe's. Found live: among the probe's people a
+        -- leg of even 2 to 6 m could spend its whole limit (30 s and 1.5 s a
+        -- meter) in LF's route search under load and in personal-space
+        -- yields, so a run proved nothing about the stops.
+        local far = s.actor:getCurrentSquare()
+        local near = startSquare(U, s.actor, 1, 2)
+        if not far or not near or near == far then
+            return fail("site", "no clear square 1 to 2 m from the companion for the route")
+        end
+        if not s.reached then
+            s.reached, s.moveDone, s.moveCalls = {}, {}, {}
+            addon.events.on("move.reached", function(data)
+                s.reached[#s.reached + 1] = { data = data, at = getTimestampMs() }
+            end)
+            addon.events.on("move.finished", function(data)
+                s.moveDone[#s.moveDone + 1] = { data = data, at = getTimestampMs() }
+            end)
+        end
+        s.heard = #s.closed
+        -- LF's own answer to the first leg, which moveTo folds into move_refused.
+        local issue, answer = SC.Commands.issue, "none"
+        local before = SC.Commands.peek(s.actor) or {}
+        SC.Commands.issue = function(...)
+            local accepted, reason = issue(...)
+            answer = tostring(accepted) .. "/" .. tostring(reason)
+            return accepted, reason
+        end
+        local okay, handle, why = pcall(addon.companions.moveTo, s.id, { points = { point(far, { say = STOP_LINE }),
+            point(near, { dialogue = "stopchat", wait = 2 }) } }, function(data) s.moveCalls[#s.moveCalls + 1] = data end)
+        SC.Commands.issue = issue
+        s.route, s.routeWhy = okay and handle or nil, okay and why or handle
+        -- A companion another LF action holds (on camp duty here, looting one
+        -- container after another) is busy: an add-on tries again, for up to
+        -- 40 s here, and gets in between two actions.
+        if not s.route and s.routeWhy == "companion_busy" then
+            s.busyTries = (s.busyTries or 0) + 1
+            if not waited(42000) then return end
+        end
+        check("dialogue_stop_route", s.route ~= nil, "handle=" .. tostring(s.route) .. " why=" .. tostring(s.routeWhy)
+            .. " lf=" .. answer .. " order=" .. tostring(before.order) .. " busyTries=" .. tostring(s.busyTries or 0)
+            .. " " .. awayDetail(SC, U, s.actor)
+            .. " far=" .. far:getX() .. "," .. far:getY() .. " near=" .. near:getX() .. "," .. near:getY())
+        if not s.route then return fail("stop_route", s.routeWhy) end
+        s.routeAt = getTimestampMs()
+        setPhase("dialogue_stop_line", current)
+        return
+    end
+    if H.phase == "dialogue_stop_line" then
+        local first = s.reached[1]
+        if not first then
+            -- If the walk stalls, the console gets the search every 2 s.
+            if current >= (s.sampleAt or 0) then
+                s.sampleAt = current + 2000
+                print("LF_DIALOGUE_ROUTE_SAMPLE " .. searchSample(SC, s.actor, player, H.phaseStartedAt, current, nil)
+                    .. " status=" .. tostring(addon.companions.moveStatus(s.route)))
+            end
+            if waited(45000) then
+                local state, why = addon.companions.moveStatus(s.route)
+                return fail("stop_line", "the first stop was not reached in 45 s: " .. tostring(state) .. "/"
+                    .. tostring(why) .. " (samples in console.txt, LF_DIALOGUE_ROUTE_SAMPLE)")
+            end
+            return
+        end
+        local topic = SC.Dialogue.lastSpokenTopic(s.actor)
+        local spokenAt, shownUntil = SC.Dialogue.lastSpokenAt(s.actor), SC.Dialogue.lastDisplayUntil(s.actor)
+        getCore():TakeFullScreenshot("lf-dialogue-stop-line.png")
+        check("dialogue_stop_line", first.data.point == 1 and first.data.talk == "said" and first.data.talkReason == nil
+                and topic == "addon.live.probe.stop" and (shownUntil or 0) > (spokenAt or 0),
+            "talk=" .. tostring(first.data.talk) .. "/" .. tostring(first.data.talkReason) .. " topic=" .. tostring(topic)
+                .. " overheadMs=" .. tostring((shownUntil or 0) - (spokenAt or 0))
+                .. " walked=" .. tostring(first.at - s.routeAt) .. "ms")
+        setPhase("dialogue_stop_talk", current)
+        return
+    end
+    if H.phase == "dialogue_stop_talk" then
+        local second = s.reached[2]
+        if not second then
+            if waited(45000) then return fail("stop_talk", "the second stop was not reached in 45 s") end
+            return
+        end
+        local view = Dialogue.current()
+        if not s.stopOpened then
+            s.stopOpened = true
+            check("dialogue_stop_opens", second.data.point == 2 and second.data.talk == "opened"
+                    and view ~= nil and view.name == "stopchat" and view.id == s.id,
+                "talk=" .. tostring(second.data.talk) .. "/" .. tostring(second.data.talkReason)
+                    .. " view=" .. tostring(view and view.name) .. " id=" .. tostring(view and view.id))
+            if not view then return fail("stop_talk", "nothing opened") end
+        end
+        if not view then return fail("stop_talk", "closed before arrival") end
+        if view.node == nil then
+            if current - second.at > 32000 then return fail("stop_talk", "no arrival after 30 s") end
+            return
+        end
+        s.stopShownAt = s.stopShownAt or current
+        if current - s.stopShownAt < 700 then return end
+        local shown, report = windowReport("Leave", "Talk Tester")
+        check("dialogue_stop_window", shown and view.text[1] == "Live probe stop.", report)
+        s.stopOpenAt = current
+        setPhase("dialogue_stop_hold", current)
+        return
+    end
+    if H.phase == "dialogue_stop_hold" then
+        if not waited(6000) then return end
+        local state, why, at = addon.companions.moveStatus(s.route)
+        check("dialogue_stop_held", state == "pending" and at == 2 and Dialogue.isOpen() and #s.moveDone == 0,
+            "state=" .. tostring(state) .. "/" .. tostring(why) .. " point=" .. tostring(at)
+                .. " open=" .. tostring(Dialogue.isOpen()) .. " finished=" .. #s.moveDone)
+        clickButton("Leave")
+        s.stopClosedAt = getTimestampMs()
+        setPhase("dialogue_stop_done", current)
+        return
+    end
+    if H.phase == "dialogue_stop_done" then
+        local done = s.moveDone[1]
+        if not done then
+            if waited(15000) then return fail("stop_done", "the route did not finish 15 s after the close") end
+            return
+        end
+        local last = s.closed[#s.closed]
+        local after = done.at - s.stopClosedAt
+        check("dialogue_stop_done", done.data.outcome == "arrived" and #s.moveCalls == 1 and #s.reached == 2
+                and after >= 1900 and last and last.name == "stopchat" and last.reason == "finished",
+            "outcome=" .. tostring(done.data.outcome) .. " calls=" .. #s.moveCalls .. " reached=" .. #s.reached
+                .. " afterClose=" .. after .. "ms closed=" .. tostring(last and last.name) .. "/"
+                .. tostring(last and last.reason))
+        setPhase("dialogue_escort_spawn", current)
+        return
+    end
+    -- An escort with a conversation at the end (0.27.462).
+    if H.phase == "dialogue_escort_spawn" then
+        if not waited(2000) then return end
+        -- The add-on's stranger from the menu step: a third spawn can meet the
+        -- pending-spawn limit when the save has LF's own arrivals pending.
+        local room, roomWhy = SC.People.hasRoom("live.probe")
+        print("SC_REAL_SANDBOX|NOTE|dialogue_escort_room|" .. tostring(room) .. " " .. tostring(roomWhy))
+        local record = SC.Registry.byId(s.strangerId)
+        if not record or not record.actor then return fail("escort_spawn", "the menu stranger is gone") end
+        -- A short walk, 3 to 5 m from the stranger with a 5 m radius: this
+        -- checks the end, and the walking is the escort probe's. Found live:
+        -- a longer walk among the probe's people could take over 45 s, and
+        -- the stranger, following the player, could stop 3.6 m from them
+        -- while making room for the others.
+        local spot = startSquare(U, record.actor, 3, 5)
+        if not spot then return fail("site", "no clear line 3 to 5 m from the stranger for the escort") end
+        s.walkSpot, s.walkerId, s.escorted = spot, s.strangerId, {}
+        addon.events.on("escort.finished", function(data) s.escorted[#s.escorted + 1] = data end)
+        setPhase("dialogue_escort_start", current)
+        return
+    end
+    if H.phase == "dialogue_escort_start" then
+        if not waited(2000) then return end
+        s.escort, s.escortWhy = addon.people.escort(s.walkerId, { at = point(s.walkSpot), radius = 5,
+            dialogue = "stopchat" })
+        if not s.escort then return fail("escort_start", tostring(s.escortWhy)) end
+        s.heard = #s.closed
+        s.home = { x = player:getX(), y = player:getY(), z = player:getZ() }
+        player:teleportTo(s.walkSpot:getX() + 0.5, s.walkSpot:getY() + 0.5, s.walkSpot:getZ())
+        setPhase("dialogue_escort_walk", current)
+        return
+    end
+    if H.phase == "dialogue_escort_walk" then
+        local done = s.escorted[1]
+        if not done then
+            if waited(45000) then
+                local walker = SC.Registry.byId(s.walkerId)
+                return fail("escort_walk", "no escort.finished in 45 s: " .. tostring(addon.people.escortStatus(s.escort))
+                    .. (walker and walker.actor and " " .. awayDetail(SC, U, walker.actor) or " walker=gone"))
+            end
+            return
+        end
+        local view = Dialogue.current()
+        local record = SC.Registry.byId(s.walkerId)
+        if not s.escortOpened then
+            s.escortOpened = true
+            check("dialogue_escort_opens", done.outcome == "arrived" and done.talk == "opened"
+                    and view ~= nil and view.name == "stopchat" and view.id == s.walkerId
+                    and record ~= nil and record.recruited == false,
+                "outcome=" .. tostring(done.outcome) .. " talk=" .. tostring(done.talk) .. "/" .. tostring(done.talkReason)
+                    .. " view=" .. tostring(view and view.name) .. " recruited=" .. tostring(record and record.recruited)
+                    .. (record and record.actor and " " .. awayDetail(SC, U, record.actor) or ""))
+            if not view then return fail("escort_walk", "nothing opened") end
+        end
+        if not view then return fail("escort_walk", "closed before arrival") end
+        if view.node == nil then
+            if waited(77000) then return fail("escort_walk", "no arrival after the escort") end
+            return
+        end
+        s.walkShownAt = s.walkShownAt or current
+        if current - s.walkShownAt < 700 then return end
+        local shown, report = windowReport("Leave", "Menu Tester")
+        getCore():TakeFullScreenshot("lf-dialogue-escort.png")
+        check("dialogue_escort_window", shown, report)
+        clickButton("Leave")
+        setPhase("dialogue_escort_closed", current)
+        return
+    end
+    if H.phase == "dialogue_escort_closed" then
+        local last = s.closed[#s.closed]
+        if #s.closed == s.heard and not waited(5000) then return end
+        check("dialogue_escort_closed", #s.closed == s.heard + 1 and last.name == "stopchat"
+                and last.reason == "finished" and last.id == s.walkerId and not Dialogue.isOpen(),
             "events=" .. (#s.closed - s.heard) .. " name=" .. tostring(last and last.name)
                 .. " reason=" .. tostring(last and last.reason))
         restore(H, s)

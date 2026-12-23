@@ -192,9 +192,10 @@ companions treats them as a person, not a companion. The doors are:
 
 On the one-second services slice the module judges each escort: the person's
 death, the player's death or two minutes more than 100 m away, the optional
-game-hour limit, or both on foot inside the circle. It sends the owner-only
-`escort.finished`, then `Commands.endEscort` makes the person a stranger with
-order `stay` and a fresh stay clock. A seated person is released once they
+game-hour limit, or both on foot inside the circle. `Commands.endEscort`
+makes the person a stranger with order `stay` and a fresh stay clock, then
+the module sends the owner-only `escort.finished` (in that order since
+0.27.462, so an arrival's conversation opens with a stranger). A seated person is released once they
 are on foot. A failed release is retried every five seconds, and a body
 keeps its hold until the vitals task retires it, so its death is told as a
 person's. The escort is saved with the person as a receipt that
@@ -205,7 +206,10 @@ stranger told to stay holds that spot through `People.holdNeutral` in
 Handles carry a per-session prefix, at most 32 finished moves are kept per
 add-on, and nothing is saved. A camp worker who cannot stop yet refuses an
 add-on order or move, and `Commands.dropPendingOrder` removes the retry that
-refusal queued. Job plans from 1.4 add-ons may add `{ "emote", name }` steps,
+refusal queued. Since 0.27.462, a move whose first leg is refused because
+another LF action owns the companion (`action_owned:*`, such as settling at a
+container to loot) is `companion_busy` too, not `move_refused`; later legs
+already wait such a refusal out within their limit. Job plans from 1.4 add-ons may add `{ "emote", name }` steps,
 which play once under the job's supervisor token.
 
 Since 0.27.458, `SCPlaceClearing` gives API 1.4 add-ons one-time zombie
@@ -291,6 +295,25 @@ conversations set and LF's own Talk does not: the walk over is a
 under LF's native lease. Found live: with people standing near the player, the
 search under load restarted every time one of them moved, and ran past the
 30 s limit.
+
+Since 0.27.462, a route point and an escort may carry `say` (a line, plain
+text or a translate key, at most 189 bytes) or `dialogue` (one of the add-on's
+own conversations), not both. Both are checked when the move or escort
+starts. `SCApiDialogue.atStop` runs them: it refuses a conversation when the
+add-on's conversations are disabled, then calls `AddonDialogue.atStop`. A line
+goes out through `Dialogue.emitResolved` with topic `addon.<owner>.stop`,
+wherever the player is. A conversation goes through `AddonDialogue.open`, so
+its 16 m, same-floor, no-danger and one-at-a-time rules apply. The result is
+`said`, `opened`, or `skipped` with LF's reason, and `move.reached` and
+`escort.finished` carry it as `talk` and `talkReason`. Both fields are absent
+when the stop or escort had neither. `SCApiEvents` passes them only in that
+shape. A stop runs its line or conversation when it is reached, before
+`move.reached`. An opened conversation holds the route
+(`AddonDialogue.isOpenWith`) until it closes; the stop's wait and emote start
+then, and a newer order still ends the route. Only an arrived escort runs its
+line or conversation, after the person is released. Any other end reports
+`skipped` with the outcome as the reason, and a quiet end runs nothing. The
+escort receipt saves both fields, and a restore validates them.
 
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 

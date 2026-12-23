@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.462 - API 1.4 groundwork: lines and conversations at stops
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: a stop on a companion's route can have the companion say a line, or start one of the add-on's conversations. The line is said when the companion gets there, wherever you are. The conversation starts only if you are within 16 meters, on the same floor, with no danger near. The route then waits until you close it, and the stop's own wait starts after that.
+- An escort can end the same way. Once the person has arrived and is a stranger again, they say the line or start the conversation. An escort that ends any other way skips it.
+- The add-on hears what happened in `move.reached` and `escort.finished`: the line was said, the conversation opened, or it was skipped, with the reason.
+- `lf.companions.moveTo` now answers `companion_busy` when another Living Fellows action holds the companion, such as looting a container. Before, it answered `move_refused`, which means there is no way there.
+
 ## 0.27.461 - API 1.4 groundwork: conversation topics in Talk and right-click menus
 
 Bridge protocol 42.22-isocompanion-41.

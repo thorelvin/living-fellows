@@ -6,6 +6,8 @@
 -- the player dies or stays more than 100 m away for two minutes (abandoned),
 -- or when the optional game-hour limit runs out (timed_out). Then the person
 -- is a stranger again, holding the spot where they stand, with a fresh stay.
+-- An arrived escort may end with a line (say) or one of the add-on's
+-- conversations (dialogue), once the person is a stranger again (API 1.4).
 -- The escort is saved with the person; callbacks last one session.
 local SC = LivingFellows
 local Escort = {}
@@ -15,10 +17,13 @@ local RADIUS_MAX, HOURS_MAX, STAY_DEFAULT = 100, 72, 24
 local FAR_M, FAR_MS = 100, 120000
 local RELEASE_RETRY_MS = 5000
 local HISTORY_PER_OWNER = 32
+local LINE_BYTES = 189
 local OUTCOMES = { arrived = true, died = true, abandoned = true, timed_out = true, interrupted = true }
 local PHASES = { escort = true, release = true }
 local rules = {
-    target = "must be a plain table with at, radius and optional hours and stayGameHours",
+    target = "must be a plain table with at, radius and optional hours, stayGameHours, and say or dialogue",
+    talk = "may have say or dialogue, not both",
+    dialogue = "must name one of the add-on's conversations",
     at = "must be a plain table with whole-number x and y and an optional z",
     coordinate = "must be a whole map coordinate",
     level = "must be a whole map level from -32 to 31",
@@ -27,7 +32,7 @@ local rules = {
 }
 local rows, byHandle, journals = {}, {}, {}
 local prefix, serial = nil, 0
-local ownerPresent
+local ownerPresent, stopTalk
 
 local function U() return SC.GameplayUtil end
 
@@ -71,13 +76,14 @@ local function checkAt(at)
     return { x = at.x, y = at.y, z = at.z }
 end
 
--- Returns a detached { at, radius, hours, stayHours } or nil, path, rule.
-local function checkTarget(target)
+local TARGET_FIELDS = { at = true, radius = true, hours = true, stayGameHours = true, say = true, dialogue = true }
+
+-- Returns a detached { at, radius, hours, stayHours, say, dialogue } or nil,
+-- path, rule.
+local function checkTarget(target, owner)
     if not plain(target) then return nil, "target", rules.target end
     for key in pairs(target) do
-        if key ~= "at" and key ~= "radius" and key ~= "hours" and key ~= "stayGameHours" then
-            return nil, "target", rules.target
-        end
+        if not TARGET_FIELDS[key] then return nil, "target", rules.target end
     end
     local at, path, rule = checkAt(target.at)
     if not at then return nil, path, rule end
@@ -88,7 +94,18 @@ local function checkTarget(target)
     if target.stayGameHours ~= nil and not within(target.stayGameHours, 1, HOURS_MAX) then
         return nil, "target.stayGameHours", rules.hours
     end
-    return { at = at, radius = target.radius, hours = target.hours, stayHours = target.stayGameHours or STAY_DEFAULT }
+    local say, dialogue = target.say, target.dialogue
+    if say ~= nil and dialogue ~= nil then return nil, "target", rules.talk end
+    if say ~= nil then
+        local copied, _, sayRule = SC.AddonText.copy(say, LINE_BYTES)
+        if copied == nil then return nil, "target.say", sayRule end
+        say = copied
+    end
+    if dialogue ~= nil and not (SC.AddonDialogue and SC.AddonDialogue.has(owner, dialogue)) then
+        return nil, "target.dialogue", rules.dialogue
+    end
+    return { at = at, radius = target.radius, hours = target.hours, stayHours = target.stayGameHours or STAY_DEFAULT,
+        say = say, dialogue = dialogue }
 end
 
 local function matches(row, record)
@@ -181,20 +198,35 @@ local function release(row, now)
     return true
 end
 
+-- The end's line or conversation: only an arrived escort runs it, once the
+-- person is a stranger again; any other end is skipped with its outcome.
+local function endTalk(row, outcome, released)
+    if row.say == nil and row.dialogue == nil then return nil, nil end
+    if outcome ~= "arrived" then return "skipped", outcome end
+    if not released then return "skipped", "person_unavailable" end
+    if not stopTalk then return "skipped", "api_unavailable" end
+    return stopTalk(row.source, row.id, row.say, row.dialogue)
+end
+
 -- A quiet finish (the add-on is gone or disabled) sends no event or callback.
+-- The person is released first, so an arrival's conversation opens with a
+-- stranger.
 local function finish(row, outcome, reason, now, quiet)
     if row.phase ~= "escort" then return end
     row.phase, row.outcome, row.reason = "release", outcome, reason
     remember(row, outcome, reason)
     local callback = row.onFinished
     row.onFinished = nil
-    if not quiet then
-        if SC.Lifecycle then SC.Lifecycle.publishEscortFinished(row.source, row.id, row.handle, outcome, reason) end
-        if callback then
-            pcall(callback, { id = row.id, handle = row.handle, outcome = outcome, reason = reason })
-        end
+    local released = release(row, now)
+    if quiet then return end
+    local talk, talkReason = endTalk(row, outcome, released)
+    if SC.Lifecycle then
+        SC.Lifecycle.publishEscortFinished(row.source, row.id, row.handle, outcome, reason, talk, talkReason)
     end
-    release(row, now)
+    if callback then
+        pcall(callback, { id = row.id, handle = row.handle, outcome = outcome, reason = reason,
+            talk = talk, talkReason = talkReason })
+    end
 end
 
 local function inside(row, actor)
@@ -206,7 +238,7 @@ local function inside(row, actor)
 end
 
 function Escort.start(owner, id, target, onFinished)
-    local checked, path, rule = checkTarget(target)
+    local checked, path, rule = checkTarget(target, owner)
     if not checked then return nil, "escort_invalid", path, rule end
     if onFinished ~= nil and type(onFinished) ~= "function" then
         return nil, "escort_invalid", "onFinished", "must be a function"
@@ -237,6 +269,7 @@ function Escort.start(owner, id, target, onFinished)
         id = record.id, source = record.source, key = record.key, actor = actor, handle = prefix .. serial,
         at = checked.at, radius = checked.radius, stayHours = checked.stayHours,
         untilHour = checked.hours and hour + checked.hours or nil, phase = "escort", onFinished = onFinished,
+        say = checked.say, dialogue = checked.dialogue,
     }
     rows[row.id], byHandle[row.handle] = row, row
     return row.handle
@@ -311,6 +344,11 @@ function Escort.bindOwnerCheck(check)
     ownerPresent = check
 end
 
+-- SCApiDialogue.atStop, bound by the bootstrap after the add-ons seal.
+function Escort.bindStopTalk(run)
+    stopTalk = run
+end
+
 -- Save --------------------------------------------------------------------
 
 function Escort.savedData(record)
@@ -321,7 +359,17 @@ function Escort.savedData(record)
         at = { x = row.at.x, y = row.at.y, z = row.at.z }, radius = row.radius,
         untilHour = row.untilHour, stayHours = row.stayHours, phase = row.phase,
         outcome = row.outcome, reason = row.reason,
+        say = type(row.say) == "table" and { translate = row.say.translate } or row.say, dialogue = row.dialogue,
     }
+end
+
+-- A saved line: printable text, or a table with one translate key.
+local function savedLine(value)
+    local stable = SC.StableValue
+    if value == nil then return true, nil end
+    if type(value) == "string" then return stable.isAddonText(value, LINE_BYTES), value end
+    local key = stable.addonTextKey(value)
+    return key ~= nil, key and { translate = key }
 end
 
 local function savedText(value, limit)
@@ -338,6 +386,11 @@ function Escort.copySaved(saved, source, key)
     end
     local at = checkAt(saved.at)
     if not at then return nil end
+    local lineOkay, say = savedLine(saved.say)
+    if not lineOkay or saved.dialogue ~= nil and not SC.StableValue.isAddonName(saved.dialogue)
+        or say ~= nil and saved.dialogue ~= nil then
+        return nil
+    end
     if saved.phase == "escort" and (saved.outcome ~= nil or saved.reason ~= nil)
         or saved.phase == "release" and (not OUTCOMES[saved.outcome] or saved.outcome == "died"
             or saved.reason ~= nil and not savedText(saved.reason, 64)) then
@@ -346,7 +399,7 @@ function Escort.copySaved(saved, source, key)
     return {
         source = source, key = key, handle = saved.handle, at = at, radius = saved.radius,
         untilHour = saved.untilHour, stayHours = saved.stayHours, phase = saved.phase,
-        outcome = saved.outcome, reason = saved.reason,
+        outcome = saved.outcome, reason = saved.reason, say = say, dialogue = saved.dialogue,
     }
 end
 
@@ -358,6 +411,7 @@ function Escort.bindRestored(record, saved)
         id = record.id, source = saved.source, key = saved.key, actor = record.actor, handle = saved.handle,
         at = saved.at, radius = saved.radius, stayHours = saved.stayHours, untilHour = saved.untilHour,
         phase = saved.phase, outcome = saved.outcome, reason = saved.reason,
+        say = saved.say, dialogue = saved.dialogue,
     }
     rows[row.id], byHandle[row.handle] = row, row
     return true

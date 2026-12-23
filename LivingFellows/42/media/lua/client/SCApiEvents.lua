@@ -257,12 +257,25 @@ end
 
 local escortOutcomes = { arrived = true, died = true, abandoned = true, timed_out = true, interrupted = true }
 
+-- A stop's line or conversation (API 1.4): both absent, or talk with a
+-- reason only when it was skipped.
+local TALK = { said = true, opened = true, skipped = true }
+local function talkFields(source, copy)
+    local talk, reason = source.talk, source.talkReason
+    if talk == nil and reason == nil then return copy end
+    if not TALK[talk] then return end
+    if (talk == "skipped") ~= (reason ~= nil) then return end
+    if reason ~= nil and (type(reason) ~= "string" or #reason == 0 or #reason > 64) then return end
+    copy.talk, copy.talkReason = talk, reason
+    return copy
+end
+
 local function copyEscort(source)
     local handle, reason = source.handle, source.reason
     if not id(source.id) or type(handle) ~= "string" or #handle == 0 or #handle > 64
         or not escortOutcomes[source.outcome] then return end
     if reason ~= nil and (type(reason) ~= "string" or #reason == 0 or #reason > 64) then return end
-    return { id = source.id, handle = handle, outcome = source.outcome, reason = reason }
+    return talkFields(source, { id = source.id, handle = handle, outcome = source.outcome, reason = reason })
 end
 
 local function copyPlace(source)
@@ -280,7 +293,7 @@ local function copyReached(source)
     if not id(source.id) or type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
     if type(point) ~= "number" or point % 1 ~= 0 or point < 1 or point > 16 then return end
     if type(round) ~= "number" or round % 1 ~= 0 or round < 1 or round > 1000000000 then return end
-    return { id = source.id, handle = handle, point = point, round = round }
+    return talkFields(source, { id = source.id, handle = handle, point = point, round = round })
 end
 
 local function copyPayload(name, source)

@@ -58,6 +58,22 @@ function Api.readiness(record, id, name)
     return dialogue.readiness(record.id, id, name)
 end
 
+-- A route stop's or an escort end's line or conversation (Q5c2): the line
+-- is plain text and needs no guard; a conversation needs the add-on's
+-- conversations to be active.
+function Api.atStop(owner, id, line, name)
+    local dialogue = SC.AddonDialogue
+    if not dialogue then return "skipped", "api_unavailable" end
+    if name ~= nil then
+        local record
+        for _, candidate in ipairs(Host.ordered()) do
+            if candidate.id == owner then record = candidate break end
+        end
+        if not record or not active(record) then return "skipped", "api_unavailable" end
+    end
+    return dialogue.atStop(owner, id, line, name)
+end
+
 Host.onDisable("dialogue", function(record)
     if SC.AddonDialogue then SC.AddonDialogue.dropOwner(record.id) end
 end)

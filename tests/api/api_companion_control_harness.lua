@@ -262,6 +262,9 @@ check(select(2, one.companions.moveTo(mate.id, { x = 3, y = 0, z = 0 })) == "des
 refusal = "movement_rejected"
 check(select(2, one.companions.moveTo(mate.id, { x = 3, y = 0, z = 0 })) == "move_refused",
     "LF's path refusal is move_refused")
+refusal = "action_owned:encounter:scavenge:settling"
+check(select(2, one.companions.moveTo(mate.id, { x = 3, y = 0, z = 0 })) == "companion_busy",
+    "a companion another LF action holds is busy")
 refusal, throws = nil, true
 check(select(2, one.companions.moveTo(mate.id, { x = 3, y = 0, z = 0 })) == "move_refused", "a command error")
 throws, pendingNext = false, true

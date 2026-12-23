@@ -724,6 +724,11 @@ local function onInitGlobalModData(isNewGame)
             SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             if SC.PeopleEscort then SC.PeopleEscort.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
         end
+        -- A route stop's or an escort end's line or conversation (API 1.4).
+        if SC.ApiDialogue then
+            if SC.CompanionControl then SC.CompanionControl.bindStopTalk(SC.ApiDialogue.atStop) end
+            if SC.PeopleEscort then SC.PeopleEscort.bindStopTalk(SC.ApiDialogue.atStop) end
+        end
     end
     SC.SupplyCategories.seal()
     if SC.Oddballs and type(SC.Oddballs.seal) == "function" then SC.Oddballs.seal() end

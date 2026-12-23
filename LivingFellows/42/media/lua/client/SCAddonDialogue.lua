@@ -464,4 +464,33 @@ function Dialogue.isOpen()
     return session ~= nil
 end
 
+function Dialogue.isOpenWith(owner, id, name)
+    return session ~= nil and session.owner == owner and session.id == id and session.name == name
+end
+
+-- A route stop's or an escort end's line or conversation (API 1.4): "said",
+-- "opened" or "skipped" with LF's reason. A line is spoken wherever the
+-- player is; a conversation opens only as open() allows (16 m, same floor,
+-- no danger, nothing else open). SCApiDialogue.atStop checks the add-on first.
+function Dialogue.atStop(owner, id, line, name)
+    if line ~= nil then
+        local record = type(id) == "string" and current(id) or nil
+        local text = SC.AddonText.resolve(line, TEXT_BYTES)
+        local speech = SC.Dialogue
+        if not record or not text or not speech or type(speech.emitResolved) ~= "function"
+            or U().isDead(record.actor) then
+            return "skipped", "person_unavailable"
+        end
+        if speech.emitResolved(record.actor, "addon." .. owner .. ".stop", text) ~= true then
+            return "skipped", "person_unavailable"
+        end
+        return "said"
+    end
+    if name ~= nil then
+        local opened, why = Dialogue.open(owner, id, name)
+        if opened == true then return "opened" end
+        return "skipped", why or "person_unavailable"
+    end
+end
+
 return Dialogue

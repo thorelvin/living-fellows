@@ -85,13 +85,13 @@ Lifecycle.contracts = {
         payload = { "id", "handle", "outcome", "reason" },
         senders = { "SCLifecycle.Lifecycle.publishMoveFinished" } },
     ["move.reached"] = { kind = "notify", public = true, audience = "owner",
-        payload = { "id", "handle", "point", "round" },
+        payload = { "id", "handle", "point", "round", "talk", "talkReason" },
         senders = { "SCLifecycle.Lifecycle.publishMoveReached" } },
     ["place.entered"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "x", "y", "z" },
         senders = { "SCLifecycle.Lifecycle.publishPlaceEntered" } },
     ["escort.finished"] = { kind = "notify", public = true, audience = "owner",
-        payload = { "id", "handle", "outcome", "reason" },
+        payload = { "id", "handle", "outcome", "reason", "talk", "talkReason" },
         senders = { "SCLifecycle.Lifecycle.publishEscortFinished" } },
     ["clear.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "removed", "left" },
@@ -238,17 +238,19 @@ function Lifecycle.publishMoveFinished(owner, id, handle, outcome, reason)
     end
 end
 
-function Lifecycle.publishMoveReached(owner, id, handle, point, round)
+-- talk and talkReason (API 1.4): what a stop's line or conversation did,
+-- absent when the stop had neither.
+function Lifecycle.publishMoveReached(owner, id, handle, point, round, talk, talkReason)
     if Lifecycle.has("move.reached") then
-        Lifecycle.notify("move.reached",
-            { id = id, handle = handle, point = point, round = round }, { owner = owner })
+        Lifecycle.notify("move.reached", { id = id, handle = handle, point = point, round = round,
+            talk = talk, talkReason = talkReason }, { owner = owner })
     end
 end
 
-function Lifecycle.publishEscortFinished(owner, id, handle, outcome, reason)
+function Lifecycle.publishEscortFinished(owner, id, handle, outcome, reason, talk, talkReason)
     if Lifecycle.has("escort.finished") then
-        Lifecycle.notify("escort.finished",
-            { id = id, handle = handle, outcome = outcome, reason = reason }, { owner = owner })
+        Lifecycle.notify("escort.finished", { id = id, handle = handle, outcome = outcome, reason = reason,
+            talk = talk, talkReason = talkReason }, { owner = owner })
     end
 end
 
