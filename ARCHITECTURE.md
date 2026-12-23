@@ -117,6 +117,18 @@ roll back, so `issueOne` holds that actor's reports and reports once after the
 commit. Add-on trust and bond changes spend a per-companion daily budget kept
 in `record.addonAdjustments`.
 
+Since 0.27.453, `SCCompanionExchange` runs API 1.4's item exchange on top of
+`Trade.exchangeCompanion`, and keeps the receipts in the world document
+section `companionExchange`. A receipt is scoped to its add-on and records the
+companion and the sorted request. A refusal before anything moves uses no
+receipt; a verified rollback records `rolled_back`; a rollback that cannot be
+verified records `pending` with the trade recovery IDs, and reads
+`rolled_back` once SCTrade has closed them all. An unreadable section is
+quarantined and blocks every exchange until a readable one loads. Its
+`inventory.transferred` event is the first owner-only event: the contract's
+`audience = "owner"` makes the sender pass `{ owner }`, which `SCApiEvents`
+uses to queue the payload for that add-on alone.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

@@ -18,6 +18,7 @@ local expected = {
     { "Community", "community", 10, 32768, "community", false },
     { "Diary", "diaries", 10, 16384, "diary", false },
     { "Trade", "tradeRecovery", 14, 16384, "trade-recovery", false },
+    { "CompanionExchange", "companionExchange", 5, 32768, "companion-exchange", true },
     { "ViewSession", "viewSlot", 2, 16, "companion-view", false },
     { "ExpeditionNotes", "expeditionNotes", 7, 32768, "expedition-notes", true },
     { "Expedition", "expedition", 12, 32768, "expedition", false },
@@ -69,18 +70,18 @@ check(sections.definitions()[6].entries == 16384, "invalid dynamic entry budget 
 SC.TaxiBooking = {}
 SC.FirstMeeting = {}
 local current = sections.definitions()
-check(pcall(sections.resetAbsent, current[13]), "taxi adapter may omit the reset method")
+check(pcall(sections.resetAbsent, current[14]), "taxi adapter may omit the reset method")
 check(not pcall(sections.resetAbsent, current[1]), "mandatory absent reset retains its failure contract")
 
-local oldTrader = current[17].owner
+local oldTrader = current[18].owner
 local oldTraderResets = 0
 oldTrader.restore = function() oldTraderResets = oldTraderResets + 1 end
 SC.TraderVisits = {}
-sections.resetAbsent(current[17])
+sections.resetAbsent(current[18])
 check(oldTraderResets == 1, "trader uses the owner captured by this restore")
 local currentPickupResets = 0
 SC.PickupService = { restore = function() currentPickupResets = currentPickupResets + 1 end }
-sections.resetAbsent(current[18])
+sections.resetAbsent(current[19])
 check(currentPickupResets == 1, "pickup resolves the current owner when resetting")
 
 current[1].depth, current[2] = -1, nil

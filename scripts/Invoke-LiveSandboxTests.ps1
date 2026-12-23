@@ -274,6 +274,9 @@ param(
     # Companion XP from real native work, then a skill book across a save and reload.
     [switch]$SkillTrainingProbe,
     [switch]$SkillTrainingResume,
+    # API 1.4 item exchange on real inventories, then a receipt pending across a save and reload.
+    [switch]$InventoryExchangeProbe,
+    [switch]$InventoryExchangeResume,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -991,6 +994,9 @@ if ($PickupLifecycleProbe -and -not $DrivingProbe) { throw '-PickupLifecycleProb
 if ($PickupServiceProbe -and -not $DrivingProbe) { throw '-PickupServiceProbe requires -DrivingProbe.' }
 if (($PickupSavePhase -or $PickupResume) -and -not $PickupServiceProbe) { throw 'Pickup save/resume requires -PickupServiceProbe.' }
 if ($PickupResume -and [string]::IsNullOrWhiteSpace($SeedSave)) { throw '-PickupResume requires the retained stage save.' }
+if ($InventoryExchangeResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw '-InventoryExchangeResume requires -SeedSave pointing at the retained stage clone.'
+}
 if ($PickupSavePhase -and $PickupResume) { throw 'Choose pickup save or resume, not both.' }
 if ($PickupWatchProbe -and -not $PickupServiceProbe) { throw '-PickupWatchProbe requires -PickupServiceProbe.' }
 if ($PickupColdServiceProbe -and (-not $PickupServiceProbe -or $PickupWatchProbe -or $PickupSavePhase -or $PickupResume)) {
@@ -2274,6 +2280,8 @@ $config = @(
     ('solo_melee_trial_seconds=' + $SoloMeleeTrialSeconds),
     ('skill_training_probe=' + ($SkillTrainingProbe.IsPresent -or $SkillTrainingResume.IsPresent).ToString().ToLowerInvariant()),
     ('skill_training_resume=' + $SkillTrainingResume.IsPresent.ToString().ToLowerInvariant()),
+    ('inventory_exchange_probe=' + ($InventoryExchangeProbe.IsPresent -or $InventoryExchangeResume.IsPresent).ToString().ToLowerInvariant()),
+    ('inventory_exchange_resume=' + $InventoryExchangeResume.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2475,6 +2483,8 @@ $manifest = [ordered]@{
     soloMeleeTrialSeconds = $SoloMeleeTrialSeconds
     skillTrainingProbe = $SkillTrainingProbe.IsPresent
     skillTrainingResume = $SkillTrainingResume.IsPresent
+    inventoryExchangeProbe = $InventoryExchangeProbe.IsPresent
+    inventoryExchangeResume = $InventoryExchangeResume.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3058,6 +3068,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
+    $InventoryExchangeProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

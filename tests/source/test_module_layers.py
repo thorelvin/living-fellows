@@ -44,6 +44,7 @@ API_FEATURE_MEMBERS = {
     "client/SCPeopleStrangers.lua": {"bindStartupRecruitment", "bindCurrentRecruitment"},
     "client/SCCompanionAdjust.lua": {"adjust"},
     "client/SCCompanionLife.lua": {"sendAway", "zombify"},
+    "client/SCCompanionExchange.lua": {"list", "exchange", "status"},
     "client/SCInteractions.lua": {"register"},
     "client/SCContextMenu.lua": {"group", "action"},
     "client/SCCommands.lua": {"issue", "peekExisting"},

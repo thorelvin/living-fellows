@@ -538,7 +538,7 @@ end
 
 -- API 1.4 events that are not in the published catalog yet. They move into
 -- SCApiDescriptor when 1.4 is published.
-local previewEvents = { ["relationship.changed"] = true }
+local previewEvents = { ["relationship.changed"] = true, ["inventory.transferred"] = true }
 
 local function setEvent(record, event, callback)
     if type(event) ~= "string"
@@ -576,6 +576,21 @@ local function companionHandle(record)
             if Host.isPublic13(record) then return Host.views.readCompanion(id, Host.isPublic14(record)) end
             return Host.views.get(id)
         end,
+    }
+end
+
+-- lf.inventory: exact-item exchange with a companion (SCApiInventory).
+local function inventoryCall(record, name, refused, ...)
+    local inventory = SC.ApiInventory
+    if inventory then return inventory[name](record, ...) end
+    return refused, "api_unavailable"
+end
+
+local function inventoryHandle(record)
+    return {
+        list = function(id) return inventoryCall(record, "list", nil, id) end,
+        exchange = function(id, request) return inventoryCall(record, "exchange", nil, id, request) end,
+        status = function(receipt) return inventoryCall(record, "status", "unknown", receipt) end,
     }
 end
 
@@ -972,6 +987,7 @@ function API.addon(definition)
         supplies = { define = function(specification) return registerSupply(record, specification) end },
         folk = { define = function(specification) return registerFolk(record, specification) end },
     }
+    if Host.isPublic14(record) then handle.inventory = inventoryHandle(record) end
     if Host.isPublic13(record) then
         require "SCApiPersonDefinitions13"
         require "SCApiWorkDefinitions"

@@ -77,6 +77,10 @@ Lifecycle.contracts = {
         senders = { "SCRuntime.runtime.start" } },
     ["relationship.changed"] = { kind = "notify", public = true, payload = { "id", "trust", "bond", "tier" },
         senders = { "SCLifecycle.Lifecycle.publishRelationship" } },
+    -- audience "owner": only the add-on named by the sender's { owner } receives it.
+    ["inventory.transferred"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "id", "receipt", "toPerson", "toPlayer" },
+        senders = { "SCLifecycle.Lifecycle.publishInventoryTransfer" } },
 }
 
 local channels = {}
@@ -197,6 +201,14 @@ end
 function Lifecycle.publishRelationship(id, trust, bond, tier)
     if Lifecycle.has("relationship.changed") then
         Lifecycle.notify("relationship.changed", { id = id, trust = trust, bond = bond, tier = tier })
+    end
+end
+
+-- A committed companion exchange, for the add-on that asked for it only.
+function Lifecycle.publishInventoryTransfer(owner, id, receipt, toPerson, toPlayer)
+    if Lifecycle.has("inventory.transferred") then
+        Lifecycle.notify("inventory.transferred",
+            { id = id, receipt = receipt, toPerson = toPerson, toPlayer = toPlayer }, { owner = owner })
     end
 end
 

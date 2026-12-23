@@ -55,6 +55,7 @@ livingfellows/42/media/lua/client/scanimalwork.lua
 livingfellows/42/media/lua/client/scapidescriptor.lua
 livingfellows/42/media/lua/client/scapidowntime.lua
 livingfellows/42/media/lua/client/scapievents.lua
+livingfellows/42/media/lua/client/scapiinventory.lua
 livingfellows/42/media/lua/client/scapijobs.lua
 livingfellows/42/media/lua/client/scapipeople13.lua
 livingfellows/42/media/lua/client/scapisave.lua
@@ -121,6 +122,7 @@ livingfellows/42/media/lua/client/scnavtraversal.lua
 livingfellows/42/media/lua/client/sclocomotion.lua
 livingfellows/42/media/lua/client/scfactions.lua
 livingfellows/42/media/lua/client/sctrade.lua
+livingfellows/42/media/lua/client/sccompanionexchange.lua
 livingfellows/42/media/lua/client/sctradercatalog.lua
 livingfellows/42/media/lua/client/sctradersocial.lua
 livingfellows/42/media/lua/client/sctradervisits.lua

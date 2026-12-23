@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.453 - API 1.4 groundwork: item exchange for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.inventory.list` counts the items a companion could hand over, `lf.inventory.exchange` swaps exact items between the player and a companion who is here, and `lf.inventory.status` reads a receipt as unknown, pending, committed or rolled back.
+- An exchange moves the original objects, at most eight each way, and only loose items: nothing inside a bag, no bag that holds something, nothing in hand or worn, no favourite, and nothing a loan, keepsake, quest or camp job still holds, on either side.
+- Receipts make a repeated request safe: the same receipt and items return the known result without moving anything again, and other items under the same receipt are refused. Each add-on keeps up to 64 committed or pending receipts per save.
+- If an exchange fails half way, both sides go back. If that cannot be confirmed, the items stay in recovery, the receipt reads pending, and recovery finishes even after the add-on is removed.
+- The add-on that asked hears `inventory.transferred` after the exchange commits; no other add-on does.
+
 ## 0.27.452 - API 1.4 groundwork: companion item exchange
 
 Bridge protocol 42.22-isocompanion-41.

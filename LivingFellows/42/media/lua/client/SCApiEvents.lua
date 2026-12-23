@@ -81,6 +81,10 @@ local hooks = {
         if fn then Lifecycle.on("relationship.changed", "api", fn)
         else Lifecycle.off("relationship.changed", "api") end
     end,
+    ["inventory.transferred"] = function(fn)
+        if fn then Lifecycle.on("inventory.transferred", "api", fn)
+        else Lifecycle.off("inventory.transferred", "api") end
+    end,
 }
 
 local function id(value)
@@ -176,10 +180,30 @@ local function copyAdditions(name, payload, source)
     end
 end
 
+local function itemTypes(source)
+    if type(source) ~= "table" or getmetatable(source) ~= nil or #source > 8 then return end
+    local copy, seen = {}, 0
+    for index, value in pairs(source) do
+        if type(index) ~= "number" or index < 1 or index > #source or index % 1 ~= 0
+            or type(value) ~= "string" or #value > 160 or not value:match("^[%w_%-]+%.[%w_%-]+$") then return end
+        copy[index] = value
+        seen = seen + 1
+    end
+    if seen == #source then return copy end
+end
+
+local function copyTransfer(source)
+    local toPerson, toPlayer = itemTypes(source.toPerson), itemTypes(source.toPlayer)
+    if not id(source.id) or not SC.StableValue.isAddonName(source.receipt) or not toPerson or not toPlayer
+        or #toPerson + #toPlayer == 0 then return end
+    return { id = source.id, receipt = source.receipt, toPerson = toPerson, toPlayer = toPlayer }
+end
+
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
+    if name == "inventory.transferred" then return copyTransfer(source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}
@@ -240,9 +264,17 @@ local function enqueue(name, source, additions)
     if name == "game.ready" and (not SC.State or SC.State.active ~= true) then return end
     local channel = listeners[name]
     if not channel then return end
+    local targets = channel.ordered
+    -- An owner-only event reaches the add-on its sender names, if it listens.
+    if Lifecycle.contracts[name].audience == "owner" then
+        local owner = type(additions) == "table" and getmetatable(additions) == nil and additions.owner
+        local target = type(owner) == "string" and channel.byId[owner]
+        if not target then return end
+        targets, additions = { target }, nil
+    end
     local payload = copyPayload(name, source)
     if not payload then return end
-    push({ channel = channel, targets = channel.ordered, cursor = 1, name = name, data = payload,
+    push({ channel = channel, targets = targets, cursor = 1, name = name, data = payload,
         additions = copyAdditions(name, payload, additions),
         ready = name == "game.ready" and Host.save and Host.save.readyFacts() or nil })
 end

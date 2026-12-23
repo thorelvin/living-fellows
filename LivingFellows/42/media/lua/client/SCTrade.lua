@@ -1609,6 +1609,10 @@ local function transaction(group, player, playerRows, factionRows, options)
     authorizationSerial = authorizationSerial + 1
     authorized = { serial = authorizationSerial, factionId = group.id }
     local finalizeStarted = false
+    -- A caller that keeps its own receipt learns whether anything moved and
+    -- which recovery records hold the items when rollback cannot verify.
+    local report = type(options.report) == "table" and options.report or nil
+    if report then report.started = true end
     local function execute()
         local ok, transferReason = detachJournal(journal)
         if not ok then return false, transferReason end
@@ -1668,7 +1672,16 @@ local function transaction(group, player, playerRows, factionRows, options)
         local retained, retainReason = rememberRecovery(
             journal, group, transferReason, rollbackReason, player, options.preserveRecoveryOwner)
         if not retained then
+            if report then report.uncertain = true end
             return false, "transaction_recovery_capture_failed:" .. tostring(retainReason)
+        end
+        if report then
+            report.recoveries = {}
+            for _, transfer in ipairs(journal) do
+                if pendingRecoveries[transfer.recoveryId] == transfer then
+                    report.recoveries[#report.recoveries + 1] = transfer.recoveryId
+                end
+            end
         end
         return false, "transaction_rollback_failed"
     end
@@ -1739,7 +1752,7 @@ end
 -- distinct exact objects on both sides, a durable snapshot of each before any
 -- inventory changes, then the ownership journal with its recovery. The caller
 -- owns who the actor is; current() rechecks that inside the transaction.
-local function selectExact(owner, types, eligible, missingReason)
+local function selectExact(owner, types, eligible, missingReason, flat)
     if #types == 0 then return {} end
     local inventory = actorInventory(owner)
     if not inventory then return nil, "inventory_unavailable" end
@@ -1748,7 +1761,7 @@ local function selectExact(owner, types, eligible, missingReason)
         requested[itemType] = (requested[itemType] or 0) + 1
     end
     local rows, selected, used = {}, {}, {}
-    collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") })
+    collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") }, flat)
     for _, row in ipairs(rows) do
         local itemType = fullType(row.item)
         local remaining = requested[itemType]
@@ -1764,16 +1777,17 @@ local function selectExact(owner, types, eligible, missingReason)
 end
 
 local function exchangeExact(context, actor, player, ask, give, step)
-    local payment, reason = selectExact(player, ask, nil, step.missingReason)
+    local payment, reason = selectExact(player, ask, step.eligible, step.missingReason, step.flat)
     if not payment then return false, reason end
     local stock
-    stock, reason = selectExact(actor, give, step.actorEligible, step.missingReason)
+    stock, reason = selectExact(actor, give, step.eligible, step.missingReason, step.flat)
     if not stock then return false, reason end
     return transaction(context, player, payment, stock, {
         folkChoice = true,
         exchangeKind = step.kind,
         snapshotRefusal = step.snapshotRefusal,
         finalize = step.finalize,
+        report = step.report,
         validate = function(_, _, actual)
             if actual == actor and step.current() then return true end
             return false, "trade_selection_changed"
@@ -1798,20 +1812,49 @@ function Trade.exchangeFolk(group, actor, player, ask, give, finalize)
     })
 end
 
--- A companion's own item leaves them only when no LF owner holds it: no
--- favourite, no live custody mark and no chore reservation, on top of the
--- trade view's equipped, quest, keepsake and loan checks.
-local function companionMayGive(actor, item)
+-- In a companion exchange an item leaves its owner, companion or player,
+-- only when no LF owner holds it: no favourite, no live custody mark and no
+-- chore reservation, on top of the trade view's equipped, quest, keepsake
+-- and loan checks. Only loose items in the main inventory move: nothing
+-- inside a bag, and no container that holds anything.
+local function exchangeMayMove(_, item)
     if select(2, invoke(item, "isFavorite")) == true then return false end
     if Custody.anyLive(item) then return false end
     local work = SC.BaseWork
     return not (work and type(work.choreReserved) == "function" and work.choreReserved(item))
 end
 
+-- The companion's items an exchange could take, counted by exact full type
+-- with the same checks as the exchange itself. A read only: the exchange
+-- selects again, so a stale count is refused there.
+function Trade.companionItems(actor)
+    local inventory = actorInventory(actor)
+    if not inventory then return nil, "inventory_unavailable" end
+    local rows, counts, items = {}, {}, {}
+    collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") }, true)
+    for _, row in ipairs(rows) do
+        local itemType = fullType(row.item)
+        if type(itemType) == "string" and not hasContents(row.item)
+            and not protected(actor, row.item) and exchangeMayMove(actor, row.item) then
+            if not counts[itemType] then
+                counts[itemType] = { type = itemType, count = 0 }
+                items[#items + 1] = counts[itemType]
+            end
+            counts[itemType].count = counts[itemType].count + 1
+        end
+    end
+    table.sort(items, function(left, right) return left.type < right.type end)
+    return items
+end
+
+function Trade.recoveryOpen(recoveryId)
+    return type(recoveryId) == "string" and pendingRecoveries[recoveryId] ~= nil
+end
+
 -- A recruited companion who is here exchanges exact items with the player,
 -- with the same durable recovery as a Folk choice. Recovery keys on the two
 -- owners, so it needs no faction and survives the requester's removal.
-function Trade.exchangeCompanion(actor, player, ask, give, finalize)
+function Trade.exchangeCompanion(actor, player, ask, give, finalize, report)
     local id = actor and U().idOf(actor)
     local function current()
         local record = type(id) == "string" and SC.Registry and SC.Registry.byId(id)
@@ -1826,7 +1869,8 @@ function Trade.exchangeCompanion(actor, player, ask, give, finalize)
     if #contextId > 96 then return false, "trade_actor_unavailable" end
     return exchangeExact({ id = contextId, members = { { actorId = id, role = "leader" } } },
         actor, player, ask, give, {
-            kind = "companion", current = current, finalize = finalize, actorEligible = companionMayGive,
+            kind = "companion", current = current, finalize = finalize, eligible = exchangeMayMove,
+            flat = true, report = report,
             missingReason = "exchange_items_missing", snapshotRefusal = "exchange_recovery_unavailable",
         })
 end

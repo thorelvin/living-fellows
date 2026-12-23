@@ -55,6 +55,20 @@ Run `-SkillTrainingResume -SeedSave <the stage clone's save>` to require the
 same XP and the book multiplier after a real reload. Solo melee and firearms
 results include each fight's XP gains.
 
+`-InventoryExchangeProbe` checks API 1.4's item exchange on real
+inventories. One fresh companion beside the observer gets a saw, a hammer, a
+favourite saw and a school bag holding nails; `SC.CompanionExchange.list` must
+count only the free loose items. A two-way exchange must move the exact
+objects with their mod data, and a repeated receipt must move nothing. A third
+exchange forces its rollback to stay unverified (the probe wraps
+`SC.GameplayUtil.call` for that one item), so the receipt saves as pending. The
+observer's loose items go to the floor first when it carries its whole
+capacity. Run `-InventoryExchangeResume -SeedSave <the stage clone's save>`:
+both receipts must come back, recovery must return the item with no add-on
+loaded, and the same request must then run again. LF rebuilds companion
+inventories from its own save, so the resume matches companion items by the
+probe's mark rather than native item ID.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

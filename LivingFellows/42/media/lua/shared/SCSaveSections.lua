@@ -38,6 +38,8 @@ local catalog = {
         diagnostic = "diary" },
     { ownerKey = "Trade", field = "tradeRecovery", depth = 14, entries = 16384,
         diagnostic = "trade-recovery" },
+    { ownerKey = "CompanionExchange", field = "companionExchange", depth = 5, entries = 32768,
+        diagnostic = "companion-exchange", resetWhenAbsent = true },
     { ownerKey = "ViewSession", field = "viewSlot", depth = 2, entries = 16,
         diagnostic = "companion-view" },
     -- The journal must be available before an expedition replays its report.

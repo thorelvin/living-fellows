@@ -136,6 +136,8 @@ def declared_contracts(path):
         expected_fields = {"kind", "public", "senders", shape}
         if public == "true" and "additions" in fields:
             expected_fields.add("additions")
+        if public == "true" and "audience" in fields:
+            expected_fields.add("audience")
         if set(fields) != expected_fields:
             raise ValueError(f"{event}: contract needs {shape} and senders")
         opening, _ = fields[shape]
@@ -144,6 +146,12 @@ def declared_contracts(path):
         additions = string_list(scan, fields["additions"], f"{event} additions") if "additions" in fields else []
         if set(field_names).intersection(additions) or len(additions) != len(set(additions)):
             raise ValueError(f"{event}: additive fields must be distinct from its base fields")
+        if "audience" in fields:
+            # An owner-only event names its add-on in a second { owner } table,
+            # which routes it and is never delivered.
+            if lua_string(scan.raw[fields["audience"][0]]) != "owner" or additions:
+                raise ValueError(f"{event}: audience must be \"owner\" and has no additive fields")
+            additions = ["owner"]
         senders = string_list(scan, fields["senders"], f"{event} senders")
         contracts[event] = kind, public == "true", field_names, additions, senders
     return contracts
