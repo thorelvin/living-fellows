@@ -2,6 +2,7 @@ file	layer	reason
 client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCAddonTimedActions.lua	core	Exact supervised native timed-action scope
+client/SCApiCompanionControl.lua	api	Public companion moves, built-in orders and emotes
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
 client/SCApiDowntime.lua	api	Bound add-on downtime selection and deferred finish delivery
 client/SCApiEvents.lua	api	Queued public lifecycle events

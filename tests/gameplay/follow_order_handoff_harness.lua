@@ -244,6 +244,21 @@ for _, variant in ipairs({ "follow", "cautious_follow", "assign_follow_car" }) d
         "the deferred transition records one command, not an order on every retry")
 end
 
+-- An add-on order refused because duty cannot stop yet drops its queued retry.
+do
+    local actor = guard(false)
+    refused = actor
+    check(C.issue(actor.id, "follow", nil, nil) and C.pendingBaseOrder(actor), "the add-on's order queued")
+    C.dropPendingOrder(actor, "stay")
+    check(C.pendingBaseOrder(actor), "dropping another command keeps the queued order")
+    C.dropPendingOrder(actor, "follow")
+    refused = nil
+    current = current + 500
+    check(not C.pendingBaseOrder(actor) and C.updatePendingOrder(actor, nil, current) == false
+        and C.peek(actor).order == "base_duty" and residents[actor.id].duty == true,
+        "a dropped order never lands later, even once duty could stop")
+end
+
 do
     local actor = guard(false)
     refused = actor

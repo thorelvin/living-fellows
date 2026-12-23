@@ -3182,6 +3182,13 @@ function Commands.pendingBaseOrder(actor)
     return true, request.command, request.reason
 end
 
+-- An add-on order or move refuses a camp worker who cannot stop yet. Drop the
+-- retry that refusal queued, so the command never lands later on its own.
+function Commands.dropPendingOrder(actor, command)
+    local request = actor and pendingBaseOrders[actor]
+    if request and request.command == command then pendingBaseOrders[actor] = nil end
+end
+
 local function reportBaseOrder(actor, request, accepted, reason)
     if not accepted and reason ~= "base_order_superseded"
         and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then

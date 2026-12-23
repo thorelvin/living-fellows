@@ -538,7 +538,7 @@ end
 
 -- API 1.4 events that are not in the published catalog yet. They move into
 -- SCApiDescriptor when 1.4 is published.
-local previewEvents = { ["relationship.changed"] = true, ["inventory.transferred"] = true }
+local previewEvents = { ["relationship.changed"] = true, ["inventory.transferred"] = true, ["move.finished"] = true }
 
 local function setEvent(record, event, callback)
     if type(event) ~= "string"
@@ -592,6 +592,22 @@ local function inventoryHandle(record)
         exchange = function(id, request) return inventoryCall(record, "exchange", nil, id, request) end,
         status = function(receipt) return inventoryCall(record, "status", "unknown", receipt) end,
     }
+end
+
+-- lf.companions 1.4: moves, built-in orders and emotes (SCApiCompanionControl).
+local function controlCall(record, name, refused, ...)
+    local control = SC.ApiCompanionControl
+    if control then return control[name](record, ...) end
+    return refused, "api_unavailable"
+end
+
+local function addCompanionControl(companions, record)
+    companions.moveTo = function(id, target, onFinished)
+        return controlCall(record, "moveTo", nil, id, target, onFinished)
+    end
+    companions.moveStatus = function(handle) return controlCall(record, "moveStatus", nil, handle) end
+    companions.order = function(id, name) return controlCall(record, "order", false, id, name) end
+    companions.emote = function(id, name) return controlCall(record, "emote", false, id, name) end
 end
 
 -- lf.save.data: one save section whose root table never changes identity.
@@ -987,7 +1003,10 @@ function API.addon(definition)
         supplies = { define = function(specification) return registerSupply(record, specification) end },
         folk = { define = function(specification) return registerFolk(record, specification) end },
     }
-    if Host.isPublic14(record) then handle.inventory = inventoryHandle(record) end
+    if Host.isPublic14(record) then
+        handle.inventory = inventoryHandle(record)
+        addCompanionControl(handle.companions, record)
+    end
     if Host.isPublic13(record) then
         require "SCApiPersonDefinitions13"
         require "SCApiWorkDefinitions"

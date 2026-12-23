@@ -162,7 +162,14 @@ end
 
 orderedMove("target_unloaded", function(c) c:set("GameplayUtil.loadedSquare") end)
 orderedMove("navigation_unavailable", function(c) c:omit("Navigation.request") end)
-orderedMove("walking", function(c) c.commands.moveMode = "run" end)
+-- Add-on moves read which move order arrived; a walking move records nothing.
+local walking
+orderedMove("walking", function(c)
+    c.commands.moveMode = "run"
+    c.commands.commandSerial = 40
+    walking = c
+end)
+assert(SC.Decision.arrivedMoveSerial(walking.actor) == nil, "a move still walking records no arrival")
 orderedMove("site_entry_without_navigation", function(c)
     c.commands.expeditionEntryTargets = { point(7, 0), point(7, 1) }
     c:omit("Navigation.requestAny")
@@ -207,12 +214,18 @@ local transitions = {
     error = function(c) c:fail("Commands.issue") end,
     rejected = function(c) c:set("Commands.issue", false, "fixture_command_blocked") end,
 }
+local arrival
 for _, mode in ipairs({ "accepted", "unavailable", "error", "rejected" }) do
     orderedMove("arrived_transition_" .. mode, function(c)
         c:set("Navigation.request", true, "arrived")
         transitions[mode](c)
+        if mode == "accepted" then
+            c.commands.commandSerial = 41
+            arrival = c
+        end
     end)
 end
+assert(SC.Decision.arrivedMoveSerial(arrival.actor) == 41, "an arrived move order records its serial")
 
 local function roomCheck(name, arrange)
     tactical("room_" .. name, "check_room", function(c)

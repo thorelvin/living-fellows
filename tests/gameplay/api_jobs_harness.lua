@@ -509,6 +509,16 @@ do
     check(restoredMove and restoredMove.target.steps[1][1] == "moveTo" and restoredMove.target.x == 5,
         "the movement plan uses the existing token after a camp save round trip")
     assert(Life.cancelJob(originalId))
+    -- The emote step is API 1.4: this 1.0 add-on stands in for a 1.4 one below.
+    check(not planSteps({ { "emote", "wavehi" }, { "wait", 100 } }),
+        "a 1.0 add-on's plan cannot use the emote step")
+    local public14 = Host.isPublic14
+    Host.isPublic14 = function(record) return record.id == ".perimeter" or public14(record) end
+    local emoting = planSteps({ { "emote", "wavehi" }, { "wait", 100 } })
+    Host.isPublic14 = public14
+    check(emoting and emoting.target.steps[1][1] == "emote" and emoting.target.steps[1][2] == "wavehi",
+        "a 1.4 add-on's plan keeps its emote step")
+    assert(Life.cancelJob(emoting.id))
     nextPlanSteps, callPlan = nil, false
 
     local malformed = rawJob(kind, { { "wait", 100 } })

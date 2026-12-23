@@ -39,6 +39,11 @@ SC.GameplayUtil = {
         if intent.action == "room_sweep" then
             local side = intent.sweepSide == "left" and 1 or -1
             subject.dx, subject.dy = -intent.sweepForwardY * side, intent.sweepForwardX * side
+        elseif intent.action == "hand_signal" then
+            -- A hand signal is no timed visual; it only plays the emote.
+            subject.emotes = (subject.emotes or 0) + 1
+            subject.emote = intent.emote
+            return subject.refuseEmote ~= true, "fixture_emote"
         else
             subject.visual = { name = intent.action, duration = intent.durationMs }
             if subject.admitVisual == false then return false, "native_enqueue_rejected" end
@@ -444,6 +449,55 @@ do
     assert(Supervisor.releaseActor(unloaded, "actor_unload"))
     check(not Steps.hasActive() and not Supervisor.isCurrent(parent),
         "a forced native actor teardown clears enrollment even when get-up cannot be polled")
+end
+
+-- API 1.4 emote steps: only 1.4 plans may add them; each plays once.
+local knownEmotes = { wavehi = true, clap = true, surrender = true }
+SC.Relationship = { isEmote = function(name) return knownEmotes[name] == true end }
+do
+    local copied = Steps.copy({ { "emote", "wavehi" } })
+    check(copied and copied[1][1] == "emote" and copied[1][2] == "wavehi", "a stored emote step copies back")
+    check(select(2, Steps.copyPlan({ { "emote", "wavehi" } })) == "invalid_steps",
+        "a plan without the 1.4 flag refuses an emote step")
+    local planned = Steps.copyPlan({ { "emote", "wavehi" }, { "wait", 10 } }, true)
+    check(planned and planned[1][1] == "emote" and planned[1][2] == "wavehi" and planned[2][1] == "wait",
+        "a 1.4 plan keeps its emote step")
+    check(select(2, Steps.copyPlan({ { "emote", "dance" } }, true)) == "unknown_emote",
+        "an unknown emote is refused")
+    check(select(2, Steps.copyPlan({ { "emote", "wavehi", 300 } }, true)) == "invalid_steps",
+        "an emote step takes only its name")
+
+    local subject = actor()
+    local steps = { { "emote", "clap" }, { "wait", 100 } }
+    local started = SC_TEST_CLOCK
+    status, reason, run = Steps.run(subject, "job:emote", steps, owner)
+    check(status == "running" and subject.emote == "clap" and subject.emotes == 1
+        and run.token.phase == "animating" and subject.visual == nil,
+        "an emote step plays the hand signal under the job's own token")
+    SC_TEST_CLOCK = started + 2299
+    check(Steps.run(subject, "job:emote", steps, owner) == "running" and run.index == 1 and subject.emotes == 1,
+        "a looped clap holds its step for 2.3 seconds and plays once")
+    SC_TEST_CLOCK = started + 2300
+    check(Steps.run(subject, "job:emote", steps, owner) == "running" and run.index == 2,
+        "then the next step starts")
+    assert(Steps.cancelActor(subject, "emote_done"))
+
+    local plain = actor()
+    started = SC_TEST_CLOCK
+    status, reason, run = Steps.run(plain, "job:wave", { { "emote", "wavehi" }, { "wait", 50 } }, owner)
+    SC_TEST_CLOCK = started + 1999
+    check(Steps.run(plain, "job:wave", { { "emote", "wavehi" }, { "wait", 50 } }, owner) == "running"
+        and run.index == 1, "a plain emote holds two seconds")
+    SC_TEST_CLOCK = started + 2000
+    check(Steps.run(plain, "job:wave", { { "emote", "wavehi" }, { "wait", 50 } }, owner) == "running"
+        and run.index == 2, "and then moves on")
+    assert(Steps.cancelActor(plain, "emote_done"))
+
+    local refusing = actor()
+    refusing.refuseEmote = true
+    status, reason, run = Steps.run(refusing, "job:refused", { { "emote", "surrender" } }, owner)
+    check(status == "failed" and reason == "work_step_emote_rejected" and not Supervisor.isCurrent(run.token)
+        and not Steps.hasActive(), "a refused hand signal fails the run and releases its token")
 end
 
 SC_TEST_REPORT = "WORK_STEPS_PASS checks=" .. checks

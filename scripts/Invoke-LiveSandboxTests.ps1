@@ -277,6 +277,8 @@ param(
     # API 1.4 item exchange on real inventories, then a receipt pending across a save and reload.
     [switch]$InventoryExchangeProbe,
     [switch]$InventoryExchangeResume,
+    # API 1.4 companion control: built-in orders, an emote, a refused move, arrival and a player interrupt.
+    [switch]$CompanionControlProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2282,6 +2284,7 @@ $config = @(
     ('skill_training_resume=' + $SkillTrainingResume.IsPresent.ToString().ToLowerInvariant()),
     ('inventory_exchange_probe=' + ($InventoryExchangeProbe.IsPresent -or $InventoryExchangeResume.IsPresent).ToString().ToLowerInvariant()),
     ('inventory_exchange_resume=' + $InventoryExchangeResume.IsPresent.ToString().ToLowerInvariant()),
+    ('companion_control_probe=' + $CompanionControlProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2485,6 +2488,7 @@ $manifest = [ordered]@{
     skillTrainingResume = $SkillTrainingResume.IsPresent
     inventoryExchangeProbe = $InventoryExchangeProbe.IsPresent
     inventoryExchangeResume = $InventoryExchangeResume.IsPresent
+    companionControlProbe = $CompanionControlProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3068,7 +3072,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

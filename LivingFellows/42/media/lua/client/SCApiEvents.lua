@@ -85,6 +85,10 @@ local hooks = {
         if fn then Lifecycle.on("inventory.transferred", "api", fn)
         else Lifecycle.off("inventory.transferred", "api") end
     end,
+    ["move.finished"] = function(fn)
+        if fn then Lifecycle.on("move.finished", "api", fn)
+        else Lifecycle.off("move.finished", "api") end
+    end,
 }
 
 local function id(value)
@@ -199,11 +203,22 @@ local function copyTransfer(source)
     return { id = source.id, receipt = source.receipt, toPerson = toPerson, toPlayer = toPlayer }
 end
 
+local moveOutcomes = { arrived = true, interrupted = true, failed = true }
+
+local function copyMove(source)
+    local handle, reason = source.handle, source.reason
+    if not id(source.id) or type(handle) ~= "string" or #handle == 0 or #handle > 64
+        or not moveOutcomes[source.outcome] then return end
+    if reason ~= nil and (type(reason) ~= "string" or #reason == 0 or #reason > 64) then return end
+    return { id = source.id, handle = handle, outcome = source.outcome, reason = reason }
+end
+
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
     if name == "inventory.transferred" then return copyTransfer(source) end
+    if name == "move.finished" then return copyMove(source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}

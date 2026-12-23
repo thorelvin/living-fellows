@@ -69,6 +69,15 @@ loaded, and the same request must then run again. LF rebuilds companion
 inventories from its own save, so the resume matches companion items by the
 probe's mark rather than native item ID.
 
+`-CompanionControlProbe` checks API 1.4's companion control on a fresh
+companion beside the observer, with the decision loop running normally. Built-in
+orders must change the order (inside the camp, stay becomes camp duty), a wave
+must reach the native emote variables, and a move to a blocked square must be
+refused without touching the order or its serial. A move five to seven meters
+away must reach native arrival, call back once and leave the companion holding
+there; a move nine to fourteen meters away must read `interrupted` /
+`order_changed` after the player's Follow order.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

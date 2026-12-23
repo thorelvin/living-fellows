@@ -52,6 +52,7 @@ livingfellows/42/media/lua/client/scallegiance.lua
 livingfellows/42/media/lua/client/scanimalshearing.lua
 livingfellows/42/media/lua/client/scmanurework.lua
 livingfellows/42/media/lua/client/scanimalwork.lua
+livingfellows/42/media/lua/client/scapicompanioncontrol.lua
 livingfellows/42/media/lua/client/scapidescriptor.lua
 livingfellows/42/media/lua/client/scapidowntime.lua
 livingfellows/42/media/lua/client/scapievents.lua
@@ -335,6 +336,7 @@ livingfellows/42/media/lua/client/scworkvoicelines.lua
 livingfellows/42/media/lua/client/scworkvoice.lua
 livingfellows/42/media/lua/client/scgestures.lua
 livingfellows/42/media/lua/client/scdecision.lua
+livingfellows/42/media/lua/client/sccompanioncontrol.lua
 livingfellows/42/media/lua/client/scsupport.lua
 livingfellows/42/media/lua/client/scuibounds.lua
 livingfellows/42/media/lua/client/scuiprofile.lua

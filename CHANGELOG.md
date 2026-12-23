@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.454 - API 1.4 groundwork: moves, orders and emotes for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.companions.moveTo` sends a recruited companion to a free square the way the player's Move Here does, and `lf.companions.moveStatus` reads the move as pending, arrived, interrupted or failed. The add-on that started the move hears `move.finished` and gets its optional callback once, after the move ends.
+- A move replaces only follow, stay, guard, regroup or camp duty. It is refused while the companion is busy with a player's task or another move, in danger, in a vehicle or away on a trip. A new player order always wins. A move that finds no path, or runs past 30 seconds plus 1.5 seconds per meter (at most 5 minutes), fails and the companion stays where it stands.
+- `lf.companions.order` gives LF's built-in follow, stay, guard and regroup orders through the same checks as the player's. As with the player's orders, stay and guard inside the camp put the companion on camp duty, and a companion who arrives inside the camp goes on camp duty rather than standing on the square.
+- `lf.companions.emote` plays one of the game's 23 stock emotes on a companion, stranger or Strange Folk who stands still with no danger near. Job plans may add an `emote` step.
+- A camp worker who cannot stop their job yet now refuses an add-on's order or move outright, rather than taking it later.
+
 ## 0.27.453 - API 1.4 groundwork: item exchange for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

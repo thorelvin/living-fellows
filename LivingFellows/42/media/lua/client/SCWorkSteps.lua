@@ -19,12 +19,15 @@ local stepKeys = {
     pose = { [1] = true, [2] = true, [3] = true },
     wait = { [1] = true, [2] = true },
     say = { [1] = true, [2] = true },
+    emote = { [1] = true, [2] = true },
 }
 local movementPhases = { approaching = true, animating = true }
 local timeouts = { selected = 0, approaching = 0, animating = 0, waiting = 0 }
 local arrival = { targetKind = "position", distance = 1.5 }
 local maxSteps, maxDurationMs, moveTimeoutMs = 16, 30000, 60000
 local routeIntervalMs, maxActivityDurationMs = 250, 1200000
+-- A stock emote plays about two seconds; the looped ones are released later.
+local emoteMs, loopedEmoteMs = 2000, { clap = 2300, surrender = 3000 }
 
 local function wholeNumber(value, lower, upper)
     return type(value) == "number" and value >= lower and value <= upper and value % 1 == 0
@@ -40,7 +43,7 @@ end
 
 -- Copy and validate at admission. Restore can check shape before the camp has
 -- been published. The executor always rechecks live reach before moving.
-local function copySteps(steps, requireReach, moveName)
+local function copySteps(steps, requireReach, moveName, allowEmote)
     if type(steps) ~= "table" or getmetatable(steps) ~= nil then return nil, "invalid_steps" end
     local count = 0
     for key in pairs(steps) do
@@ -54,7 +57,7 @@ local function copySteps(steps, requireReach, moveName)
         local step = steps[index]
         local name = type(step) == "table" and getmetatable(step) == nil and step[1] or nil
         local keys = name == moveName and moveKeys or stepKeys[name]
-        if not keys then return nil, "invalid_steps" end
+        if not keys or name == "emote" and not allowEmote then return nil, "invalid_steps" end
         for key in pairs(step) do
             if not keys[key] then return nil, "invalid_steps" end
         end
@@ -71,6 +74,9 @@ local function copySteps(steps, requireReach, moveName)
         elseif name == "wait" then
             if not wholeNumber(step[2], 1, maxDurationMs) then return nil, "invalid_steps" end
             result[index] = { name, step[2] }
+        elseif name == "emote" then
+            if not SC.Relationship or not SC.Relationship.isEmote(step[2]) then return nil, "unknown_emote" end
+            result[index] = { name, step[2] }
         else
             local topic = step[2]
             if type(topic) ~= "string" or #topic > 112
@@ -84,12 +90,13 @@ local function copySteps(steps, requireReach, moveName)
 end
 
 function Steps.copy(steps, requireReach)
-    return copySteps(steps, requireReach, "moveTo")
+    return copySteps(steps, requireReach, "moveTo", true)
 end
 
-function Steps.copyPlan(steps)
+-- API 1.4 plans may add { "emote", name } steps.
+function Steps.copyPlan(steps, allowEmote)
     -- The public token changes independently of stored plans and their runner.
-    return copySteps(steps, true, "move_to")
+    return copySteps(steps, true, "move_to", allowEmote == true)
 end
 
 -- This is wired only by LF's API adapter. A step never executes add-on code.
@@ -141,6 +148,7 @@ local function rememberRun(actor, id, token)
             continuousApproach = true, workCampOnly = true, workReach = true,
         },
         poseIntent = { supervisorToken = token, downtime = true },
+        emoteIntent = { action = "hand_signal", supervisorToken = token },
     }
     if not active then active = {} end
     active[actor] = run
@@ -283,6 +291,7 @@ local function finishStep(actor, run)
     if waiting ~= true then return "running", why end
     if not run.adopted then run.index = run.index + 1 end
     run.startedAt, run.nextPollAt, run.turn, run.spoken, run.finishing = nil, nil, nil, nil, nil
+    run.emoted = nil
     run.candidates[1] = nil
     return run.adopted and "step_complete" or "running"
 end
@@ -385,6 +394,18 @@ local function pose(actor, run, step, now)
     return "running"
 end
 
+-- The owner's token admits this one hand signal while the step animates.
+local function emote(actor, run, step, now)
+    if not run.emoted then
+        run.emoted = true
+        run.emoteIntent.emote = step[2]
+        local accepted = SC.GameplayUtil.move(actor, "walk", run.emoteIntent)
+        if accepted ~= true then return failRun(actor, run, "work_step_emote_rejected") end
+    end
+    if now - run.startedAt < (loopedEmoteMs[step[2]] or emoteMs) then return "running" end
+    return finishStep(actor, run)
+end
+
 local function advance(actor, run, current)
     local utility, supervisor = SC.GameplayUtil, SC.ActionSupervisor
     if not supervisor.isCurrent(run.token) then
@@ -397,7 +418,8 @@ local function advance(actor, run, current)
     local step, now = run.steps[run.index], current or utility.nowMs()
     local name = step[1]
     if not run.startedAt then
-        local phase = name == "moveTo" and "approaching" or name == "pose" and "animating" or "waiting"
+        local phase = name == "moveTo" and "approaching"
+            or (name == "pose" or name == "emote") and "animating" or "waiting"
         local entered, why = supervisor.transition(run.token, phase)
         if entered ~= true then return "running", why end
         if name == "pose" then
@@ -409,6 +431,7 @@ local function advance(actor, run, current)
     end
     if name == "moveTo" then return moveTo(actor, run, step, now) end
     if name == "pose" then return pose(actor, run, step, now) end
+    if name == "emote" then return emote(actor, run, step, now) end
     if name == "wait" then
         if now - run.startedAt < step[2] then return "running" end
     elseif speech and not run.spoken then

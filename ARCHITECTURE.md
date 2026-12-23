@@ -129,6 +129,27 @@ quarantined and blocks every exchange until a readable one loads. Its
 `audience = "owner"` makes the sender pass `{ owner }`, which `SCApiEvents`
 uses to queue the payload for that add-on alone.
 
+Since 0.27.454, `SCCompanionControl` gives API 1.4 add-ons LF's own entry
+points into a companion: `order` issues follow, stay, guard or regroup through
+`Commands.issue`; `emote` plays one of the 23 stock emotes through
+`Relationship.playEmote` when the person stands still and no danger is near;
+`moveTo` issues an ordinary `move_to` command. A move may replace only a
+standing order (follow, stay, guard, regroup, camp duty). The module keeps no
+movement of its own: it records the accepted command serial and, on the
+existing one-second services slice, reads only its active moves. A move
+arrives when `Decision.arrivedMoveSerial` reports that serial (recorded just
+before the native arrival turns the order into Stay), is interrupted when the
+serial changes, the companion is lost or its add-on is disabled, and fails on
+a navigation terminal episode for its target or after 30 s plus 1.5 s per
+meter (at most 5 minutes). A failed or disabled move whose serial is still
+current gives a Stay order. The final state is stored first, then the
+owner-only `move.finished` event is queued and the guarded callback runs.
+Handles carry a per-session prefix, at most 32 finished moves are kept per
+add-on, and nothing is saved. A camp worker who cannot stop yet refuses an
+add-on order or move, and `Commands.dropPendingOrder` removes the retry that
+refusal queued. Job plans from 1.4 add-ons may add `{ "emote", name }` steps,
+which play once under the job's supervisor token.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

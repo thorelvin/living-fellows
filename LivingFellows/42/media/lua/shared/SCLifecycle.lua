@@ -81,6 +81,9 @@ Lifecycle.contracts = {
     ["inventory.transferred"] = { kind = "notify", public = true, audience = "owner",
         payload = { "id", "receipt", "toPerson", "toPlayer" },
         senders = { "SCLifecycle.Lifecycle.publishInventoryTransfer" } },
+    ["move.finished"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "id", "handle", "outcome", "reason" },
+        senders = { "SCLifecycle.Lifecycle.publishMoveFinished" } },
 }
 
 local channels = {}
@@ -209,6 +212,14 @@ function Lifecycle.publishInventoryTransfer(owner, id, receipt, toPerson, toPlay
     if Lifecycle.has("inventory.transferred") then
         Lifecycle.notify("inventory.transferred",
             { id = id, receipt = receipt, toPerson = toPerson, toPlayer = toPlayer }, { owner = owner })
+    end
+end
+
+-- An add-on move's one terminal state, for the add-on that started it only.
+function Lifecycle.publishMoveFinished(owner, id, handle, outcome, reason)
+    if Lifecycle.has("move.finished") then
+        Lifecycle.notify("move.finished",
+            { id = id, handle = handle, outcome = outcome, reason = reason }, { owner = owner })
     end
 end
 
