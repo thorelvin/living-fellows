@@ -85,6 +85,10 @@ local hooks = {
         if fn then Lifecycle.on("inventory.transferred", "api", fn)
         else Lifecycle.off("inventory.transferred", "api") end
     end,
+    ["place.entered"] = function(fn)
+        if fn then Lifecycle.on("place.entered", "api", fn)
+        else Lifecycle.off("place.entered", "api") end
+    end,
     ["move.reached"] = function(fn)
         if fn then Lifecycle.on("move.reached", "api", fn)
         else Lifecycle.off("move.reached", "api") end
@@ -217,6 +221,16 @@ local function copyMove(source)
     return { id = source.id, handle = handle, outcome = source.outcome, reason = reason }
 end
 
+local function copyPlace(source)
+    local handle, x, y, z = source.handle, source.x, source.y, source.z
+    if type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
+    for _, value in ipairs({ x, y }) do
+        if type(value) ~= "number" or value % 1 ~= 0 or value < -1000000 or value > 1000000 then return end
+    end
+    if type(z) ~= "number" or z % 1 ~= 0 or z < -32 or z > 31 then return end
+    return { handle = handle, x = x, y = y, z = z }
+end
+
 local function copyReached(source)
     local handle, point, round = source.handle, source.point, source.round
     if not id(source.id) or type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
@@ -232,6 +246,7 @@ local function copyPayload(name, source)
     if name == "inventory.transferred" then return copyTransfer(source) end
     if name == "move.finished" then return copyMove(source) end
     if name == "move.reached" then return copyReached(source) end
+    if name == "place.entered" then return copyPlace(source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}

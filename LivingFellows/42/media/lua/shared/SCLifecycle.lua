@@ -87,6 +87,9 @@ Lifecycle.contracts = {
     ["move.reached"] = { kind = "notify", public = true, audience = "owner",
         payload = { "id", "handle", "point", "round" },
         senders = { "SCLifecycle.Lifecycle.publishMoveReached" } },
+    ["place.entered"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "handle", "x", "y", "z" },
+        senders = { "SCLifecycle.Lifecycle.publishPlaceEntered" } },
 }
 
 local channels = {}
@@ -230,6 +233,12 @@ function Lifecycle.publishMoveReached(owner, id, handle, point, round)
     if Lifecycle.has("move.reached") then
         Lifecycle.notify("move.reached",
             { id = id, handle = handle, point = point, round = round }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishPlaceEntered(owner, handle, x, y, z)
+    if Lifecycle.has("place.entered") then
+        Lifecycle.notify("place.entered", { handle = handle, x = x, y = y, z = z }, { owner = owner })
     end
 end
 

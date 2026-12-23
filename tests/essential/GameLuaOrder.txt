@@ -59,6 +59,7 @@ livingfellows/42/media/lua/client/scapievents.lua
 livingfellows/42/media/lua/client/scapiinventory.lua
 livingfellows/42/media/lua/client/scapijobs.lua
 livingfellows/42/media/lua/client/scapipeople13.lua
+livingfellows/42/media/lua/client/scapiplaces.lua
 livingfellows/42/media/lua/client/scapisave.lua
 livingfellows/42/media/lua/client/scapitasks.lua
 livingfellows/42/media/lua/client/scapiviews.lua
@@ -337,6 +338,7 @@ livingfellows/42/media/lua/client/scworkvoice.lua
 livingfellows/42/media/lua/client/scgestures.lua
 livingfellows/42/media/lua/client/scdecision.lua
 livingfellows/42/media/lua/client/sccompanioncontrol.lua
+livingfellows/42/media/lua/client/scplaces.lua
 livingfellows/42/media/lua/client/scsupport.lua
 livingfellows/42/media/lua/client/scuibounds.lua
 livingfellows/42/media/lua/client/scuiprofile.lua

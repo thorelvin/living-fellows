@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.456 - API 1.4 groundwork: watched spots and place names for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.places.watch` calls back, and sends the add-on `place.entered`, each time the player steps into a circle or a box, about once a second. A watch can be limited to one floor. `lf.places.unwatch` ends it. Each add-on can keep 64 watches, and watches last until the game is closed, so add-ons set them again when the game is ready.
+- `lf.places.describe` puts a spot into words from the game's street map and the building there, such as "the house on Ash Street" or "the store 60 meters north of Main Street", along with the parts the phrase is built from.
+
 ## 0.27.455 - API 1.4 groundwork: routes for add-on moves
 
 Bridge protocol 42.22-isocompanion-41.

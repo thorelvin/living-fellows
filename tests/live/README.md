@@ -82,6 +82,13 @@ while the wave plays, and arrive at the third. A two-point loop must reach
 round two, and `stopMove` must end it as `interrupted` / `move_stopped` with
 the callback already run.
 
+`-PlacesProbe` checks API 1.4's places on the real map. The player's own spot
+and a spot 150 m east must be described in the approved word forms, and the
+player's spot must name a street from the game's street data. A 2 m circle 8
+to 12 m away must call back once when the harness places the player inside,
+stay quiet while the player stays, call back again after the player leaves
+and returns, and stay quiet after `unwatch`.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

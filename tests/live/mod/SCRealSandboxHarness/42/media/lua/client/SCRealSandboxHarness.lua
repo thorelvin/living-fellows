@@ -16030,6 +16030,9 @@ end
 Harness.probeCompanionControl = function(...)
     return externalProbe("SCCompanionControlProbe", ...)
 end
+Harness.probePlaces = function(...)
+    return externalProbe("SCPlacesProbe", ...)
+end
 
 Harness.probeStairCombat = function(...)
     return externalProbe("SCStairCombatProbe", ...)
@@ -16541,6 +16544,8 @@ local function tick()
         Harness.probeInventoryExchange(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 18) == "companion_control_" then
         Harness.probeCompanionControl(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 7) == "places_" then
+        Harness.probePlaces(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "squad_combat_" then
         Harness.probeSquadCombat(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "stair_combat_" then
@@ -17593,6 +17598,8 @@ local function onGameStart()
             or "inventory_exchange_load", Harness.startedAt)
     elseif Harness.config.companion_control_probe == "true" then
         setPhase("companion_control_load", Harness.startedAt)
+    elseif Harness.config.places_probe == "true" then
+        setPhase("places_load", Harness.startedAt)
     elseif Harness.config.squad_combat_probe == "true" then
         setPhase("squad_combat_setup", Harness.startedAt)
     elseif Harness.config.stair_combat_probe == "true" then

@@ -540,7 +540,7 @@ end
 -- SCApiDescriptor when 1.4 is published.
 local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
-    ["move.reached"] = true, ["move.finished"] = true,
+    ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -594,6 +594,21 @@ local function inventoryHandle(record)
         list = function(id) return inventoryCall(record, "list", nil, id) end,
         exchange = function(id, request) return inventoryCall(record, "exchange", nil, id, request) end,
         status = function(receipt) return inventoryCall(record, "status", "unknown", receipt) end,
+    }
+end
+
+-- lf.places 1.4: watched spots and place words (SCApiPlaces).
+local function placesCall(record, name, refused, ...)
+    local places = SC.ApiPlaces
+    if places then return places[name](record, ...) end
+    return refused, "api_unavailable"
+end
+
+local function placesHandle(record)
+    return {
+        watch = function(area, onEnter) return placesCall(record, "watch", nil, area, onEnter) end,
+        unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
+        describe = function(point) return placesCall(record, "describe", nil, point) end,
     }
 end
 
@@ -1009,6 +1024,7 @@ function API.addon(definition)
     }
     if Host.isPublic14(record) then
         handle.inventory = inventoryHandle(record)
+        handle.places = placesHandle(record)
         addCompanionControl(handle.companions, record)
     end
     if Host.isPublic13(record) then

@@ -158,6 +158,23 @@ yet, inside its own limit. A point that is now taken ends the route as
 came in that same second, as a single move does. `stopMove` ends the add-on's
 own active move at once: it gives Stay if the move is still the order, and
 the callback runs before the call returns.
+
+Since 0.27.456, `SCPlaces` gives API 1.4 add-ons watched spots and place
+words. A watch is a circle (1 to 100 m, measured from the middle of its
+square) or a box of whole squares (up to 200 m a side), with an optional
+floor. On the existing one-second services slice the module reads the local
+player's position once, checks every watch with a few comparisons, and only
+then calls back and queues the owner-only `place.entered` event, so a callback
+that watches or unwatches cannot skip another watch. A watch fires on each
+entry from outside; one set while the player is already inside waits for the
+next entry. Each add-on holds at most 64 watches; they last one session and a
+disabled add-on's watches end at once. `describe` classifies the building
+footprint at a point through `ExpeditionPlaces.describeBuilding` (house,
+store, gas station, police, fire station, other building, or outdoors) and
+finds the nearest street through `Factions.describeLocation`, measured from
+the building's middle or from the point outdoors. It then writes the
+approved phrase. The last 128 described squares are kept for the session,
+because the street lookup reads the whole map's street data.
 Handles carry a per-session prefix, at most 32 finished moves are kept per
 add-on, and nothing is saved. A camp worker who cannot stop yet refuses an
 add-on order or move, and `Commands.dropPendingOrder` removes the retry that
