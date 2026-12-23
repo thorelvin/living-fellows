@@ -287,6 +287,8 @@ param(
     [switch]$ClearProbe,
     # API 1.4 conversations: a companion walks over, holds, and the conversation closes as it should.
     [switch]$DialogueProbe,
+    # API 1.4 encounter helpers: a thought above the player, safe wounds, and a stranger sent away.
+    [switch]$EncounterProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2297,6 +2299,7 @@ $config = @(
     ('escort_probe=' + $EscortProbe.IsPresent.ToString().ToLowerInvariant()),
     ('clear_probe=' + $ClearProbe.IsPresent.ToString().ToLowerInvariant()),
     ('dialogue_probe=' + $DialogueProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('encounter_probe=' + $EncounterProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2505,6 +2508,7 @@ $manifest = [ordered]@{
     escortProbe = $EscortProbe.IsPresent
     clearProbe = $ClearProbe.IsPresent
     dialogueProbe = $DialogueProbe.IsPresent
+    encounterProbe = $EncounterProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3088,7 +3092,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or $EncounterProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

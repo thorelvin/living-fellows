@@ -41,7 +41,8 @@ API_FEATURES = {"client/SCDialogue.lua", "client/SCCompanionView.lua", "shared/S
 API_FEATURE_MEMBERS = {
     "client/SCBanter.lua": {"budgetAllows", "spendBudget"},
     "client/SCPeople.lua": {"spawn", "spawnStatus", "find", "isSpawnFailure", "recruitmentCandidate"},
-    "client/SCPeopleStrangers.lua": {"bindStartupRecruitment", "bindCurrentRecruitment"},
+    "client/SCPeopleStrangers.lua": {"bindStartupRecruitment", "bindCurrentRecruitment", "leave"},
+    "client/SCAddonPlayer.lua": {"think", "hurt", "dropOwner"},
     "client/SCCompanionAdjust.lua": {"adjust"},
     "client/SCCompanionLife.lua": {"sendAway", "zombify"},
     "client/SCCompanionExchange.lua": {"list", "exchange", "status"},

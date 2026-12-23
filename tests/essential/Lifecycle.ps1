@@ -1124,6 +1124,28 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCApiCompanionControl.lua'),
     (Join-Path $Client 'SCApiPeopleEscort.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_stop_talk_harness.lua')) }
+@{ Name = 'api-player'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCAddonPlayer.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiPlayer.lua'),
+    (Join-Path $Client 'SCApiPeopleEscort.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_player_harness.lua')) }
 @{ Name = 'api-dialogue-window'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

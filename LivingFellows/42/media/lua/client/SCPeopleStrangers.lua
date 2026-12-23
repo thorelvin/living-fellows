@@ -12,6 +12,11 @@ local notices, noticeOrder, delivered, deliveryOrder = {}, {}, {}, {}
 
 local function U() return SC.GameplayUtil end
 local function customOwner(owner) return type(owner) == "string" and owner ~= "builtin" end
+local function localPlayer()
+    if type(getSpecificPlayer) ~= "function" then return nil end
+    local okay, player = pcall(getSpecificPlayer, 0)
+    if okay then return player end
+end
 
 local function worldHour()
     local time = type(getGameTime) == "function" and getGameTime()
@@ -144,7 +149,7 @@ function Strangers.canRecruit(record)
     if not Strangers.is(record) then return true end
     if ownerPresent and ownerPresent(record.source) == false then return false end
     local state = settings[record.id]
-    if terminal[record.id] or state and state.removalActor
+    if terminal[record.id] or state and state.removalActor or record.personLeaving == true
         or record.runtime and record.runtime.removalPending then return false end
     if not record.personRecruitGuarded then return true end
     if state and state.checking then return false end
@@ -255,6 +260,7 @@ end
 
 local function departureReason(record)
     if ownerPresent and ownerPresent(record.source) == false then return "addon_missing" end
+    if record.personLeaving == true then return "addon_leave" end
     local hour = worldHour()
     if hour and hour >= record.personStayUntil then return "stay_ended" end
 end
@@ -311,6 +317,36 @@ function Strangers.expire(record, player, current)
     return Strangers.retryDeparture(record)
 end
 
+-- API 1.4 lf.people.leave: the add-on's own stranger walks away from the
+-- player (SCEncounter) and is removed once unseen, as a stay that ended.
+local function talking(record)
+    local positioning = SC.Positioning
+    local conversation = positioning and positioning.activeConversation(record.actor)
+    return conversation ~= nil and conversation.partner ~= nil and conversation.partner == localPlayer()
+end
+
+function Strangers.leave(owner, id)
+    local record = type(id) == "string" and SC.Registry and SC.Registry.byId(id) or nil
+    if not record or record.source ~= owner then return nil, "person_not_found" end
+    if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then return nil, "person_busy" end
+    if not Strangers.is(record) or not record.actor or U().isDead(record.actor) then
+        return nil, "person_not_found"
+    end
+    if terminal[record.id] or record.runtime and record.runtime.removalPending then
+        return nil, "person_unavailable"
+    end
+    if talking(record) then return nil, "person_busy" end
+    record.personLeaving = true
+    if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
+    return true
+end
+
+function Strangers.isLeaving(actor)
+    local id = actor and SC.Registry and SC.Registry.idOf(actor)
+    local record = id and SC.Registry.byId(id)
+    return record ~= nil and record.actor == actor and record.personLeaving == true and Strangers.is(record)
+end
+
 function Strangers.pendingDeparture(record, player)
     if not Strangers.is(record) then return nil end
     local position = record.position
@@ -327,7 +363,7 @@ function Strangers.recruited(record)
     if record and customOwner(record.source) and record.personStayUntil ~= nil then
         settings[record.id] = nil
         currentBindings[record.id] = nil
-        record.personStayUntil, record.personRecruitGuarded = nil, nil
+        record.personStayUntil, record.personRecruitGuarded, record.personLeaving = nil, nil, nil
         record.personGreeting, record.personRefusal = nil, nil
         if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
     end

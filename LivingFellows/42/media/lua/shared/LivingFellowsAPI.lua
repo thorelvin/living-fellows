@@ -642,6 +642,20 @@ local function addEscorts(people, record)
     end
     people.stopEscort = function(handle) return escortCall(record, "stopEscort", false, handle) end
     people.escortStatus = function(handle) return escortCall(record, "escortStatus", nil, handle) end
+    people.leave = function(id) return escortCall(record, "leave", nil, id) end
+end
+
+-- lf.player 1.4: a thought above the player and safe wounds (SCApiPlayer).
+local function playerHandle(record)
+    local function playerCall(name, ...)
+        local player = SC.ApiPlayer
+        if player then return player[name](record, ...) end
+        return nil, "api_unavailable"
+    end
+    return {
+        think = function(text) return playerCall("think", text) end,
+        hurt = function(wounds) return playerCall("hurt", wounds) end,
+    }
 end
 
 -- lf.companions 1.4: moves, built-in orders and emotes (SCApiCompanionControl).
@@ -1058,6 +1072,7 @@ function API.addon(definition)
         handle.inventory = inventoryHandle(record)
         handle.places = placesHandle(record)
         handle.dialogue = dialogueHandle(record)
+        handle.player = playerHandle(record)
         addCompanionControl(handle.companions, record)
     end
     if Host.isPublic13(record) then

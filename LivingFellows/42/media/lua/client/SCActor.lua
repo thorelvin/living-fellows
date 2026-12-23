@@ -1333,6 +1333,7 @@ local function finalizeSpawn(actor, profile, provider)
         key = profile.key,
         personStayUntil = profile.personStayUntil,
         personRecruitGuarded = profile.personRecruitGuarded,
+        personLeaving = profile.personLeaving,
         personGreeting = profile.personGreeting,
         personRefusal = profile.personRefusal,
         nickname = profile.nickname,

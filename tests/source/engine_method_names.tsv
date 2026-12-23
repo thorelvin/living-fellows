@@ -656,6 +656,7 @@ getStaticMovingObjectIndex	jar
 getStaticMovingObjects	jar
 getStats	jar
 getStatsDecreaseMultiplier	jar
+getStiffness	jar
 getStitchTime	jar
 getStompPower	jar
 getStreetByIndex	jar
@@ -1225,6 +1226,7 @@ setSplintItem	jar
 setSprinting	jar
 setSprite	jar
 setSquare	jar
+setStiffness	jar
 setStitchTime	jar
 setStitched	jar
 setSurname	jar

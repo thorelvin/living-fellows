@@ -3888,6 +3888,17 @@ function Encounter.update(actor, player, runtime)
         utility.stop(actor)
         return true, "household_waiting_at_camp"
     end
+    -- An add-on's stranger told to leave (API 1.4 lf.people.leave) walks
+    -- away from the player as LF's own refugees do, until out of sight.
+    if SC.PeopleStrangers and SC.PeopleStrangers.isLeaving(actor) then
+        if snapshot and (snapshot.threatCount or 0) > 0 then
+            return seekCover(actor, snapshot, (snapshot.immediateCount or 0) > 0
+                and "retreat" or "seek_cover")
+        end
+        if SC.BanditCaptivity and SC.BanditCaptivity.walkAway then
+            return SC.BanditCaptivity.walkAway(actor, player, "person_leave")
+        end
+    end
     if SC.People and SC.People.holdNeutral then
         local holding, reason = SC.People.holdNeutral(actor, commands, snapshot)
         if holding ~= nil then return holding, reason end

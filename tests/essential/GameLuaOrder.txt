@@ -50,6 +50,7 @@ livingfellows/42/media/lua/client/scaddondialogue.lua
 livingfellows/42/media/lua/client/scaddondialoguetopics.lua
 livingfellows/42/media/lua/client/scaddondialogueui.lua
 livingfellows/42/media/lua/client/scaddonfolk.lua
+livingfellows/42/media/lua/client/scaddonplayer.lua
 livingfellows/42/media/lua/client/scaddontimedactions.lua
 livingfellows/42/media/lua/client/scalifeadapter.lua
 livingfellows/42/media/lua/client/scallegiance.lua
@@ -66,6 +67,7 @@ livingfellows/42/media/lua/client/scapijobs.lua
 livingfellows/42/media/lua/client/scapipeople13.lua
 livingfellows/42/media/lua/client/scapipeopleescort.lua
 livingfellows/42/media/lua/client/scapiplaces.lua
+livingfellows/42/media/lua/client/scapiplayer.lua
 livingfellows/42/media/lua/client/scapisave.lua
 livingfellows/42/media/lua/client/scapitasks.lua
 livingfellows/42/media/lua/client/scapiviews.lua

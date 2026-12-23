@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.463 - API 1.4 groundwork: encounter helpers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: an add-on can show a short thought above your character, in the game's own thought text, in white. One shows at a time, and each add-on waits 10 seconds between thoughts.
+- An add-on can give your character a scratch, a laceration or muscle pain, through the game's own wounds and never infected. It can't hurt you below half health, can't wound your neck with a laceration, and can't leave more than two body parts bleeding, so an add-on's scene can't bleed you to death.
+- An add-on can send one of its own strangers away. They walk off from you, as people leaving camp do, and once you can no longer see them they are gone. A stranger who is leaving can't be recruited, and still leaves after a reload.
+
 ## 0.27.462 - API 1.4 groundwork: lines and conversations at stops
 
 Bridge protocol 42.22-isocompanion-41.

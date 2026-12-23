@@ -580,6 +580,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'farming_lifecycle_fixture.lua'),
     (Join-Path $Essential 'sheep_work_harness.lua')) }
 @{ Name = 'behaviour.first-meeting-visitor'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'first_meeting_visitor_harness.lua') }
+@{ Name = 'behaviour.stranger-leave'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'stranger_leave_walk_harness.lua') }
 @{ Name = 'behaviour.loretta-car'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Core 'oddball_loretta_fixture.lua'),

@@ -1976,6 +1976,7 @@ function persistence.captureRecord(record, vehicleState, options)
         key = personKey,
         personStayUntil = personSource and record.personStayUntil or nil,
         personRecruitGuarded = personSource and record.personRecruitGuarded or nil,
+        personLeaving = personSource and record.personLeaving or nil,
         personGreeting = personSource and record.personGreeting or nil,
         personRefusal = personSource and record.personRefusal or nil,
         bodyVisuals = SC.PeopleSetup and SC.PeopleSetup.captureBodyVisuals(actor) or nil,
@@ -3860,6 +3861,10 @@ local function validateRecord(id, source, merchantId)
         or type(source.personRecruitGuarded) ~= "boolean") then
         return nil, "invalid stranger recruitment policy"
     end
+    -- API 1.4 lf.people.leave: walking away until unseen, across a reload.
+    if source.personLeaving ~= nil and (source.personStayUntil == nil or source.personLeaving ~= true) then
+        return nil, "invalid stranger departure"
+    end
     for _, field in ipairs({ "personGreeting", "personRefusal" }) do
         local topic = source[field]
         if topic ~= nil and (source.personStayUntil == nil or not SC.StableValue.isAddonKind(topic)
@@ -5324,6 +5329,7 @@ function persistence.restoreAt(saved, square)
         key = saved.key,
         personStayUntil = saved.personStayUntil,
         personRecruitGuarded = saved.personRecruitGuarded,
+        personLeaving = saved.personLeaving,
         personGreeting = saved.personGreeting,
         personRefusal = saved.personRefusal,
         factionId = saved.factionId,

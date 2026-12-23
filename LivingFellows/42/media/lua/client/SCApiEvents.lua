@@ -184,7 +184,9 @@ local function copyPersonPayload(name, source)
             outcome = outcome, id = source.id, reason = source.reason }
     end
     if not id(source.id) or not SC.StableValue.isFinite(source.at) or source.at < 0 then return end
-    if name == "person.left" and source.reason ~= "stay_ended" and source.reason ~= "addon_missing" then return end
+    -- addon_leave: the add-on sent its stranger away (API 1.4 lf.people.leave).
+    if name == "person.left" and source.reason ~= "stay_ended" and source.reason ~= "addon_missing"
+        and source.reason ~= "addon_leave" then return end
     return { id = source.id, key = source.key, source = source.source, at = source.at,
         reason = name == "person.left" and source.reason or nil }
 end

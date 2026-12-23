@@ -527,6 +527,7 @@ function registry.register(actor, record)
         key = key,
         personStayUntil = record.personStayUntil,
         personRecruitGuarded = record.personRecruitGuarded,
+        personLeaving = record.personLeaving,
         personGreeting = record.personGreeting,
         personRefusal = record.personRefusal,
         identity = identity,

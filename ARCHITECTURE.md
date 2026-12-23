@@ -315,6 +315,33 @@ line or conversation, after the person is released. Any other end reports
 `skipped` with the outcome as the reason, and a quiet end runs nothing. The
 escort receipt saves both fields, and a restore validates them.
 
+Since 0.27.463, `lf.player` has two calls for add-on encounters. `SCApiPlayer`
+refuses both when the add-on's `player` area is disabled, then calls
+`SCAddonPlayer`. `think(text)` shows the add-on's text (plain or a translate
+key, at most 189 bytes) above the local player through the game's own
+`HaloTextHelper.addText`, in white with the game's grey separator (without a
+colour the halo draws green, its colour for gains such as a skill level), and
+with `[` and `]` shown as parentheses so the text cannot carry colour tags. One
+thought shows at a time (5 s across add-ons), each add-on waits 10 s between
+thoughts (`think_cooldown`), and an asleep or dead player is
+`player_unavailable`. Single-player has no chat window: vanilla creates it only
+when `isClient()`. `hurt(wounds)` takes one or two `{ part, wound }` entries,
+with the game's `BodyPartType` names and `scratch`, `laceration` or `pain`. A
+scratch and a laceration use the game's `setScratched` and `setCut` with zombie
+infection forced off. Pain raises the part's stiffness to at least 40. LF
+refuses (`player_too_hurt`) below 50 overall health, and when the call would
+leave more than two parts bleeding. A neck laceration is refused too. The game
+drains overall health from bleeding only at the worst bleeding moodle: four
+bleeding parts, or a bleeding neck. `lf.people.leave(id)` sets `personLeaving`
+on the add-on's own stranger (`SCPeopleStrangers.leave`). It is refused for
+another add-on's person, a companion, an escorted person, anyone being removed,
+and anyone in a conversation with the player. `SCEncounter.update` then walks
+them away from the player with `BanditCaptivity.walkAway`, as LF's refugees
+leave; they take cover first if there is danger. The stranger cannot be
+recruited while leaving. Once they have been unseen for LF's usual delay, the
+stay-expiry path removes them with `person.left` reason `addon_leave`.
+`personLeaving` is saved with the stranger and validated on restore.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

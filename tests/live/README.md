@@ -166,6 +166,25 @@ and the player is moved there. `escort.finished` must report `arrived` and
 `opened`, the person must be a stranger again, and the window titled "Menu
 Tester" must show (`lf-dialogue-escort.png`) and close as `finished`.
 
+`-EncounterProbe` checks the API 1.4 encounter helpers (0.27.463). A test
+add-on registers on the 1.4 preview as the game loads. It shows a thought above
+the player: the game's halo timer must be running, a second thought must be
+refused `think_cooldown`, and `lf-encounter-think.png` shows the text. It
+wounds the player with a scratch on the left forearm and a laceration on the
+right hand. Both must show in the game's body damage, the hand bleeding,
+neither infected nor deep. Two more lacerations must be refused
+`player_too_hurt` (three bleeding parts), and so must a scratch at 45 health;
+the player is healed after. Last, the add-on spawns its own stranger 3 to 5 m
+away and sends them off with `lf.people.leave`. Within 45 s LF's walk-away
+route (navigation action `person_leave`) must move them at least 3 m further
+from the player than they started, and they must refuse recruitment
+(`lf-encounter-leave.png`); LF's route search under load can take 15 s before
+the first step. Out of line of sight LF removes them after 2 s wherever they
+are, so a removal after such a walk passes, and one before it fails. The player
+is then moved 45 to 70 m away, and within 30 s the stranger must be removed
+with `person.left` reason `addon_leave`. The probe prints one
+`SC_ENCOUNTER_TRACE` line a second during the walk.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

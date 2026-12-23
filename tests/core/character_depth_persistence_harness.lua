@@ -2355,6 +2355,35 @@ do
     getGameTime = previousTime
 end
 
+-- API 1.4 lf.people.leave: a stranger walking away saves and loads still
+-- leaving, so a reload never brings them back to stay. This group does not
+-- load SCPeopleStrangers; a stand-in says which record is an add-on stranger.
+do
+    local previousTime, previousStrangers = getGameTime, SC.PeopleStrangers
+    SC.PeopleStrangers = { is = function(candidate) return candidate.id == "sc-leave-persistence" end }
+    getGameTime = function() return { getWorldAgeHours = function() return 600 end } end
+    local leaver = makeActor(square)
+    local id = "sc-leave-persistence"
+    local record = assert(SC.Registry.register(leaver, {
+        id = id, recruited = false, source = "test.escort", key = "leaving-bo", personStayUntil = 610,
+        personLeaving = true, identity = { forename = "Bo", surname = "Lane", gender = "male" },
+    }))
+    check(record.personLeaving == true and SC.Commands.restore(leaver, record),
+        "an add-on's stranger told to leave registers leaving")
+    local saved, saveWhy = SC.Persistence.captureRecord(record)
+    check(saved and saved.personLeaving == true and saved.personStayUntil == 610 and saved.recruited == false,
+        "the saved stranger is still leaving: " .. tostring(saveWhy))
+    check(SC.Actor.remove(leaver), "pre-reload leaving actor cleanup verified")
+    SC.Persistence.reset()
+    local restored, reason = SC.Persistence.restoreAt(saved, square)
+    local same = SC.Registry.byId(id)
+    check(restored and same and same.actor == restored and restored ~= leaver and same.personLeaving == true
+        and same.personStayUntil == 610 and same.recruited == false,
+        "after loading they still leave: " .. tostring(reason))
+    if restored then SC.Actor.remove(restored) end
+    getGameTime, SC.PeopleStrangers = previousTime, previousStrangers
+end
+
 do
 local P = SC.Persistence
 local food = makeItem("Base.Rabbitmeat", { __class = "Food" })

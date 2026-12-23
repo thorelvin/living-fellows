@@ -133,6 +133,15 @@ check(validated and validated.source == stranger.source and validated.key == str
     and validated.personStayUntil == 38 and validated.personRecruitGuarded == true
     and validated.personGreeting == stranger.personGreeting and validated.recruited == false,
     "a cold stranger retains exact provenance, stay, guard and owned voice")
+-- API 1.4 lf.people.leave: a stranger walking away still leaves after a reload.
+stranger.personLeaving = true
+local leaving = P._validateRecordForTests(stranger.id, stranger)
+check(leaving and leaving.personLeaving == true, "a leaving stranger keeps leaving across a reload")
+stranger.personLeaving = "yes"
+check(P._validateRecordForTests(stranger.id, stranger) == nil, "a malformed leaving flag blocks the record")
+stranger.personLeaving, stranger.personStayUntil = true, nil
+check(P._validateRecordForTests(stranger.id, stranger) == nil, "only a stranger with a stay can be leaving")
+stranger.personLeaving, stranger.personStayUntil = nil, 38
 stranger.source = "builtin"
 check(P._validateRecordForTests(stranger.id, stranger) == nil,
     "an ordinary stock neutral cannot use the add-on persistence rule")

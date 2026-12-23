@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.people.escort, stopEscort and escortStatus (SCPeopleEscort).
+-- API 1.4 lf.people.escort, stopEscort and escortStatus (SCPeopleEscort), and
+-- lf.people.leave (SCPeopleStrangers).
 local SC = LivingFellows
 local Host = SC.ApiHost
 local Api = {}
@@ -38,6 +39,13 @@ function Api.escortStatus(record, handle)
     local escort = SC.PeopleEscort
     if not active(record) or not escort then return nil, "api_unavailable" end
     return escort.status(record.id, handle)
+end
+
+-- The add-on's own stranger walks away and is removed once unseen.
+function Api.leave(record, id)
+    local strangers = SC.PeopleStrangers
+    if not active(record) or not strangers then return nil, "api_unavailable" end
+    return strangers.leave(record.id, id)
 end
 
 Host.onDisable("people", function(record)
