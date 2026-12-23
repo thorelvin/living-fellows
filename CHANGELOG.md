@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.455 - API 1.4 groundwork: routes for add-on moves
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.companions.moveTo` also takes a route of up to 16 points. Each point may hold the companion for up to 10 minutes and play one of the game's emotes, and a route may loop. The add-on hears `move.reached` at each stop and `move.finished` once, when the route ends.
+- Each leg of a route gets its own 30 seconds plus 1.5 seconds per meter. A looping route runs until the player gives an order, the add-on calls the new `lf.companions.stopMove`, or a leg fails. The next leg waits while danger is near. A stop's emote plays only when the companion stands still and safe, and is skipped otherwise.
+- `lf.companions.moveStatus` now also reports which point the companion is walking to or waiting at, and which round of a loop it is on.
+
 ## 0.27.454 - API 1.4 groundwork: moves, orders and emotes for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

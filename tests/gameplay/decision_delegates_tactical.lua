@@ -209,7 +209,13 @@ orderedMove("arrives_on_current_square", function(c)
 end)
 
 local transitions = {
-    accepted = function(c) c:set("Commands.issue", true) end,
+    -- The real Stay order bumps the live serial in place.
+    accepted = function(c)
+        c:spy("Commands.issue", function()
+            c.commands.commandSerial = c.commands.commandSerial + 1
+            return true
+        end)
+    end,
     unavailable = function(c) c:omit("Commands.issue") end,
     error = function(c) c:fail("Commands.issue") end,
     rejected = function(c) c:set("Commands.issue", false, "fixture_command_blocked") end,
@@ -225,7 +231,8 @@ for _, mode in ipairs({ "accepted", "unavailable", "error", "rejected" }) do
         end
     end)
 end
-assert(SC.Decision.arrivedMoveSerial(arrival.actor) == 41, "an arrived move order records its serial")
+local arrivedSerial, heldSerial = SC.Decision.arrivedMoveSerial(arrival.actor)
+assert(arrivedSerial == 41 and heldSerial == 42, "an arrived move order records its serial and the Stay's")
 
 local function roomCheck(name, arrange)
     tactical("room_" .. name, "check_room", function(c)

@@ -538,7 +538,10 @@ end
 
 -- API 1.4 events that are not in the published catalog yet. They move into
 -- SCApiDescriptor when 1.4 is published.
-local previewEvents = { ["relationship.changed"] = true, ["inventory.transferred"] = true, ["move.finished"] = true }
+local previewEvents = {
+    ["relationship.changed"] = true, ["inventory.transferred"] = true,
+    ["move.reached"] = true, ["move.finished"] = true,
+}
 
 local function setEvent(record, event, callback)
     if type(event) ~= "string"
@@ -606,6 +609,7 @@ local function addCompanionControl(companions, record)
         return controlCall(record, "moveTo", nil, id, target, onFinished)
     end
     companions.moveStatus = function(handle) return controlCall(record, "moveStatus", nil, handle) end
+    companions.stopMove = function(handle) return controlCall(record, "stopMove", false, handle) end
     companions.order = function(id, name) return controlCall(record, "order", false, id, name) end
     companions.emote = function(id, name) return controlCall(record, "emote", false, id, name) end
 end

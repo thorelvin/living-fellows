@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.companions moves, built-in orders and emotes (SCCompanionControl).
+-- API 1.4 lf.companions moves and routes, built-in orders and emotes
+-- (SCCompanionControl).
 local SC = LivingFellows
 local Host = SC.ApiHost
 local Api = {}
@@ -32,6 +33,12 @@ function Api.moveStatus(record, handle)
     local control = SC.CompanionControl
     if not active(record) or not control then return nil, "api_unavailable" end
     return control.moveStatus(record.id, handle)
+end
+
+function Api.stopMove(record, handle)
+    local control = SC.CompanionControl
+    if not active(record) or not control then return false, "api_unavailable" end
+    return control.stopMove(record.id, handle)
 end
 
 function Api.order(record, id, name)

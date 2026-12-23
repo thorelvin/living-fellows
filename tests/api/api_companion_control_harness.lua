@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q4a through the public facade, before 1.4 is published:
--- lf.companions.moveTo / moveStatus with the owner-only move.finished event,
--- lf.companions.order for LF's built-in orders, and lf.companions.emote.
+-- API 1.4 steps Q4a and Q4b through the public facade, before 1.4 is
+-- published: lf.companions.moveTo / moveStatus / stopMove with routes and the
+-- owner-only move.reached and move.finished events, lf.companions.order for
+-- LF's built-in orders, and lf.companions.emote.
 -- SCCommands is a fake here: it only counts commands and serials. The real
 -- arrival record and pending-order drop are checked by their own groups.
 
@@ -70,8 +71,8 @@ SC.Senses = { cached = function(value, runtime)
 end }
 SC.ActionSupervisor = { peekOwner = function(value) return owners[value] end }
 SC.NativeActions = { activityStatus = function(value) return activity[value] or "none" end }
-local arrived, routes, routeReads = {}, {}, 0
-SC.Decision = { arrivedMoveSerial = function(value) return arrived[value] end }
+local arrived, held, routes, routeReads = {}, {}, {}, 0
+SC.Decision = { arrivedMoveSerial = function(value) return arrived[value], held[value] end }
 SC.Navigation = { status = function(value)
     routeReads = routeReads + 1
     return routes[value] or { active = true, phase = "moving" }
@@ -110,9 +111,11 @@ local two = assert(API.addon({ id = "cc.two", name = "Control two", version = "1
 local three = assert(API.addon({ id = "cc.three", name = "Control three", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "cc.old", name = "Control old", version = "1", api = "1.3" }))
 check(type(one.companions.moveTo) == "function" and type(one.companions.moveStatus) == "function"
+    and type(one.companions.stopMove) == "function"
     and type(one.companions.order) == "function" and type(one.companions.emote) == "function",
     "a 1.4 add-on has moveTo, moveStatus, order and emote")
-check(old.companions.moveTo == nil and old.companions.order == nil and old.companions.emote == nil
+check(old.companions.moveTo == nil and old.companions.stopMove == nil and old.companions.order == nil
+    and old.companions.emote == nil
     and type(old.companions.get) == "function", "a 1.3 add-on keeps only the 1.3 companion calls")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("move.finished", function(data) heardOne[#heardOne + 1] = data end)
@@ -120,6 +123,12 @@ check(one.events.on("move.finished", function(data) heardOne[#heardOne + 1] = da
     "a 1.4 add-on can listen to move.finished")
 local oldListens, oldReason = old.events.on("move.finished", function() error("1.3 heard 1.4") end)
 check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+local reachedOne, reachedTwo = {}, {}
+check(one.events.on("move.reached", function(data) reachedOne[#reachedOne + 1] = data end)
+    and two.events.on("move.reached", function(data) reachedTwo[#reachedTwo + 1] = data end),
+    "a 1.4 add-on can listen to move.reached")
+local oldReached, oldReachedWhy = old.events.on("move.reached", function() error("1.3 heard 1.4") end)
+check(not oldReached and oldReachedWhy == "event_not_public", "a 1.3 add-on cannot listen to move.reached")
 
 SC.State = SC.State or {}
 SC.State.active = false
@@ -441,6 +450,316 @@ Control.pulse(clock)
 check(one.companions.moveStatus(failing) == "arrived" and recordOne.errors.companions == errorsBefore + 1,
     "a failing callback is counted and the status stays readable")
 
+-- Q4b routes ---------------------------------------------------------------
+-- LF's arrival puts the companion on the point and switches it to Stay;
+-- Decision reports both serials.
+local function arrive(value)
+    local target = states[value].target
+    if target then value.x, value.y = target.x, target.y end
+    arrived[value] = states[value].commandSerial
+    SC.Commands.issue(value.id, "stay", nil, player)
+    held[value] = states[value].commandSerial
+end
+local function at(x, y, extra)
+    local point = { x = x, y = y, z = 0 }
+    for key, value in pairs(extra or {}) do point[key] = value end
+    return point
+end
+local function payloadAt(entry, x, y)
+    return entry.command == "move_to" and entry.payload.x == x and entry.payload.y == y
+        and entry.payload.wait == nil and entry.payload.emote == nil
+end
+
+-- Shape: 1 to 16 points, each x, y, z with an optional wait and emote.
+local tooMany = {}
+for index = 1, 17 do tooMany[index] = at(index, 30) end
+local issuedAtRoutes = #issued
+local routeCases = {
+    { { points = {} }, "target.points" }, { { points = 5 }, "target.points" },
+    { { points = tooMany }, "target.points" }, { { points = { at(1, 30), x = 1 } }, "target.points" },
+    { { points = setmetatable({ at(1, 30) }, {}) }, "target.points" },
+    { { points = { at(1, 30) }, loop = true }, "target.loop" },
+    { { points = { at(1, 30), at(2, 30) }, loop = "yes" }, "target.loop" },
+    { { points = { at(1, 30) }, speed = 1 }, "target" },
+    { { x = 1, y = 30, z = 0, points = { at(1, 30) } }, "target" },
+    { { x = 1, y = 30, z = 0, wait = 5 }, "target" },
+    { { points = { at(1, 30, { wait = -1 }) } }, "target.points[1].wait" },
+    { { points = { at(1, 30, { wait = 601 }) } }, "target.points[1].wait" },
+    { { points = { at(1, 30, { wait = 0 / 0 }) } }, "target.points[1].wait" },
+    { { points = { at(1, 30, { wait = "5" }) } }, "target.points[1].wait" },
+    { { points = { at(1, 30), at(2, 30, { emote = "dance" }) } }, "target.points[2].emote" },
+    { { points = { at(1, 30), at(2.5, 30) } }, "target.points[2].x" },
+    { { points = { at(1, 30), { x = 2, y = 30 } } }, "target.points[2].z" },
+    { { points = { at(1, 30), at(2, 30, { run = true }) } }, "target.points[2]" },
+    { { points = { at(1, 30), 7 } }, "target.points[2]" },
+}
+for _, case in ipairs(routeCases) do
+    states[mate].order = "follow"
+    check(field({ one.companions.moveTo(mate.id, case[1]) }, "move_invalid", case[2]),
+        "a bad route names " .. case[2])
+end
+check(#issued == issuedAtRoutes and Control.activeCount() == 0, "a bad route gives no order")
+
+-- A later point the game has loaded must be free; an unloaded one waits its turn.
+squares["3:31"] = "taken"
+check(select(2, one.companions.moveTo(mate.id, { points = { at(1, 31), at(2, 31), at(3, 31) } }))
+    == "destination_invalid" and #issued == issuedAtRoutes, "a taken later point refuses the route")
+squares["3:31"] = nil
+squares["3:32"] = "unloaded"
+local far = one.companions.moveTo(mate.id, { points = { at(1, 32), at(3, 32) } })
+check(far ~= nil and payloadAt(last(), 1, 32), "an unloaded later point is checked when its leg starts")
+check(one.companions.stopMove(far) == true, "stopMove ends an active route")
+squares["3:32"] = nil
+
+-- A three-stop walk: straight on, a five-second stop with a wave, the end.
+states[mate].order = "follow"
+drain()
+reachedOne, heardOne = {}, {}
+local walked = {}
+local emotesBefore = #emotes
+local trip = one.companions.moveTo(mate.id, { points = { at(10, 40), at(12, 40, { wait = 5, emote = "wavehi" }),
+    at(14, 40) } }, function(data) walked[#walked + 1] = data end)
+check(trip ~= nil and payloadAt(last(), 10, 40), "a route starts with its first point")
+local status, why, point, round = one.companions.moveStatus(trip)
+check(status == "pending" and why == nil and point == 1 and round == 1, "the status names the first point")
+arrive(mate)
+Control.pulse(clock)
+drain()
+check(#reachedOne == 1 and reachedOne[1].point == 1 and reachedOne[1].round == 1 and reachedOne[1].handle == trip
+    and reachedOne[1].id == mate.id and payloadAt(last(), 12, 40), "a stop with no wait goes straight on")
+check(select(3, one.companions.moveStatus(trip)) == 2, "the status names the point being walked to")
+arrive(mate)
+local issuedAtStop = #issued
+Control.pulse(clock)
+drain()
+check(#reachedOne == 2 and reachedOne[2].point == 2 and #emotes == emotesBefore + 1
+    and emotes[#emotes].emote == "wavehi" and emotes[#emotes].subject == mate, "the stop's wave plays on arrival")
+check(#issued == issuedAtStop and one.companions.moveStatus(trip) == "pending"
+    and select(3, one.companions.moveStatus(trip)) == 2, "the companion holds at the stop")
+clock = clock + 4000
+Control.pulse(clock)
+check(#issued == issuedAtStop, "the stop holds for its full wait")
+clock = clock + 1000
+Control.pulse(clock)
+check(payloadAt(last(), 14, 40) and #emotes == emotesBefore + 1, "after the wait the next leg starts, once")
+arrive(mate)
+Control.pulse(clock)
+drain()
+status, why, point, round = one.companions.moveStatus(trip)
+check(status == "arrived" and why == nil and point == 3 and round == 1 and #walked == 1
+    and walked[1].outcome == "arrived", "the last stop finishes the route once")
+check(#reachedOne == 3 and reachedOne[3].point == 3 and #heardOne == 1 and heardOne[1].handle == trip,
+    "the last stop is reached before the route finishes")
+local reachedKeys = 0
+for _ in pairs(reachedOne[1]) do reachedKeys = reachedKeys + 1 end
+check(reachedKeys == 4, "move.reached carries id, handle, point and round only")
+check(#reachedTwo == 0, "another add-on never hears these stops")
+
+-- A plain move reaches its one point too.
+states[mate].order = "follow"
+drain()
+reachedOne = {}
+local single = one.companions.moveTo(mate.id, { x = 16, y = 40, z = 0 })
+arrive(mate)
+Control.pulse(clock)
+drain()
+check(#reachedOne == 1 and reachedOne[1].handle == single and reachedOne[1].point == 1
+    and one.companions.moveStatus(single) == "arrived", "a plain move reaches point 1, then arrives")
+
+-- A final stop with no wait arrives even if a newer order came in that same second.
+states[mate].order = "follow"
+local raced = one.companions.moveTo(mate.id, { x = 18, y = 40, z = 0 })
+arrive(mate)
+SC.Commands.issue(mate.id, "follow", nil, player)
+local issuedAtRace = #issued
+Control.pulse(clock)
+check(one.companions.moveStatus(raced) == "arrived" and #issued == issuedAtRace and states[mate].order == "follow",
+    "an arrival followed by a newer order in the same second still arrives")
+
+-- The final stop's wait holds the finish; an emote that cannot play is skipped.
+states[mate].order = "follow"
+local skipped = one.companions.moveTo(mate.id, { points = { at(10, 41, { emote = "salute" }), at(12, 41) } })
+owners[mate] = "fixture-owner"
+emotesBefore = #emotes
+arrive(mate)
+issuedAtStop = #issued
+Control.pulse(clock)
+check(#emotes == emotesBefore and #issued == issuedAtStop, "a busy companion holds for the emote")
+clock = clock + 3000
+Control.pulse(clock)
+check(#emotes == emotesBefore and payloadAt(last(), 12, 41), "an emote that cannot play in time is skipped")
+owners[mate] = nil
+check(one.companions.stopMove(skipped) == true and last().command == "stay",
+    "stopMove while walking gives Stay")
+
+local lingering = one.companions.moveTo((function() states[mate].order = "follow"; return mate.id end)(),
+    { points = { at(10, 42), at(12, 42, { wait = 3 }) } })
+arrive(mate); Control.pulse(clock)
+arrive(mate); Control.pulse(clock)
+check(one.companions.moveStatus(lingering) == "pending", "the final stop's wait holds the finish")
+clock = clock + 3000
+Control.pulse(clock)
+check(one.companions.moveStatus(lingering) == "arrived", "then the route arrives")
+
+-- A player's order during a stop ends the route without a Stay.
+states[mate].order = "follow"
+local paused = {}
+local waiting = one.companions.moveTo(mate.id, { points = { at(10, 43, { wait = 10 }), at(12, 43) } },
+    function(data) paused[#paused + 1] = data end)
+arrive(mate)
+Control.pulse(clock)
+SC.Commands.issue(mate.id, "follow", nil, player)
+local issuedAtPlayer = #issued
+Control.pulse(clock)
+check(select(2, one.companions.moveStatus(waiting)) == "order_changed" and #issued == issuedAtPlayer
+    and states[mate].order == "follow" and #paused == 1 and paused[1].reason == "order_changed",
+    "a player's order during a stop ends the route and keeps the order")
+
+-- Loops: round two starts at point 1 and stopMove ends the loop at once.
+states[mate].order = "follow"
+drain()
+reachedOne, heardOne = {}, {}
+local loopDone = {}
+local loop = one.companions.moveTo(mate.id, { points = { at(20, 44), at(22, 44) }, loop = true },
+    function(data) loopDone[#loopDone + 1] = data end)
+arrive(mate); Control.pulse(clock)
+arrive(mate); Control.pulse(clock)
+check(payloadAt(last(), 20, 44) and select(3, one.companions.moveStatus(loop)) == 1
+    and select(4, one.companions.moveStatus(loop)) == 2, "after the last point round two walks to point 1")
+arrive(mate); Control.pulse(clock)
+drain()
+check(#reachedOne == 3 and reachedOne[3].point == 1 and reachedOne[3].round == 2, "move.reached counts rounds")
+check(one.companions.stopMove(loop) == true and #loopDone == 1 and loopDone[1].reason == "move_stopped",
+    "stopMove runs the callback before it returns")
+status, why, point, round = one.companions.moveStatus(loop)
+check(status == "interrupted" and why == "move_stopped" and point == 2 and round == 2 and last().command == "stay",
+    "the stopped loop reads interrupted / move_stopped and the companion stays")
+drain()
+check(#heardOne == 1 and heardOne[1].reason == "move_stopped", "move.finished reports the stop")
+check(select(2, one.companions.stopMove(loop)) == "move_not_found"
+    and select(2, one.companions.stopMove("lf-move:0:0")) == "move_not_found"
+    and select(2, one.companions.stopMove(7)) == "move_not_found", "stopMove refuses a finished or unknown move")
+states[mate].order = "follow"
+local theirs = one.companions.moveTo(mate.id, { x = 20, y = 45, z = 0 })
+check(select(2, two.companions.stopMove(theirs)) == "move_not_found"
+    and one.companions.moveStatus(theirs) == "pending", "stopMove never ends another add-on's move")
+arrive(mate)
+local holdingRoute = (function()
+    Control.pulse(clock)
+    states[mate].order = "follow"
+    return one.companions.moveTo(mate.id, { points = { at(20, 46, { wait = 30 }), at(22, 46) } })
+end)()
+arrive(mate)
+Control.pulse(clock)
+local issuedAtHold = #issued
+check(one.companions.stopMove(holdingRoute) == true and #issued == issuedAtHold,
+    "stopMove during a stop leaves the Stay LF already gave")
+
+-- A loop has no overall limit; each leg keeps its own.
+states[mate].order = "follow"
+local patrol = one.companions.moveTo(mate.id, { points = { at(30, 47), at(32, 47) }, loop = true })
+-- Legs between these points are 2 m: 33 s each.
+for _ = 1, 12 do
+    clock = clock + 30000
+    arrive(mate)
+    Control.pulse(clock)
+end
+check(one.companions.moveStatus(patrol) == "pending" and select(4, one.companions.moveStatus(patrol)) == 7,
+    "a loop outlasts five minutes while every leg arrives in time")
+clock = clock + 32999
+Control.pulse(clock)
+check(one.companions.moveStatus(patrol) == "pending", "a leg has 30 s plus 1.5 s per meter")
+clock = clock + 1
+Control.pulse(clock)
+check(select(2, one.companions.moveStatus(patrol)) == "move_timed_out" and last().command == "stay",
+    "a leg past its own limit fails the loop and the companion stays")
+
+-- The next leg waits out danger and a camp worker, within its own limit.
+states[mate].order = "follow"
+local guarded = one.companions.moveTo(mate.id, { points = { at(40, 48), at(42, 48) } })
+arrive(mate)
+threats[mate] = 1
+local issuedAtDanger = #issued
+Control.pulse(clock)
+check(#issued == issuedAtDanger and one.companions.moveStatus(guarded) == "pending", "danger holds the next leg")
+threats[mate] = nil
+pendingNext = true
+Control.pulse(clock)
+check(#issued == issuedAtDanger + 1 and states[mate].pending == nil and one.companions.moveStatus(guarded) == "pending",
+    "a camp worker who cannot stop yet holds the next leg and keeps no retry")
+Control.pulse(clock)
+check(payloadAt(last(), 42, 48), "the next leg starts once the worker can stop")
+check(one.companions.stopMove(guarded) == true, "the guarded route stops")
+states[mate].order = "follow"
+local stuck = one.companions.moveTo(mate.id, { points = { at(40, 49), at(42, 49) } })
+arrive(mate)
+threats[mate] = 1
+Control.pulse(clock)
+clock = clock + 30000 + 1500 * 2 - 1
+Control.pulse(clock)
+check(one.companions.moveStatus(stuck) == "pending", "the held leg's clock starts when the stop ends")
+clock = clock + 1
+Control.pulse(clock)
+check(select(2, one.companions.moveStatus(stuck)) == "move_timed_out", "a leg that never starts times out")
+threats[mate] = nil
+
+-- A player's order while the next leg waits ends the route without a Stay.
+states[mate].order = "follow"
+local heldBack = one.companions.moveTo(mate.id, { points = { at(40, 52), at(42, 52) } })
+arrive(mate)
+threats[mate] = 1
+Control.pulse(clock)
+SC.Commands.issue(mate.id, "guard", nil, player)
+local issuedAtGuard = #issued
+Control.pulse(clock)
+check(select(2, one.companions.moveStatus(heldBack)) == "order_changed" and #issued == issuedAtGuard
+    and states[mate].order == "guard", "a player's order while the next leg waits ends the route")
+threats[mate] = nil
+
+-- An emote that plays late still runs before the next leg.
+states[mate].order = "follow"
+local late = one.companions.moveTo(mate.id, { points = { at(40, 53, { emote = "salute" }), at(42, 53) } })
+owners[mate] = "fixture-owner"
+arrive(mate)
+local lateStart = #issued
+Control.pulse(clock)
+clock = clock + 2000
+owners[mate] = nil
+emotesBefore = #emotes
+Control.pulse(clock)
+clock = clock + 1000
+Control.pulse(clock)
+check(#emotes == emotesBefore + 1 and #issued == lateStart, "a late emote holds the stop while it plays")
+clock = clock + 1500
+Control.pulse(clock)
+check(payloadAt(last(), 42, 53), "then the next leg starts")
+check(one.companions.stopMove(late) == true, "the late-emote route stops")
+
+-- A next point that became taken ends the route; an unloaded one waits.
+states[mate].order = "follow"
+local blocked = one.companions.moveTo(mate.id, { points = { at(50, 50), at(52, 50) } })
+squares["52:50"] = "taken"
+arrive(mate)
+Control.pulse(clock)
+check(select(1, one.companions.moveStatus(blocked)) == "failed"
+    and select(2, one.companions.moveStatus(blocked)) == "no_path", "a taken next point fails as no_path")
+squares["52:50"] = nil
+states[mate].order = "follow"
+local unloaded = one.companions.moveTo(mate.id, { points = { at(50, 51), at(52, 51) } })
+squares["52:51"] = "unloaded"
+arrive(mate)
+issuedAtHold = #issued
+Control.pulse(clock)
+check(#issued == issuedAtHold and one.companions.moveStatus(unloaded) == "pending", "an unloaded next point waits")
+squares["52:51"] = nil
+Control.pulse(clock)
+check(payloadAt(last(), 52, 51), "then its leg starts once loaded")
+check(one.companions.stopMove(unloaded) == true, "the unloaded route stops")
+mate.x, mate.y = 0, 0
+states[mate].order = "follow"
+drain()
+reachedOne, heardOne = {}, {}
+
 -- History keeps the last 32 finished moves per add-on.
 local first
 for index = 1, 33 do
@@ -480,6 +799,7 @@ Host.disable(recordOf("cc.two"), "companions", "test")
 check(select(2, two.companions.moveStatus(dropped)) == "api_unavailable"
     and select(2, two.companions.moveTo(other.id, { x = 1, y = 1, z = 0 })) == "api_unavailable"
     and select(2, two.companions.order(other.id, "stay")) == "api_unavailable"
+    and select(2, two.companions.stopMove(dropped)) == "api_unavailable"
     and select(2, two.companions.emote(other.id, "wavehi")) == "api_unavailable", "a disabled add-on is refused")
 Control.pulse(clock)
 check(disabledCalls == 0 and Control.moveStatus("cc.two", dropped) == "interrupted"

@@ -144,6 +144,20 @@ a navigation terminal episode for its target or after 30 s plus 1.5 s per
 meter (at most 5 minutes). A failed or disabled move whose serial is still
 current gives a Stay order. The final state is stored first, then the
 owner-only `move.finished` event is queued and the guarded callback runs.
+
+Since 0.27.455, a move may be a route of 1 to 16 points, each with an optional
+wait (0 to 600 real seconds) and emote, and may loop. Each leg is its own
+`move_to` command with its own time limit. At a stop the module reads the
+Stay serial that `Decision.arrivedMoveSerial` also reports (LF's arrival
+changes the live command state in place), queues the owner-only
+`move.reached` event, and holds while that serial stands. The stop's emote
+plays only while the companion is still and safe, within at least 3 s. The
+next leg waits out danger, an unloaded point or a camp worker who cannot stop
+yet, inside its own limit. A point that is now taken ends the route as
+`no_path`. A final stop with no wait reports arrival even if a newer order
+came in that same second, as a single move does. `stopMove` ends the add-on's
+own active move at once: it gives Stay if the move is still the order, and
+the callback runs before the call returns.
 Handles carry a per-session prefix, at most 32 finished moves are kept per
 add-on, and nothing is saved. A camp worker who cannot stop yet refuses an
 add-on order or move, and `Commands.dropPendingOrder` removes the retry that

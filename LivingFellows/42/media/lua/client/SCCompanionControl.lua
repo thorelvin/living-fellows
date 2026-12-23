@@ -1,8 +1,9 @@
 -- SPDX-License-Identifier: MIT
 -- Add-on control of a companion through LF's own entry points: built-in
--- orders, stock emotes and supervised moves. A move is a normal move_to
--- command; this module only watches the accepted command until it arrives,
--- is replaced or gives up. Handles last one session and are never saved.
+-- orders, stock emotes and supervised moves. Each leg of a move is a normal
+-- move_to command; this module only watches the accepted command until it
+-- arrives, is replaced or gives up, then holds at the stop and gives the next
+-- leg. Handles last one session and are never saved.
 
 local SC = LivingFellows
 local Control = {}
@@ -17,11 +18,19 @@ local REPLACEABLE = {
 local OUTCOMES = { arrived = true, interrupted = true, failed = true }
 local ACTIVE_LIMIT, HISTORY_PER_OWNER = 32, 32
 local TIME_BASE_MS, TIME_PER_METER_MS, TIME_MAX_MS = 30000, 1500, 300000
-local targetRules = {
-    target = "must be a plain table with whole-number x, y and z",
-    ["target.x"] = "must be a whole map coordinate",
-    ["target.y"] = "must be a whole map coordinate",
-    ["target.z"] = "must be a whole map level from -32 to 31",
+local POINTS_MAX, WAIT_MAX_S = 16, 600
+-- A stop with an emote holds long enough to play it, and the next leg waits
+-- until a played emote has run.
+local EMOTE_TRY_MS, EMOTE_HOLD_MS = 3000, 2500
+local rules = {
+    target = "must be a plain table: whole-number x, y and z, or points with an optional loop",
+    coordinate = "must be a whole map coordinate",
+    level = "must be a whole map level from -32 to 31",
+    points = "must be a list of 1 to 16 points",
+    loop = "must be true or false, and a loop needs at least two points",
+    point = "must be a plain table with whole-number x, y and z, and an optional wait and emote",
+    wait = "must be a number of seconds from 0 to 600",
+    emote = "must be one of the game's emote names",
 }
 
 local active, byActor, byHandle = {}, setmetatable({}, { __mode = "k" }), {}
@@ -118,20 +127,65 @@ function Control.emote(id, name)
     return true
 end
 
-local function checkTarget(target)
-    if type(target) ~= "table" or getmetatable(target) ~= nil then return nil, "target" end
-    for key in pairs(target) do
-        if key ~= "x" and key ~= "y" and key ~= "z" then return nil, "target" end
+-- A plain target is x, y and z only; a route point may add a wait and emote.
+local function checkPoint(point, path, stop)
+    local shape = stop and rules.point or rules.target
+    if type(point) ~= "table" or getmetatable(point) ~= nil then return nil, path, shape end
+    for key in pairs(point) do
+        if key ~= "x" and key ~= "y" and key ~= "z" and not (stop and (key == "wait" or key == "emote")) then
+            return nil, path, shape
+        end
     end
-    if not whole(target.x, -1000000, 1000000) then return nil, "target.x" end
-    if not whole(target.y, -1000000, 1000000) then return nil, "target.y" end
-    if not whole(target.z, -32, 31) then return nil, "target.z" end
-    return { x = target.x, y = target.y, z = target.z }
+    if not whole(point.x, -1000000, 1000000) then return nil, path .. ".x", rules.coordinate end
+    if not whole(point.y, -1000000, 1000000) then return nil, path .. ".y", rules.coordinate end
+    if not whole(point.z, -32, 31) then return nil, path .. ".z", rules.level end
+    local wait, emote = point.wait, point.emote
+    if wait ~= nil and (type(wait) ~= "number" or wait ~= wait or wait < 0 or wait > WAIT_MAX_S) then
+        return nil, path .. ".wait", rules.wait
+    end
+    if emote ~= nil and not (SC.Relationship and SC.Relationship.isEmote(emote)) then
+        return nil, path .. ".emote", rules.emote
+    end
+    return { x = point.x, y = point.y, z = point.z, wait = wait or 0, emote = emote }
+end
+
+-- Returns a copied route: points (1 to 16) and loop.
+local function checkTarget(target)
+    if type(target) ~= "table" or getmetatable(target) ~= nil then return nil, "target", rules.target end
+    if target.points == nil then
+        local point, path, rule = checkPoint(target, "target", false)
+        if not point then return nil, path, rule end
+        return { points = { point }, loop = false }
+    end
+    for key in pairs(target) do
+        if key ~= "points" and key ~= "loop" then return nil, "target", rules.target end
+    end
+    local list = target.points
+    if type(list) ~= "table" or getmetatable(list) ~= nil then return nil, "target.points", rules.points end
+    local count = #list
+    if count < 1 or count > POINTS_MAX then return nil, "target.points", rules.points end
+    for key in pairs(list) do
+        if not whole(key, 1, count) then return nil, "target.points", rules.points end
+    end
+    if target.loop ~= nil and type(target.loop) ~= "boolean" then return nil, "target.loop", rules.loop end
+    if target.loop == true and count < 2 then return nil, "target.loop", rules.loop end
+    local points = {}
+    for index = 1, count do
+        local point, path, rule = checkPoint(list[index], "target.points[" .. tostring(index) .. "]", true)
+        if not point then return nil, path, rule end
+        points[index] = point
+    end
+    return { points = points, loop = target.loop == true }
+end
+
+local function legLimit(actor, point)
+    local meters = tonumber(U().distance(actor, point)) or 0
+    return math.min(TIME_MAX_MS, TIME_BASE_MS + TIME_PER_METER_MS * meters)
 end
 
 function Control.moveTo(owner, id, target, onFinished)
-    local point, path = checkTarget(target)
-    if not point then return nil, "move_invalid", path, targetRules[path] end
+    local route, path, rule = checkTarget(target)
+    if not route then return nil, "move_invalid", path, rule end
     if onFinished ~= nil and type(onFinished) ~= "function" then
         return nil, "move_invalid", "onFinished", "must be a function"
     end
@@ -144,12 +198,22 @@ function Control.moveTo(owner, id, target, onFinished)
         return nil, "companion_busy"
     end
     if danger(actor, record) then return nil, "danger_nearby" end
+    -- The first point must be loaded and free. Later points the game has
+    -- loaded must be free; the rest are checked when their leg starts.
     local utility = U()
-    local square = utility.gridSquare(point.x, point.y, point.z)
-    if not square or not utility.isSquareFree(square) then return nil, "destination_invalid" end
+    local square
+    for index, point in ipairs(route.points) do
+        local candidate = utility.gridSquare(point.x, point.y, point.z)
+        if index == 1 then square = candidate end
+        if (candidate or index == 1) and not (candidate and utility.isSquareFree(candidate)) then
+            return nil, "destination_invalid"
+        end
+    end
     local player = localPlayer()
     if not player then return nil, "api_unavailable" end
-    local called, accepted, reason = pcall(commands.issue, id, "move_to", point, player)
+    local first = route.points[1]
+    local called, accepted, reason = pcall(commands.issue, id, "move_to",
+        { x = first.x, y = first.y, z = first.z }, player)
     if not called then return nil, "move_refused" end
     if accepted ~= true then
         return nil, reason == "invalid_destination" and "destination_invalid" or "move_refused"
@@ -164,24 +228,24 @@ function Control.moveTo(owner, id, target, onFinished)
     if not prefix then prefix = "lf-move:" .. tostring(math.floor(now)) .. ":" end
     serial = serial + 1
     local handle = prefix .. tostring(serial)
-    local limit = TIME_BASE_MS + TIME_PER_METER_MS * (tonumber(utility.distance(actor, square)) or 0)
     local move = {
-        handle = handle, owner = owner, id = id, actor = actor, serial = state.commandSerial,
-        key = utility.squareKey(square), deadline = now + math.min(TIME_MAX_MS, limit),
-        onFinished = onFinished,
+        handle = handle, owner = owner, id = id, actor = actor, points = route.points, loop = route.loop,
+        index = 1, round = 1, phase = "walking", serial = state.commandSerial,
+        key = utility.squareKey(square), deadline = now + legLimit(actor, first), onFinished = onFinished,
     }
     active[#active + 1] = move
     byActor[actor], byHandle[handle] = move, move
     return handle
 end
 
+-- State, reason, then the point (walking to or holding at) and the round.
 function Control.moveStatus(owner, handle)
     if type(handle) ~= "string" then return nil, "move_not_found" end
     local move = byHandle[handle]
-    if move and move.owner == owner then return "pending" end
+    if move and move.owner == owner then return "pending", nil, move.index, move.round end
     local journal = journals[owner]
     local row = journal and journal.rows[handle]
-    if row then return row.state, row.reason end
+    if row then return row.state, row.reason, row.point, row.round end
     return nil, "move_not_found"
 end
 
@@ -191,7 +255,7 @@ local function remember(move, outcome, reason)
         journal = { rows = {}, order = {} }
         journals[move.owner] = journal
     end
-    journal.rows[move.handle] = { state = outcome, reason = reason }
+    journal.rows[move.handle] = { state = outcome, reason = reason, point = move.index, round = move.round }
     journal.order[#journal.order + 1] = move.handle
     while #journal.order > HISTORY_PER_OWNER do
         journal.rows[table.remove(journal.order, 1)] = nil
@@ -206,18 +270,44 @@ local function stopIfOwned(move)
     pcall(commands.issue, move.id, "stay", nil, localPlayer())
 end
 
-local function judge(move, now)
-    if move.disabled then return "interrupted", "addon_disabled", true end
-    local registry, actor = SC.Registry, move.actor
-    local record = registry.byId(move.id)
-    if not record or record.actor ~= actor or not registry.isActive(actor, move.id) or U().isDead(actor) then
-        return "interrupted", "companion_lost"
+-- Gives the move_to order for the current point. Returns the new serial and
+-- square key, or nil and why: "blocked" ends the route, anything else waits.
+local function issueLeg(move)
+    local point, utility, commands = move.points[move.index], U(), SC.Commands
+    local square = utility.gridSquare(point.x, point.y, point.z)
+    if not square then return nil, "not_loaded" end
+    if not utility.isSquareFree(square) then return nil, "blocked" end
+    local called, accepted, reason = pcall(commands.issue, move.id, "move_to",
+        { x = point.x, y = point.y, z = point.z }, localPlayer())
+    if not called then return nil, "error" end
+    if accepted ~= true then return nil, reason == "invalid_destination" and "blocked" or "refused" end
+    if reason == "base_order_pending" then
+        commands.dropPendingOrder(move.actor, "move_to")
+        return nil, "refused"
     end
-    local state = SC.Commands.peek(actor)
-    if type(state) ~= "table" then return "interrupted", "companion_lost" end
+    local state = commands.peek(move.actor)
+    if type(state) ~= "table" or state.order ~= "move_to" then return nil, "refused" end
+    return state.commandSerial, utility.squareKey(square)
+end
+
+-- Arrival at a stop: tell the add-on, then hold for the stop's wait.
+local function reach(move, now, held)
+    local point = move.points[move.index]
+    move.phase, move.held = "holding", held
+    move.holdUntil, move.emotePending = now + point.wait * 1000, point.emote
+    if point.emote then move.holdUntil = math.max(move.holdUntil, now + EMOTE_TRY_MS) end
+    if SC.Lifecycle then
+        SC.Lifecycle.publishMoveReached(move.owner, move.id, move.handle, move.index, move.round)
+    end
+end
+
+local function walk(move, now, actor, state)
     local decision = SC.Decision
-    if decision and decision.arrivedMoveSerial and decision.arrivedMoveSerial(actor) == move.serial then
-        return "arrived"
+    local arrived, held
+    if decision and decision.arrivedMoveSerial then arrived, held = decision.arrivedMoveSerial(actor) end
+    if arrived == move.serial then
+        reach(move, now, held or move.serial)
+        return
     end
     if state.commandSerial ~= move.serial or state.order ~= "move_to" then
         return "interrupted", "order_changed"
@@ -228,6 +318,64 @@ local function judge(move, now)
         return "failed", "no_path", true
     end
     if now >= move.deadline then return "failed", "move_timed_out", true end
+    return nil, nil, nil, true
+end
+
+-- Holding at a stop. A newer order ends the route; the final stop's end is
+-- arrival even when the order changed after the wait was over.
+local function hold(move, now, actor, record, state)
+    local changed = state.commandSerial ~= move.held
+    local emote = move.emotePending
+    if emote and not changed and not danger(actor, record) and not busy(actor) then
+        local called, played = pcall(SC.Relationship.playEmote, actor, emote)
+        if called and played == true then
+            move.emotePending = nil
+            move.holdUntil = math.max(move.holdUntil, now + EMOTE_HOLD_MS)
+        end
+    end
+    if move.emotePending and now >= move.holdUntil then move.emotePending = nil end
+    if move.emotePending or now < move.holdUntil then
+        if changed then return "interrupted", "order_changed" end
+        return nil, nil, nil, true
+    end
+    if move.index == #move.points and not move.loop then return "arrived" end
+    if changed then return "interrupted", "order_changed" end
+    if move.index == #move.points then move.index, move.round = 1, move.round + 1
+    else move.index = move.index + 1 end
+    move.phase, move.deadline = "starting", now + legLimit(actor, move.points[move.index])
+end
+
+-- The next leg waits out danger and a camp worker who cannot stop yet,
+-- within its own time limit.
+local function start(move, now, actor, record, state)
+    if state.commandSerial ~= move.held then return "interrupted", "order_changed" end
+    if now >= move.deadline then return "failed", "move_timed_out", true end
+    if danger(actor, record) then return end
+    local legSerial, keyOrWhy = issueLeg(move)
+    if legSerial then
+        move.phase, move.serial, move.key = "walking", legSerial, keyOrWhy
+        return
+    end
+    if keyOrWhy == "blocked" then return "failed", "no_path", true end
+end
+
+local function judge(move, now)
+    if move.disabled then return "interrupted", "addon_disabled", true end
+    local registry, actor = SC.Registry, move.actor
+    local record = registry.byId(move.id)
+    if not record or record.actor ~= actor or not registry.isActive(actor, move.id) or U().isDead(actor) then
+        return "interrupted", "companion_lost"
+    end
+    local state = SC.Commands.peek(actor)
+    if type(state) ~= "table" then return "interrupted", "companion_lost" end
+    -- A stop with no wait goes straight on to the next leg in the same pulse.
+    for _ = 1, 3 do
+        local outcome, reason, stop, waiting
+        if move.phase == "walking" then outcome, reason, stop, waiting = walk(move, now, actor, state)
+        elseif move.phase == "holding" then outcome, reason, stop, waiting = hold(move, now, actor, record, state)
+        else return start(move, now, actor, record, state) end
+        if outcome or waiting then return outcome, reason, stop end
+    end
 end
 
 local function finish(index, move, outcome, reason, stop)
@@ -258,6 +406,21 @@ function Control.pulse(current)
         else index = index + 1 end
     end
     return true
+end
+
+-- Ends the add-on's own active move at once: the status reads interrupted,
+-- the companion stays if the move is still its order, and the callback runs
+-- before this returns.
+function Control.stopMove(owner, handle)
+    local move = type(handle) == "string" and byHandle[handle] or nil
+    if not move or move.owner ~= owner then return false, "move_not_found" end
+    for index, entry in ipairs(active) do
+        if entry == move then
+            finish(index, move, "interrupted", "move_stopped", true)
+            return true
+        end
+    end
+    return false, "move_not_found"
 end
 
 -- A disabled add-on's moves end on the next pulse; their callbacks never run.

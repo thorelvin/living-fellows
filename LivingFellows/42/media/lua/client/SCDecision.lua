@@ -2579,6 +2579,7 @@ local Tactical = {
     },
     -- The move order serial each companion last reached, keyed weakly.
     arrivedSerials = setmetatable({}, { __mode = "k" }),
+    heldSerials = setmetatable({}, { __mode = "k" }),
 }
 
 function Tactical.stopAtPost(actor, commands, utility)
@@ -2749,17 +2750,23 @@ function Tactical.orderedMove(ctx)
             and SC.Expedition.routeWaypointFor(actor) then
             SC.Expedition.noteRouteWaypointArrived(actor)
         else
-            -- Add-on moves read which move order arrived (SCCompanionControl).
+            -- Add-on moves read which move order arrived and the order it
+            -- left behind (SCCompanionControl).
             Tactical.arrivedSerials[actor] = commands.commandSerial
+            Tactical.heldSerials[actor] = nil
             local transitioned, transitionReason = switchToStay(actor, player)
             if not transitioned then return false, transitionReason end
+            -- Stay changes this live state in place, so its serial is the new one.
+            Tactical.heldSerials[actor] = commands.commandSerial
         end
     end
     return ok, status
 end
 
+-- The move order that arrived, and the order serial it left behind.
 function Decision.arrivedMoveSerial(actor)
-    return actor and Tactical.arrivedSerials[actor] or nil
+    if not actor then return nil end
+    return Tactical.arrivedSerials[actor], Tactical.heldSerials[actor]
 end
 
 function Tactical.checkRoom(ctx)

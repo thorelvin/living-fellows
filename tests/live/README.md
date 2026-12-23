@@ -76,7 +76,11 @@ must reach the native emote variables, and a move to a blocked square must be
 refused without touching the order or its serial. A move five to seven meters
 away must reach native arrival, call back once and leave the companion holding
 there; a move nine to fourteen meters away must read `interrupted` /
-`order_changed` after the player's Follow order.
+`order_changed` after the player's Follow order. A three-stop route must report
+`move.reached` for points 1, 2 and 3, hold at least 3 s at the second stop
+while the wave plays, and arrive at the third. A two-point loop must reach
+round two, and `stopMove` must end it as `interrupted` / `move_stopped` with
+the callback already run.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
