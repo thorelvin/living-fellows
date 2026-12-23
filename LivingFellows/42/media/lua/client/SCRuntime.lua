@@ -1389,6 +1389,15 @@ local function registerTasks()
                 if SC.BuildingControls then guard("building-controls", nil, SC.BuildingControls.pulse, budget) end
                 return true
             end },
+        -- An add-on's zombie clear: one bounded pass in small steps, only while one runs.
+        { name = "place-clearing", intervalMs = 100, priority = 21, lane = "background", fixedInterval = true,
+            enabled = function()
+                return SC.PlaceClearing ~= nil and SC.PlaceClearing.activeCount() > 0
+            end,
+            run = function()
+                SC.Diagnostics.guard("place-clearing", nil, SC.PlaceClearing.pulse)
+                return true
+            end },
         { name = "building-scan", intervalMs = 100, priority = 21, lane = "background", fixedInterval = true,
             run = function(_, remaining)
                 if SC.BuildingScan then SC.BuildingScan.pulse(backgroundBudget(remaining)) end
@@ -2354,6 +2363,7 @@ function runtime.reset(detach)
     resetModule("companion control", SC.CompanionControl, "reset")
     resetModule("places", SC.Places, "reset")
     resetModule("people-escort", SC.PeopleEscort, "reset")
+    resetModule("place-clearing", SC.PlaceClearing, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
     resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")

@@ -1054,6 +1054,27 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $ProjectRoot 'tests/api/people_escort_locks_harness.lua')) }
+@{ Name = 'api-place-clearing'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCPlaces.lua'),
+    (Join-Path $Client 'SCPlaceClearing.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiPlaces.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_place_clearing_harness.lua')) }
 @{ Name = 'trade-persistence-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

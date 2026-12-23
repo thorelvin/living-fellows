@@ -541,7 +541,7 @@ end
 local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
     ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
-    ["escort.finished"] = true,
+    ["escort.finished"] = true, ["clear.finished"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -610,6 +610,8 @@ local function placesHandle(record)
         watch = function(area, onEnter) return placesCall(record, "watch", nil, area, onEnter) end,
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
+        clear = function(area, onFinished) return placesCall(record, "clear", nil, area, onFinished) end,
+        clearStatus = function(handle) return placesCall(record, "clearStatus", nil, handle) end,
     }
 end
 

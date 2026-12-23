@@ -208,6 +208,21 @@ add-on order or move, and `Commands.dropPendingOrder` removes the retry that
 refusal queued. Job plans from 1.4 add-ons may add `{ "emote", name }` steps,
 which play once under the job's supervisor token.
 
+Since 0.27.458, `SCPlaceClearing` gives API 1.4 add-ons one-time zombie
+clearing. `lf.places.clear` runs one bounded pass of `SCSpawnSafety`, the same
+preparation LF uses before its own arrivals, in skip mode: a zombie the
+player can see, or one chasing someone, is counted as left and the pass goes
+on, where LF's own arrivals refuse the spot. The circle is measured from the
+middle of its square to its exact radius, on any one floor. The pass steps on
+its own 100 ms background task, which `SC.Scheduler.setEnabled` wakes for a
+clear and puts back to sleep when none is left, at most four clears a pulse
+in turns. Each add-on runs one clear at a time and ten a game day; the count
+and the 32-entry journal last for the session, and nothing is saved. The
+owner hears `clear.finished` with the removed and left counts. A spawn
+request with `clear` stages its ledger row, waits for its own clear (at most
+40 s), then picks and checks its square as usual, so a zombie left near the
+spot fails the arrival through the ordinary check.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

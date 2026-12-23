@@ -7,12 +7,14 @@ SC.People = People
 
 local MAX_PENDING, MAX_OWNER_PENDING, MAX_NAMED, MAX_HISTORY = 4, 2, 64, 64
 local MAX_SEQUENCE = 10000000
+-- A spawn's clear ends within 30 s; the arrival never waits longer than this.
+local CLEAR_WAIT_MS = 40000
 local states = { pending = true, spawned = true, failed = true }
 local fates = { died = true, left = true }
 local methods = { appear = true, walk_in = true, radio = true }
 local requestFields = { owner = true, how = true, recruited = true, at = true, key = true,
     identity = true, appearance = true, health = true, needs = true, skills = true, kit = true, weapon = true,
-    stayGameHours = true, canRecruit = true, greeting = true, refusal = true, relationship = true }
+    stayGameHours = true, canRecruit = true, greeting = true, refusal = true, relationship = true, clear = true }
 local reasons = {
     spawn_invalid = true, spawn_limit_reached = true, companion_limit_reached = true,
     square_unavailable = true, square_unsafe = true, bridge_unavailable = true,
@@ -273,12 +275,19 @@ local function unseen(square, player)
     return read and seen == false
 end
 
-local function locate(how, at, player)
-    if not player then return nil, "square_unavailable" end
+-- The spot must be on the player's floor, within 30 m.
+local function within(at, player)
+    if not player then return false, "square_unavailable" end
     local x, y, z = U().position(player)
     if x == nil or y == nil or z ~= at.z or (x - at.x)^2 + (y - at.y)^2 > 900 then
-        return nil, "square_unavailable"
+        return false, "square_unavailable"
     end
+    return true
+end
+
+local function locate(how, at, player)
+    local reachable, unavailable = within(at, player)
+    if not reachable then return nil, unavailable end
     local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
     if not target then return nil, "square_unavailable" end
     if how == "appear" then
@@ -336,6 +345,64 @@ local function dispatch(handle, square, profile, onFinish)
     session.reason = request and request.public and reasons[reason] and reason or "spawn_interrupted"
     if settle(handle, "failed", session.reason) then active[handle] = nil end
     return false, reason or session.reason
+end
+
+-- The second half of an arrival: the native profile, its last checks, and the
+-- bridge. Returns started, failure, setup path, and whether setup failed.
+local function launch(handle, id, spec, square)
+    local built, profile, setupFailure, setupPath = pcall(SC.PeopleSetup.profile, id,
+        spec.recruited, spec.owner, spec.key, spec.setup)
+    if not built or type(profile) ~= "table" then
+        local refused = reasons[setupFailure] and setupFailure or "spawn_invalid"
+        if not settle(handle, "failed", refused) then
+            active[handle] = { failed = true, reason = refused }
+        end
+        return false, refused, setupPath, true
+    end
+    local initialize, how, options, strangers = profile.initialize, spec.how, spec.options, spec.strangers
+    profile.initialize = function(actor, input)
+        if population() > U().config("maxCompanions") then return false, "companion_limit_reached" end
+        if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary())) then
+            return false, "square_unsafe"
+        end
+        if initialize then
+            local applied, why = initialize(actor, input)
+            if applied ~= true then return false, why end
+        end
+        if strangers then return strangers.initialize(input, options) end
+        return true
+    end
+    local onFinish = spec.onFinish
+    local function completed(result)
+        if result.id and strangers then strangers.activated(SC.Registry.byId(result.id), options) end
+        if onFinish then onFinish(result) end
+    end
+    return dispatch(handle, square, profile, completed)
+end
+
+-- After a spawn's clear: the square is chosen now, against the cleared ground.
+-- The session's slot is overwritten, never emptied and refilled, because the
+-- pulse is walking the table.
+local function arriveAfterClear(handle, request, session)
+    local spec = session.spec
+    local square, unavailable, welcome = locate(spec.how, spec.at, primary())
+    if not square then
+        active[handle] = { failed = true, reason = unavailable, onFinish = spec.onFinish }
+        return
+    end
+    if welcome and (welcome.x ~= request.at.x or welcome.y ~= request.at.y or welcome.z ~= request.at.z) then
+        local candidate = copy(ledger)
+        local row = candidate and candidate.requests[handle]
+        if row then
+            row.at = welcome
+            if not publish(candidate) then
+                active[handle] = { failed = true, reason = "spawn_interrupted", onFinish = spec.onFinish }
+                return
+            end
+        end
+    end
+    launch(handle, request.id, spec, square)
+    if active[handle] == session then active[handle] = nil end
 end
 
 function People.beginRadio(id, square, at, profile, onFinish)
@@ -407,41 +474,34 @@ function People.spawn(request, onFinish, public)
     end
     local setup, reason, path = SC.PeopleSetup.validate(request)
     if not setup then return nil, reason, path end
+    local clear = request.clear
+    if clear ~= nil and not (SC.PlaceClearing and SC.PlaceClearing.validRadius(clear)) then
+        return nil, "spawn_invalid", "clear"
+    end
     local player = primary()
+    local guarded = public == true and not request.recruited and type(options) == "table" and options.canRecruit ~= nil
+    local spec = { owner = request.owner, how = request.how, recruited = request.recruited, key = request.key,
+        at = at, setup = setup, options = options, strangers = strangers, onFinish = onFinish }
+    if clear ~= nil then
+        -- Best effort: the arrival waits for the clear, then the usual checks decide.
+        local reachable, unavailable = within(at, player)
+        if not reachable then return nil, unavailable, public and "at" or nil end
+        local handle, id = stage(request.owner, request.recruited, request.how, at, key, nil, public, guarded)
+        if not handle then return nil, id, public and id == "spawn_key_taken" and "key" or nil end
+        local job = SC.PlaceClearing.begin({ x = math.floor(at.x), y = math.floor(at.y), z = at.z, radius = clear },
+            player)
+        active[handle] = { clearing = job or false, spec = spec, since = U().nowMs() }
+        return handle
+    end
     local square, unavailable, welcome = locate(request.how, at, player)
     if not square then return nil, unavailable, public and "at" or nil end
-    local guarded = public == true and not request.recruited and type(options) == "table" and options.canRecruit ~= nil
     local handle, id = stage(request.owner, request.recruited, request.how, welcome, key, nil, public, guarded)
     if not handle then return nil, id, public and id == "spawn_key_taken" and "key" or nil end
-    local built, profile, setupFailure, setupPath = pcall(SC.PeopleSetup.profile, id,
-        request.recruited, request.owner, request.key, setup)
-    if not built or type(profile) ~= "table" then
-        local refused = reasons[setupFailure] and setupFailure or "spawn_invalid"
-        if not settle(handle, "failed", refused) then
-            active[handle] = { failed = true, reason = refused }
-        end
+    local started, failure, setupPath, setupFailed = launch(handle, id, spec, square)
+    if setupFailed then
         if public then return handle end
-        return nil, refused, setupPath
+        return nil, failure, setupPath
     end
-    local initialize = profile.initialize
-    local how = request.how
-    profile.initialize = function(actor, input)
-        if population() > U().config("maxCompanions") then return false, "companion_limit_reached" end
-        if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary())) then
-            return false, "square_unsafe"
-        end
-        if initialize then
-            local applied, why = initialize(actor, input)
-            if applied ~= true then return false, why end
-        end
-        if strangers then return strangers.initialize(input, options) end
-        return true
-    end
-    local function completed(result)
-        if result.id and strangers then strangers.activated(SC.Registry.byId(result.id), options) end
-        if onFinish then onFinish(result) end
-    end
-    local started, failure = dispatch(handle, square, profile, completed)
     if not started and not public then return nil, reasons[failure] and failure or "spawn_interrupted" end
     return handle
 end
@@ -673,7 +733,12 @@ function People.pulse(radio)
     for handle, session in pairs(active) do
         local request = ledger.requests[handle]
         if request and not session.busy and (request.how == "radio") == (radio == true) then
-            if session.ticket then
+            if session.spec then
+                if not session.clearing or SC.PlaceClearing.finished(session.clearing)
+                    or U().nowMs() - session.since > CLEAR_WAIT_MS then
+                    arriveAfterClear(handle, request, session)
+                end
+            elseif session.ticket then
                 session.busy = true
                 local called, actor, reason = pcall(SC.Actor.pollSpawn, session.ticket)
                 session.busy = false

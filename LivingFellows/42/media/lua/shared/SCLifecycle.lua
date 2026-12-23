@@ -93,6 +93,9 @@ Lifecycle.contracts = {
     ["escort.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "id", "handle", "outcome", "reason" },
         senders = { "SCLifecycle.Lifecycle.publishEscortFinished" } },
+    ["clear.finished"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "handle", "outcome", "reason", "removed", "left" },
+        senders = { "SCLifecycle.Lifecycle.publishClearFinished" } },
 }
 
 local channels = {}
@@ -243,6 +246,13 @@ function Lifecycle.publishEscortFinished(owner, id, handle, outcome, reason)
     if Lifecycle.has("escort.finished") then
         Lifecycle.notify("escort.finished",
             { id = id, handle = handle, outcome = outcome, reason = reason }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishClearFinished(owner, handle, outcome, reason, removed, left)
+    if Lifecycle.has("clear.finished") then
+        Lifecycle.notify("clear.finished",
+            { handle = handle, outcome = outcome, reason = reason, removed = removed, left = left }, { owner = owner })
     end
 end
 

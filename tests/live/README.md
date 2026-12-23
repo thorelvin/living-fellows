@@ -98,6 +98,16 @@ must bring the stranger inside the 3 m circle. They must arrive, become a
 stranger holding the spot with a fresh 24-hour stay, stay put when the player
 leaves, and end a second escort as interrupted when the add-on stops it.
 
+`-ClearProbe` checks API 1.4 zombie clearing on the real map. A test add-on
+registers on the 1.4 preview while the game loads. The harness spawns zombies
+3 to 8 m from the player, on squares the player can see and squares they
+cannot, plus one 14 m away, then clears a 10 m circle around the player. Every
+decision the pass makes is recorded: each removed zombie must have been
+clearable, each one left must not, the zombie outside must stay, and the event
+and the callback must report the same counts as the world. Then a hidden
+zombie is put 1 to 2 m from a free spot, which makes the spot fail the arrival
+check, and a spawn there with `clear = 5` must arrive with the zombie gone.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

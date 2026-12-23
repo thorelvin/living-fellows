@@ -46,6 +46,7 @@ factions 1000 30 normal continues
 ui-refresh 50 20 background max=1 disabled fixed
 nearby-inventory 250 22 background delay=220
 computer-services 1000 21 background delay=890
+place-clearing 100 21 background disabled fixed
 building-scan 100 21 background fixed
 terminal-callback 100 21 background fixed
 bridge-generation 1000 21 background

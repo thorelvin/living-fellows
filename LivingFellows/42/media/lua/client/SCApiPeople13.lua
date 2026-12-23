@@ -31,6 +31,7 @@ local spawnRules = {
     greeting = "must be one of the add-on's registered dialogue topics on a stranger request",
     refusal = "must be one of the add-on's registered dialogue topics on a stranger request",
     relationship = "must give trust, bond or both as whole numbers from 0 to 50, with API 1.4",
+    clear = "must be a number of meters from 1 to 30, with API 1.4",
 }
 
 local function active(record, surface)
@@ -63,8 +64,10 @@ function People.spawn(record, value)
         return spawnFailure(record, "spawn_invalid", "request")
     end
     if value.owner ~= nil then return spawnFailure(record, "spawn_invalid", "owner") end
-    if value.relationship ~= nil and not Host.isPublic14(record) then
-        return spawnFailure(record, "spawn_invalid", "relationship")
+    for _, field in ipairs({ "relationship", "clear" }) do
+        if value[field] ~= nil and not Host.isPublic14(record) then
+            return spawnFailure(record, "spawn_invalid", field)
+        end
     end
     local request = { owner = record.id }
     for field, entry in pairs(value) do request[field] = entry end

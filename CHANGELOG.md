@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.458 - API 1.4 groundwork: zombie clearing for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.places.clear` clears zombies once from a circle on one floor, up to 30 meters from its middle. Zombies you can see, and zombies chasing someone, are left alone; every other zombie inside is removed. The add-on hears `clear.finished` with how many were removed and how many were left, and `lf.places.clearStatus` checks a clear. Each add-on runs one clear at a time and at most ten a game day.
+- `lf.people.spawn` takes `clear`, a radius from 1 to 30 meters. The arrival waits for that clear around the spot, then makes its usual checks, so a zombie left close by still stops it.
+
 ## 0.27.457 - API 1.4 groundwork: escorts for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

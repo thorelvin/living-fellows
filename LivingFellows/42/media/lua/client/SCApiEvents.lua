@@ -93,6 +93,10 @@ local hooks = {
         if fn then Lifecycle.on("escort.finished", "api", fn)
         else Lifecycle.off("escort.finished", "api") end
     end,
+    ["clear.finished"] = function(fn)
+        if fn then Lifecycle.on("clear.finished", "api", fn)
+        else Lifecycle.off("clear.finished", "api") end
+    end,
     ["move.reached"] = function(fn)
         if fn then Lifecycle.on("move.reached", "api", fn)
         else Lifecycle.off("move.reached", "api") end
@@ -225,6 +229,18 @@ local function copyMove(source)
     return { id = source.id, handle = handle, outcome = source.outcome, reason = reason }
 end
 
+local clearOutcomes = { cleared = true, failed = true, interrupted = true }
+
+local function copyClear(source)
+    local handle, reason, removed, left = source.handle, source.reason, source.removed, source.left
+    if type(handle) ~= "string" or #handle == 0 or #handle > 64 or not clearOutcomes[source.outcome] then return end
+    if reason ~= nil and (type(reason) ~= "string" or #reason == 0 or #reason > 64) then return end
+    for _, count in ipairs({ removed, left }) do
+        if type(count) ~= "number" or count % 1 ~= 0 or count < 0 or count > 100000 then return end
+    end
+    return { handle = handle, outcome = source.outcome, reason = reason, removed = removed, left = left }
+end
+
 local escortOutcomes = { arrived = true, died = true, abandoned = true, timed_out = true, interrupted = true }
 
 local function copyEscort(source)
@@ -262,6 +278,7 @@ local function copyPayload(name, source)
     if name == "move.reached" then return copyReached(source) end
     if name == "place.entered" then return copyPlace(source) end
     if name == "escort.finished" then return copyEscort(source) end
+    if name == "clear.finished" then return copyClear(source) end
     local category = Work.kindByEvent[name]
     if category and not Work.validPayload(name, source, category) then return end
     local copy = {}

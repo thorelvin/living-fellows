@@ -556,6 +556,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCPlaceClearing.lua'),
     (Join-Path $Client 'SCPeople.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Core 'people_arrival_harness.lua')) }

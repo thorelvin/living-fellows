@@ -283,6 +283,8 @@ param(
     [switch]$PlacesProbe,
     # API 1.4 escorts: a test add-on's stranger follows the player to a spot, then holds it.
     [switch]$EscortProbe,
+    # API 1.4 zombie clearing: a 10 m clear around the player, and a spawn that asks for one.
+    [switch]$ClearProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2291,6 +2293,7 @@ $config = @(
     ('companion_control_probe=' + $CompanionControlProbe.IsPresent.ToString().ToLowerInvariant()),
     ('places_probe=' + $PlacesProbe.IsPresent.ToString().ToLowerInvariant()),
     ('escort_probe=' + $EscortProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('clear_probe=' + $ClearProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2497,6 +2500,7 @@ $manifest = [ordered]@{
     companionControlProbe = $CompanionControlProbe.IsPresent
     placesProbe = $PlacesProbe.IsPresent
     escortProbe = $EscortProbe.IsPresent
+    clearProbe = $ClearProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3080,7 +3084,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

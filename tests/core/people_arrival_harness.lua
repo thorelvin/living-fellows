@@ -518,5 +518,110 @@ lateRefusal("late_crowd", "appear", function()
     actorRecords["sc-late-two"] = { id = "sc-late-two", actor = { id = "sc-late-two" }, recruited = true }
 end, "companion_limit_reached")
 
+-- A spawn's clear (API 1.4): the arrival waits for it, then picks its square
+-- against the cleared ground; a clear that leaves a zombie on the spot does
+-- not fail the spawn by itself, the usual arrival check does.
+local realClearing, realNow = SC.PlaceClearing, SC.GameplayUtil.nowMs
+local clears, now = {}, 1000
+SC.GameplayUtil.nowMs = function() return now end
+SC.PlaceClearing = {
+    validRadius = realClearing.validRadius,
+    begin = function(area, who)
+        local job = { area = area, player = who, done = false }
+        clears[#clears + 1] = job
+        return job
+    end,
+    finished = function(job) return job.done end,
+}
+reset()
+for _, value in ipairs({ 0.5, 31, "3", 0 / 0 }) do
+    local bad = request(nil, "clear_bad")
+    bad.clear = value
+    local refusedHandle, why, path = P.spawn(bad)
+    assert(refusedHandle == nil and why == "spawn_invalid" and path == "clear" and #clears == 0,
+        "a clear outside 1 to 30 m was accepted: " .. tostring(value))
+end
+local spot = cell:getGridSquare(5, 0, 0)
+spot.zombie = seenThreat
+local clearing = request(nil, "cleared")
+clearing.clear = 12
+local clearedHandle = assert(P.spawn(clearing))
+assert(#clears == 1 and clears[1].area.x == 5 and clears[1].area.y == 0 and clears[1].area.z == 0
+    and clears[1].area.radius == 12 and clears[1].player == player, "the clear covers the requested spot")
+assert(#tickets == 0 and P.spawnStatus(clearedHandle) == "pending", "the arrival waits for the clear")
+P.pulse()
+assert(#tickets == 0, "the arrival still waits while the clear runs")
+spot.zombie = nil
+clears[1].done = true
+P.pulse()
+assert(#tickets == 1 and tickets[1].square == spot and P.spawnStatus(clearedHandle) == "pending",
+    "after the clear the arrival starts on the cleared spot")
+tickets[1].pending = false
+P.pulse()
+assert(P.spawnStatus(clearedHandle) == "spawned", "the cleared arrival completes")
+
+reset()
+clears = {}
+spot.zombie = seenThreat
+local blocked = request(nil, "blocked")
+blocked.clear = 5
+local blockedHandle = assert(P.spawn(blocked))
+clears[1].done = true
+P.pulse()
+P.pulse()
+local blockedState, blockedReason = P.spawnStatus(blockedHandle)
+assert(blockedState == "failed" and blockedReason == "square_unsafe" and #tickets == 0
+    and spot.zombie == seenThreat, "a zombie left on the spot fails the arrival through the usual check")
+spot.zombie = nil
+
+reset()
+clears = {}
+local waited = request(nil, "waited")
+waited.clear = 5
+local waitedHandle = assert(P.spawn(waited))
+now = now + 40000
+P.pulse()
+assert(#tickets == 0, "the arrival waits up to 40 s for its clear")
+now = now + 1
+P.pulse()
+assert(#tickets == 1 and P.spawnStatus(waitedHandle) == "pending", "after 40 s the arrival goes ahead")
+
+reset()
+clears = {}
+SC.PlaceClearing.begin = function() return nil, "area_unavailable" end
+local unclearable = request(nil, "unclearable")
+unclearable.clear = 5
+assert(P.spawn(unclearable))
+P.pulse()
+assert(#tickets == 1, "a clear that cannot start lets the arrival go ahead")
+SC.PlaceClearing.begin = function(area, who)
+    local job = { area = area, player = who, done = false }
+    clears[#clears + 1] = job
+    return job
+end
+
+reset()
+clears = {}
+local farClear = request(nil, "far_clear")
+farClear.clear = 5
+farClear.at.x = 35
+refused(farClear, "square_unavailable")
+assert(#clears == 0, "a spot out of reach is refused before any clear")
+
+reset()
+clears = {}
+local walkClear = request(nil, "walk_clear", false, "walk_in")
+walkClear.at = { x = 0, y = 0, z = 0 }
+walkClear.clear = 8
+player.occupied = true
+local walkHandle = assert(P.spawn(walkClear))
+assert(journal.requests[walkHandle].at.x == 0, "the spot is kept as asked while the clear runs")
+clears[1].done = true
+P.pulse()
+assert(#tickets == 1 and journal.requests[walkHandle].at.x == 1 and journal.requests[walkHandle].at.y == 0,
+    "a walk-in records the welcome square it chose after the clear")
+player.occupied = false
+SC.PlaceClearing, SC.GameplayUtil.nowMs = realClearing, realNow
+
 print = previousPrint
-SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true late_recheck=true"
+SC_TEST_REPORT = "PEOPLE_ARRIVALS_PASS journal_before_native=true named_capacity=true cold_reconcile=true neutral_walk=true late_recheck=true spawn_clear=true"

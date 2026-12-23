@@ -114,6 +114,13 @@ check(oldSpawn == "spawn_invalid" and oldSpawnPath == "relationship" and capture
     "a 1.3 add-on cannot send a starting relationship")
 check(new.people.spawn(request) == 77 and captured.owner == "rel.new" and captured.relationship.trust == 10
     and captured.relationship.bond == 5, "a 1.4 request passes the starting relationship on")
+-- spawn: the clear around the spot is a 1.4 field too.
+captured = nil
+local clearRequest = { how = "appear", identity = { gender = "female" }, clear = 12 }
+local _, oldClear, oldClearPath = old.people.spawn(clearRequest)
+check(oldClear == "spawn_invalid" and oldClearPath == "clear" and captured == nil,
+    "a 1.3 add-on cannot ask for a clear")
+check(new.people.spawn(clearRequest) == 77 and captured.clear == 12, "a 1.4 request passes its clear on")
 SC.People = priorPeople
 
 SC_TEST_REPORT = "API_RELATIONSHIP_PASS checks=" .. checks

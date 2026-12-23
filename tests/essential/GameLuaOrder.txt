@@ -340,6 +340,7 @@ livingfellows/42/media/lua/client/scgestures.lua
 livingfellows/42/media/lua/client/scdecision.lua
 livingfellows/42/media/lua/client/sccompanioncontrol.lua
 livingfellows/42/media/lua/client/scplaces.lua
+livingfellows/42/media/lua/client/scplaceclearing.lua
 livingfellows/42/media/lua/client/scsupport.lua
 livingfellows/42/media/lua/client/scuibounds.lua
 livingfellows/42/media/lua/client/scuiprofile.lua
