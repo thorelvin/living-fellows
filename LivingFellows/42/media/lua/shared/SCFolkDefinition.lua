@@ -11,15 +11,17 @@ SC.FolkDefinition = Definition
 local fields = {
     name = true, identity = true, appearance = true, where = true, firstDay = true,
     moves = true, kit = true, lines = true, menu = true, canRecruit = true,
-    skills = true, relationship = true,
+    skills = true, relationship = true, protect = true, clear = true,
 }
--- skills, relationship and identity.background need API 1.4.
-local api14Fields = { skills = true, relationship = true }
+-- skills, relationship, protect, clear, identity.background and where.at
+-- need API 1.4.
+local api14Fields = { skills = true, relationship = true, protect = true, clear = true }
 local identityFields = { forename = true, surname = true, gender = true, personality = true, background = true }
 local relationshipFields = { trust = true, bond = true }
 local appearanceFields = { outfit = true, clothes = true }
 local clothingFields = { type = true, tint = true, texture = true, baseTexture = true }
-local placementFields = { rooms = true, roomContains = true, roadside = true, landmark = true }
+local placementFields = { rooms = true, roomContains = true, roadside = true, landmark = true, at = true, radius = true }
+local homeFields = { x = true, y = true, z = true }
 local choiceFields = { name = true, label = true, available = true, run = true, dialogue = true }
 local resultFields = { say = true, stage = true, ask = true, give = true }
 local personalities = { brave = true, caring = true, cautious = true, practical = true }
@@ -245,15 +247,47 @@ local function copyIdentity(value, copyText)
     return identity
 end
 
-local function copyPlacement(where, moves)
+local function wholeBetween(value, lower, upper)
+    return Stable.isFinite(value) and value >= lower and value <= upper and value == math.floor(value)
+end
+
+-- API 1.4 placed Folk: a fixed home square and how far the Folk's home
+-- reaches (where they may appear, and how far they chase).
+local function copyHome(where, moves, api14)
+    if not api14 then return reject("where.at", "needs API 1.4") end
+    if moves ~= "post" and moves ~= "pace" then
+        return reject("where.at", "takes the post or pace movement style")
+    end
+    local at = where.at
+    local okay, reason, path, rule = fieldsFit(at, homeFields, "where.at")
+    if not okay then return nil, reason, path, rule end
+    for _, key in ipairs({ "x", "y" }) do
+        if not wholeBetween(at[key], -1000000, 1000000) then
+            return reject("where.at." .. key, "must be a whole map coordinate")
+        end
+    end
+    if not wholeBetween(at.z, -32, 31) then return reject("where.at.z", "must be a whole map level from -32 to 31") end
+    local radius = where.radius
+    if radius == nil then radius = 20 end
+    if not wholeBetween(radius, 1, 30) then
+        return reject("where.radius", "must be a whole number of squares from 1 to 30")
+    end
+    return { at = { x = at.x, y = at.y, z = at.z }, radius = radius }
+end
+
+local function copyPlacement(where, moves, api14)
     local okay, reason, path, rule = fieldsFit(where, placementFields, "where")
     if not okay then return nil, reason, path, rule end
     local shape, detail
     for key, entry in pairs(where) do
-        if shape then return reject("where", "must specify exactly one placement selector") end
-        shape, detail = key, entry
+        if key ~= "radius" then
+            if shape then return reject("where", "must specify exactly one placement selector") end
+            shape, detail = key, entry
+        end
     end
     if not shape then return reject("where", "must specify exactly one placement selector") end
+    if shape == "at" then return copyHome(where, moves, api14) end
+    if where.radius ~= nil then return reject("where.radius", "needs where.at") end
     if moves == "landmark" or moves == "roadside" then
         if shape == moves and detail == true then return { [shape] = true } end
         return reject("where." .. shape, "must match the movement style and be true")
@@ -370,8 +404,26 @@ function Definition.copy(value, owner, copyText, options)
     end
     local appearance, appearanceReason, appearancePath, appearanceRule = copyAppearance(value.appearance)
     if not appearance then return nil, appearanceReason, appearancePath, appearanceRule end
-    local where, whereReason, wherePath, whereRule = copyPlacement(value.where, moves)
+    local where, whereReason, wherePath, whereRule = copyPlacement(value.where, moves, api14)
     if not where then return nil, whereReason, wherePath, whereRule end
+    local placed
+    if where.at then
+        placed = { x = where.at.x, y = where.at.y, z = where.at.z, radius = where.radius }
+    end
+    if value.protect ~= nil then
+        if not placed then return reject("protect", "needs where.at") end
+        if value.protect ~= "room" and value.protect ~= "building" then
+            return reject("protect", "must be room or building")
+        end
+        placed.protect = value.protect
+    end
+    if value.clear ~= nil then
+        if not placed then return reject("clear", "needs where.at") end
+        if not Stable.isFinite(value.clear) or value.clear < 1 or value.clear > 30 then
+            return reject("clear", "must be a number of meters from 1 to 30")
+        end
+        placed.clear = value.clear
+    end
     local kit, kitReason, kitPath, kitRule = copyKit(value.kit)
     if not kit then return nil, kitReason, kitPath, kitRule end
     local lines, linesReason, linesPath, linesRule = copyLines(value.lines, copyText)
@@ -387,6 +439,7 @@ function Definition.copy(value, owner, copyText, options)
         voice = value.identity.personality or "practical", lines = lines, menu = menu,
         canRecruit = value.canRecruit,
         background = value.identity.background, skills = skills, relationship = relationship,
+        placed = placed,
     }
 end
 

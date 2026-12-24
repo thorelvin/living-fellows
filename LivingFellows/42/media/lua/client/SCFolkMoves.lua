@@ -144,14 +144,21 @@ local function loopUpdate(actor, post, states, settings)
     local center = utility.gridSquare(post.x, post.y, post.z or 0)
     if not center then return true, settings.unloadedReason end
     local room, known = utility.call(center, "getRoom")
-    if not known or (room ~= nil) ~= settings.indoors then return true, settings.unloadedReason end
+    -- A placed home's pace walks the room at the home square, or outdoors
+    -- the small landmark round around it.
+    local indoors, offsets = settings.indoors, settings.offsets
+    if settings.anyArea and known then
+        indoors = room ~= nil
+        offsets = indoors and ROOM_OFFSETS or LANDMARK_OFFSETS
+    end
+    if not known or (room ~= nil) ~= indoors then return true, settings.unloadedReason end
     local current = utility.squareOf(actor)
     local x, y, z = utility.position(actor)
     if not current or x == nil then return false, "folk_position_unavailable" end
     local now = utility.nowMs()
     local state = states[actor]
     if not inArea(current, room) or z ~= (post.z or 0)
-        or (not settings.indoors and (x - post.x) ^ 2 + (y - post.y) ^ 2 > 36) then
+        or (not indoors and (x - post.x) ^ 2 + (y - post.y) ^ 2 > 36) then
         if state then pause(state, now) end
         return holdPost(actor, post, settings, true)
     end
@@ -159,7 +166,7 @@ local function loopUpdate(actor, post, states, settings)
     if not nav or type(nav.openSegment) ~= "function" then return false, "navigation_unavailable" end
     if liveNativePath(nav, actor) then return true, "folk_route_in_progress" end
     if not state or state.center ~= center or state.room ~= room then
-        state = stopsFor(current, post, center, room, settings.offsets)
+        state = stopsFor(current, post, center, room, offsets)
         states[actor] = state
     end
     return walkShortLeg(actor, state, x, y, z, now, nav, settings)
@@ -198,7 +205,7 @@ function FolkMoves.style(name, options)
         unloadedReason = options.unloadedReason or "folk_post_unloaded",
         arrivedReason = options.arrivedReason or style.arrivedReason or "at_folk_post",
         stockRoutePolling = options.stockRoutePolling == true,
-        offsets = style.offsets, indoors = style.indoors,
+        offsets = style.offsets, indoors = style.indoors, anyArea = options.anyArea == true,
     }
     local states = settings.offsets and setmetatable({}, { __mode = "k" }) or nil
     return {

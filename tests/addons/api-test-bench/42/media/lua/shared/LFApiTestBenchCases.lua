@@ -294,6 +294,20 @@ row { id = "lf.folk.get", since = "1.4", plan = "all", loadRow = true, run = fun
     t.note("Quinn Bench is " .. status.state .. " (stage " .. status.stage .. "); unknown names refused")
 end }
 
+row { id = "lf.folk.define where.at", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "folk.define:placed")
+    C.refusedAtLoad(t, "folk.define:placed:bad", "folk_definition_invalid", "where.radius")
+    local status, why = lf.folk.get("ward")
+    t.check(type(status) == "table", "folk.get(ward) refused: " .. tostring(why))
+    local home = status.home
+    t.check(type(home) == "table" and home.x == 8125 and home.y == 11640 and home.z == 0,
+        "folk.get(ward).home is " .. B.describe(home))
+    t.check(home ~= lf.folk.get("ward").home, "folk.get hands out the same home table twice")
+    local quinn = lf.folk.get("quinn")
+    t.check(quinn and quinn.home == nil, "a room Folk has no home: " .. B.describe(quinn and quinn.home))
+    t.note("Ward Bench lives at 8125,11640,0 (" .. status.state .. "); a radius of 31 refused")
+end }
+
 row { id = "lf.behaviors.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "behaviors.define")
     C.refusedAtLoad(t, "behaviors.define:bad", "behavior_invalid", "tier")
@@ -1211,21 +1225,22 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("lf.folk.define where.at (placed Folk)", "Q6b", "0.27.467")
-C.planned("lf.groups.define", "Q7a", "0.27.468", function() return lf.groups ~= nil and lf.groups.define ~= nil end)
-C.planned("lf.groups.get", "Q7a", "0.27.468", function() return lf.groups ~= nil and lf.groups.get ~= nil end)
-C.planned("lf.groups.define kind bandits", "Q7b", "0.27.469")
-C.planned("standoff and robbery", "Q7c", "0.27.470")
-C.planned("lf.npcs.define", "Q8", "0.27.471", function() return lf.npcs ~= nil end)
-C.planned("lf.scenarios.define", "Q9a", "0.27.472", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
-C.planned("lf.scenarios.current", "Q9a", "0.27.472", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)
-C.planned("event scenario.started", "Q9a", "0.27.472", function() return lf.scenarios ~= nil end)
-C.planned("scenario choice window", "Q9b", "0.27.473")
-C.planned("debug try-now tools", "Q10", "0.27.474")
-C.planned("add-on health report", "Q10", "0.27.474")
+-- A movement style, not a call: nothing to detect, so Q6c replaces this row.
+C.planned("lf.folk.define moves route", "Q6c", "0.27.468")
+C.planned("lf.groups.define", "Q7a", "0.27.469", function() return lf.groups ~= nil and lf.groups.define ~= nil end)
+C.planned("lf.groups.get", "Q7a", "0.27.469", function() return lf.groups ~= nil and lf.groups.get ~= nil end)
+C.planned("lf.groups.define kind bandits", "Q7b", "0.27.470")
+C.planned("standoff and robbery", "Q7c", "0.27.471")
+C.planned("lf.npcs.define", "Q8", "0.27.472", function() return lf.npcs ~= nil end)
+C.planned("lf.scenarios.define", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
+C.planned("lf.scenarios.current", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)
+C.planned("event scenario.started", "Q9a", "0.27.473", function() return lf.scenarios ~= nil end)
+C.planned("scenario choice window", "Q9b", "0.27.474")
+C.planned("debug try-now tools", "Q10", "0.27.475")
+C.planned("add-on health report", "Q10", "0.27.475")
 -- A field, not a call: nothing to detect, so Q10 replaces this row.
-C.planned("downtime priority", "Q10", "0.27.474")
-C.planned("quest log", "Q10b", "0.27.475")
+C.planned("downtime priority", "Q10", "0.27.475")
+C.planned("quest log", "Q10b", "0.27.476")
 
 row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)
     if not API.supports("1.4") then t.skip("1.4 is still a preview; step Q11 (0.27.476) publishes it") end

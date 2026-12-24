@@ -739,7 +739,9 @@ local function sortQuestContainers(choices)
     return selected
 end
 
-local function descriptorFor(building, bounds, allowSeen, collectQuestContainer, stashOnly)
+-- home: a placed Folk's home square (API 1.4). Their house may be seen,
+-- upstairs or without an opening the scan can name; the anchor is the home.
+local function descriptorFor(building, bounds, allowSeen, collectQuestContainer, stashOnly, home)
     local openings, interior, seen, burned = {}, {}, false, false
     local questContainers = {}
     local budget = 0
@@ -817,9 +819,11 @@ local function descriptorFor(building, bounds, allowSeen, collectQuestContainer,
         end
     end
     if burned then return nil, "house_burned" end
-    if not allowSeen and seen then return nil, "house_seen" end
-    if #interior == 0 then return nil, "house_has_no_ground_floor" end
-    if #openings == 0 then return nil, "house_has_no_exterior_openings" end
+    if not home then
+        if not allowSeen and seen then return nil, "house_seen" end
+        if #interior == 0 then return nil, "house_has_no_ground_floor" end
+        if #openings == 0 then return nil, "house_has_no_exterior_openings" end
+    end
     table.sort(openings, function(a, b)
         if a.kind ~= b.kind then return a.kind == "door" end
         if a.x ~= b.x then return a.x < b.x end
@@ -832,7 +836,7 @@ local function descriptorFor(building, bounds, allowSeen, collectQuestContainer,
             + math.abs(b.y - (bounds.y1 + bounds.y2) / 2)
         return ac < bc
     end)
-    local anchor = interior[1]
+    local anchor = home or interior[1]
     local descriptor = {
         id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":"),
         bounds = bounds,
@@ -1006,6 +1010,8 @@ local function candidateAt(square, player, allowSeen, options)
     local bounds = boundsFor(building)
     if bounds == nil then return nil, "house_bounds_unavailable" end
     if overlapsPlayerBase(bounds) then return nil, "player_base_house" end
+    -- A building holding a waiting placed Folk's home (API 1.4) is theirs.
+    if SC.PlacedSites and SC.PlacedSites.reserves(bounds) then return nil, "house_reserved" end
     local houseId = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":")
     if options.excludeHouseIds and options.excludeHouseIds[houseId] then return nil, "house_already_reported" end
     local stashOnly = options.purpose == nil
@@ -1029,6 +1035,47 @@ end
 -- household spacing rule or require a quest container.
 function Factions.oddballHouseAt(square, player, allowSeen)
     return candidateAt(square, player, allowSeen == true, { purpose = "oddball" })
+end
+
+-- API 1.4 placed Folk (SCPlacedSites): the building at the home square as
+-- the Folk's house. A seen house, an upper floor and the player's own
+-- building are all fine; the player's camp, a safehouse, another group's
+-- house and an add-on's protected building are not. Nil without a reason:
+-- no building LF can hold (none, or over 41 x 41), so the home is the square.
+-- Whether a placed home's house can take its Folk now. It needs only the
+-- bounds, id and anchor, so every refusal comes before the house scan (about
+-- 8 ms for a two-storey house): a home that waits never reads its house.
+function Factions.placedHouseReady(descriptor)
+    local bounds = descriptor.bounds
+    -- The whole house must be loaded, or its far doors would be missed. The
+    -- loaded area is a rectangle of chunks, so four corners settle it.
+    for _, corner in ipairs({ { bounds.x1, bounds.y1 }, { bounds.x2 + 1, bounds.y1 },
+        { bounds.x1, bounds.y2 + 1 }, { bounds.x2 + 1, bounds.y2 + 1 } }) do
+        if U().gridSquare(corner[1], corner[2], 0) == nil then return "home_unloaded" end
+    end
+    if overlapsPlayerBase(bounds) then return "home_in_camp" end
+    if safehouseAt(descriptor.anchor) then return "home_safehouse" end
+    if conflictsWithExisting(descriptor, 0, "oddball_resident") then return "home_claimed" end
+    if SC.PlaceProtection and SC.PlaceProtection.protects(descriptor.id) then return "home_protected" end
+end
+
+function Factions.placedHouseAt(square, home)
+    local building = buildingAt(square)
+    local bounds = building and boundsFor(building)
+    if bounds == nil then return nil end
+    local anchor = { x = home.x, y = home.y, z = home.z }
+    local refused = Factions.placedHouseReady({ bounds = bounds, anchor = anchor,
+        id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") })
+    if refused then return nil, refused end
+    local descriptor, reason = descriptorFor(building, bounds, true, false, false, anchor)
+    if descriptor == nil then return nil, reason == "house_burned" and "home_burned" or tostring(reason) end
+    return descriptor
+end
+
+-- The same camp and safehouse rules for a home with no building.
+function Factions.placedSquareBlocked(home)
+    if overlapsPlayerBase({ x1 = home.x, y1 = home.y, x2 = home.x, y2 = home.y }) then return "home_in_camp" end
+    if safehouseAt(home) then return "home_safehouse" end
 end
 
 local function newHouseSearch(player, options)
@@ -4655,6 +4702,13 @@ local function pulseBackground(player, current, remainingBudget)
                 local _, reason, more = SC.FactionWorld.pulse(worldAgeHours(), remainingBudget)
                 if more then return pending(reason) end
             end
+            pulse.phase = "placed"
+        elseif pulse.phase == "placed" then
+            -- Placed Folk (API 1.4) wake at their homes before the random pool
+            -- rolls; both share the one pending first spawn.
+            if SC.PlacedSites and type(SC.PlacedSites.pulse) == "function" then
+                SC.PlacedSites.pulse(player, current)
+            end
             pulse.phase = "oddballs"
         else
             if SC.Oddballs and type(SC.Oddballs.pulse) == "function" then
@@ -5532,6 +5586,7 @@ function Factions.reset()
     if SC.Oddballs and type(SC.Oddballs.reset) == "function" then
         SC.Oddballs.reset()
     end
+    if SC.PlacedSites and type(SC.PlacedSites.reset) == "function" then SC.PlacedSites.reset() end
     restored = false
     if SC.FactionLife and type(SC.FactionLife.reset) == "function" then SC.FactionLife.reset() end
 end

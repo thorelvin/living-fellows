@@ -86,6 +86,7 @@ local function template(definition)
     end
     local outside = where.landmark == true or where.roadside == true
     local identity = definition.identity
+    local placed = definition.placed
     return {
         id = definition.id,
         name = identity.forename .. " " .. identity.surname,
@@ -96,7 +97,20 @@ local function template(definition)
         firstEligibleWorldDay = definition.firstDay,
         recruitment = definition.canRecruit ~= nil, recruitedVoice = definition.voice,
         kit = #definition.kit > 0 and { items = definition.kit } or nil,
+        placed = placed and { x = placed.x, y = placed.y, z = placed.z, radius = placed.radius,
+            protect = placed.protect, clear = placed.clear } or nil,
     }
+end
+
+-- A placed home must be a square the game's map has (checked once the world
+-- is loaded; before that nothing can tell).
+local function homeOnMap(home)
+    local utility = SC.GameplayUtil
+    local world = type(getWorld) == "function" and getWorld() or nil
+    local grid, gridKnown = utility.call(world, "getMetaGrid")
+    if not gridKnown or grid == nil then return true end
+    local valid, known = utility.call(grid, "isValidSquare", home.x, home.y)
+    return not known or valid ~= false
 end
 
 local clothingStylesById = {}
@@ -133,7 +147,15 @@ end
 function AddonFolk.binder(guard, isPublic13, conversations)
     return function(record, definition)
         local id = definition.id
-        local moves = SC.FolkMoves.style(definition.moves)
+        local home = definition.placed
+        if home and not homeOnMap(home) then
+            return false, "folk_definition_invalid", "where.at", "must be inside the map"
+        end
+        -- A placed Folk's post is their home square (post holds it, pace walks
+        -- the room around it).
+        local homePost = home and { x = home.x, y = home.y, z = home.z } or nil
+        local moves = SC.FolkMoves.style(definition.moves, homePost and {
+            post = function() return homePost end, anyArea = true } or nil)
         if not moves then return false, "folk_movement_unavailable" end
         -- The same background IDs as lf.people.spawn, checked now that
         -- Living Fellows' backgrounds are loaded.
@@ -328,6 +350,8 @@ function AddonFolk.status(id)
         status.state = saved.appeared and "retired" or "waiting"
     end
     if joined and status.state ~= "active" then status.companion = joined end
+    local home = SC.Oddballs.placedHome(id)
+    if home then status.home = { x = home.x, y = home.y, z = home.z } end
     return status
 end
 

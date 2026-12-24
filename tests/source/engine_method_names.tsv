@@ -1038,6 +1038,7 @@ isTwoHandWeapon	jar
 isUseless	jar
 isUsingPlayer	jar
 isValidPerSquare	vanilla-lua
+isValidSquare	jar
 isVisible	jar
 isVisited	jar
 isWallTo	jar

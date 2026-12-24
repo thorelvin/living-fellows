@@ -939,6 +939,7 @@ local definitions = {
         module = "OddballCaleb" },
 }
 local byId, byDispatch, addonBehaviors = {}, {}, {}
+local placedList
 local contract = assert(Oddballs.contract, "Strange Folk contract is required")
 local addedCount, rejectedCount = 0, 0
 local sealed = false
@@ -1050,8 +1051,31 @@ local function hasResidentRooms(definition)
     return found
 end
 
+-- API 1.4 placed home, as SCFolkDefinition copies it.
+local function placedHomeValid(placed)
+    for key in pairs(placed) do
+        if key ~= "x" and key ~= "y" and key ~= "z" and key ~= "radius" and key ~= "protect" and key ~= "clear" then
+            return false
+        end
+    end
+    local function whole(value, lower, upper)
+        return SC.StableValue.isFinite(value) and value >= lower and value <= upper and value % 1 == 0
+    end
+    local clear = placed.clear
+    return whole(placed.x, -1000000, 1000000) and whole(placed.y, -1000000, 1000000)
+        and whole(placed.z, -32, 31) and whole(placed.radius, 1, 30)
+        and (placed.protect == nil or placed.protect == "room" or placed.protect == "building")
+        and (clear == nil or SC.StableValue.isFinite(clear) and clear >= 1 and clear <= 30)
+end
+
 local function templatePlacementField(definition)
     if definition.roomGuard == true then return "roomGuard" end
+    if definition.placed ~= nil then
+        -- A placed Folk has a home square instead of rooms or an outdoor search.
+        if definition.kind ~= "resident" or definition.archetype ~= "oddball_resident" then return "kind" end
+        if definition.outdoorSite == true or definition.rooms ~= nil or definition.roomContains ~= nil
+            or not placedHomeValid(definition.placed) then return "placed" end
+    end
     local firstDay = definition.firstEligibleWorldDay
     if firstDay and (firstDay < 0 or firstDay % 1 ~= 0) then return "firstEligibleWorldDay" end
     if definition.firstEligibleOffsetDays and definition.firstEligibleOffsetDays < 0 then
@@ -1059,7 +1083,7 @@ local function templatePlacementField(definition)
     end
     if definition.kind == "resident" and definition.archetype == "oddball_resident" then
         if definition.outdoorSite == true then return "outdoorSite" end
-        if not hasResidentRooms(definition) then return "rooms" end
+        if definition.placed == nil and not hasResidentRooms(definition) then return "rooms" end
     elseif definition.kind == "roamer" and definition.archetype == "oddball_roamer" then
         if definition.outdoorSite ~= true then return "outdoorSite" end
         if definition.rooms or definition.roomContains then return "rooms" end
@@ -1105,7 +1129,7 @@ function Oddballs.add(definition, behavior)
     addonBehaviors[id], byId[id], byDispatch[id] = callbacks, row, row
     definitions[#definitions + 1] = row
     addedCount = addedCount + 1
-    backgroundPulse = nil
+    backgroundPulse, placedList = nil, nil
     return true
 end
 
@@ -3062,8 +3086,10 @@ local function unresolvedCount()
     local groups = SC.Factions and type(SC.Factions.list) == "function"
         and SC.Factions.list(false) or {}
     for _, group in ipairs(groups) do
+        local definition = type(group.oddball) == "table" and byId[group.oddball.id] or nil
         if type(group.oddball) == "table" and group.lifecycle ~= "destroyed"
-            and state.retired[group.oddball.id] == nil and not Oddballs.isMissingAddon(group) then
+            and state.retired[group.oddball.id] == nil and not Oddballs.isMissingAddon(group)
+            and not (definition and definition.placed) then
             count = count + 1
         end
     end
@@ -3088,7 +3114,9 @@ local function reconcileGroups(candidate)
                 local seeded = candidate.seeded[story.id]
                 if seeded == nil then candidate.seeded[story.id] = { groupId = group.id, day = day } end
                 if type(seeded) == "table" and type(seeded.day) == "number" then day = seeded.day end
-                candidate.lastSeedDay = math.max(tonumber(candidate.lastSeedDay) or -math.huge, day)
+                if byId[story.id].placed == nil then
+                    candidate.lastSeedDay = math.max(tonumber(candidate.lastSeedDay) or -math.huge, day)
+                end
                 story.spawned = true
             else
                 candidate.pending = { id = story.id, groupId = group.id }
@@ -3227,7 +3255,7 @@ end
 function Oddballs.hasUnseededRecruitable()
     if state.disabled then return true end
     for _,definition in ipairs(definitions) do
-        if definition.recruitment==true and not state.seeded[definition.id] and not state.retired[definition.id] then return true end
+        if definition.recruitment==true and definition.placed==nil and not state.seeded[definition.id] and not state.retired[definition.id] then return true end
     end
     return false
 end
@@ -3899,7 +3927,7 @@ function Oddballs.spawned(group, actor)
     local day = worldDay()
     if state.seeded[story.id] == nil then
         state.seeded[story.id] = { day = day, groupId = group.id }
-        state.lastSeedDay = day
+        if byId[story.id].placed == nil then state.lastSeedDay = day end
     end
     if state.pending and state.pending.groupId == group.id then state.pending = nil end
     story.spawned = true
@@ -4000,6 +4028,49 @@ function Oddballs.noteCompanionEnded(id, ending)
     return true
 end
 
+-- API 1.4 placed Folk (SCPlacedSites). They live outside the random pool:
+-- no share of oddballMaxActive, no encounter-days timer, one appearance per
+-- world. Only the Strange Folk switch and the definition's own first day
+-- hold them back.
+-- The registry is sealed before play, so the list is built once (Oddballs.add
+-- drops it).
+function Oddballs.placedDefinitions()
+    if placedList then return placedList end
+    local list = {}
+    for _, definition in ipairs(definitions) do
+        if definition.placed ~= nil then list[#list + 1] = definition end
+    end
+    placedList = list
+    return list
+end
+
+-- Not created yet (whatever the day or the Strange Folk switch): its home
+-- stays reserved from LF's own groups.
+function Oddballs.placedWaiting(id)
+    local definition = byId[id]
+    return definition ~= nil and definition.placed ~= nil and state.seeded[id] == nil and state.retired[id] == nil
+end
+
+function Oddballs.spawnPending()
+    return state.pending ~= nil
+end
+
+function Oddballs.placedHome(id)
+    local definition = byId[id]
+    return definition and definition.placed or nil
+end
+
+function Oddballs.placedReady(id)
+    local definition = byId[id]
+    if not definition or definition.placed == nil then return false, "unknown_oddball" end
+    if state.disabled then return false, "oddball_state_quarantined" end
+    if SC.Config and U().config("oddballsEnabled") == false then return false, "oddballs_disabled" end
+    if state.seeded[id] ~= nil or state.retired[id] ~= nil then return false, "oddball_already_created" end
+    local first = definition.firstEligibleWorldDay
+    if first ~= nil and worldDay() < first then return false, "first_day_not_reached" end
+    return true
+end
+
 local function createAuthoredGroup(site, definition, debugCreated)
     if definition.alternateIdentity then
         local hash = U().stableHash and U().stableHash(
@@ -4036,8 +4107,37 @@ local function createAuthoredGroup(site, definition, debugCreated)
     return group
 end
 
+-- A placed Folk holds its house while its group lives on unrecruited: from
+-- the first spawn (pending included) until death, leaving or joining. A
+-- trial still holds it (they can go home again). Ends a home protection.
+function Oddballs.placedHolding(id)
+    if type(id) ~= "string" or state.retired[id] ~= nil then return false end
+    local seeded, pending = state.seeded[id], state.pending
+    local groupId = type(seeded) == "table" and seeded.groupId
+        or (pending and pending.id == id and pending.groupId) or nil
+    local group = type(groupId) == "string" and SC.Factions and SC.Factions.group(groupId) or nil
+    if not group or group.lifecycle == "destroyed" or type(group.oddball) ~= "table"
+        or group.oddball.id ~= id then return false end
+    local recruitment = type(group.recruitment) == "table" and group.recruitment or nil
+    if recruitment and (recruitment.status == "joined" or recruitment.status == "dead") then return false end
+    local member = type(group.members) == "table" and group.members[1] or nil
+    return not (type(member) == "table" and (member.alive == false or member.departed == true))
+end
+
+-- The placed Folk's first spawn shares the one pending first spawn with the
+-- random pool, so the two never overlap.
+function Oddballs.activatePlaced(id, site)
+    local ready, why = Oddballs.placedReady(id)
+    if not ready then return nil, why end
+    if state.pending ~= nil then return nil, "spawn_pending" end
+    local group, reason = createAuthoredGroup(site, byId[id])
+    if not group then return nil, reason end
+    state.pending = { id = id, groupId = group.id }
+    return group
+end
+
 local function ambientEligible(definition, currentDay, firstDay, freeSlots)
-    return state.seeded[definition.id] == nil
+    return definition.placed == nil and state.seeded[definition.id] == nil
         and state.retired[definition.id] == nil
         and (definition.kind ~= "rival_pair" or freeSlots >= 2)
         and currentDay >= firstDay + (definition.firstEligibleOffsetDays or 0)

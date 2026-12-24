@@ -268,6 +268,42 @@ one loads no protection starts and no marker is touched. `Factions` refuses a
 protected building to LF's own households, Strange Folk and quests
 (`house_protected`).
 
+Since 0.27.467, an API 1.4 Folk definition with `where = { at, radius }` is a
+placed Folk. `SCFolkDefinition` copies the home (whole map coordinates, level
+-32 to 31, radius 1 to 30, default 20) and the optional `protect` and `clear`
+into the template's `placed` field; the binder refuses a home off the map. The
+registry (`SCOddballs`) keeps placed rows out of the random pool: no
+`ambientEligible`, no share of `oddballMaxActive`, no `lastSeedDay`. They share
+its one pending first spawn, its seeded ledger and its retirement, so a placed
+Folk appears at most once a world and never after death. `SCPlacedSites`
+activates them from the faction background pulse (phase `placed`, between the
+world and the Strange Folk phases): at most one try a pass, the nearest home
+within `factionWakeDistance` (100 m) whose add-on is present and whose retry
+time has passed. A try needs the whole house loaded (`Factions.placedHouseAt`,
+which unlike the random houses also takes one the player has seen or is
+standing in, and one with no ground-floor doors; only a burned house is
+refused), refuses a home in the camp, a safehouse, a protected building or one
+another group holds, runs the one optional clear and waits for it, then looks
+for the spawn square: the home or the nearest clear square inside the radius
+no player can see, in a fixed spiral of at most 128 squares a pass. The house
+is scanned once a session (about 8 ms for a two-storey house, measured live),
+and only after every refusal has been checked from its bounds, so a home that
+waits never reads its house; later passes only check that it is still loaded
+and free. The spiral of 2821
+offsets is filled by distance buckets while the game loads: a comparison sort
+took about 70 ms and even the bucket build about 7 ms, too much for the frame
+that activates a Folk (that pass now takes about 4 ms). An outdoor or
+too-large home uses its own square as the territory. Each refusal sets a
+bounded retry time (2 s while unloaded, 30 s with no clear square) and one
+support-report line; after a native spawn that fails, the next try waits 30 s
+more each time, at most 5 minutes. `protect` starts a home record in `SCPlaceProtection`
+(`startHome`): no add-on share, no day limit, ends at 12 m or when
+`Oddballs.placedHolding` says the Folk is dead, gone or joined. Until a placed
+Folk has appeared, `Factions.candidateAt` refuses its building to LF's own
+households, bandits and Strange Folk (`house_reserved`). The faction leash is
+the radius, `moves = "post"` holds the home square and `"pace"` walks the room
+at the home or a small round outdoors (`SCFolkMoves` `anyArea`).
+
 Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load
 (`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines

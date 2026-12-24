@@ -285,6 +285,7 @@ require "SCCompanionControl"
 require "SCPlaces"
 require "SCPlaceClearing"
 require "SCPlaceProtection"
+require "SCPlacedSites"
 require "SCAddonDialogue"
 require "SCAddonDialogueUI"
 require "SCAddonDialogueTopics"
@@ -726,6 +727,7 @@ local function onInitGlobalModData(isNewGame)
             SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             if SC.PeopleEscort then SC.PeopleEscort.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.PlaceProtection then SC.PlaceProtection.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
+            if SC.PlacedSites then SC.PlacedSites.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
         end
         -- A route stop's or an escort end's line or conversation (API 1.4).
         if SC.ApiDialogue then

@@ -296,6 +296,17 @@ param(
     [switch]$EncounterProbe,
     # API 1.4 Folk start and status: a Folk's background, skills and trust on the real body, and lf.folk.get.
     [switch]$FolkStatusProbe,
+    # API 1.4 placed Folk (0.27.467): a Folk at a fixed home in a real house wakes as the player comes near,
+    # out of sight, after its clear and with its house protected; defends and walks home; dies for good.
+    [switch]$PlacedFolkProbe,
+    # Reload the placed Folk stage clone (-SeedSave): still dead, never created again.
+    [switch]$PlacedFolkResume,
+    # With -PlacedFolkResume: load with the placed add-on removed and another add-on in its place.
+    [switch]$PlacedFolkRemoved,
+    # x,y,z of the placed Folk's home; empty for the probe's default house.
+    [string]$PlacedFolkHome = '',
+    # Performance runs: this many placed Folk wait on a ring 85 m around the seed camp (never loaded).
+    [ValidateRange(0, 32)][int]$PlacedFolkDormant = 0,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -1016,6 +1027,13 @@ if ($PickupLifecycleProbe -and -not $DrivingProbe) { throw '-PickupLifecycleProb
 if ($PickupServiceProbe -and -not $DrivingProbe) { throw '-PickupServiceProbe requires -DrivingProbe.' }
 if (($PickupSavePhase -or $PickupResume) -and -not $PickupServiceProbe) { throw 'Pickup save/resume requires -PickupServiceProbe.' }
 if ($PickupResume -and [string]::IsNullOrWhiteSpace($SeedSave)) { throw '-PickupResume requires the retained stage save.' }
+if ($PlacedFolkResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw '-PlacedFolkResume requires -SeedSave pointing at the retained stage clone.'
+}
+if ($PlacedFolkRemoved -and -not $PlacedFolkResume) { throw '-PlacedFolkRemoved requires -PlacedFolkResume.' }
+if (-not [string]::IsNullOrWhiteSpace($PlacedFolkHome) -and $PlacedFolkHome -notmatch '^-?\d+,-?\d+,-?\d+$') {
+    throw '-PlacedFolkHome must be x,y,z.'
+}
 if ($DoorProtectionResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-DoorProtectionResume requires -SeedSave pointing at the retained stage clone.'
 }
@@ -2321,6 +2339,11 @@ $config = @(
     ('dialogue_probe=' + $DialogueProbe.IsPresent.ToString().ToLowerInvariant()),
     ('encounter_probe=' + $EncounterProbe.IsPresent.ToString().ToLowerInvariant()),
     ('folk_status_probe=' + $FolkStatusProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('placed_folk_probe=' + ($PlacedFolkProbe.IsPresent -or $PlacedFolkResume.IsPresent).ToString().ToLowerInvariant()),
+    ('placed_folk_resume=' + $PlacedFolkResume.IsPresent.ToString().ToLowerInvariant()),
+    ('placed_folk_removed=' + $PlacedFolkRemoved.IsPresent.ToString().ToLowerInvariant()),
+    ('placed_folk_home=' + $PlacedFolkHome),
+    ('placed_folk_dormant=' + $PlacedFolkDormant),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2534,6 +2557,9 @@ $manifest = [ordered]@{
     dialogueProbe = $DialogueProbe.IsPresent
     encounterProbe = $EncounterProbe.IsPresent
     folkStatusProbe = $FolkStatusProbe.IsPresent
+    placedFolkProbe = $PlacedFolkProbe.IsPresent
+    placedFolkResume = $PlacedFolkResume.IsPresent
+    placedFolkDormant = $PlacedFolkDormant
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3120,6 +3146,7 @@ $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
+    $PlacedFolkProbe -or $PlacedFolkResume -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

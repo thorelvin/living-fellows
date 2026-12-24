@@ -7,6 +7,10 @@
 --
 -- A room protection's own doors stay locked after the 12 m, until the player
 -- stands within 3.5 m of each, as the Evacuation Shelter's safe room does.
+--
+-- A placed Folk's home (lf.folk.define protect) uses the same records with
+-- the Folk's ID: no day limit and no share of the add-on's four, and it also
+-- ends once the Folk no longer holds the house (died, left or joined).
 require "SCDoorProtection"
 local SC = LivingFellows
 local Protect = {}
@@ -37,6 +41,7 @@ local HOUSE_REASONS = {
     house_has_no_ground_floor = "nothing_to_protect",
     house_has_no_exterior_openings = "nothing_to_protect",
     house_protected = "place_protected",
+    house_reserved = "place_claimed",
 }
 
 local active, ended, history = {}, {}, {}
@@ -90,7 +95,7 @@ end
 local function countOwner(owner)
     local count = 0
     for _, record in pairs(active) do
-        if record.owner == owner and record.state == "protected" then count = count + 1 end
+        if record.owner == owner and record.state == "protected" and not record.folk then count = count + 1 end
     end
     return count
 end
@@ -263,6 +268,11 @@ function Protect.start(owner, point, options)
     end
     local house, why = SC.Factions.oddballHouseAt(square, player, true)
     if not house then return nil, HOUSE_REASONS[why] or "api_unavailable" end
+    return Protect.begin(owner, position, scope, square, house, player, hours)
+end
+
+-- Shared by add-on calls and placed Folk homes: the house is already chosen.
+function Protect.begin(owner, position, scope, square, house, player, hours, folk)
     if metersToBounds(player, house.bounds) <= RELEASE_METERS then return nil, "player_nearby" end
     for _, record in pairs(active) do
         if record.state == "protected" and record.houseId == house.id then return nil, "place_protected" end
@@ -281,7 +291,7 @@ function Protect.start(owner, point, options)
         houseId = house.id, bounds = { x1 = house.bounds.x1, y1 = house.bounds.y1,
             x2 = house.bounds.x2, y2 = house.bounds.y2, z = house.bounds.z or 0 },
         objects = {}, roomDoors = {}, unlocked = {}, doors = 0, windows = 0,
-        startedHours = hours, state = "protected" }
+        startedHours = hours, state = "protected", folk = folk }
     local seen, eyes = {}, DP().viewers()
     for _, door in ipairs(roomDoors or {}) do protectObject(record, door, { room = true, viewers = eyes }, seen) end
     if scope == "room" and #record.roomDoors == 0 then
@@ -300,9 +310,34 @@ function Protect.start(owner, point, options)
     return record.handle
 end
 
+-- A placed Folk's home (API 1.4 protect option), started by SCPlacedSites
+-- before the Folk's group claims the house. house is the Folk's descriptor;
+-- its anchor is the home square.
+function Protect.startHome(folk, owner, scope, house)
+    if unreadable then return nil, "api_unavailable" end
+    if protectedCount() >= TOTAL then return nil, "protect_limit_reached" end
+    local home = house and house.anchor
+    if type(home) ~= "table" or (scope ~= "room" and scope ~= "building") then return nil, "place_invalid" end
+    local square = U().gridSquare(home.x, home.y, home.z or 0)
+    if not square then return nil, "place_unloaded" end
+    local player, hours = localPlayer(), worldHours()
+    if not player or not hours then return nil, "api_unavailable" end
+    return Protect.begin(owner, { x = home.x, y = home.y, z = home.z or 0 }, scope, square, house,
+        player, hours, folk)
+end
+
+-- The Folk's group was never made: put the house back now.
+function Protect.releaseHome(handle)
+    local record = type(handle) == "string" and active[handle] or nil
+    if not record or not record.folk then return false end
+    if record.state == "protected" then finish(record, "folk_gone") end
+    if active[handle] then openRoom(record) end
+    return true
+end
+
 function Protect.release(owner, handle)
     local record = type(handle) == "string" and (active[handle] or ended[handle]) or nil
-    if not record or record.owner ~= owner then return false, "protection_not_found" end
+    if not record or record.owner ~= owner or record.folk then return false, "protection_not_found" end
     if record.state == "protected" then finish(record, "released") end
     -- A room's doors still waiting for the player open now.
     if active[handle] and roomPending(record) then openRoom(record) end
@@ -311,7 +346,7 @@ end
 
 function Protect.status(owner, handle)
     local record = type(handle) == "string" and (active[handle] or ended[handle]) or nil
-    if not record or record.owner ~= owner then return nil, "protection_not_found" end
+    if not record or record.owner ~= owner or record.folk then return nil, "protection_not_found" end
     local bounds = record.bounds
     return { handle = record.handle, state = record.state, reason = record.reason, scope = record.scope,
         doors = record.doors, windows = record.windows,
@@ -352,7 +387,9 @@ function Protect.pulse()
         if record and record.state == "protected" then
             if ownerPresent and ownerPresent(record.owner) == false then
                 finish(record, "addon_missing")
-            elseif hours and hours - record.startedHours >= LIFETIME_HOURS then
+            elseif record.folk and not SC.Oddballs.placedHolding(record.folk) then
+                finish(record, "folk_gone")
+            elseif not record.folk and hours and hours - record.startedHours >= LIFETIME_HOURS then
                 finish(record, "expired")
             elseif player and metersToBounds(player, record.bounds) <= RELEASE_METERS then
                 finish(record, "player_arrived")
@@ -360,8 +397,9 @@ function Protect.pulse()
         end
         record = active[handle]
         if record and roomPending(record) then
-            if hours and hours - record.startedHours >= LIFETIME_HOURS
-                or ownerPresent and ownerPresent(record.owner) == false then
+            if not record.folk and hours and hours - record.startedHours >= LIFETIME_HOURS
+                or ownerPresent and ownerPresent(record.owner) == false
+                or record.folk and not SC.Oddballs.placedHolding(record.folk) then
                 openRoom(record)
             elseif player then
                 for _, locator in ipairs(record.roomDoors) do
@@ -430,14 +468,15 @@ function Protect.export()
                 y2 = record.bounds.y2, z = record.bounds.z },
             objects = copyLocators(record.objects), roomDoors = copyLocators(record.roomDoors),
             unlocked = unlocked, doors = record.doors, windows = record.windows,
-            startedHours = record.startedHours, state = record.state, reason = record.reason }
+            startedHours = record.startedHours, state = record.state, reason = record.reason,
+            folk = record.folk }
     end
     return saved
 end
 
 local recordFields = { owner = true, scope = true, houseId = true, point = true, bounds = true, objects = true,
     roomDoors = true, unlocked = true, doors = true, windows = true, startedHours = true, state = true,
-    reason = true }
+    reason = true, folk = true }
 local REASONS = { player_arrived = true }
 
 local function readLocators(list, limit)
@@ -471,6 +510,11 @@ local function readRecord(handle, saved)
     local isEnded = saved.state == "ended"
     if saved.state ~= "protected" and not (isEnded and REASONS[saved.reason]) then return nil end
     if not isEnded and saved.reason ~= nil then return nil end
+    -- A placed Folk's home: the Folk's qualified ID, under the same add-on.
+    local folk = saved.folk
+    if folk ~= nil and (not SC.StableValue.isAddonKind(folk) or folk:sub(1, #saved.owner + 1) ~= saved.owner .. ":") then
+        return nil
+    end
     local point = checkPoint(saved.point)
     local bounds = saved.bounds
     if not point or not plain(bounds) then return nil end
@@ -491,7 +535,8 @@ local function readRecord(handle, saved)
     return { handle = handle, owner = saved.owner, scope = saved.scope, houseId = saved.houseId, point = point,
         bounds = { x1 = bounds.x1, y1 = bounds.y1, x2 = bounds.x2, y2 = bounds.y2, z = bounds.z },
         objects = objects, roomDoors = roomDoors, unlocked = unlocked, doors = saved.doors,
-        windows = saved.windows, startedHours = saved.startedHours, state = saved.state, reason = saved.reason }
+        windows = saved.windows, startedHours = saved.startedHours, state = saved.state, reason = saved.reason,
+        folk = folk }
 end
 
 -- An unreadable section is quarantined by SCPersistence and saved back

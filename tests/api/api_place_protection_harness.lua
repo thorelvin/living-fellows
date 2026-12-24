@@ -682,4 +682,127 @@ check(not roomHouses[4].inner.locked and not roomHouses[8].inner.locked and room
     "disabling an add-on opens its waiting rooms")
 Protect.reset()
 
+-- Placed Folk homes (0.27.467, lf.folk.define protect) ---------------------
+-- Started by SCPlacedSites with the Folk's own house: no day limit, no share
+-- of the add-on's four (but inside the sixteen), never visible to the
+-- add-on's protectStatus / release, and over once the Folk no longer holds
+-- the house.
+Protect.reset()
+clock = clock + 1000
+moveTo(50.5, 50.5)
+local holding = {}
+SC.Oddballs = { placedHolding = function(id) return holding[id] == true end }
+local function homeHouse(x, scope)
+    local house = building(x, 3000, x + 4, 3004)
+    local front = listed(house, door(at(x + 2, 3000), { health = 100 }))
+    local pane = listed(house, window(at(x, 3002), { health = 60 }), "window")
+    house.anchor = { x = x + 1, y = 3002, z = 0 }
+    local inner
+    if scope == "room" then
+        at(x + 1, 3002).room = "bedroom"
+        inner = door(at(x + 1, 3002), { health = 100 })
+        edge(at(x + 1, 3001), at(x + 1, 3002), inner)
+    end
+    return house, front, pane, inner
+end
+local homeA, frontA, paneA = homeHouse(3000)
+holding["pp.a1:lowell"] = true
+local homeHandle = Protect.startHome("pp.a1:lowell", "pp.a1", "building", homeA)
+check(homeHandle ~= nil and frontA.locked and frontA.health > 4000 and paneA.health > 4000,
+    "a placed Folk's home is locked and strengthened")
+local hidden = { one.places.protectStatus(homeHandle) }
+check(field(hidden, "protection_not_found", nil), "the add-on cannot read the home's protection")
+check(one.places.release(homeHandle) == false and frontA.locked, "nor release it")
+check(Protect.protects(homeA.id), "LF's own groups see the home as protected")
+-- Not in the add-on's four.
+local spare = {}
+for index = 1, 4 do
+    local house = building(3100 + index * 10, 3000, 3104 + index * 10, 3004)
+    listed(house, door(at(3102 + index * 10, 3000), { health = 100 }))
+    spare[index] = one.places.protect({ x = 3102 + index * 10, y = 3002, z = 0 })
+    check(spare[index] ~= nil, "the add-on still has protection " .. index .. " of 4 beside the home")
+end
+-- No day limit: the add-on's own protections expire after 7 days, the home does not.
+hour = hour + 169
+pulses()
+check(one.places.protectStatus(spare[1]).reason == "expired" and frontA.locked and frontA.health > 4000,
+    "after 7 game days the add-on's protections expire; the home holds")
+-- Saved and loaded with the Folk's ID.
+local homeSave = SC.StableValue.copyStrict(Protect.export(), { maxDepth = 6, maxEntries = 40960 })
+check(homeSave.records[homeHandle].folk == "pp.a1:lowell", "the home is saved with the Folk's ID")
+check(Protect.restore(homeSave) == true and Protect.protects(homeA.id), "and loads")
+local wrongFolk = SC.StableValue.copyStrict(homeSave, { maxDepth = 6, maxEntries = 40960 })
+wrongFolk.records[homeHandle].folk = "pp.a2:lowell"
+check(Protect.restore(wrongFolk) == false, "a home saved under another add-on's Folk is refused")
+local badFolk = SC.StableValue.copyStrict(homeSave, { maxDepth = 6, maxEntries = 40960 })
+badFolk.records[homeHandle].folk = 12
+check(Protect.restore(badFolk) == false, "a home with a malformed Folk ID is refused")
+check(Protect.restore(homeSave) == true, "the good save loads again")
+-- The player comes within 12 m: the home is put back exactly.
+moveTo(3002.5, 2992.5)
+pulses()
+check(not frontA.locked and frontA.health == 100 and paneA.health == 60 and not Protect.protects(homeA.id),
+    "at 12 m the home's doors and windows are put back")
+moveTo(50.5, 50.5)
+-- The Folk no longer holds the house (died, left or joined): put back at once,
+-- room doors included.
+local homeB, frontB, _, innerB = homeHouse(3300, "room")
+holding["pp.a2:roy"] = true
+local roomHome = Protect.startHome("pp.a2:roy", "pp.a2", "room", homeB)
+check(roomHome and frontB.locked and innerB.locked, "a room home locks its room door and the outside")
+holding["pp.a2:roy"] = false
+pulses()
+check(not frontB.locked and not innerB.locked and not Protect.protects(homeB.id),
+    "once the Folk no longer holds the house, every door is put back")
+-- The add-on gone ends it too.
+local homeC, frontC = homeHouse(3400)
+holding["pp.a3:bev"] = true
+check(Protect.startHome("pp.a3:bev", "pp.a3", "building", homeC) and frontC.locked, "a third home is protected")
+Protect.bindOwnerCheck(function(owner) return owner ~= "pp.a3" end)
+pulses()
+check(not frontC.locked, "a home of an add-on that is gone is put back")
+Protect.bindOwnerCheck(function() return true end)
+-- The player came within 12 m, so the room door waits for them; then the
+-- Folk no longer holds the house: the waiting room door opens too.
+local homeF, frontF, _, innerF = homeHouse(3700, "room")
+holding["pp.a2:gus"] = true
+check(Protect.startHome("pp.a2:gus", "pp.a2", "room", homeF) and innerF.locked, "a room home for the wait case")
+moveTo(3702.5, 2990.5)
+pulses()
+check(not frontF.locked and innerF.locked, "at 12 m the outside is put back and the room door waits")
+holding["pp.a2:gus"] = false
+pulses()
+check(not innerF.locked, "once the Folk no longer holds the house, the waiting room door opens")
+moveTo(50.5, 50.5)
+-- releaseHome (the Folk's group was never made) puts it back at once.
+local homeD, frontD = homeHouse(3500)
+holding["pp.a4:kit"] = true
+local doomed = Protect.startHome("pp.a4:kit", "pp.a4", "building", homeD)
+check(doomed and frontD.locked and Protect.releaseHome(doomed) == true and not frontD.locked,
+    "releaseHome puts the house back at once")
+check(Protect.releaseHome(spare[2]) == false, "releaseHome never touches an add-on's own protection")
+-- Refusals: player within 12 m, bad scope, the sixteen.
+moveTo(3602.5, 2995.5)
+local homeE = homeHouse(3600)
+local near = { Protect.startHome("pp.a1:near", "pp.a1", "building", homeE) }
+check(near[1] == nil and near[2] == "player_nearby", "no home protection with the player within 12 m")
+moveTo(50.5, 50.5)
+local badScope = { Protect.startHome("pp.a1:near", "pp.a1", "garden", homeE) }
+check(badScope[1] == nil and badScope[2] == "place_invalid", "a bad scope is refused")
+Protect.reset()
+local filled = 0
+for index = 1, 16 do
+    local house = homeHouse(4000 + index * 10)
+    holding["pp.a5:f" .. index] = true
+    if Protect.startHome("pp.a5:f" .. index, "pp.a5", "building", house) then filled = filled + 1 end
+end
+local extra = homeHouse(4300)
+local over = { Protect.startHome("pp.a5:f17", "pp.a5", "building", extra) }
+check(filled == 16 and over[1] == nil and over[2] == "protect_limit_reached",
+    "homes count toward the sixteen: 16 start, the 17th is refused")
+local overAddon = { addons[6].places.protect({ x = extra.anchor.x, y = 3002, z = 0 }) }
+check(overAddon[1] == nil and overAddon[2] == "protect_limit_reached", "and an add-on's call sees the same sixteen")
+Protect.reset()
+SC.Oddballs = nil
+
 SC_TEST_REPORT = "API place protection PASS: " .. checks .. " checks"

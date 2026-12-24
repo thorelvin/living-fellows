@@ -40,8 +40,9 @@ local function checkMembers(members, allowed)
 end
 
 checkMembers(contract.definition, templateFields)
-checkMembers(contract.templateDefinition, { firstEligibleWorldDay = true, recruitedVoice = true })
-assert(contract.definition.firstEligibleWorldDay == nil and contract.definition.recruitedVoice == nil,
+checkMembers(contract.templateDefinition, { firstEligibleWorldDay = true, recruitedVoice = true, placed = true })
+assert(contract.definition.firstEligibleWorldDay == nil and contract.definition.recruitedVoice == nil
+    and contract.definition.placed == nil,
     "the add-on-only fields must stay outside the stock definition contract")
 checkMembers(contract.callbacks, templateHooks)
 checkMembers(contract.storyRules, {})

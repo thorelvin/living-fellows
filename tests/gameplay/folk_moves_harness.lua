@@ -272,4 +272,60 @@ assert(#requests == plannerBefore + 1 and requests[#requests].tile == landmarkHo
 assert(step(landmark, outdoorActor, outdoorGroup) and #requests == plannerBefore + 1,
     "Landmark added a new route while the return lease was live")
 
+-- Placed Folk (API 1.4, 0.27.467): the post is the home square, not the
+-- spawn square, and pace (anyArea) walks the room at the home, or outdoors
+-- the small landmark round around it.
+navState = nil
+local placedHome, placedSpawn = square(60, 60), square(63, 60)
+local postActor = {}
+place(postActor, placedSpawn)
+local postGroup = { standing = "Wary", oddball = { site = { spawn = placedSpawn } } }
+local placedPost = FolkMoves.style("post", { post = function() return placedHome end, anyArea = true })
+local postBefore = #requests
+assert(step(placedPost, postActor, postGroup))
+assert(#requests == postBefore + 1 and requests[#requests].tile == placedHome,
+    "a placed post walks to the home square, not the spawn square")
+navState = nil
+place(postActor, placedHome)
+assert(step(placedPost, postActor, postGroup) and #requests == postBefore + 1, "and holds it")
+
+local yard = square(80, 80)
+square(83, 80)
+square(80, 83)
+square(77, 80)
+square(80, 77)
+local yardActor = {}
+place(yardActor, yard)
+local yardGroup = { standing = "Wary", oddball = { site = { spawn = square(90, 90) } } }
+local roomOnly = FolkMoves.style("pace", { post = function() return yard end })
+local yardMoves = #moves
+clock = 1000
+step(roomOnly, yardActor, yardGroup)
+clock = 100000
+local held, why = step(roomOnly, yardActor, yardGroup)
+assert(held == true and why == "folk_post_unloaded" and #moves == yardMoves,
+    "without anyArea pace never walks outdoors")
+local placedPace = FolkMoves.style("pace", { post = function() return yard end, anyArea = true })
+local yardPlanner = #requests
+clock = 1000
+step(placedPace, yardActor, yardGroup)
+clock = 100000
+step(placedPace, yardActor, yardGroup)
+assert(#moves == yardMoves + 1, "a placed pace walks a small round outdoors")
+local yardStop = moves[#moves].tile
+assert(yardStop.room == nil and (yardStop.x - 80) ^ 2 + (yardStop.y - 80) ^ 2 <= 9 and #requests == yardPlanner,
+    "the outdoor round stays within 3 squares of the home, without the route planner")
+
+local placedRoomPace = FolkMoves.style("pace", { post = function() return home end, anyArea = true })
+local roomActor = {}
+place(roomActor, home)
+local roomGroup = { standing = "Wary", oddball = { site = { spawn = square(90, 91) } } }
+local roomMoves = #moves
+clock = 1000
+step(placedRoomPace, roomActor, roomGroup)
+clock = 100000
+step(placedRoomPace, roomActor, roomGroup)
+assert(#moves == roomMoves + 1 and moves[#moves].tile.room == room,
+    "indoors a placed pace walks the room at the home")
+
 SC_TEST_REPORT = "FOLK_MOVES_PASS styles=4 priority=4 placement=2 bounded_stops=" .. stops

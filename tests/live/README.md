@@ -134,6 +134,35 @@ pulse may visit, must stay under 1 ms), and the game is saved. Run
 the locks and the strength must come back, and walking within 12 m must put
 every value back.
 
+`-PlacedFolkProbe` checks API 1.4 placed Folk on the real map. A test add-on
+registers on the 1.4 preview while the game loads and defines Walt Tester at a
+fixed home in a two-storey house about 190 m east of the seed camp
+(12093,6729,0; `-PlacedFolkHome x,y,z` moves it), radius 12, `protect = "building"`, `clear = 8`, and a second
+placed Folk far away that is never visited. Households, bandits and arrivals
+are off and the random Strange Folk pool is held quiet. Beyond 100 m nothing
+may happen. The player is put about 40 m west of the home; while the house loads,
+LF's own house picker must refuse it as reserved. Then the Folk must appear
+once, inside the radius, on a square the player could not see, after one
+clear at the home, with every door and window of the house protected, and
+walk to the home square. A zombie placed in the Folk's room, 2-4 m away and
+aimed at the Folk, must be killed (the probe hands the Folk a bat) and the
+Folk must walk home, never farther than 15 m from it. A NOTE line
+`placed_pulse_cost` gives the slowest placed pass, the activation pass and
+the time of each step. Within 12 m of the house the protection must end. Killed, the
+Folk must read dead, and 25 s later must not be created again; the game is
+saved. Run `-PlacedFolkResume -SeedSave <the stage clone's save>`: after the
+reload the Folk must still be dead and not created again, and the unvisited
+Folk must still wait with nothing saved. `-PlacedFolkRemoved` with
+`-PlacedFolkResume` loads the clone with the placed add-on gone and another
+add-on in its place: nothing may appear, the dead Folk's ending must stay in
+the ledger, and the other add-on's placed Folk must still be ready. Reloading
+that clone with the add-on back must find the Folk still dead.
+`-PlacedFolkDormant N` (up to 32) instead defines N placed Folk in wake range
+that can never appear, half ready but standing in the seed camp, half waiting
+for world day 9999, and times the real placed pulse a minute in (performance
+runs; compare `-ObserveSeconds 120 -ObserveMenusClosed` runs with and
+without it).
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight

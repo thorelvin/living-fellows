@@ -14,11 +14,11 @@ local function check(value, message)
 end
 
 -- Saved records by qualified ID, as SCOddballs.folkRecord reads them.
-local saved, asked = {}, {}
+local saved, asked, homes = {}, {}, {}
 SC.Oddballs = { folkRecord = function(id)
     asked[#asked + 1] = id
     return saved[id]
-end }
+end, placedHome = function(id) return homes[id] end }
 
 local function group(fields)
     local value = { id = "faction-1", lifecycle = "settled", discovered = false,
@@ -124,6 +124,19 @@ local blank = group()
 blank.members[1].actorId = ""
 same(status({ appeared = true, group = blank }),
     { folk = "t.folk:case", stage = "unmet", met = false, state = "active" }, "an empty person ID")
+
+-- A placed Folk (0.27.467) reads its home square in every state, as a copy;
+-- the radius and options stay private.
+homes["t.folk:case"] = { x = 10, y = 20, z = 1, radius = 12, protect = "room", clear = 5 }
+local placed = status({ appeared = false })
+check(placed.state == "waiting" and placed.home and placed.home.x == 10 and placed.home.y == 20
+    and placed.home.z == 1 and placed.home.radius == nil and placed.home.protect == nil,
+    "a placed Folk reads home { x, y, z }")
+placed.home.x = 99
+check(status({ appeared = true, group = group() }).home.x == 10, "the home is a fresh copy")
+local active = status({ appeared = true, group = group() })
+check(active.state == "active" and active.person == "sc-p1" and active.home.z == 1, "an active placed Folk keeps home")
+homes["t.folk:case"] = nil
 
 -- A fresh copy every call; changing it changes nothing.
 local live = group({ discovered = true })

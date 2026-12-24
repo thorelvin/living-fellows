@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.467 - API 1.4 groundwork: Strange Folk at a fixed home
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.folk.define` takes `where = { at = { x, y, z }, radius = n }` to put a Strange Folk at a fixed home. They are not part of the random Strange Folk: they don't count toward the number of Strange Folk around at once, don't wait for the days between encounters, and never change when Living Fellows' own Strange Folk appear. They still stay away while Strange Folk are turned off, and until their own `firstDay`.
+- A placed Folk appears once, the first time you come within 100 meters of their home and it is loaded: on the home square, or on the nearest clear square within `radius` (1 to 30, default 20) that you can't see at that moment. That works even when you are already inside their house. If the home is in your camp, inside a safehouse, held by another group or protected by an add-on, or there is no clear square, they wait and try again later; the support report says why. They never appear twice, also after their death.
+- `moves = "post"` holds the home square; `moves = "pace"` walks the room at the home, or a small round outdoors. A placed Folk chases attackers as far as their radius instead of 20 meters.
+- `protect = "room"` or `"building"` shuts the home when the Folk appears, as `lf.places.protect` does, until you first come within 12 meters (no day limit), or until the Folk dies, leaves, joins you or the add-on is gone. `clear = n` clears zombies within n meters (1 to 30) of the home first, out of your sight, as spawn requests do.
+- Until a placed Folk has appeared, Living Fellows never puts its own households, bandit camps or Strange Folk in the building that holds their home.
+- `lf.folk.get` gives a placed Folk's `home` as `{ x, y, z }`.
+
 ## 0.27.466 - API 1.4 groundwork: protected buildings for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

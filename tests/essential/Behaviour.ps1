@@ -1497,6 +1497,27 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     Files = $folkRegistrationFiles + @((Join-Path $Gameplay 'folk_registration_refusal_fixture.lua')) +
         $folkRegistrationOwners + @((Join-Path $Gameplay 'folk_registration_refusal_harness.lua')) }
 
+@{ Name = 'placed-folk'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballContract.lua'),
+    (Join-Path $Gameplay 'placed_folk_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Client 'SCPlacedSites.lua'),
+    (Join-Path $Gameplay 'placed_folk_harness.lua')) }
+
 @{ Name = 'folk-moves'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

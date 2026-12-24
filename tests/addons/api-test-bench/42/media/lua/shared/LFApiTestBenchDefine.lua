@@ -150,6 +150,20 @@ record("folk.define:bad", lf.folk.define {
     skills = { Carpentry = 2 },
 })
 
+-- A placed Folk (API 1.4): Ward Bench keeps a fixed home in Rosewood, far
+-- from where bench runs happen, so a run only reads the definition back.
+record("folk.define:placed", lf.folk.define {
+    name = "ward", identity = { forename = "Ward", surname = "Bench", gender = "male" },
+    appearance = { outfit = "Farmer" }, moves = "post",
+    where = { at = { x = 8125, y = 11640, z = 0 }, radius = 6 },
+})
+-- A radius past 30 squares is refused.
+record("folk.define:placed:bad", lf.folk.define {
+    name = "bad_ward", identity = { forename = "Bad", surname = "Ward", gender = "male" },
+    appearance = { outfit = "Farmer" }, moves = "post",
+    where = { at = { x = 8125, y = 11640, z = 0 }, radius = 31 },
+})
+
 -- Behaviour, menus and the timed action -----------------------------------
 B.timed = { startCalls = 0 }   -- the idle behavior's runs
 B.held = { startCalls = 0 }    -- the hold order's runs

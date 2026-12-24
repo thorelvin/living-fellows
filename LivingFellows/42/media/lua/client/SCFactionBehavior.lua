@@ -104,10 +104,17 @@ local function territoryDistance(group, value)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+-- A placed Folk (API 1.4) chases as far as its home's radius; other Folk 20.
+local function folkLeash(story)
+    local oddballs = SC.Oddballs
+    local home = oddballs and type(oddballs.placedHome) == "function" and oddballs.placedHome(story.id) or nil
+    return home and home.radius or 20
+end
+
 local function pursuitLeash(group)
     return group and group.archetype == "bandit_camp"
         and (U().config("banditFactionPursuitLeash"))
-        or group and type(group.oddball) == "table" and 20
+        or group and type(group.oddball) == "table" and folkLeash(group.oddball)
         or (U().config("factionPursuitLeash"))
 end
 
