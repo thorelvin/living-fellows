@@ -32,6 +32,7 @@ local expected = {
     { "FieldWork", "fieldWork", 9, 4096, "field-work", false },
     { "CompanionLife", "companionLife", 2, 8, "companion-life", true },
     { "People", "people", 9, 8192, "people", true },
+    { "PlaceProtection", "doorProtection", 6, 40960, "door-protection", true },
 }
 
 local pending = sections.definitions()

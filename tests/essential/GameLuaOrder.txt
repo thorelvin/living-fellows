@@ -164,6 +164,7 @@ livingfellows/42/media/lua/client/scoddballloretta.lua
 livingfellows/42/media/lua/client/scoddballmilli.lua
 livingfellows/42/media/lua/client/scoddballwadebank.lua
 livingfellows/42/media/lua/client/scoddballwade.lua
+livingfellows/42/media/lua/client/scdoorprotection.lua
 livingfellows/42/media/lua/client/scoddballevacuationshelter.lua
 livingfellows/42/media/lua/client/scoddballevacuationvehicle.lua
 livingfellows/42/media/lua/client/scoddballevacuation.lua
@@ -349,6 +350,7 @@ livingfellows/42/media/lua/client/scdecision.lua
 livingfellows/42/media/lua/client/sccompanioncontrol.lua
 livingfellows/42/media/lua/client/scplaces.lua
 livingfellows/42/media/lua/client/scplaceclearing.lua
+livingfellows/42/media/lua/client/scplaceprotection.lua
 livingfellows/42/media/lua/client/scsupport.lua
 livingfellows/42/media/lua/client/scuibounds.lua
 livingfellows/42/media/lua/client/scuiprofile.lua

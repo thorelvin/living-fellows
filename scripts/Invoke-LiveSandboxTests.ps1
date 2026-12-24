@@ -285,6 +285,11 @@ param(
     [switch]$EscortProbe,
     # API 1.4 zombie clearing: a 10 m clear around the player, and a spawn that asks for one.
     [switch]$ClearProbe,
+    # API 1.4 door protection: a real building locked and strengthened, door-using zombies thumping it,
+    # exact restore on release, a room door that waits for the player, then a save for the resume.
+    [switch]$DoorProtectionProbe,
+    # Reload the door protection stage clone (-SeedSave) and check the protection came back.
+    [switch]$DoorProtectionResume,
     # API 1.4 conversations: a companion walks over, holds, and the conversation closes as it should.
     [switch]$DialogueProbe,
     # API 1.4 encounter helpers: a thought above the player, safe wounds, and a stranger sent away.
@@ -1011,6 +1016,9 @@ if ($PickupLifecycleProbe -and -not $DrivingProbe) { throw '-PickupLifecycleProb
 if ($PickupServiceProbe -and -not $DrivingProbe) { throw '-PickupServiceProbe requires -DrivingProbe.' }
 if (($PickupSavePhase -or $PickupResume) -and -not $PickupServiceProbe) { throw 'Pickup save/resume requires -PickupServiceProbe.' }
 if ($PickupResume -and [string]::IsNullOrWhiteSpace($SeedSave)) { throw '-PickupResume requires the retained stage save.' }
+if ($DoorProtectionResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw '-DoorProtectionResume requires -SeedSave pointing at the retained stage clone.'
+}
 if ($InventoryExchangeResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-InventoryExchangeResume requires -SeedSave pointing at the retained stage clone.'
 }
@@ -2308,6 +2316,8 @@ $config = @(
     ('places_probe=' + $PlacesProbe.IsPresent.ToString().ToLowerInvariant()),
     ('escort_probe=' + $EscortProbe.IsPresent.ToString().ToLowerInvariant()),
     ('clear_probe=' + $ClearProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('door_protection_probe=' + ($DoorProtectionProbe.IsPresent -or $DoorProtectionResume.IsPresent).ToString().ToLowerInvariant()),
+    ('door_protection_resume=' + $DoorProtectionResume.IsPresent.ToString().ToLowerInvariant()),
     ('dialogue_probe=' + $DialogueProbe.IsPresent.ToString().ToLowerInvariant()),
     ('encounter_probe=' + $EncounterProbe.IsPresent.ToString().ToLowerInvariant()),
     ('folk_status_probe=' + $FolkStatusProbe.IsPresent.ToString().ToLowerInvariant()),
@@ -2519,6 +2529,8 @@ $manifest = [ordered]@{
     placesProbe = $PlacesProbe.IsPresent
     escortProbe = $EscortProbe.IsPresent
     clearProbe = $ClearProbe.IsPresent
+    doorProtectionProbe = $DoorProtectionProbe.IsPresent
+    doorProtectionResume = $DoorProtectionResume.IsPresent
     dialogueProbe = $DialogueProbe.IsPresent
     encounterProbe = $EncounterProbe.IsPresent
     folkStatusProbe = $FolkStatusProbe.IsPresent
@@ -3106,7 +3118,8 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
+    $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

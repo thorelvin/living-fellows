@@ -181,6 +181,7 @@ $interfaceContextFiles = @(
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCSpawnSafety.lua'),
     (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCDoorProtection.lua'),
     (Join-Path $Client 'SCOddballEvacuationShelter.lua'),
     (Join-Path $Core 'oddball_evacuation_shelter_harness.lua')
 ) }

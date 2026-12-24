@@ -1017,6 +1017,8 @@ local function candidateAt(square, player, allowSeen, options)
     if options.purpose == "quest" or options.purpose == "oddball" then spacing = 0 end
     local blocked, claimReason = conflictsWithExisting(descriptor, spacing, options.archetype)
     if blocked then return nil, claimReason end
+    -- A building an add-on is holding shut (lf.places.protect) is theirs.
+    if SC.PlaceProtection and SC.PlaceProtection.protects(descriptor.id) then return nil, "house_protected" end
     if options.purpose == "quest" and descriptor.questContainer == nil then
         return nil, "house_has_no_quest_container"
     end

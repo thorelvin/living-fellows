@@ -227,6 +227,47 @@ request with `clear` stages its ledger row, waits for its own clear (at most
 40 s), then picks and checks its square as usual, so a zombie left near the
 spot fails the arrival through the ordinary check.
 
+Since 0.27.466, `SCDoorProtection` holds doors and windows shut for two
+owners: the Evacuation's shelter and API 1.4 add-on protections
+(`SCPlaceProtection`, `lf.places.protect`). A protected object is an `IsoDoor`
+(every part of a double or garage door), a player-built door or an intact
+`IsoWindow`; barricaded, padlocked, broken, smashed and glass-removed ones,
+and anything another owner holds, are left alone. Each carries one
+`LF_DoorProtection` marker in its modData with its owner `<kind>:<id>` and its
+own health, lock and key lock. Protecting adds 4000 health (topped up when it
+falls below the original plus 2000), locks the object, and closes it quietly
+once no local player can see it. A double door closes through the game's
+`IsoDoor.toggleDoubleDoor`, which replaces parts 2 and 3 with new objects
+without modData, so the module protects them again from part 1 or 4, which
+stay. An open garage door stays open, because the game's obstruction check for
+it is private. Each owner kind answers, per object, whether it is protected,
+only locked (a room door after the reserve is released) or ended. Ending puts
+the health back (never raised; damage below the original stays) and, on a
+closed object, the key lock and then the lock, and removes the marker.
+Objects in squares that were not loaded are put back on `OnLoadGridsquare`
+once LF's state is active, so a marker is never judged against a save not yet
+restored. An older save's `LF_EvacuationDoor` marker is read as the shelter's.
+The engine facts behind it (42.23): a door-using zombie opens a closed
+unlocked door it thumps and never a locked one, from either side; door damage
+needs two or more zombies within 1.5 m; a locked window holds against a
+zombie standing outside.
+
+`SCPlaceProtection` keeps the add-on records. The building and its outside
+doors and windows (floors 0-2) come from LF's own house descriptor
+(`Factions.oddballHouseAt`, houses the player has seen allowed); `scope =
+"room"` adds the doors of the room at the point, at most 8, and a protection
+holds at most 128 objects. Four per add-on and sixteen in all are protected at
+once. After `player_arrived`, a room whose doors wait for the player counts
+for neither, and at most sixteen rooms wait; the oldest opens first. The 1 s
+`computer-services` slice ends a protection when the player comes within 12 m
+of the building's footprint on any floor, when its add-on is missing
+(`bindOwnerCheck`) or after 168 game hours, and tops up at most 24 objects a
+pulse, in turns (measured live at about 0.03 ms an object). Records are saved in the world document section
+`doorProtection`. An unreadable section is quarantined, and until a readable
+one loads no protection starts and no marker is touched. `Factions` refuses a
+protected building to LF's own households, Strange Folk and quests
+(`house_protected`).
+
 Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load
 (`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines

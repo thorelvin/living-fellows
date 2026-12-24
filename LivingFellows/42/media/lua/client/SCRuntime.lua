@@ -1377,6 +1377,7 @@ local function registerTasks()
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse, current) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
+                if SC.PlaceProtection then guard("door-protection", nil, SC.PlaceProtection.pulse) end
                 if SC.PeopleEscort then guard("people-escort", nil, SC.PeopleEscort.pulse, current) end
                 if SC.CompanionLife then guard("companion-life", nil, SC.CompanionLife.pulse, player(), current) end
                 if SC.PeopleStrangers then guard("people", nil, SC.PeopleStrangers.pulse) end

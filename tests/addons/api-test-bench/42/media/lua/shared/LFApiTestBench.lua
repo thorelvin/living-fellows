@@ -23,7 +23,7 @@ local B = {
     queue = {},
     people = {},      -- hand and stranger: { request, id, reason }
     armed = {},       -- hands-on and camp tests waiting for the player or the world
-    options = { hurt = false, clear = false, zombify = false },
+    options = { hurt = false, clear = false, protect = false, zombify = false },
     beats = 0,
     listeners = {},   -- event watchers set by this Run all's tests
     always = {},      -- event watchers kept for the whole session

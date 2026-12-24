@@ -30,8 +30,11 @@ Right-click the ground and pick **LF API Test Bench**.
 - **Save report** writes `report.txt` to the bench's mod storage
   (`Zomboid\mod_storage\lfapitestbench`). Run all writes it too.
 
-Three ticks opt in to tests that touch you or the world: two safe wounds on you,
-clearing zombies within 10 m, and turning Casey Bench into a zombie at Finish.
+Four ticks opt in to tests that touch you or the world: two safe wounds on you,
+clearing zombies within 10 m, locking and strengthening the nearest house 14 to
+40 m away and then releasing it, and turning Casey Bench into a zombie at
+Finish. A protection the bench never got to release ends when you walk within
+12 m of that house, or after seven game days.
 
 The inventory rows hand you a comb and take it back, so keep a little room in
 your inventory. Inside your camp, stay is camp duty and an idle behavior waits

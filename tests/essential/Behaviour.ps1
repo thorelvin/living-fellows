@@ -1428,7 +1428,8 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Client 'SCSpawnSafety.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionRecruitment.lua'),
-    (Join-Path $Client 'SCOddballs.lua')) + $folkRegistryModules + @(
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCDoorProtection.lua')) + $folkRegistryModules + @(
     (Join-Path $Gameplay 'folk_registry_harness.lua')) }
 
 @{ Name = 'folk-meeting'; Extended = $true; Files = @(

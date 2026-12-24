@@ -859,6 +859,75 @@ row { id = "lf.places.clearStatus", since = "1.4", plan = "all", risky = "clear"
     t.note("pending, then " .. state .. "; an unknown handle refused")
 end }
 
+row { id = "lf.places.protect (shapes)", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.refused(t, "a point without z", "place_invalid", "point.z", lf.places.protect({ x = 1, y = 1 }))
+    C.refused(t, "a scope of street", "place_invalid", "options.scope",
+        lf.places.protect({ x = 1, y = 1, z = 0 }, { scope = "street" }))
+    C.refused(t, "an unknown option", "place_invalid", "options", lf.places.protect({ x = 1, y = 1, z = 0 }, { radius = 3 }))
+    C.refused(t, "releasing an unknown handle", "protection_not_found", nil, lf.places.release("lf-protect:0:0"))
+    C.refused(t, "the status of an unknown handle", "protection_not_found", nil,
+        lf.places.protectStatus("lf-protect:0:0"))
+    t.note("bad points, scopes and options refused; unknown handles not found")
+end }
+
+-- The nearest building 14 to 40 m away that Living Fellows can protect.
+local function protectNearby(x, y)
+    local tried, why = {}, "no building in reach"
+    for radius = 14, 40, 2 do
+        for step = 0, 23 do
+            local angle = step * math.pi / 12
+            local sx, sy = math.floor(x + radius * math.cos(angle)), math.floor(y + radius * math.sin(angle))
+            local square = C.square(sx, sy, 0)
+            local building = square and square:getBuilding()
+            if building and not tried[building] then
+                tried[building] = true
+                local handle
+                handle, why = lf.places.protect({ x = sx, y = sy, z = 0 })
+                if handle then return handle, sx, sy end
+            end
+        end
+    end
+    return nil, why
+end
+
+row { id = "lf.places.protect", since = "1.4", plan = "all", needs = "player", risky = "protect",
+    riskyLabel = "Protect a house", run = function(t)
+    local x, y, z = C.position(B.player())
+    local here = C.square(x, y, z)
+    local expected = here and here:getBuilding() and "player_nearby" or "not_in_building"
+    C.refused(t, "the spot you stand on", expected, nil, lf.places.protect({ x = x, y = y, z = z }))
+    if B.protect then lf.places.release(B.protect) end
+    local handle, sx, sy = protectNearby(x, y)
+    t.check(handle ~= nil, "no building 14 to 40 m away could be protected: " .. tostring(sx))
+    local status = lf.places.protectStatus(handle)
+    t.check(status and status.state == "protected" and status.doors + status.windows > 0,
+        "the protection holds nothing: " .. B.describe(status))
+    B.protect = handle
+    t.note("the building at " .. sx .. "," .. sy .. ": " .. status.doors .. " doors and " .. status.windows
+        .. " windows locked and strengthened until you come within 12 m")
+end }
+
+row { id = "lf.places.protectStatus", since = "1.4", plan = "all", risky = "protect", riskyLabel = "Protect a house",
+    run = function(t)
+    if not B.protect then t.skip("needs the protect row first") end
+    local status = lf.places.protectStatus(B.protect)
+    t.check(status.handle == B.protect and status.scope == "building" and status.reason == nil
+        and type(status.bounds) == "table" and status.bounds.x2 >= status.bounds.x1, "status: " .. B.describe(status))
+    t.note(status.state .. ", building scope, bounds " .. status.bounds.x1 .. "," .. status.bounds.y1 .. " to "
+        .. status.bounds.x2 .. "," .. status.bounds.y2)
+end }
+
+row { id = "lf.places.release", since = "1.4", plan = "all", risky = "protect", riskyLabel = "Protect a house",
+    run = function(t)
+    if not B.protect then t.skip("needs the protect row first") end
+    t.check(lf.places.release(B.protect) == true, "release refused")
+    local status = lf.places.protectStatus(B.protect)
+    t.check(status.state == "ended" and status.reason == "released", "after release: " .. B.describe(status))
+    t.check(lf.places.release(B.protect) == true, "releasing an ended protection refused")
+    B.protect = nil
+    t.note("released: every door and window has its own lock and health back")
+end }
+
 -- Hands-on rows: Run all arms them; they pass when you do your part ------------
 
 row { id = "lf.places.watch", since = "1.4", plan = "all", needs = "player", run = function(t)
@@ -1142,7 +1211,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("door protection (protect/release)", "Q6b0", "0.27.466")
 C.planned("lf.folk.define where.at (placed Folk)", "Q6b", "0.27.467")
 C.planned("lf.groups.define", "Q7a", "0.27.468", function() return lf.groups ~= nil and lf.groups.define ~= nil end)
 C.planned("lf.groups.get", "Q7a", "0.27.468", function() return lf.groups ~= nil and lf.groups.get ~= nil end)

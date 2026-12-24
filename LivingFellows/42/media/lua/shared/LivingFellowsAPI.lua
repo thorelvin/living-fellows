@@ -598,7 +598,8 @@ local function inventoryHandle(record)
     }
 end
 
--- lf.places 1.4: watched spots and place words (SCApiPlaces).
+-- lf.places 1.4: watched spots, place words, clearing and protection
+-- (SCApiPlaces).
 local function placesCall(record, name, refused, ...)
     local places = SC.ApiPlaces
     if places then return places[name](record, ...) end
@@ -612,6 +613,9 @@ local function placesHandle(record)
         describe = function(point) return placesCall(record, "describe", nil, point) end,
         clear = function(area, onFinished) return placesCall(record, "clear", nil, area, onFinished) end,
         clearStatus = function(handle) return placesCall(record, "clearStatus", nil, handle) end,
+        protect = function(point, options) return placesCall(record, "protect", nil, point, options) end,
+        release = function(handle) return placesCall(record, "release", false, handle) end,
+        protectStatus = function(handle) return placesCall(record, "protectStatus", nil, handle) end,
     }
 end
 

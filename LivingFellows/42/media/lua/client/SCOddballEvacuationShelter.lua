@@ -1,13 +1,12 @@
 -- SPDX-License-Identifier: MIT
 -- The Evacuation's shelter, from unseen placement to the first approach.
 
+require "SCDoorProtection"
 local SC = LivingFellows
 SC.OddballEvacuationShelter = SC.OddballEvacuationShelter or {}
 local Shelter = SC.OddballEvacuationShelter
 
 local ID = "evacuation"
-local DOOR_MARKER = "LF_EvacuationDoor"
-local DOOR_RESERVE = 4000
 local PROTECTION_RADIUS = 12
 local TALK_RADIUS = 3.5
 local CLEAR_RADIUS = 15
@@ -16,8 +15,6 @@ local MAX_BUILDING_SPAN = 42
 local CARDINAL = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }
 local ROOM_NAMES = { bedroom = true, bathroom = true, storage = true,
     utility = true, livingroom = true, kitchen = true }
-
-local deferredDoors = setmetatable({}, { __mode = "k" })
 
 local function U() return SC.GameplayUtil end
 
@@ -299,105 +296,42 @@ function Shelter.prepareFirstSpawn(group, player)
     return "ready", "evacuation_scene_ready"
 end
 
-local function doorData(door)
-    local data = U().modData(door)
-    return data, data and data[DOOR_MARKER] or nil
-end
+-- The doors and windows are protected by SCDoorProtection: the safe-room
+-- door stays locked until the player is at talk distance; the house's
+-- outside doors and intact windows are locked, strengthened and, unseen,
+-- closed until an observer comes within 12 m. Every object gets its own
+-- health and lock back afterwards.
+local function DP() return SC.DoorProtection end
 
-local function markerFor(door, group)
-    local data, marker = doorData(door)
-    if not data then return nil end
-    if marker then return type(marker) == "table" and marker.owner == group.id and marker or nil end
-    marker = { owner = group.id }
-    data[DOOR_MARKER] = marker
-    return marker
-end
+local function ownerKey(group) return "evacuation:" .. tostring(group.id) end
 
-local function protect(door, group)
-    if not soundDoor(door) then return end
-    local marker = markerFor(door, group)
-    if not marker then return end
-    local current = read(door, "getHealth")
-    marker.health = marker.health or current
-    if current < marker.health + DOOR_RESERVE / 2 then
-        U().call(door, "setHealth", marker.health + DOOR_RESERVE)
+local function sceneLocators(group, value)
+    local locators = { value.site.safeRoomDoor }
+    for _, post in ipairs(group.house.openings or {}) do
+        if post.kind == "door" or post.kind == "window" then locators[#locators + 1] = post end
     end
+    return locators
 end
 
-local function reconcileDoor(door, group)
-    local data, marker = doorData(door)
-    if type(marker) ~= "table" then return true end
-    local value = story(group)
-    local retired = value == nil or group.lifecycle == "destroyed"
-    if marker.health ~= nil and (retired or value.shelterProtectionReleased == true
-        or not soundDoor(door)) then
-        local health = read(door, "getHealth")
-        if type(health) == "number" and health > marker.health then
-            U().call(door, "setHealth", marker.health)
-            if read(door, "getHealth") ~= marker.health then return false end
-        end
-        marker.health = nil
-    end
-    if marker.locked == true and (retired or value.shelterDoorUnlocked == true) then
-        U().call(door, "setLocked", false)
-        if read(door, "isLocked") ~= false then return false end
-        marker.locked = nil
-    end
-    if marker.health == nil and marker.locked ~= true then data[DOOR_MARKER] = nil end
-    return true
-end
-
-local function markedDoors(square, callback)
-    local list = read(square, "getSpecialObjects")
-    if not list or SC.NativeList.size(list) == 0 then return end
-    SC.NativeList.each(list, function(door)
-        if not U().instanceOf(door, "IsoDoor") then return end
-        local _, marker = doorData(door)
-        if type(marker) == "table" and type(marker.owner) == "string" then
-            callback(door, marker)
-        end
-    end)
-end
-
-local function forSceneDoors(group, value, callback)
-    local seen = {}
-    local function visit(post, shelterDoor)
-        if not post or post.kind ~= "door" then return end
-        local door = doorAt(post)
-        if door and not seen[door] then
-            seen[door] = true
-            callback(door, shelterDoor)
-        end
-        -- Object indices may change when unrelated objects on a square are
-        -- removed. Only the object's own marker can authorize restoration.
-        markedDoors(squareAt(post), function(marked, marker)
-            if marker.owner == group.id and not seen[marked] then
-                seen[marked] = true
-                callback(marked, shelterDoor)
-            end
-        end)
-    end
-    visit(value.site.safeRoomDoor, true)
-    for _, post in ipairs(group.house.openings or {}) do visit(post, false) end
-end
-
-local function claimedRoomDoor(group, value)
-    local claimed
-    markedDoors(squareAt(value.site.safeRoomDoor), function(door, marker)
-        if marker.owner == group.id and marker.locked == true then claimed = door end
-    end)
-    return claimed
-end
-
-local function belongsToExterior(door, building)
-    local square = U().squareOf(door)
+local function belongsToExterior(object, building)
+    local square = U().squareOf(object)
     local x, y, z = U().position(square)
-    local north = read(door, "getNorth")
+    local north = read(object, "getNorth")
     if not x or type(north) ~= "boolean" or not building then return false end
     local opposite = U().gridSquare(x - (north and 0 or 1), y - (north and 1 or 0), z)
     if not opposite then return false end
     local here, there = buildingAt(square), buildingAt(opposite)
     return here == building and there == nil or there == building and here == nil
+end
+
+-- What each marked object of a shelter should be now.
+local function resolve(id, marker)
+    local group = SC.Factions and SC.Factions.group(id)
+    local value = group and story(group)
+    if value == nil or group.lifecycle == "destroyed" then return "ended" end
+    if value.shelterProtectionReleased ~= true then return "protected" end
+    if marker.room and value.shelterDoorUnlocked ~= true then return "locked" end
+    return "ended"
 end
 
 function Shelter.onJoySpawn(group)
@@ -406,27 +340,24 @@ function Shelter.onJoySpawn(group)
     if value.shelterDoorLocked or value.shelterDoorUnlocked then return true end
     local door = doorAt(value.site.safeRoomDoor)
     if not canLock(door) then return false, "evacuation_lock_unavailable" end
-    local marker = markerFor(door, group)
-    if not marker then return false, "evacuation_door_in_use" end
-    marker.locked = true
-    U().call(door, "setLocked", true)
+    local owner = ownerKey(group)
+    local count, reason = DP().protect(door, owner, { room = true })
+    if not count then
+        return false, reason == "in_use" and "evacuation_door_in_use" or "evacuation_lock_failed"
+    end
     if read(door, "isLocked") ~= true then return false, "evacuation_lock_failed" end
     value.shelterDoorLocked = true
-    local player = type(getPlayer) == "function" and getPlayer() or nil
-    local viewers = observers(player)
-    local building = buildingAt(squareAt(value.site.spawn))
     if not value.shelterProtectionReleased then
-        forSceneDoors(group, value, function(opening, interior)
-            if not interior and not belongsToExterior(opening, building) then return end
-            if not interior and read(opening, "IsOpen") == true then
-                local square = U().squareOf(opening)
-                for _, viewer in ipairs(viewers) do
-                    if squareSeen(square, viewer) then return end
-                end
-                U().call(opening, "ToggleDoorSilent")
+        local player = type(getPlayer) == "function" and getPlayer() or nil
+        local viewers = observers(player)
+        local building = buildingAt(squareAt(value.site.spawn))
+        local locators = sceneLocators(group, value)
+        for index = 2, #locators do
+            local opening = DP().objectAt(locators[index])
+            if opening and belongsToExterior(opening, building) then
+                DP().protect(opening, owner, { viewers = viewers })
             end
-            protect(opening, group)
-        end)
+        end
     end
     return true
 end
@@ -447,24 +378,13 @@ function Shelter.pulse(group, player)
             end
         end
     end
-    if value.shelterProtectionReleased then
-        forSceneDoors(group, value, function(door)
-            local _, marker = doorData(door)
-            if marker and marker.owner == group.id then reconcileDoor(door, group) end
-        end)
-    else
-        forSceneDoors(group, value, function(door)
-            local _, marker = doorData(door)
-            if marker and marker.owner == group.id and reconcileDoor(door, group)
-                and marker.health then protect(door, group) end
-        end)
-    end
+    local owner = ownerKey(group)
+    DP().reconcileOwner(owner, sceneLocators(group, value))
     if not near(post, player, TALK_RADIUS) then return false, "evacuation_player_distant" end
     if not value.shelterDoorUnlocked then
         if not squareAt(post) then return false, "evacuation_door_unloaded" end
         value.shelterDoorUnlocked = true
-        local door = claimedRoomDoor(group, value)
-        if door and not reconcileDoor(door, group) then
+        if not DP().reconcileOwner(owner, { post }) then
             value.shelterDoorUnlocked = nil
             return false, "evacuation_unlock_failed"
         end
@@ -476,32 +396,8 @@ function Shelter.release(group)
     local value = story(group)
     if not value then return true end
     value.shelterProtectionReleased, value.shelterDoorUnlocked = true, true
-    forSceneDoors(group, value, function(door)
-        local _, marker = doorData(door)
-        if marker and marker.owner == group.id then reconcileDoor(door, group) end
-    end)
+    DP().reconcileOwner(ownerKey(group), sceneLocators(group, value))
     return true
-end
-
-local function reconcileLoadedDoor(door)
-    local _, marker = doorData(door)
-    if marker then reconcileDoor(door, SC.Factions.group(marker.owner)) end
-end
-
-function Shelter.onSquareLoaded(square)
-    markedDoors(square, function(door)
-        if SC.State and SC.State.active == true then reconcileLoadedDoor(door)
-        else deferredDoors[door] = true end
-    end)
-end
-
-function Shelter.reconcileLoaded()
-    for door in pairs(deferredDoors) do reconcileLoadedDoor(door) end
-    Shelter.reset()
-end
-
-function Shelter.reset()
-    deferredDoors = setmetatable({}, { __mode = "k" })
 end
 
 Shelter.siteFields = { { field = "safeRoomDoor", depth = 2, required = true } }
@@ -521,5 +417,7 @@ function Shelter.validate(value, path, kit)
     end
     return true
 end
+
+DP().registerKind("evacuation", resolve)
 
 return Shelter

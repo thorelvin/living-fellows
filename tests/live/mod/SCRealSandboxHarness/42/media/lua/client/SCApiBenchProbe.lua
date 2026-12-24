@@ -192,7 +192,7 @@ function Probe.step(H, current, check, result, setPhase)
 
     if H.phase == "api_bench_settle" then
         if not waited(4000) then return end
-        B.options.hurt, B.options.clear, B.options.zombify = true, true, true
+        B.options.hurt, B.options.clear, B.options.protect, B.options.zombify = true, true, true, true
         s.assists, s.log = {}, {}
         B.assist = {
             place = function(area) s.assists[#s.assists + 1] = { kind = "place", area = area } end,

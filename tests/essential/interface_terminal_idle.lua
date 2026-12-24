@@ -117,6 +117,8 @@ local function mark(name)
 end
 SC.TerminalHardware = { pulse = function() mark("hardware") end }
 SC.RadioWork = { pulse = function() mark("radio") end }
+-- An add-on's protected buildings end and top up on this slice (0.27.466).
+SC.PlaceProtection = { pulse = function() mark("protection") end }
 SC.GridControl = { pulse = function()
     mark("grid")
     if gridFails then error("fixture grid failure") end
@@ -138,7 +140,7 @@ local function runComputer(current, expectedCalls)
 end
 
 for current = 20000, 22000, 1000 do
-    runComputer(current, "hardware radio grid night generators controls")
+    runComputer(current, "hardware radio protection grid night generators controls")
 end
 local snapshot = diagnostics.snapshot()
 local grid = snapshot["grid-control:global"]
@@ -147,15 +149,15 @@ assert(grid and grid.state == "open" and grid.disabled and grid.consecutiveFailu
 for key, entry in pairs(snapshot) do
     assert(key == "grid-control:global" or entry.state == "closed", key .. " circuit opened")
 end
-runComputer(23000, "hardware radio night generators controls")
-runComputer(23500, "hardware radio night controls")
-runComputer(22900, "hardware radio night generators controls")
+runComputer(23000, "hardware radio protection night generators controls")
+runComputer(23500, "hardware radio protection night controls")
+runComputer(22900, "hardware radio protection night generators controls")
 assert(diagnostics.snapshot()["grid-control:global"].count == 3,
     "the open circuit skips GridControl while all healthy services keep running")
 T.now = grid.retryAt
 assert(diagnostics.snapshot()["grid-control:global"].state == "half_open", "GridControl is ready to retry")
 gridFails = false
-runComputer(T.now, "hardware radio grid night generators controls")
+runComputer(T.now, "hardware radio protection grid night generators controls")
 grid = diagnostics.snapshot()["grid-control:global"]
 assert(grid.state == "closed" and grid.consecutiveFailures == 0 and grid.recoveries == 1,
     "a successful retry closes the GridControl circuit")

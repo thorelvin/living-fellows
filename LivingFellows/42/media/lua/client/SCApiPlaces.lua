@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.places: watched spots and place words (SCPlaces), and one-time
--- zombie clearing (SCPlaceClearing).
+-- API 1.4 lf.places: watched spots and place words (SCPlaces), one-time
+-- zombie clearing (SCPlaceClearing) and protected buildings
+-- (SCPlaceProtection).
 local SC = LivingFellows
 local Host = SC.ApiHost
 local Api = {}
@@ -66,9 +67,31 @@ function Api.clearStatus(record, handle)
     return clearing.status(record.id, handle)
 end
 
+function Api.protect(record, point, options)
+    local protection = SC.PlaceProtection
+    if not active(record) or not protection then return nil, "api_unavailable" end
+    local handle, reason, path, rule = protection.start(record.id, point, options)
+    if handle then return handle end
+    if path then return Host.fieldFailure(record.id, nil, reason, path, rule) end
+    return nil, reason
+end
+
+function Api.release(record, handle)
+    local protection = SC.PlaceProtection
+    if not active(record) or not protection then return false, "api_unavailable" end
+    return protection.release(record.id, handle)
+end
+
+function Api.protectStatus(record, handle)
+    local protection = SC.PlaceProtection
+    if not active(record) or not protection then return nil, "api_unavailable" end
+    return protection.status(record.id, handle)
+end
+
 Host.onDisable("places", function(record)
     if SC.Places then SC.Places.dropOwner(record.id) end
     if SC.PlaceClearing then SC.PlaceClearing.dropOwner(record.id) end
+    if SC.PlaceProtection then SC.PlaceProtection.dropOwner(record.id) end
 end)
 
 return Api

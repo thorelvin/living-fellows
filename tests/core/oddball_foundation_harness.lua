@@ -239,6 +239,15 @@ do
     check(shopFront ~= nil and front["302:305"] and not front["299:306"],
         "a door in the south wall, held by the outside square, qualifies the building: "
             .. tostring(shopReason))
+    -- A building an add-on holds shut (lf.places.protect) is never picked.
+    local savedProtection = SC.PlaceProtection
+    SC.PlaceProtection = { protects = function(id) return id == shopFront.id end }
+    local held, heldReason = SC.Factions.oddballHouseAt(squares[key(300, 300, 0)], player, true)
+    SC.PlaceProtection = { protects = function() return false end }
+    local free = SC.Factions.oddballHouseAt(squares[key(300, 300, 0)], player, true)
+    SC.PlaceProtection = savedProtection
+    check(held == nil and heldReason == "house_protected" and free ~= nil,
+        "a protected building is refused as house_protected; the same building is free otherwise")
     U.gridSquare, U.squareOf, instanceof = originalGridSquare,
         originalSquareOf, originalInstanceof
 end

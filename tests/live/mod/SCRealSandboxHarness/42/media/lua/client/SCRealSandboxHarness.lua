@@ -16039,6 +16039,9 @@ end
 Harness.probeClear = function(...)
     return externalProbe("SCClearProbe", ...)
 end
+Harness.probeDoorProtection = function(...)
+    return externalProbe("SCDoorProtectionProbe", ...)
+end
 Harness.probeDialogue = function(...)
     return externalProbe("SCDialogueProbe", ...)
 end
@@ -16568,6 +16571,8 @@ local function tick()
         Harness.probeEscort(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "clear_" then
         Harness.probeClear(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 13) == "door_protect_" then
+        Harness.probeDoorProtection(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "dialogue_" then
         Harness.probeDialogue(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 14) == "api_encounter_" then
@@ -17634,6 +17639,9 @@ local function onGameStart()
         setPhase("escort_load", Harness.startedAt)
     elseif Harness.config.clear_probe == "true" then
         setPhase("clear_load", Harness.startedAt)
+    elseif Harness.config.door_protection_probe == "true" then
+        setPhase(Harness.config.door_protection_resume == "true" and "door_protect_resume"
+            or "door_protect_load", Harness.startedAt)
     elseif Harness.config.dialogue_probe == "true" then
         setPhase("dialogue_load", Harness.startedAt)
     elseif Harness.config.encounter_probe == "true" then

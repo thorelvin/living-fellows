@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
-local U, Shelter = SC.GameplayUtil, SC.OddballEvacuationShelter
+local U, Shelter, Protection = SC.GameplayUtil, SC.OddballEvacuationShelter, SC.DoorProtection
 local checks = 0
 local function check(value, message)
     assert(value, message)
@@ -50,9 +50,34 @@ local function door(owner, outside, health, open)
     function object:ToggleDoorSilent() self.open = not self.open end
     function object:isLocked() return self.locked end
     function object:setLocked(value) self.locked = value end
+    function object:setIsLocked(value) self.locked = value end
     owner.objects[#owner.objects + 1] = object
     owner.special[#owner.special + 1] = object
     owner.edge, outside.edge = { [outside] = object }, { [owner] = object }
+    return object
+end
+
+local function window(owner, health, open, smashed)
+    local object = { __class = "IsoWindow", square = owner, health = health,
+        open = open == true, locked = false, smashed = smashed == true, mods = {} }
+    function object:getModData() return self.mods end
+    function object:getObjectIndex()
+        for index, candidate in ipairs(owner.objects) do
+            if candidate == self then return index - 1 end
+        end
+        return -1
+    end
+    function object:getNorth() return true end
+    function object:getHealth() return self.health end
+    function object:setHealth(value) self.health = value end
+    function object:IsOpen() return self.open end
+    function object:ToggleWindow(actor) self.open, self.toggledBy = not self.open, actor end
+    function object:isLocked() return self.locked end
+    function object:setIsLocked(value) self.locked = value end
+    function object:isSmashed() return self.smashed end
+    function object:isGlassRemoved() return false end
+    owner.objects[#owner.objects + 1] = object
+    owner.special[#owner.special + 1] = object
     return object
 end
 
@@ -111,13 +136,17 @@ local function scene()
     local corner = square(103, 100, 0, hall, building)
     local seenExterior = door(corner, map[key(103, 99, 0)], 290, true)
     corner.visibleTo[1] = true
+    local openWindow = window(square(105, 100, 0, hall, building), 100, true)
+    local smashed = window(square(100, 100, 0, hall, building), 50, false, true)
     joy.nodes = { { square = brock, parent = { square = joy }, via = { affordance = "open" } } }
     exit.nodes = { { square = map[key(104, 99, 0)], parent = { square = exit }, via = { affordance = "door" } } }
     local house = { bounds = { x1 = 100, y1 = 100, x2 = 105, y2 = 103 },
         interior = { { x = joy.x, y = joy.y, z = 0 }, { x = brock.x, y = brock.y, z = 0 } },
         anchor = { x = joy.x, y = joy.y, z = 0 },
         openings = { { x = 104, y = 100, z = 0, objectIndex = 0, kind = "door" },
-            { x = 103, y = 100, z = 0, objectIndex = 0, kind = "door" } } }
+            { x = 103, y = 100, z = 0, objectIndex = 0, kind = "door" },
+            { x = 105, y = 100, z = 0, objectIndex = 0, kind = "window" },
+            { x = 100, y = 100, z = 0, objectIndex = 0, kind = "window" } } }
     players[1] = person(square(78, 101, 0), 0)
     players[2] = person(square(79, 101, 0), 1)
     local site = Shelter.siteFor(house, players[1], false)
@@ -125,10 +154,10 @@ local function scene()
         "the posts belong to the same safe room and Joy stands behind its sole door")
     local group = { id = "evac", house = house, oddball = { id = "evacuation", site = site } }
     factions[group.id] = group
-    return group, building, insideDoor, exterior, seenExterior
+    return group, building, insideDoor, exterior, seenExterior, openWindow, smashed
 end
 
-local group, building, inside, exterior, seenExterior = scene()
+local group, building, inside, exterior, seenExterior, openWindow, smashed = scene()
 check(Shelter.acceptSite(group.oddball.site),
     "creation accepts the layout without asking a nil actor to open the exterior door")
 map[key(101, 102, 0)].breach = true
@@ -172,18 +201,31 @@ check(Shelter.prepareFirstSpawn(group, players[1]) == "ready" and not later.remo
     "later arrivals never get cleared again")
 
 check(Shelter.onJoySpawn(group) and inside.locked and inside.health > 310
-    and not exterior.open and exterior.health > 400 and seenExterior.open and seenExterior.health == 290,
-    "Joy locks the room and quiet exterior doors gain reserve without closing a visible door")
+    and not exterior.open and exterior.locked and exterior.health > 400
+    and seenExterior.open and not seenExterior.locked and seenExterior.health > 290,
+    "Joy locks the room; quiet outside doors close, lock and gain reserve; a seen door stays open")
+check(not openWindow.open and openWindow.toggledBy == nil and openWindow.locked and openWindow.health > 100
+    and smashed.health == 50 and not smashed.locked and smashed.mods.LF_DoorProtection == nil,
+    "an unseen open window closes with no one at it, locks and gains reserve; a smashed one is left alone")
+check(exterior.mods.LF_DoorProtection.owner == "evacuation:evac" and exterior.mods.LF_EvacuationDoor == nil,
+    "the shelter's objects carry the shared marker")
 local warmHealth = inside.health
 inside.health = 330
 check(not Shelter.pulse(group, players[1]) and inside.health == warmHealth and thumping.thump == exterior,
     "far-away native thumps use door reserve without changing a zombie's target")
+check(seenExterior.open, "a door the player can see is still not closed")
+seenExterior.square.visibleTo[1] = false
+check(not Shelter.pulse(group, players[1]) and not seenExterior.open and seenExterior.locked,
+    "once no one sees it, the protected door closes and locks")
 local wrongFloor = person(square(100, 101, 1), 0)
 check(not Shelter.pulse(group, wrongFloor) and inside.health == warmHealth and inside.locked,
     "an upstairs observer does not release the ground-floor shelter")
 local near = person(square(90, 101, 0), 0)
 check(not Shelter.pulse(group, near) and inside.health == 310 and exterior.health == 400 and inside.locked,
     "near approach restores exact door health while the safe-room lock remains")
+check(not exterior.locked and not seenExterior.locked and seenExterior.health == 290
+    and not openWindow.locked and openWindow.health == 100 and exterior.mods.LF_DoorProtection == nil,
+    "outside doors and windows get their own locks and health back and lose the marker")
 inside.health = 280
 check(not Shelter.pulse(group, near) and inside.health == 280,
     "native damage after protection releases survives subsequent pulses")
@@ -201,13 +243,29 @@ check(Shelter.release(removedGroup) and otherDoor.health == 400 and protected.lo
     "terminal cleanup restores loaded doors and defers a streamed-out door")
 local restored = { id = removedGroup.id, house = removedGroup.house, oddball = removedGroup.oddball }
 SC.State.active = false
-Shelter.onSquareLoaded(removedSquare)
+Protection.onSquareLoaded(removedSquare)
 check(protected.locked and protected.health > 310,
     "marked doors are not reconciled against an unrestored faction store")
 factions[removedGroup.id] = restored
 SC.State.active = true
-Shelter.reconcileLoaded()
-check(not protected.locked and protected.health == 310 and protected.mods.LF_EvacuationDoor == nil,
+Protection.reconcileLoaded()
+check(not protected.locked and protected.health == 310 and protected.mods.LF_DoorProtection == nil,
     "reconciling after persistence restores both native values and removes the marker")
+
+-- A safe-room door an older save marked with the shelter's own marker.
+local legacyGroup, _, legacyDoor, legacyOutside = scene()
+legacyDoor.locked, legacyDoor.health = true, 4310
+legacyDoor.mods.LF_EvacuationDoor = { owner = legacyGroup.id, health = 310, locked = true }
+legacyOutside.health = 4400
+legacyOutside.mods.LF_EvacuationDoor = { owner = legacyGroup.id, health = 400 }
+legacyGroup.oddball.shelterDoorLocked, legacyGroup.oddball.sceneSecured = true, true
+check(not Shelter.pulse(legacyGroup, players[1]) and legacyDoor.health == 4310 and legacyDoor.locked
+    and legacyDoor.mods.LF_EvacuationDoor == nil and legacyDoor.mods.LF_DoorProtection.room == true,
+    "an older save's marker becomes the shared one and the protection goes on")
+check(not Shelter.pulse(legacyGroup, near) and legacyDoor.health == 310 and legacyDoor.locked
+    and legacyOutside.health == 400 and not legacyOutside.locked and legacyOutside.mods.LF_DoorProtection == nil,
+    "the older outside door was never locked by the shelter and keeps its lock as it was")
+check(Shelter.pulse(legacyGroup, reached) and not legacyDoor.locked and legacyDoor.mods.LF_DoorProtection == nil,
+    "the older safe-room door unlocks at talk distance")
 
 SC_TEST_REPORT = "Evacuation shelter PASS: " .. checks .. " checks"

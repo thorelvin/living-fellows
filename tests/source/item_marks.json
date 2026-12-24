@@ -313,6 +313,9 @@
     "kind": "item_info",
     "detail": "Readable diary item payload."
   },
+  "LF_DoorProtection": {
+    "kind": "not_item"
+  },
   "LF_DressingWashJob": {
     "kind": "custody",
     "owner": "SCBandageWashing",

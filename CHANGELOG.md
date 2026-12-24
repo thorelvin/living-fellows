@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.466 - API 1.4 groundwork: protected buildings for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.places.protect` keeps a building shut against zombies until you get there. Every outside door and unbroken window of the building is locked and made far stronger, every part of a double door too, and a door or window left open is closed once nobody can see it (an open garage door stays open). Zombies that open doors cannot open these. Barricaded, padlocked and broken ones are left as they are.
+- The protection ends when you come within 12 meters of the building, when the add-on releases it with `lf.places.release`, when the add-on is turned off or missing, or after seven game days. Then each door and window gets back its own lock and its own strength, or less if zombies wore it down. With `scope = "room"`, the doors of the room at the spot are locked as well and stay locked until you reach each one. `lf.places.protectStatus` checks a protection. Each add-on can hold four at once, and all add-ons together sixteen. Protections are saved with the game.
+- Living Fellows never puts its own households, Strange Folk or quests in a building an add-on is protecting.
+- The Evacuation uses the same protection: the house's outside doors are now locked too, and its windows protected. Before, a zombie that opens doors could walk in through an outside door that was closed but not locked.
+
 ## 0.27.465 - API test bench for add-on authors
 
 Bridge protocol 42.22-isocompanion-41.

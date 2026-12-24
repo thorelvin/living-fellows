@@ -328,6 +328,8 @@ getDisplayName	jar
 getDoor	jar
 getDoorOrWindow	jar
 getDoorTo	jar
+getDoubleDoorIndex	jar
+getDoubleDoorObject	jar
 getDriver	jar
 getEatBodyTarget	jar
 getEffectiveCapacity	jar
@@ -385,6 +387,9 @@ getFullZoneSize	jar
 getG	jar
 getGUID	jar
 getGarageDoor	jar
+getGarageDoorIndex	jar
+getGarageDoorNext	jar
+getGarageDoorPrev	jar
 getGenerator	jar
 getGlobalItem	jar
 getGrantedTraits	jar
@@ -862,6 +867,7 @@ isDoShove	jar
 isDoor	jar
 isDoorClosed	jar
 isDoorTo	jar
+isDoubleDoorObstructed	jar
 isDraggingCorpse	jar
 isDriveable	jar
 isDriver	jar
@@ -1281,6 +1287,7 @@ testVisionAdjacent	jar
 tick	jar
 toString	jar
 toggle	jar
+toggleDoubleDoor	jar
 toggleLightSource	jar
 toggleLockedDoor	jar
 tooDarkToRead	jar

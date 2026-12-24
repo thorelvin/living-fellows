@@ -200,14 +200,11 @@ reach|OddballDistressRadio|replyOptions|SCUIContext.Context.fillRadioContextMenu
 reach|OddballEvacuationShelter|acceptSite|SCOddballEvacuation.acceptSite|member
 reach|OddballEvacuationShelter|claims|SCOddballEvacuation.<file>|member
 reach|OddballEvacuationShelter|onJoySpawn|SCOddballEvacuation.Evacuation.onSpawn|member
-reach|OddballEvacuationShelter|onSquareLoaded|SCBootstrap.onSquareLoaded|member
 reach|OddballEvacuationShelter|prepareFirstSpawn|SCOddballEvacuation.prepareFirstSpawn|member
 reach|OddballEvacuationShelter|pulse|SCOddballEvacuation.Evacuation.pulse|member
-reach|OddballEvacuationShelter|reconcileLoaded|SCBootstrap.startRuntime|member
 reach|OddballEvacuationShelter|release|SCOddballEvacuation.Evacuation.onRetire|member
 reach|OddballEvacuationShelter|release|SCOddballEvacuation.Evacuation.onSpawnFailed|member
 reach|OddballEvacuationShelter|release|SCOddballEvacuation.fail|member
-reach|OddballEvacuationShelter|reset|SCBootstrap.onMainMenuEnter|member
 reach|OddballEvacuationShelter|siteFields|SCOddballEvacuation.<file>|member
 reach|OddballEvacuationShelter|siteFor|SCOddballEvacuation.Evacuation.siteFor|member
 reach|OddballEvacuationShelter|validate|SCOddballEvacuation.validate|member

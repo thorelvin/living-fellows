@@ -86,6 +86,7 @@ require "SCOddballLoretta"
 require "SCOddballMilli"
 require "SCOddballWadeBank"
 require "SCOddballWade"
+require "SCDoorProtection"
 require "SCOddballEvacuationShelter"
 require "SCOddballEvacuationVehicle"
 require "SCOddballEvacuation"
@@ -283,6 +284,7 @@ require "SCDecision"
 require "SCCompanionControl"
 require "SCPlaces"
 require "SCPlaceClearing"
+require "SCPlaceProtection"
 require "SCAddonDialogue"
 require "SCAddonDialogueUI"
 require "SCAddonDialogueTopics"
@@ -632,7 +634,7 @@ local function startRuntime()
         local restored, detail = pcall(SC.TrapLineWork.restoreSavedBait)
         if not restored then SC.Diagnostics.report("trapping", nil, "could not restore remote trap bait", detail) end
     end
-    if SC.OddballEvacuationShelter then SC.OddballEvacuationShelter.reconcileLoaded() end
+    if SC.DoorProtection then SC.DoorProtection.reconcileLoaded() end
     return true
 end
 
@@ -723,6 +725,7 @@ local function onInitGlobalModData(isNewGame)
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             if SC.PeopleEscort then SC.PeopleEscort.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
+            if SC.PlaceProtection then SC.PlaceProtection.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
         end
         -- A route stop's or an escort end's line or conversation (API 1.4).
         if SC.ApiDialogue then
@@ -763,7 +766,7 @@ local function onMainMenuEnter()
     if SC.TerminalLockPhone then SC.TerminalLockPhone.reset() end
     if SC.TerminalLockRadio then SC.TerminalLockRadio.reset() end
     if SC.TerminalLocks then SC.TerminalLocks.reset() end
-    if SC.OddballEvacuationShelter then SC.OddballEvacuationShelter.reset() end
+    if SC.DoorProtection then SC.DoorProtection.reset() end
     SC.Runtime.onMainMenuEnter()
     if SC.GridControl then SC.GridControl.reset() end
     if SC.GridRadio then SC.GridRadio.reset() end
@@ -775,10 +778,10 @@ local function onSquareLoaded(square)
         local ok,reason=pcall(SC.TerminalHardware.observeSquare,square)
         if not ok then SC.Diagnostics.report("terminal-load",nil,"radio restore failed",reason) end
     end
-    if SC.OddballEvacuationShelter then
-        local okay, reason = pcall(SC.OddballEvacuationShelter.onSquareLoaded, square)
+    if SC.DoorProtection then
+        local okay, reason = pcall(SC.DoorProtection.onSquareLoaded, square)
         if not okay then
-            SC.Diagnostics.report("evacuation", nil, "safe-room door restore failed", reason)
+            SC.Diagnostics.report("door-protection", nil, "protected door restore failed", reason)
         end
     end
 end

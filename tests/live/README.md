@@ -108,6 +108,32 @@ and the callback must report the same counts as the world. Then a hidden
 zombie is put 1 to 2 m from a free spot, which makes the spot fail the arrival
 check, and a spawn there with `clear = 5` must arrive with the zombie gone.
 
+`-DoorProtectionProbe` checks API 1.4 door protection on a real building 15
+to 40 m from the player. Of the first twelve it finds, it picks the one with
+a double door, an unseen closed door or window it can open, and an
+unprotected inside door, in that order. The surplus of the seed player's
+load is taken out of the clone first. The harness opens one unseen outside
+door (or window), then a test add-on protects the building: every door and
+intact window must be locked and strengthened, every part of a double door
+too, and the opened one closed. Four door-using zombies (the sandbox setting,
+applied with `DoZombieStats`) thump the front door for a minute, three
+outside and one inside, through the engine's own `Thump`: it must never open
+or break. Worn below its own health plus 2000, the door must be topped up by
+the 1 s services slice (at least one run counted from the wear). Two controls
+must open: an unprotected inside door, and the front door itself after
+release, each for one door-using zombie. On 42.23 the game opens the door and
+then throws on the missing player in `IsoDoor.ToggleDoorActual`, so the probe
+judges the door, not the call. Release must give every object its own health
+and lock back; thump damage below a door's own health stays. A room
+protection must keep all its doors locked when the player comes within 12 m
+(an outside door of the room waits too), put everything else back, and
+unlock a door when the player stands at it. Last, the building is protected
+again, 50 pulses are timed (the time per object, projected to the most a
+pulse may visit, must stay under 1 ms), and the game is saved. Run
+`-DoorProtectionResume -SeedSave <the stage clone's save>`: the protection,
+the locks and the strength must come back, and walking within 12 m must put
+every value back.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight
@@ -209,7 +235,8 @@ it opens the 1.4 preview first. The probe removes loose items from the
 clone's overloaded player (the comb exchange needs room; a dropped pile would
 give the camp minutes of floor sorting), steps 6 m outside the camp
 when the player starts inside it (inside, stay is camp duty and idle behaviors
-wait behind camp work), ticks all three opt-in tests and presses Run all. It plays the player's part as the bench asks: it steps 8 m
+wait behind camp work), ticks all four opt-in tests (the fourth protects a
+building 14 to 40 m away and releases it) and presses Run all. It plays the player's part as the bench asks: it steps 8 m
 out of the watched circle and back, picks lines with the conversation window's
 own buttons, picks the bench topic under Check in on the companion's Talk tab
 and on the stranger's right-click menu (from 2 to 3 m away on a clear line),
@@ -225,7 +252,9 @@ first save round trip, no camp, and reanimation turned off. The run's events
 must include each one the bench produces. Each row prints as
 `SC_API_BENCH|row|STATUS|id|detail`, each kept event as `SC_API_BENCH|event|`,
 and once a second, when it changes, the bench companion's order, activity,
-action owner and where its pencil is as `SC_API_BENCH|trace|`.
+action owner and where its comb is as `SC_API_BENCH|trace|`. Give the run
+`-TimeoutSeconds 2700`: the camp part alone can take fifteen minutes, and the
+harness default (300 s) stops it halfway.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager

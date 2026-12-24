@@ -14,6 +14,7 @@ local LABELS = { pass = "PASS", fail = "FAIL", skip = "SKIP", wait = "WAIT", run
 local RISKY = {
     { key = "hurt", label = "Hurt me (a scratch and some pain)" },
     { key = "clear", label = "Clear zombies within 10 m (and 5 m at the stranger's arrival)" },
+    { key = "protect", label = "Lock and strengthen a house 14 to 40 m away, then release it" },
     { key = "zombify", label = "Turn the bench companion into a zombie at Finish" },
 }
 

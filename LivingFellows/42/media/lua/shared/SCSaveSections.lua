@@ -67,6 +67,9 @@ local catalog = {
         diagnostic = "companion-life", resetWhenAbsent = true },
     { ownerKey = "People", field = "people", depth = 9, entries = 8192,
         diagnostic = "people", resetWhenAbsent = true },
+    -- An add-on's protected buildings (API 1.4 lf.places.protect).
+    { ownerKey = "PlaceProtection", field = "doorProtection", depth = 6, entries = 40960,
+        diagnostic = "door-protection", resetWhenAbsent = true },
 }
 
 local byOwner = {}
