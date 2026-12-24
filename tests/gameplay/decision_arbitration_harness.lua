@@ -484,17 +484,22 @@ end
 
 -- A work order scores below routine shelving, so shelving must stand aside:
 -- a barricade worker otherwise shelves its surplus with the job in hand.
-for _, mode in ipairs({ "shelving", "overload", "weapon" }) do
-    modules()
-    SC.Logistics.status = function()
-        return { shouldManage = true, overloaded = mode == "overload", weaponReady = mode == "weapon",
-            surplus = mode == "shelving" and { shelveOnly = true } or nil }
+-- Direct orders (Move Here, Check Room, Interact) score below it too: a
+-- companion sent somewhere shelved item by item until the order timed out.
+-- Overload, a pending gift and a ready weapon still come first.
+for _, orderName in ipairs({ "work", "move_to", "check_room", "interact" }) do
+    for _, mode in ipairs({ "shelving", "overload", "weapon" }) do
+        modules()
+        SC.Logistics.status = function()
+            return { shouldManage = true, overloaded = mode == "overload", weaponReady = mode == "weapon",
+                surplus = mode == "shelving" and { shelveOnly = true } or nil }
+        end
+        local candidates = D._evaluateForTests(actor, player, quiet(), order(orderName), healthy(), {}, {}, clock)
+        local selected = D._selectWithHysteresisForTests({}, candidates, clock)
+        local wanted = mode == "shelving" and "tactical" or "logistics"
+        check(selected and selected.kind == wanted, "a " .. orderName .. " order against " .. mode .. " selects "
+            .. wanted .. ": " .. tostring(selected and selected.kind))
     end
-    local candidates = D._evaluateForTests(actor, player, quiet(), order("work"), healthy(), {}, {}, clock)
-    local selected = D._selectWithHysteresisForTests({}, candidates, clock)
-    local wanted = mode == "shelving" and "tactical" or "logistics"
-    check(selected and selected.kind == wanted,
-        "a work order against " .. mode .. " selects " .. wanted .. ": " .. tostring(selected and selected.kind))
 end
 
 modules()

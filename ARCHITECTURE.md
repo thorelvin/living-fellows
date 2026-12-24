@@ -375,6 +375,13 @@ departure into `dead` (reason `retired`, the cleanup of a dead companion) or
 ending, so a later notice never rewrites the first. A joined Folk's death is
 also read from the member record (`alive = false`).
 
+Since 0.27.465 the API test bench (`tests/addons/api-test-bench`, never
+packaged) registers as API 1.4 and holds one row for every call and event of
+the full 1.4 surface. Rows for planned 1.4 steps skip, and a planned row fails
+once its call exists, so each later step replaces its row with a real test.
+`tests/api/bench_checks.lua` runs it in the add-on kit, and the live probe
+`-ApiBenchProbe` plays its hands-on rows in the game.
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop
@@ -389,7 +396,10 @@ Candidate offers run in their declared order before scoring and hysteresis.
 A feature with its own inputs can supply an offer through its owner module.
 Combat, medical and the main order choices use the shared decision context.
 Add a priority for each new offered kind and verify its insertion order in
-the decision-loop golden.
+the decision-loop golden. Routine shelving (`logistics_routine`, 74) outranks
+direct orders (`tactical_direct_order`, 56), so a recruited companion on stay,
+guard, work, move_to, check_room or interact is barred from shelving; since
+0.27.465 the last three are barred as well.
 
 The cleanup list runs after selection and before delegation. Each entry
 declares when it applies and how to handle failure. A cleanup can ignore a

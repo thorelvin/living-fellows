@@ -16048,6 +16048,9 @@ end
 Harness.probeFolkStatus = function(...)
     return externalProbe("SCFolkStatusProbe", ...)
 end
+Harness.probeApiBench = function(...)
+    return externalProbe("SCApiBenchProbe", ...)
+end
 
 Harness.probeStairCombat = function(...)
     return externalProbe("SCStairCombatProbe", ...)
@@ -16571,6 +16574,8 @@ local function tick()
         Harness.probeEncounter(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "api_folk_" then
         Harness.probeFolkStatus(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 10) == "api_bench_" then
+        Harness.probeApiBench(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "squad_combat_" then
         Harness.probeSquadCombat(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "stair_combat_" then
@@ -17635,6 +17640,8 @@ local function onGameStart()
         setPhase("api_encounter_load", Harness.startedAt)
     elseif Harness.config.folk_status_probe == "true" then
         setPhase("api_folk_load", Harness.startedAt)
+    elseif Harness.config.api_bench_probe == "true" then
+        setPhase("api_bench_load", Harness.startedAt)
     elseif Harness.config.squad_combat_probe == "true" then
         setPhase("squad_combat_setup", Harness.startedAt)
     elseif Harness.config.stair_combat_probe == "true" then

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.465 - API test bench for add-on authors
+
+Bridge protocol 42.22-isocompanion-41.
+
+- New for add-on authors, kept in the repository and never shipped with the mod: the LF API Test Bench, a test add-on with an in-game window. Run all calls every function and event of API 1.4, which keeps every 1.0 to 1.3 call, on the bench's own companion and stranger. Each row shows pass, fail, skip or waiting with the reason. Rows that need you say what to do: step out of a circle and back, finish a conversation, or pick an entry on the bench companion's right-click menu. Tests that hurt you, clear zombies or turn the bench companion into a zombie run only if ticked. `scripts\Install-ApiTestBench.ps1` installs it.
+- Calls planned for later API 1.4 steps are listed as not built yet. When a step builds one, its row fails until that step adds a real test.
+- Fixed, found by the bench: a companion with loose loot to put away kept shelving it item by item after you told them to move somewhere, check a room or use something, and only went once the shelving was done. An add-on's move could run out of time this way. Shelving no longer pulls a companion off one of those orders, as it already didn't for Stay, Guard and camp work. Too much weight, a gift and a weapon to hand over still come first.
+
 ## 0.27.464 - API 1.4 groundwork: Folk backgrounds, skills and status
 
 Bridge protocol 42.22-isocompanion-41.

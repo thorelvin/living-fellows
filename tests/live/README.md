@@ -202,6 +202,31 @@ joining `recruited` with the companion's ID (`folk.recruited` names the same
 ID); the companion keeps the perk levels, and trust is at least 37. Last, the
 player dismisses them, and they must read `left` with the same companion ID.
 
+`-ApiBenchProbe` runs the API test bench (`tests\addons\api-test-bench`,
+0.27.465) in the real game. The run copies the bench into the sandbox mods as
+`LFApiTestBench` and loads it after Living Fellows and before the harness, so
+it opens the 1.4 preview first. The probe removes loose items from the
+clone's overloaded player (the comb exchange needs room; a dropped pile would
+give the camp minutes of floor sorting), steps 6 m outside the camp
+when the player starts inside it (inside, stay is camp duty and idle behaviors
+wait behind camp work), ticks all three opt-in tests and presses Run all. It plays the player's part as the bench asks: it steps 8 m
+out of the watched circle and back, picks lines with the conversation window's
+own buttons, picks the bench topic under Check in on the companion's Talk tab
+and on the stranger's right-click menu (from 2 to 3 m away on a clear line),
+and clicks "Bench
+check" and "Bench: hold here" on the companion's real right-click menu. For
+the idle behavior it issues `set_scavenge` off, the command the panel's
+Scavenge when safe tick sends, since an add-on behavior scores just below the
+companion's own looting and shelving. It waits up to six
+more minutes for the sandbox camp's residents to take the bench job and
+activity, then presses Finish. Every row must pass. The only rows allowed to
+skip are a planned 1.4 step, the preview row, and these sandbox cases: the
+first save round trip, no camp, and reanimation turned off. The run's events
+must include each one the bench produces. Each row prints as
+`SC_API_BENCH|row|STATUS|id|detail`, each kept event as `SC_API_BENCH|event|`,
+and once a second, when it changes, the bench companion's order, activity,
+action owner and where its pencil is as `SC_API_BENCH|trace|`.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

@@ -1,0 +1,1179 @@
+-- SPDX-License-Identifier: MIT
+-- The bench's rows, in the order Run all takes them: every call and event
+-- of API 1.4, which keeps every 1.0 to 1.3 call. Each row names the call it
+-- tests, the API version that added it and how it runs:
+--   plan "all"     Run all queues it (hands-on rows arm and wait for you)
+--   plan "finish"  Finish queues it
+--   no plan        it fills in from events or from your own play
+-- A row's run(t) uses t.check, t.skip, t.wait and t.waitFor; a failed check
+-- ends the row with the message.
+local B = LFApiTestBench
+local API = require "LivingFellowsAPI"
+local lf, lf2 = B.lf, B.lf2
+local C = {}
+
+local function row(case) B.addRow(case) end
+
+-- Helpers -------------------------------------------------------------------
+
+function C.loaded(t, name)
+    local result = B.load[name]
+    t.check(result ~= nil, name .. " was never called at file load")
+    t.check(result.ok, name .. " was refused at file load: " .. tostring(result.reason)
+        .. (result.path and (" at " .. tostring(result.path)) or ""))
+    return result.value
+end
+
+-- A load-time call that had to be refused with this reason (and path).
+function C.refusedAtLoad(t, name, reason, path)
+    local result = B.load[name]
+    t.check(result ~= nil, name .. " was never called at file load")
+    t.check(not result.ok and result.reason == reason and (path == nil or result.path == path),
+        name .. ": got " .. tostring(result.ok) .. "/" .. tostring(result.reason) .. " at "
+            .. tostring(result.path) .. ", expected " .. reason .. (path and (" at " .. path) or ""))
+end
+
+-- A call made now that must be refused with this reason (and path).
+function C.refused(t, label, reason, path, ...)
+    local value, why, field = ...
+    t.check((value == nil or value == false) and why == reason and (path == nil or field == path),
+        label .. ": got " .. tostring(value) .. "/" .. tostring(why) .. " at " .. tostring(field)
+            .. ", expected " .. reason .. (path and (" at " .. path) or ""))
+end
+
+function C.position(object)
+    return math.floor(object:getX()), math.floor(object:getY()), math.floor(object:getZ())
+end
+
+function C.square(x, y, z)
+    local cell = getCell and getCell()
+    return cell and cell:getGridSquare(x, y, z)
+end
+
+-- A walkable square with nobody standing on it.
+function C.freeSquare(square)
+    if square == nil or not square:TreatAsSolidFloor() or not square:isFree(false) then return false end
+    local movers = square:getMovingObjects()
+    return movers == nil or movers:size() == 0
+end
+
+-- A free floor square on rings from inner to outer meters around (x, y),
+-- not in avoid (a set of "x:y" keys).
+function C.freeNear(x, y, z, inner, outer, avoid)
+    for radius = inner, outer do
+        for dx = -radius, radius do
+            for _, dy in ipairs({ -radius, radius }) do
+                for _, offset in ipairs({ { dx, dy }, { dy, dx } }) do
+                    local px, py = x + offset[1], y + offset[2]
+                    if not (avoid and avoid[px .. ":" .. py]) and C.freeSquare(C.square(px, py, z)) then
+                        return { x = px, y = py, z = z }
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- The farthest free square, inner to outer meters out, along a straight line
+-- from x, y with no wall, window or door between any two steps. A spot picked
+-- by distance alone can sit behind a wall, and the walk there becomes a climb.
+local DIRECTIONS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } }
+function C.clearLine(x, y, z, inner, outer, avoid)
+    for _, direction in ipairs(DIRECTIONS) do
+        local dx, dy = direction[1], direction[2]
+        local previous, best = C.square(x, y, z), nil
+        for step = 1, outer do
+            local square = C.square(x + dx * step, y + dy * step, z)
+            if not C.freeSquare(square) or previous:isBlockedTo(square) then break end
+            if dx ~= 0 and dy ~= 0 then
+                local side1, side2 = C.square(x + dx * step, y + dy * (step - 1), z), C.square(x + dx * (step - 1), y + dy * step, z)
+                if not side1 or not side2 or previous:isBlockedTo(side1) or previous:isBlockedTo(side2) then break end
+            end
+            local px, py = x + dx * step, y + dy * step
+            if step >= inner and not (avoid and avoid[px .. ":" .. py]) then best = { x = px, y = py, z = z } end
+            previous = square
+        end
+        if best then return best end
+    end
+end
+
+function C.actorOf(id)
+    local person = lf.people.get(id)
+    return person
+end
+
+-- Calls fn until it succeeds or gives a reason outside retry, for up to ms.
+function C.retry(t, ms, retry, fn)
+    local deadline = B.now() + ms
+    while true do
+        local value, why, field = fn()
+        if value ~= nil and value ~= false then return value, why, field end
+        if not retry[why] or B.now() > deadline then return value, why, field end
+        t.wait(1000)
+    end
+end
+
+function C.watch(event, fn)
+    B.listeners[#B.listeners + 1] = { event = event, fn = fn }
+end
+
+function C.assist(name, ...)
+    local helper = B.assist and B.assist[name]
+    if type(helper) == "function" then pcall(helper, ...) end
+end
+
+local BUSY = { companion_busy = true, danger_nearby = true, person_busy = true }
+local SPEECH = { speech_cooldown = true, speech_limit_reached = true, speech_unavailable = true }
+
+-- File load and plain calls ------------------------------------------------
+
+row { id = "API.version", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    t.check(type(API.version) == "string" and string.match(API.version, "^%d+%.%d+$") ~= nil,
+        "API.version is " .. tostring(API.version))
+    t.check(type(API.deprecated) == "table", "API.deprecated is " .. type(API.deprecated))
+    t.note("API " .. API.version .. "; API.deprecated is a table")
+end }
+
+row { id = "API.supports", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    for _, version in ipairs({ "1.0", "1.1", "1.2", "1.3" }) do
+        t.check(API.supports(version) == true, version .. " must be supported")
+    end
+    t.check(API.supports("2.0") == false and API.supports("1.99") == false, "a newer version must not be supported")
+    t.check(API.supports("one") == false and API.supports(5) == false, "a malformed version must not be supported")
+    if B.previewOpen then
+        t.check(API.supports("1.4") == false, "the 1.4 preview must not change API.supports")
+    end
+    t.note("1.0 to 1.3 supported; 2.0, 1.99 and bad input not")
+end }
+
+row { id = "API.addon", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "API.addon")
+    C.loaded(t, "API.addon second")
+    C.refusedAtLoad(t, "addon:taken", "addon_id_taken", "id")
+    C.refusedAtLoad(t, "addon:id", "addon_id_invalid", "id")
+    C.refusedAtLoad(t, "addon:definition", "addon_definition_invalid", "definition")
+    C.refusedAtLoad(t, "addon:name", "addon_name_invalid", "name")
+    C.refusedAtLoad(t, "addon:version", "addon_version_invalid", "version")
+    C.refusedAtLoad(t, "addon:api", "addon_api_invalid", "api")
+    C.refusedAtLoad(t, "addon:unsupported", "api_version_unsupported", "api")
+    C.refused(t, "a registration after the seal", "api_sealed", nil,
+        API.addon { id = "lf-test.bench-late", name = "Late", version = "1.0.0", api = "1.3" })
+    t.note("two add-ons registered as API 1.4; 7 bad definitions and a late one refused")
+end }
+
+row { id = "API.addons", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    local list = API.addons()
+    t.check(type(list) == "table", "API.addons returned " .. type(list))
+    local found, previous = {}, nil
+    for _, entry in ipairs(list) do
+        t.check(previous == nil or previous < entry.id, "API.addons is not sorted by ID at " .. tostring(entry.id))
+        previous = entry.id
+        found[entry.id] = entry
+    end
+    local main, second = found[B.id], found[B.id2]
+    t.check(main and main.name == "LF API Test Bench" and main.version == B.version,
+        "the bench is missing or wrong: " .. B.describe(main))
+    t.check(second and second.version == B.version, "the second bench add-on is missing: " .. B.describe(second))
+    local count = #list
+    list[count + 1] = { id = "changed" }
+    t.check(#API.addons() == count, "API.addons did not return a fresh list")
+    t.note(count .. " add-ons listed, sorted; both bench entries correct")
+end }
+
+row { id = "lf.isActive", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    t.check(lf.isActive() == true, "the bench handle is not active")
+    t.check(lf2 ~= nil and lf2.isActive() == true, "the second handle is not active")
+    t.note("both handles active")
+end }
+
+row { id = "lf.voice.define", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    local topic = C.loaded(t, "voice.define")
+    t.check(topic == B.id .. ":hello", "the topic is " .. tostring(topic) .. ", expected " .. B.id .. ":hello")
+    C.refusedAtLoad(t, "voice.define:bad", "voice_name_invalid")
+    t.note("defined " .. topic .. "; a bad name refused")
+end }
+
+row { id = "lf.voice.extend", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "voice.extend")
+    C.refusedAtLoad(t, "voice.extend:bad", "voice_topic_not_public")
+    t.note("extended ambient.fog; an unknown topic refused")
+end }
+
+row { id = "lf.events.on", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    local count = 0
+    for _, name in ipairs(B.eventOrder) do
+        if B.eventAllowed(name) then
+            C.loaded(t, "events.on:" .. name)
+            count = count + 1
+        end
+    end
+    C.refusedAtLoad(t, "events.on:unknown", "event_not_public")
+    C.refusedAtLoad(t, "events.on:callback", "event_callback_invalid")
+    C.loaded(t, "events.on2:order.changed")
+    t.note(count .. " events subscribed; an unknown event and a bad callback refused")
+end }
+
+row { id = "lf.events.off", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    t.check(lf2 ~= nil, "the second bench add-on did not register")
+    t.check(lf2.events.off("order.changed") == true, "off did not accept order.changed")
+    C.refused(t, "off for an unknown event", "event_not_public", nil, lf2.events.off("no.such.event"))
+    t.check(lf2.events.on("order.changed", function() B.heard2 = true end) == true,
+        "on after off was refused")
+    t.note("off and on again on the second add-on; an unknown event refused")
+end }
+
+row { id = "lf.save.data", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.refusedAtLoad(t, "save.data:bad", "save_data_invalid", "defaults")
+    C.refusedAtLoad(t, "save.data:function", "save_data_invalid", "defaults")
+    local root = C.loaded(t, "save.data")
+    t.check(type(root) == "table" and root == B.saved, "save.data did not return the bench's root table")
+    C.refusedAtLoad(t, "save.data:again", "save_section_taken")
+    C.refusedAtLoad(t, "save.section:after-data", "save_section_taken")
+    t.check(type(root.runs) == "number" and type(root.token) == "string" and type(root.seen) == "table",
+        "the root lost a default field: " .. B.describe(root))
+    t.note("root table kept, defaults present; bad defaults and a second section refused")
+end }
+
+row { id = "lf.save.section", since = "1.0", plan = "all", loadRow = true, run = function(t)
+    t.check(lf2 ~= nil, "the second bench add-on did not register")
+    C.refusedAtLoad(t, "save.section:bad", "save_section_invalid")
+    C.loaded(t, "save.section")
+    C.refusedAtLoad(t, "save.section:again", "save_section_taken")
+    t.note("one section on the second add-on; a bad and a second section refused")
+end }
+
+row { id = "save round trip", since = "1.0", plan = "all", run = function(t)
+    local file, loaded, old = B.fileRecord, B.loaded or {}, B.loaded2 or {}
+    if type(file) ~= "table" or not tonumber(file.runs) then
+        t.skip("first run in this game: press Run all, save, quit, load the game, then Run all again")
+    end
+    local fileRuns, savedRuns = tonumber(file.runs), tonumber(loaded.runs) or 0
+    if savedRuns < fileRuns then
+        t.skip("the last Run all (" .. fileRuns .. ") was not saved; this save holds run " .. savedRuns
+            .. ". Save after a Run all to test the round trip")
+    end
+    t.check(savedRuns == fileRuns and loaded.token == file.token, "save.data restored run " .. savedRuns
+        .. " (" .. tostring(loaded.token) .. "); the last run written was " .. fileRuns .. " (" .. tostring(file.token) .. ")")
+    t.check(old.token == file.token, "save.section restored " .. tostring(old.token) .. ", expected "
+        .. tostring(file.token))
+    t.note("both sections restored run " .. fileRuns .. " (" .. file.token .. ") from the save")
+end }
+
+row { id = "lf.jobs.define", since = "1.1", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "jobs.define")
+    C.refusedAtLoad(t, "jobs.define:bad", "job_affinity_invalid", "affinity")
+    t.note("queued " .. B.id .. ":look_around; empty affinity refused")
+end }
+
+row { id = "lf.downtime.define", since = "1.1", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "downtime.define")
+    C.refusedAtLoad(t, "downtime.define:bad", "downtime_family_invalid", "family")
+    t.note("queued " .. B.id .. ":stretch; an unknown family refused")
+end }
+
+row { id = "lf.supplies.define", since = "1.2", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "supplies.define")
+    C.refusedAtLoad(t, "supplies.define:bad", "supply_items_invalid", "items")
+    t.note("queued Bench supplies; an empty item list refused")
+end }
+
+row { id = "lf.folk.define", since = "1.2", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "folk.define")
+    C.refusedAtLoad(t, "folk.define:bad", "folk_definition_invalid", "skills.Carpentry")
+    t.note("queued Quinn Bench with a background, skills and starting trust; a shown skill name refused")
+end }
+
+row { id = "lf.folk.get", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local status, why = lf.folk.get("quinn")
+    t.check(type(status) == "table", "folk.get(quinn) refused: " .. tostring(why))
+    local states = { waiting = true, active = true, recruited = true, left = true, dead = true, retired = true }
+    t.check(status.folk == B.id .. ":quinn" and states[status.state] and type(status.stage) == "string"
+        and type(status.met) == "boolean", "unexpected status " .. B.describe(status))
+    C.refused(t, "folk.get(nobody)", "folk_not_found", nil, lf.folk.get("nobody"))
+    C.refused(t, "folk.get with a full ID", "folk_not_found", nil, lf.folk.get(B.id .. ":quinn"))
+    t.note("Quinn Bench is " .. status.state .. " (stage " .. status.stage .. "); unknown names refused")
+end }
+
+row { id = "lf.behaviors.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "behaviors.define")
+    C.refusedAtLoad(t, "behaviors.define:bad", "behavior_invalid", "tier")
+    t.note("queued " .. B.id .. ":pause; a bad tier refused. The behavior row below runs it")
+end }
+
+row { id = "lf.interactions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "interactions.define")
+    C.refusedAtLoad(t, "interactions.define:bad", "interaction_invalid")
+    t.note("queued Bench check; a definition without callbacks refused. The menu row below runs it")
+end }
+
+row { id = "lf.orders.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "orders.define")
+    C.refusedAtLoad(t, "orders.define:bad", "order_invalid", "menu")
+    t.note("queued Bench: hold here; an unknown menu refused. The menu row below runs it")
+end }
+
+row { id = "lf.targets.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "targets.define")
+    C.refusedAtLoad(t, "targets.define:bad", "target_rule_invalid", "rule")
+    t.note("queued an ignore rule; a bad rule refused. Not tested in a fight: the bench never marks zombies")
+end }
+
+row { id = "lf.timedActions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "timedActions.define")
+    C.refusedAtLoad(t, "timedActions.define:bad", "timed_action_invalid")
+    t.note("queued " .. B.id .. ":pause; a definition without start refused")
+end }
+
+row { id = "lf.dialogue.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "dialogue.define")
+    C.loaded(t, "dialogue.define:topic")
+    C.refusedAtLoad(t, "dialogue.define:bad", "dialogue_invalid")
+    t.note("queued a conversation and a topic; a missing start node refused")
+end }
+
+row { id = "lf.tasks.every", since = "1.0", plan = "all", timeoutMs = 20000, run = function(t)
+    C.loaded(t, "tasks.every")
+    C.refusedAtLoad(t, "tasks.every:bad", "task_interval_invalid", "intervalMs")
+    local start = B.beats
+    t.waitFor(function() return B.beats >= start + 2 end, 10000, "the 1 s task to run twice")
+    t.note("ran " .. (B.beats - start) .. " times in the wait; 10 ms interval refused")
+end }
+
+row { id = "lf.camp.get", since = "1.1", plan = "all", run = function(t)
+    local camp = lf.camp.get()
+    if camp == nil then t.skip("no active camp in this game. Claim a camp to test the snapshot") end
+    t.check(type(camp.id) == "string" and type(camp.active) == "boolean"
+        and type(camp.outdoorWorkAllowed) == "boolean", "bad camp fields: " .. B.describe(camp))
+    t.check(type(camp.center) == "table" and type(camp.center.x) == "number", "bad camp center")
+    t.check(type(camp.residents) == "table" and type(camp.areas) == "table", "residents or areas missing")
+    local previous
+    for _, resident in ipairs(camp.residents) do
+        t.check(previous == nil or previous < resident.id, "residents are not sorted by ID")
+        previous = resident.id
+    end
+    camp.residents[#camp.residents + 1] = { id = "changed" }
+    local again = lf.camp.get()
+    t.check(again and #again.residents == #camp.residents - 1, "camp.get did not return a fresh copy")
+    t.note("camp " .. camp.id .. ": " .. #again.residents .. " residents, " .. #again.areas .. " areas")
+end }
+
+row { id = "lf.places.describe", since = "1.4", plan = "all", needs = "player", run = function(t)
+    local x, y, z = C.position(B.player())
+    local place, why = lf.places.describe({ x = x, y = y, z = z })
+    t.check(type(place) == "table", "describe refused: " .. tostring(why))
+    t.check(type(place.kind) == "string" and type(place.text) == "string" and place.text ~= "",
+        "bad description " .. B.describe(place))
+    C.refused(t, "a point with a fraction", "place_invalid", "point.x", lf.places.describe({ x = x + 0.5, y = y }))
+    t.note("here: " .. place.text .. " (" .. place.kind .. ")")
+end }
+
+row { id = "lf.player.think", since = "1.4", plan = "all", needs = "player", timeoutMs = 30000, run = function(t)
+    C.refused(t, "an empty thought", "think_invalid", "text", lf.player.think(""))
+    local shown, why = C.retry(t, 20000, { think_cooldown = true }, function()
+        return lf.player.think("Just a quick test. Nothing to see here.")
+    end)
+    t.check(shown == true, "think refused: " .. tostring(why))
+    t.note("a thought showed above you; an empty one refused")
+end }
+
+-- The bench people ------------------------------------------------------------
+
+-- Environmental refusals skip the people rows instead of failing them.
+C.PLACE = { companion_limit_reached = true, square_unsafe = true, square_unavailable = true,
+    spawn_limit_reached = true }
+
+function C.settled(person)
+    if person.id or person.reason then return true end
+    local state, detail = lf.people.spawnStatus(person.request)
+    if state == "spawned" then person.id = detail; return true end
+    if state == "failed" then person.reason, person.why = tostring(detail), detail; return true end
+end
+
+-- Spawns one bench person on a free square 2 to 6 m from the player: an
+-- appearing person needs an empty square with no zombie within 3 m, so a
+-- refused square moves on to the next one (up to six). Keeps a person left
+-- from an earlier run.
+function C.spawn(t, role, request)
+    local existing = lf.people.find(request.key)
+    if existing and lf.people.get(existing) then
+        B.people[role] = { id = existing, reused = true }
+        return
+    end
+    local x, y, z = C.position(B.player())
+    local tried, person = {}, nil
+    for attempt = 1, 6 do
+        local spot = C.clearLine(x, y, z, 2, 6, tried)
+        if not spot then break end
+        tried[spot.x .. ":" .. spot.y] = true
+        request.at = spot
+        local handle, why, field = lf.people.spawn(request)
+        if handle then
+            person = { request = handle, attempts = attempt }
+            B.people[role] = person
+            t.waitFor(function() return C.settled(person) end, 45000, "the " .. role .. " spawn to finish")
+            if person.id or person.why ~= "square_unsafe" then return end
+        else
+            person = { reason = tostring(why) .. (field and (" at " .. field) or ""), why = why, attempts = attempt }
+            B.people[role] = person
+            if why ~= "square_unsafe" then return end
+        end
+        person.failed = (person.failed or 0) + 1
+    end
+    if not person then
+        B.people[role] = { reason = "no free square 2 to 6 m from you in a straight line", why = "square_unavailable" }
+    end
+end
+
+row { id = "lf.people.spawn", since = "1.3", plan = "all", needs = "player", timeoutMs = 300000, run = function(t)
+    C.refused(t, "an empty request", "spawn_invalid", nil, lf.people.spawn({}))
+    B.people = {}
+    C.spawn(t, "hand", { key = "hand", how = "appear", recruited = true,
+        identity = { forename = "Avery", surname = "Bench", gender = "female", background = "carpenter",
+            personality = "practical" },
+        kit = { "Base.Comb" }, skills = { Doctor = 3 }, relationship = { trust = 30, bond = 10 } })
+    local stranger = { key = "stranger", how = "appear", recruited = false,
+        identity = { forename = "Morgan", surname = "Bench", gender = "male" }, stayGameHours = 4,
+        -- A recruit check makes the stranger guarded; lf.people.setCanRecruit
+        -- replaces the check of a guarded stranger only.
+        canRecruit = function(context) B.recruitAsked = context; return false end }
+    -- With Clear zombies ticked, the stranger's arrival clears 5 m first.
+    if B.options.clear then stranger.clear = 5 end
+    C.spawn(t, "stranger", stranger)
+    local hand, stranger = B.people.hand, B.people.stranger
+    for role, person in pairs(B.people) do
+        if not person.id and not C.PLACE[person.why] then
+            t.check(false, role .. " spawn failed: " .. tostring(person.reason))
+        end
+    end
+    if not hand.id and not stranger.id then
+        t.skip("no room or no safe square: companion " .. tostring(hand.reason) .. ", stranger " .. tostring(stranger.reason))
+    end
+    -- Only the last request of each person is still owned by a live row.
+    for role, person in pairs(B.people) do
+        if person.request and not person.id then person.request = nil end
+    end
+    for role, person in pairs(B.people) do
+        if person.request then
+            local finished = t.waitFor(function() return B.findEvent("spawn.finished", { request = person.request }) end,
+                10000, "spawn.finished for the " .. role)
+            t.check(finished.source == B.id and finished.key == role and finished.how == "appear",
+                "spawn.finished for the " .. role .. " is wrong: " .. B.describe(finished))
+        end
+    end
+    if hand.request and hand.id then
+        t.waitFor(function() return B.findEvent("companion.recruited", { companion = hand.id }) end, 10000,
+            "companion.recruited for the bench companion")
+    end
+    t.note("companion " .. tostring(hand.id or hand.reason) .. (hand.reused and " (kept from last run)" or "")
+        .. ", stranger " .. tostring(stranger.id or stranger.reason) .. (stranger.reused and " (kept)" or "")
+        .. (B.options.clear and "; the stranger's arrival cleared 5 m" or ""))
+end }
+
+row { id = "lf.people.spawnStatus", since = "1.3", plan = "all", run = function(t)
+    local checked = 0
+    for role, person in pairs(B.people) do
+        if person.request then
+            local state, detail = lf.people.spawnStatus(person.request)
+            t.check(state == "spawned" and detail == person.id or state == "failed" and person.reason ~= nil,
+                role .. " status " .. tostring(state) .. "/" .. tostring(detail))
+            checked = checked + 1
+        end
+    end
+    if checked == 0 then t.skip("both bench people were kept from the last run; no new request to read") end
+    local unknown, unknownWhy = lf.people.spawnStatus(987654)
+    t.check(unknown == "failed" and unknownWhy == "spawn_not_found",
+        "an unknown handle reads " .. tostring(unknown) .. "/" .. tostring(unknownWhy))
+    t.note(checked .. " requests read back; an unknown handle refused")
+end }
+
+row { id = "lf.people.find", since = "1.3", plan = "all", needs = "hand", run = function(t)
+    t.check(lf.people.find("hand") == B.personId("hand"), "find(hand) is " .. tostring(lf.people.find("hand")))
+    local stranger = B.personId("stranger")
+    if stranger then t.check(lf.people.find("stranger") == stranger, "find(stranger) is wrong") end
+    t.check(lf.people.find("nobody") == nil, "find(nobody) found someone")
+    t.note("both keys found; an unused key is nil")
+end }
+
+row { id = "lf.people.get", since = "1.3", plan = "all", needs = "hand", run = function(t)
+    local hand = lf.people.get(B.personId("hand"))
+    t.check(hand and hand.recruited == true and hand.source == B.id and hand.key == "hand" and hand.alive == true,
+        "the companion's snapshot is wrong: " .. B.describe(hand))
+    local strangerId = B.personId("stranger")
+    if strangerId then
+        local stranger = lf.people.get(strangerId)
+        t.check(stranger and stranger.recruited == false and stranger.key == "stranger" and stranger.order == nil,
+            "the stranger's snapshot is wrong: " .. B.describe(stranger))
+    end
+    t.check(lf.people.get("sc-nobody") == nil, "get(sc-nobody) returned someone")
+    t.note("companion recruited, stranger neutral with no order; an unknown ID is nil")
+end }
+
+row { id = "lf.people.setCanRecruit", since = "1.3", plan = "all", needs = "stranger", run = function(t)
+    C.refused(t, "a non-function check", "can_recruit_invalid", nil, lf.people.setCanRecruit("stranger", 5))
+    C.refused(t, "an unknown key", "person_not_found", "key", lf.people.setCanRecruit("nobody", function() return false end))
+    local accepted, why = lf.people.setCanRecruit("stranger", function(context)
+        B.recruitAsked = context
+        return false
+    end)
+    t.check(accepted == true, "setCanRecruit refused: " .. tostring(why))
+    if B.people.hand and B.people.hand.id then
+        C.refused(t, "a companion's key (not a guarded stranger)", "person_not_found", "key",
+            lf.people.setCanRecruit("hand", function() return false end))
+    end
+    t.note("the guarded stranger's recruit check replaced (it says no); bad calls and a companion's key refused")
+end }
+
+-- The bench companion ---------------------------------------------------------
+
+row { id = "lf.companions.list", since = "1.0", plan = "all", needs = "hand", run = function(t)
+    local id, list = B.personId("hand"), lf.companions.list()
+    local found, previous = false, nil
+    for _, entry in ipairs(list) do
+        t.check(previous == nil or previous < entry, "the list is not sorted at " .. tostring(entry))
+        previous = entry
+        if entry == id then found = true end
+    end
+    t.check(found, "the bench companion " .. tostring(id) .. " is not listed")
+    list[#list + 1] = "changed"
+    t.check(#lf.companions.list() == #list - 1, "list did not return a fresh copy")
+    t.note(#list - 1 .. " companions, sorted, bench companion included")
+end }
+
+row { id = "lf.companions.get", since = "1.0", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    local companion = lf.companions.get(id)
+    t.check(type(companion) == "table" and companion.id == id, "get returned " .. B.describe(companion))
+    t.check(type(companion.name) == "string" and string.find(companion.name, "Avery", 1, true) ~= nil,
+        "the name is " .. tostring(companion.name))
+    t.check(companion.alive == true and type(companion.order) == "string" and type(companion.onTrip) == "boolean",
+        "alive, order or onTrip is wrong: " .. B.describe(companion))
+    t.check(companion.source == B.id and companion.key == "hand", "source or key is wrong: " .. B.describe(companion))
+    t.check(type(companion.skills) == "table" and companion.skills.Doctor == 3,
+        "the spawned skill Doctor 3 reads " .. tostring(companion.skills and companion.skills.Doctor))
+    local bond = companion.relationship
+    t.check(type(bond) == "table" and type(bond.trust) == "number" and type(bond.bond) == "number"
+        and type(bond.score) == "number" and type(bond.tier) == "string",
+        "the 1.4 relationship block is wrong: " .. B.describe(bond))
+    if not B.people.hand.reused then
+        t.check(bond.trust == 30 and bond.bond == 10, "the spawn's starting relationship 30/10 reads "
+            .. tostring(bond.trust) .. "/" .. tostring(bond.bond))
+    end
+    t.check(lf.companions.get("sc-nobody") == nil, "get(sc-nobody) returned someone")
+    t.note(companion.name .. ", order " .. companion.order .. ", Doctor 3 and trust " .. bond.trust
+        .. "/bond " .. bond.bond .. " (" .. bond.tier .. ") as spawned")
+end }
+
+row { id = "lf.companions.adjust", since = "1.3", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "health 500", "adjustment_invalid", "health", lf.companions.adjust(id, { health = 500 }))
+    C.refused(t, "an unknown companion", "companion_not_found", nil, lf.companions.adjust("sc-nobody", { health = 1 }))
+    local measured, why = lf.companions.adjust(id, { needs = { fatigue = 0.1 }, skills = { Doctor = 1 } })
+    t.check(type(measured) == "table", "adjust refused: " .. tostring(why))
+    t.check(measured.skills and measured.skills.Doctor == 1, "Doctor did not rise by one: " .. B.describe(measured))
+    t.check(measured.needs and type(measured.needs.fatigue) == "number" and measured.needs.fatigue > 0,
+        "fatigue did not rise: " .. B.describe(measured))
+    local text = "fatigue +" .. string.sub(tostring(measured.needs.fatigue), 1, 5) .. ", Doctor +1"
+    local trust, trustWhy, trustField = lf.companions.adjust(id, { trust = 3 })
+    if trustWhy == "relationship_limit_reached" and B.people.hand.reused then
+        t.note(text .. "; trust skipped: earlier runs spent this companion's budget for today")
+        return
+    end
+    t.check(type(trust) == "table" and trust.trust == 3, "trust +3 measured " .. B.describe(trust)
+        .. " (" .. tostring(trustWhy) .. " at " .. tostring(trustField) .. ")")
+    local event = t.waitFor(function() return B.findEvent("relationship.changed", { id = id }) end, 8000,
+        "relationship.changed")
+    -- The day's budget is 10 trust per companion across add-ons; 3 is spent.
+    C.refused(t, "trust +10 over the daily budget", "relationship_limit_reached", "trust",
+        lf.companions.adjust(id, { trust = 10 }))
+    t.note(text .. ", trust +3 (now " .. event.trust .. ", " .. event.tier .. "); +10 more refused by the daily budget")
+end }
+
+row { id = "lf.inventory.list", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "an unknown companion", "companion_not_found", nil, lf.inventory.list("sc-nobody"))
+    local items, why = lf.inventory.list(id)
+    t.check(type(items) == "table", "list refused: " .. tostring(why))
+    local combs = 0
+    for _, item in ipairs(items) do
+        if item.type == "Base.Comb" then combs = item.count end
+    end
+    t.check(combs >= 1, "the spawned comb is not listed: " .. B.describe(items))
+    t.note(#items .. " item types, " .. combs .. " comb(s)")
+end }
+
+function C.combs(id)
+    for _, item in ipairs(lf.inventory.list(id) or {}) do
+        if item.type == "Base.Comb" then return item.count end
+    end
+    return 0
+end
+
+row { id = "lf.inventory.exchange", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+    local id = B.personId("hand")
+    local run = tostring(B.saved and B.saved.runs or 0)
+    local take, give = "bench-take-" .. run, "bench-give-" .. run
+    C.refused(t, "a bad receipt", "exchange_invalid", "receipt",
+        lf.inventory.exchange(id, { receipt = "Bad Receipt", toPlayer = { "Base.Comb" } }))
+    local before = C.combs(id)
+    t.check(before >= 1, "the companion has no comb to hand over")
+    local receipt, why = C.retry(t, 30000, { exchange_busy = true, danger_nearby = true, companion_too_far = true,
+        pending = true }, function()
+        return lf.inventory.exchange(id, { receipt = take, toPlayer = { "Base.Comb" } })
+    end)
+    if why == "receipt_limit_reached" then t.skip("this save holds 64 bench receipts; use a new game") end
+    t.check(why ~= "inventory_full", "you carry too much to take a comb: drop something and run it again")
+    t.check(receipt == take, "taking the comb failed: " .. tostring(why))
+    t.check(C.combs(id) == before - 1, "the companion still has " .. C.combs(id) .. " combs")
+    t.check(lf.inventory.exchange(id, { receipt = take, toPlayer = { "Base.Comb" } }) == take
+        and C.combs(id) == before - 1, "repeating the receipt moved the comb again")
+    C.refused(t, "the same receipt for other items", "receipt_conflict", "receipt",
+        lf.inventory.exchange(id, { receipt = take, toPlayer = { "Base.Nails" } }))
+    local event = t.waitFor(function() return B.findEvent("inventory.transferred", { receipt = take }) end, 8000,
+        "inventory.transferred")
+    t.check(event.id == id and event.toPlayer[1] == "Base.Comb" and #event.toPerson == 0,
+        "inventory.transferred is wrong: " .. B.describe(event))
+    local back, backWhy = C.retry(t, 20000, { exchange_busy = true, danger_nearby = true, companion_too_far = true,
+        pending = true }, function()
+        return lf.inventory.exchange(id, { receipt = give, toPerson = { "Base.Comb" } })
+    end)
+    t.check(back == give, "giving the comb back failed: " .. tostring(backWhy))
+    t.check(C.combs(id) == before, "the companion ended with " .. C.combs(id) .. " combs, expected " .. before)
+    B.receipt = take
+    t.note("took a comb and gave it back; a repeat moved nothing; a conflicting receipt refused")
+end }
+
+row { id = "lf.inventory.status", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    if not B.receipt then t.skip("needs the exchange row first") end
+    t.check(lf.inventory.status(B.receipt) == "committed", "status is " .. tostring(lf.inventory.status(B.receipt)))
+    t.check(lf.inventory.status("bench-never-used") == "unknown", "an unused receipt is not unknown")
+    t.note(B.receipt .. " committed; an unused receipt unknown")
+end }
+
+row { id = "lf.voice.say", since = "1.0", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "an unknown topic", "voice_topic_not_public", nil, lf.voice.say(id, "no.such.topic"))
+    C.refused(t, "an unknown companion", "companion_not_found", nil, lf.voice.say("sc-nobody", B.topic))
+    local spoken, why = C.retry(t, 45000, SPEECH, function() return lf.voice.say(id, B.topic) end)
+    t.check(spoken == true, "say refused: " .. tostring(why))
+    t.note("the bench companion said a bench line")
+end }
+
+row { id = "lf.companions.emote", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "an unknown emote", "emote_invalid", nil, lf.companions.emote(id, "moonwalk"))
+    local played, why = C.retry(t, 20000, BUSY, function() return lf.companions.emote(id, "wavehi") end)
+    t.check(played == true, "emote refused: " .. tostring(why))
+    local text = "the companion waved"
+    local stranger = B.personId("stranger")
+    if stranger then
+        t.wait(3000)
+        local waved, strangerWhy = C.retry(t, 20000, BUSY, function() return lf.companions.emote(stranger, "wavehi") end)
+        t.check(waved == true, "the stranger's emote refused: " .. tostring(strangerWhy))
+        text = text .. " and so did the stranger"
+    end
+    t.note(text .. "; an unknown emote refused")
+end }
+
+row { id = "lf.companions.order", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "an unknown order", "order_invalid", nil, lf.companions.order(id, "dance"))
+    C.refused(t, "an unknown companion", "companion_not_found", nil, lf.companions.order("sc-nobody", "stay"))
+    local accepted, why = C.retry(t, 15000, { order_refused = true }, function() return lf.companions.order(id, "stay") end)
+    t.check(accepted == true, "stay refused: " .. tostring(why))
+    -- Inside a camp, stay is camp duty: the order reads base_duty.
+    local event = t.waitFor(function()
+        return B.findEvent("order.changed", { companion = id, order = "stay" })
+            or B.findEvent("order.changed", { companion = id, order = "base_duty" })
+    end, 8000, "order.changed to stay")
+    local state = lf.companions.get(id)
+    t.check(state and state.order == event.order, "the companion reads " .. tostring(state and state.order)
+        .. " but order.changed said " .. event.order)
+    t.note("ordered to stay" .. (event.order == "base_duty" and " (inside the camp: camp duty)" or "")
+        .. "; order.changed seen; an unknown order refused")
+end }
+
+function C.moveCall(t, id, target, label)
+    local result = {}
+    local handle, why, field = C.retry(t, 20000, BUSY, function()
+        return lf.companions.moveTo(id, target, function(payload) result.finished = payload end)
+    end)
+    t.check(handle ~= nil, label .. " refused: " .. tostring(why) .. (field and (" at " .. field) or ""))
+    result.handle = handle
+    return result
+end
+
+row { id = "lf.companions.moveTo", since = "1.4", plan = "all", needs = "hand", timeoutMs = 90000, run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "a fractional point", "move_invalid", "target.x",
+        lf.companions.moveTo(id, { x = 1.5, y = 1, z = 0 }))
+    local person = lf.people.get(id)
+    local x, y, z = math.floor(person.x), math.floor(person.y), math.floor(person.z)
+    local spot = C.clearLine(x, y, z, 3, 6)
+    t.check(spot ~= nil, "no free square 3 to 6 m from the companion in a straight line")
+    local move = C.moveCall(t, id, spot, "moveTo")
+    local state = lf.companions.moveStatus(move.handle)
+    B.movePending = state
+    t.waitFor(function() return move.finished end, 60000, "the move to finish")
+    t.check(move.finished.outcome == "arrived", "the move ended " .. B.describe(move.finished))
+    local event = t.waitFor(function() return B.findEvent("move.finished", { handle = move.handle }) end, 8000,
+        "move.finished")
+    t.check(event.outcome == "arrived" and event.id == id, "move.finished is wrong: " .. B.describe(event))
+    B.lastMove = move.handle
+    t.note("walked " .. math.floor(math.sqrt((spot.x - x) ^ 2 + (spot.y - y) ^ 2)) .. " m and arrived; callback and event agree")
+end }
+
+row { id = "lf.companions.moveStatus", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    if not B.lastMove then t.skip("needs the moveTo row first") end
+    t.check(B.movePending == "pending", "status right after moveTo was " .. tostring(B.movePending))
+    t.check(lf.companions.moveStatus(B.lastMove) == "arrived", "status after arriving is "
+        .. tostring(lf.companions.moveStatus(B.lastMove)))
+    C.refused(t, "an unknown handle", "move_not_found", nil, lf.companions.moveStatus("lf-move:0:0"))
+    t.note("pending, then arrived; an unknown handle refused")
+end }
+
+row { id = "lf.companions.moveTo route", since = "1.4", plan = "all", needs = "hand", timeoutMs = 120000, run = function(t)
+    local id = B.personId("hand")
+    local person = lf.people.get(id)
+    local x, y, z = math.floor(person.x), math.floor(person.y), math.floor(person.z)
+    local first = C.freeNear(x, y, z, 2, 5)
+    t.check(first ~= nil, "no free square near the companion")
+    first.say = "First stop. Moving on."
+
+    local second = C.freeNear(first.x, first.y, z, 2, 5, { [x .. ":" .. y] = true, [first.x .. ":" .. first.y] = true })
+    t.check(second ~= nil, "no second free square")
+    second.wait, second.emote = 1, "wavehi"
+    local move = C.moveCall(t, id, { points = { first, second } }, "a two-stop route")
+    t.waitFor(function() return move.finished end, 90000, "the route to finish")
+    t.check(move.finished.outcome == "arrived", "the route ended " .. B.describe(move.finished))
+    local one = B.findEvent("move.reached", { handle = move.handle, point = 1 })
+    local two = B.findEvent("move.reached", { handle = move.handle, point = 2 })
+    t.check(one and two and one.round == 1, "move.reached missing: point 1 " .. B.describe(one) .. ", point 2 " .. B.describe(two))
+    t.check(one.talk == "said", "the first stop's line: talk " .. tostring(one.talk) .. " (" .. tostring(one.talkReason) .. ")")
+    t.note("two stops reached: a line at the first, a wait and a wave at the second; arrived")
+end }
+
+row { id = "lf.companions.stopMove", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+    local id = B.personId("hand")
+    local person = lf.people.get(id)
+    local x, y, z = math.floor(person.x), math.floor(person.y), math.floor(person.z)
+    local a = C.freeNear(x, y, z, 3, 6)
+    local b = a and C.freeNear(x, y, z, 3, 6, { [a.x .. ":" .. a.y] = true })
+    t.check(a and b, "no two free squares near the companion")
+    local move = C.moveCall(t, id, { points = { a, b }, loop = true }, "a loop")
+    t.wait(2500)
+    t.check(lf.companions.moveStatus(move.handle) == "pending", "the loop is not running")
+    local stopped, why = lf.companions.stopMove(move.handle)
+    t.check(stopped == true, "stopMove refused: " .. tostring(why))
+    local state, reason = lf.companions.moveStatus(move.handle)
+    t.check(state == "interrupted" and reason == "move_stopped", "after stopping: " .. tostring(state) .. "/" .. tostring(reason))
+    C.refused(t, "stopping twice", "move_not_found", nil, lf.companions.stopMove(move.handle))
+    t.waitFor(function() return move.finished end, 5000, "the stopped move's callback")
+    local follow, followWhy = C.retry(t, 10000, { order_refused = true }, function() return lf.companions.order(id, "follow") end)
+    t.check(follow == true, "follow refused: " .. tostring(followWhy))
+    t.note("a loop stopped: interrupted (move_stopped); a second stop refused; back to follow")
+end }
+
+-- The bench stranger -----------------------------------------------------------
+
+row { id = "lf.people.escort", since = "1.4", plan = "all", needs = "stranger", timeoutMs = 120000, run = function(t)
+    local id = B.personId("stranger")
+    local x, y, z = C.position(B.player())
+    C.refused(t, "a fractional spot", "escort_invalid", "target.at.x",
+        lf.people.escort(id, { at = { x = x + 0.5, y = y }, radius = 3 }))
+    local result = {}
+    local handle, why = C.retry(t, 20000, BUSY, function()
+        return lf.people.escort(id, { at = { x = x, y = y, z = z }, radius = 8, say = "Thanks. I'll manage from here." },
+            function(payload) result.finished = payload end)
+    end)
+    t.check(handle ~= nil, "escort refused: " .. tostring(why))
+    B.escortPending = lf.people.escortStatus(handle)
+    t.note("escorting the stranger to where you stand (8 m)")
+    t.waitFor(function() return result.finished end, 100000, "the escort to finish (stay within 8 m)")
+    t.check(result.finished.outcome == "arrived", "the escort ended " .. B.describe(result.finished))
+    local event = t.waitFor(function() return B.findEvent("escort.finished", { handle = handle }) end, 8000,
+        "escort.finished")
+    t.check(event.outcome == "arrived" and event.id == id, "escort.finished is wrong: " .. B.describe(event))
+    t.check(event.talk == "said", "the escort's end line: talk " .. tostring(event.talk) .. " (" .. tostring(event.talkReason) .. ")")
+    B.escort = handle
+    t.note("escorted and arrived with a closing line; callback and event agree")
+end }
+
+row { id = "lf.people.escortStatus", since = "1.4", plan = "all", needs = "stranger", run = function(t)
+    if not B.escort then t.skip("needs the escort row first") end
+    t.check(B.escortPending == "pending", "status right after escort was " .. tostring(B.escortPending))
+    t.check(lf.people.escortStatus(B.escort) == "arrived", "status after arriving is " .. tostring(lf.people.escortStatus(B.escort)))
+    C.refused(t, "an unknown handle", "escort_not_found", nil, lf.people.escortStatus("lf-escort:0:0"))
+    t.note("pending, then arrived; an unknown handle refused")
+end }
+
+row { id = "lf.people.stopEscort", since = "1.4", plan = "all", needs = "stranger", timeoutMs = 40000, run = function(t)
+    local id = B.personId("stranger")
+    local x, y, z = C.position(B.player())
+    local handle, why = C.retry(t, 20000, BUSY, function()
+        return lf.people.escort(id, { at = { x = x + 40, y = y, z = z }, radius = 3 })
+    end)
+    t.check(handle ~= nil, "the second escort refused: " .. tostring(why))
+    t.wait(1500)
+    local stopped, stopWhy = lf.people.stopEscort(handle)
+    t.check(stopped == true, "stopEscort refused: " .. tostring(stopWhy))
+    local state, reason = lf.people.escortStatus(handle)
+    t.check(state == "interrupted" and reason == "escort_stopped", "after stopping: " .. tostring(state) .. "/" .. tostring(reason))
+    C.refused(t, "stopping twice", "escort_not_found", nil, lf.people.stopEscort(handle))
+    t.note("an escort 40 m away stopped: interrupted (escort_stopped); a second stop refused")
+end }
+
+-- Opt-in rows --------------------------------------------------------------
+
+row { id = "lf.player.hurt", since = "1.4", plan = "all", needs = "player", risky = "hurt",
+    riskyLabel = "Hurt me", run = function(t)
+    C.refused(t, "a cut neck", "hurt_invalid", "wounds[1].wound", lf.player.hurt({ { part = "Neck", wound = "laceration" } }))
+    local hurt, why = lf.player.hurt({ { part = "Hand_L", wound = "scratch" }, { part = "Hand_R", wound = "pain" } })
+    if why == "player_too_hurt" then t.skip("you are below half health; the call refuses rather than risk you") end
+    t.check(hurt == true, "hurt refused: " .. tostring(why))
+    t.note("a scratch on the left hand and pain in the right; a cut neck refused")
+end }
+
+row { id = "lf.places.clear", since = "1.4", plan = "all", needs = "player", risky = "clear",
+    riskyLabel = "Clear zombies", timeoutMs = 90000, run = function(t)
+    local x, y, z = C.position(B.player())
+    C.refused(t, "a 99 m clear", "clear_invalid", "area.radius", lf.places.clear({ x = x, y = y, z = z, radius = 99 }))
+    local result = {}
+    local handle, why = lf.places.clear({ x = x, y = y, z = z, radius = 10 }, function(payload) result.finished = payload end)
+    if why == "clear_limit_reached" or why == "clear_busy" then t.skip("clearing is busy or used up for today: " .. why) end
+    t.check(handle ~= nil, "clear refused: " .. tostring(why))
+    B.clearPending = lf.places.clearStatus(handle)
+    t.waitFor(function() return result.finished end, 80000, "the clear to finish")
+    local event = t.waitFor(function() return B.findEvent("clear.finished", { handle = handle }) end, 8000, "clear.finished")
+    t.check(event.outcome == result.finished.outcome, "callback and event disagree")
+    B.clear = handle
+    t.note("clear " .. event.outcome .. ": " .. event.removed .. " removed, " .. event.left .. " left (seen or chasing)")
+end }
+
+row { id = "lf.places.clearStatus", since = "1.4", plan = "all", risky = "clear", riskyLabel = "Clear zombies",
+    run = function(t)
+    if not B.clear then t.skip("needs the clear row first") end
+    t.check(B.clearPending == "pending", "status right after clear was " .. tostring(B.clearPending))
+    local state = lf.places.clearStatus(B.clear)
+    t.check(state == "cleared" or state == "failed", "status after the clear is " .. tostring(state))
+    C.refused(t, "an unknown handle", "clear_not_found", nil, lf.places.clearStatus("lf-clear:0:0"))
+    t.note("pending, then " .. state .. "; an unknown handle refused")
+end }
+
+-- Hands-on rows: Run all arms them; they pass when you do your part ------------
+
+row { id = "lf.places.watch", since = "1.4", plan = "all", needs = "player", run = function(t)
+    local x, y, z = C.position(B.player())
+    C.refused(t, "a 500 m circle", "place_invalid", "area.radius", lf.places.watch({ x = x, y = y, radius = 500 }))
+    if B.watch then lf.places.unwatch(B.watch) end
+    local id = t.case.id
+    local handle, why = lf.places.watch({ x = x, y = y, z = z, radius = 3 }, function(payload)
+        local event = B.findEvent("place.entered", { handle = payload.handle })
+        B.set(id, "pass", "you stepped back in at " .. payload.x .. "," .. payload.y
+            .. (event and "; place.entered agrees" or ""))
+    end)
+    t.check(handle ~= nil, "watch refused: " .. tostring(why))
+    B.watch = handle
+    t.arm("YOUR TURN: walk more than 3 m from where you stood (" .. x .. "," .. y .. ") and come back")
+    C.assist("place", { x = x, y = y, z = z, radius = 3 })
+end }
+
+row { id = "lf.dialogue.open", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "an unknown conversation", "dialogue_not_found", nil, lf.dialogue.open(id, "nope"))
+    local rowId = t.case.id
+    C.watch("dialogue.closed", function(payload)
+        if payload.id == id and payload.name == "chat" then
+            B.set(rowId, "pass", "closed (" .. payload.reason .. "); " .. tostring(B.dialogueRuns or 0) .. " choice run(s)")
+        end
+    end)
+    -- A following companion may be looting a room away; give them time back.
+    local opened, why = C.retry(t, 40000, { person_busy = true, person_unavailable = true, dialogue_busy = true,
+        person_too_far = true, danger_nearby = true }, function() return lf.dialogue.open(id, "chat") end)
+    t.check(opened == true, "open refused: " .. tostring(why))
+    t.arm("YOUR TURN: pick Go on in the bench conversation, then Done")
+    C.assist("dialogue", id)
+end }
+
+-- A topic shows in a companion's Talk tab under its heading, and in a
+-- stranger's right-click menu, in the add-on's submenu.
+row { id = "lf.dialogue topic", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local id, rowId, stranger = B.personId("hand"), t.case.id, B.personId("stranger")
+    local seen = {}
+    local function progress()
+        if seen.talk and (seen.menu or not stranger) then
+            B.set(rowId, "pass", "opened from Avery's Talk tab (" .. seen.talk .. ")"
+                .. (stranger and (" and from Morgan's right-click menu (" .. seen.menu .. ")") or "; no stranger to try the menu"))
+        elseif seen.talk then
+            B.set(rowId, "wait", "Talk tab done. YOUR TURN: right-click Morgan Bench, open LF API Test Bench, "
+                .. "pick Ask about the testing, then Leave")
+        elseif seen.menu then
+            B.set(rowId, "wait", "Menu done. YOUR TURN: open Avery Bench's Talk tab, pick Check in, "
+                .. "then Ask about the testing, then Leave")
+        end
+    end
+    C.watch("dialogue.closed", function(payload)
+        if payload.name ~= "topic" then return end
+        if payload.id == id then seen.talk = payload.reason end
+        if stranger and payload.id == stranger then seen.menu = payload.reason end
+        progress()
+    end)
+    t.arm("YOUR TURN (after the conversation above): open Avery Bench's Talk tab, pick Check in, then "
+        .. "Ask about the testing, then Leave"
+        .. (stranger and ". Then right-click Morgan Bench, open LF API Test Bench, pick Ask about the testing, then Leave" or ""))
+    C.assist("topic", { companion = id, stranger = stranger })
+end }
+
+row { id = "lf.interactions (menu)", since = "1.3", plan = "all", needs = "hand", run = function(t)
+    local id, rowId = B.personId("hand"), t.case.id
+    B.hooks.interaction = function(clicked)
+        if clicked == id then B.set(rowId, "pass", "Bench check ran for " .. clicked) end
+    end
+    t.arm("YOUR TURN: right-click Avery Bench, open LF API Test Bench, pick Bench check")
+    C.assist("interaction", id)
+end }
+
+row { id = "lf.orders (menu)", since = "1.3", plan = "all", needs = "hand", run = function(t)
+    local id, rowId = B.personId("hand"), t.case.id
+    local order = B.id .. ":hold"
+    B.held = { startCalls = 0 }
+    B.hooks.order_apply = function(applied, payload)
+        if applied == id then B.orderPayload = payload end
+    end
+    C.watch("order.changed", function(payload)
+        if payload.companion == id and payload.order == order then
+            B.set(rowId, "wait", "order " .. order .. " applied with payload " .. B.describe(B.orderPayload)
+                .. "; waiting for its behavior's timed action")
+        end
+    end)
+    -- The order's behavior queues the bench's timed action; it must finish.
+    B.hooks.pause_done = function(report)
+        if report ~= B.held or B.status(rowId) == "pass" then return end
+        local ran = report.performed == true
+        B.set(rowId, ran and "pass" or "fail", "order " .. order .. " applied with payload "
+            .. B.describe(B.orderPayload) .. (ran and "; its behavior ran the bench timed action"
+            or "; its timed action stopped before it finished"))
+        local behavior = B.behaviorViaOrder
+        if behavior and B.status(behavior) == "wait" then
+            B.set(behavior, ran and "pass" or "fail", ran and "inside the camp: the hold order's behavior queued "
+                .. "the bench timed action through queueTrackedWork and it finished"
+                or "inside the camp: the timed action stopped before it finished")
+        end
+    end
+    t.arm("YOUR TURN: right-click Avery Bench, open LF API Test Bench, pick Bench: hold here")
+    C.assist("order", id)
+end }
+
+-- An idle behavior is offered on stay when the companion has nothing of its
+-- own to do: Living Fellows' own looting and shelving come first, so this can
+-- take a few minutes. Inside a camp, stay is camp duty and idle behaviors wait
+-- behind all camp work; there the hold order's run (row above) counts.
+row { id = "behavior runs a timed action", since = "1.4", plan = "all", needs = "hand", timeoutMs = 330000,
+    run = function(t)
+    local id, rowId = B.personId("hand"), t.case.id
+    -- The hold order (row above) replaces any order, stay included: let it
+    -- finish first, or a late pick would end this test's stay.
+    if B.status("lf.orders (menu)") == "wait" then
+        t.note("waiting for you to pick Bench: hold here (row above) first")
+        t.waitFor(function() return B.status("lf.orders (menu)") ~= "wait" end, 300000,
+            "the Bench: hold here row above")
+    end
+    local accepted, why = C.retry(t, 15000, { order_refused = true }, function() return lf.companions.order(id, "stay") end)
+    t.check(accepted == true, "stay refused: " .. tostring(why))
+    local state = t.waitFor(function()
+        local now = lf.companions.get(id)
+        return now and (now.order == "stay" or now.order == "base_duty") and now or nil
+    end, 8000, "the stay order")
+    B.behaviorViaOrder = nil
+    if state.order == "base_duty" then
+        if B.held.performed then
+            t.note("inside the camp: the hold order's behavior queued the bench timed action and it finished")
+            return
+        end
+        B.behaviorViaOrder = rowId
+        t.arm("inside your camp, stay is camp duty and idle behaviors wait behind camp work; "
+            .. "pick Bench: hold here on Avery's right-click menu to run the bench behavior")
+        return
+    end
+    B.timed = { startCalls = 0 }
+    B.armed.behavior = true
+    local previous = B.hooks.pause_done
+    B.hooks.pause_done = function(report)
+        if previous then previous(report) end
+        if report ~= B.timed or B.status(rowId) ~= "wait" then return end
+        B.armed.behavior = false
+        if report.queued ~= true then
+            B.set(rowId, "fail", "queueTrackedWork refused: " .. tostring(report.queueDetail or report.why))
+        elseif type(report.data) ~= "table" or report.data.n ~= 1 then
+            B.set(rowId, "fail", "the offer's data did not arrive: " .. B.describe(report.data))
+        elseif report.performed ~= true then
+            B.set(rowId, "fail", "the timed action stopped before it finished")
+        else
+            B.set(rowId, "pass", "idle behavior offered on stay; its timed action queued through "
+                .. "queueTrackedWork and finished")
+        end
+    end
+    -- An add-on behavior scores just below Living Fellows' own chores, so a
+    -- companion staying by a full house loots and puts loot away first, for
+    -- as long as it lasts. With scavenging off, the free time comes.
+    t.arm("YOUR TURN: on Avery Bench's panel (Orders tab, Autonomy) untick Scavenge when safe. An idle behavior "
+        .. "gets a turn only when Avery has no looting or shelving of their own; then the bench behavior runs")
+    C.assist("scavenge", id)
+end }
+
+row { id = "camp job", since = "1.1", plan = "all", run = function(t)
+    local camp = lf.camp.get()
+    if not camp or not camp.active then t.skip("no active camp: the bench job needs a camp with a resident on duty") end
+    local rowId, kind = t.case.id, B.id .. ":look_around"
+    B.armed.job = true
+    local tries = 0
+    C.watch("job.finished", function(payload)
+        if payload.kind ~= kind or not B.armed.job then return end
+        tries = tries + 1
+        local text = "job " .. payload.job .. " by " .. payload.companion .. ": " .. payload.outcome
+        if payload.outcome == "completed" then
+            B.armed.job = false
+            B.set(rowId, "pass", text .. (tries > 1 and (" (try " .. tries .. ")") or ""))
+        elseif tries >= 3 then
+            B.armed.job = false
+            B.set(rowId, "fail", text .. " (3 tries, none completed)")
+        else
+            -- Camp life can end a try (danger, a need, an order): offer it again.
+            B.set(rowId, "wait", text .. "; offered again (try " .. tries .. " of 3)")
+        end
+    end)
+    t.arm("waiting for a resident on duty to take the bench job (up to a few minutes)")
+end }
+
+row { id = "camp downtime", since = "1.1", plan = "all", run = function(t)
+    local camp = lf.camp.get()
+    if not camp or not camp.active then t.skip("no active camp: the bench activity needs camp downtime") end
+    local rowId, kind = t.case.id, B.id .. ":stretch"
+    -- Offered once the bench job is done: camp work comes before free time,
+    -- so a resident taking the job would end the activity.
+    B.armed.downtime = true
+    local tries = 0
+    C.watch("activity.finished", function(payload)
+        if payload.kind ~= kind or not B.armed.downtime then return end
+        tries = tries + 1
+        local text = payload.companion .. " stretched: " .. payload.outcome
+        if payload.outcome == "completed" then
+            B.armed.downtime = false
+            B.set(rowId, "pass", text .. (tries > 1 and (" (try " .. tries .. ")") or ""))
+        elseif tries >= 3 then
+            B.armed.downtime = false
+            B.set(rowId, "fail", text .. " (3 tries, none completed)")
+        else
+            B.set(rowId, "wait", text .. "; offered again (try " .. tries .. " of 3)")
+        end
+    end)
+    t.arm("waiting for a resident with free time to take the bench activity (after the bench job)")
+end }
+
+-- Rows your own play fills in --------------------------------------------------
+
+row { id = "Quinn Bench (Folk menu)", since = "1.2",
+    hint = "Find Quinn Bench (a Strange Folk in a kitchen) and pick Ask how the testing is going" }
+B.hooks.folk_menu = function(story)
+    B.set("Quinn Bench (Folk menu)", "pass", "her menu choice ran at stage " .. tostring(story and story.stage))
+end
+
+row { id = "Bench supplies (search trip)", since = "1.2",
+    hint = "Send a search trip for Bench supplies" }
+
+-- Finish: the bench people go, the watch ends -----------------------------------
+
+row { id = "lf.places.unwatch", since = "1.4", plan = "finish", run = function(t)
+    if not B.watch then t.skip("no watch set; Run all sets one") end
+    local removed, why = lf.places.unwatch(B.watch)
+    t.check(removed == true, "unwatch refused: " .. tostring(why))
+    C.refused(t, "unwatching twice", "watch_not_found", nil, lf.places.unwatch(B.watch))
+    B.watch = nil
+    t.note("the circle removed; a second unwatch refused")
+end }
+
+row { id = "lf.people.leave", since = "1.4", plan = "finish", needs = "stranger", timeoutMs = 30000, run = function(t)
+    local id = B.personId("stranger")
+    C.refused(t, "an unknown person", "person_not_found", nil, lf.people.leave("sc-nobody"))
+    local accepted, why = C.retry(t, 20000, { person_busy = true }, function() return lf.people.leave(id) end)
+    t.check(accepted == true, "leave refused: " .. tostring(why))
+    t.note("the stranger is walking off; person.left comes when they are gone")
+end }
+
+row { id = "lf.companions.sendAway", since = "1.3", plan = "finish", needs = "hand", timeoutMs = 30000, run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "a 200-byte reason", "send_away_invalid", "reason", lf.companions.sendAway(id, string.rep("x", 200)))
+    C.refused(t, "an unknown companion", "companion_not_found", nil, lf.companions.sendAway("sc-nobody"))
+    local accepted, why = lf.companions.sendAway(id, "Testing is done")
+    t.check(accepted == true, "sendAway refused: " .. tostring(why))
+    t.note("the bench companion was dismissed; companion.left comes when they are gone")
+end }
+
+-- Turns a companion spawned for it, so Avery is still sent away above.
+row { id = "lf.companions.zombify", since = "1.3", plan = "finish", needs = "player", risky = "zombify",
+    riskyLabel = "Turn a bench companion into a zombie", timeoutMs = 180000, run = function(t)
+    C.spawn(t, "turned", { key = "turned", how = "appear", recruited = true,
+        identity = { forename = "Casey", surname = "Bench", gender = "female" } })
+    local person = B.people.turned
+    if not person.id then t.skip("could not spawn a companion to turn: " .. tostring(person.reason)) end
+    local id = person.id
+    t.waitFor(function() return lf.companions.get(id) ~= nil end, 10000, "the new companion to join")
+    local accepted, why = C.retry(t, 20000, BUSY, function() return lf.companions.zombify(id) end)
+    if why == "zombify_unavailable" then
+        t.skip("zombify_unavailable: the sandbox has no reanimation, or a turning ran this game hour")
+    end
+    t.check(accepted == true, "zombify refused: " .. tostring(why))
+    B.zombified = id
+    local died = t.waitFor(function() return B.findEvent("companion.died", { companion = id }) end, 80000, "companion.died")
+    t.check(died.cause == "zombified", "companion.died cause is " .. tostring(died.cause))
+    t.note("Casey Bench joined, died and will rise; companion.died says zombified")
+end }
+
+-- The rest of API 1.4 --------------------------------------------------------
+-- Planned for later API 1.4 steps and not built yet. A row skips until
+-- its call appears; then it fails until the step that builds the call
+-- replaces the row with a real test.
+
+function C.planned(id, step, version, present)
+    row { id = id, since = "1.4", plan = "all", loadRow = true, run = function(t)
+        if present and present() then
+            t.check(false, "this build has it, but the bench has no test for it yet: add one to LFApiTestBenchCases.lua")
+        end
+        t.skip("planned, not built yet: step " .. step .. " (" .. version .. ")")
+    end }
+end
+
+C.planned("door protection (protect/release)", "Q6b0", "0.27.466")
+C.planned("lf.folk.define where.at (placed Folk)", "Q6b", "0.27.467")
+C.planned("lf.groups.define", "Q7a", "0.27.468", function() return lf.groups ~= nil and lf.groups.define ~= nil end)
+C.planned("lf.groups.get", "Q7a", "0.27.468", function() return lf.groups ~= nil and lf.groups.get ~= nil end)
+C.planned("lf.groups.define kind bandits", "Q7b", "0.27.469")
+C.planned("standoff and robbery", "Q7c", "0.27.470")
+C.planned("lf.npcs.define", "Q8", "0.27.471", function() return lf.npcs ~= nil end)
+C.planned("lf.scenarios.define", "Q9a", "0.27.472", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
+C.planned("lf.scenarios.current", "Q9a", "0.27.472", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)
+C.planned("event scenario.started", "Q9a", "0.27.472", function() return lf.scenarios ~= nil end)
+C.planned("scenario choice window", "Q9b", "0.27.473")
+C.planned("debug try-now tools", "Q10", "0.27.474")
+C.planned("add-on health report", "Q10", "0.27.474")
+-- A field, not a call: nothing to detect, so Q10 replaces this row.
+C.planned("downtime priority", "Q10", "0.27.474")
+C.planned("quest log", "Q10b", "0.27.475")
+
+row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    if not API.supports("1.4") then t.skip("1.4 is still a preview; step Q11 (0.27.476) publishes it") end
+    t.check(API.version == "1.4", "API.supports(1.4) is true but API.version is " .. tostring(API.version))
+    t.note("API 1.4 is published")
+end }
+
+-- One row per event -----------------------------------------------------------
+
+for _, name in ipairs(B.eventOrder) do
+    local spec = B.eventSpec[name]
+    row { id = "event " .. name, since = spec.since, kind = "event", hint = spec.hint }
+end
+B.always[#B.always + 1] = { event = "trip.departed", fn = function(payload)
+    if payload.category == B.id .. ":bench_supplies" then
+        B.set("Bench supplies (search trip)", "pass", "trip " .. payload.trip .. " left for Bench supplies")
+    end
+end }
+B.C = C

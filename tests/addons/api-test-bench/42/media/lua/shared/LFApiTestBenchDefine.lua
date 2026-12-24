@@ -1,0 +1,273 @@
+-- SPDX-License-Identifier: MIT
+-- Every definition the bench makes, at file load while registration is
+-- open, and the refusals only file load can show. Each result is kept in
+-- LFApiTestBench.load for the rows in LFApiTestBenchCases.lua to check.
+-- Definitions only act on the bench's own people, or while a bench test
+-- has armed them, so the bench stays out of normal play.
+local B = LFApiTestBench
+local lf, lf2 = B.lf, B.lf2
+
+local function record(name, ...)
+    local value, reason, path = ...
+    B.load[name] = { ok = value ~= nil and value ~= false, value = value, reason = reason, path = path }
+    return value
+end
+
+-- A callback reports to the running test through B.hooks.
+B.hooks = {}
+local function hook(name, ...)
+    local fn = B.hooks[name]
+    if fn then return fn(...) end
+end
+B.hook = hook
+
+-- Voice -----------------------------------------------------------------
+B.topic = record("voice.define", lf.voice.define("hello", { common = {
+    "Testing, testing. You hear me fine?",
+    "Checking in. Everything holds so far.",
+} }))
+record("voice.define:bad", lf.voice.define("Bad Name", { common = { "Never queued." } }))
+-- A plain in-world line in a quiet stock topic.
+record("voice.extend", lf.voice.extend("ambient.fog", { common = {
+    "Fog's thick enough to lose a hand in.",
+} }))
+record("voice.extend:bad", lf.voice.extend("no.such.topic", { common = { "Never queued." } }))
+
+-- Events ----------------------------------------------------------------
+for _, name in ipairs(B.eventOrder) do
+    if B.eventAllowed(name) then
+        record("events.on:" .. name, lf.events.on(name, function(payload) B.noteEvent(name, payload) end))
+    end
+end
+record("events.on:unknown", lf.events.on("no.such.event", function() end))
+record("events.on:callback", lf.events.on("game.ready", 5))
+if lf2 then
+    record("events.on2:order.changed", lf2.events.on("order.changed", function() B.heard2 = true end))
+end
+
+-- Tasks -----------------------------------------------------------------
+record("tasks.every", lf.tasks.every { name = "beat", intervalMs = 1000, lane = "background",
+    run = function() B.beats = B.beats + 1 end })
+record("tasks.every:bad", lf.tasks.every { name = "too_fast", intervalMs = 10, lane = "background",
+    run = function() end })
+
+-- Save ------------------------------------------------------------------
+-- The bench keeps save.data; the second add-on keeps a save.section.
+record("save.data:bad", lf.save.data(5))
+record("save.data:function", lf.save.data({ run = function() end }))
+B.saved = record("save.data", lf.save.data({ runs = 0, token = "", seen = {} }))
+record("save.data:again", lf.save.data({ other = 1 }))
+record("save.section:after-data", lf.save.section { depth = 1, entries = 4,
+    capture = function() return {} end, restore = function() end })
+if lf2 then
+    B.saved2 = { runs = 0, token = "" }
+    record("save.section:bad", lf2.save.section { depth = 99, entries = 4,
+        capture = function() return {} end, restore = function() end })
+    record("save.section", lf2.save.section { depth = 1, entries = 8,
+        capture = function() return { runs = B.saved2.runs, token = B.saved2.token } end,
+        restore = function(data)
+            B.restored2 = data
+            B.saved2 = { runs = 0, token = "" }
+            if type(data) == "table" then
+                B.saved2.runs, B.saved2.token = tonumber(data.runs) or 0, tostring(data.token or "")
+            end
+        end })
+    record("save.section:again", lf2.save.section { depth = 1, entries = 4,
+        capture = function() return {} end, restore = function() end })
+end
+
+-- Camp work: the job and the activity are offered only while a bench test
+-- has armed them.
+record("jobs.define", lf.jobs.define {
+    -- Any resident on duty may take it.
+    name = "look_around", label = "Bench: look around", affinity = { generalist = 5, guard = 5, builder = 5,
+        quartermaster = 5, medic = 5, farmer = 5, angler = 5, trapper = 5, forager = 5, chef = 5,
+        woodcutter = 5, corpsekeeper = 5, maintainer = 5 },
+    intervalMs = 30000, limit = 1, retryMs = 30000,
+    plan = function(camp)
+        if not B.armed.job or type(camp) ~= "table" or not camp.active then return nil end
+        return { target = { camp = camp.id }, steps = { { "pose", "look_around", 2000 } } }
+    end,
+    finish = function(run, outcome) hook("job_finish", run, outcome) end,
+})
+record("jobs.define:bad", lf.jobs.define {
+    name = "bad_job", label = "Bad", affinity = {}, intervalMs = 30000, limit = 1, retryMs = 30000,
+    plan = function() end,
+})
+-- A standing spot where the resident already is: no free chair needed. An
+-- add-on activity scores below most of Living Fellows' own, so a resident
+-- takes it when nothing better is on offer.
+record("downtime.define", lf.downtime.define {
+    name = "stretch", label = "Bench: stretch", family = "habits", place = "point", pose = "work_hands",
+    durationMs = 3000, cooldownMs = 600000,
+    candidate = function(id)
+        if B.armed.downtime ~= true or B.armed.job then return nil end
+        local resident = lf.companions.get(id)
+        if not resident or not resident.x then return nil end
+        -- How often Living Fellows asked, shown on the row while it waits.
+        B.downtimeAsked = (B.downtimeAsked or 0) + 1
+        B.downtimeAskedBy = B.downtimeAskedBy or {}
+        B.downtimeAskedBy[id] = true
+        return { x = math.floor(resident.x), y = math.floor(resident.y), z = math.floor(resident.z) }
+    end,
+    finish = function(id, outcome) hook("downtime_finish", id, outcome) end,
+})
+record("downtime.define:bad", lf.downtime.define {
+    name = "bad_downtime", label = "Bad", family = "no_such_family", place = "seat", pose = "work_hands",
+    durationMs = 3000, cooldownMs = 600000, candidate = function() end,
+})
+record("supplies.define", lf.supplies.define {
+    name = "bench_supplies", label = "Bench supplies", items = { "Base.Pencil", "Base.Notebook" },
+})
+record("supplies.define:bad", lf.supplies.define { name = "bad_supplies", label = "Bad", items = {} })
+
+-- Strange Folk: Quinn Bench. Background, skills and a starting relationship
+-- need API 1.4.
+local quinn = {
+    name = "quinn",
+    identity = { forename = "Quinn", surname = "Bench", gender = "female", personality = "practical" },
+    appearance = { outfit = "Farmer" },
+    where = { roomContains = { "kitchen" } },
+    moves = "post",
+    lines = {
+        greet = { "Don't mind me. I'm just here to see if things work." },
+        checked = { "Asked and answered. Somebody's keeping notes." },
+    },
+    menu = {
+        { name = "ask", label = "Ask how the testing is going",
+            run = function(story) hook("folk_menu", story); return { say = "checked" } end },
+    },
+    canRecruit = function() return true end,
+}
+quinn.identity.background = "carpenter"
+quinn.skills = { Doctor = 2 }
+quinn.relationship = { trust = 20, bond = 5 }
+record("folk.define", lf.folk.define(quinn))
+-- The game's perk ID for Carpentry is Woodwork; the shown name is refused.
+record("folk.define:bad", lf.folk.define {
+    name = "bad_folk", identity = { forename = "Bad", surname = "Folk", gender = "male" },
+    appearance = { outfit = "Farmer" }, where = { roomContains = { "kitchen" } }, moves = "post",
+    skills = { Carpentry = 2 },
+})
+
+-- Behaviour, menus and the timed action -----------------------------------
+B.timed = { startCalls = 0 }   -- the idle behavior's runs
+B.held = { startCalls = 0 }    -- the hold order's runs
+
+-- A short timed action of the bench's own, built the first time it runs. It
+-- reports to the table it was made for (B.timed or B.held).
+function B.newPause(actor, report)
+    if not B.Pause then
+        if type(ISBaseTimedAction) ~= "table" then pcall(require, "TimedActions/ISBaseTimedAction") end
+        if type(ISBaseTimedAction) ~= "table" then return nil end
+        local Pause = ISBaseTimedAction:derive("LFApiTestBenchPause")
+        function Pause:isValid() return true end
+        function Pause:update() end
+        function Pause:start() self.report.begun = true end
+        function Pause:stop()
+            self.report.stopped = true
+            ISBaseTimedAction.stop(self)
+            hook("pause_done", self.report)
+        end
+        function Pause:perform()
+            self.report.performed = true
+            ISBaseTimedAction.perform(self)
+            hook("pause_done", self.report)
+        end
+        function Pause:new(character, target)
+            local action = ISBaseTimedAction.new(self, character)
+            action.report = target
+            action.maxTime = 60
+            action.stopOnWalk, action.stopOnRun, action.stopOnAim = false, false, false
+            return action
+        end
+        B.Pause = Pause
+    end
+    return B.Pause:new(actor, report)
+end
+
+record("behaviors.define", lf.behaviors.define {
+    name = "pause", tier = "idle", intervalMs = 1000,
+    propose = function(id, context)
+        if id ~= B.personId("hand") then return nil end
+        -- The hold order hands its data in: pause again each time, as held.
+        if type(context.data) == "table" and context.data.hold then
+            return { action = B.id .. ":pause", data = { hold = true } }
+        end
+        if not B.armed.behavior or B.timed.startCalls > 0 then return nil end
+        B.timed.context = context
+        return { action = B.id .. ":pause", data = { n = 1 } }
+    end,
+})
+record("behaviors.define:bad", lf.behaviors.define {
+    name = "bad_behavior", tier = "never", intervalMs = 1000, propose = function() end,
+})
+record("timedActions.define", lf.timedActions.define {
+    name = "pause",
+    start = function(actor, kit, data)
+        local timed = (type(data) == "table" and data.hold) and B.held or B.timed
+        timed.startCalls, timed.data = timed.startCalls + 1, data
+        local action = B.newPause(actor, timed)
+        if not action then
+            timed.why = "ISBaseTimedAction is missing"
+            hook("pause_done", timed)
+            return false
+        end
+        local queued, detail = kit.queueTrackedWork(action)
+        timed.queued, timed.queueDetail = queued, detail
+        if not queued then hook("pause_done", timed) end
+        return queued, detail
+    end,
+})
+record("timedActions.define:bad", lf.timedActions.define { name = "bad_action" })
+record("interactions.define", lf.interactions.define {
+    name = "check", label = "Bench check",
+    available = function(id) return id ~= nil and id == B.personId("hand") end,
+    run = function(id) hook("interaction", id) end,
+})
+record("interactions.define:bad", lf.interactions.define { name = "bad_interaction", label = "Bad" })
+record("orders.define", lf.orders.define {
+    name = "hold", label = "Bench: hold here", menu = "person",
+    available = function(id) return id ~= nil and id == B.personId("hand") end,
+    payload = function() return { from = "menu" } end,
+    apply = function(id, payload, context)
+        hook("order_apply", id, payload, context)
+        return { behavior = B.id .. ":pause", data = { hold = true } }
+    end,
+})
+record("orders.define:bad", lf.orders.define {
+    name = "bad_order", label = "Bad", menu = "sky", available = function() return false end,
+    apply = function() end,
+})
+record("targets.define", lf.targets.define { name = "ignore", modDataKey = "LFApiTestBench.ignore", rule = "ignore" })
+record("targets.define:bad", lf.targets.define { name = "bad_rule", modDataKey = "LFApiTestBench.bad", rule = "nope" })
+
+-- Conversations ---------------------------------------------------------------
+do
+    B.dialogueRuns = 0
+    record("dialogue.define", lf.dialogue.define { name = "chat", start = "hello", nodes = {
+        hello = { text = { "Testing, testing.", "Pick anything. It all gets written down." }, choices = {
+            { label = "Go on", next = "more", run = function()
+                B.dialogueRuns = B.dialogueRuns + 1
+                return true
+            end },
+            { label = "Leave", close = true },
+        } },
+        more = { text = "That's the second page. Nothing else to it.", choices = {
+            { label = "Done", close = true },
+        } },
+    } })
+    -- A topic: in the bench companion's Talk tab under Check in, and in the
+    -- bench stranger's right-click menu. Shown on those two only.
+    record("dialogue.define:topic", lf.dialogue.define { name = "topic", start = "a", nodes = {
+        a = { text = "You picked the bench topic. That's the whole test.", choices = {
+            { label = "Leave", close = true },
+        } },
+    }, topic = { label = "Ask about the testing", under = "check_in",
+        available = function(id)
+        return id ~= nil and (id == B.personId("hand") or id == B.personId("stranger"))
+    end } })
+    record("dialogue.define:bad", lf.dialogue.define { name = "bad_chat", start = "nowhere", nodes = {
+        hello = { text = "Never shown.", choices = { { label = "Leave", close = true } } },
+    } })
+end

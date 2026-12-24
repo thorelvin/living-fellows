@@ -291,6 +291,9 @@ param(
     [switch]$EncounterProbe,
     # API 1.4 Folk start and status: a Folk's background, skills and trust on the real body, and lf.folk.get.
     [switch]$FolkStatusProbe,
+    # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
+    # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
+    [switch]$ApiBenchProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -1805,6 +1808,10 @@ if ($IsolatedSourceBridge) {
 }
 Copy-Item -LiteralPath $sourceMod -Destination (Join-Path $SandboxMods 'LivingFellows') -Recurse
 Copy-Item -LiteralPath $harnessMod -Destination (Join-Path $SandboxMods 'SCRealSandboxHarness') -Recurse
+if ($ApiBenchProbe) {
+    Copy-Item -LiteralPath (Join-Path $ProjectRoot 'tests\addons\api-test-bench') `
+        -Destination (Join-Path $SandboxMods 'LFApiTestBench') -Recurse
+}
 if ($ViewCutawayProbe -or $NormalExpeditionKitchenProbe -or $FirstHourProbe -or $WoodExpeditionProbe -or $SplitScreenOnly -or $PersonaPlayProbe -or $PersonaDiscoveryProbe -or $HomeTripProbe) {
     # Keep view diagnostics focused. Unrelated large probes can exceed
     # Kahlua's debug-local limit when native stock-player diagnostics are enabled.
@@ -1995,6 +2002,7 @@ if ($ProjectALifeDamageProbe -or $ProjectALifeAdapterProbe -or $ProjectALifeEnab
 foreach ($compatibilityMod in $compatibilityMods) {
     $modText = Add-ModEntry $modText $compatibilityMod.id
 }
+if ($ApiBenchProbe) { $modText = Add-ModEntry $modText 'LFApiTestBench' }
 $modText = Add-ModEntry $modText 'SCRealSandboxHarness'
 [System.IO.File]::WriteAllText((Join-Path $SandboxMods 'default.txt'), $modText, $utf8NoBom)
 [System.IO.File]::WriteAllText((Join-Path $TargetSave 'mods.txt'), $modText, $utf8NoBom)
@@ -2303,6 +2311,7 @@ $config = @(
     ('dialogue_probe=' + $DialogueProbe.IsPresent.ToString().ToLowerInvariant()),
     ('encounter_probe=' + $EncounterProbe.IsPresent.ToString().ToLowerInvariant()),
     ('folk_status_probe=' + $FolkStatusProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2513,6 +2522,7 @@ $manifest = [ordered]@{
     dialogueProbe = $DialogueProbe.IsPresent
     encounterProbe = $EncounterProbe.IsPresent
     folkStatusProbe = $FolkStatusProbe.IsPresent
+    apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3096,7 +3106,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

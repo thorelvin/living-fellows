@@ -1146,11 +1146,15 @@ function Offers.logistics(context)
         -- starts for an expedition member, whose mission owns them, and never
         -- takes a worker off a work order, which scores below it (a barricade
         -- worker shelved logs and pasta for minutes with its job in hand).
+        -- Direct orders (Move Here, Check Room, Interact) score below it too:
+        -- a companion sent somewhere shelved item by item until the order's
+        -- time ran out (found by the API test bench, 0.27.465).
         -- An expedition owns its cargo and route, including when overweight.
         -- Home unloading/loan returns resume after the mission releases them.
         local shelvingBarred = commands.recruited
                 and (commands.order == "stay" or commands.order == "guard"
-                    or commands.order == "work")
+                    or commands.order == "work" or commands.order == "move_to"
+                    or commands.order == "check_room" or commands.order == "interact")
         local routineShelving = ok and type(load) == "table"
             and type(load.surplus) == "table" and load.surplus.shelveOnly == true
         if ok and load and load.shouldManage and commands.temporaryStay ~= true
