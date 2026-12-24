@@ -303,6 +303,10 @@ param(
     [switch]$PlacedFolkResume,
     # With -PlacedFolkResume: load with the placed add-on removed and another add-on in its place.
     [switch]$PlacedFolkRemoved,
+    # With -PlacedFolkProbe: only print the home house's squares (both floors) and stop.
+    [switch]$PlacedFolkSurvey,
+    # With -PlacedFolkProbe: the Folk walks a route (0.27.468): order, waits, emote, line, hours, after a fight.
+    [switch]$PlacedFolkRoute,
     # x,y,z of the placed Folk's home; empty for the probe's default house.
     [string]$PlacedFolkHome = '',
     # Performance runs: this many placed Folk wait on a ring 85 m around the seed camp (never loaded).
@@ -1031,6 +1035,8 @@ if ($PlacedFolkResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-PlacedFolkResume requires -SeedSave pointing at the retained stage clone.'
 }
 if ($PlacedFolkRemoved -and -not $PlacedFolkResume) { throw '-PlacedFolkRemoved requires -PlacedFolkResume.' }
+if ($PlacedFolkSurvey -and -not $PlacedFolkProbe) { throw '-PlacedFolkSurvey requires -PlacedFolkProbe.' }
+if ($PlacedFolkRoute -and -not $PlacedFolkProbe) { throw '-PlacedFolkRoute requires -PlacedFolkProbe.' }
 if (-not [string]::IsNullOrWhiteSpace($PlacedFolkHome) -and $PlacedFolkHome -notmatch '^-?\d+,-?\d+,-?\d+$') {
     throw '-PlacedFolkHome must be x,y,z.'
 }
@@ -2342,6 +2348,8 @@ $config = @(
     ('placed_folk_probe=' + ($PlacedFolkProbe.IsPresent -or $PlacedFolkResume.IsPresent).ToString().ToLowerInvariant()),
     ('placed_folk_resume=' + $PlacedFolkResume.IsPresent.ToString().ToLowerInvariant()),
     ('placed_folk_removed=' + $PlacedFolkRemoved.IsPresent.ToString().ToLowerInvariant()),
+    ('placed_folk_survey=' + $PlacedFolkSurvey.IsPresent.ToString().ToLowerInvariant()),
+    ('placed_folk_route=' + $PlacedFolkRoute.IsPresent.ToString().ToLowerInvariant()),
     ('placed_folk_home=' + $PlacedFolkHome),
     ('placed_folk_dormant=' + $PlacedFolkDormant),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),

@@ -11,17 +11,20 @@ SC.FolkDefinition = Definition
 local fields = {
     name = true, identity = true, appearance = true, where = true, firstDay = true,
     moves = true, kit = true, lines = true, menu = true, canRecruit = true,
-    skills = true, relationship = true, protect = true, clear = true,
+    skills = true, relationship = true, protect = true, clear = true, route = true,
 }
--- skills, relationship, protect, clear, identity.background and where.at
--- need API 1.4.
-local api14Fields = { skills = true, relationship = true, protect = true, clear = true }
+-- skills, relationship, protect, clear, route, identity.background, where.at
+-- and moves = "route" need API 1.4.
+local api14Fields = { skills = true, relationship = true, protect = true, clear = true, route = true }
 local identityFields = { forename = true, surname = true, gender = true, personality = true, background = true }
 local relationshipFields = { trust = true, bond = true }
 local appearanceFields = { outfit = true, clothes = true }
 local clothingFields = { type = true, tint = true, texture = true, baseTexture = true }
 local placementFields = { rooms = true, roomContains = true, roadside = true, landmark = true, at = true, radius = true }
 local homeFields = { x = true, y = true, z = true }
+local routeFields = { points = true, hours = true }
+local routePointFields = { x = true, y = true, z = true, wait = true, emote = true, say = true }
+local hoursFields = { from = true, to = true }
 local choiceFields = { name = true, label = true, available = true, run = true, dialogue = true }
 local resultFields = { say = true, stage = true, ask = true, give = true }
 local personalities = { brave = true, caring = true, cautious = true, practical = true }
@@ -255,8 +258,8 @@ end
 -- reaches (where they may appear, and how far they chase).
 local function copyHome(where, moves, api14)
     if not api14 then return reject("where.at", "needs API 1.4") end
-    if moves ~= "post" and moves ~= "pace" then
-        return reject("where.at", "takes the post or pace movement style")
+    if moves ~= "post" and moves ~= "pace" and moves ~= "route" then
+        return reject("where.at", "takes the post, pace or route movement style")
     end
     local at = where.at
     local okay, reason, path, rule = fieldsFit(at, homeFields, "where.at")
@@ -287,6 +290,7 @@ local function copyPlacement(where, moves, api14)
     end
     if not shape then return reject("where", "must specify exactly one placement selector") end
     if shape == "at" then return copyHome(where, moves, api14) end
+    if moves == "route" then return reject("moves", "route needs where.at") end
     if where.radius ~= nil then return reject("where.radius", "needs where.at") end
     if moves == "landmark" or moves == "roadside" then
         if shape == moves and detail == true then return { [shape] = true } end
@@ -301,6 +305,65 @@ local function copyPlacement(where, moves, api14)
     end)
     if not rooms then return nil, roomReason, roomPath, roomRule end
     return { [shape] = rooms }
+end
+
+local function copyHours(value)
+    local okay, reason, path, rule = fieldsFit(value, hoursFields, "route.hours")
+    if not okay then return nil, reason, path, rule end
+    for _, key in ipairs({ "from", "to" }) do
+        if not wholeBetween(value[key], 0, 23) then
+            return reject("route.hours." .. key, "must be a whole game hour from 0 to 23")
+        end
+    end
+    if value.from == value.to then return reject("route.hours", "from and to must differ") end
+    return { from = value.from, to = value.to }
+end
+
+-- API 1.4 route style: a fixed round of 2 to 16 points inside the home's
+-- radius, each with an optional wait, emote and line (user, 2026-12-24). The
+-- emote name is checked against the game's emotes when the add-on binds.
+local function copyRoute(value, home, copyText)
+    local okay, reason, path, rule = fieldsFit(value, routeFields, "route")
+    if not okay then return nil, reason, path, rule end
+    local points, pointsReason, pointsPath, pointsRule = copyList(value.points, "route.points", 16, 2,
+        function(point, field)
+            local fits, why, at, what = fieldsFit(point, routePointFields, field)
+            if not fits then return nil, why, at, what end
+            for _, key in ipairs({ "x", "y" }) do
+                if not wholeBetween(point[key], -1000000, 1000000) then
+                    return reject(field .. "." .. key, "must be a whole map coordinate")
+                end
+            end
+            if not wholeBetween(point.z, -32, 31) then
+                return reject(field .. ".z", "must be a whole map level from -32 to 31")
+            end
+            local dx, dy = point.x - home.x, point.y - home.y
+            if dx * dx + dy * dy > home.radius * home.radius then
+                return reject(field, "must be within where.radius of where.at")
+            end
+            if point.wait ~= nil and not (Stable.isFinite(point.wait) and point.wait >= 0 and point.wait <= 600) then
+                return reject(field .. ".wait", "must be a number of seconds from 0 to 600")
+            end
+            if point.emote ~= nil and not (type(point.emote) == "string" and point.emote:match("^%a+$")
+                and #point.emote <= 32) then
+                return reject(field .. ".emote", "must be one of the game's emote names")
+            end
+            local say
+            if point.say ~= nil then
+                local sayReason, sayPath, sayRule
+                say, sayReason, sayPath, sayRule = copyAuthoredText(point.say, field .. ".say", 189, copyText)
+                if not say then return nil, sayReason, sayPath, sayRule end
+            end
+            return { x = point.x, y = point.y, z = point.z, wait = point.wait or 0, emote = point.emote, say = say }
+        end)
+    if not points then return nil, pointsReason, pointsPath, pointsRule end
+    local hours
+    if value.hours ~= nil then
+        local hoursReason, hoursPath, hoursRule
+        hours, hoursReason, hoursPath, hoursRule = copyHours(value.hours)
+        if not hours then return nil, hoursReason, hoursPath, hoursRule end
+    end
+    return { points = points, hours = hours }
 end
 
 local function copyKit(value)
@@ -373,14 +436,16 @@ function Definition.copy(value, owner, copyText, options)
     if value.firstDay ~= nil and not whole(value.firstDay, math.huge) then
         return reject("firstDay", "must be a nonnegative whole world day")
     end
+    local api14 = options and options.api14 == true
     local moves = value.moves
-    if moves ~= "post" and moves ~= "pace" and moves ~= "roadside" and moves ~= "landmark" then
-        return reject("moves", "must be post, pace, roadside or landmark")
+    if not (moves == "route" and api14)
+        and moves ~= "post" and moves ~= "pace" and moves ~= "roadside" and moves ~= "landmark" then
+        return reject("moves", api14 and "must be post, pace, route, roadside or landmark"
+            or "must be post, pace, roadside or landmark")
     end
     if value.canRecruit ~= nil and type(value.canRecruit) ~= "function" then
         return reject("canRecruit", "must be a function")
     end
-    local api14 = options and options.api14 == true
     for field in pairs(api14Fields) do
         if value[field] ~= nil and not api14 then return reject(field, "needs API 1.4") end
     end
@@ -424,6 +489,14 @@ function Definition.copy(value, owner, copyText, options)
         end
         placed.clear = value.clear
     end
+    local route
+    if value.route ~= nil and moves ~= "route" then return reject("route", "needs moves = \"route\"") end
+    if moves == "route" then
+        if value.route == nil then return reject("route", "is needed with moves = \"route\"") end
+        local routeReason, routePath, routeRule
+        route, routeReason, routePath, routeRule = copyRoute(value.route, placed, copyText)
+        if not route then return nil, routeReason, routePath, routeRule end
+    end
     local kit, kitReason, kitPath, kitRule = copyKit(value.kit)
     if not kit then return nil, kitReason, kitPath, kitRule end
     local lines, linesReason, linesPath, linesRule = copyLines(value.lines, copyText)
@@ -439,7 +512,7 @@ function Definition.copy(value, owner, copyText, options)
         voice = value.identity.personality or "practical", lines = lines, menu = menu,
         canRecruit = value.canRecruit,
         background = value.identity.background, skills = skills, relationship = relationship,
-        placed = placed,
+        placed = placed, route = route,
     }
 end
 

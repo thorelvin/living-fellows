@@ -163,6 +163,25 @@ record("folk.define:placed:bad", lf.folk.define {
     appearance = { outfit = "Farmer" }, moves = "post",
     where = { at = { x = 8125, y = 11640, z = 0 }, radius = 31 },
 })
+-- A placed Folk on a route (API 1.4): Rhoda Bench walks a round of three
+-- points by Ward's house from 7 to 19, far from bench runs.
+record("folk.define:route", lf.folk.define {
+    name = "rhoda", identity = { forename = "Rhoda", surname = "Bench", gender = "female" },
+    appearance = { outfit = "Farmer" }, moves = "route",
+    where = { at = { x = 8125, y = 11650, z = 0 }, radius = 8 },
+    route = { points = {
+        { x = 8125, y = 11650, z = 0, wait = 10, emote = "wavehi" },
+        { x = 8130, y = 11650, z = 0, say = "Fence holds." },
+        { x = 8130, y = 11655, z = 0 },
+    }, hours = { from = 7, to = 19 } },
+})
+-- A route point past the home's radius is refused.
+record("folk.define:route:bad", lf.folk.define {
+    name = "bad_rhoda", identity = { forename = "Bad", surname = "Rhoda", gender = "female" },
+    appearance = { outfit = "Farmer" }, moves = "route",
+    where = { at = { x = 8125, y = 11650, z = 0 }, radius = 8 },
+    route = { points = { { x = 8125, y = 11650, z = 0 }, { x = 8140, y = 11650, z = 0 } } },
+})
 
 -- Behaviour, menus and the timed action -----------------------------------
 B.timed = { startCalls = 0 }   -- the idle behavior's runs

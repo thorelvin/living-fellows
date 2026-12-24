@@ -431,6 +431,11 @@ function Probe.topic(SC, B, assist, current, player)
         local clicked, why = clickMenu(SC, record.actor, "Ask about the testing")
         assist.step, assist.stepAt = "menu_wait", current
         if not clicked then
+            -- Why LF greyed it (diagnostic only): its readiness and where both stand.
+            local reason, detail = SC.AddonDialogue.readiness(B.id, people.stranger, "topic")
+            why = why .. " (readiness " .. tostring(reason) .. "/" .. tostring(detail) .. ", stranger "
+                .. string.format("%.1f,%.1f,%.1f", record.actor:getX(), record.actor:getY(), record.actor:getZ())
+                .. ", player " .. string.format("%.1f,%.1f,%.1f", player:getX(), player:getY(), player:getZ()) .. ")"
             teleport(player, assist.home.x, assist.home.y, assist.home.z)
             return why
         end

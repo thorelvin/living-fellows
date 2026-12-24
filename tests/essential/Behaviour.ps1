@@ -1524,6 +1524,12 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCFolkMoves.lua'),
     (Join-Path $Gameplay 'folk_moves_harness.lua')) }
 
+@{ Name = 'folk-route'; NoConfig = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCFolkMoves.lua'),
+    (Join-Path $Gameplay 'folk_route_harness.lua')) }
+
 @{ Name = 'folk-velma-move'; Extended = $true; NoConfig = $true
     Golden = (Join-Path $Gameplay 'folk_velma_move.golden.txt'); Files = @(
         (Join-Path $Core 'core_fixture.lua'),

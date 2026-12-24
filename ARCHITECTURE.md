@@ -304,6 +304,37 @@ households, bandits and Strange Folk (`house_reserved`). The faction leash is
 the radius, `moves = "post"` holds the home square and `"pace"` walks the room
 at the home or a small round outdoors (`SCFolkMoves` `anyArea`).
 
+Since 0.27.468, a placed Folk can take `moves = "route"` with `route = {
+points, hours }` (API 1.4 only, and only with `where.at`). `SCFolkDefinition`
+copies 2 to 16 points, each a whole map square within the radius of the home,
+on any level, with an optional `wait` (0 to 600 s, default 0), `emote` (letters
+only; the binder checks it against `SC.Relationship.isEmote` once the client
+is loaded) and `say` (plain text or `{ translate = key }`, at most 189
+characters), and optional `hours = { from, to }` (whole hours 0 to 23, not
+equal, wrapping past midnight). The binder gives the `route` style of
+`SCFolkMoves` the points, the home as its post and a `say` callback that speaks
+through `Oddballs.say` with beat `route<n>`. The style keeps a state per body
+(the point it walks to, the leg's deadline, the stop's hold) and per Folk for
+the session (each stop's line clock in world hours, the points already
+reported as skipped), so a body made again keeps them. Each update: outside
+the hours, the state is dropped and the Folk walks home and holds it (the post
+behaviour); with no state, after a rest or after more than 5 s without an
+update (a fight, an unloaded body) it starts at the nearest point, on its own
+floor first. A stop begins within 1.25 m of the point's centre on its floor
+(0.05 tolerance, as navigation's); navigation's own `arrived` is not used,
+since after a fight it can be for a recovery waypoint. The stop cancels the
+walk, plays the emote (retried for 3 s; a played emote holds the stop at least
+2.5 s), holds `wait`, and says the line once if the player is alive, on the
+same floor and within 16 m, and that stop's line was not said in the last 10
+game minutes. A leg gets 30 s plus 1.5 s a meter (at most 5 minutes); an
+unloaded point, a timed-out leg or three refused requests skip the point with
+one support-report line per point, and when every point has been skipped in a
+row the Folk holds home for 30 s, then starts again. Legs and the walk home go
+through `Navigation.request` with `engineRoute`, the game's pathfinder, as the
+hitchhiker's scripted walks do: with LF's sliced search the update took about
+2.4 ms on average live (most of it the search, about 3.4 ms a call), with the
+engine about 0.13 ms. A live native path is left alone.
+
 Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load
 (`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines

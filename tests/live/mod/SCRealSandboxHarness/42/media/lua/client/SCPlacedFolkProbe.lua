@@ -64,9 +64,21 @@ end
 
 -- Registration has to happen while the game loads, before add-ons seal.
 local HOME, FAR_HOME = homeFromConfig(), { x = 12035, y = 6900, z = 0 }
+local ROUTE = {
+    { x = HOME.x, y = HOME.y, z = HOME.z },
+    { x = HOME.x + 4, y = HOME.y - 2, z = HOME.z, wait = 4, emote = "wavehi" },
+    { x = HOME.x - 1, y = HOME.y + 4, z = HOME.z, say = "Shelves are bare again." },
+    { x = HOME.x + 8, y = HOME.y + 4, z = HOME.z, wait = 2 },
+}
+local ROUTE_HOURS = { from = 6, to = 22 }
 local addon, registerFailure, defined, farDefined, dormant
 local probeOn = configured("placed_folk_probe") == "true"
 local removed = probeOn and configured("placed_folk_removed") == "true"
+local survey = probeOn and configured("placed_folk_survey") == "true"
+-- Route mode (0.27.468): Walt walks a round of four points in the house's
+-- open ground-floor room and out of its east door (picked from a survey
+-- run), from 6 to 22, without protection.
+local routeMode = probeOn and configured("placed_folk_route") == "true"
 local OTHER = "live.other:watch"
 local dormantCount = tonumber(configured("placed_folk_dormant") or "")
 if dormantCount and dormantCount < 1 then dormantCount = nil end
@@ -85,8 +97,9 @@ if probeOn or dormantCount then
         elseif addon and probeOn then
             defined = { addon.folk.define({ name = "warden",
                 identity = { forename = "Walt", surname = "Tester", gender = "male" },
-                appearance = { outfit = "Tourist" }, moves = "post",
-                where = { at = HOME, radius = RADIUS }, protect = "building", clear = CLEAR,
+                appearance = { outfit = "Tourist" }, moves = routeMode and "route" or "post",
+                route = routeMode and { points = ROUTE, hours = ROUTE_HOURS } or nil,
+                where = { at = HOME, radius = RADIUS }, protect = not routeMode and "building" or nil, clear = CLEAR,
                 canRecruit = function() return true end }) }
             farDefined = { addon.folk.define({ name = "faraway",
                 identity = { forename = "Faye", surname = "Tester", gender = "female" },
@@ -240,6 +253,187 @@ local function markersLeft(SC, record)
     return left
 end
 
+-- Survey mode: the house and its yard, square by square, both floors.
+-- . free outdoors, a letter free in a room (legend below), # blocked,
+-- D door, W window, S stairs, ? not loaded, H the home.
+local function printSurvey(bounds)
+    local legend, letters = {}, {}
+    for z = 0, 1 do
+        for y = bounds.y1 - 4, bounds.y2 + 4 do
+            local row = {}
+            for x = bounds.x1 - 5, bounds.x2 + 5 do
+                local square, mark = squareAt(x, y, z), "?"
+                if square then
+                    local door, window = false, false
+                    local objects = square:getObjects()
+                    for index = 0, objects:size() - 1 do
+                        local object = objects:get(index)
+                        if instanceof(object, "IsoDoor") or (instanceof(object, "IsoThumpable") and object:isDoor()) then door = true end
+                        if instanceof(object, "IsoWindow") then window = true end
+                    end
+                    local room = square:getRoom()
+                    if x == HOME.x and y == HOME.y and z == HOME.z then mark = "H"
+                    elseif door then mark = "D"
+                    elseif window then mark = "W"
+                    elseif square:HasStairs() then mark = "S"
+                    elseif not square:isFree(false) then mark = "#"
+                    elseif room then
+                        local name = tostring(room:getName())
+                        if not letters[name] then
+                            letters[name] = string.char(96 + (#legend % 26) + 1)
+                            legend[#legend + 1] = letters[name] .. "=" .. name
+                        end
+                        mark = letters[name]
+                    else mark = "." end
+                end
+                row[#row + 1] = mark
+            end
+            print("SC_REAL_SANDBOX|NOTE|placed_survey|z=" .. z .. " y=" .. y .. " x0=" .. (bounds.x1 - 5) .. " "
+                .. table.concat(row))
+        end
+    end
+    print("SC_REAL_SANDBOX|NOTE|placed_survey_legend|" .. table.concat(legend, " "))
+end
+
+-- Route mode: which point a square or position is.
+local function routeIndex(x, y, z)
+    for index, point in ipairs(ROUTE) do
+        if point.x == x and point.y == y and point.z == z then return index end
+    end
+end
+
+local function nearestRoutePoint(actor)
+    local best, bestDistance
+    for index, point in ipairs(ROUTE) do
+        local d = distance(actor:getX(), actor:getY(), point.x + 0.5, point.y + 0.5)
+        if not bestDistance or d < bestDistance then best, bestDistance = index, d end
+    end
+    return best, bestDistance
+end
+
+-- The real style's own decisions, read from what it asks of the game:
+-- folk_route targets, folk_route_stop arrivals, emotes, lines, skips, and
+-- the time its update takes.
+local function watchRoute(SC, s, current)
+    s.targets, s.arrivals, s.emotes, s.lines, s.skips, s.homeAsks = {}, {}, {}, {}, {}, {}
+    s.updates, s.updateMax, s.updateSum = 0, 0, 0
+    s.navCalls, s.navSum, s.navMax, s.navReasons = 0, 0, 0, {}
+    s.phaseCost = {}
+    local nav, rel, odd, beh, diag = SC.Navigation, SC.Relationship, SC.Oddballs, SC.FactionBehavior, SC.Diagnostics
+    local realRequest, realCancel, realEmote = nav.request, nav.cancel, rel.playEmote
+    local realSay, realUpdate, realReport = odd.say, beh.update, diag.report
+    local clock = SC.Performance.preciseNowMs
+    local function now() return getTimestampMs() end
+    nav.request = function(actor, target, mode, intent)
+        if actor == s.actor and type(intent) == "table" and intent.action == "faction_route" then
+            local started = clock()
+            local a, b = realRequest(actor, target, mode, intent)
+            local spent = clock() - started
+            s.navCalls, s.navSum, s.navMax = s.navCalls + 1, s.navSum + spent, math.max(s.navMax, spent)
+            s.navReasons[tostring(b)] = (s.navReasons[tostring(b)] or 0) + 1
+            local index = routeIndex(target:getX(), target:getY(), target:getZ())
+            local last = s.targets[#s.targets]
+            if not last or last.index ~= index then s.targets[#s.targets + 1] = { index = index, at = now() } end
+            return a, b
+        end
+        if actor == s.actor and type(intent) == "table" and intent.action == "faction_home" then
+            s.homeAsks[#s.homeAsks + 1] = now()
+        end
+        return realRequest(actor, target, mode, intent)
+    end
+    nav.cancel = function(actor, reason, ...)
+        if actor == s.actor and reason == "folk_route_stop" then
+            local index, d = nearestRoutePoint(actor)
+            s.arrivals[#s.arrivals + 1] = { index = index, at = now(), distance = d }
+        end
+        return realCancel(actor, reason, ...)
+    end
+    rel.playEmote = function(actor, name)
+        local accepted, why = realEmote(actor, name)
+        if actor == s.actor then s.emotes[#s.emotes + 1] = { name = name, accepted = accepted == true, at = now() } end
+        return accepted, why
+    end
+    odd.say = function(actor, line, options)
+        local accepted, why = realSay(actor, line, options)
+        if type(options) == "table" and options.id == FOLK and tostring(options.beat):sub(1, 5) == "route" then
+            s.lines[#s.lines + 1] = { beat = options.beat, accepted = accepted, age = getGameTime():getWorldAgeHours(),
+                line = line }
+        end
+        return accepted, why
+    end
+    beh.update = function(actor, ...)
+        if actor ~= s.actor then return realUpdate(actor, ...) end
+        local started = clock()
+        local a, b, c = realUpdate(actor, ...)
+        local spent = clock() - started
+        s.updates, s.updateSum, s.updateMax = s.updates + 1, s.updateSum + spent, math.max(s.updateMax, spent)
+        -- Per phase: the off-hours hold is the post style's cost, a baseline.
+        local phase = tostring(s.phaseName)
+        local bucket = s.phaseCost[phase] or { calls = 0, sum = 0, max = 0, gap = 0 }
+        bucket.calls, bucket.sum, bucket.max = bucket.calls + 1, bucket.sum + spent, math.max(bucket.max, spent)
+        -- The longest wait between two updates in the phase: the style starts
+        -- again at the nearest point after 5 s.
+        local stamp = now()
+        if bucket.last then bucket.gap = math.max(bucket.gap, stamp - bucket.last) end
+        bucket.last = stamp
+        s.phaseCost[phase] = bucket
+        return a, b, c
+    end
+    diag.report = function(category, id, message, detail, ...)
+        if message == "placed Folk route point skipped" then s.skips[#s.skips + 1] = tostring(detail) end
+        return realReport(category, id, message, detail, ...)
+    end
+    s.unwatchRoute = function()
+        nav.request, nav.cancel, rel.playEmote = realRequest, realCancel, realEmote
+        odd.say, beh.update, diag.report = realSay, realUpdate, realReport
+    end
+end
+
+-- Arrivals in round order: each the point after the one before, and each
+-- stop made at its point (the style stops within 1.25 m of the centre).
+local function inOrder(arrivals, from)
+    for index = from or 1, #arrivals do
+        if arrivals[index].distance > 1.3 then return false end
+        if index > (from or 1) and arrivals[index].index ~= arrivals[index - 1].index % #ROUTE + 1 then return false end
+    end
+    return true
+end
+
+local function arrivalText(arrivals, from)
+    local parts = {}
+    for index = from or 1, #arrivals do
+        parts[#parts + 1] = arrivals[index].index .. string.format("@%.1f", arrivals[index].distance)
+    end
+    return table.concat(parts, " ")
+end
+
+-- A zombie in the Folk's own room, 2 to 4 m away on a straight open line, so
+-- the Folk's senses pick it up and it can reach the Folk.
+local function zombieNearFolk(SC, actor)
+    local U = SC.GameplayUtil
+    local from = actor:getCurrentSquare()
+    local ax, ay = math.floor(actor:getX()), math.floor(actor:getY())
+    for _, step in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+        local previous, best = from, nil
+        for reach = 1, 4 do
+            local square = getCell():getGridSquare(ax + step[1] * reach, ay + step[2] * reach, HOME.z)
+            if not square or not U.isSquareFree(square) or U.edgeBlocked(previous, square)
+                or square:getRoom() ~= from:getRoom() then break end
+            if reach >= 2 then best = square end
+            previous = square
+        end
+        if best then
+            local zombies = addZombiesInOutfit(best:getX(), best:getY(), best:getZ(), 1, nil, 0)
+            local zombie = zombies and zombies:size() > 0 and zombies:get(0) or nil
+            if zombie then
+                pcall(function() zombie:setTarget(actor) end)
+                pcall(function() zombie:spotted(actor, true) end)
+                return zombie, best
+            end
+        end
+    end
+end
+
 local function spawnZombie(square)
     local okay, list = pcall(addZombiesInOutfit, square:getX(), square:getY(), square:getZ(), 1, nil, 0)
     return okay and list and list:size() > 0 and list:get(0) or nil
@@ -298,6 +492,7 @@ function Probe.step(H, current, check, result, setPhase)
     local SC = LivingFellows
     H.placedFolk = H.placedFolk or { appeared = {}, waits = {}, clears = {} }
     local s = H.placedFolk
+    s.phaseName = H.phase
     local player = H.player
     local function fail(name, detail)
         if s.unwatch then s.unwatch() end
@@ -379,6 +574,14 @@ function Probe.step(H, current, check, result, setPhase)
         print("SC_REAL_SANDBOX|NOTE|placed_house|bounds=" .. b.x1 .. "," .. b.y1 .. "-" .. b.x2 .. "," .. b.y2
             .. " openings=" .. #(house.openings or {}) .. " player=" .. math.floor(player:getX()) .. ","
             .. math.floor(player:getY()))
+        if survey then
+            printSurvey(b)
+            SC.PlacedSites.pulse, s.realPulse = s.realPulse, nil
+            if s.ghost ~= nil then player:setGhostMode(s.ghost) end
+            result("PASS", "placed_survey", "printed")
+            setPhase("finish", current)
+            return
+        end
         local picked, reason = SC.Factions.oddballHouseAt(homeSquare, player, true)
         check("placed_reserved", picked == nil and reason == "house_reserved",
             "LF's picker said " .. tostring(picked and picked.id) .. "/" .. tostring(reason))
@@ -422,10 +625,171 @@ function Probe.step(H, current, check, result, setPhase)
         local handle, record = protectionRecord(SC)
         local held, wrong = 0, {}
         if record then held, wrong = protectedObjects(SC, handle, record) end
+        if routeMode then
+            check("placed_route_unprotected", record == nil, "record=" .. tostring(handle))
+            setPhase("placed_route_start", current)
+            return
+        end
         check("placed_protected", record ~= nil and record.state == "protected" and held > 0 and #wrong == 0,
             "record=" .. tostring(handle) .. " held=" .. held .. " wrong=" .. table.concat(wrong, "; "))
         s.handle, s.record = handle, record
         setPhase("placed_post", current)
+        return
+    end
+
+    -- Route mode: noon, the player in the east yard within 16 m of every
+    -- point, the style's decisions watched.
+    if H.phase == "placed_route_start" then
+        local actor = livingFolk(SC)
+        if not actor then return fail("route", "the Folk is gone") end
+        s.actor = actor
+        local bat = actor:getInventory():AddItem("Base.BaseballBat")
+        if bat then actor:setPrimaryHandItem(bat) end
+        getGameTime():setTimeOfDay(12)
+        local spot
+        -- 8 to 10 m east of the home, north of point 4 (the survey's yard;
+        -- farther east was not loaded from the approach spot).
+        for dx = 10, 8, -1 do
+            for dy = -3, 0 do
+                local square = not spot and squareAt(HOME.x + dx, HOME.y + dy, 0)
+                if square and square:isFree(false) and square:getBuilding() == nil then spot = square end
+            end
+        end
+        if not spot then return fail("route", "no free square in the east yard") end
+        teleport(player, spot:getX(), spot:getY(), 0)
+        watchRoute(SC, s, current)
+        print("SC_REAL_SANDBOX|NOTE|placed_route_start|player=" .. spot:getX() .. "," .. spot:getY()
+            .. " folk=" .. math.floor(actor:getX()) .. "," .. math.floor(actor:getY()))
+        setPhase("placed_route_round", current)
+        return
+    end
+
+    if H.phase == "placed_route_round" then
+        if not livingFolk(SC) then return fail("route", "the Folk is gone") end
+        if #s.arrivals < 7 and not waited(240000) then return end
+        local a = s.arrivals
+        local seen = {}
+        for _, arrival in ipairs(a) do seen[arrival.index] = true end
+        check("placed_route_order", #a >= 7 and inOrder(a), "arrivals " .. arrivalText(a) .. " skips="
+            .. table.concat(s.skips, ";"))
+        check("placed_route_every_point", seen[1] and seen[2] and seen[3] and seen[4] and #s.skips == 0,
+            "points reached: " .. arrivalText(a) .. " skips=" .. table.concat(s.skips, ";"))
+        -- The wait at point 2: from its arrival to the next target asked.
+        local dwell = {}
+        for _, arrival in ipairs(a) do
+            if arrival.index == 2 then
+                for _, target in ipairs(s.targets) do
+                    if target.at > arrival.at and target.index ~= 2 then
+                        dwell[#dwell + 1] = target.at - arrival.at
+                        break
+                    end
+                end
+            end
+        end
+        local shortest = math.huge
+        for _, ms in ipairs(dwell) do shortest = math.min(shortest, ms) end
+        check("placed_route_waits", #dwell >= 1 and shortest >= 3900, "stop 2 held " .. table.concat(dwell, ",") .. " ms")
+        local waves, twos = 0, 0
+        for _, emote in ipairs(s.emotes) do if emote.accepted and emote.name == "wavehi" then waves = waves + 1 end end
+        for _, arrival in ipairs(a) do if arrival.index == 2 then twos = twos + 1 end end
+        check("placed_route_emote", waves >= 1 and waves <= twos, "waves=" .. waves .. " stop-2 arrivals=" .. twos
+            .. " tries=" .. #s.emotes)
+        local said, gapOk, lastAge = 0, true, nil
+        for _, line in ipairs(s.lines) do
+            if line.beat == "route3" and line.accepted then
+                if lastAge and line.age - lastAge < 10 / 60 - 1e-6 then gapOk = false end
+                said, lastAge = said + 1, line.age
+            end
+        end
+        local threes = 0
+        for _, arrival in ipairs(a) do if arrival.index == 3 then threes = threes + 1 end end
+        check("placed_route_line", said >= 1 and gapOk and said <= threes, "said=" .. said .. " stop-3 arrivals=" .. threes
+            .. " gaps ok=" .. tostring(gapOk) .. " others=" .. (#s.lines - said))
+        local round = s.phaseCost.placed_route_round
+        check("placed_route_update_gaps", round ~= nil and round.gap < 5000,
+            "longest wait between updates " .. tostring(round and round.gap) .. " ms over "
+                .. tostring(round and round.calls) .. " updates (the round restarts at the nearest point after 5 s)")
+        s.roundArrivals = #a
+        getGameTime():setTimeOfDay(23)
+        setPhase("placed_route_hours", current)
+        return
+    end
+
+    -- 23:00, outside 6-22: the Folk goes home and holds it for 15 s.
+    if H.phase == "placed_route_hours" then
+        local actor = livingFolk(SC)
+        if not actor then return fail("route", "the Folk is gone") end
+        if not s.homeSince then
+            if homeDistance(actor) <= 1.5 and #s.homeAsks > 0 then
+                s.homeSince, s.targetsAtHome, s.arrivalsAtHome = current, #s.targets, #s.arrivals
+            elseif waited(60000) then
+                return fail("route_off_hours", string.format("%.1f m from home after 60 s, home asks=%d", homeDistance(actor), #s.homeAsks))
+            end
+            return
+        end
+        s.homeFarthest = math.max(s.homeFarthest or 0, homeDistance(actor))
+        if current - s.homeSince < 15000 then return end
+        check("placed_route_off_hours", s.homeFarthest <= 1.5 and #s.targets == s.targetsAtHome
+                and #s.arrivals == s.arrivalsAtHome,
+            string.format("held home 15 s, farthest %.1f m, new targets %d, new arrivals %d", s.homeFarthest,
+                #s.targets - s.targetsAtHome, #s.arrivals - s.arrivalsAtHome))
+        getGameTime():setTimeOfDay(12)
+        s.backFrom = #s.arrivals
+        setPhase("placed_route_back", current)
+        return
+    end
+
+    -- Back on hours: the round goes on from the nearest point (home = 1).
+    if H.phase == "placed_route_back" then
+        if not livingFolk(SC) then return fail("route", "the Folk is gone") end
+        if #s.arrivals < s.backFrom + 2 and not waited(60000) then return end
+        local next1, next2 = s.arrivals[s.backFrom + 1], s.arrivals[s.backFrom + 2]
+        check("placed_route_resumes", next1 and next1.index == 1 and next2 and next2.index == 2,
+            "after hours: " .. arrivalText(s.arrivals, s.backFrom + 1))
+        setPhase("placed_route_defend", current)
+        return
+    end
+
+    -- A zombie: the Folk fights it, then walks the round on from the
+    -- nearest point, in order.
+    if H.phase == "placed_route_defend" then
+        local actor = livingFolk(SC)
+        if not actor then return fail("route", "the Folk is gone") end
+        if not s.zombie then
+            s.zombie, s.zombieSquare = zombieNearFolk(SC, actor)
+            if not s.zombie then return fail("route_defend", "no open square 2 to 4 m from the Folk in its room") end
+            print("SC_REAL_SANDBOX|NOTE|placed_route_zombie|at=" .. s.zombieSquare:getX() .. "," .. s.zombieSquare:getY())
+            return
+        end
+        local dead = s.zombie:isDead() or s.zombie:getHealth() <= 0
+        if not dead and not waited(90000) then return end
+        check("placed_route_defends", dead, "zombie dead=" .. tostring(dead) .. " after " .. (current - H.phaseStartedAt) .. " ms")
+        if not dead then pcall(function() s.zombie:Kill(nil) end) end
+        s.fightEnd = #s.arrivals
+        setPhase("placed_route_after", current)
+        return
+    end
+
+    if H.phase == "placed_route_after" then
+        if not livingFolk(SC) then return fail("route", "the Folk is gone") end
+        if #s.arrivals < s.fightEnd + 3 and not waited(90000) then return end
+        check("placed_route_after_fight", #s.arrivals >= s.fightEnd + 3 and inOrder(s.arrivals, s.fightEnd + 1),
+            "after the fight: " .. arrivalText(s.arrivals, s.fightEnd + 1))
+        for phase, bucket in pairs(s.phaseCost) do
+            print(string.format("SC_REAL_SANDBOX|NOTE|placed_route_phase_cost|%s|updates=%d avg_ms=%.4f max_ms=%.3f"
+                .. " longest_gap_ms=%d", phase, bucket.calls, bucket.sum / bucket.calls, bucket.max, bucket.gap))
+        end
+        local reasons = {}
+        for reason, count in pairs(s.navReasons) do reasons[#reasons + 1] = reason .. "=" .. count end
+        table.sort(reasons)
+        print(string.format("SC_REAL_SANDBOX|NOTE|placed_route_cost|updates=%d avg_ms=%.4f max_ms=%.3f arrivals=%d"
+            .. " nav_calls=%d nav_avg_ms=%.4f nav_max_ms=%.3f nav=%s",
+            s.updates, s.updates > 0 and s.updateSum / s.updates or 0, s.updateMax, #s.arrivals,
+            s.navCalls, s.navCalls > 0 and s.navSum / s.navCalls or 0, s.navMax, table.concat(reasons, ",")))
+        if s.unwatchRoute then s.unwatchRoute() end
+        if s.unwatch then s.unwatch() end
+        if s.ghost ~= nil then player:setGhostMode(s.ghost) end
+        setPhase("finish", current)
         return
     end
 

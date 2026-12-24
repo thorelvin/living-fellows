@@ -82,6 +82,82 @@ for _, value in ipairs({ 0, 31, 0.5, "10", 0 / 0, true }) do
     refuse(new, placed("w", { clear = value }), "clear", "clear " .. tostring(value))
 end
 
+-- Route style (0.27.468): moves = "route" with route = { points, hours }.
+local function round(points, hours)
+    return { points = points, hours = hours }
+end
+local twoPoints = { { x = 10, y = 20, z = 0 }, { x = 14, y = 20, z = 0 } }
+local function routed(name, route, where, extra)
+    local fields = { moves = "route", route = route }
+    for key, value in pairs(extra or {}) do fields[key] = value end
+    return placed(name, fields, where)
+end
+refuse(old, routed("ra", round(twoPoints), { rooms = { "garage" } }), "moves", "1.3 moves route")
+refuse(old, placed("rb", { route = round(twoPoints) }, { rooms = { "garage" } }), "route", "1.3 route field")
+refuse(new, routed("rc", round(twoPoints), { rooms = { "garage" } }), "moves", "route without where.at")
+refuse(new, routed("rd", nil), "route", "moves route without route")
+check(logs[#logs] and logs[#logs]:find('new.home: route is needed with moves = "route"', 1, true),
+    "and the log says the route is needed: " .. tostring(logs[#logs]))
+refuse(new, placed("re", { route = round(twoPoints) }), "route", "route with post")
+refuse(new, routed("rf", 5), "route", "route not a table")
+refuse(new, routed("rg", { points = twoPoints, loop = true }), "route.loop", "unknown route field")
+refuse(new, routed("rh", { hours = { from = 1, to = 2 } }), "route.points", "no points")
+refuse(new, routed("ri", round({ { x = 10, y = 20, z = 0 } })), "route.points", "one point")
+local many = {}
+for index = 1, 17 do many[index] = { x = 10, y = 20, z = 0 } end
+refuse(new, routed("rj", round(many)), "route.points", "17 points")
+refuse(new, routed("rk", round({ 5, { x = 10, y = 20, z = 0 } })), "route.points[1]", "number point")
+refuse(new, routed("rl", round({ { x = 10, y = 20, z = 0, speed = 2 }, twoPoints[2] })),
+    "route.points[1].speed", "unknown point field")
+refuse(new, routed("rm", round({ twoPoints[1], { x = 10.5, y = 20, z = 0 } })), "route.points[2].x", "fractional x")
+refuse(new, routed("rn", round({ twoPoints[1], { x = 10, y = 20 } })), "route.points[2].z", "missing z")
+refuse(new, routed("ro", round({ twoPoints[1], { x = 10, y = 20, z = 32 } })), "route.points[2].z", "z 32")
+refuse(new, routed("rp", round({ twoPoints[1], { x = 31, y = 20, z = 0 } })), "route.points[2]",
+    "a point past the default radius 20")
+refuse(new, routed("rq", round({ twoPoints[1], { x = 13, y = 24, z = 0 } }), { at = { x = 10, y = 20, z = 0 }, radius = 4 }),
+    "route.points[2]", "a point past radius 4 (3, 4 away is 5)")
+for _, wait in ipairs({ -1, 601, "5", 0 / 0, true }) do
+    refuse(new, routed("rr", round({ twoPoints[1], { x = 14, y = 20, z = 0, wait = wait } })),
+        "route.points[2].wait", "wait " .. tostring(wait))
+end
+for _, emote in ipairs({ 5, "wave hi", "", "wave_hi", string.rep("a", 33) }) do
+    refuse(new, routed("rs", round({ twoPoints[1], { x = 14, y = 20, z = 0, emote = emote } })),
+        "route.points[2].emote", "emote " .. tostring(emote))
+end
+for _, say in ipairs({ "", "   ", 5, string.rep("a", 190) }) do
+    refuse(new, routed("rt", round({ { x = 10, y = 20, z = 0, say = say }, twoPoints[2] })),
+        "route.points[1].say", "say " .. tostring(say):sub(1, 10))
+end
+refuse(new, routed("ru", round(twoPoints, 8)), "route.hours", "hours not a table")
+refuse(new, routed("rv", round(twoPoints, { from = 24, to = 6 })), "route.hours.from", "from 24")
+refuse(new, routed("rw", round(twoPoints, { from = 8, to = 1.5 })), "route.hours.to", "to 1.5")
+refuse(new, routed("rx", round(twoPoints, { from = 8 })), "route.hours.to", "missing to")
+refuse(new, routed("ry", round(twoPoints, { from = 7, to = 7 })), "route.hours", "from equals to")
+refuse(new, routed("rz", round(twoPoints, { from = 7, to = 9, days = 2 })), "route.hours.days", "unknown hours field")
+
+local authorPoints = {
+    { x = 10, y = 20, z = 0, wait = 600, emote = "wavehi" },
+    { x = 22, y = 36, z = 1, say = "Mind the wire." },
+    { x = 10, y = 0, z = 0, emote = "salute" },
+}
+local authorRoute = round(authorPoints, { from = 20, to = 6 })
+check(new.folk.define(routed("walker", authorRoute, { at = { x = 10, y = 20, z = 0 } })) == true,
+    "a route of three points, the farthest exactly at the radius, a night round")
+for index = 1, 16 do many[index] = { x = 10 + index % 3, y = 20, z = 0 } end
+many[17] = nil
+check(new.folk.define(routed("sixteen", round(many))) == true, "sixteen points")
+check(new.folk.define(routed("badmove", round({ twoPoints[1], { x = 14, y = 20, z = 0, emote = "moonwalk" } }))) == true,
+    "an emote name the game lacks passes the define-time shape check")
+local routeEntry = SC.FolkDefinition.copy(routed("routecopy", authorRoute), "t.route",
+    function(value) return value end, { api14 = true })
+authorPoints[1].x, authorRoute.hours.from = 11, 3
+check(routeEntry and routeEntry.moves == "route" and routeEntry.route.points[1].x == 10
+    and routeEntry.route.points[1].wait == 600 and routeEntry.route.points[1].emote == "wavehi"
+    and routeEntry.route.points[2].wait == 0 and routeEntry.route.points[2].say == "Mind the wire."
+    and routeEntry.route.points[3].emote == "salute" and routeEntry.route.hours.from == 20
+    and routeEntry.route.hours.to == 6 and routeEntry.route.points ~= authorPoints,
+    "the route is copied away from the author's tables, a missing wait is 0")
+
 -- Accepted shapes, copied away from the author's tables.
 local home = { x = 10, y = 20, z = 0 }
 local where = { at = home }
@@ -126,8 +202,31 @@ function getWorld()
         end }
     end }
 end
+SC.Relationship = { isEmote = function(name) return name == "wavehi" or name == "salute" end }
+local spoken = {}
+SC.Oddballs.say = function(actor, line, options)
+    spoken[#spoken + 1] = { actor = actor, line = line, id = options.id, beat = options.beat }
+    return true
+end
 Host.bindFolk(SC.AddonFolk.binder(function() return true end, Host.isPublic13, nil))
 check(Host.seal(), "the add-ons seal")
+
+-- Route: the game's emote names are checked when the Folk binds; the style
+-- gets the copied round and a speaker for the stops' lines.
+check(templates["new.home:badmove"] == nil, "an unknown emote name does not bind")
+check(table.concat(logs, "\n"):find("new.home:badmove: route.points[2].emote must be one of the game's emote names", 1, true),
+    "the refusal names the stop's emote: " .. table.concat(logs, "\n"))
+local walkerStyle
+for _, style in ipairs(styles) do
+    if style.name == "route" and style.options and style.options.folk == "new.home:walker" then walkerStyle = style end
+end
+check(walkerStyle and walkerStyle.options.route.points[3].emote == "salute"
+    and walkerStyle.options.route.hours.to == 6 and walkerStyle.options.post().x == 10,
+    "the route style gets the round, the hours and the home post")
+local talker = {}
+check(walkerStyle.options.say(talker, 2, "Mind the wire.") == true and spoken[1].actor == talker
+    and spoken[1].line == "Mind the wire." and spoken[1].id == "new.home:walker" and spoken[1].beat == "route2",
+    "a stop's line is spoken as the Folk's own line, beat route2")
 
 local plainTemplate = templates["new.home:plain"]
 check(plainTemplate and plainTemplate.placed and plainTemplate.placed.x == 10 and plainTemplate.placed.y == 20
@@ -169,7 +268,7 @@ for _, style in ipairs(styles) do
         roomStyles = roomStyles + 1
     end
 end
-check(placedStyles == 3 and roomStyles == 2, "three placed Folk got home posts, two room Folk did not")
+check(placedStyles == 5 and roomStyles == 2, "five placed Folk (two with a route) got home posts, two room Folk did not")
 local fullStyle
 for _, style in ipairs(styles) do
     if style.name == "pace" then fullStyle = style end

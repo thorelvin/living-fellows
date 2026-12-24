@@ -162,6 +162,24 @@ that can never appear, half ready but standing in the seed camp, half waiting
 for world day 9999, and times the real placed pulse a minute in (performance
 runs; compare `-ObserveSeconds 120 -ObserveMenusClosed` runs with and
 without it).
+`-PlacedFolkSurvey` stops after the house loads and prints both floors of the
+house and its yard as a character map (rooms by letter, walls `#`, doors `D`,
+windows `W`, stairs `S`, the home `H`), to choose route points from.
+`-PlacedFolkRoute` (0.27.468) gives Walt `moves = "route"` instead, with no
+protection: four points in the house's open ground-floor room and out of its
+east door, a 4 s wait with the `wavehi` emote at point 2, a line at point 3,
+hours 6 to 22. At noon, with the player in the yard within 16 m of every point,
+the Folk must reach every point in order, each within 1.3 m and none skipped,
+hold point 2 for at least its 4 s, wave there, and say point 3's line, never
+twice within 10 game minutes; no two of the Folk's updates in that time may
+be 5 s or more apart (after that the round starts again at the nearest
+point). At 23:00 they must walk home and hold it for
+15 s with no route step; back at noon they must start again at the nearest
+point (home) and go on to point 2. A zombie in their room must be killed, and
+the round must then go on in order. A NOTE line `placed_route_cost` gives
+the time of the Folk's behaviour update (the route style) and of its
+navigation calls, and `placed_route_phase_cost` the same for each phase; the
+off-hours hold is the plain walk home, a baseline.
 
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a

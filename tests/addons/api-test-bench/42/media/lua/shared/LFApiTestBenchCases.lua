@@ -308,6 +308,18 @@ row { id = "lf.folk.define where.at", since = "1.4", plan = "all", loadRow = tru
     t.note("Ward Bench lives at 8125,11640,0 (" .. status.state .. "); a radius of 31 refused")
 end }
 
+row { id = "lf.folk.define moves route", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "folk.define:route")
+    C.refusedAtLoad(t, "folk.define:route:bad", "folk_definition_invalid", "route.points[2]")
+    local status, why = lf.folk.get("rhoda")
+    t.check(type(status) == "table", "folk.get(rhoda) refused: " .. tostring(why))
+    local home = status.home
+    t.check(type(home) == "table" and home.x == 8125 and home.y == 11650 and home.z == 0,
+        "folk.get(rhoda).home is " .. B.describe(home))
+    t.note("Rhoda Bench walks three points at 8125,11650 from 7 to 19 (" .. status.state
+        .. "); a point past the radius refused")
+end }
+
 row { id = "lf.behaviors.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "behaviors.define")
     C.refusedAtLoad(t, "behaviors.define:bad", "behavior_invalid", "tier")
@@ -1226,7 +1238,6 @@ function C.planned(id, step, version, present)
 end
 
 -- A movement style, not a call: nothing to detect, so Q6c replaces this row.
-C.planned("lf.folk.define moves route", "Q6c", "0.27.468")
 C.planned("lf.groups.define", "Q7a", "0.27.469", function() return lf.groups ~= nil and lf.groups.define ~= nil end)
 C.planned("lf.groups.get", "Q7a", "0.27.469", function() return lf.groups ~= nil and lf.groups.get ~= nil end)
 C.planned("lf.groups.define kind bandits", "Q7b", "0.27.470")

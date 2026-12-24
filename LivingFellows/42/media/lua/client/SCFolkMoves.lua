@@ -10,6 +10,16 @@ local ROOM_OFFSETS = {
     { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 },
 }
 local LANDMARK_OFFSETS = { { 0, 0 }, { 3, 0 }, { 0, 3 }, { -3, 0 }, { 0, -3 } }
+-- API 1.4 route style (Q6c). A leg has the time limit of an add-on's moveTo
+-- leg; a stop's line is heard within 16 m on the same floor, at most once
+-- every 10 game minutes per stop (user, 2026-12-24). After 5 s without an
+-- update (a fight, a talk) the round goes on from the nearest point; with
+-- every point skipped in a row the Folk holds the home for 30 s.
+local ROUTE_ARRIVAL, ROUTE_ARRIVED = 1.0, 1.25
+local ROUTE_HEARING, ROUTE_LINE_GAP_HOURS = 16, 10 / 60
+local ROUTE_RESUME_GAP_MS, ROUTE_REST_MS, ROUTE_NAV_FAILURES = 5000, 30000, 3
+local LEG_BASE_MS, LEG_PER_METER_MS, LEG_MAX_MS = 30000, 1500, 300000
+local EMOTE_TRY_MS, EMOTE_HOLD_MS = 3000, 2500
 
 local function groupStory(group)
     return type(group) == "table" and group.oddball or nil
@@ -36,7 +46,10 @@ local function liveNativePath(nav, actor)
     return lease ~= nil and (lease.expires == nil or lease.expires > SC.GameplayUtil.nowMs())
 end
 
-local function holdPost(actor, post, settings, exactSquare)
+-- engine: the route style's walk home (off hours, or resting from a round
+-- with no usable point) is a short scripted walk for the game's pathfinder;
+-- the stock styles keep LF's own search.
+local function holdPost(actor, post, settings, exactSquare, engine)
     if not post then return true, settings.missingReason end
     local utility = SC.GameplayUtil
     local x, y, z = utility.position(actor)
@@ -57,7 +70,8 @@ local function holdPost(actor, post, settings, exactSquare)
         return nav.request(actor, square, "walk", {
             action = "faction_home", requireSameSquare = true, arrivalDistance = 0.5 })
     end
-    return nav.request(actor, square, "walk", { action = "faction_home", arrivalDistance = 1.5 })
+    return nav.request(actor, square, "walk", { action = "faction_home", arrivalDistance = 1.5,
+        engineRoute = engine == true or nil })
 end
 
 local function inArea(square, room)
@@ -172,6 +186,163 @@ local function loopUpdate(actor, post, states, settings)
     return walkShortLeg(actor, state, x, y, z, now, nav, settings)
 end
 
+-- From the start of hour from until the start of hour to, wrapping past
+-- midnight.
+local function onHours(hours)
+    if not hours then return true end
+    local time = type(getGameTime) == "function" and getGameTime() or nil
+    local hour = time and tonumber((SC.GameplayUtil.call(time, "getTimeOfDay")))
+    if hour == nil then return true end
+    hour = math.floor(hour)
+    if hours.from < hours.to then return hour >= hours.from and hour < hours.to end
+    return hour >= hours.from or hour < hours.to
+end
+
+local function worldAgeHours()
+    local time = type(getGameTime) == "function" and getGameTime() or nil
+    return time and tonumber((SC.GameplayUtil.call(time, "getWorldAgeHours"))) or nil
+end
+
+-- On the point's floor: navigation's own 0.05 tolerance on a body's height.
+local function onFloor(z, floor)
+    return z ~= nil and math.abs(z - floor) <= 0.05
+end
+
+local function nearestPoint(points, x, y, z)
+    local best, bestScore
+    for index, point in ipairs(points) do
+        local dx, dy = point.x + 0.5 - x, point.y + 0.5 - y
+        local score = dx * dx + dy * dy + (onFloor(z, point.z) and 0 or 1000000)
+        if not bestScore or score < bestScore then best, bestScore = index, score end
+    end
+    return best
+end
+
+local function playerHears(player, x, y, z)
+    local utility = SC.GameplayUtil
+    if not player or utility.isDead(player) then return false end
+    local px, py, pz = utility.position(player)
+    return px ~= nil and math.floor(pz or 0) == math.floor(z or 0)
+        and (px - x) ^ 2 + (py - y) ^ 2 <= ROUTE_HEARING * ROUTE_HEARING
+end
+
+local function sayAtStop(actor, player, x, y, z, index, point, settings)
+    if not point.say or not settings.say or not playerHears(player, x, y, z) then return end
+    local age, last = worldAgeHours(), settings.lineClock[index]
+    if not age or last ~= nil and age >= last and age - last < ROUTE_LINE_GAP_HOURS then return end
+    local called, said = pcall(settings.say, actor, index, point.say)
+    if called and said == true then settings.lineClock[index] = age end
+end
+
+local function skipPoint(actor, post, state, settings, index, reason, now)
+    if not settings.skipped[index] then
+        settings.skipped[index] = true
+        local diagnostics = SC.Diagnostics
+        if diagnostics and type(diagnostics.report) == "function" then
+            diagnostics.report("oddballs", settings.folk or settings.mode, "placed Folk route point skipped",
+                index .. " " .. tostring(reason))
+        end
+    end
+    local count = #settings.route.points
+    state.leg, state.failures = nil, 0
+    state.index, state.skips = index % count + 1, (state.skips or 0) + 1
+    if state.skips < count then return true, reason end
+    -- No point usable: hold the home for a while, then start again.
+    state.skips, state.restUntil = 0, now + ROUTE_REST_MS
+    return holdPost(actor, post, settings, false, true)
+end
+
+-- A stop: play its emote (retried briefly, as an add-on's moveTo stop does),
+-- then its wait; false once it is over.
+local function holdStop(actor, state, now)
+    if not state.holdUntil then return false end
+    if state.emotePending then
+        local called, played = pcall(SC.Relationship.playEmote, actor, state.emotePending)
+        if called and played == true then
+            state.emotePending = nil
+            state.holdUntil = math.max(state.holdUntil, now + EMOTE_HOLD_MS)
+        elseif now >= state.emoteUntil then
+            state.emotePending = nil
+        end
+    end
+    if state.emotePending or now < state.holdUntil then return true end
+    state.holdUntil = nil
+    return false
+end
+
+local function arriveAt(actor, player, state, settings, index, point, x, y, z, now)
+    local nav = SC.Navigation
+    if nav and type(nav.cancel) == "function" then nav.cancel(actor, "folk_route_stop") end
+    SC.GameplayUtil.stop(actor)
+    state.leg, state.skips, state.failures, state.stopped = nil, 0, 0, true
+    state.holdUntil = now + (point.wait or 0) * 1000
+    if point.emote then state.emotePending, state.emoteUntil = point.emote, now + EMOTE_TRY_MS end
+    sayAtStop(actor, player, x, y, z, index, point, settings)
+    holdStop(actor, state, now)
+    return true, "folk_route_arrived"
+end
+
+local function routeUpdate(actor, player, post, states, settings)
+    local route = settings.route
+    if not post or not route then return true, settings.missingReason end
+    local utility = SC.GameplayUtil
+    local now = utility.nowMs()
+    if not onHours(route.hours) then
+        states[actor] = nil
+        return holdPost(actor, post, settings, false, true)
+    end
+    local state = states[actor]
+    if state and state.restUntil and now < state.restUntil then
+        state.seenAt = now
+        return holdPost(actor, post, settings, false, true)
+    end
+    local x, y, z = utility.position(actor)
+    if x == nil then return false, "folk_position_unavailable" end
+    local points = route.points
+    if not state or state.restUntil or now - state.seenAt > ROUTE_RESUME_GAP_MS then
+        state = { index = nearestPoint(points, x, y, z), skips = 0, failures = 0 }
+        states[actor] = state
+    end
+    state.seenAt = now
+    if holdStop(actor, state, now) then return true, "folk_route_waiting" end
+    if state.stopped then
+        state.stopped, state.index = nil, state.index % #points + 1
+    end
+    local index = state.index
+    local point = points[index]
+    local px, py = point.x + 0.5, point.y + 0.5
+    local nav = SC.Navigation
+    if onFloor(z, point.z) and (px - x) ^ 2 + (py - y) ^ 2 <= ROUTE_ARRIVED * ROUTE_ARRIVED then
+        return arriveAt(actor, player, state, settings, index, point, x, y, z, now)
+    end
+    if not state.leg then
+        state.leg = now + math.min(LEG_BASE_MS + LEG_PER_METER_MS * math.sqrt((px - x) ^ 2 + (py - y) ^ 2), LEG_MAX_MS)
+    end
+    local square = utility.gridSquare(point.x, point.y, point.z)
+    if now >= state.leg then return skipPoint(actor, post, state, settings, index, "leg_timed_out", now) end
+    if not square then return skipPoint(actor, post, state, settings, index, "point_unloaded", now) end
+    if not nav or type(nav.request) ~= "function" then return false, "navigation_unavailable" end
+    if liveNativePath(nav, actor) then return true, "folk_route_in_progress" end
+    -- A leg stays inside the home's radius, a short scripted walk: the game's
+    -- own pathfinder takes it (engineRoute), as a hitchhiker's walks do. LF's
+    -- sliced search cost about 3.4 ms a call live and ran on nearly every
+    -- update; the native lease still checks doors, hazards and progress.
+    local walking, reason = nav.request(actor, square, "walk", {
+        action = "faction_route", arrivalDistance = ROUTE_ARRIVAL, engineRoute = true })
+    -- Navigation's own "arrived" is not taken as the stop: after a fight it
+    -- may be walking to a recovery waypoint instead of the point (live, a stop
+    -- counted 2.4 m short). Only the 1.25 m check above starts a stop.
+    if walking == true then
+        state.failures = 0
+        return true, reason
+    end
+    state.failures = state.failures + 1
+    if state.failures >= ROUTE_NAV_FAILURES then
+        return skipPoint(actor, post, state, settings, index, reason or "no_path", now)
+    end
+    return true, reason
+end
+
 local function landmarkSite(square, player, allowSeen)
     local oddballs = SC.Oddballs
     if not oddballs or type(oddballs.findRoamerLandmark) ~= "function" then return nil end
@@ -189,6 +360,7 @@ local styles = {
     pace = { offsets = ROOM_OFFSETS, indoors = true },
     landmark = { offsets = LANDMARK_OFFSETS, indoors = false, siteFor = landmarkSite },
     roadside = { siteFor = roadsideSite, arrivedReason = "waiting_roadside" },
+    route = { route = true },
 }
 
 -- Internal LF-owned factory. The API adapter chooses a style and wraps
@@ -207,7 +379,13 @@ function FolkMoves.style(name, options)
         stockRoutePolling = options.stockRoutePolling == true,
         offsets = style.offsets, indoors = style.indoors, anyArea = options.anyArea == true,
     }
-    local states = settings.offsets and setmetatable({}, { __mode = "k" }) or nil
+    if style.route then
+        -- Line clocks and skip reports belong to this Folk for the session,
+        -- so a body made again on waking keeps them.
+        settings.route, settings.say, settings.folk = options.route, options.say, options.folk
+        settings.lineClock, settings.skipped = {}, {}
+    end
+    local states = (settings.offsets or style.route) and setmetatable({}, { __mode = "k" }) or nil
     return {
         intentFor = function(actor, player, snapshot, group)
             return intentFor(settings.mode, storyFor, snapshot, group)
@@ -215,6 +393,7 @@ function FolkMoves.style(name, options)
         update = function(actor, player, runtime, intent, group)
             if not intent or intent.mode ~= settings.mode then return false end
             local post = postFor(group)
+            if style.route then return routeUpdate(actor, player, post, states, settings) end
             if states then return loopUpdate(actor, post, states, settings) end
             return holdPost(actor, post, settings)
         end,

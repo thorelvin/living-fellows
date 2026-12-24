@@ -151,11 +151,26 @@ function AddonFolk.binder(guard, isPublic13, conversations)
         if home and not homeOnMap(home) then
             return false, "folk_definition_invalid", "where.at", "must be inside the map"
         end
+        -- A route stop's emote is checked now that the game's emote names
+        -- (SCRelationship, client code) are loaded.
+        if definition.route then
+            for index, point in ipairs(definition.route.points) do
+                if point.emote ~= nil and not (SC.Relationship and SC.Relationship.isEmote(point.emote)) then
+                    return false, "folk_definition_invalid", "route.points[" .. index .. "].emote",
+                        "must be one of the game's emote names"
+                end
+            end
+        end
         -- A placed Folk's post is their home square (post holds it, pace walks
-        -- the room around it).
+        -- the room around it, route walks the round and holds it off hours).
         local homePost = home and { x = home.x, y = home.y, z = home.z } or nil
         local moves = SC.FolkMoves.style(definition.moves, homePost and {
-            post = function() return homePost end, anyArea = true } or nil)
+            post = function() return homePost end, anyArea = true, route = definition.route,
+            folk = id, say = function(actor, index, entry)
+                local line = displayText(entry, 189, true)
+                if not line then return false, "text_key_not_found" end
+                return SC.Oddballs.say(actor, line, { id = id, beat = "route" .. index })
+            end } or nil)
         if not moves then return false, "folk_movement_unavailable" end
         -- The same background IDs as lf.people.spawn, checked now that
         -- Living Fellows' backgrounds are loaded.

@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.468 - API 1.4 groundwork: a round for Strange Folk at a fixed home
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: a Strange Folk at a fixed home can take `moves = "route"` with `route = { points = { ... }, hours = { from, to } }`. They walk the points in order, from the first to the last and back to the first, again and again.
+- A route has 2 to 16 points, each within the home's `radius`, on any floor. Each point can have a `wait` (0 to 600 seconds), an `emote` (one of the game's emotes) and a `say` line (plain text or a translation key), spoken only when you are on the same floor within 16 meters, and each point's line at most once every 10 in-game minutes.
+- `hours` (whole in-game hours, 0 to 23, wrapping past midnight) limit when they walk; outside them they stay at their home square. With no `hours` they walk all day.
+- After a fight, or when the hours begin again, they carry on from the nearest point. A point they can't reach in time, or that isn't loaded, is skipped with one line in the support report; if they can't reach any, they wait at home for 30 seconds and try again.
+
 ## 0.27.467 - API 1.4 groundwork: Strange Folk at a fixed home
 
 Bridge protocol 42.22-isocompanion-41.
