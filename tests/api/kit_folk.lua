@@ -132,7 +132,10 @@ local function exercise(world, id, definition, ordinal)
     end
     if id == "example.lynn-repair:lynn" then
         assert(choices == 2 and finished.ask_shop and finished.trade and trades == 1 and speech == 2
-            and stageBeforeRecruitment == "traded" and joined and group.oddball.stage == "recruited"
+            -- Since 0.27.464 the add-on's stage stays its own after joining;
+            -- LF's ending is the Folk's status (lf.folk.get).
+            and stageBeforeRecruitment == "traded" and joined and group.oddball.stage == "traded"
+            and SC.AddonFolk.status(id).state == "recruited"
             and count(player.inventory, "Base.Needle") == 1 and count(player.inventory, "Base.Thread") == 1
             and count(actor.inventory, "Base.NailsBox") == 1,
             "Lynn's example did not exercise its whole story: " .. table.concat(results, ", ")

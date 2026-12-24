@@ -289,6 +289,8 @@ param(
     [switch]$DialogueProbe,
     # API 1.4 encounter helpers: a thought above the player, safe wounds, and a stranger sent away.
     [switch]$EncounterProbe,
+    # API 1.4 Folk start and status: a Folk's background, skills and trust on the real body, and lf.folk.get.
+    [switch]$FolkStatusProbe,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2300,6 +2302,7 @@ $config = @(
     ('clear_probe=' + $ClearProbe.IsPresent.ToString().ToLowerInvariant()),
     ('dialogue_probe=' + $DialogueProbe.IsPresent.ToString().ToLowerInvariant()),
     ('encounter_probe=' + $EncounterProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('folk_status_probe=' + $FolkStatusProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2509,6 +2512,7 @@ $manifest = [ordered]@{
     clearProbe = $ClearProbe.IsPresent
     dialogueProbe = $DialogueProbe.IsPresent
     encounterProbe = $EncounterProbe.IsPresent
+    folkStatusProbe = $FolkStatusProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3092,7 +3096,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 }
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
-    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or $EncounterProbe -or
+    $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

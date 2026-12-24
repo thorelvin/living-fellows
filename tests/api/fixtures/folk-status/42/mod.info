@@ -1,0 +1,4 @@
+name=Folk Status Fixture
+id=LFFolkStatusFixture
+modversion=1.0.0
+require=\LivingFellows

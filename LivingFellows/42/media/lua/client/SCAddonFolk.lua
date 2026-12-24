@@ -100,9 +100,16 @@ local function template(definition)
 end
 
 local clothingStylesById = {}
+-- API 1.4: background, skills and starting relationship, for the person's
+-- first creation (SCFactions profileFor).
+local startById = {}
 
 function AddonFolk.clothingStyles(id)
     return clothingStylesById[id]
+end
+
+function AddonFolk.startingProfile(id)
+    return startById[id]
 end
 
 local function recruitmentPerson(group, id)
@@ -128,6 +135,15 @@ function AddonFolk.binder(guard, isPublic13, conversations)
         local id = definition.id
         local moves = SC.FolkMoves.style(definition.moves)
         if not moves then return false, "folk_movement_unavailable" end
+        -- The same background IDs as lf.people.spawn, checked now that
+        -- Living Fellows' backgrounds are loaded.
+        local background
+        if definition.background ~= nil then
+            background = SC.Background and SC.Background.normalizeProfession(definition.background)
+            if not background then
+                return false, "folk_definition_invalid", "identity.background", "must be a Living Fellows background ID"
+            end
+        end
         local choices = {}
         for _, choice in ipairs(definition.menu) do choices[choice.id] = choice end
         local nextGreeting = setmetatable({}, { __mode = "k" })
@@ -261,9 +277,69 @@ function AddonFolk.binder(guard, isPublic13, conversations)
         end
 
         local accepted, reason = SC.Oddballs.add(template(definition), behavior)
-        if accepted then clothingStylesById[id] = definition.clothingStyles end
+        if accepted then
+            clothingStylesById[id] = definition.clothingStyles
+            if background or definition.skills or definition.relationship then
+                startById[id] = { background = background, skills = definition.skills,
+                    relationship = definition.relationship }
+            end
+        end
         return accepted, reason
     end
+end
+
+-- lf.folk.get (API 1.4). Built from the saved Folk record alone: whether
+-- the Folk has appeared, how its story ended, and its group. Nothing is
+-- scanned, and the caller gets a fresh copy.
+local LEFT = { left = true, addon_missing = true }
+
+local function savedId(value)
+    return type(value) == "string" and value ~= "" and value or nil
+end
+
+function AddonFolk.status(id)
+    local saved = SC.Oddballs.folkRecord(id)
+    if not saved then return nil end
+    local group, ended = saved.group, saved.ended
+    local story = group and group.oddball
+    local members = group and type(group.members) == "table" and group.members or nil
+    local member = members and type(members[1]) == "table" and members[1] or nil
+    local recruitment = group and type(group.recruitment) == "table" and group.recruitment or nil
+    local joined = recruitment and savedId(recruitment.joinedActorId)
+    local status = {
+        folk = id,
+        stage = story and type(story.stage) == "string" and story.stage or "unmet",
+        met = group ~= nil and group.discovered == true,
+    }
+    if ended == "dead" or (member and member.alive == false)
+        or (recruitment and recruitment.status == "dead") then
+        status.state = "dead"
+    elseif ended == "left" then
+        status.state = "left"
+    elseif ended == "recruited" or (recruitment and recruitment.status == "joined") then
+        status.state = "recruited"
+    elseif ended ~= nil then
+        status.state = LEFT[ended] and "left" or "retired"
+    elseif saved.appeared and group and group.lifecycle ~= "destroyed" then
+        -- A trial still counts: they can go home again until they join.
+        status.state = "active"
+        status.person = member and savedId(member.actorId)
+    else
+        status.state = saved.appeared and "retired" or "waiting"
+    end
+    if joined and status.state ~= "active" then status.companion = joined end
+    return status
+end
+
+-- A joined Folk who later leaves the player (dismissed, sent away) is
+-- written onto the Folk's record; "retired" is the cleanup of a dead
+-- companion. Deaths are already recorded by SCFactions.memberDied.
+if SC.Lifecycle then
+    SC.Lifecycle.on("companion-departure", "addon-folk", function(_, reason, definitionId)
+        if SC.Oddballs and SC.StableValue.isAddonKind(definitionId) then
+            SC.Oddballs.noteCompanionEnded(definitionId, reason == "retired" and "dead" or "left")
+        end
+    end)
 end
 
 return AddonFolk

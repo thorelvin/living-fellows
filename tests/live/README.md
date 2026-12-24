@@ -185,6 +185,23 @@ is then moved 45 to 70 m away, and within 30 s the stranger must be removed
 with `person.left` reason `addon_leave`. The probe prints one
 `SC_ENCOUNTER_TRACE` line a second during the walk.
 
+`-FolkStatusProbe` checks API 1.4 Folk starts and `lf.folk.get` (0.27.464). A
+test add-on registers on the 1.4 preview as the game loads and defines the Folk
+"Rook Tester" with background `carpenter`, skills Carpentry (perk ID
+`Woodwork`) 2 and First Aid (`Doctor`) 3 (a carpenter starts at 4 and 0, so
+both differ and Woodwork must be set lower), and trust 37 and bond 14. Before
+it appears, `lf.folk.get` must read `waiting`, and an unknown name
+`folk_not_found`. The probe places the Folk 3 to 5 m from the player on a
+straight clear line, the way LF places a roadside Folk. The real body must
+carry the carpenter profession, exactly those two perk levels, and that trust
+and bond, and `lf.folk.get` must read `active` with the body's ID as `person`.
+Within 30 s LF's own meeting must mark them met (`folk.met`,
+`lf-folk-status-met.png`). They are then recruited through LF's trial (forced,
+so its conditions don't apply): during the trial they read `active`, after
+joining `recruited` with the companion's ID (`folk.recruited` names the same
+ID); the companion keeps the perk levels, and trust is at least 37. Last, the
+player dismisses them, and they must read `left` with the same companion ID.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

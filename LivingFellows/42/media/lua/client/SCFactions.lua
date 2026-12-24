@@ -1357,8 +1357,19 @@ local function profileFor(group, member, snapshot)
     }
     -- Apply add-on style only when creating an actor. Rehydrated members
     -- already restore their item visuals and keep any later player changes.
+    -- API 1.4 Folk also start with a background, a relationship and skills.
+    local skills
     if not snapshot and group.oddball and SC.AddonFolk then
         profile.clothingStyles = SC.AddonFolk.clothingStyles(group.oddball.id)
+        local start = SC.AddonFolk.startingProfile(group.oddball.id)
+        if start then
+            profile.background = start.background and { profession = start.background } or nil
+            local relationship = start.relationship
+            if relationship then
+                profile.state.personality = { trust = relationship.trust, bond = relationship.bond }
+            end
+            skills = start.skills
+        end
     end
     profile.initialize = function(actor, recordInput)
         recordInput.factionId = group.id
@@ -1379,10 +1390,17 @@ local function profileFor(group, member, snapshot)
             end
             return SC.Persistence.initializeRestoredActor(actor, recordInput, snapshot)
         end
+        -- After the background's own levels, as lf.people.spawn does.
+        if skills and #skills > 0 and not (SC.Persistence and SC.Persistence.applySkills(actor, skills)) then
+            return false, "folk_skills_unavailable"
+        end
         return true
     end
     return profile
 end
+-- Test seam: an add-on Folk's first creation carries its background,
+-- relationship and skills; a restored member does not.
+Factions._profileForTests = profileFor
 
 local function spawnPositionKey(position)
     if type(position) ~= "table" then return nil end

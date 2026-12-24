@@ -342,6 +342,39 @@ recruited while leaving. Once they have been unseen for LF's usual delay, the
 stay-expiry path removes them with `person.left` reason `addon_leave`.
 `personLeaving` is saved with the stranger and validated on restore.
 
+Since 0.27.464, an API 1.4 Folk definition may carry `identity.background` (a
+Living Fellows background ID, checked by `SCBackground` when the add-ons seal,
+since background data is client-side), `skills` (exact `Perks` IDs mapped to
+whole levels 0-5, at most 64; the game's `Perks.FromString` is an exact map
+lookup that answers `MAX` for anything else, so Carpentry is `Woodwork` and
+Foraging `PlantScavenging`) and `relationship = { trust, bond
+}` (whole numbers 0-50). `SCFolkDefinition.copySkills` and `copyRelationship`
+are shared with `lf.people.spawn` (`SCPeopleSetup`), so both read the same
+rules. `SCAddonFolk` keeps the bound Folk's start by ID; `SCFactions`
+`profileFor` puts the background and the trust and bond on the spawn profile
+of the Folk's first body, and its `initialize` sets the skill levels with
+`SC.Persistence.applySkills` after the background's own levels, as spawn does.
+A refused skill write fails the creation (`folk_skills_unavailable`). A body
+rebuilt from its save snapshot keeps the saved background and levels and gets
+none of this.
+
+`lf.folk.get(name)` (`SCApiFolk`, area `folk`) reads the add-on's own Folk only,
+by local name, from saved records (`SCOddballs.folkRecord`: whether they
+appeared, their ending, their group); it never scans actors. `SCAddonFolk.status`
+answers a fresh `{ folk, stage, met, state, person?, companion? }` each call.
+`state` is `waiting` before they first appear, `active` while their body is in
+the world (also during LF's recruitment trial, with `person`), `recruited` once
+they join (with `companion`), `dead`, `left` (walked off, also when their
+add-on was missing, or left the player after joining) or `retired` (any other
+ending). `stage` stays the add-on's own: `Oddballs.retire` no longer writes its
+reason over an add-on Folk's stage. Joined Folk companions keep their Folk ID
+in their command state (`state.folk`), and `Lifecycle.publishDeparture` passes
+it to the internal `companion-departure` notice. `SCAddonFolk` turns a
+departure into `dead` (reason `retired`, the cleanup of a dead companion) or
+`left`, through `Oddballs.noteCompanionEnded`, which changes only a `recruited`
+ending, so a later notice never rewrites the first. A joined Folk's death is
+also read from the member record (`alive = false`).
+
 See the [author guide](docs/api/README.md) and [API reference](docs/api/reference.md).
 
 ## Companion decision loop

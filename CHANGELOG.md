@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.464 - API 1.4 groundwork: Folk backgrounds, skills and status
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: an add-on's Folk can start with one of Living Fellows' backgrounds, set skill levels from 0 to 5, and a starting trust and bond from 0 to 50. They get them once, when they first appear; recruiting them still adds the usual trust on top.
+- An add-on can look up one of its own Folk by name: not yet appeared, out in the world, on a trial run with you, recruited, dead, gone, or their story over; whether you have met them; and the add-on's own stage for them. It reads what Living Fellows saved and never searches the world.
+- A Folk who joined you and is later dismissed, sent away or killed is now recorded that way on the Folk's own record. Before, they stayed recruited there.
+- An add-on Folk's story stage stays the add-on's own when they join you, die or walk off. Before, Living Fellows wrote its own ending over it.
+
 ## 0.27.463 - API 1.4 groundwork: encounter helpers
 
 Bridge protocol 42.22-isocompanion-41.

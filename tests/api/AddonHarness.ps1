@@ -141,6 +141,8 @@ try {
                         (Join-Path $fixtures 'folk-behavior'))
                     Invoke-AddonBoot 'kit' (Join-Path $PSScriptRoot 'folk_recruited_harness.lua') @(
                         (Join-Path $fixtures 'folk-recruit'))
+                    Invoke-AddonBoot 'kit' (Join-Path $PSScriptRoot 'folk_status_checks.lua') @(
+                        (Join-Path $fixtures 'folk-status'))
                     $groups = @(Get-AddonGoldenGroups)
                     if ($groups.Count -eq 0) { throw 'No frozen golden replays found.' }
                     Invoke-AddonGoldens $groups 'baseline' ''

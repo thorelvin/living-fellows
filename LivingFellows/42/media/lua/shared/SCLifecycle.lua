@@ -24,6 +24,8 @@ Lifecycle.contracts = {
         senders = { "SCRuntime.vitalsTask" } },
     ["companion-death"] = { kind = "notify", public = false, args = { "record" },
         senders = { "SCRuntime.vitalsTask" } },
+    ["companion-departure"] = { kind = "notify", public = false, args = { "id", "reason", "definitionId" },
+        senders = { "SCLifecycle.Lifecycle.publishDeparture" } },
     ["death-report"] = { kind = "call", public = false, args = { "actor" },
         senders = { "SCRuntime.vitalsTask" } },
     ["faction-actor-death"] = { kind = "notify", public = false, args = { "actorId", "factionId" },
@@ -206,6 +208,11 @@ function Lifecycle.publishRecruitment(id, definitionId, source, key)
 end
 
 function Lifecycle.publishDeparture(id, reason, source, definitionId)
+    -- A Folk companion's departure reaches its saved Folk record (SCAddonFolk)
+    -- whether or not an add-on listens.
+    if definitionId ~= nil and Lifecycle.has("companion-departure") then
+        Lifecycle.notify("companion-departure", id, reason, definitionId)
+    end
     if Lifecycle.has("companion.left") then
         local folk = not source and Lifecycle.folkEventId(definitionId)
         if folk and folk ~= "builtin" then source = folk:match("^([^:]+):") end

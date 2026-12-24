@@ -3971,9 +3971,32 @@ function Oddballs.retire(group, reason)
     local definition = byId[story.id]
     if definition and definition.keeperDeathStage and story.keeperDead == true then
         story.stage = definition.keeperDeathStage
-    else
+    elseif not SC.StableValue.isAddonKind(story.id) then
+        -- An add-on's stage is its own story; the ending is kept in
+        -- state.retired.
         story.stage = tostring(reason or "resolved")
     end
+    return true
+end
+
+-- The saved record behind an add-on Folk's status (SCAddonFolk.status):
+-- whether it has appeared, how its story ended and its group. Only Folk an
+-- add-on defined this session; a read, with nothing scanned.
+function Oddballs.folkRecord(id)
+    if type(id) ~= "string" or not addonBehaviors[id] then return nil end
+    local seeded = state.seeded[id]
+    local group = type(seeded) == "table" and type(seeded.groupId) == "string" and SC.Factions
+        and SC.Factions.group(seeded.groupId) or nil
+    if group and (type(group.oddball) ~= "table" or group.oddball.id ~= id) then group = nil end
+    return { appeared = seeded ~= nil, ended = state.retired[id], group = group }
+end
+
+-- A joined add-on Folk's companion died or left the player: the ending
+-- moves on from recruited once, even while the add-on is missing.
+function Oddballs.noteCompanionEnded(id, ending)
+    if (ending ~= "dead" and ending ~= "left") or not SC.StableValue.isAddonKind(id)
+        or state.retired[id] ~= "recruited" then return false end
+    state.retired[id] = ending
     return true
 end
 

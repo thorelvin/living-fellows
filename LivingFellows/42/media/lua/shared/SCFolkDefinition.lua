@@ -11,8 +11,12 @@ SC.FolkDefinition = Definition
 local fields = {
     name = true, identity = true, appearance = true, where = true, firstDay = true,
     moves = true, kit = true, lines = true, menu = true, canRecruit = true,
+    skills = true, relationship = true,
 }
-local identityFields = { forename = true, surname = true, gender = true, personality = true }
+-- skills, relationship and identity.background need API 1.4.
+local api14Fields = { skills = true, relationship = true }
+local identityFields = { forename = true, surname = true, gender = true, personality = true, background = true }
+local relationshipFields = { trust = true, bond = true }
 local appearanceFields = { outfit = true, clothes = true }
 local clothingFields = { type = true, tint = true, texture = true, baseTexture = true }
 local placementFields = { rooms = true, roomContains = true, roadside = true, landmark = true }
@@ -126,6 +130,51 @@ function Definition.isPersonality(value)
     return personalities[value] == true
 end
 
+-- Spawn requests and Folk share these two checks. Each returns the copy, or
+-- nil and the path of the first field that fails.
+
+-- Exact native perk IDs mapped to whole levels 0-5, at most 64, sorted by ID.
+function Definition.copySkills(value)
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "skills" end
+    if not SC.Call and type(require) == "function" then require "SCCall" end
+    local perks = type(_G) == "table" and rawget(_G, "Perks") or nil
+    local result = {}
+    for name, level in pairs(value) do
+        if type(name) ~= "string" or #name > 96 or #result >= 64 then return nil, "skills" end
+        if not Stable.isFinite(level) or level < 0 or level > 5 or level ~= math.floor(level) then
+            return nil, "skills." .. name
+        end
+        -- The game's lookup is an exact match on the perk ID; anything else
+        -- gives MAX.
+        local found, perk = SC.Call.static(perks, "FromString", name)
+        if not found or not perk or perk == perks.MAX or perk == perks.None then
+            return nil, "skills." .. name
+        end
+        result[#result + 1] = { id = name, level = level }
+    end
+    table.sort(result, function(a, b) return a.id < b.id end)
+    return result
+end
+
+-- A starting relationship: trust, bond or both, whole numbers 0-50, set
+-- once when the person first appears. Values above 50 stay for the player
+-- to earn.
+function Definition.copyRelationship(value)
+    if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "relationship" end
+    for name in pairs(value) do
+        if not relationshipFields[name] then return nil, "relationship." .. tostring(name) end
+    end
+    if value.trust == nil and value.bond == nil then return nil, "relationship" end
+    for _, field in ipairs({ "trust", "bond" }) do
+        local amount = value[field]
+        if amount ~= nil and not (Stable.isFinite(amount) and amount >= 0 and amount <= 50
+            and amount == math.floor(amount)) then
+            return nil, "relationship." .. field
+        end
+    end
+    return { trust = value.trust, bond = value.bond }
+end
+
 local function copyAppearance(value)
     local okay, reason, field, rule = fieldsFit(value, appearanceFields, "appearance")
     if not okay then return nil, reason, field, rule end
@@ -186,6 +235,11 @@ local function copyIdentity(value, copyText)
     end
     if value.personality ~= nil and not personalities[value.personality] then
         return reject("identity.personality", "must be brave, caring, cautious or practical")
+    end
+    -- The ID itself is checked when the Folk binds (SCAddonFolk), where
+    -- Living Fellows' backgrounds are loaded. It stays off the saved identity.
+    if value.background ~= nil and not fitsLegacyText(value.background, 64, true) then
+        return reject("identity.background", "must be a Living Fellows background ID")
     end
     identity.gender = value.gender
     return identity
@@ -292,8 +346,28 @@ function Definition.copy(value, owner, copyText, options)
     if value.canRecruit ~= nil and type(value.canRecruit) ~= "function" then
         return reject("canRecruit", "must be a function")
     end
+    local api14 = options and options.api14 == true
+    for field in pairs(api14Fields) do
+        if value[field] ~= nil and not api14 then return reject(field, "needs API 1.4") end
+    end
+    if plain(value.identity) and value.identity.background ~= nil and not api14 then
+        return reject("identity.background", "needs API 1.4")
+    end
     local identity, identityReason, identityPath, identityRule = copyIdentity(value.identity, copyText)
     if not identity then return nil, identityReason, identityPath, identityRule end
+    local skills, relationship, failedPath
+    if value.skills ~= nil then
+        skills, failedPath = Definition.copySkills(value.skills)
+        if not skills then
+            return reject(failedPath, "must map exact native perk IDs to whole levels from 0 to 5, at most 64")
+        end
+    end
+    if value.relationship ~= nil then
+        relationship, failedPath = Definition.copyRelationship(value.relationship)
+        if not relationship then
+            return reject(failedPath, "must give trust, bond or both as whole numbers from 0 to 50")
+        end
+    end
     local appearance, appearanceReason, appearancePath, appearanceRule = copyAppearance(value.appearance)
     if not appearance then return nil, appearanceReason, appearancePath, appearanceRule end
     local where, whereReason, wherePath, whereRule = copyPlacement(value.where, moves)
@@ -312,6 +386,7 @@ function Definition.copy(value, owner, copyText, options)
         where = where, firstDay = value.firstDay, moves = moves, kit = kit,
         voice = value.identity.personality or "practical", lines = lines, menu = menu,
         canRecruit = value.canRecruit,
+        background = value.identity.background, skills = skills, relationship = relationship,
     }
 end
 

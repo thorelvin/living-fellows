@@ -645,6 +645,13 @@ local function addEscorts(people, record)
     people.leave = function(id) return escortCall(record, "leave", nil, id) end
 end
 
+-- lf.folk.get (API 1.4): one of the add-on's own Folk by local name.
+local function folkGet(record, name)
+    local folk = SC.ApiFolk
+    if folk then return folk.get(record, name) end
+    return nil, "api_unavailable"
+end
+
 -- lf.player 1.4: a thought above the player and safe wounds (SCApiPlayer).
 local function playerHandle(record)
     local function playerCall(name, ...)
@@ -1000,7 +1007,7 @@ local function registerFolk(record, definition)
     local translationChecks = {}
     local entry, why, path, rule = SC.FolkDefinition.copy(definition, record.id, function(value, maximumBytes, field)
         return registrationText(value, maximumBytes, field, translationChecks)
-    end, { dialogue = Host.isPublic14(record) })
+    end, { dialogue = Host.isPublic14(record), api14 = Host.isPublic14(record) })
     if not entry then return fieldFailure(record.id, false, why or "folk_definition_invalid", path, rule) end
     if record.folkIds and record.folkIds[entry.id] then
         return fieldFailure(record.id, false, "folk_name_taken", "name", "is already queued")
@@ -1073,6 +1080,7 @@ function API.addon(definition)
         handle.places = placesHandle(record)
         handle.dialogue = dialogueHandle(record)
         handle.player = playerHandle(record)
+        handle.folk.get = function(name) return folkGet(record, name) end
         addCompanionControl(handle.companions, record)
     end
     if Host.isPublic13(record) then
@@ -1195,11 +1203,15 @@ Host.bindAtSeal("folk", function(record, summary)
     if type(addFolk) ~= "function" then return false end
     local bound, refusals = 0, {}
     for _, entry in ipairs(definitions) do
-        local accepted, reason = addFolk(record, entry)
+        local accepted, reason, path, rule = addFolk(record, entry)
         if accepted == true then
             bound = bound + 1
         else
-            refusals[#refusals + 1] = entry.id .. " (" .. (reason or "folk_definition_invalid") .. ")"
+            reason = reason or "folk_definition_invalid"
+            -- A field only Living Fellows' loaded game data can check, such
+            -- as identity.background, names its path.
+            if path then fieldFailure(entry.id, false, reason, path, rule or "is not supported") end
+            refusals[#refusals + 1] = entry.id .. " (" .. reason .. (path and (" at " .. path) or "") .. ")"
         end
     end
     summary.folk, record.folkRefusals = bound, refusals

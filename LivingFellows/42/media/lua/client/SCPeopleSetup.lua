@@ -11,7 +11,6 @@ local appearanceFields = { outfit = true, skin = true, hair = true, hairColor = 
     beard = true, clothes = true, bodyVisuals = true }
 local needFields = { hunger = true, thirst = true, fatigue = true, stress = true }
 local weaponFields = { type = true, loaded = true, ammo = true }
-local relationshipFields = { trust = true, bond = true }
 
 local function reject(path, code)
     return nil, code or "spawn_invalid", path
@@ -133,35 +132,20 @@ local function needsOf(value)
     return result
 end
 
--- A starting relationship: whole numbers 0-50, set once when the person
--- first appears. Values above 50 stay for the player to earn.
+-- A starting relationship and skills: the checks Folk definitions share
+-- (SCFolkDefinition).
 local function relationshipOf(value)
     if value == nil then return nil end
-    local unknown = fieldError(value, relationshipFields, "relationship")
-    if unknown then return reject(unknown) end
-    if value.trust == nil and value.bond == nil then return reject("relationship") end
-    for _, field in ipairs({ "trust", "bond" }) do
-        if value[field] ~= nil and not bounded(value[field], 0, 50, true) then
-            return reject("relationship." .. field)
-        end
-    end
-    return { trust = value.trust, bond = value.bond }
+    local copy, path = SC.FolkDefinition.copyRelationship(value)
+    if not copy then return reject(path) end
+    return copy
 end
 
 local function skillsOf(value)
     if value == nil then return nil end
-    if type(value) ~= "table" or getmetatable(value) ~= nil then return reject("skills") end
-    local result = {}
-    for name, level in pairs(value) do
-        if type(name) ~= "string" or #name > 96 or #result >= 64 then return reject("skills") end
-        if not bounded(level, 0, 5, true) then return reject("skills." .. name) end
-        local found, perk = SC.Call.static(Perks, "FromString", name)
-        if not found or not perk or perk == Perks.MAX or perk == Perks.None
-            or select(2, SC.Call.method(perk, "getId")) ~= name then return reject("skills." .. name) end
-        result[#result + 1] = { id = name, level = level }
-    end
-    table.sort(result, function(a, b) return a.id < b.id end)
-    return result
+    local copy, path = SC.FolkDefinition.copySkills(value)
+    if not copy then return reject(path) end
+    return copy
 end
 
 local function weaponOf(value)

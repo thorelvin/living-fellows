@@ -32,6 +32,9 @@ bandit-prisoner-departure	on	client/SCBanditCaptivity.lua:393	listener	captivity
 companion-death	notify	client/SCRuntime.lua:764	sender	record
 companion-death	on	client/SCCommunity.lua:1486	listener	community
 companion-death	on	client/SCDiary.lua:1891	listener	diary
+companion-departure	has	shared/SCLifecycle.lua:213	guard	-
+companion-departure	notify	shared/SCLifecycle.lua:214	sender	id, reason, definitionId
+companion-departure	on	client/SCAddonFolk.lua:338	listener	addon-folk
 death-report	call	client/SCRuntime.lua:759	sender	record.actor
 death-report	has	client/SCRuntime.lua:758	guard	-
 death-report	on	client/SCMedical.lua:3805	listener	medical

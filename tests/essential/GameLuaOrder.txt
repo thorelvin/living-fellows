@@ -62,6 +62,7 @@ livingfellows/42/media/lua/client/scapidescriptor.lua
 livingfellows/42/media/lua/client/scapidialogue.lua
 livingfellows/42/media/lua/client/scapidowntime.lua
 livingfellows/42/media/lua/client/scapievents.lua
+livingfellows/42/media/lua/client/scapifolk.lua
 livingfellows/42/media/lua/client/scapiinventory.lua
 livingfellows/42/media/lua/client/scapijobs.lua
 livingfellows/42/media/lua/client/scapipeople13.lua
