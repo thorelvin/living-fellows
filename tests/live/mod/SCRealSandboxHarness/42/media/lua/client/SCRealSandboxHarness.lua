@@ -17672,7 +17672,8 @@ local function onGameStart()
         setPhase(Harness.config.addon_camp_resume == "true" and "addon_camp_resume" or "addon_camp_load",
             Harness.startedAt)
     elseif Harness.config.addon_standoff_probe == "true" then
-        setPhase(Harness.config.addon_standoff_resume == "true" and "standoff_resume" or "standoff_load",
+        setPhase(Harness.config.addon_standoff_resume == "true" and "standoff_resume"
+            or Harness.config.addon_standoff_crowd == "true" and "standoff_crowd_load" or "standoff_load",
             Harness.startedAt)
     elseif Harness.config.dialogue_probe == "true" then
         setPhase("dialogue_load", Harness.startedAt)

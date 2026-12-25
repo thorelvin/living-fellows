@@ -430,11 +430,17 @@ function Behavior.fortifyOddball(actor, group)
     return fortify(actor, group, stateFor(actor))
 end
 
-local function friendlyInLine(actor, target, group, player, kind, snapshot, raid)
+local function laneSnapshot(actor, snapshot)
     if snapshot == nil and SC.Registry and type(SC.Registry.byId) == "function" then
         local record = SC.Registry.byId(U().idOf(actor))
         snapshot = record and type(record.runtime) == "table" and record.runtime.snapshot or nil
     end
+    return snapshot
+end
+
+-- Whom a fighter must not strike: its own group, or for anyone outside a
+-- group the player and every companion.
+local function laneAllies(actor, group, player)
     local allies = {}
     if group then
         for _, member in ipairs(group.members or {}) do
@@ -455,6 +461,12 @@ local function friendlyInLine(actor, target, group, player, kind, snapshot, raid
             end
         end
     end
+    return allies
+end
+
+local function friendlyInLine(actor, target, group, player, kind, snapshot, raid)
+    snapshot = laneSnapshot(actor, snapshot)
+    local allies = laneAllies(actor, group, player)
     return SC.Combat and type(SC.Combat.friendlyFireBlocked) == "function"
         and SC.Combat.friendlyFireBlocked(actor, target, {
             player = player, allies = allies, snapshot = snapshot, kind = kind or "ranged",
@@ -530,6 +542,117 @@ local function humanAttack(actor, intent)
     return accepted, reason
 end
 
+-- A person this close is on the fighter, whoever they are fighting: live in
+-- 0.27.472 a companion 0.5 m from a robber, with the player on the robber's
+-- far side and two friends close by, had no clear spot and no room to step
+-- back, and held its swing for 20 s.
+local PRESSED_M = 0.8
+
+-- Whether the person struck at is fighting this fighter: an LF person with
+-- it as their human contact, or another mod's NPC its adapter reports
+-- attacking it.
+local function fightingMe(target, actor)
+    local state = actorStates[target]
+    if type(state) == "table" then
+        local contact, raid = state.humanContact, state.raidContact
+        if type(contact) == "table" and contact.actor == actor
+            or type(raid) == "table" and raid.actor == actor then return true end
+    end
+    local adapter = U().isBanditsNpc(target) and SC.BanditsAdapter
+        or U().isALifeNpc(target) and SC.ALifeAdapter or nil
+    return adapter ~= nil and type(adapter.isAttacking) == "function"
+        and adapter.isAttacking(target, actor) == true
+end
+
+-- A fighter boxed in against a person, with a friend behind it, cannot step
+-- straight back (live in 0.27.472: two companions pressed side by side
+-- against a robber, the player on its far side and a third companion behind
+-- them, held their swings for 40 s). Step back as far at 45 and then 90
+-- degrees either side; straight back first, with no ring needed, since a
+-- blocked blow means a friend is already at the person.
+local BACK_TURNS = { 0, 45, -45, 90, -90 }
+
+local function backOff(actor, target, snapshot, now, state)
+    local utility = U()
+    local squad = SC.CombatSquad
+    if not squad or type(squad.safePosition) ~= "function" then return nil end
+    local ax, ay, az = utility.position(actor)
+    local tx, ty = utility.position(target)
+    if ax == nil or tx == nil then return nil end
+    local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
+    local back = utility.config("combatMakeRoomDistance")
+    if here < 0.05 or here >= back - 0.1 then return nil end
+    local bearing = math.atan2(ay - ty, ax - tx)
+    for _, turn in ipairs(BACK_TURNS) do
+        local angle = bearing + math.rad(turn)
+        local gx, gy = tx + math.cos(angle) * back, ty + math.sin(angle) * back
+        if squad.safePosition(actor, target, gx, gy, az, snapshot, now, { engagedElsewhere = true }) then
+            state.makeRoom = { target = target, untilAt = now + (utility.config("combatMakeRoomHoldMs")) }
+            return gx - ax, gy - ay
+        end
+    end
+    return nil
+end
+
+-- A ring of fighters round one person held every blow for a friend in it,
+-- and nobody struck: live in 0.27.471, five companions round one robber
+-- landed nothing in 60 s. A blocked blow at a person now goes the way a
+-- blocked blow at a zombie goes (SCCombat clearFriendlyLane): shove a person
+-- who is on this fighter (fighting it, or pressed against it) when the
+-- bare-handed shove is clear, else walk round to a spot with no friend in
+-- the blow, else step back out of a ring of two or more, else step back to
+-- any free side, else hold. The swing itself is judged again from wherever
+-- the fighter ends up. Guns still hold, as with zombies.
+local function blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
+    local combat = SC.Combat
+    if not combat or type(combat.clearSwingSpot) ~= "function"
+        or type(combat.makeRoom) ~= "function" then
+        U().stop(actor)
+        return true, "friendly_in_attack_lane"
+    end
+    snapshot = laneSnapshot(actor, snapshot)
+    local allies = laneAllies(actor, group, player)
+    if U().config("combatBlockedSwingShove") ~= false
+        and distance <= (U().config("combatShoveDistance"))
+        and (distance <= PRESSED_M or fightingMe(target, actor))
+        and not combat.friendlyFireBlocked(actor, target, {
+            kind = "melee", shove = true, player = player, allies = allies, snapshot = snapshot,
+        }) then
+        return humanAttack(actor, { action = "shove", target = target, factionCombat = true })
+    end
+    if type(snapshot) == "table" then
+        local now = U().nowMs()
+        local spot = state.swingSpot
+        local side = type(spot) == "table" and spot.target == target
+            and (spot.untilAt or 0) > now and spot.side or nil
+        local dx, dy, _, _, chosen = combat.clearSwingSpot(actor, target, snapshot, now,
+            { player = player, allies = allies, side = side })
+        local step = "friendly_lane_side_step"
+        if dx ~= nil then
+            state.swingSpot = { target = target, side = chosen,
+                untilAt = now + (U().config("combatSwingSpotHoldMs")) }
+        else
+            dx, dy = combat.makeRoom(actor, target, player, snapshot, now, state)
+            step = "friendly_lane_make_room"
+            if dx == nil then
+                dx, dy = backOff(actor, target, snapshot, now, state)
+                step = "friendly_lane_back_off"
+            end
+        end
+        if dx ~= nil then
+            local accepted = U().move(actor, "walk", {
+                action = "combat_approach", dx = dx, dy = dy,
+                target = target, facingTarget = target, keepFacing = true,
+                weaponReady = true, tacticalStrafe = true, factionCombat = true,
+            })
+            if accepted then return true, step end
+            if step ~= "friendly_lane_side_step" then state.makeRoom = nil end
+        end
+    end
+    U().stop(actor)
+    return true, "friendly_in_attack_lane"
+end
+
 local function hostile(actor, target, group, state, player, snapshot, commands)
     if target == nil then return false, "hostile_target_unavailable" end
     local raidHome = commands and commands.raidHome
@@ -555,8 +678,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     if primary and select(1, U().call(primary, "isRanged")) == true
         and visible and distance <= shoveDistance then
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
-            U().stop(actor)
-            return true, "friendly_in_attack_lane"
+            return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
         end
         return humanAttack(actor, { action = "shove", target = target, factionCombat = true })
     end
@@ -624,8 +746,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     end
     if swingMax and visible and distance >= swingMin and distance <= swingMax then
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
-            U().stop(actor)
-            return true, "friendly_in_attack_lane"
+            return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
         end
         return humanAttack(actor, {
             action = "attack_melee", weapon = primary, target = target, factionCombat = true,
@@ -633,12 +754,17 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     end
     if visible and distance <= shoveDistance and (not swingMin or distance < swingMin) then
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
-            U().stop(actor)
-            return true, "friendly_in_attack_lane"
+            return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
         end
         return humanAttack(actor, {
             action = "shove", target = target, factionCombat = true,
         })
+    end
+    -- Having stepped out of a ring, do not walk straight back into it.
+    local room = state.makeRoom
+    if type(room) == "table" and room.target == target and (room.untilAt or 0) > U().nowMs() then
+        U().stop(actor)
+        return true, "friendly_lane_room_hold"
     end
     return approachHostile(actor, target, swingMax, group)
 end

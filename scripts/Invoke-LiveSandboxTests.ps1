@@ -332,6 +332,9 @@ param(
     [switch]$AddonStandoffProbe,
     # Reload the standoff stage clone (-SeedSave): still pending; a refusal from the menu and the companion fights.
     [switch]$AddonStandoffResume,
+    # Crowd melee (0.27.472): the seed save's companions and a new one ring one robber after a refused demand;
+    # their blows must land and no swing may stay held for a friend in it.
+    [switch]$AddonStandoffCrowd,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -2390,8 +2393,9 @@ $config = @(
     ('addon_camp_probe=' + ($AddonCampProbe.IsPresent -or $AddonCampResume.IsPresent).ToString().ToLowerInvariant()),
     ('addon_camp_resume=' + $AddonCampResume.IsPresent.ToString().ToLowerInvariant()),
     ('addon_camp_removed=' + $AddonCampRemoved.IsPresent.ToString().ToLowerInvariant()),
-    ('addon_standoff_probe=' + ($AddonStandoffProbe.IsPresent -or $AddonStandoffResume.IsPresent).ToString().ToLowerInvariant()),
+    ('addon_standoff_probe=' + ($AddonStandoffProbe.IsPresent -or $AddonStandoffResume.IsPresent -or $AddonStandoffCrowd.IsPresent).ToString().ToLowerInvariant()),
     ('addon_standoff_resume=' + $AddonStandoffResume.IsPresent.ToString().ToLowerInvariant()),
+    ('addon_standoff_crowd=' + $AddonStandoffCrowd.IsPresent.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2614,6 +2618,7 @@ $manifest = [ordered]@{
     addonCampResume = $AddonCampResume.IsPresent
     addonStandoffProbe = $AddonStandoffProbe.IsPresent
     addonStandoffResume = $AddonStandoffResume.IsPresent
+    addonStandoffCrowd = $AddonStandoffCrowd.IsPresent
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3201,7 +3206,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
-    $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or
+    $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

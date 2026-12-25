@@ -265,6 +265,20 @@ then stands 2 to 4 m from the robber on a clear line; the companion's own
 human threat must be the robber and within 60 s the robber must be hurt. The
 player has god mode throughout.
 
+`-AddonStandoffCrowd` (0.27.472) checks that a crowd round one person still
+lands its blows. The seed save's own companions are told to follow, the player
+moves to open ground 8 to 60 m away and is emptied to worn clothes, and at
+least two of them must come within 8 m (up to 90 s). A new companion with a
+baseball bat and one robber with a crowbar appear; the robber demands two
+bandages and the player refuses from the menu and stands 1 to 2 m from them.
+For up to 45 s, or until the robber is below 35 health and breaks off, it
+counts every drop in the robber's health whose striker (`getAttackedBy`) is a
+companion, and samples each companion within 3 m of the robber. At least three
+must ring the robber, at least two companion blows must land, and no companion
+may hold its swing for a friend in the blow (`friendly_in_attack_lane`) for
+more than 8 s without a break. A line every 3 s gives each companion's
+distance, decision, hostility, weapon and who stands in its swing.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight

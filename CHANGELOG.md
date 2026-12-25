@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.472 - Companions crowding one person land their blows
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Fixed: companions crowding one person, such as a robber, held every swing for a friend standing in it, and nobody struck. In 0.27.471 five companions stood round one robber for a minute without landing a blow. A swing at a person that would also hit a friend now goes the way a swing at a zombie does: a companion shoves a person who is fighting them, or pressed up against them, when the shove misses the friend; otherwise walks round to a side with nobody in the swing; otherwise steps back, straight or to a free side, and comes back a moment later. In live test fights with three companions round one robber, each of the last five runs landed 2 to 17 blows and no companion held a swing longer than 3 s; on 0.27.471, three runs landed one blow each.
+- The same rule holds for Living Fellows' own bandits and households, and for add-on camps and robbers: a group's fighters ringing one of your companions no longer freeze either, so they are a bit more dangerous up close.
+- Guns are unchanged: anyone with a friend in the line of fire still holds, as in zombie fights. A shove made with a gun in hand counts as a blow and gets the same shove.
+
 ## 0.27.471 - API 1.4 groundwork: standoffs with an add-on's strangers
 
 Bridge protocol 42.22-isocompanion-41.

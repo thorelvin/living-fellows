@@ -10,6 +10,9 @@
 -- Resume (-AddonStandoffResume -SeedSave <the stage clone>): the standoff is
 -- still pending after the reload, the player refuses from the menu, and the
 -- companion turns on the robber and joins the fight.
+-- Crowd (-AddonStandoffCrowd, 0.27.472): the seed save's companions and a new
+-- one ring one robber after a refused demand; blows must land and no swing
+-- may stay held for a friend in the blow.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local PROOF = "LF_AddonStandoffProbeProof"
@@ -516,6 +519,199 @@ function Probe.step(H, current, check, result, setPhase)
         local saved = SC.Runtime.save()
         finish()
         result(saved and "PASS" or "FAIL", "standoff_stage_saved", "saved=" .. tostring(saved) .. " handle " .. s.handle)
+        setPhase("finish", current)
+        return
+    end
+
+    -- Crowd (0.27.472, -AddonStandoffCrowd) ---------------------------------------
+    -- The seed save's own companions follow the player out to open ground, a
+    -- new companion and one robber appear, the player refuses the demand and
+    -- stands close to the robber. Every companion closes on that one robber.
+    -- Live in 0.27.471 a crowd like this held every swing for a friend in it.
+
+    if H.phase == "standoff_crowd_load" then
+        if not s.loadAt then
+            disableArrivals(SC)
+            shield()
+            s.loadAt = current
+            return
+        end
+        if current - s.loadAt < 1500 then return end
+        if not addon then return fail("addon", "the test add-on did not register: " .. tostring(registerFailure)) end
+        SC.Config._setForTests("maxCompanions", math.max(SC.Config.get("maxCompanions"), 16))
+        s.seed = {}
+        for _, row in ipairs(SC.Registry.snapshot() or {}) do
+            if row.recruited == true and U.isValidActor(row.actor) then
+                local accepted, why = SC.Commands.issue(row.id, "follow", {}, player)
+                if not accepted then return fail("crowd_follow", tostring(row.id) .. " refused follow: " .. tostring(why)) end
+                s.seed[#s.seed + 1] = row.id
+            end
+        end
+        if #s.seed < 2 then return fail("crowd_seed", "the seed save has " .. #s.seed .. " companions") end
+        s.open = openGround(U, player, 8)
+        if not s.open or not place(player, s.open) then
+            return fail("site", "no open ground 8 to 60 m from " .. where(player))
+        end
+        listen()
+        local before, after = emptyPockets(player)
+        check("standoff_pockets_emptied", after <= player:getMaxWeight(),
+            "carried weight " .. tostring(before) .. " -> " .. tostring(after) .. " of " .. tostring(player:getMaxWeight()))
+        local inventory = player:getInventory()
+        for _ = 1, 2 do inventory:AddItem("Base.Bandage") end
+        setPhase("standoff_crowd_gather", current)
+        return
+    end
+
+    if H.phase == "standoff_crowd_gather" then
+        local near = 0
+        for _, id in ipairs(s.seed) do
+            local actor = actorOf(id)
+            if actor and U.distance(actor, player) <= 8 then near = near + 1 end
+        end
+        if near < math.min(3, #s.seed) and not waited(90000) then return end
+        check("standoff_crowd_gathered", near >= 2,
+            near .. " of " .. #s.seed .. " seed companions within 8 m of the player at " .. where(player))
+        if near < 2 then return fail("crowd_gather", "too few companions came") end
+        local close = clearSpots(U, player, 2, 2)
+        local far = clearSpots(U, player, 7, 10)
+        if #close < 1 or #far < 1 then
+            return fail("site", "no room around the player at " .. where(player) .. ": near " .. #close .. " far " .. #far)
+        end
+        s.requests, s.queue = {}, {
+            { key = "companion", name = "Pal", square = close[1], recruited = true, kit = { "Base.BaseballBat" } },
+            { key = "c1", name = "C1", square = far[1], recruited = false, kit = { "Base.Crowbar" } },
+        }
+        setPhase("standoff_crowd_spawn", current)
+        return
+    end
+
+    if H.phase == "standoff_crowd_spawn" then
+        local ids, why = spawned(s.requests)
+        if ids == false then return fail("spawn", why) end
+        if ids and #s.queue > 0 then
+            local next = table.remove(s.queue, 1)
+            local request, refused = spawn(next.name, next.square, next.recruited, next.kit)
+            if not request then return fail("spawn", next.key .. " refused: " .. tostring(refused)) end
+            s.requests[next.key] = request
+            return
+        end
+        if not ids then
+            if waited(45000) then return fail("spawn", "spawns still pending after 45 s") end
+            return
+        end
+        s.companion, s.c1 = ids.companion, ids.c1
+        nextScene("standoff_crowd_demand")
+        return
+    end
+
+    if H.phase == "standoff_crowd_demand" then
+        local ready = untilDemand({ s.c1 }, { take = { { type = "Base.Bandage", count = 2 } }, seconds = 20 },
+            "crowd", 45000)
+        if not ready then return end
+        local row = rowFor(SC, player, s.handle)
+        if not row then return fail("crowd_row", "no menu row for " .. tostring(s.handle)) end
+        local refused, why = SC.AddonStandoff.respond(s.handle, player, "refuse", row.serial)
+        if not refused then return fail("refuse", "refusing failed: " .. tostring(why)) end
+        local robber = actorOf(s.c1)
+        local spot = robber and clearSpotsFrom(U, robber:getCurrentSquare(), 1, 2)[1]
+        s.fightSpot = spot and place(player, spot) and spot or nil
+        s.health = robber and U.nativeHealth(robber) or 100
+        s.lastHealth, s.hits, s.hitters, s.hitCount = s.health, {}, 0, 0
+        s.streaks, s.maxStreak, s.maxStreakBy, s.reasons, s.ring = {}, 0, nil, {}, 0
+        s.crowd = { s.companion }
+        for _, id in ipairs(s.seed) do s.crowd[#s.crowd + 1] = id end
+        setPhase("standoff_crowd_fight", current)
+        return
+    end
+
+    if H.phase == "standoff_crowd_fight" then
+        local robber = actorOf(s.c1)
+        local elapsed = current - H.phaseStartedAt
+        local health = robber and U.nativeHealth(robber) or 0
+        -- A blow that lands lowers the robber's health and names its striker.
+        if robber and health < s.lastHealth - 0.25 then
+            local attacker = select(1, U.call(robber, "getAttackedBy"))
+            local id = attacker and U.idOf(attacker)
+            local record = id and SC.Registry.byId(id)
+            if record and record.recruited == true then
+                if not s.hits[id] then s.hitters = s.hitters + 1 end
+                s.hits[id] = (s.hits[id] or 0) + 1
+                s.hitCount = s.hitCount + 1
+                s.firstHitAt = s.firstHitAt or elapsed
+            end
+        end
+        s.lastHealth = health
+        -- How each companion near the robber spends its time; how long any one
+        -- holds its swing for a friend in it without a break.
+        local ring = 0
+        for _, id in ipairs(s.crowd) do
+            local actor, record = actorOf(id)
+            if actor and robber and not U.isDead(actor) then
+                local close = U.distance(actor, robber) <= 3
+                if close then ring = ring + 1 end
+                local reason = record and record.runtime and record.runtime.lastDecision or nil
+                if close and reason then
+                    local key = tostring(reason)
+                    s.reasons[key] = (s.reasons[key] or 0) + 1
+                end
+                if close and reason == "friendly_in_attack_lane" then
+                    s.streaks[id] = s.streaks[id] or current
+                    local held = current - s.streaks[id]
+                    if held > s.maxStreak then s.maxStreak, s.maxStreakBy = held, id end
+                else
+                    s.streaks[id] = nil
+                end
+            end
+        end
+        s.ring = math.max(s.ring, ring)
+        if not s.noteAt or current - s.noteAt >= 3000 then
+            s.noteAt = current
+            local rows = {}
+            local allies = { player }
+            for _, row in ipairs(SC.Registry.snapshot() or {}) do
+                if row.recruited == true and U.isValidActor(row.actor) then allies[#allies + 1] = row.actor end
+            end
+            for _, id in ipairs(s.crowd) do
+                local actor, record = actorOf(id)
+                local runtime = record and record.runtime or {}
+                local blocked, by = false, nil
+                if actor and robber then
+                    blocked, by = SC.Combat.friendlyFireBlocked(actor, robber,
+                        { player = player, allies = allies, snapshot = runtime.snapshot, kind = "melee" })
+                end
+                local primary = actor and actor:getPrimaryHandItem()
+                rows[#rows + 1] = string.sub(tostring(id), -6) .. "@" .. where(actor)
+                    .. " d=" .. tostring(actor and robber and math.floor(U.distance(actor, robber) * 100) / 100)
+                    .. " " .. tostring(runtime.lastDecision)
+                    .. " hostile=" .. tostring(hostile(SC, actor, robber))
+                    .. " blocked=" .. tostring(blocked) .. ":" .. tostring(by and string.sub(tostring(U.idOf(by) or (by == player and "player") or by), -6))
+                    .. " w=" .. tostring(primary and primary:getType())
+            end
+            local _, robberRecord = actorOf(s.c1)
+            print("SC_REAL_SANDBOX|NOTE|standoff_crowd|t=" .. elapsed .. " status="
+                .. tostring(s.handle and addon.people.standoffStatus(s.handle)) .. " robber=" .. where(robber)
+                .. " " .. tostring(robberRecord and robberRecord.runtime and robberRecord.runtime.lastDecision)
+                .. " ->player=" .. tostring(hostile(SC, robber, player)) .. " hp=" .. tostring(health)
+                .. " hits=" .. s.hitCount .. " ring=" .. ring .. " | " .. table.concat(rows, " | "))
+        end
+        local over = not robber or U.isDead(robber) or health < 35
+        if not over and elapsed < 45000 then return end
+        local tally, hitters = {}, {}
+        for key, value in pairs(s.reasons) do tally[#tally + 1] = key .. "=" .. value end
+        table.sort(tally)
+        for id, value in pairs(s.hits) do hitters[#hitters + 1] = string.sub(tostring(id), -6) .. "x" .. value end
+        table.sort(hitters)
+        check("standoff_crowd_ring", s.ring >= 3,
+            "at most " .. s.ring .. " of " .. #s.crowd .. " companions within 3 m of the robber; fight spot "
+                .. where(s.fightSpot))
+        check("standoff_crowd_blows_land", s.hitCount >= 2,
+            s.hitCount .. " companion blows by " .. s.hitters .. " (" .. table.concat(hitters, ",") .. "), first after "
+                .. tostring(s.firstHitAt) .. " ms; robber health " .. tostring(s.health) .. " -> " .. tostring(health)
+                .. " in " .. elapsed .. " ms")
+        check("standoff_crowd_no_held_swing", s.maxStreak <= 8000,
+            "longest unbroken hold for a friend in the blow " .. s.maxStreak .. " ms by "
+                .. tostring(s.maxStreakBy) .. "; reasons near the robber " .. table.concat(tally, " "))
+        finish()
         setPhase("finish", current)
         return
     end
