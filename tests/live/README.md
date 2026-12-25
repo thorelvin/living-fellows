@@ -212,6 +212,32 @@ the add-on: both households must leave once nobody can see them (five
 protection must be put back with no marker left, and the ledger must keep both
 for a return.
 
+`-AddonCampProbe` (0.27.470) checks API 1.4 add-on bandit camps the same way.
+The test add-on defines `raiders`, placed at the probe house, radius 14,
+`protect = "building"`, with Rex Raider (leader, his own pistol), a woman with
+only a bat as her kit and a man with no gear; `rovers`, two men with no gear,
+random; and one conversation. Strange Folk, households, encounters and first
+meetings are off, bandit camps are on, and LF's own camp roll is held from the
+first tick (the seed save's camp roll marks are cleared). The default camp
+limit must read three. The forced camp roll runs in the far towns as for
+households: it must make the rovers first, armed by LF's rule for the day
+(melee before day 14, mixed to day 30, armed after; LF's gun only for the
+leader of an armed camp), with LF's camp gear. Released 40 m from the probe
+house, the placed camp must appear once, unseen, with its label, roles, names,
+an armed camp's pistol and no LF gun holder, Rex with only his pistol, the
+woman with only her bat, the third with LF's camp gear and no gun, the house
+protected, and LF's camp count unchanged (placed camps don't count). The
+add-on can read the woman with `people.get` but `dialogue.open` refuses her
+(`person_unavailable`). At midday with a patrol made due, every patrol leg
+must lie within the radius and nobody may go more than 3 m past it. The woman
+is then taken prisoner through LF's own prisoner step (the probe sets her
+surrender): one `person.left` with `captured`, and `groups.get` reads her as
+`prisoner` with her person. The game is saved. `-AddonCampResume -SeedSave
+<the stage clone's save>` must read both camps the same, the woman still a
+prisoner, and make neither again; `-AddonCampRemoved` with it must see both
+camps leave unseen (four `person.left` with `addon_missing`), end `dispersed`,
+put the protection back and keep both in the ledger.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight

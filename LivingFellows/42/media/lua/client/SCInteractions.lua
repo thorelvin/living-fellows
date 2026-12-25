@@ -67,10 +67,11 @@ local function current(id, actor)
     return record
 end
 
+-- An add-on's own bandits take none of its actions (user, 2026-12-25).
 local function admits(record, owner)
     if record.recruited == true then return true end
     local strangers = SC.PeopleStrangers
-    return strangers and strangers.source(record) == owner
+    return strangers and strangers.source(record) == owner and not strangers.isCampMember(record)
         and (strangers.is(record) or strangers.isFolk(record)) or false
 end
 

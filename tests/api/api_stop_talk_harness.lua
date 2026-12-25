@@ -59,6 +59,7 @@ SC.PeopleStrangers = {
     source = function(record) return record.source end,
     is = function(record) return record.recruited == false and record.source ~= nil end,
     isFolk = function() return false end,
+    isCampMember = function() return false end,
 }
 SC.CompanionLife = { ownsDeparture = function() return false end, ownsTurning = function() return false end }
 local mate = person("sc-st-mate", { recruited = true })

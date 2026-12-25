@@ -16048,6 +16048,9 @@ end
 Harness.probeAddonHousehold = function(...)
     return externalProbe("SCAddonHouseholdProbe", ...)
 end
+Harness.probeAddonCamp = function(...)
+    return externalProbe("SCAddonCampProbe", ...)
+end
 Harness.probeDialogue = function(...)
     return externalProbe("SCDialogueProbe", ...)
 end
@@ -16583,6 +16586,8 @@ local function tick()
         Harness.probePlacedFolk(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "addon_hh_" then
         Harness.probeAddonHousehold(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 11) == "addon_camp_" then
+        Harness.probeAddonCamp(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "dialogue_" then
         Harness.probeDialogue(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 14) == "api_encounter_" then
@@ -17657,6 +17662,9 @@ local function onGameStart()
             Harness.startedAt)
     elseif Harness.config.addon_household_probe == "true" then
         setPhase(Harness.config.addon_household_resume == "true" and "addon_hh_resume" or "addon_hh_load",
+            Harness.startedAt)
+    elseif Harness.config.addon_camp_probe == "true" then
+        setPhase(Harness.config.addon_camp_resume == "true" and "addon_camp_resume" or "addon_camp_load",
             Harness.startedAt)
     elseif Harness.config.dialogue_probe == "true" then
         setPhase("dialogue_load", Harness.startedAt)

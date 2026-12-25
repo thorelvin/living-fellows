@@ -248,12 +248,25 @@ function Strangers.noteDeath(record)
     if source then stageTerminal(record, source) end
 end
 
-function Strangers.noteFolkLeft(group, actorIds)
+-- reason: addon_missing (the default), or for an add-on group's member
+-- captured or departed (API 1.4, 0.27.470).
+function Strangers.noteFolkLeft(group, actorIds, reason)
     for _, id in ipairs(actorIds) do
         local record = { id = id }
         local source = folkSource(record, group)
-        if source then stageTerminal(record, source, "addon_missing") end
+        if source then stageTerminal(record, source, reason or "addon_missing") end
     end
+end
+
+-- An unrecruited member of an add-on's bandit camp: readable, never talked
+-- to by the add-on (user, 2026-12-25).
+function Strangers.isCampMember(record)
+    if type(record) ~= "table" or record.recruited == true or not SC.Factions or not SC.Factions.affiliation then
+        return false
+    end
+    local affiliation = SC.Factions.affiliation(record)
+    local group = affiliation and affiliation.group
+    return type(group) == "table" and group.archetype == "bandit_camp" and type(group.addon) == "table"
 end
 
 -- Optional owner readiness is bound by the API host once spawn registrations
@@ -364,6 +377,8 @@ function Strangers.notePendingLeft(record, reason)
 end
 
 function Strangers.recruited(record)
+    -- A captured bandit from an add-on's camp joins (API 1.4, 0.27.470).
+    if record and record.formerBandit ~= nil and SC.AddonGroups then SC.AddonGroups.notePrisonerJoined(record.id) end
     if record and customOwner(record.source) and record.personStayUntil ~= nil then
         settings[record.id] = nil
         currentBindings[record.id] = nil

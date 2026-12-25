@@ -257,7 +257,9 @@ local function refusal(owner, id, name)
     local record = type(id) == "string" and current(id) or nil
     if not record or not admits(record, owner) then return "person_not_found" end
     local actor = record.actor
+    -- An add-on's own bandits are never talked to (user, 2026-12-25).
     if U().isDead(actor) or away(record) or select(1, U().call(player, "getVehicle")) ~= nil
+        or SC.PeopleStrangers and SC.PeopleStrangers.isCampMember(record)
         or positioning.activeConversation(actor) then
         local expedition = SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor)
         return "person_unavailable", expedition and "expedition" or nil

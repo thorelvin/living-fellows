@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- API 1.4 lf.groups.get: the state of one of the add-on's own groups, read
--- by its local name (SCAddonGroups.status). LF's own households and other
--- add-ons' groups are never readable.
+-- by its local name (SCAddonGroups.status). LF's own households and camps
+-- and other add-ons' groups are never readable.
 local SC = LivingFellows
 local Host = SC.ApiHost
 local Api = {}

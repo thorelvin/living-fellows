@@ -111,8 +111,11 @@ local function folkLeash(story)
     return home and home.radius or 20
 end
 
+-- A placed add-on group chases as far as its where.radius (API 1.4).
 local function pursuitLeash(group)
-    return group and group.archetype == "bandit_camp"
+    local addons = SC.AddonGroups
+    return addons and group and group.addon and addons.leash(group)
+        or group and group.archetype == "bandit_camp"
         and (U().config("banditFactionPursuitLeash"))
         or group and type(group.oddball) == "table" and folkLeash(group.oddball)
         or (U().config("factionPursuitLeash"))
@@ -873,6 +876,9 @@ local function patrolPoints(group, state)
         local minRadius = U().config("banditFactionPatrolMinRadius")
         local maxRadius = math.max(minRadius,
             U().config("banditFactionPatrolMaxRadius"))
+        -- A placed add-on camp patrols inside its where.radius (API 1.4).
+        local leash = SC.AddonGroups and SC.AddonGroups.leash(group)
+        if leash then minRadius, maxRadius = math.min(minRadius, leash), math.min(maxRadius, leash) end
         local span = math.max(1, math.floor(maxRadius - minRadius + 1))
         for index = 1, 3 do
             local seed = U().stableHash(group.id .. ":patrol:" .. tostring(serial)

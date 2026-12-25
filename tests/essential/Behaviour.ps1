@@ -1546,6 +1546,35 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCAddonGroups.lua'),
     (Join-Path $Gameplay 'addon_household_harness.lua')) }
 
+@{ Name = 'addon-camps'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCGroupDefinition.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballContract.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Gameplay 'addon_camp_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Client 'SCBanditCaptivity.lua'),
+    (Join-Path $Client 'SCPlacedSites.lua'),
+    (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCAddonGroups.lua'),
+    (Join-Path $Gameplay 'addon_camp_harness.lua')) }
+
 @{ Name = 'folk-moves'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

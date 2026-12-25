@@ -365,9 +365,33 @@ ledger and LF's group record. Until it appears, a placed household's building
 is reserved from LF's own groups; its protection lasts while someone
 unrecruited lives there (`SCAddonGroups.holding`). A household whose add-on is
 missing skips the household work in the faction pulse and leaves once unseen
-(`retireMissingHousehold`: bodies removed, members departed, `person.left`
+(`retireMissingGroup` since 0.27.470: bodies removed, members departed, `person.left`
 with `addon_missing`, lifecycle `destroyed`); a recruitment trial holds it
 back. Restore takes an add-on household's mark and four members.
+
+Since 0.27.470 the same call takes `kind = "bandits"`: an add-on camp is LF's
+own `bandit_camp` marked `addon`, defaulting to a 24 m radius (households 20).
+`SCAddonGroups.arms` reads the members' gear at the seal: a firearm in any
+kit or weapon (script `isRanged`; `getAmmoType` gives shotgun or pistol)
+makes the camp armed, a kit with none makes it melee, and with no gear at all
+`banditTierForDay` decides and `addGear` hands out LF's gun as for LF's own
+camps (`firearmMemberKey`). `createAddonGroup` replaces the household-only
+call; `createRolledGroup` makes the waiting add-on group of the roll's kind
+first on all four production paths (pending and immediate, households and
+camps), and `banditProductionPulse` remembers the pick across a house search.
+Placed groups of either kind never count toward LF's limits for its own
+random groups (`livingGroupCount`); LF's camp limit defaults to three.
+`where.radius` is the chase distance (`SCFactionBehavior.pursuitLeash` reads
+`SCAddonGroups.leash`) and caps a camp's patrol ring; 0.27.469 households
+ignored it and chased 15 m. Camp members are the add-on's people for reads
+and events only: `SCPeopleStrangers.isCampMember` makes `SCAddonDialogue` and
+`SCInteractions` refuse them. Capture (`departBanditMember` with
+`bandit_captured`) sends `person.left` `captured`; a let-go bandit, and a
+household member who moves on or arrives as a refugee, sends `departed`.
+`SCAddonGroups.status` reads a captured member as `prisoner` while
+`formerBandit` holds and `recruited` once `SCPeopleStrangers.recruited` writes
+`prisoner_joined` into the camp's history. A missing add-on's camp leaves
+unseen like a household (`retireMissingGroup`) and ends `dispersed`.
 
 Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load

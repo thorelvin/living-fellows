@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.groups.define: an add-on household (kind = "household"), checked
--- and copied when it is defined. The add-on's people take the shapes of
+-- API 1.4 lf.groups.define: an add-on household (kind = "household") or
+-- bandit camp (kind = "bandits", 0.27.470), checked and copied when it is
+-- defined. The add-on's people take the shapes of
 -- lf.people.spawn; checks that need the game's loaded data (item scripts,
 -- backgrounds, translation keys, appearance values) run when the group binds
 -- (SCAddonGroups, through SC.PeopleSetup.validate).
@@ -201,7 +202,11 @@ local function copyMember(value, path, textCopier)
     return member
 end
 
-local function copyHome(where)
+-- How far members chase from home when where.radius is left out: LF's own
+-- camps chase 24 m (user, 2026-12-25), households 20.
+local DEFAULT_RADIUS = { household = 20, bandits = 24 }
+
+local function copyHome(where, kind)
     local okay, reason, field, rule = fieldsFit(where, whereFields, "where")
     if not okay then return nil, reason, field, rule end
     if where.at == nil then return reject("where.at", "is needed with where") end
@@ -214,7 +219,7 @@ local function copyHome(where)
     end
     if not wholeBetween(where.at.z, -32, 31) then return reject("where.at.z", "must be a whole map level from -32 to 31") end
     local radius = where.radius
-    if radius == nil then radius = 20 end
+    if radius == nil then radius = DEFAULT_RADIUS[kind] end
     if not wholeBetween(radius, 1, 30) then
         return reject("where.radius", "must be a whole number of squares from 1 to 30")
     end
@@ -228,7 +233,7 @@ function Definition.copy(value, owner, textCopier)
     local okay, reason, path, rule = fieldsFit(value, fields, "definition")
     if not okay then return nil, reason, path, rule end
     if not Stable.isAddonName(value.name) then return reject("name", "must be a valid name") end
-    if value.kind ~= "household" then return reject("kind", "must be household") end
+    if not DEFAULT_RADIUS[value.kind] then return reject("kind", "must be household or bandits") end
     local label
     if value.label ~= nil then
         local labelReason, labelPath, labelRule
@@ -243,7 +248,7 @@ function Definition.copy(value, owner, textCopier)
     local placed
     if value.where ~= nil then
         local whereReason, wherePath, whereRule
-        placed, whereReason, wherePath, whereRule = copyHome(value.where)
+        placed, whereReason, wherePath, whereRule = copyHome(value.where, value.kind)
         if not placed then return nil, whereReason, wherePath, whereRule end
     end
     if value.protect ~= nil then

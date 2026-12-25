@@ -1,14 +1,20 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on households (lf.groups.define, kind = "household"). A bound
--- group is a template for one of LF's own barricaded households: the
--- add-on's people replace LF's generated ones, and everything else (jobs,
--- barricades, requests, trade, recruitment, refugees) is LF's household.
+-- API 1.4 add-on groups (lf.groups.define). A bound group is a template for
+-- one of LF's own groups: kind = "household" a barricaded household (jobs,
+-- barricades, requests, trade, recruitment, refugees), kind = "bandits"
+-- (0.27.470) a bandit camp (patrols, challenge and toll, stash, night raids,
+-- extortion, surrender and prisoners). The add-on's people replace LF's
+-- generated ones; everything else is LF's.
 --
--- Each group appears once per world. A random one waits for LF's daily
--- household roll and is made first when the roll succeeds; a placed one
+-- Each group appears once per world. A random one waits for LF's daily roll
+-- for its kind and is made first when the roll succeeds; a placed one
 -- (where.at) appears at its home the first time the player comes near
--- (SCPlacedSites). Both stay away while households are turned off, before
--- firstDay and after lastDay.
+-- (SCPlacedSites), outside LF's limits for its kind. Both stay away while
+-- their kind is turned off, before firstDay and after lastDay.
+--
+-- A camp's arms come from its people's gear (user, 2026-12-25): a firearm
+-- in any kit or weapon makes an armed camp, gear without one a melee camp;
+-- with no gear anywhere LF's day rule decides, as for its own camps.
 --
 -- The once-per-world ledger is this module's save section (addonGroups):
 -- created[id] = { group = LF's group ID, day = world day }. Everything else
@@ -27,6 +33,13 @@ local unseenSince = setmetatable({}, { __mode = "k" })
 local labelsShown = setmetatable({}, { __mode = "k" })
 
 local function U() return SC.GameplayUtil end
+
+local KINDS = {
+    household = { archetype = "barricaded_household", config = "factionEnabled", off = "households_disabled",
+        standing = "wary" },
+    bandits = { archetype = "bandit_camp", config = "banditFactionEnabled", off = "bandits_disabled",
+        standing = "hostile" },
+}
 
 local function report(id, message, detail)
     local diagnostics = SC.Diagnostics
@@ -58,6 +71,31 @@ local function homeOnMap(home)
     return not known or valid ~= false
 end
 
+-- A firearm's kind for LF's camp stash: shotgun for a gun that takes
+-- shotgun shells, otherwise pistol (LF's two kinds); nil for anything else.
+local function firearmKind(itemType)
+    local manager = type(getScriptManager) == "function" and getScriptManager() or nil
+    local okay, script = SC.Call.method(manager, "FindItem", itemType)
+    if not okay or script == nil or select(2, SC.Call.method(script, "isRanged")) ~= true then return nil end
+    local _, ammo = SC.Call.method(script, "getAmmoType")
+    local _, key = SC.Call.method(ammo, "getItemKey")
+    return tostring(key) == "Base.ShotgunShells" and "shotgun" or "pistol"
+end
+
+-- A camp's arms from its people's checked setups, or nil (no one brings
+-- gear: LF's day rule).
+function Groups.arms(setups)
+    local geared, gun
+    for _, setup in ipairs(setups) do
+        if setup.kit or setup.weapon then geared = true end
+        for _, itemType in ipairs(setup.kit or {}) do gun = gun or firearmKind(itemType) end
+        if setup.weapon then gun = gun or firearmKind(setup.weapon.type) end
+    end
+    if not geared then return nil end
+    if gun then return { tier = "armed", firearmKind = gun } end
+    return { tier = "melee" }
+end
+
 -- The seal-time check: everything lf.people.spawn checks against the game's
 -- loaded data, member by member. spawnRule(path): the API's rule text for a
 -- spawn field.
@@ -80,9 +118,12 @@ function Groups.binder(spawnRule)
             end
             setups[index] = setup
         end
+        local kind = KINDS[entry.kind] and entry.kind or "household"
         local template = {
-            id = entry.id, owner = record.id, label = entry.label, setups = setups,
-            placed = home, firstDay = entry.firstDay, lastDay = entry.lastDay,
+            id = entry.id, owner = record.id, kind = kind, archetype = KINDS[kind].archetype,
+            label = entry.label, setups = setups, placed = home,
+            firstDay = entry.firstDay, lastDay = entry.lastDay,
+            arms = kind == "bandits" and Groups.arms(setups) or nil,
         }
         templates[#templates + 1] = template
         byId[template.id] = template
@@ -97,11 +138,12 @@ function Groups.template(id)
     return byId[id]
 end
 
--- Whether the household may appear now. day: the world day.
+-- Whether the group may appear now. day: the world day.
 function Groups.ready(template, day)
     if type(template) ~= "table" or byId[template.id] ~= template then return false, "group_unknown" end
     if state.created[template.id] then return false, "group_already_created" end
-    if U().config("factionEnabled") ~= true then return false, "households_disabled" end
+    local kind = KINDS[template.kind]
+    if U().config(kind.config) ~= true then return false, kind.off end
     if ownerPresent and ownerPresent(template.owner) == false then return false, "addon_disabled" end
     day = day or worldDay()
     if template.firstDay and day < template.firstDay then return false, "first_day_not_reached" end
@@ -109,11 +151,12 @@ function Groups.ready(template, day)
     return true
 end
 
--- The random household LF's daily roll makes first: the first ready one in
--- the order the add-ons defined them.
-function Groups.nextRandom(day)
+-- The random group of a kind ("household" or "bandits") LF's daily roll
+-- makes first: the first ready one in the order the add-ons defined them.
+function Groups.nextRandom(day, kind)
+    kind = kind or "household"
     for _, template in ipairs(templates) do
-        if not template.placed and Groups.ready(template, day) then return template end
+        if template.kind == kind and not template.placed and Groups.ready(template, day) then return template end
     end
 end
 
@@ -158,27 +201,42 @@ local function savedGroup(id)
     return entry, group
 end
 
-local function joinedActor(group, member)
+-- The person a member's history entry of this kind names, if any.
+local function historyActor(group, member, kind)
     for _, event in ipairs(group.history or {}) do
-        if type(event) == "table" and event.kind == "member_joined_player" and event.member == member.key then
+        if type(event) == "table" and event.kind == kind and event.member == member.key then
             return type(event.actorId) == "string" and event.actorId or nil
         end
     end
 end
 
+-- A captured camp member (user, 2026-12-25): prisoner while held, recruited
+-- once they join (for good, as a household's joiner), left once they walk
+-- off.
+local function departedStatus(group, member)
+    local companion = historyActor(group, member, "member_joined_player")
+        or historyActor(group, member, "prisoner_joined")
+    if companion then return { state = "recruited", companion = companion } end
+    local prisoner = historyActor(group, member, "bandit_captured")
+    local record = prisoner and SC.Registry and SC.Registry.byId(prisoner)
+    if record and record.recruited == true then return { state = "recruited", companion = prisoner } end
+    if record and SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(record.formerBandit) then
+        return { state = "prisoner", person = prisoner }
+    end
+    return { state = "left" }
+end
+
 local function memberStatus(group, member)
     if type(member) ~= "table" then return { state = "left" } end
     if member.alive == false then return { state = "dead" } end
-    if member.departed == true then
-        local companion = joinedActor(group, member)
-        if companion then return { state = "recruited", companion = companion } end
-        return { state = "left" }
-    end
+    if member.departed == true then return departedStatus(group, member) end
     if type(member.actorId) ~= "string" then return { state = "waiting" } end
     return { state = "active", person = member.actorId }
 end
 
 local STANDINGS = { Wary = "wary", Tolerated = "tolerated", Trusted = "trusted", Hostile = "hostile" }
+-- Counted as present: still with the group.
+local PRESENT = { active = true, waiting = true }
 local ENDED = { destroyed = true, dispersed = true, departed = true }
 
 -- lf.groups.get: a fresh table every read, nothing scanned.
@@ -186,7 +244,8 @@ function Groups.status(id)
     local template = byId[id]
     if not template then return nil end
     local entry, group = savedGroup(id)
-    local status = { group = id, kind = "household", discovered = false, standing = "wary", members = {} }
+    local status = { group = id, kind = template.kind, discovered = false,
+        standing = KINDS[template.kind].standing, members = {} }
     local home = template.placed
     if not entry then
         status.state = (template.lastDay and worldDay() > template.lastDay) and "retired" or "waiting"
@@ -195,18 +254,18 @@ function Groups.status(id)
         return status
     end
     if not group then
-        -- LF reclaims only ended households' records.
+        -- LF reclaims only ended groups' records.
         status.state = "dispersed"
         for index = 1, #template.setups do status.members[index] = { state = "left" } end
         return status
     end
     status.discovered = group.discovered == true
-    status.standing = STANDINGS[group.standing] or "wary"
+    status.standing = STANDINGS[group.standing] or status.standing
     local present, dead = 0, 0
     for index = 1, #template.setups do
         local member = memberStatus(group, group.members and group.members[index])
         status.members[index] = member
-        if member.state == "active" or member.state == "waiting" then present = present + 1 end
+        if PRESENT[member.state] then present = present + 1 end
         if member.state == "dead" then dead = dead + 1 end
     end
     if present > 0 and not ENDED[group.lifecycle] then
@@ -221,8 +280,8 @@ function Groups.status(id)
     return status
 end
 
--- A placed household holds its house (and its home protection) while it
--- lives on with someone unrecruited at home. nil: not an add-on group.
+-- A placed group holds its house (and its home protection) while it lives
+-- on with someone unrecruited at home. nil: not an add-on group.
 function Groups.holding(id)
     if type(id) ~= "string" or not state.created[id] then return nil end
     local _, group = savedGroup(id)
@@ -233,7 +292,42 @@ function Groups.holding(id)
     return false
 end
 
--- A household whose add-on is gone this session.
+-- How far a placed group's people chase from home (where.radius, user,
+-- 2026-12-25); nil for any other group (LF's own distance). Read from the
+-- bound definition: nothing is saved, and a group whose add-on is gone is
+-- leaving anyway.
+function Groups.leash(group)
+    local addon = type(group) == "table" and group.addon or nil
+    local template = type(addon) == "table" and byId[addon.id] or nil
+    return template and template.placed and template.placed.radius or nil
+end
+
+-- A placed add-on group never counts toward LF's limits for its own random
+-- groups (user, 2026-12-25).
+function Groups.isPlaced(group)
+    return Groups.leash(group) ~= nil
+end
+
+-- A prisoner from an add-on camp who joins the player (SCPeopleStrangers'
+-- recruitment note) is written to the camp's history, so the member reads
+-- recruited for good. id: the new companion's ID.
+function Groups.notePrisonerJoined(id)
+    if type(id) ~= "string" then return false end
+    for _, template in ipairs(templates) do
+        local group = template.kind == "bandits" and select(2, savedGroup(template.id)) or nil
+        if group then
+            for _, member in ipairs(group.members or {}) do
+                if historyActor(group, member, "bandit_captured") == id then
+                    if historyActor(group, member, "prisoner_joined") then return false end
+                    return SC.Factions.noteMemberEvent(group, member, "prisoner_joined", id)
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- A group whose add-on is gone this session.
 function Groups.isMissing(group)
     local addon = type(group) == "table" and group.addon or nil
     return type(addon) == "table" and SC.StableValue.isAddonKind(addon.id) and byId[addon.id] == nil
@@ -247,21 +341,21 @@ local function seenBy(group, player)
     return false
 end
 
--- SCFactions' group pulse. A missing add-on's household leaves once nobody
--- has seen its people for a while (unrecruited people only; anyone on a
--- trial with the player holds it back). A translated label follows the
--- player's language once a session.
+-- SCFactions' group pulse. A missing add-on's group leaves once nobody has
+-- seen its people for a while (unrecruited people only; anyone on a trial
+-- with the player holds it back): a household ends, a camp disperses. A
+-- translated label follows the player's language once a session.
 function Groups.pulseGroup(group, player, current)
     if Groups.isMissing(group) then
-        if ENDED[group.lifecycle] or player == nil then return false, "household_inactive" end
+        if ENDED[group.lifecycle] or player == nil then return false, "group_inactive" end
         local since, ready = U().unseenDepartureDelay(seenBy(group, player), unseenSince[group],
             tonumber(current) or U().nowMs())
         unseenSince[group] = since
-        if not ready then return false, "household_waiting_unseen" end
-        local retired, reason = SC.Factions.retireMissingHousehold(group, player)
+        if not ready then return false, "group_waiting_unseen" end
+        local retired, reason = SC.Factions.retireMissingGroup(group, player)
         if retired == true then
             unseenSince[group] = nil
-            report(group.id, "missing add-on household left", "addon_missing")
+            report(group.id, "missing add-on group left", "addon_missing")
         end
         return retired, reason
     end

@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on households (0.27.469): lf.groups.define's define-time
+-- API 1.4 add-on households (0.27.469) and bandit camps (0.27.470):
+-- lf.groups.define's define-time
 -- checks and their paths, the 1.4 gate, the limits, the copy away from the
 -- author's tables, and the seal-time member checks through the real binder
 -- (SCAddonGroups with SC.PeopleSetup.validate and the spawn rules).
@@ -25,7 +26,8 @@ local kinds = {
     ["Base.Hammer"] = { weapon = true },
     ["Base.Plank"] = {},
     ["Base.Nails"] = {},
-    ["Base.Pistol"] = { weapon = true, ranged = true },
+    ["Base.Pistol"] = { weapon = true, ranged = true, ammo = "Base.Bullets9mm" },
+    ["Base.Shotgun"] = { weapon = true, ranged = true, ammo = "Base.ShotgunShells" },
     ["Base.Bandage"] = {},
     ["Base.Tshirt_DefaultTEXTURE"] = { clothes = true },
 }
@@ -39,6 +41,7 @@ function getScriptManager()
             getClothingItem = function() return nil end,
             isItemType = function(_, category) return kind.weapon == true and category == ItemType.WEAPON end,
             isRanged = function() return kind.ranged == true end,
+            getAmmoType = function() return kind.ammo and { getItemKey = function() return kind.ammo end } end,
         }
     end }
 end
@@ -82,7 +85,8 @@ refuse(household("bad name"), "name", "a name with a space")
 local nameless = household("x")
 nameless.name = nil
 refuse(nameless, "name", "no name")
-refuse(household("k0", { kind = "bandits" }), "kind", "bandits until Q7b")
+refuse(household("k0", { kind = "Bandits" }), "kind", "bandits is exact too")
+check(logs[#logs]:find("kind must be household or bandits", 1, true), "and the log names both kinds: " .. logs[#logs])
 local kindless = household("k1")
 kindless.kind = nil
 refuse(kindless, "kind", "no kind")
@@ -206,6 +210,21 @@ local defaulted = SC.GroupDefinition.copy(household("radius", { where = { at = {
     "t.copy", function(value) return value end)
 check(defaulted.placed.radius == 20 and defaulted.placed.z == 3 and defaulted.firstDay == nil,
     "the home radius defaults to 20")
+local campCopy, campWhy = SC.GroupDefinition.copy(household("camp", { kind = "bandits", where = { at = { x = 1, y = 2, z = 0 } } }),
+    "t.copy", function(value) return value end)
+check(campCopy ~= nil, "kind = \"bandits\" is accepted: " .. tostring(campWhy))
+check(campCopy.kind == "bandits" and campCopy.placed.radius == 24, "a camp's home radius defaults to 24 (LF's camp chase)")
+refuse(household("camp31", { kind = "bandits", where = { at = { x = 1, y = 2, z = 0 }, radius = 31 } }),
+    "where.radius", "a camp's radius 31")
+
+-- Bandit camps (0.27.470): the same shape with kind = "bandits".
+local camps = assert(API.addon { id = "camp.one", name = "Camps", version = "1", api = "1.4" })
+check(camps.groups.define(household("raiders", { kind = "bandits", label = "The Rail Gang",
+    members = { person({ weapon = { type = "Base.Pistol" } }), person({ kit = { "Base.Hammer" } }), person() },
+    where = { at = { x = 300, y = 300, z = 0 }, radius = 16 }, protect = "room", clear = 5, firstDay = 6,
+    lastDay = 60 })) == true, "a placed camp with a label, a home, protect, clear and days")
+check(camps.groups.define(household("brawlers", { kind = "bandits",
+    members = { person({ kit = { "Base.Hammer" } }), person() } })) == true, "a random camp")
 
 -- Checks only the game's data can make wait for the seal: an item it lacks,
 -- a weapon that is not one, a background LF lacks.
@@ -222,9 +241,10 @@ check(checked.groups.define(household("badbackground", { members = {
 check(new.groups.define(household("fifth")) == false, "the fifth group of an add-on is refused")
 okay, reason = new.groups.define(household("sixth"))
 check(okay == false and reason == "group_limit_reached", "group_limit_reached: " .. tostring(reason))
+-- (camp.one 2, more1 4, more2 2.)
 for index = 1, 2 do
     local more = assert(API.addon { id = "more" .. index, name = "More", version = "1", api = "1.4" })
-    for count = 1, 4 do
+    for count = 1, 6 - 2 * index do
         check(more.groups.define(household("g" .. count)) == true, "more" .. index .. " group " .. count)
     end
 end
@@ -264,6 +284,24 @@ check(kirbys.setups[4].kit and #kirbys.setups[4].kit == 0 and kirbys.setups[4].w
     "an empty kit reaches the setup")
 check(console:find("new.camp 1: ", 1, true) and console:find("4/4 groups bound", 1, true),
     "the seal summary counts the bound groups: " .. console)
+check(kirbys.kind == "household" and kirbys.archetype == "barricaded_household" and kirbys.arms == nil,
+    "a household template: LF's household, no camp arms")
+
+-- A camp's arms come from its people's gear (user, 2026-12-25).
+local raiders = SC.AddonGroups.template("camp.one:raiders")
+check(raiders and raiders.kind == "bandits" and raiders.archetype == "bandit_camp" and raiders.placed.radius == 16
+    and raiders.placed.protect == "room" and raiders.label == "The Rail Gang",
+    "a camp template: LF's bandit camp, its home and label")
+check(raiders.arms.tier == "armed" and raiders.arms.firearmKind == "pistol",
+    "a pistol in one member's hand arms the camp (pistol ammunition)")
+local brawlers = SC.AddonGroups.template("camp.one:brawlers")
+check(brawlers.arms.tier == "melee" and brawlers.arms.firearmKind == nil, "gear with no firearm: a melee camp")
+local shotgun = SC.AddonGroups.arms({ { kit = { "Base.Hammer", "Base.Shotgun" } }, {} })
+check(shotgun.tier == "armed" and shotgun.firearmKind == "shotgun", "a shotgun in a kit: shells")
+check(SC.AddonGroups.arms({ {}, {} }) == nil and SC.AddonGroups.arms({ { kit = {} } }).tier == "melee",
+    "nobody brings gear: LF's day rule; an empty kit is gear (melee)")
+check(console:find("camp.one 1: ", 1, true) and console:find("2/2 groups bound", 1, true),
+    "the camps bind: " .. console)
 local translated = SC.AddonGroups.template("new.camp:translated")
 check(translated.label.translate == "UI_Camp_Label" and translated.setups[1].identity.forename.translate == "UI_First",
     "translated names stay keys for the player's language")
@@ -300,5 +338,10 @@ check(select(2, checked.groups.get("kirbys")) == "group_not_found",
 check(select(2, new.groups.get("new.camp:kirbys")) == "group_not_found",
     "nor by the qualified ID")
 check(select(2, new.groups.get("nobody")) == "group_not_found", "an unknown name")
+local campRead = camps.groups.get("raiders")
+check(campRead and campRead.group == "camp.one:raiders" and campRead.kind == "bandits" and campRead.standing == "hostile"
+    and campRead.state == "waiting" and #campRead.members == 3 and campRead.home.x == 300,
+    "a waiting camp reads bandits, hostile, its home")
+check(read.kind == "household" and read.standing == "wary", "a household reads household, wary")
 
 SC_TEST_REPORT = "API_GROUP_DEFINITION_PASS checks=" .. passed

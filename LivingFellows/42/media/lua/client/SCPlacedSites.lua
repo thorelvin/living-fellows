@@ -17,10 +17,12 @@
 -- spiral inside the radius, never on a square the player can see right now
 -- (also when the player is inside the house: user, 2026-12-24).
 --
--- Placed add-on households (API 1.4 lf.groups.define where.at, SCAddonGroups)
--- share the pass: the nearest waiting home of either kind is tried. A
--- household needs a real building (its barricades, stash and ground-floor
--- squares); its people appear on ground-floor squares the player cannot see.
+-- Placed add-on groups (API 1.4 lf.groups.define where.at, SCAddonGroups):
+-- households and, since 0.27.470, bandit camps share the pass: the nearest
+-- waiting home of any kind is tried. A group needs a real building (its
+-- barricades or camp, stash and ground-floor squares); its people appear on
+-- ground-floor squares the player cannot see. A placed camp is outside LF's
+-- camp limit (user, 2026-12-25), never outside native actor room.
 local SC = LivingFellows
 local Placed = {}
 SC.PlacedSites = Placed
@@ -163,14 +165,16 @@ local function memberSquares(attempt, house, count, player)
     return found
 end
 
-local function tryHousehold(template, player, current)
+local WHAT = { household = "placed household", bandits = "placed camp" }
+
+local function tryGroup(template, player, current)
     local id, home = template.id, template.placed
     local attempt = attempts[id]
     if not attempt then
         attempt = { retryAt = 0 }
         attempts[id] = attempt
     end
-    local what = "placed household"
+    local what = WHAT[template.kind] or "placed household"
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" or SC.Actor.checkBridge(false) ~= true then
         return defer(id, attempt, current, "actor_provider_unavailable", nil, what)
     end
@@ -202,15 +206,15 @@ local function tryHousehold(template, player, current)
     local handle, refused
     if home.protect and SC.PlaceProtection then
         handle, refused = SC.PlaceProtection.startHome(id, template.owner, home.protect, house)
-        if not handle then report(id, "placed household home not protected", refused) end
+        if not handle then report(id, what .. " home not protected", refused) end
     end
-    local group, reason = SC.Factions.createAddonHousehold(house, template, spawns)
+    local group, reason = SC.Factions.createAddonGroup(house, template, spawns)
     if not group then
         if handle then SC.PlaceProtection.releaseHome(handle) end
         return defer(id, attempt, current, reason or "spawn_refused", nil, what)
     end
     attempts[id] = nil
-    report(id, "placed household appeared", spawns[1].x .. "," .. spawns[1].y .. "," .. spawns[1].z)
+    report(id, what .. " appeared", spawns[1].x .. "," .. spawns[1].y .. "," .. spawns[1].z)
     return true, group.id
 end
 
@@ -323,7 +327,7 @@ function Placed.pulse(player, current)
             best, bestDistance, bestHousehold = template, distanceSq, true
         end
     end
-    if bestHousehold then return tryHousehold(best, player, current) end
+    if bestHousehold then return tryGroup(best, player, current) end
     if best then return try(best, player, current) end
 end
 
@@ -340,7 +344,7 @@ function Placed.reserves(bounds)
     for _, definition in ipairs(oddballs.placedDefinitions()) do
         if inside(definition.placed, bounds) and oddballs.placedWaiting(definition.id) then return true end
     end
-    -- A waiting placed household's building too.
+    -- A waiting placed group's building too.
     for _, template in ipairs(households and households.placedTemplates() or {}) do
         if inside(template.placed, bounds) and households.placedWaiting(template) then return true end
     end

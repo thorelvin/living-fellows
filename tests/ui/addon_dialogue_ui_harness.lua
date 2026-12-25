@@ -52,6 +52,7 @@ SC.PeopleStrangers = {
     source = function(record) return record.source end,
     is = function(record) return record.stranger == true end,
     isFolk = function(record) return record.folk == true end,
+    isCampMember = function(record) return record.camp == true end,
 }
 SC.Senses = { cached = function(actor) return snapshots[actor] end }
 SC.Expedition = { isMember = function() return false end }

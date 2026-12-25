@@ -1037,8 +1037,8 @@ local function registerFolk(record, definition)
     return true
 end
 
--- lf.groups.define (API 1.4): an add-on household, bound at seal
--- (SCAddonGroups) and made once per world.
+-- lf.groups.define (API 1.4): an add-on household (0.27.469) or bandit camp
+-- (0.27.470), bound at seal (SCAddonGroups) and made once per world.
 local function registerGroup(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end

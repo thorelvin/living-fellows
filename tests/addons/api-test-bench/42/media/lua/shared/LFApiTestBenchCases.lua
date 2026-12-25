@@ -349,6 +349,20 @@ row { id = "lf.groups.get", since = "1.4", plan = "all", loadRow = true, run = f
     t.note("the Bench family is " .. status.state .. " at 8100,11600; the drifters wait; unknown names refused")
 end }
 
+row { id = "lf.groups.define kind bandits", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "groups.define:camp")
+    local camp, why = lf.groups.get("bench_gang")
+    t.check(type(camp) == "table", "groups.get(bench_gang) refused: " .. tostring(why))
+    t.check(camp.group == B.id .. ":bench_gang" and camp.kind == "bandits" and camp.standing == "hostile"
+        and camp.state == "waiting" and camp.discovered == false, "unexpected camp status " .. B.describe(camp))
+    t.check(type(camp.members) == "table" and #camp.members == 2 and camp.members[1].state == "waiting",
+        "the Bench Gang should list two waiting members: " .. B.describe(camp.members))
+    local home = camp.home
+    t.check(type(home) == "table" and home.x == 8050 and home.y == 11700 and home.z == 0,
+        "groups.get(bench_gang).home is " .. B.describe(home))
+    t.note("the Bench Gang waits, hostile, at 8050,11700 (first day 1000000)")
+end }
+
 row { id = "lf.behaviors.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "behaviors.define")
     C.refusedAtLoad(t, "behaviors.define:bad", "behavior_invalid", "tier")
@@ -1266,7 +1280,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("lf.groups.define kind bandits", "Q7b", "0.27.470")
 C.planned("standoff and robbery", "Q7c", "0.27.471")
 C.planned("lf.npcs.define", "Q8", "0.27.472", function() return lf.npcs ~= nil end)
 C.planned("lf.scenarios.define", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)

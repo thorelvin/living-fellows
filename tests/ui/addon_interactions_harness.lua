@@ -13,6 +13,9 @@ end
 
 local member = { actorId = "sc-folk", alive = true }
 local group = { id = "f-c6-actor", oddball = { id = "zeta.owner:friendly" } }
+-- An add-on's own bandit camp (API 1.4, 0.27.470).
+local campMember = { actorId = "sc-raider", alive = true }
+local camp = { id = "f-c6-camp", archetype = "bandit_camp", addon = { id = "zeta.owner:raiders" } }
 SC.Registry = {
     byId = function(id) return entries[id] end,
     isActive = function(actor, id) return entries[id] and entries[id].actor == actor and not actor.retired end,
@@ -20,11 +23,13 @@ SC.Registry = {
 SC.GameplayUtil = { isDead = function(actor) return not actor.alive end }
 SC.Factions = { affiliation = function(row)
     if row.factionId == group.id then return { member = member, group = group } end
+    if row.factionId == camp.id then return { member = campMember, group = camp } end
 end }
 
 local companion = body("sc-companion", true)
 local stranger = body("sc-stranger", false, "alpha.owner")
 local folk = body("sc-folk", false, nil, group.id)
+local raider = body("sc-raider", false, nil, camp.id)
 local passerby = body("sc-passerby", false)
 local future = body("sc-future", false, "missing.owner")
 local log, oldPrint = {}, print
@@ -134,6 +139,14 @@ assert(#localFolk.options == 3 and localFolk.options[3].name == "Zeta"
 local folkOption = child(localFolk, 3).options[1]
 assert(#menuFor(passerby).options == 2 and #menuFor(future).options == 2,
     "stock or missing-owner stranger received entries")
+-- The add-on's own camp member is its person but takes none of its actions;
+-- the same member of a household would.
+assert(SC.PeopleStrangers.source(entries["sc-raider"]) == "zeta.owner" and #menuFor(raider).options == 2,
+    "an add-on's own bandit got its interactions")
+camp.archetype = "barricaded_household"
+assert(#menuFor(raider).options == 3 and menuFor(raider).options[3].name == "Zeta",
+    "a household member of the same add-on lost its interactions")
+camp.archetype = "bandit_camp"
 member.actorId = "sc-someone-else"
 assert(#menuFor(folk).options == 2, "a stale Folk member acquired another actor's interactions")
 assert(not click(folkOption), "a stale Folk choice ran after losing ownership")

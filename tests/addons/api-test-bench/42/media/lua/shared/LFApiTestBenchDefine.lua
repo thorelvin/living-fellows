@@ -203,6 +203,18 @@ record("groups.define:random", lf.groups.define {
     name = "drifters", kind = "household", firstDay = 1000000,
     members = { { identity = { gender = "male" } }, { identity = { gender = "male" } } },
 })
+-- An add-on bandit camp (API 1.4, 0.27.470) that never comes (first day
+-- 1000000): read back waiting, hostile, at its home. Its leader's shotgun
+-- would make it an armed camp.
+record("groups.define:camp", lf.groups.define {
+    name = "bench_gang", kind = "bandits", label = "The Bench Gang", firstDay = 1000000,
+    members = {
+        { identity = { forename = "Rex", surname = "Bench", gender = "male" },
+            weapon = { type = "Base.Shotgun", loaded = true, ammo = 4 } },
+        { identity = { gender = "female" }, kit = { "Base.BaseballBat" } },
+    },
+    where = { at = { x = 8050, y = 11700, z = 0 }, radius = 18 },
+})
 -- A household has one to four people; five are refused.
 local crowd = {}
 for index = 1, 5 do crowd[index] = { identity = { gender = index % 2 == 0 and "female" or "male" } } end

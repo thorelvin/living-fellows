@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.27.470 - API 1.4 groundwork: bandit camps from add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.groups.define` takes `kind = "bandits"` for a bandit camp of one to four people, defined as households are (identities, appearance, kit, weapon, skills, relationship, label, roles by order, `firstDay`/`lastDay`, random or at a fixed home with `protect` and `clear`). An add-on camp is one of Living Fellows' own bandit camps with the add-on's people: hostile, patrolling, challenging you, asking for a toll, surrendering and being taken prisoner.
+- A camp's arms come from its people's gear. A firearm in anyone's kit or weapon makes an armed camp, whose toll also asks for ammunition and whose stash holds it; kits with no firearm make a camp that fights hand to hand. If nobody brings gear, the camp is armed by Living Fellows' own rule for the day it appears, and the leader may get Living Fellows' gun.
+- A random camp waits for Living Fellows' camp roll and is made first when the roll succeeds; it shares the roll's days, wait and limit. A camp at a fixed home appears the first time you come within 100 meters and doesn't count toward the limit. Camps stay away while bandit camps are turned off in the sandbox options.
+- Camp members can be read with `lf.people.get` and send `person.died` and `person.left`, but an add-on's conversations, topics and menu actions are refused for them ("They can't talk right now."). `lf.groups.get` reads a captured member as `prisoner` (with their `person`) while held, `recruited` (with their `companion`) once they join you, and `left` if they walk off; their relationship values apply when they join.
+- `person.left` gives the reason `captured` when a camp member is taken prisoner, and `departed` when Living Fellows sends someone of an add-on's group away: a bandit you let go, or a household member who moves on or arrives at your camp as a refugee.
+- A group's `where.radius` (1 to 30; default 24 for camps, 20 for households) is how far its people chase from home, and caps a camp's patrol. Fixed: in 0.27.469 a household at a fixed home accepted a radius but chased Living Fellows' 15 meters.
+- Fixed: households and camps at a fixed home no longer take a place from Living Fellows' own households and camps. In 0.27.469 a placed household could appear past the limit, but once there it counted toward it.
+- New worlds allow up to three bandit camps at once by default (it was one), set by the sandbox option Max bandit camps. A world keeps the setting it was made with.
+
 ## 0.27.469 - API 1.4 groundwork: households from add-ons
 
 Bridge protocol 42.22-isocompanion-41.

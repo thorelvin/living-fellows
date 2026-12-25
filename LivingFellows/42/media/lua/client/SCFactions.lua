@@ -1749,8 +1749,8 @@ local function addonMemberIdentity(setup, options, index)
     return identity
 end
 
--- addonSpec: an add-on household's { template, spawns? } (SCAddonGroups;
--- spawns: the placed household's member squares).
+-- addonSpec: an add-on group's { template, spawns? } (SCAddonGroups;
+-- spawns: the placed group's member squares).
 local function createGroup(house, size, debugCreated, archetype, loadoutOverride, oddballSpec, addonSpec)
     archetype = archetypeProfiles[archetype] and archetype or "barricaded_household"
     local isOddball = type(oddballSpec) == "table"
@@ -1811,14 +1811,18 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     if template then group.addon = { id = template.id } end
     if archetype == "bandit_camp" then
         local createdHour = worldAgeHours()
-        local tier, armed = banditTierForDay(group.createdDay, loadoutOverride)
+        -- An add-on camp whose people bring gear is armed by that gear
+        -- (SCAddonGroups.arms, user 2026-12-25); LF then hands nobody a gun.
+        local arms = template and template.arms
+        local tier, armed = banditTierForDay(group.createdDay, arms and arms.tier or loadoutOverride)
         group.bandit = {
             schema = 1, threatTier = tier, armed = armed == true,
-            firearmKind = armed and (random(4) == 0 and "shotgun" or "pistol") or nil,
+            firearmKind = arms and arms.firearmKind
+                or armed and (random(4) == 0 and "shotgun" or "pistol") or nil,
             createdHour = createdHour, nextPatrolHour = createdHour + 1,
             patrolSerial = 0, engagement = "unaware",
         }
-        if armed then group.bandit.firearmMemberKey = "member-1" end
+        if armed and not arms then group.bandit.firearmMemberKey = "member-1" end
         local questKind = group.house.questContainer and group.house.questContainer.containerType
         if group.house.questContainer and not stashExcludedContainers[questKind or ""] then
             local locator = stableCopy(group.house.questContainer, 3)
@@ -1953,14 +1957,25 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     return group
 end
 
--- An add-on household (SCAddonGroups): LF's own household with the add-on's
--- people. spawns: a placed household's member squares (no spacing rule).
-function Factions.createAddonHousehold(house, template, spawns)
-    if type(house) ~= "table" or type(template) ~= "table" or type(template.setups) ~= "table" then
-        return nil, "invalid_addon_household"
+-- An add-on group (SCAddonGroups): LF's own household or bandit camp with
+-- the add-on's people. spawns: a placed group's member squares (no spacing
+-- rule).
+function Factions.createAddonGroup(house, template, spawns)
+    if type(house) ~= "table" or type(template) ~= "table" or type(template.setups) ~= "table"
+        or (template.archetype ~= "barricaded_household" and template.archetype ~= "bandit_camp") then
+        return nil, "invalid_addon_group"
     end
-    return createGroup(house, #template.setups, false, "barricaded_household", nil, nil,
+    return createGroup(house, #template.setups, false, template.archetype, nil, nil,
         { template = template, spawns = spawns })
+end
+
+-- A daily roll's group: the add-on's waiting one (API 1.4) when it is still
+-- ready on the rolled day, otherwise LF's own of this archetype.
+local function createRolledGroup(house, count, archetype, addonId, day)
+    local addons = SC.AddonGroups
+    local template = addonId and addons and addons.template(addonId)
+    if template and addons.ready(template, day) then return Factions.createAddonGroup(house, template) end
+    return createGroup(house, count, false, archetype)
 end
 
 function Factions.createOddballGroup(site, definition, debugCreated)
@@ -2350,11 +2365,14 @@ local function activeCount(group)
     return count
 end
 
+-- Groups counted toward LF's limits for its own random groups: a placed
+-- add-on group (API 1.4) never counts (user, 2026-12-25).
 local function livingGroupCount(archetype, origin)
-    local count = 0
+    local count, addons = 0, SC.AddonGroups
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
         if Factions.isActiveGroup(group) and (archetype == nil or group.archetype == archetype)
+            and not (group.addon and addons and addons.isPlaced(group))
             and (not origin or distanceSqPosition(origin, group.house.anchor) <= 300 * 300) then
             count = count + 1
         end
@@ -3127,7 +3145,21 @@ local function departBanditMember(group, member, disposition)
     member.departed, member.departedActorId, member.departedDay = true, actorId, worldDay()
     appendBounded(group.history, { day = worldDay(), kind = disposition,
         member = member.key, actorId = actorId }, 256)
+    -- An add-on camp's person (API 1.4): captured, or let go (user, 2026-12-25).
+    if group.addon and actorId and SC.PeopleStrangers then
+        SC.PeopleStrangers.noteFolkLeft(group, { actorId }, disposition == "bandit_captured" and "captured" or "departed")
+    end
     finishBanditCamp(group, true)
+end
+
+-- A member's later event in their group's history (SCAddonGroups: a captured
+-- add-on bandit who joined the player).
+function Factions.noteMemberEvent(group, member, kind, actorId)
+    if type(group) ~= "table" or groups[group.id] ~= group or type(member) ~= "table"
+        or type(kind) ~= "string" or type(actorId) ~= "string" then return false end
+    group.history = type(group.history) == "table" and group.history or {}
+    appendBounded(group.history, { day = worldDay(), kind = kind, member = member.key, actorId = actorId }, 256)
+    return true
 end
 
 function Factions.takeBanditPrisoner(id, memberKey, formerBandit)
@@ -3948,19 +3980,19 @@ function Factions.retireMissingOddball(group, player)
     return Factions.retireOddballMembers(group, "addon_missing")
 end
 
--- A missing add-on's household leaves (API 1.4): its unrecruited people go
--- (person.left, addon_missing) and the household ends ("destroyed", as a
--- retired Folk's group: restore allows "dispersed" only for bandit camps).
--- The caller has already waited out the unseen interval.
-function Factions.retireMissingHousehold(group, player)
+-- A missing add-on's group leaves (API 1.4): its unrecruited people go
+-- (person.left, addon_missing); a household ends ("destroyed", as a retired
+-- Folk's group), a camp disperses (restore allows "dispersed" only for bandit
+-- camps). The caller has already waited out the unseen interval.
+function Factions.retireMissingGroup(group, player)
     if not SC.AddonGroups or not SC.AddonGroups.isMissing(group) or groups[group.id] ~= group
         or not Factions.isActiveGroup(group) then
-        return false, "household_unavailable"
+        return false, "group_unavailable"
     end
     for _, member in ipairs(group.members or {}) do
         if member.away == "recruitment_trial" then return false, "household_trial_active" end
     end
-    local removed, reason = removeAddonActors(group, player, "household")
+    local removed, reason = removeAddonActors(group, player, "group")
     if not removed then return false, reason end
     clearGroupSpawnQueue(group)
     local leaving = {}
@@ -3978,12 +4010,13 @@ function Factions.retireMissingHousehold(group, player)
         end
         member.actorId, member.away, member.snapshot = nil, nil, nil
         member.waking, member.hibernated = false, false
+        member.surrendered, member.banditLeaving, member.leavingRemoval = nil, nil, nil
     end
-    group.lifecycle = "destroyed"
+    group.lifecycle = group.archetype == "bandit_camp" and "dispersed" or "destroyed"
     if SC.FactionWorld and type(SC.FactionWorld.onGroupRemoved) == "function" then
         SC.FactionWorld.onGroupRemoved(group.id)
     end
-    if SC.PeopleStrangers then SC.PeopleStrangers.noteFolkLeft(group, leaving) end
+    if SC.PeopleStrangers then SC.PeopleStrangers.noteFolkLeft(group, leaving, "addon_missing") end
     return true, "addon_missing"
 end
 
@@ -4090,6 +4123,10 @@ function Factions.finishHouseholdMemberDeparture(group, member, kind)
     member.householdLeaving, member.waking, member.spawnQueued = nil, nil, nil
     member.departed, member.departedActorId, member.departedDay = true, actorId, worldDay()
     appendBounded(group.history, { day = worldDay(), kind = kind, member = member.key, actorId = actorId }, 256)
+    -- An add-on household's person moved on (API 1.4, user 2026-12-25).
+    if group.addon and actorId and SC.PeopleStrangers then
+        SC.PeopleStrangers.noteFolkLeft(group, { actorId }, "departed")
+    end
     if Factions.isActiveGroup(group) and householdLivingCount(group) == 0 then
         group.departure, group.lifecycle = {}, "departed"
         -- The last resident walked out after an illness. Close the house's
@@ -4378,14 +4415,7 @@ function Factions.productionPulse(player)
         local pending = productionHouseSearch
         productionHouseSearch = nil
         if status ~= "complete" or not house then return false, searchReason end
-        local template = pending.addon and SC.AddonGroups and SC.AddonGroups.template(pending.addon)
-        if template and not SC.AddonGroups.ready(template, pending.day) then template = nil end
-        local group, createReason
-        if template then
-            group, createReason = Factions.createAddonHousehold(house, template)
-        else
-            group, createReason = createGroup(house, pending.memberCount, false)
-        end
+        local group, createReason = createRolledGroup(house, pending.memberCount, nil, pending.addon, pending.day)
         if not group then return false, createReason end
         lastWorldSpawnDay = pending.day
         return true, group.id
@@ -4416,12 +4446,7 @@ function Factions.productionPulse(player)
         return false, reason or "house_searching", true
     end
     if status ~= "complete" or not house then return false, reason end
-    local group, createReason
-    if template then
-        group, createReason = Factions.createAddonHousehold(house, template)
-    else
-        group, createReason = createGroup(house, memberCount, false)
-    end
+    local group, createReason = createRolledGroup(house, memberCount, nil, template and template.id, day)
     if not group then return false, createReason end
     lastWorldSpawnDay = day
     return true, group.id
@@ -4461,7 +4486,8 @@ function Factions.banditProductionPulse(player)
         local pending = banditHouseSearch
         banditHouseSearch = nil
         if status ~= "complete" or not house then return false, searchReason end
-        local group, createReason = createGroup(house, pending.memberCount, false, "bandit_camp")
+        local group, createReason = createRolledGroup(house, pending.memberCount, "bandit_camp",
+            pending.addon, pending.day)
         if not group then return false, createReason end
         lastBanditSpawnDay = pending.day
         return true, group.id
@@ -4480,17 +4506,19 @@ function Factions.banditProductionPulse(player)
         return false, "bandit_daily_roll_missed"
     end
     local memberCount = banditMemberCount(day)
+    -- A waiting add-on camp (API 1.4) is made first (user, 2026-12-25).
+    local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day, "bandits")
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, archetype = "bandit_camp", origin = productionCampOrigin(player),
         minimumDistance = U().config("banditFactionSpawnMinDistance"),
         maximumDistance = U().config("banditFactionSpawnMaxDistance"),
     }, nil)
     if status == "pending" then
-        banditHouseSearch = { job = job, day = day, memberCount = memberCount }
+        banditHouseSearch = { job = job, day = day, memberCount = memberCount, addon = template and template.id }
         return false, reason or "house_searching", true
     end
     if status ~= "complete" or not house then return false, reason end
-    local group, createReason = createGroup(house, memberCount, false, "bandit_camp")
+    local group, createReason = createRolledGroup(house, memberCount, "bandit_camp", template and template.id, day)
     if not group then return false, createReason end
     lastBanditSpawnDay = day
     return true, group.id
@@ -5122,11 +5150,12 @@ local function validGroup(source, id, path)
     if isOddball ~= (type(source.oddball) == "table") then
         return restoreFailure(path .. ".oddball", "odd encounter type mismatch")
     end
-    -- An add-on household (API 1.4): the add-on's qualified group ID only.
+    -- An add-on household or camp (API 1.4): the add-on's qualified group ID only.
     local addon = source.addon
-    if addon ~= nil and (type(addon) ~= "table" or source.archetype ~= "barricaded_household"
+    if addon ~= nil and (type(addon) ~= "table"
+        or (source.archetype ~= "barricaded_household" and source.archetype ~= "bandit_camp")
         or not SC.StableValue.isAddonKind(addon.id) or unexpectedKey(addon, addonFields)) then
-        return restoreFailure(path .. ".addon", "invalid add-on household")
+        return restoreFailure(path .. ".addon", "invalid add-on group")
     end
     if isOddball then
         local story = source.oddball

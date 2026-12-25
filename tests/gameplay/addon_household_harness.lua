@@ -9,6 +9,7 @@
 local SC = LivingFellows
 local G, U, F, P = SC.AddonGroups, SC.GameplayUtil, SC.Factions, SC.PlacedSites
 local pollSpawn = SC_TEST_CAPTURED_LOCALS.SCFactions.pollSpawn
+local pursuitLeash = SC_TEST_CAPTURED_LOCALS.SCFactionBehavior.pursuitLeash
 local checks = 0
 local function check(value, message)
     checks = checks + 1
@@ -297,13 +298,13 @@ living = {}
 tick(10000)
 local generatedBefore = #generated
 local givenSquares
-local createHousehold = F.createAddonHousehold
-F.createAddonHousehold = function(house, template, spawns)
+local createHousehold = F.createAddonGroup
+F.createAddonGroup = function(house, template, spawns)
     givenSquares = spawns
     return createHousehold(house, template, spawns)
 end
 P.pulse(player, clock)
-F.createAddonHousehold = createHousehold
+F.createAddonGroup = createHousehold
 rollValue = 0
 local squareText, squaresClear = {}, givenSquares ~= nil and #givenSquares == 3
 for _, point in ipairs(givenSquares or {}) do
@@ -380,6 +381,8 @@ local strangers = SC.PeopleStrangers
 check(strangers.source(records[ids[2]]) == "kin.a" and strangers.isFolk(records[ids[2]]) == true,
     "an unrecruited member is kin.a's person")
 check(G.holding(P1) == true and G.holding("kin.a:nobody") == nil, "the household holds its home")
+-- where.radius is how far they chase from home (0.27.470; 0.27.469 ignored it).
+check(pursuitLeash(group) == 10 and G.leash(group) == 10, "a placed household chases as far as its radius")
 
 -- A death: person.died, the member reads dead.
 strangers.noteDeath(records[ids[3]])
@@ -448,6 +451,11 @@ made, why = F.productionPulse(player)
 local own = made and F.group(why)
 check(own and own.addon == nil and G.status(LATE).state == "waiting",
     "with nothing ready the roll makes LF's own household (" .. tostring(why) .. ")")
+check(pursuitLeash(randomGroup) == U.config("factionPursuitLeash") and pursuitLeash(own) == pursuitLeash(randomGroup)
+    and G.leash(randomGroup) == nil, "random and LF's own households chase LF's own distance")
+-- The placed household (still open) never counts toward LF's household limits.
+check(F.count("barricaded_household") == 2 and group.lifecycle ~= "destroyed",
+    "only the random add-on household and LF's own count toward the limits")
 
 -- The random household's bodies: kit = {} keeps LF's gear away.
 for _ = 1, 12 do pollSpawn(player) end
@@ -518,10 +526,10 @@ check(G.isMissing(gone) == true and G.isMissing(reloaded) == false, "a household
 seen[key(math.floor(records[randomIds[1]].actor.x), math.floor(records[randomIds[1]].actor.y), 0)] = true
 moveTo(1990.5, 1990.5)
 local done, waitWhy = G.pulseGroup(gone, player, clock)
-check(not done and waitWhy == "household_waiting_unseen", "seen: it waits")
+check(not done and waitWhy == "group_waiting_unseen", "seen: it waits")
 tick(5000)
 done, waitWhy = G.pulseGroup(gone, player, clock)
-check(not done and waitWhy == "household_waiting_unseen", "still seen: it keeps waiting")
+check(not done and waitWhy == "group_waiting_unseen", "still seen: it keeps waiting")
 seen = {}
 G.pulseGroup(gone, player, clock)
 tick(2000)
@@ -537,7 +545,7 @@ for index = 1, 4 do
 end
 strangers.pulse()
 check(#left == 4 and left[1].source == "kin.z" and left[1].reason == "addon_missing", "person.left for each, addon_missing")
-check(lastReport(gone.id).message == "missing add-on household left", "the support report notes it")
+check(lastReport(gone.id).message == "missing add-on group left", "the support report notes it")
 local afterLeaving = SC.StableValue.copyStrict(F.export(), { maxDepth = 16, maxEntries = 131072 })
 local leftLoaded, leftWhy = F.restore(afterLeaving)
 check(leftLoaded == true and F.group(gone.id).lifecycle == "destroyed",

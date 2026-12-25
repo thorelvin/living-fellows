@@ -59,6 +59,7 @@ SC.PeopleStrangers = {
     source = function(record) return record.source end,
     is = function(record) return record.stranger == true end,
     isFolk = function(record) return record.folk == true end,
+    isCampMember = function(record) return record.camp == true end,
 }
 SC.Senses = { cached = function(actor, runtime)
     assert(runtime ~= nil, "danger was read without the person's runtime")
@@ -74,6 +75,7 @@ local folk = person("sc-folk", { source = "dg.a1", folk = true })
 local theirs = person("sc-theirs", { source = "dg.a2", stranger = true })
 local passerby = person("sc-passerby")
 local former = person("sc-former", { source = "dg.a1" })
+local bandit = person("sc-bandit", { source = "dg.a1", folk = true, camp = true })
 
 -- English and the player's language for translation keys. No bridge yet:
 -- keys queue and are checked when the add-ons seal.
@@ -324,6 +326,10 @@ for _, id in ipairs({ "sc-nobody", "sc-theirs", "sc-passerby", "sc-former", 7 })
     check(select(2, one.dialogue.open(id, "delivery")) == "person_not_found",
         tostring(id) .. " is not someone this add-on may talk through")
 end
+-- An add-on's own bandits are read, never talked to (0.27.470).
+check(select(2, one.dialogue.open("sc-bandit", "delivery")) == "person_unavailable"
+    and select(1, SC.AddonDialogue.readiness("dg.a1", "sc-bandit", "delivery")) == "person_unavailable",
+    "the add-on's own camp member is unavailable")
 walker.runtime.removalPending = true
 check(select(2, one.dialogue.open("sc-walker", "delivery")) == "person_not_found", "someone leaving is not found")
 walker.runtime.removalPending = nil

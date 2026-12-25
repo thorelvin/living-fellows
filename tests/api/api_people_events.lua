@@ -127,6 +127,9 @@ bus.notify("spawn.finished", failed)
 bus.notify("person.left", { id = "sc-visitor", key = "visitor", source = "example.writer", reason = "stay_ended", at = 110 })
 bus.notify("person.left", { id = "sc-orphan", source = "example.writer", reason = "addon_missing", at = 111 })
 bus.notify("person.died", { id = "sc-visitor", key = "visitor", source = "example.writer", at = 112 })
+-- An add-on camp member taken prisoner; a household member who moves on (0.27.470).
+bus.notify("person.left", { id = "sc-raider", source = "example.writer", reason = "captured", at = 113 })
+bus.notify("person.left", { id = "sc-homebody", source = "example.writer", reason = "departed", at = 114 })
 success.id, failed.reason = "sc-mutated-source", "bridge_unavailable"
 bus.notify("order.changed", { companion = "sc-first", order = "example.writer:doorway",
     previous = "example.writer:perimeter", serial = 4 })
@@ -137,7 +140,7 @@ for _, payload in ipairs(raw) do
         "legacy lifecycle table changed shape")
 end
 for _ = 1, 5 do scheduled(90, 3) end
-assert(#rows == 35, "lifecycle event count differs across API versions")
+assert(#rows == 37, "lifecycle event count differs across API versions")
 for name in pairs(fields) do
     assert(mutator.events.off(name) and current.events.off(name))
 end

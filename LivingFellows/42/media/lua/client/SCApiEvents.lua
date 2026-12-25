@@ -152,6 +152,10 @@ local function membersCopy(source)
 end
 
 local personEvents = { ["person.left"] = true, ["person.died"] = true, ["spawn.finished"] = true }
+-- addon_leave: the add-on sent its stranger away (API 1.4 lf.people.leave);
+-- captured, departed: an add-on group's member was taken prisoner or sent
+-- away by LF's story (API 1.4, 0.27.470).
+local LEFT_REASONS = { stay_ended = true, addon_missing = true, addon_leave = true, captured = true, departed = true }
 local tiers = { cautious = true, ally = true, trusted = true, close = true, family = true }
 
 local function copyRelationship(source)
@@ -184,9 +188,7 @@ local function copyPersonPayload(name, source)
             outcome = outcome, id = source.id, reason = source.reason }
     end
     if not id(source.id) or not SC.StableValue.isFinite(source.at) or source.at < 0 then return end
-    -- addon_leave: the add-on sent its stranger away (API 1.4 lf.people.leave).
-    if name == "person.left" and source.reason ~= "stay_ended" and source.reason ~= "addon_missing"
-        and source.reason ~= "addon_leave" then return end
+    if name == "person.left" and not LEFT_REASONS[source.reason] then return end
     return { id = source.id, key = source.key, source = source.source, at = source.at,
         reason = name == "person.left" and source.reason or nil }
 end
