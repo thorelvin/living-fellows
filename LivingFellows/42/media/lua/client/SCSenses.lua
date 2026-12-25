@@ -586,7 +586,8 @@ local function collectRelationships(actor, player, alifeNpcs, now)
                         x = x, y = y, z = z, square = row.square,
                         distance = math.sqrt(row.distanceSq),
                         distanceSq = row.distanceSq, visible = true,
-                        external = U.isBanditsNpc(candidate) and "bandits2" or "project_alife" }
+                        external = U.isBanditsNpc(candidate) and "bandits2"
+                            or U.isALifeNpc(candidate) and "project_alife" or "addon_npc" }
                 end
             else
                 externalProtectedCandidates[#externalProtectedCandidates + 1] = row

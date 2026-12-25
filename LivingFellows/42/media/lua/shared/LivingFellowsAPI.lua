@@ -1133,6 +1133,8 @@ function API.addon(definition)
             get = function(name) return groupGet(record, name) end,
         }
         addCompanionControl(handle.companions, record)
+        require "SCApiNpcDefinitions"
+        SC.ApiNpcDefinitions.install(handle, record)
     end
     if Host.isPublic13(record) then
         require "SCApiPersonDefinitions13"
@@ -1384,6 +1386,12 @@ function Host.seal()
             summary = summary .. ", " .. (record.boundGroups or 0) .. "/" .. #record.groupDefinitions .. " groups bound"
             if record.groupRefusals and #record.groupRefusals > 0 then
                 summary = summary .. ", refused: " .. table.concat(record.groupRefusals, ", ")
+            end
+        end
+        if record.npcDefinitions then
+            summary = summary .. ", " .. (record.boundNpcs or 0) .. "/" .. #record.npcDefinitions .. " NPC kinds bound"
+            if record.npcRefusals and #record.npcRefusals > 0 then
+                summary = summary .. ", refused: " .. table.concat(record.npcRefusals, ", ")
             end
         end
         log(summary)

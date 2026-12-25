@@ -2571,6 +2571,11 @@ function Combat._friendLead(friendly, x, y, now)
     return x + sample.vx / speed * travel, y + sample.vy / speed * travel
 end
 
+-- The same lead for a person being fought: where it will be when a blow
+-- swung now lands, or nil while it stands still (SCFactionBehavior judges
+-- a swing at a person from there).
+Combat.leadPosition = Combat._friendLead
+
 function Combat.friendlyFireBlocked(actor, target, context)
     local utility = U()
     if utility.config("friendlyFire") == true then return false end

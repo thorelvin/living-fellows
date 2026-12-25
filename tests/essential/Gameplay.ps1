@@ -42,6 +42,7 @@ function Get-ScGameplayFiles {
     @(
         'SCBanditsAdapter.lua',
         'SCStayWithMeAdapter.lua',
+        'SCExternalNpcs.lua',
         'SCNames.lua',
         'SCInventoryIndex.lua',
         'SCVitalsTrace.lua',

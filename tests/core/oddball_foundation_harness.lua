@@ -33,6 +33,7 @@ U.idOf = function(value) return value and value.id end
 U.text = function(_, fallback) return fallback end
 U.say = function() return true end
 U.isALifeNpc = function() return false end
+U.isAddonNpc = function() return false end
 U.isALifeHostileToParty = function() return false end
 -- Factions.allegianceFacts asks first whether either side is a Stay With Me NPC.
 U.isStayWithMeNpc = function() return false end

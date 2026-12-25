@@ -67,6 +67,7 @@ client/SCTargetRules.lua	core	Companion target classifications
 shared/LivingFellowsAPI.lua	api	Shared public module and private add-on host
 shared/SCAddonText.lua	feature	Private add-on text validation and stock locale projection
 shared/SCApiDialogueDefinitions.lua	api	Author-time conversation definition validation
+shared/SCApiNpcDefinitions.lua	api	Author-time NPC definition validation and status read
 shared/SCApiPersonDefinitions13.lua	api	Author-time person definition validation
 shared/SCApiWorkDefinitions.lua	api	Author-time order and decision definition validation
 shared/SCCall.lua	core	Foundation and engine utility

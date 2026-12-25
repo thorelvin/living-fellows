@@ -335,6 +335,10 @@ param(
     # Crowd melee (0.27.472): the seed save's companions and a new one ring one robber after a refused demand;
     # their blows must land and no swing may stay held for a friend in it.
     [switch]$AddonStandoffCrowd,
+    # Other mods' NPCs (0.27.473): a probe add-on defines NPCs by a mod data key on zombie bodies;
+    # companions strike a plain still zombie, leave a marked one alone, strike it while its hostile
+    # key is true and stop when the key goes off.
+    [switch]$AddonNpcProbe,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -2396,6 +2400,7 @@ $config = @(
     ('addon_standoff_probe=' + ($AddonStandoffProbe.IsPresent -or $AddonStandoffResume.IsPresent -or $AddonStandoffCrowd.IsPresent).ToString().ToLowerInvariant()),
     ('addon_standoff_resume=' + $AddonStandoffResume.IsPresent.ToString().ToLowerInvariant()),
     ('addon_standoff_crowd=' + $AddonStandoffCrowd.IsPresent.ToString().ToLowerInvariant()),
+    ('addon_npc_probe=' + $AddonNpcProbe.IsPresent.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2619,6 +2624,7 @@ $manifest = [ordered]@{
     addonStandoffProbe = $AddonStandoffProbe.IsPresent
     addonStandoffResume = $AddonStandoffResume.IsPresent
     addonStandoffCrowd = $AddonStandoffCrowd.IsPresent
+    addonNpcProbe = $AddonNpcProbe.IsPresent
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3206,7 +3212,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
-    $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or
+    $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

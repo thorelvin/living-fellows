@@ -474,6 +474,34 @@ local function friendlyInLine(actor, target, group, player, kind, snapshot, raid
         }) == true
 end
 
+-- A person on a zombie body (another mod's NPC, Bandits, A-Life) inside the
+-- weapon's own minimum reach: the game turns the swing into a bare-handed
+-- shove, which staggers a zombie body without moving it back, so the next
+-- swing is a shove again (live in 0.27.473: 27 shoves at 0.61 m in 30 s and
+-- no blow). Step back to the weapon's stance first, as zombie fights do;
+-- with no room behind, the old swing (the shove) stays. A person on a
+-- player body is pushed back by the shove, so it keeps the old way.
+local function stepOutOfMinimum(actor, target, spacing, snapshot, distance)
+    if type(spacing) ~= "table" or not tonumber(spacing.nativeMinimum)
+        or not U().instanceOf(target, "IsoZombie")
+        or distance >= spacing.nativeMinimum + 0.05 then return false end
+    local utility = U()
+    local squad = SC.CombatSquad
+    if type(snapshot) ~= "table" or not squad or type(squad.safePosition) ~= "function" then return false end
+    local ax, ay, az = utility.position(actor)
+    local tx, ty = utility.position(target)
+    if ax == nil or tx == nil or distance < 0.05 then return false end
+    local goal = math.max(tonumber(spacing.desired) or 0, spacing.nativeMinimum + 0.15)
+    local gx, gy = tx + (ax - tx) / distance * goal, ty + (ay - ty) / distance * goal
+    if not squad.safePosition(actor, target, gx, gy, az, snapshot, utility.nowMs(),
+        { engagedElsewhere = true }) then return false end
+    return utility.move(actor, "walk", {
+        action = "combat_approach", dx = gx - ax, dy = gy - ay,
+        target = target, facingTarget = target, keepFacing = true,
+        weaponReady = true, tacticalStrafe = true, factionCombat = true,
+    }) == true
+end
+
 local function approachHostile(actor, target, swingMax, group)
     local distance = U().distance(actor, target)
     -- Inside the short reaction envelope, use the same continuous, obstacle-
@@ -559,7 +587,8 @@ local function fightingMe(target, actor)
             or type(raid) == "table" and raid.actor == actor then return true end
     end
     local adapter = U().isBanditsNpc(target) and SC.BanditsAdapter
-        or U().isALifeNpc(target) and SC.ALifeAdapter or nil
+        or U().isALifeNpc(target) and SC.ALifeAdapter
+        or U().isAddonNpc(target) and SC.role("addonNpcRecognition") or nil
     return adapter ~= nil and type(adapter.isAttacking) == "function"
         and adapter.isAttacking(target, actor) == true
 end
@@ -594,6 +623,44 @@ local function backOff(actor, target, snapshot, now, state)
     return nil
 end
 
+-- Two fighters at one person, each in the other's blow, both stepped aside
+-- or back, came back and blocked each other again (live in 0.27.473: two
+-- companions round one NPC, the player 4 m off, took 23-26 s to land a
+-- blow). Break the tie: of two fighters at the same person, the one with
+-- the higher id holds its place for a moment while the other goes the
+-- usual way, and swings once that one has left its blow. One wait per
+-- pairing, renewed only after a pause.
+local PAIR_WAIT_MS = 1500
+local ENGAGED_MS = 1000
+
+local function waitForPartner(actor, target, allies, player, snapshot, state)
+    local combat = SC.Combat
+    local utility = U()
+    local blocked, friend = combat.friendlyFireBlocked(actor, target, {
+        kind = "melee", player = player, allies = allies, snapshot = snapshot,
+    })
+    if blocked ~= true or friend == nil or friend == player then return false end
+    local mine, theirs = utility.idOf(actor), utility.idOf(friend)
+    if type(mine) ~= "string" or type(theirs) ~= "string" or mine <= theirs then return false end
+    local now = utility.nowMs()
+    local other = actorStates[friend]
+    local engaged = type(other) == "table" and other.engaged or nil
+    if type(engaged) ~= "table" or engaged.target ~= target
+        or now - (tonumber(engaged.at) or 0) > ENGAGED_MS then return false end
+    if combat.friendlyFireBlocked(friend, target, { kind = "melee", allies = { actor } }) ~= true then
+        return false
+    end
+    local wait = state.pairWait
+    if type(wait) ~= "table" or wait.target ~= target or wait.friend ~= friend
+        or now >= wait.untilAt + PAIR_WAIT_MS * 2 then
+        wait = { target = target, friend = friend, untilAt = now + PAIR_WAIT_MS }
+        state.pairWait = wait
+    end
+    if now >= wait.untilAt then return false end
+    utility.stop(actor)
+    return true
+end
+
 -- A ring of fighters round one person held every blow for a friend in it,
 -- and nobody struck: live in 0.27.471, five companions round one robber
 -- landed nothing in 60 s. A blocked blow at a person now goes the way a
@@ -620,6 +687,9 @@ local function blockedBlowAtPerson(actor, target, group, player, snapshot, state
         }) then
         return humanAttack(actor, { action = "shove", target = target, factionCombat = true })
     end
+    if waitForPartner(actor, target, allies, player, snapshot, state) then
+        return true, "friendly_lane_pair_wait"
+    end
     if type(snapshot) == "table" then
         local now = U().nowMs()
         local spot = state.swingSpot
@@ -645,7 +715,16 @@ local function blockedBlowAtPerson(actor, target, group, player, snapshot, state
                 target = target, facingTarget = target, keepFacing = true,
                 weaponReady = true, tacticalStrafe = true, factionCombat = true,
             })
-            if accepted then return true, step end
+            if accepted then
+                -- Remember where the step back ends: the room hold walks it
+                -- to its end instead of stopping half way, still in the
+                -- friend's blow (live in 0.27.473 a pair held at 1.0 m).
+                if step ~= "friendly_lane_side_step" and type(state.makeRoom) == "table" then
+                    local ax, ay = U().position(actor)
+                    if ax ~= nil then state.makeRoom.x, state.makeRoom.y = ax + dx, ay + dy end
+                end
+                return true, step
+            end
             if step ~= "friendly_lane_side_step" then state.makeRoom = nil end
         end
     end
@@ -674,6 +753,16 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     local primary, primaryOk = U().call(actor, "getPrimaryHandItem")
     local distance = U().distance(actor, target)
     local visible = U().sameFloor(actor, target) and U().canSee(actor, target)
+    -- Whom this fighter is at, for a partner deciding which of two
+    -- blocking each other holds; and the person's motion every beat, so
+    -- a swing can be judged from where it will be when the blow lands.
+    local now = U().nowMs()
+    state.engaged = { target = target, at = now }
+    local leadX, leadY
+    if visible and SC.Combat and type(SC.Combat.leadPosition) == "function" then
+        local tx, ty = U().position(target)
+        if tx ~= nil then leadX, leadY = SC.Combat.leadPosition(target, tx, ty, now) end
+    end
     local shoveDistance = U().config("combatShoveDistance")
     if primary and select(1, U().call(primary, "isRanged")) == true
         and visible and distance <= shoveDistance then
@@ -730,31 +819,64 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         })
     end
 
-    local swingMin, swingMax
+    local swingMin, swingMax, spacing
     if primaryOk and primary and SC.Combat
         and type(SC.Combat.meleeRange) == "function" then
         swingMin, swingMax = SC.Combat.meleeRange(actor, primary)
+    end
+    local reach = swingMax
+    -- A person on the ground: a standing swing leaves every prone body out
+    -- of its hit list (live in 0.27.473 a shove floored an NPC and two
+    -- companions swung 44 times over it for 30 s, striking nothing). Swing
+    -- at the floor anywhere within reach, as zombie fights do.
+    local floorStrike = false
+    if swingMax and visible then
+        local prone = select(1, U().call(target, "isProne")) == true
+            or select(1, U().call(target, "isOnFloor")) == true
+            or select(1, U().call(target, "isCrawling")) == true
+        local native = SC.NativeActions
+        floorStrike = prone and not (native and type(native.floorAttackAvailable) == "function"
+            and native.floorAttackAvailable(actor) == false)
     end
     -- The tolerant acceptance band is not a stance target. Waiting at its
     -- outer edge leaves a stationary human just beyond the native weapon
     -- reach, so every completed swing misses without another closing step.
     if swingMax and type(SC.Combat.meleeSpacing) == "function" then
-        local spacing = SC.Combat.meleeSpacing(actor, primary)
+        spacing = SC.Combat.meleeSpacing(actor, primary)
         if spacing and tonumber(spacing.desired) then
             swingMax = math.min(swingMax, spacing.desired)
         end
     end
-    if swingMax and visible and distance >= swingMin and distance <= swingMax then
+    if swingMax and visible and (floorStrike and distance <= reach
+        or distance >= swingMin and distance <= swingMax) then
+        -- A person moving off is out of reach before the blow lands: live
+        -- in 0.27.473 companions swung eight times at an NPC lunging after
+        -- the player, 1.0-1.35 m off when each blow landed, and struck
+        -- nothing in 30 s. Judge the swing from where the person will be
+        -- and keep closing while that is out of reach.
+        local ax, ay = U().position(actor)
+        if not floorStrike and leadX ~= nil and ax ~= nil and (leadX - ax) ^ 2 + (leadY - ay) ^ 2 > reach * reach
+            and approachHostile(actor, target, swingMax, group) then
+            return true, "hostile_leaving_reach"
+        end
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
         end
+        if not floorStrike
+            and stepOutOfMinimum(actor, target, spacing, laneSnapshot(actor, snapshot), distance) then
+            return true, "zombie_body_step_back"
+        end
         return humanAttack(actor, {
             action = "attack_melee", weapon = primary, target = target, factionCombat = true,
+            floorAttack = floorStrike or nil, groundedAttack = floorStrike or nil,
         })
     end
     if visible and distance <= shoveDistance and (not swingMin or distance < swingMin) then
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
+        end
+        if stepOutOfMinimum(actor, target, spacing, laneSnapshot(actor, snapshot), distance) then
+            return true, "zombie_body_step_back"
         end
         return humanAttack(actor, {
             action = "shove", target = target, factionCombat = true,
@@ -763,6 +885,17 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     -- Having stepped out of a ring, do not walk straight back into it.
     local room = state.makeRoom
     if type(room) == "table" and room.target == target and (room.untilAt or 0) > U().nowMs() then
+        local ax, ay = U().position(actor)
+        if ax ~= nil and tonumber(room.x) and tonumber(room.y)
+            and (room.x - ax) ^ 2 + (room.y - ay) ^ 2 > 0.25 * 0.25 then
+            local stepping = U().move(actor, "walk", {
+                action = "combat_approach", dx = room.x - ax, dy = room.y - ay,
+                target = target, facingTarget = target, keepFacing = true,
+                weaponReady = true, tacticalStrafe = true, factionCombat = true,
+            })
+            if stepping then return true, "friendly_lane_room_step" end
+            room.x, room.y = nil, nil
+        end
         U().stop(actor)
         return true, "friendly_lane_room_hold"
     end
@@ -1520,6 +1653,7 @@ function Behavior.updateHumanCombat(actor, player, runtime, threat, snapshot)
     end
     local externalAdapter = threat.external == "project_alife" and SC.ALifeAdapter
         or threat.external == "bandits2" and SC.BanditsAdapter
+        or threat.external == "addon_npc" and SC.role("addonNpcRecognition")
     if externalAdapter then
         local doctrine = commands.combatDoctrine or (commands.holdFire and "stealth") or "close_defense"
         local health = U().nativeHealth(actor)

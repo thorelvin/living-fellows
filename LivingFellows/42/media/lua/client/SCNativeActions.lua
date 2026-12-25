@@ -3761,6 +3761,10 @@ function attackStages.target(actor, action, target)
         and SC.role("externalNpcRecognition").relationship(target, actor) ~= "hostile" then
         return false, "alife_target_not_hostile"
     end
+    if SC.role("addonNpcRecognition") and SC.role("addonNpcRecognition").owns(target)
+        and SC.role("addonNpcRecognition").relationship(target, actor) ~= "hostile" then
+        return false, "addon_npc_target_not_hostile"
+    end
     return true
 end
 

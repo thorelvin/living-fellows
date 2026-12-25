@@ -23,6 +23,11 @@ function SC_HUMAN_CROWD_MELEE(f)
     local other1 = f.actor("sc-crowd-other-1", 14, 9, {})
     local other2 = f.actor("sc-crowd-other-2", 15, 9, {})
     local person = f.actor("sc-crowd-person", 16, 9, {})
+    -- Two more companions for the pair tie-break (C09): one id sorts
+    -- below the fighter's, one above.
+    local low = f.actor("sc-crowd-aa", 17, 9, {})
+    local high = f.actor("sc-crowd-zz", 18, 9, {})
+    local partners = { [low] = true, [high] = true }
     local enemy = f.zombie(2, -3, {})
     function enemy:getX() return self.worldX or (self.square.x + 0.5) end
     function enemy:getY() return self.worldY or (self.square.y + 0.5) end
@@ -39,6 +44,12 @@ function SC_HUMAN_CROWD_MELEE(f)
     fighter.primary = bat
     bandit.inventory = f.inventory({ bat2 })
     bandit.primary = bat2
+    for value in pairs(partners) do
+        local club = f.item("Base.BaseballBat", "Weapon", { damage = 1.4 })
+        club.getMinAngle = function() return 0.75 end
+        value.inventory = f.inventory({ club })
+        value.primary = club
+    end
     local spacing = Combat.meleeSpacing(fighter, bat)
     local swingMin = Combat.meleeRange(fighter, bat)
     local reach = spacing.desired
@@ -57,7 +68,7 @@ function SC_HUMAN_CROWD_MELEE(f)
         clearSwingSpot = Combat.clearSwingSpot, hostileTarget = SC.Factions.hostileTargetFor,
     }
     SC.Commands.peek = function(value)
-        if value == fighter then return commands end
+        if value == fighter or partners[value] then return commands end
         if value == bandit then return banditCommands end
         return old.peek(value)
     end
@@ -84,12 +95,12 @@ function SC_HUMAN_CROWD_MELEE(f)
     end
     local stops = 0
     SC.GameplayUtil.move = function(value, mode, options)
-        if value ~= fighter and value ~= bandit then return old.move(value, mode, options) end
+        if value ~= fighter and value ~= bandit and not partners[value] then return old.move(value, mode, options) end
         intents[value] = options
         return true, options.action
     end
     SC.GameplayUtil.stop = function(value, ...)
-        if value ~= fighter and value ~= bandit then return old.stop(value, ...) end
+        if value ~= fighter and value ~= bandit and not partners[value] then return old.stop(value, ...) end
         stops = stops + 1
         return true
     end
@@ -98,9 +109,10 @@ function SC_HUMAN_CROWD_MELEE(f)
         value.worldX, value.worldY = x, y
         if Combat._friendMotion then Combat._friendMotion[value] = nil end
     end
+    local enemyLabel = "bandits2"
     local function human(target)
         target = target or enemy
-        return { actor = target, external = target == enemy and "bandits2" or nil, visible = true,
+        return { actor = target, external = target == enemy and enemyLabel or nil, visible = true,
             x = target:getX(), y = target:getY(), z = target:getZ() }
     end
     local snapshot = { threats = {}, allies = {} }
@@ -193,6 +205,39 @@ function SC_HUMAN_CROWD_MELEE(f)
     check(not (noShove and noShove.action == "shove"),
         "C04d no shove when the friend is in the shove too")
     attacking = nil
+    -- C04h (0.27.473): another mod's NPC that an add-on defined is shoved
+    -- when it goes for this fighter, and not when it goes for someone else.
+    local Npcs = SC.ExternalNpcs
+    Npcs._clearForTests()
+    check(Npcs.define({ owner = "crowd.test", name = "robbers", modDataKey = "CrowdNpc",
+        hostileKey = "CrowdHostile" }) == true, "C04h0 an add-on defines its NPCs")
+    local banditFlag, priorById = enemy.getVariableBoolean, SC.Registry.byId
+    local priorHas, priorTarget, priorData = enemy.hasModData, enemy.getTarget, enemy.modData
+    function enemy:getVariableBoolean() return false end
+    function enemy:hasModData() return true end
+    function enemy:getTarget() return self.target end
+    enemy.modData = { CrowdNpc = true, CrowdHostile = true }
+    SC.Registry.byId = function(id)
+        if id == fighter.id then return { id = id, actor = fighter, recruited = true } end
+        return priorById(id)
+    end
+    enemyLabel = "addon_npc"
+    put(fighter, ex - 1.2, ey)
+    put(player, ex + 0.5, ey)
+    check(SC.GameplayUtil.isAddonNpc(enemy) and blockedFor(fighter), "C04h1 the NPC is a person and the friend is in the swing")
+    enemy.target = player
+    local _, npcBusy, npcBusyMove = fight()
+    check(not (npcBusyMove and npcBusyMove.action == "shove"),
+        "C04h2 an NPC going for someone else is not shoved: " .. tostring(npcBusy))
+    enemy.target = fighter
+    local _, npcWhy, npcShove = fight()
+    check(npcShove and npcShove.action == "shove" and npcShove.target == enemy,
+        "C04h an NPC going for this fighter is shoved when the shove is clear: " .. tostring(npcWhy))
+    enemy.target, enemy.modData, enemyLabel = nil, priorData, "bandits2"
+    enemy.getVariableBoolean, enemy.hasModData, enemy.getTarget = banditFlag, priorHas, priorTarget
+    SC.Registry.byId = priorById
+    Npcs._clearForTests()
+    f.clock = f.clock + 3000
     -- C04f: a person pressed against the fighter (0.6 m) is on it whoever
     -- they are fighting, and is shoved when the shove misses the friend.
     attacking = nil
@@ -245,6 +290,15 @@ function SC_HUMAN_CROWD_MELEE(f)
             and math.abs(math.sqrt((bx - ex) ^ 2 + (by - ey) ^ 2)
                 - SC.GameplayUtil.config("combatMakeRoomDistance")) < 0.01,
         "C05 with no clear spot and two others round the person, the fighter steps back out: " .. tostring(room))
+    -- C05b2 (0.27.473): part way back, the room hold walks the step to its
+    -- end instead of stopping in the friend's blow.
+    local part = 1.5 / SC.GameplayUtil.config("combatMakeRoomDistance")
+    put(fighter, ex + (bx - ex) * part, ey + (by - ey) * part)
+    local _, stepping, onward = fight()
+    check(stepping == "friendly_lane_room_step" and onward and onward.action == "combat_approach"
+            and math.abs(fighter:getX() + onward.dx - bx) < 0.01
+            and math.abs(fighter:getY() + onward.dy - by) < 0.01,
+        "C05b2 part way back it walks the step back to its end: " .. tostring(stepping))
     put(fighter, bx, by)
     local _, held, idle = fight()
     check(held == "friendly_lane_room_hold" and idle == nil,
@@ -335,6 +389,227 @@ function SC_HUMAN_CROWD_MELEE(f)
         "C07b a gun holder with a friend in the line of fire still holds and does not move")
     fighter.primary = bat
 
+    do
+        -- C08 (0.27.473): a person on a zombie body inside the weapon's own minimum
+        -- reach. The game turns that swing into a shove, which never moves a
+        -- zombie body back; live, a companion shoved 27 times in 30 s and never
+        -- struck. It steps back to its stance instead, and swings from there.
+        -- The live weapons: a ball-peen hammer, reach 1.0 m, minimum 0.61 m.
+        f.clock = f.clock + 3000
+        put(player, ex + 6, ey + 6)
+        snapshot.allies = {}
+        local hammer = f.item("Base.BallPeenHammer", "Weapon", { damage = 1.0, range = 1.0, minRange = 0.61 })
+        hammer.getMinAngle = function() return 0.75 end
+        fighter.inventory = f.inventory({ bat, gun, hammer })
+        fighter.primary = hammer
+        local hammerSpacing = Combat.meleeSpacing(fighter, hammer)
+        local hammerMin = Combat.meleeRange(fighter, hammer)
+        local native = hammerSpacing.nativeMinimum
+        local goal = math.max(hammerSpacing.desired, native + 0.15)
+        check(type(native) == "number" and native - 0.03 > hammerMin,
+            "C08a0 the hammer's own minimum lies inside the accepted swing band: " .. tostring(native) .. " " .. tostring(hammerMin))
+        put(fighter, ex - (native - 0.03), ey)
+        local _, inside, back = fight()
+        local sx = back and back.dx and fighter:getX() + back.dx or fighter:getX()
+        local sy = back and back.dy and fighter:getY() + back.dy or fighter:getY()
+        check(inside == "zombie_body_step_back" and back and back.action == "combat_approach"
+                and math.abs(math.sqrt((sx - ex) ^ 2 + (sy - ey) ^ 2) - goal) < 0.01,
+            "C08 inside the weapon's own minimum it steps back from a zombie-bodied person: " .. tostring(inside))
+        put(fighter, ex - (hammerMin - 0.05), ey)
+        local _, under, underMove = fight()
+        check(under == "zombie_body_step_back" and underMove and underMove.action == "combat_approach",
+            "C08b closer than the swing band it steps back instead of shoving: " .. tostring(under))
+        put(fighter, ex - goal, ey)
+        local _, from, swing = fight()
+        check(swing and swing.action == "attack_melee" and swing.target == enemy,
+            "C08c from its stance it swings: " .. tostring(from))
+        put(fighter, ex - (native + 0.08), ey)
+        local _, edge, edgeSwing = fight()
+        check(edgeSwing and edgeSwing.action == "attack_melee",
+            "C08c2 just outside the weapon's own minimum it swings: " .. tostring(edge))
+        -- C08d: with no room behind, the old swing stays (the game's shove).
+        put(fighter, ex - (native - 0.03), ey)
+        local oldSafe = SC.CombatSquad.safePosition
+        SC.CombatSquad.safePosition = function() return false end
+        local _, boxed, boxedMove = fight()
+        SC.CombatSquad.safePosition = oldSafe
+        check(boxedMove and boxedMove.action == "attack_melee",
+            "C08d with no room behind it swings as before: " .. tostring(boxed))
+        -- C08e: a person on a player body is pushed back by the shove: unchanged.
+        enemy.worldX, enemy.worldY = ex + 9, ey
+        put(person, ex, ey)
+        put(fighter, ex - (native - 0.03), ey)
+        local _, human, humanMove = fight(fighter, person)
+        check(humanMove and humanMove.action == "attack_melee" and humanMove.target == person,
+            "C08e a person on a player body still gets the swing: " .. tostring(human))
+        put(person, nil, nil)
+        enemy.worldX, enemy.worldY = ex, ey
+        f.clock = f.clock + 3000
+        fighter.inventory = f.inventory({ bat, gun })
+        fighter.primary = bat
+    end
+
+    do
+        -- C09 (0.27.473): two fighters at one person, each in the other's blow,
+        -- both stepped back and came back for 23-26 s live. Of two at the same
+        -- person the higher id holds its place up to 1.5 s while the other goes
+        -- the usual way; "sc-crowd-fighter" sorts above "sc-crowd-aa" and below
+        -- "sc-crowd-zz".
+        f.clock = f.clock + 5000
+        put(player, ex + 6, ey + 6)
+        put(fighter, ex - reach, ey)
+        local beside = { ex - reach + 0.1, ey + 0.4 }
+        put(low, beside[1], beside[2])
+        snapshot.allies = { { actor = low }, { actor = fighter } }
+        local function mutual(friend)
+            return Combat.friendlyFireBlocked(fighter, enemy, { kind = "melee", allies = { friend } }) == true
+                and Combat.friendlyFireBlocked(friend, enemy, { kind = "melee", allies = { fighter } }) == true
+        end
+        check(mutual(low), "C09a0 the fighter and its partner stand in each other's blow")
+        fight(low)
+        local stopsAtWait = stops
+        local _, waiting, none = fight()
+        check(waiting == "friendly_lane_pair_wait" and none == nil and stops > stopsAtWait,
+            "C09 of two in each other's blow at the same person the higher id holds its place: " .. tostring(waiting))
+        f.clock = f.clock + 700
+        fight(low)
+        local _, still = fight()
+        check(still == "friendly_lane_pair_wait", "C09b within 1.5 s it still holds: " .. tostring(still))
+        f.clock = f.clock + 900
+        fight(low)
+        local _, over, overMove = fight()
+        check(over ~= "friendly_lane_pair_wait" and overMove and overMove.action == "combat_approach",
+            "C09c after 1.5 s it goes the usual way: " .. tostring(over))
+        -- C09d: the partner with the higher id holds; this fighter goes the usual way.
+        f.clock = f.clock + 5000
+        put(low, nil, nil)
+        put(high, beside[1], beside[2])
+        snapshot.allies = { { actor = high }, { actor = fighter } }
+        check(mutual(high), "C09d0 the other partner stands in the same place")
+        fight(high)
+        local _, lower, lowerMove = fight()
+        check(lower ~= "friendly_lane_pair_wait" and lowerMove and lowerMove.action == "combat_approach",
+            "C09d the lower id goes the usual way: " .. tostring(lower))
+        local _, upper = fight(high)
+        check(upper == "friendly_lane_pair_wait", "C09d2 and the partner with the higher id holds: " .. tostring(upper))
+        -- C09e: a partner not at this person lately (no fight for over 1 s) is
+        -- not waited for.
+        f.clock = f.clock + 5000
+        put(high, nil, nil)
+        put(low, beside[1], beside[2])
+        snapshot.allies = { { actor = low }, { actor = fighter } }
+        local _, idleFriend, idleMove = fight()
+        check(idleFriend ~= "friendly_lane_pair_wait" and idleMove and idleMove.action == "combat_approach",
+            "C09e a partner not fighting this person is not waited for: " .. tostring(idleFriend))
+        -- C09f: once the partner has left its blow, the one holding swings.
+        f.clock = f.clock + 5000
+        fight(low)
+        local _, again = fight()
+        check(again == "friendly_lane_pair_wait", "C09f0 a new pairing holds again: " .. tostring(again))
+        put(low, ex - reach, ey + 2.5)
+        local _, clear, clearSwing = fight()
+        check(clearSwing and clearSwing.action == "attack_melee" and clearSwing.target == enemy,
+            "C09f once the partner has stepped out of its blow it swings: " .. tostring(clear))
+        -- C09g: a partner in this fighter's blow but not the other way round
+        -- (it stands in front, on the line) is not waited for.
+        f.clock = f.clock + 5000
+        put(low, ex - 0.4, ey)
+        fight(low)
+        check(Combat.friendlyFireBlocked(fighter, enemy, { kind = "melee", allies = { low } }) == true
+                and not mutual(low), "C09g0 the partner in front is in the fighter's blow only")
+        local _, oneWay = fight()
+        check(oneWay ~= "friendly_lane_pair_wait", "C09g a partner it alone blocks is not waited for: " .. tostring(oneWay))
+        put(low, nil, nil)
+        snapshot.allies = {}
+    end
+
+    do
+        -- C11 (0.27.473): a person moving off is out of reach before the blow
+        -- lands; live, eight swings at an NPC lunging after the player landed at
+        -- 1.0-1.35 m and struck nothing. The swing is judged from where the
+        -- person will be (0.4 s ahead, at most 0.8 m) and the fighter keeps
+        -- closing while that is out of reach.
+        local _, rawReach = Combat.meleeRange(fighter, bat)
+        check(reach + 0.7 > rawReach and reach - 0.1 > swingMin,
+            "C11a0 a person 2 m/s off is out of the bat's reach at the blow: " .. tostring(reach) .. " " .. tostring(rawReach))
+        local function moving(step)
+            f.clock = f.clock + 5000
+            enemy.worldX, enemy.worldY = ex, ey
+            put(fighter, ex - (reach + 0.4), ey)
+            fight()
+            f.clock = f.clock + 200
+            enemy.worldX = ex + step
+            put(fighter, ex + step - (reach - 0.1), ey)
+            return fight()
+        end
+        local _, leaving, follow = moving(0.4)
+        check(leaving == "hostile_leaving_reach" and follow and follow.action == "combat_approach"
+                and follow.target == enemy,
+            "C11 a person moving off at 2 m/s is followed, not swung at: " .. tostring(leaving))
+        local _, coming, comingSwing = moving(-0.4)
+        check(comingSwing and comingSwing.action == "attack_melee",
+            "C11b a person coming on is swung at: " .. tostring(coming))
+        local _, slow, slowSwing = moving(0.04)
+        check(slowSwing and slowSwing.action == "attack_melee",
+            "C11c a person drifting off at 0.2 m/s is swung at: " .. tostring(slow))
+        enemy.worldX, enemy.worldY = ex, ey
+        f.clock = f.clock + 5000
+    end
+
+    do
+        -- C12 (0.27.473): a person on the ground. A standing swing leaves
+        -- every prone body out of its hit list; live, a shove floored an NPC
+        -- and two companions swung 44 times over it for 30 s. The fighter
+        -- swings at the floor anywhere within reach, as zombie fights do.
+        f.clock = f.clock + 5000
+        put(player, ex + 6, ey + 6)
+        snapshot.allies = {}
+        local hammer = f.item("Base.BallPeenHammer", "Weapon", { damage = 1.0, range = 1.0, minRange = 0.61 })
+        hammer.getMinAngle = function() return 0.75 end
+        fighter.inventory = f.inventory({ bat, gun, hammer })
+        fighter.primary = hammer
+        local hammerMin, hammerReach = Combat.meleeRange(fighter, hammer)
+        local hammerSpacing = Combat.meleeSpacing(fighter, hammer)
+        local stance = math.max(hammerSpacing.desired, hammerSpacing.nativeMinimum + 0.15)
+        local nativeBefore = SC.NativeActions
+        SC.NativeActions = nativeBefore or {}
+        local native = SC.NativeActions
+        local oldFloor = native.floorAttackAvailable
+        native.floorAttackAvailable = function() return true end
+        enemy.onFloor = true
+        put(fighter, ex - (hammerMin - 0.1), ey)
+        local _, close, closeMove = fight()
+        check(closeMove and closeMove.action == "attack_melee" and closeMove.floorAttack == true
+                and closeMove.groundedAttack == true and closeMove.target == enemy,
+            "C12 a person on the ground under the swing band gets a floor swing: " .. tostring(close))
+        put(fighter, ex - (hammerReach - 0.05), ey)
+        local _, far, farMove = fight()
+        check(farMove and farMove.action == "attack_melee" and farMove.floorAttack == true,
+            "C12b at the edge of reach it gets a floor swing: " .. tostring(far))
+        put(fighter, ex - (hammerReach + 0.3), ey)
+        local _, beyond, beyondMove = fight()
+        check(not (beyondMove and beyondMove.action == "attack_melee"),
+            "C12c beyond reach it does not swing: " .. tostring(beyond))
+        -- C12d: without the floor attack it keeps the standing way.
+        native.floorAttackAvailable = function() return false end
+        put(fighter, ex - stance, ey)
+        local _, standing, standingMove = fight()
+        check(standingMove and standingMove.action == "attack_melee" and standingMove.floorAttack == nil,
+            "C12d with no floor attack available the swing stays standing: " .. tostring(standing))
+        -- C12e: a person on its feet gets no floor swing.
+        native.floorAttackAvailable = function() return true end
+        enemy.onFloor = false
+        put(fighter, ex - stance, ey)
+        local _, upright, uprightMove = fight()
+        check(uprightMove and uprightMove.action == "attack_melee" and uprightMove.floorAttack == nil,
+            "C12e a person on its feet gets a standing swing: " .. tostring(upright))
+        native.floorAttackAvailable = oldFloor
+        SC.NativeActions = nativeBefore
+        fighter.inventory = f.inventory({ bat, gun })
+        fighter.primary = bat
+        f.clock = f.clock + 5000
+    end
+
     SC.Commands.peek, SC.BanditsAdapter.relationship = old.peek, old.relation
     SC.BanditsAdapter.isAttacking, SC.GameplayUtil.move = old.attack, old.move
     SC.GameplayUtil.stop, SC.Factions.affiliation = old.stop, old.affiliation
@@ -342,13 +617,13 @@ function SC_HUMAN_CROWD_MELEE(f)
     SC.Factions.hostileTargetFor = old.hostileTarget
     Combat.clearSwingSpot = old.clearSwingSpot
     put(player, nil, nil)
-    for _, value in ipairs({ fighter, bandit, mate, other1, other2 }) do
+    for _, value in ipairs({ fighter, bandit, mate, other1, other2, low, high }) do
         SC.Senses.reset(value)
         Combat.reset(value)
         SC.FactionBehavior.releaseActor(value)
         put(value, nil, nil)
     end
-    for _, value in ipairs({ fighter, bandit, mate, other1, other2, person, enemy }) do
+    for _, value in ipairs({ fighter, bandit, mate, other1, other2, person, enemy, low, high }) do
         local moving = value.square and value.square.moving or {}
         for index = #moving, 1, -1 do if moving[index] == value then table.remove(moving, index) end end
     end

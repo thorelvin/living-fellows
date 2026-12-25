@@ -167,6 +167,7 @@ SC.GameplayUtil = {
     nativeHealth = function(actor) return actor and actor.health or 100 end,
     isStayWithMeNpc = function() return false end,
     isALifeNpc = function() return false end,
+    isAddonNpc = function() return false end,
     stop = function() return true end,
     move = function(actor, _, intent)
         moves[#moves + 1] = intent

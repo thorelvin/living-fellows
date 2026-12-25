@@ -387,6 +387,26 @@ row { id = "lf.targets.define", since = "1.3", plan = "all", loadRow = true, run
     t.note("queued an ignore rule; a bad rule refused. Not tested in a fight: the bench never marks zombies")
 end }
 
+row { id = "lf.npcs.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "npcs.define")
+    C.loaded(t, "npcs.define:second")
+    C.refusedAtLoad(t, "npcs.define:bad", "npc_invalid", "modDataKey")
+    C.refusedAtLoad(t, "npcs.define:again", "npc_limit_reached", "name")
+    t.note("queued the watchers (with a hostile key) and the traders; a blank key and a third refused."
+        .. " Not tested in a fight: the bench never marks zombies")
+end }
+
+row { id = "lf.npcs.status", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local counts, why = lf.npcs.status("watchers")
+    t.check(type(counts) == "table" and type(counts.neutral) == "number" and type(counts.hostile) == "number",
+        "npcs.status(watchers) refused: " .. tostring(why))
+    t.check(counts.neutral == 0 and counts.hostile == 0, "the bench marks no zombies, yet status reads "
+        .. B.describe(counts))
+    C.refused(t, "npcs.status(nobody)", "npc_not_found", nil, lf.npcs.status("nobody"))
+    C.refused(t, "npcs.status(third)", "npc_not_found", nil, lf.npcs.status("third"))
+    t.note("the watchers read none neutral and none hostile; unknown and refused names not found")
+end }
+
 row { id = "lf.timedActions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "timedActions.define")
     C.refusedAtLoad(t, "timedActions.define:bad", "timed_action_invalid")
@@ -1324,19 +1344,18 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("lf.npcs.define", "Q8", "0.27.472", function() return lf.npcs ~= nil end)
-C.planned("lf.scenarios.define", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
-C.planned("lf.scenarios.current", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)
-C.planned("event scenario.started", "Q9a", "0.27.473", function() return lf.scenarios ~= nil end)
-C.planned("scenario choice window", "Q9b", "0.27.474")
-C.planned("debug try-now tools", "Q10", "0.27.475")
-C.planned("add-on health report", "Q10", "0.27.475")
+C.planned("lf.scenarios.define", "Q9a", "0.27.475", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
+C.planned("lf.scenarios.current", "Q9a", "0.27.475", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)
+C.planned("event scenario.started", "Q9a", "0.27.475", function() return lf.scenarios ~= nil end)
+C.planned("scenario choice window", "Q9b", "0.27.476")
+C.planned("debug try-now tools", "Q10", "0.27.477")
+C.planned("add-on health report", "Q10", "0.27.477")
 -- A field, not a call: nothing to detect, so Q10 replaces this row.
-C.planned("downtime priority", "Q10", "0.27.475")
-C.planned("quest log", "Q10b", "0.27.476")
+C.planned("downtime priority", "Q10", "0.27.477")
+C.planned("quest log", "Q10b", "0.27.478")
 
 row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)
-    if not API.supports("1.4") then t.skip("1.4 is still a preview; step Q11 (0.27.476) publishes it") end
+    if not API.supports("1.4") then t.skip("1.4 is still a preview; step Q11 (0.27.479) publishes it") end
     t.check(API.version == "1.4", "API.supports(1.4) is true but API.version is " .. tostring(API.version))
     t.note("API 1.4 is published")
 end }

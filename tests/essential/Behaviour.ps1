@@ -277,10 +277,15 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCSupport.lua'), (Join-Path $Essential 'logistics_clock_case.lua'),
     (Join-Path $Gameplay 'logistics_pending_harness.lua')) }
 @{ Name = 'behaviour.stay-with-me-identity'; Files = @(Get-ScGameplayFiles) + (Join-Path $Gameplay 'stay_with_me_identity_harness.lua') }
+@{ Name = 'external-npcs'; Files = @(Get-ScGameplayFiles) + (Join-Path $Gameplay 'external_npcs_harness.lua') }
 @{ Name = 'behaviour.stay-with-me-protection'; Files = @(Get-ScGameplayFiles) + @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
     ForEach-Object { Join-Path $Client $_ }) + (Join-Path $Gameplay 'stay_with_me_combat_harness.lua') }
+@{ Name = 'external-npcs-combat'; Files = @(Get-ScGameplayFiles) + @(
+    'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
+    'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
+    ForEach-Object { Join-Path $Client $_ }) + (Join-Path $Gameplay 'external_npcs_combat_harness.lua') }
 @{ Name = 'behaviour.shared-history'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $ProjectRoot 'tests\fixtures\voice-soak\community-02718.lua'),
     (Join-Path $Gameplay 'shared_history_harness.lua')) }
@@ -3138,6 +3143,7 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Essential 'gameplay_fixture.lua'),
     (Join-Path $Client 'SCBanditsAdapter.lua'),
     (Join-Path $Client 'SCStayWithMeAdapter.lua'),
+    (Join-Path $Client 'SCExternalNpcs.lua'),
     (Join-Path $Client 'SCNames.lua'),
     (Join-Path $Client 'SCInventoryIndex.lua'),
     (Join-Path $Client 'SCVitalsTrace.lua'),

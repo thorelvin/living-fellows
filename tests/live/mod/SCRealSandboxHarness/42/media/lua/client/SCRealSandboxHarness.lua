@@ -16039,6 +16039,9 @@ end
 Harness.probeClear = function(...)
     return externalProbe("SCClearProbe", ...)
 end
+Harness.probeAddonNpc = function(...)
+    return externalProbe("SCAddonNpcProbe", ...)
+end
 Harness.probeDoorProtection = function(...)
     return externalProbe("SCDoorProtectionProbe", ...)
 end
@@ -16583,6 +16586,8 @@ local function tick()
         Harness.probeEscort(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "clear_" then
         Harness.probeClear(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 10) == "addon_npc_" then
+        Harness.probeAddonNpc(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "door_protect_" then
         Harness.probeDoorProtection(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 7) == "placed_" then
@@ -17659,6 +17664,8 @@ local function onGameStart()
         setPhase("escort_load", Harness.startedAt)
     elseif Harness.config.clear_probe == "true" then
         setPhase("clear_load", Harness.startedAt)
+    elseif Harness.config.addon_npc_probe == "true" then
+        setPhase("addon_npc_load", Harness.startedAt)
     elseif Harness.config.door_protection_probe == "true" then
         setPhase(Harness.config.door_protection_resume == "true" and "door_protect_resume"
             or "door_protect_load", Harness.startedAt)

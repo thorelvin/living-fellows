@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.27.473 - API 1.4 groundwork: other mods' NPCs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.npcs.define { name, modDataKey, hostileKey }` tells Living Fellows which zombie bodies are another mod's people. A zombie with any value under `modDataKey` in its mod data is a person to Living Fellows, not a zombie: companions don't strike it, keep it out of their swings, and count it among the people they protect, as they already do for Stay With Me, A-Life and Bandits NPCs. Living Fellows only reads the mod data and never writes to the body.
+- Such an NPC is hostile to you and your companions while the value under its `hostileKey` is exactly `true`; companions then fight it as they fight a hostile stranger, and stop once the value changes. Any other value, or none, is neutral.
+- A neutral NPC that strikes you or a companion is hostile to all of you until none of you has seen it for 30 seconds. A blow from a weapon counts at once; a bite or scratch counts when it leaves a new wound on someone it stands next to.
+- `lf.npcs.status(name)` reads `{ neutral, hostile }`: how many NPCs of that kind Living Fellows came across in the last 5 seconds. A name the add-on didn't define, or one that was refused, reads `nil, "npc_not_found"`.
+- An add-on can define two kinds of NPC, and eight are allowed across all add-ons. Definitions are bound as the game finishes loading, in add-on id order; one past either limit is refused with `npc_limit_reached`. A body that Stay With Me, A-Life or Bandits already claims stays theirs. Recognition stays on if Living Fellows turns the add-on off after errors (a failed save restore, or repeated callback errors), so companions don't start striking people they had left alone; only `lf.npcs.status` stops answering (`api_unavailable`).
+- Only NPCs built on zombie bodies are recognised. NPCs made as extra players (`IsoPlayer`) are not supported: Living Fellows' scans don't see them.
+- The game log's add-on summary at load, and the support summary, now say how many NPC kinds each add-on had bound and which were refused, and why.
+- As before, companions hold any swing that would also catch you. If you stand within about a metre of someone they are fighting, step back and they will strike.
+- Fix: companions fighting someone on a zombie body (another mod's NPC, or a Bandits or A-Life NPC) who stood inside their weapon's shortest reach kept shoving instead of striking. The game turns such a swing into a shove, and a shove staggers a zombie body without pushing it back; live, one companion shoved 27 times in 30 seconds and never struck. They now step back to their weapon's reach first, as they already do with zombies.
+- Fix: two companions fighting the same person could stand in each other's swing, both step back, come back and block each other again; live, the first blow took 23 to 26 seconds. One of the two now holds its place for a moment while the other steps aside, then strikes. A companion stepping back to make room now walks the whole step instead of stopping half way, still in its friend's swing.
+- Fix: companions swung at a person running off, such as an NPC lunging after you, and the blow landed out of reach; live, eight swings struck nothing in 30 seconds. In fights with people they now judge the swing from where the person will be when it lands, and keep closing until it would reach. Fights with zombies are unchanged.
+- Fix: companions kept swinging over someone knocked to the ground and never hit them; live, two companions swung 44 times over a floored NPC in 30 seconds. A standing swing passes over anyone lying down, so they now swing at the floor, as they already do at a downed zombie.
+
 ## 0.27.472 - Companions crowding one person land their blows
 
 Bridge protocol 42.22-isocompanion-41.

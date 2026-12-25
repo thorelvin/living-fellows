@@ -2693,6 +2693,11 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
                 { attacker = attacker, weapon = weapon, damage = damage })
         end
     end
+    -- Another mod's NPC that strikes the party is hostile to it for a while.
+    if attacker and target and attacker ~= target and SC.role("addonNpcRecognition")
+        and U().isAddonNpc(attacker) then
+        SC.role("addonNpcRecognition").noteHit(attacker, target, currentPlayer)
+    end
     -- A strike on a robber in an add-on's standoff turns it into a fight.
     if attacker and target and attacker ~= target and SC.AddonStandoff then
         SC.AddonStandoff.noteHit(attacker, target, currentPlayer)
@@ -2952,6 +2957,10 @@ local function allegianceFacts(source, target, player, observeOnly)
         externalHostile = U().isALifeHostileToParty(target, player, source)
     elseif target ~= nil and source ~= nil and U().isALifeNpc(source) then
         externalHostile = U().isALifeHostileToParty(source, player, target)
+    elseif target ~= nil and source ~= nil and U().isAddonNpc(target) then
+        externalHostile = SC.role("addonNpcRecognition").relationship(target, source, player) == "hostile"
+    elseif target ~= nil and source ~= nil and U().isAddonNpc(source) then
+        externalHostile = SC.role("addonNpcRecognition").relationship(source, target, player) == "hostile"
     end
     local sourceAffiliation, targetAffiliation = Factions.affiliation(source), Factions.affiliation(target)
     local extortion = SC.FactionExtortion

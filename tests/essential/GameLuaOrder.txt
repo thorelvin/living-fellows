@@ -6,6 +6,7 @@ livingfellows/42/media/lua/shared/scaddontext.lua
 livingfellows/42/media/lua/shared/scgroupdefinition.lua
 livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/scapidialoguedefinitions.lua
+livingfellows/42/media/lua/shared/scapinpcdefinitions.lua
 livingfellows/42/media/lua/shared/scapipersondefinitions13.lua
 livingfellows/42/media/lua/shared/scapiworkdefinitions.lua
 livingfellows/42/media/lua/shared/sccall.lua
@@ -129,6 +130,7 @@ livingfellows/42/media/lua/client/scspawn.lua
 livingfellows/42/media/lua/client/scspawnsafety.lua
 livingfellows/42/media/lua/client/scfirstmeeting.lua
 livingfellows/42/media/lua/client/scguidance.lua
+livingfellows/42/media/lua/client/scexternalnpcs.lua
 livingfellows/42/media/lua/client/scpzoptimizeradapter.lua
 livingfellows/42/media/lua/client/scvitalstrace.lua
 livingfellows/42/media/lua/client/scpathsearch.lua

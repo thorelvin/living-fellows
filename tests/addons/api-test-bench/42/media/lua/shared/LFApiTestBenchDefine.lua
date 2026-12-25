@@ -311,6 +311,13 @@ record("orders.define:bad", lf.orders.define {
 })
 record("targets.define", lf.targets.define { name = "ignore", modDataKey = "LFApiTestBench.ignore", rule = "ignore" })
 record("targets.define:bad", lf.targets.define { name = "bad_rule", modDataKey = "LFApiTestBench.bad", rule = "nope" })
+-- Other mods' NPCs (API 1.4, 0.27.473). The bench marks no zombies, so
+-- status reads none; a blank key and a third definition are refused.
+record("npcs.define", lf.npcs.define { name = "watchers", modDataKey = "LFApiTestBench.npc",
+    hostileKey = "LFApiTestBench.hostile" })
+record("npcs.define:bad", lf.npcs.define { name = "bad_npc", modDataKey = "" })
+record("npcs.define:second", lf.npcs.define { name = "traders", modDataKey = "LFApiTestBench.trader" })
+record("npcs.define:again", lf.npcs.define { name = "third", modDataKey = "LFApiTestBench.third" })
 
 -- Conversations ---------------------------------------------------------------
 do

@@ -279,6 +279,43 @@ may hold its swing for a friend in the blow (`friendly_in_attack_lane`) for
 more than 8 s without a break. A line every 3 s gives each companion's
 distance, decision, hostility, weapon and who stands in its swing.
 
+`-AddonNpcProbe` (0.27.473) checks API 1.4 `lf.npcs.define` on the real map. A
+test add-on registers on the 1.4 preview while the game loads and defines NPCs
+by the mod data key `LiveProbe_NPC` with the hostile key `LiveProbe_Hostile`.
+The seed save's companions are told to follow, the player moves to open ground
+and is emptied to worn clothes, and has god and ghost mode, so the engine's
+zombies leave the player alone. The probe plays the other mod: its zombies
+appear 2 to 3 m from a companion and at least 3 m from the player (a player
+within about 1 m of a person stands in every companion blow; should a struck
+body walk within 2.5 m of the player, the player steps 4 m away), and it
+clears each marked body's target every tick, as that mod would hold its NPC
+back (left alone, the zombie inside goes for a companion, which rightly makes
+it hostile). A plain one must take a companion blow within 30 s (the control).
+A marked one must take no blow for 15 s, read as neutral in `lf.npcs.status`,
+and appear in a companion's protected list. Then the player stands beside it
+and the probe sets the player's attacker mark to it, as a bite does (no Lua
+event fires): within 4 s Living Fellows' one-second pulse must read it as
+hostile; the player steps 3 to 5 m away to a square with a clear line to it
+(companions answer what they can see) and a companion blow must land within
+30 s. A second marked one with 4 health and its hostile key `true` must
+take a blow within 30 s and read as hostile. Then the key goes off: if it
+never marked anyone in the party (a party member's attacker mark changed to it
+during the step), no blow may land from 4 to 14 s later and it must read
+neutral; if it did, it must still read hostile (self-defence) or have been
+fought to death. With the mark gone it is an ordinary zombie again (skipped if
+it died). Then two more marked bodies with the hostile key `true` must each
+take a companion blow within 30 s: one left free to walk and attack, as a real
+hostile NPC does, and one made still with `setUseless(true)`, as zombie-NPC
+mods often switch the zombie AI off. A blow is a drop in health whose striker
+(`getAttackedBy`) is a companion; a line every 3 s gives each companion's
+distance, decision and intent; within 2 m, who stands in its blow; within
+7 m, whether its perception holds the body as the threat, whether it can see
+it, and whether a wall stands between them. Each struck step ends with a
+tally of the intents of companions within 3 m and a count of companion swings
+within 3 m and of the engine's hit events on the body. Each swing gives its
+distance, the body's state and the weapon the engine used (BareHands for a
+swing turned into a shove).
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight
