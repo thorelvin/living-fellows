@@ -24,6 +24,11 @@ do
         folkConversations = conversations
         return savedBinder(guard, isPublic13, conversations)
     end
+    local savedGroupsBinder, groupsBinders = SC.AddonGroups.binder, 0
+    SC.AddonGroups.binder = function(spawnRule)
+        groupsBinders = groupsBinders + 1
+        return savedGroupsBinder(spawnRule)
+    end
     SC.Oddballs = { seal = function()
         folkBoundAtSeal, folkSealed = folkBound, true
     end }
@@ -80,7 +85,9 @@ do
         "next world's report clears old teardown and retains its own startup failure")
     check(SC.ApiDialogue ~= nil and folkConversations == SC.ApiDialogue,
         "Folk menu choices are given the API's conversation side")
+    check(groupsBinders == 1, "add-on households are bound at the seal (API 1.4): " .. groupsBinders)
     SC.AddonFolk.binder = savedBinder
+    SC.AddonGroups.binder = savedGroupsBinder
     SC.Diagnostics, SC.HandoverRescue = savedDiagnostics, savedRescue
     SC.Persistence.bindWorldStore, SC.GridRadio.reset = savedBind, savedRadioReset
     SC.Oddballs = savedOddballs

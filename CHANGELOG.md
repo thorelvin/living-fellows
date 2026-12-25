@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.27.469 - API 1.4 groundwork: households from add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.groups.define { name, kind = "household", members = { ... } }` adds a household of one to four people. Each member has an `identity` (a gender, and both names or neither; optionally a `personality` and a `background`) and can have an `appearance`, a `kit`, a `weapon`, `skills` and a starting `relationship`, checked as `lf.people.spawn` checks them. A `label` (plain text or a translation key, up to 48 characters) names the household. Each add-on can define four, all add-ons together sixteen.
+- An add-on household is one of Living Fellows' own barricaded households with the add-on's people: they barricade, trade, ask for help, take in refugees and can join you like any household. Roles go by order: leader, watch, builder, then residents. Each household appears once per world.
+- Without `where`, a household waits for Living Fellows' daily household roll and is made first when the roll succeeds, in a house you have never seen. With `where = { at = { x, y, z }, radius = n }` it appears in the building at that spot the first time you come within 100 meters, on ground-floor squares you can't see at that moment; until then Living Fellows keeps its own groups out of that building. `protect` and `clear` work as for Strange Folk at a fixed home. A household at a fixed home doesn't count toward the households allowed around you, but it still waits for room for its people.
+- A member with a `kit` or a `weapon` gets exactly those and none of Living Fellows' gear, so a household that should barricade needs a hammer, planks and nails in someone's kit. A member with neither gets Living Fellows' gear for their role.
+- Households stay away while households are turned off in the sandbox options, before their `firstDay` and after their `lastDay` (one that is already there stays). If the add-on is removed, its people leave once nobody can see them; anyone who joined you stays with you.
+- `lf.groups.get(name)` reads one of the add-on's households: its `state` (waiting, active, retired, dispersed or destroyed), `discovered`, `standing`, each member's state (waiting, active with their `person`, recruited with their `companion`, left or dead) and its `home`.
+- Fixed: a household, bandit or Strange Folk who appeared just as you left (far enough for their area to unload within a few seconds) could keep the game from saving until you went back. Their position is now recorded the moment they appear.
+
 ## 0.27.468 - API 1.4 groundwork: a round for Strange Folk at a fixed home
 
 Bridge protocol 42.22-isocompanion-41.

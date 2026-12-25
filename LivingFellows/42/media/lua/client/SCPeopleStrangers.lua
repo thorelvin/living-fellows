@@ -196,6 +196,10 @@ local function folkSource(record, group)
     local folk = group and group.oddball and group.oddball.id
     local owner = Strangers.folkOwner(folk)
     if owner then return owner, folk end
+    -- An unrecruited member of an add-on household (API 1.4 lf.groups.define).
+    local household = group and type(group.addon) == "table" and group.addon.id
+    owner = Strangers.folkOwner(household)
+    if owner then return owner end
 end
 
 function Strangers.folkOwner(folk)

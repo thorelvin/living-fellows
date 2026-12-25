@@ -181,6 +181,37 @@ the time of the Folk's behaviour update (the route style) and of its
 navigation calls, and `placed_route_phase_cost` the same for each phase; the
 off-hours hold is the plain walk home, a baseline.
 
+`-AddonHouseholdProbe` (0.27.469) checks API 1.4 add-on households on the real
+map. A test add-on registers on the 1.4 preview while the game loads and
+defines two households: `testers`, placed at the probe house (12093,6729,0),
+radius 12, `protect = "building"`, with Ida Tester (leader, her own loaded
+pistol), a watchman with only a bat as his kit, and Hank Tester (builder, a
+kit of a hammer, three planks and six nails); and `drifters`, two men, random.
+Strange Folk, bandits, encounters and first meetings are off, households are
+on, and LF's own daily roll is held from the first tick (the seed save's
+"rolled today" mark is cleared). At the camp, 194 m away, the placed household
+must wait. LF makes households only in houses the player has never seen, and
+the seed save's player has seen West Point, so the forced roll (400 samples,
+two tries a town) runs in Rosewood, then Muldraugh, then Riverside, each once
+the ground 60 m around has loaded: it must make the drifters, not LF's own
+household, in a house that is not the placed household's, and two male bodies
+with LF's own gear (a hammer, planks, nails and a role weapon) must appear.
+The player is then put 40 m from the probe house and LF's picker must refuse
+it as reserved. Released, the placed household must appear once with its
+label, roles by order and names, every body asked for on a square of the house
+no player could see, Ida with her pistol in hand and none of LF's gear, the
+watchman with only his bat, Hank with exactly his kit, all three with the
+household's family name (a nameless member draws a first name and takes
+"Tester"), and every door and window protected. Within 240 s Hank must start a
+barricade and use one of his own planks (nobody else has a hammer). The game
+is saved. Run `-AddonHouseholdResume -SeedSave <the stage clone's save>`: both
+households must read the same and neither may be made again.
+`-AddonHouseholdRemoved` with `-AddonHouseholdResume` loads the clone without
+the add-on: both households must leave once nobody can see them (five
+`person.left` with `addon_missing`, three placed and two random), the
+protection must be put back with no marker left, and the ledger must keep both
+for a return.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight

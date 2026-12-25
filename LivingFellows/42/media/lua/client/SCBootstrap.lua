@@ -132,6 +132,7 @@ require "SCOddballTommy"
 require "SCOddballExchange"
 require "SCFolkExchange"
 require "SCAddonFolk"
+require "SCAddonGroups"
 require "SCOddballGordon"
 require "SCOddballMorton"
 require "SCOddballMien"
@@ -295,6 +296,7 @@ require "SCViewControl"
 require "SCSteering"
 require "SCInteractions"
 require "SCApiPeople13"
+require "SCApiGroups"
 require "SCApiInventory"
 require "SCApiCompanionControl"
 require "SCApiPlaces"
@@ -721,6 +723,9 @@ local function onInitGlobalModData(isNewGame)
         if SC.ApiHost.bindFolk and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13, SC.ApiDialogue))
         end
+        if SC.ApiHost.bindGroups and SC.ApiHost.hasAddons() then
+            SC.ApiHost.bindGroups(SC.AddonGroups.binder(SC.ApiPeople13 and SC.ApiPeople13.spawnRule))
+        end
         SC.ApiHost.seal()
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
@@ -728,6 +733,7 @@ local function onInitGlobalModData(isNewGame)
             if SC.PeopleEscort then SC.PeopleEscort.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.PlaceProtection then SC.PlaceProtection.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.PlacedSites then SC.PlacedSites.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
+            if SC.AddonGroups then SC.AddonGroups.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
         end
         -- A route stop's or an escort end's line or conversation (API 1.4).
         if SC.ApiDialogue then

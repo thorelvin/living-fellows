@@ -17,7 +17,7 @@ Lifecycle.contracts = {
     ["actor-retiring"] = { kind = "prepare", public = false, args = { "actor" },
         senders = { "SCActor.actorService.retireDead" } },
     ["actor-transfer"] = { kind = "call", public = false, args = { "actor", "player?" },
-        senders = { "SCFactions.Factions.retireMissingOddball", "SCFactions.hibernateMember",
+        senders = { "SCFactions.removeAddonActors", "SCFactions.hibernateMember",
             "SCHandover.H.chooseCompanion", "SCPersistence.captureCrew", "SCTraderVisits.spawn",
             "SCTraderVisits.retire" } },
     ["bandit-prisoner-departure"] = { kind = "call", public = false, args = { "record" },

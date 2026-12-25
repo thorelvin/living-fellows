@@ -82,6 +82,30 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCAddonFolk.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_placed_folk_definition_harness.lua'))
 }
+@{ Name = 'api-group-definition'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSearchDefinition.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCGroupDefinition.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCApiTasks.lua'),
+    (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Client 'SCAddonGroups.lua'),
+    (Join-Path $Client 'SCApiPeople13.lua'),
+    (Join-Path $Client 'SCApiGroups.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_group_definition_harness.lua'))
+}
 @{ Name = 'api-folk-status'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -557,6 +581,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCBanditRaids.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCAddonFolk.lua'),
+    (Join-Path $Client 'SCAddonGroups.lua'),
     (Join-Path $Client 'SCApiDialogue.lua'),
     (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),

@@ -10,7 +10,9 @@
 --
 -- A placed Folk's home (lf.folk.define protect) uses the same records with
 -- the Folk's ID: no day limit and no share of the add-on's four, and it also
--- ends once the Folk no longer holds the house (died, left or joined).
+-- ends once the Folk no longer holds the house (died, left or joined). A
+-- placed household's home (lf.groups.define protect) does the same with the
+-- group's ID, until nobody unrecruited lives there.
 require "SCDoorProtection"
 local SC = LivingFellows
 local Protect = {}
@@ -379,6 +381,14 @@ end
 
 local visitCursor = 0
 
+-- Whether a placed Folk or household still holds its home.
+local function homeHeld(id)
+    local groups = SC.AddonGroups
+    local held = groups and groups.holding(id)
+    if held ~= nil then return held end
+    return SC.Oddballs.placedHolding(id)
+end
+
 function Protect.pulse()
     if unreadable or #order == 0 then return end
     local player, hours = localPlayer(), worldHours()
@@ -387,7 +397,7 @@ function Protect.pulse()
         if record and record.state == "protected" then
             if ownerPresent and ownerPresent(record.owner) == false then
                 finish(record, "addon_missing")
-            elseif record.folk and not SC.Oddballs.placedHolding(record.folk) then
+            elseif record.folk and not homeHeld(record.folk) then
                 finish(record, "folk_gone")
             elseif not record.folk and hours and hours - record.startedHours >= LIFETIME_HOURS then
                 finish(record, "expired")
@@ -399,7 +409,7 @@ function Protect.pulse()
         if record and roomPending(record) then
             if not record.folk and hours and hours - record.startedHours >= LIFETIME_HOURS
                 or ownerPresent and ownerPresent(record.owner) == false
-                or record.folk and not SC.Oddballs.placedHolding(record.folk) then
+                or record.folk and not homeHeld(record.folk) then
                 openRoom(record)
             elseif player then
                 for _, locator in ipairs(record.roomDoors) do

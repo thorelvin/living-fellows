@@ -16,6 +16,11 @@
 -- The Folk appears on the home square, or the first clear square of a fixed
 -- spiral inside the radius, never on a square the player can see right now
 -- (also when the player is inside the house: user, 2026-12-24).
+--
+-- Placed add-on households (API 1.4 lf.groups.define where.at, SCAddonGroups)
+-- share the pass: the nearest waiting home of either kind is tried. A
+-- household needs a real building (its barricades, stash and ground-floor
+-- squares); its people appear on ground-floor squares the player cannot see.
 local SC = LivingFellows
 local Placed = {}
 SC.PlacedSites = Placed
@@ -24,7 +29,7 @@ local SQUARES_PER_PASS = 128
 local RETRY_MS = {
     home_unloaded = 2000, spawn_pending = 2000, clearing = 1000, home_searching = 0,
     home_no_clear_square = 30000, native_actor_capacity_reached = 10000,
-    actor_provider_unavailable = 5000,
+    actor_provider_unavailable = 5000, home_not_a_house = 30000,
 }
 local DEFAULT_RETRY_MS = 15000
 -- After a first spawn the native layer refused, the next try waits 30 s more
@@ -125,13 +130,88 @@ local function roomName(square)
     return type(name) == "string" and name or nil
 end
 
-local function defer(id, attempt, current, reason, detail)
+local function defer(id, attempt, current, reason, detail, what)
     attempt.retryAt = current + (RETRY_MS[reason] or DEFAULT_RETRY_MS)
     if attempt.reason ~= reason then
         attempt.reason = reason
-        report(id, "placed Folk waiting", reason .. (detail and (" " .. tostring(detail)) or ""))
+        report(id, (what or "placed Folk") .. " waiting", reason .. (detail and (" " .. tostring(detail)) or ""))
     end
     return false, reason
+end
+
+-- count clear ground-floor squares of the house the player cannot see, at
+-- most SQUARES_PER_PASS a pass (the search resumes where it stopped).
+local function memberSquares(attempt, house, count, player)
+    local utility = U()
+    local interior = house.interior or {}
+    local found = attempt.found or {}
+    local index, checked = attempt.interiorIndex or 1, 0
+    while index <= #interior and #found < count do
+        if checked >= SQUARES_PER_PASS then
+            attempt.interiorIndex, attempt.found = index, found
+            return nil, "home_searching"
+        end
+        local position = interior[index]
+        local square = utility.gridSquare(position.x, position.y, position.z or 0)
+        checked, index = checked + 1, index + 1
+        if square and utility.isClearActorSpawnSquare(square) and not utility.canSee(player, square) then
+            found[#found + 1] = { x = position.x, y = position.y, z = position.z or 0 }
+        end
+    end
+    attempt.interiorIndex, attempt.found = nil, nil
+    if #found < count then return nil, "home_no_clear_square" end
+    return found
+end
+
+local function tryHousehold(template, player, current)
+    local id, home = template.id, template.placed
+    local attempt = attempts[id]
+    if not attempt then
+        attempt = { retryAt = 0 }
+        attempts[id] = attempt
+    end
+    local what = "placed household"
+    if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" or SC.Actor.checkBridge(false) ~= true then
+        return defer(id, attempt, current, "actor_provider_unavailable", nil, what)
+    end
+    local square = U().gridSquare(home.x, home.y, home.z)
+    if not square then return defer(id, attempt, current, "home_unloaded", nil, what) end
+    -- Read once a session, as for placed Folk.
+    local house = attempt.house
+    if house then
+        local why = SC.Factions.placedHouseReady(house)
+        if why then return defer(id, attempt, current, why, nil, what) end
+    else
+        local why
+        house, why = SC.Factions.placedHouseholdAt(square, home)
+        if not house then return defer(id, attempt, current, why or "home_not_a_house", nil, what) end
+        attempt.house = house
+    end
+    if home.clear and not attempt.cleared and SC.PlaceClearing then
+        if attempt.job then
+            if not SC.PlaceClearing.finished(attempt.job) then return defer(id, attempt, current, "clearing", nil, what) end
+            attempt.job, attempt.cleared = nil, true
+        else
+            attempt.job = SC.PlaceClearing.begin({ x = home.x, y = home.y, z = home.z, radius = home.clear }, player)
+            if attempt.job then return defer(id, attempt, current, "clearing", nil, what) end
+            attempt.cleared = true
+        end
+    end
+    local spawns, missing = memberSquares(attempt, house, #template.setups, player)
+    if not spawns then return defer(id, attempt, current, missing, nil, what) end
+    local handle, refused
+    if home.protect and SC.PlaceProtection then
+        handle, refused = SC.PlaceProtection.startHome(id, template.owner, home.protect, house)
+        if not handle then report(id, "placed household home not protected", refused) end
+    end
+    local group, reason = SC.Factions.createAddonHousehold(house, template, spawns)
+    if not group then
+        if handle then SC.PlaceProtection.releaseHome(handle) end
+        return defer(id, attempt, current, reason or "spawn_refused", nil, what)
+    end
+    attempts[id] = nil
+    report(id, "placed household appeared", spawns[1].x .. "," .. spawns[1].y .. "," .. spawns[1].z)
+    return true, group.id
 end
 
 local function try(definition, player, current)
@@ -208,46 +288,61 @@ local function try(definition, player, current)
     return true, group.id
 end
 
+local function due(id, home, px, py, wake, current)
+    local attempt = attempts[id]
+    if attempt and current < attempt.retryAt then return nil end
+    local dx, dy = home.x - px, home.y - py
+    local distanceSq = dx * dx + dy * dy
+    if distanceSq < wake * wake then return distanceSq end
+end
+
 function Placed.pulse(player, current)
-    local oddballs, utility = SC.Oddballs, U()
+    local oddballs, utility, households = SC.Oddballs, U(), SC.AddonGroups
     if not oddballs or type(oddballs.placedDefinitions) ~= "function" or not SC.Factions then return end
     if (type(isClient) == "function" and isClient() == true)
         or (type(isServer) == "function" and isServer() == true) then return end
     local list = oddballs.placedDefinitions()
-    if #list == 0 or player == nil or utility.isDead(player) then return end
+    local homes = households and households.placedTemplates() or {}
+    if #list + #homes == 0 or player == nil or utility.isDead(player) then return end
     local px, py = utility.position(player)
     if px == nil then return end
     current = tonumber(current) or utility.nowMs()
     local wake = utility.config("factionWakeDistance")
-    local best, bestDistance
+    local best, bestDistance, bestHousehold
     for _, definition in ipairs(list) do
-        local attempt = attempts[definition.id]
-        if not attempt or current >= attempt.retryAt then
-            local home = definition.placed
-            local dx, dy = home.x - px, home.y - py
-            local distanceSq = dx * dx + dy * dy
-            if distanceSq < wake * wake and (best == nil or distanceSq < bestDistance)
-                and oddballs.placedReady(definition.id)
-                and not (ownerPresent and ownerPresent(ownerOf(definition.id)) == false) then
-                best, bestDistance = definition, distanceSq
-            end
+        local distanceSq = due(definition.id, definition.placed, px, py, wake, current)
+        if distanceSq and (best == nil or distanceSq < bestDistance)
+            and oddballs.placedReady(definition.id)
+            and not (ownerPresent and ownerPresent(ownerOf(definition.id)) == false) then
+            best, bestDistance, bestHousehold = definition, distanceSq, false
         end
     end
+    for _, template in ipairs(homes) do
+        local distanceSq = due(template.id, template.placed, px, py, wake, current)
+        if distanceSq and (best == nil or distanceSq < bestDistance) and households.ready(template) then
+            best, bestDistance, bestHousehold = template, distanceSq, true
+        end
+    end
+    if bestHousehold then return tryHousehold(best, player, current) end
     if best then return try(best, player, current) end
 end
 
 -- LF's own households, bandit camps and random Folk skip a building that
 -- holds a placed Folk's home until that Folk has appeared (user,
 -- 2026-12-24). bounds is the building's footprint.
+local function inside(home, bounds)
+    return home.x >= bounds.x1 and home.x <= bounds.x2 and home.y >= bounds.y1 and home.y <= bounds.y2
+end
+
 function Placed.reserves(bounds)
-    local oddballs = SC.Oddballs
+    local oddballs, households = SC.Oddballs, SC.AddonGroups
     if type(bounds) ~= "table" or not oddballs or type(oddballs.placedDefinitions) ~= "function" then return false end
     for _, definition in ipairs(oddballs.placedDefinitions()) do
-        local home = definition.placed
-        if home.x >= bounds.x1 and home.x <= bounds.x2 and home.y >= bounds.y1 and home.y <= bounds.y2
-            and oddballs.placedWaiting(definition.id) then
-            return true
-        end
+        if inside(definition.placed, bounds) and oddballs.placedWaiting(definition.id) then return true end
+    end
+    -- A waiting placed household's building too.
+    for _, template in ipairs(households and households.placedTemplates() or {}) do
+        if inside(template.placed, bounds) and households.placedWaiting(template) then return true end
     end
     return false
 end

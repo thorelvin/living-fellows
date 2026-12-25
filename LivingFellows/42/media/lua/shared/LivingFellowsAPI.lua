@@ -6,6 +6,7 @@ if not SC.SearchDefinition and type(require) == "function" then require "SCSearc
 if not SC.StableValue and type(require) == "function" then require "SCStableValue" end
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
+if not SC.GroupDefinition and type(require) == "function" then require "SCGroupDefinition" end
 local version = "1.3"
 local API = { version = version, deprecated = {} }
 local Host = {}
@@ -15,6 +16,8 @@ local records, ordered = {}, {}
 local sealBinders, disableHooks = {}, {}
 local versionNotices = {}
 local sealed, hasAddons, collectionClosed = false, false, false
+-- Add-on groups queued by every add-on (API 1.4 lf.groups.define, 16 in all).
+local groupTotal = 0
 
 -- The dependency loads this shared module before add-on shared handlers.
 -- Close registration when world initialization begins. SCBootstrap seals
@@ -656,6 +659,13 @@ local function folkGet(record, name)
     return nil, "api_unavailable"
 end
 
+-- lf.groups.get (API 1.4): one of the add-on's own groups by local name.
+local function groupGet(record, name)
+    local groups = SC.ApiGroups
+    if groups then return groups.get(record, name) end
+    return nil, "api_unavailable"
+end
+
 -- lf.player 1.4: a thought above the player and safe wounds (SCApiPlayer).
 local function playerHandle(record)
     local function playerCall(name, ...)
@@ -1027,6 +1037,33 @@ local function registerFolk(record, definition)
     return true
 end
 
+-- lf.groups.define (API 1.4): an add-on household, bound at seal
+-- (SCAddonGroups) and made once per world.
+local function registerGroup(record, definition)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    local translationChecks = {}
+    local schema = SC.GroupDefinition
+    local entry, why, path, rule = schema.copy(definition, record.id, function(value, maximumBytes, field)
+        return registrationText(value, maximumBytes, field, translationChecks)
+    end)
+    if not entry then return fieldFailure(record.id, false, why or "group_definition_invalid", path, rule) end
+    if record.groupIds and record.groupIds[entry.id] then
+        return fieldFailure(record.id, false, "group_name_taken", "name", "is already queued")
+    end
+    if record.groupDefinitions and #record.groupDefinitions >= schema.maxAdded
+        or groupTotal >= schema.maxTotal then
+        return false, "group_limit_reached"
+    end
+    record.groupDefinitions = record.groupDefinitions or {}
+    record.groupIds = record.groupIds or {}
+    entry.translationChecks = #translationChecks > 0 and translationChecks or nil
+    record.groupDefinitions[#record.groupDefinitions + 1] = entry
+    record.groupIds[entry.id] = true
+    groupTotal = groupTotal + 1
+    return true
+end
+
 function API.addon(definition)
     if sealed or collectionClosed then return nil, "api_sealed" end
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
@@ -1085,6 +1122,10 @@ function API.addon(definition)
         handle.dialogue = dialogueHandle(record)
         handle.player = playerHandle(record)
         handle.folk.get = function(name) return folkGet(record, name) end
+        handle.groups = {
+            define = function(specification) return registerGroup(record, specification) end,
+            get = function(name) return groupGet(record, name) end,
+        }
         addCompanionControl(handle.companions, record)
     end
     if Host.isPublic13(record) then
@@ -1222,6 +1263,33 @@ Host.bindAtSeal("folk", function(record, summary)
     return true
 end)
 
+local addGroup
+
+function Host.bindGroups(add)
+    addGroup = add
+end
+
+-- A group's checks that need the game's loaded data (item scripts,
+-- backgrounds, appearance values) run here, as for Folk.
+Host.bindAtSeal("groups", function(record, summary)
+    local definitions = record.groupDefinitions
+    if not definitions then return true end
+    if type(addGroup) ~= "function" then return false end
+    local bound, refusals = 0, {}
+    for _, entry in ipairs(definitions) do
+        local accepted, reason, path, rule = addGroup(record, entry)
+        if accepted == true then
+            bound = bound + 1
+        else
+            reason = reason or "group_definition_invalid"
+            if path then fieldFailure(entry.id, false, reason, path, rule or "is not supported") end
+            refusals[#refusals + 1] = entry.id .. " (" .. reason .. (path and (" at " .. path) or "") .. ")"
+        end
+    end
+    summary.groups, record.groupRefusals = bound, refusals
+    return true
+end)
+
 local function validateQueuedDefinition(record, definition)
     local checks = definition.translationChecks
     if not checks then return true end
@@ -1259,6 +1327,7 @@ local function bindRecord(record)
     record.downtimeDefinitions = filterQueued(record.downtimeDefinitions, record, validateQueuedDefinition)
     record.tripSearches = filterQueued(record.tripSearches, record, validateQueuedDefinition)
     record.folkDefinitions = filterQueued(record.folkDefinitions, record, validateQueuedDefinition)
+    record.groupDefinitions = filterQueued(record.groupDefinitions, record, validateQueuedDefinition)
     if record.voicePending and not filterQueued(record.voicePending.requests, record, validateQueuedVoice) then
         record.voicePending = nil
     end
@@ -1270,6 +1339,7 @@ local function bindRecord(record)
     end
     record.boundJobs, record.boundActivities = summary.jobs, summary.activities
     record.boundSearches, record.boundFolk = summary.searches, summary.folk
+    record.boundGroups = summary.groups
     return summary.lines, summary.listeners
 end
 
@@ -1302,6 +1372,12 @@ function Host.seal()
             summary = summary .. ", " .. (record.boundFolk or 0) .. "/" .. #record.folkDefinitions .. " Folk bound"
             if record.folkRefusals and #record.folkRefusals > 0 then
                 summary = summary .. ", refused: " .. table.concat(record.folkRefusals, ", ")
+            end
+        end
+        if record.groupDefinitions then
+            summary = summary .. ", " .. (record.boundGroups or 0) .. "/" .. #record.groupDefinitions .. " groups bound"
+            if record.groupRefusals and #record.groupRefusals > 0 then
+                summary = summary .. ", refused: " .. table.concat(record.groupRefusals, ", ")
             end
         end
         log(summary)

@@ -311,6 +311,13 @@ param(
     [string]$PlacedFolkHome = '',
     # Performance runs: this many placed Folk wait on a ring 85 m around the seed camp (never loaded).
     [ValidateRange(0, 32)][int]$PlacedFolkDormant = 0,
+    # API 1.4 add-on households (0.27.469): a forced daily roll makes the add-on's random household first; a
+    # placed household appears in its house out of sight with its names, roles and own gear, and barricades.
+    [switch]$AddonHouseholdProbe,
+    # Reload the household stage clone (-SeedSave): both households read the same, neither is made again.
+    [switch]$AddonHouseholdResume,
+    # With -AddonHouseholdResume: load without the add-on; both households leave unseen.
+    [switch]$AddonHouseholdRemoved,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -1035,6 +1042,10 @@ if ($PlacedFolkResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-PlacedFolkResume requires -SeedSave pointing at the retained stage clone.'
 }
 if ($PlacedFolkRemoved -and -not $PlacedFolkResume) { throw '-PlacedFolkRemoved requires -PlacedFolkResume.' }
+if ($AddonHouseholdResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw '-AddonHouseholdResume requires -SeedSave pointing at the retained stage clone.'
+}
+if ($AddonHouseholdRemoved -and -not $AddonHouseholdResume) { throw '-AddonHouseholdRemoved requires -AddonHouseholdResume.' }
 if ($PlacedFolkSurvey -and -not $PlacedFolkProbe) { throw '-PlacedFolkSurvey requires -PlacedFolkProbe.' }
 if ($PlacedFolkRoute -and -not $PlacedFolkProbe) { throw '-PlacedFolkRoute requires -PlacedFolkProbe.' }
 if (-not [string]::IsNullOrWhiteSpace($PlacedFolkHome) -and $PlacedFolkHome -notmatch '^-?\d+,-?\d+,-?\d+$') {
@@ -2352,6 +2363,9 @@ $config = @(
     ('placed_folk_route=' + $PlacedFolkRoute.IsPresent.ToString().ToLowerInvariant()),
     ('placed_folk_home=' + $PlacedFolkHome),
     ('placed_folk_dormant=' + $PlacedFolkDormant),
+    ('addon_household_probe=' + ($AddonHouseholdProbe.IsPresent -or $AddonHouseholdResume.IsPresent).ToString().ToLowerInvariant()),
+    ('addon_household_resume=' + $AddonHouseholdResume.IsPresent.ToString().ToLowerInvariant()),
+    ('addon_household_removed=' + $AddonHouseholdRemoved.IsPresent.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2568,6 +2582,8 @@ $manifest = [ordered]@{
     placedFolkProbe = $PlacedFolkProbe.IsPresent
     placedFolkResume = $PlacedFolkResume.IsPresent
     placedFolkDormant = $PlacedFolkDormant
+    addonHouseholdProbe = $AddonHouseholdProbe.IsPresent
+    addonHouseholdResume = $AddonHouseholdResume.IsPresent
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3154,7 +3170,7 @@ $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
-    $PlacedFolkProbe -or $PlacedFolkResume -or
+    $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

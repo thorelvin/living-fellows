@@ -50,9 +50,15 @@ local function fieldFailure(record, refused, reason, path, rule)
     return Host.fieldFailure(record.id, refused, reason, path, rule)
 end
 
-local function spawnFailure(record, reason, path)
+-- The rule for a spawn field's path (also an add-on group member's,
+-- SCAddonGroups).
+function People.spawnRule(path)
     local root = path and path:match("^[^%.%[]+")
-    local rule = path and (spawnRules[path] or root and spawnRules[root])
+    return path and (spawnRules[path] or root and spawnRules[root]) or nil
+end
+
+local function spawnFailure(record, reason, path)
+    local rule = People.spawnRule(path)
     if path == "at.x" or path == "at.y" then rule = "must be a finite map coordinate"
     elseif path == "at.z" then rule = "must be a finite, whole map level" end
     return fieldFailure(record, nil, reason, path, rule or "is not a supported spawn field")

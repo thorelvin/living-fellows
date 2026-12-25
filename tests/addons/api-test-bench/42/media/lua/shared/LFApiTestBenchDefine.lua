@@ -183,6 +183,31 @@ record("folk.define:route:bad", lf.folk.define {
     route = { points = { { x = 8125, y = 11650, z = 0 }, { x = 8140, y = 11650, z = 0 } } },
 })
 
+-- Add-on households (API 1.4). The Bench family keeps a placed home in
+-- Rosewood, far from bench runs, so a run reads them back waiting. Orville
+-- brings his own tools (a kit replaces LF's gear, so a household that
+-- barricades lists a hammer, planks and nails); Edna her own pistol.
+record("groups.define", lf.groups.define {
+    name = "benchers", kind = "household", label = "The Bench Family",
+    members = {
+        { identity = { forename = "Orville", surname = "Bench", gender = "male", background = "carpenter" },
+            kit = { "Base.Hammer", "Base.Plank", "Base.Plank", "Base.Nails" }, skills = { Woodwork = 2 } },
+        { identity = { forename = "Edna", surname = "Bench", gender = "female", personality = "practical" },
+            weapon = { type = "Base.Pistol", loaded = true, ammo = 12 }, relationship = { trust = 10 } },
+        { identity = { gender = "female" } },
+    },
+    where = { at = { x = 8100, y = 11600, z = 0 }, radius = 12 }, protect = "building",
+})
+-- A random household that never comes (first day 1000000): read back with no home.
+record("groups.define:random", lf.groups.define {
+    name = "drifters", kind = "household", firstDay = 1000000,
+    members = { { identity = { gender = "male" } }, { identity = { gender = "male" } } },
+})
+-- A household has one to four people; five are refused.
+local crowd = {}
+for index = 1, 5 do crowd[index] = { identity = { gender = index % 2 == 0 and "female" or "male" } } end
+record("groups.define:bad", lf.groups.define { name = "crowd", kind = "household", members = crowd })
+
 -- Behaviour, menus and the timed action -----------------------------------
 B.timed = { startCalls = 0 }   -- the idle behavior's runs
 B.held = { startCalls = 0 }    -- the hold order's runs

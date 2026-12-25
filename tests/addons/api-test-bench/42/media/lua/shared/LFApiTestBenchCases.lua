@@ -320,6 +320,35 @@ row { id = "lf.folk.define moves route", since = "1.4", plan = "all", loadRow = 
         .. "); a point past the radius refused")
 end }
 
+row { id = "lf.groups.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "groups.define")
+    C.loaded(t, "groups.define:random")
+    C.refusedAtLoad(t, "groups.define:bad", "group_definition_invalid", "members")
+    t.note("queued the Bench family (placed, three) and the drifters (random); five people refused")
+end }
+
+row { id = "lf.groups.get", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local status, why = lf.groups.get("benchers")
+    t.check(type(status) == "table", "groups.get(benchers) refused: " .. tostring(why))
+    local states = { waiting = true, active = true, retired = true, dispersed = true, destroyed = true }
+    t.check(status.group == B.id .. ":benchers" and status.kind == "household" and states[status.state]
+        and type(status.discovered) == "boolean" and type(status.standing) == "string",
+        "unexpected status " .. B.describe(status))
+    t.check(type(status.members) == "table" and #status.members == 3 and type(status.members[1].state) == "string",
+        "the Bench family should list three members: " .. B.describe(status.members))
+    local home = status.home
+    t.check(type(home) == "table" and home.x == 8100 and home.y == 11600 and home.z == 0,
+        "groups.get(benchers).home is " .. B.describe(home))
+    t.check(home ~= lf.groups.get("benchers").home, "groups.get hands out the same home table twice")
+    local drifters = lf.groups.get("drifters")
+    t.check(drifters and drifters.state == "waiting" and drifters.home == nil and #drifters.members == 2,
+        "the drifters should wait with no home: " .. B.describe(drifters))
+    C.refused(t, "groups.get(nobody)", "group_not_found", nil, lf.groups.get("nobody"))
+    C.refused(t, "groups.get(crowd)", "group_not_found", nil, lf.groups.get("crowd"))
+    C.refused(t, "groups.get with a full ID", "group_not_found", nil, lf.groups.get(B.id .. ":benchers"))
+    t.note("the Bench family is " .. status.state .. " at 8100,11600; the drifters wait; unknown names refused")
+end }
+
 row { id = "lf.behaviors.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "behaviors.define")
     C.refusedAtLoad(t, "behaviors.define:bad", "behavior_invalid", "tier")
@@ -1237,9 +1266,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
--- A movement style, not a call: nothing to detect, so Q6c replaces this row.
-C.planned("lf.groups.define", "Q7a", "0.27.469", function() return lf.groups ~= nil and lf.groups.define ~= nil end)
-C.planned("lf.groups.get", "Q7a", "0.27.469", function() return lf.groups ~= nil and lf.groups.get ~= nil end)
 C.planned("lf.groups.define kind bandits", "Q7b", "0.27.470")
 C.planned("standoff and robbery", "Q7c", "0.27.471")
 C.planned("lf.npcs.define", "Q8", "0.27.472", function() return lf.npcs ~= nil end)

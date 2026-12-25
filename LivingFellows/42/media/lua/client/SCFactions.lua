@@ -1072,6 +1072,24 @@ function Factions.placedHouseAt(square, home)
     return descriptor
 end
 
+-- A placed add-on household's house (SCPlacedSites): the building at the
+-- home square, with the same refusals as a placed Folk's, read as LF reads a
+-- household's house (ground-floor squares for its people, openings for its
+-- barricades, a shelf for its stash). nil, why: no house yet.
+function Factions.placedHouseholdAt(square, home)
+    local building = buildingAt(square)
+    local bounds = building and boundsFor(building)
+    if bounds == nil then return nil, "home_not_a_house" end
+    local anchor = { x = home.x, y = home.y, z = home.z }
+    local refused = Factions.placedHouseReady({ bounds = bounds, anchor = anchor,
+        id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") })
+    if refused then return nil, refused end
+    local descriptor, reason = descriptorFor(building, bounds, true, true, true, anchor)
+    if descriptor == nil then return nil, reason == "house_burned" and "home_burned" or tostring(reason) end
+    if #descriptor.interior == 0 then return nil, "home_has_no_ground_floor" end
+    return descriptor
+end
+
 -- The same camp and safehouse rules for a home with no building.
 function Factions.placedSquareBlocked(home)
     if overlapsPlayerBase({ x1 = home.x, y1 = home.y, x2 = home.x, y2 = home.y }) then return "home_in_camp" end
@@ -1420,13 +1438,34 @@ local function profileFor(group, member, snapshot)
             skills = start.skills
         end
     end
+    -- An add-on household member (API 1.4) starts as lf.people.spawn would
+    -- make them; their kit or weapon replaces LF's role gear (user,
+    -- 2026-12-24).
+    local setup = not snapshot and group.addon and SC.AddonGroups
+        and SC.AddonGroups.memberSetup(group, member) or nil
+    if setup then
+        local authored = setup.identity
+        profile.background = authored.background and { profession = authored.background } or nil
+        profile.state.personality = SC.PeopleSetup.startingPersonality(setup)
+        profile.dressFromAppearance = setup.appearance.outfit == nil and setup.appearance.clothes ~= nil
+    end
     profile.initialize = function(actor, recordInput)
         recordInput.factionId = group.id
         recordInput.factionRole = member.role
         recordInput.factionLeader = member.role == "leader"
-        if not snapshot and group.oddball == nil then
+        local ownItems = setup and (setup.kit ~= nil or setup.weapon ~= nil)
+        if not snapshot and group.oddball == nil and not ownItems then
             local okay, reason = addGear(actor, member.role, group)
             if not okay then return false, reason end
+        end
+        if setup then
+            -- A value the game refuses on this body (an outfit or hair it
+            -- lacks) is reported; the person still appears.
+            local okay, field = SC.PeopleSetup.apply(actor, setup, ownItems)
+            if not okay and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+                SC.Diagnostics.report("factions", group.id, "add-on household member setup incomplete",
+                    tostring(member.key) .. " " .. tostring(field))
+            end
         end
         local data, called = U().call(actor, "getModData")
         if called and type(data) == "table" then
@@ -1673,13 +1712,55 @@ local function reclaimableRecord(group)
         and SC.Trade.hasPendingFaction(group.id))
 end
 
-local function createGroup(house, size, debugCreated, archetype, loadoutOverride, oddballSpec)
+-- An add-on household member (API 1.4 lf.groups.define): their authored
+-- gender, names and outfit over a generated identity. A member without names
+-- gets the game's (and the household's family surname, as LF's own do). The
+-- generator knows only the game's surnames, so an add-on's family surname
+-- (found live: "Tester") is given after a free draw; never LF's stock
+-- placeholder, which dropped the authored names and gender.
+local function addonMemberIdentity(setup, options, index)
+    local authored, appearance = setup.identity, setup.appearance
+    local family = options.surname
+    options.gender = authored.gender
+    if authored.surname ~= nil then options.surname, options.allowSurnameReuse = nil, false end
+    local identity = SC.Spawn.generateIdentity(options)
+    if type(identity) ~= "table" and options.surname ~= nil then
+        options.surname, options.allowSurnameReuse = nil, false
+        identity = SC.Spawn.generateIdentity(options)
+        if type(identity) == "table" then identity.surname = family end
+    end
+    if type(identity) ~= "table" then
+        identity = { forename = "Fellow", surname = family or tostring(index), outfit = "Survivalist" }
+    end
+    identity.gender = authored.gender
+    for _, name in ipairs({ "forename", "surname" }) do
+        local value = authored[name]
+        if type(value) == "table" then
+            identity.nameText = identity.nameText or {}
+            identity.nameText[name] = value
+        end
+        if value ~= nil then identity[name] = SC.AddonText.resolve(value, 48) or identity[name] end
+    end
+    if appearance.outfit ~= nil then
+        identity.outfit = appearance.outfit
+    elseif appearance.clothes ~= nil then
+        identity.outfit = nil
+    end
+    return identity
+end
+
+-- addonSpec: an add-on household's { template, spawns? } (SCAddonGroups;
+-- spawns: the placed household's member squares).
+local function createGroup(house, size, debugCreated, archetype, loadoutOverride, oddballSpec, addonSpec)
     archetype = archetypeProfiles[archetype] and archetype or "barricaded_household"
     local isOddball = type(oddballSpec) == "table"
+    local template = type(addonSpec) == "table" and addonSpec.template or nil
     -- A yielded production search may have picked a house before another
     -- faction claimed it. Recheck using the same reservations at creation.
+    -- A placed household keeps only the claim rule (no spacing).
     if not isOddball and not debugCreated then
-        local blocked, claimReason = conflictsWithExisting(house, nil, archetype)
+        local blocked, claimReason = conflictsWithExisting(house,
+            template and addonSpec.spawns and 0 or nil, archetype)
         if blocked then return nil, claimReason end
     end
     local expiredIndex, expiredId
@@ -1696,6 +1777,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
         and (1 + #oddballSpec.state.site.captiveSpawns)
         or type(oddballSpec.state.site.memberSpawns) == "table"
             and #oddballSpec.state.site.memberSpawns or 1)
+        or template and #template.setups
         or math.max(U().config("factionMemberMin"),
         math.min(U().config("factionMemberMax"),
             math.floor(tonumber(size) or 1)))
@@ -1709,7 +1791,8 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     local profile = archetypeProfile(archetype)
     local group = {
         id = nextGroupId(archetype), archetype = archetype,
-        name = isOddball and oddballSpec.name or nil,
+        name = isOddball and oddballSpec.name or template and template.label
+            and SC.AddonText.resolve(template.label, 48) or nil,
         lifecycle = "forming", standing = profile.permanentlyHostile and "Hostile" or "Wary",
         reputation = profile.permanentlyHostile and -100 or -20,
         discovered = debugCreated == true, debugCreated = debugCreated == true,
@@ -1725,6 +1808,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     if isOddball then
         group.oddball = stableCopy(oddballSpec.state, 6, { count = 256 })
     end
+    if template then group.addon = { id = template.id } end
     if archetype == "bandit_camp" then
         local createdHour = worldAgeHours()
         local tier, armed = banditTierForDay(group.createdDay, loadoutOverride)
@@ -1784,6 +1868,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             usedOutfits = usedOutfits,
         }
         local identity = authoredIdentity
+            or template and addonMemberIdentity(template.setups[index], generatedOptions, index)
             or SC.Spawn and type(SC.Spawn.generateIdentity) == "function"
                 and SC.Spawn.generateIdentity(generatedOptions) or {
                 forename = "Fellow", surname = tostring(index), gender = "male", outfit = "Survivalist",
@@ -1808,6 +1893,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             captive = captive or nil,
             identity = stableCopy(identity, 3), actorId = nil,
             alive = true, hibernated = false, snapshot = nil,
+            addonIndex = template and index or nil,
         }
     end
     if not isOddball then group.request = makeRequest(group) end
@@ -1836,6 +1922,9 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
                 or oddballSpec.state.site.spawn
             square = U().gridSquare(point.x, point.y, point.z or 0)
             if square == nil then squareReason = "oddball_spawn_square_unloaded" end
+        elseif template and addonSpec.spawns then
+            local point = addonSpec.spawns[index]
+            square = point and U().gridSquare(point.x, point.y, point.z or 0)
         else
             local _
             square, _, squareReason = chooseMemberSquare(group, index)
@@ -1860,7 +1949,18 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
         groups[expiredId] = nil
         table.remove(groupOrder, expiredIndex)
     end
+    if template then SC.AddonGroups.noteCreated(template, group) end
     return group
+end
+
+-- An add-on household (SCAddonGroups): LF's own household with the add-on's
+-- people. spawns: a placed household's member squares (no spacing rule).
+function Factions.createAddonHousehold(house, template, spawns)
+    if type(house) ~= "table" or type(template) ~= "table" or type(template.setups) ~= "table" then
+        return nil, "invalid_addon_household"
+    end
+    return createGroup(house, #template.setups, false, "barricaded_household", nil, nil,
+        { template = template, spawns = spawns })
 end
 
 function Factions.createOddballGroup(site, definition, debugCreated)
@@ -2179,6 +2279,13 @@ local function pollSpawn(player)
     if member then
         member.actorId = actorId
         local record = SC.Registry.byId(actorId)
+        -- The body can unload before Runtime's first health pulse (found
+        -- live: the player went far within 3 s of a spawn, and every save
+        -- then failed on "no stable position"). Record its verified square
+        -- now, as a restore does.
+        if record and SC.Persistence and type(SC.Persistence.noteStablePosition) == "function" then
+            pcall(SC.Persistence.noteStablePosition, record)
+        end
         member.speechColorKey = record and record.speechColorKey or member.speechColorKey
         member.hibernated = false
         member.waking = false
@@ -3801,18 +3908,16 @@ end
 -- The caller has already verified the shared unseen interval. Recheck
 -- actor ownership and leave pending/active rows intact when retirement cannot
 -- be confirmed. No movement order is needed for an off-screen departure.
-function Factions.retireMissingOddball(group, player)
-    if not SC.Oddballs or not SC.Oddballs.isMissingAddon(group) or groups[group.id] ~= group then
-        return false, "oddball_group_unavailable"
-    end
-    if spawnEntry and spawnEntry.groupId == group.id then return false, "oddball_spawn_active" end
+-- Shared by missing add-on Folk and households. prefix names the refusals.
+local function removeAddonActors(group, player, prefix)
+    if spawnEntry and spawnEntry.groupId == group.id then return false, prefix .. "_spawn_active" end
     for _, member in ipairs(group.members or {}) do
         local id = member.actorId
         local record = id and SC.Registry.byId(id) or nil
         if record and (record.recruited == true or record.factionId ~= group.id
             or not record.actor or (not actorHiddenFromPlayer(record.actor, player, record.runtime)
                 and not detachedMemberSafeToHibernate(record, player))) then
-            return false, "oddball_actor_not_safe_to_retire"
+            return false, prefix .. "_actor_not_safe_to_retire"
         end
     end
     for _, member in ipairs(group.members or {}) do
@@ -3831,7 +3936,55 @@ function Factions.retireMissingOddball(group, player)
             if retired ~= true then return false, reason end
         end
     end
+    return true
+end
+
+function Factions.retireMissingOddball(group, player)
+    if not SC.Oddballs or not SC.Oddballs.isMissingAddon(group) or groups[group.id] ~= group then
+        return false, "oddball_group_unavailable"
+    end
+    local removed, reason = removeAddonActors(group, player, "oddball")
+    if not removed then return false, reason end
     return Factions.retireOddballMembers(group, "addon_missing")
+end
+
+-- A missing add-on's household leaves (API 1.4): its unrecruited people go
+-- (person.left, addon_missing) and the household ends ("destroyed", as a
+-- retired Folk's group: restore allows "dispersed" only for bandit camps).
+-- The caller has already waited out the unseen interval.
+function Factions.retireMissingHousehold(group, player)
+    if not SC.AddonGroups or not SC.AddonGroups.isMissing(group) or groups[group.id] ~= group
+        or not Factions.isActiveGroup(group) then
+        return false, "household_unavailable"
+    end
+    for _, member in ipairs(group.members or {}) do
+        if member.away == "recruitment_trial" then return false, "household_trial_active" end
+    end
+    local removed, reason = removeAddonActors(group, player, "household")
+    if not removed then return false, reason end
+    clearGroupSpawnQueue(group)
+    local leaving = {}
+    for _, member in ipairs(group.members or {}) do
+        local actorId = member.actorId
+        if actorId then
+            if member.alive ~= false then leaving[#leaving + 1] = actorId end
+            membersByActorId[actorId] = nil
+            releaseMemberJobs(group, actorId)
+        end
+        if member.alive ~= false and member.departed ~= true then
+            member.departed = true
+            member.departedActorId = actorId or member.departedActorId
+            member.departedDay = member.departedDay or worldDay()
+        end
+        member.actorId, member.away, member.snapshot = nil, nil, nil
+        member.waking, member.hibernated = false, false
+    end
+    group.lifecycle = "destroyed"
+    if SC.FactionWorld and type(SC.FactionWorld.onGroupRemoved) == "function" then
+        SC.FactionWorld.onGroupRemoved(group.id)
+    end
+    if SC.PeopleStrangers then SC.PeopleStrangers.noteFolkLeft(group, leaving) end
+    return true, "addon_missing"
 end
 
 local function wakeMember(group, member, player)
@@ -4225,7 +4378,14 @@ function Factions.productionPulse(player)
         local pending = productionHouseSearch
         productionHouseSearch = nil
         if status ~= "complete" or not house then return false, searchReason end
-        local group, createReason = createGroup(house, pending.memberCount, false)
+        local template = pending.addon and SC.AddonGroups and SC.AddonGroups.template(pending.addon)
+        if template and not SC.AddonGroups.ready(template, pending.day) then template = nil end
+        local group, createReason
+        if template then
+            group, createReason = Factions.createAddonHousehold(house, template)
+        else
+            group, createReason = createGroup(house, pending.memberCount, false)
+        end
         if not group then return false, createReason end
         lastWorldSpawnDay = pending.day
         return true, group.id
@@ -4245,15 +4405,23 @@ function Factions.productionPulse(player)
     local minimum = U().config("factionMemberMin")
     local maximum = U().config("factionMemberMax")
     local memberCount = minimum + random(maximum - minimum + 1)
+    -- A waiting add-on household (API 1.4) is made first (user, 2026-12-24).
+    local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, origin = origin,
     }, nil)
     if status == "pending" then
-        productionHouseSearch = { job = job, day = day, memberCount = memberCount, origin = origin }
+        productionHouseSearch = { job = job, day = day, memberCount = memberCount, origin = origin,
+            addon = template and template.id }
         return false, reason or "house_searching", true
     end
     if status ~= "complete" or not house then return false, reason end
-    local group, createReason = createGroup(house, memberCount, false)
+    local group, createReason
+    if template then
+        group, createReason = Factions.createAddonHousehold(house, template)
+    else
+        group, createReason = createGroup(house, memberCount, false)
+    end
     if not group then return false, createReason end
     lastWorldSpawnDay = day
     return true, group.id
@@ -4639,6 +4807,10 @@ local function pulseBackground(player, current, remainingBudget)
                 and SC.Oddballs.isMissingAddon(group) then
                 SC.Oddballs.pulseMissingAddon(group, player, current)
                 pulse.groupPhase = 5
+            elseif group.addon and SC.AddonGroups and pulse.groupPhase == 1
+                and SC.AddonGroups.pulseGroup(group, player, current) ~= true then
+                -- A missing add-on's household only waits to leave.
+                pulse.groupPhase = 5
             elseif pulse.groupPhase == 1 then
                 local _, _, more = lifecyclePulse(group, player, remainingBudget, pulse.lifecycle)
                 incomplete = more
@@ -4908,6 +5080,14 @@ local function encounterSaveValid(rules, story, path)
     return true
 end
 
+local addonFields = { id = true }
+local function unexpectedKey(value, allowed)
+    for key in pairs(value) do
+        if not allowed[key] then return true end
+    end
+    return false
+end
+
 local function validGroup(source, id, path)
     path = path or ("$.factions.groups[" .. tostring(id) .. "]")
     if type(source) ~= "table" or source.id ~= id
@@ -4941,6 +5121,12 @@ local function validGroup(source, id, path)
         and source.archetype:match("^oddball_") ~= nil
     if isOddball ~= (type(source.oddball) == "table") then
         return restoreFailure(path .. ".oddball", "odd encounter type mismatch")
+    end
+    -- An add-on household (API 1.4): the add-on's qualified group ID only.
+    local addon = source.addon
+    if addon ~= nil and (type(addon) ~= "table" or source.archetype ~= "barricaded_household"
+        or not SC.StableValue.isAddonKind(addon.id) or unexpectedKey(addon, addonFields)) then
+        return restoreFailure(path .. ".addon", "invalid add-on household")
     end
     if isOddball then
         local story = source.oddball
@@ -5184,7 +5370,7 @@ local function validGroup(source, id, path)
     end
     local memberCount
     okay, memberCount = denseArray(source.members, path .. ".members", 1,
-        isOddball and 4 or 3)
+        (isOddball or addon ~= nil) and 4 or 3)
     if not okay then return false, memberCount end
     if isOddball and type(source.oddball.site.memberSpawns) == "table"
         and memberCount ~= #source.oddball.site.memberSpawns then
@@ -5203,6 +5389,7 @@ local function validGroup(source, id, path)
         if type(member) ~= "table" or type(member.key) ~= "string" or memberKeys[member.key]
             or type(member.identity) ~= "table"
             or (member.captive ~= nil and type(member.captive) ~= "boolean")
+            or (member.addonIndex ~= nil and (addon == nil or member.addonIndex ~= index))
             or (member.surrendered ~= nil and (source.archetype ~= "bandit_camp"
                 or type(member.surrendered) ~= "boolean"))
             or (member.banditLeaving ~= nil and (source.archetype ~= "bandit_camp"

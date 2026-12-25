@@ -70,6 +70,9 @@ local catalog = {
     -- An add-on's protected buildings (API 1.4 lf.places.protect).
     { ownerKey = "PlaceProtection", field = "doorProtection", depth = 6, entries = 40960,
         diagnostic = "door-protection", resetWhenAbsent = true },
+    -- Which add-on groups have appeared (API 1.4 lf.groups.define).
+    { ownerKey = "AddonGroups", field = "addonGroups", depth = 3, entries = 1024,
+        diagnostic = "addon-groups", resetWhenAbsent = true },
 }
 
 local byOwner = {}

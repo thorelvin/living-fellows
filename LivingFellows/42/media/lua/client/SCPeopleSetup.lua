@@ -327,6 +327,24 @@ local function startingState(archetype, relationship)
     return { personality = personality }
 end
 
+-- An add-on household member (API 1.4 lf.groups.define) gets the same
+-- personality, starting relationship, appearance and skills as a spawned
+-- person; withItems: their kit and weapon too (otherwise LF's role gear).
+function Setup.startingPersonality(setup)
+    local state = startingState(setup.identity.personality, setup.relationship)
+    return state and state.personality or nil
+end
+
+function Setup.apply(actor, setup, withItems)
+    local okay, field = prepareAppearance(actor, setup.appearance)
+    if not okay then return false, field end
+    if setup.skills and #setup.skills > 0 and not SC.Persistence.applySkills(actor, setup.skills) then
+        return false, "skills"
+    end
+    if withItems then return prepareItems(actor, setup) end
+    return true
+end
+
 function Setup.profile(id, recruited, source, key, setup)
     local authored, appearance = setup.identity, setup.appearance
     local identity = { gender = authored.gender, outfit = appearance.outfit }

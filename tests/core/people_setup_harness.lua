@@ -191,4 +191,25 @@ invalid({ identity = identity, relationship = { trust = 5, morale = 5 } }, "rela
 invalid({ identity = identity, relationship = {} }, "relationship")
 invalid({ identity = identity, relationship = 20 }, "relationship")
 
+-- An add-on household member (API 1.4, 0.27.469): the same personality,
+-- relationship, appearance and skills; items only when asked (their kit or
+-- weapon replaces LF's role gear).
+check(setup.startingPersonality(warm).trust == 30 and setup.startingPersonality(warm).profile.archetype == "brave",
+    "a member's starting personality is a spawned person's")
+check(setup.startingPersonality(assert(setup.validate({ identity = identity }))) == nil,
+    "no relationship and no personality: none")
+local member = assert(setup.validate({ identity = identity, appearance = { outfit = "Doctor" },
+    skills = { Doctor = 3 }, kit = { "Base.Bandage" }, weapon = { type = "Base.Crowbar" } }))
+local itemsBefore = #items
+owner.primary = nil
+check(setup.apply(owner, member, false) == true and #items == itemsBefore and owner.primary == nil,
+    "without items: appearance and skills only")
+check(setup.apply(owner, member, true) == true and #items == itemsBefore + 2
+    and items[itemsBefore + 1].kind == "Base.Bandage" and owner.primary == items[itemsBefore + 2],
+    "with items: the kit and the weapon in hand")
+function owner:getOutfitName() return "Generic01" end
+local applied, appliedField = setup.apply(owner, member, true)
+check(applied == false and appliedField == "appearance.outfit", "a wrong outfit is reported with its field")
+function owner:getOutfitName() return "Doctor" end
+
 SC_TEST_REPORT = "PEOPLE_SETUP_PASS checks=" .. passed

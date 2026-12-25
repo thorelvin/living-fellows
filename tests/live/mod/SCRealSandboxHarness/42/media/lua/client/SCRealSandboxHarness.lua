@@ -16045,6 +16045,9 @@ end
 Harness.probePlacedFolk = function(...)
     return externalProbe("SCPlacedFolkProbe", ...)
 end
+Harness.probeAddonHousehold = function(...)
+    return externalProbe("SCAddonHouseholdProbe", ...)
+end
 Harness.probeDialogue = function(...)
     return externalProbe("SCDialogueProbe", ...)
 end
@@ -16578,6 +16581,8 @@ local function tick()
         Harness.probeDoorProtection(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 7) == "placed_" then
         Harness.probePlacedFolk(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 9) == "addon_hh_" then
+        Harness.probeAddonHousehold(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "dialogue_" then
         Harness.probeDialogue(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 14) == "api_encounter_" then
@@ -17649,6 +17654,9 @@ local function onGameStart()
             or "door_protect_load", Harness.startedAt)
     elseif Harness.config.placed_folk_probe == "true" then
         setPhase(Harness.config.placed_folk_resume == "true" and "placed_resume" or "placed_load",
+            Harness.startedAt)
+    elseif Harness.config.addon_household_probe == "true" then
+        setPhase(Harness.config.addon_household_resume == "true" and "addon_hh_resume" or "addon_hh_load",
             Harness.startedAt)
     elseif Harness.config.dialogue_probe == "true" then
         setPhase("dialogue_load", Harness.startedAt)

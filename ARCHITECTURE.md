@@ -335,6 +335,40 @@ hitchhiker's scripted walks do: with LF's sliced search the update took about
 2.4 ms on average live (most of it the search, about 3.4 ms a call), with the
 engine about 0.13 ms. A live native path is left alone.
 
+Since 0.27.469, `lf.groups.define` (API 1.4) adds add-on households.
+`SCGroupDefinition` (core) copies a definition at file load: `kind =
+"household"`, one to four members (an identity with a gender and both names or
+neither, an optional personality and background; `appearance`, a `kit` of up to
+20 items, a `weapon`, `skills` and a `relationship`, as `lf.people.spawn` takes
+them), a `label` of up to 48 characters, `where`, `protect` and `clear` as for
+placed Folk, and `firstDay`/`lastDay`; four an add-on, sixteen in all. At the
+seal `SCAddonGroups.binder` checks each member with `SCPeopleSetup.validate`
+against the game's data (a refusal is logged with the member's path and
+`lf.people.spawn`'s rule) and keeps a template. A household is LF's own
+`barricaded_household` group marked `addon = { id }`: `createGroup` takes the
+template's people (`member.addonIndex`; the authored gender, names and outfit
+over a generated identity; roles by order), the label as its name, and
+`profileFor` gives each first body the background, personality and
+relationship and, in `initialize`, the appearance and skills
+(`SCPeopleSetup.apply`); a kit or weapon replaces `addGear` entirely, so the
+add-on lists a household's barricade tools. A random household is made first
+by `productionPulse` when the daily roll succeeds (a pending house search
+remembers it). A placed one shares `SCPlacedSites` with placed Folk (the
+nearest waiting home of either kind): the building at the home
+(`Factions.placedHouseholdAt`: the placed Folk refusals, a real building, a
+ground floor), the clear, clear ground-floor squares of the house no player
+can see (128 a pass), the home protection (`startHome`, released at once if
+the creation fails), then the group with no spacing rule. The `addonGroups`
+save section (version 1, at most 256 entries) records each group made, once a
+world; `lf.groups.get` (`SCApiGroups`) reads `SCAddonGroups.status` from that
+ledger and LF's group record. Until it appears, a placed household's building
+is reserved from LF's own groups; its protection lasts while someone
+unrecruited lives there (`SCAddonGroups.holding`). A household whose add-on is
+missing skips the household work in the faction pulse and leaves once unseen
+(`retireMissingHousehold`: bodies removed, members departed, `person.left`
+with `addon_missing`, lifecycle `destroyed`); a recruitment trial holds it
+back. Restore takes an add-on household's mark and four members.
+
 Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load
 (`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines

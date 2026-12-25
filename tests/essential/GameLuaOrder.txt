@@ -3,6 +3,7 @@ livingfellows/42/media/lua/shared/scstablevalue.lua
 livingfellows/42/media/lua/shared/scsearchdefinition.lua
 livingfellows/42/media/lua/shared/scfolkdefinition.lua
 livingfellows/42/media/lua/shared/scaddontext.lua
+livingfellows/42/media/lua/shared/scgroupdefinition.lua
 livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/scapidialoguedefinitions.lua
 livingfellows/42/media/lua/shared/scapipersondefinitions13.lua
@@ -50,6 +51,7 @@ livingfellows/42/media/lua/client/scaddondialogue.lua
 livingfellows/42/media/lua/client/scaddondialoguetopics.lua
 livingfellows/42/media/lua/client/scaddondialogueui.lua
 livingfellows/42/media/lua/client/scaddonfolk.lua
+livingfellows/42/media/lua/client/scaddongroups.lua
 livingfellows/42/media/lua/client/scaddonplayer.lua
 livingfellows/42/media/lua/client/scaddontimedactions.lua
 livingfellows/42/media/lua/client/scalifeadapter.lua
@@ -63,6 +65,7 @@ livingfellows/42/media/lua/client/scapidialogue.lua
 livingfellows/42/media/lua/client/scapidowntime.lua
 livingfellows/42/media/lua/client/scapievents.lua
 livingfellows/42/media/lua/client/scapifolk.lua
+livingfellows/42/media/lua/client/scapigroups.lua
 livingfellows/42/media/lua/client/scapiinventory.lua
 livingfellows/42/media/lua/client/scapijobs.lua
 livingfellows/42/media/lua/client/scapipeople13.lua

@@ -1,0 +1,593 @@
+-- SPDX-License-Identifier: MIT
+-- API 1.4 add-on households (0.27.469): SCAddonGroups with the real factions
+-- (SCFactions), placed homes (SCPlacedSites), people setup and the people
+-- events (SCPeopleStrangers). The world is a stand-in: loaded squares, two
+-- houses, squares in view or blocked, a native spawn ticket. Covers random
+-- and placed creation, once per world, capacity, the days, households off,
+-- roles, names, gear, status, people events, save and load, and a missing
+-- add-on's household leaving.
+local SC = LivingFellows
+local G, U, F, P = SC.AddonGroups, SC.GameplayUtil, SC.Factions, SC.PlacedSites
+local pollSpawn = SC_TEST_CAPTURED_LOCALS.SCFactions.pollSpawn
+local checks = 0
+local function check(value, message)
+    checks = checks + 1
+    assert(value, "household check " .. tostring(checks) .. ": " .. message)
+end
+
+-- World ----------------------------------------------------------------------
+
+local function key(x, y, z) return x .. ":" .. y .. ":" .. (z or 0) end
+local houses = {}
+local function house(x1, y1, x2, y2, roomName)
+    local entry = { x1 = x1, y1 = y1, x2 = x2, y2 = y2 }
+    entry.room = { getName = function() return roomName end }
+    entry.building = { getDef = function() return {
+        getX = function() return x1 end, getY = function() return y1 end,
+        getX2 = function() return x2 end, getY2 = function() return y2 end } end }
+    houses[#houses + 1] = entry
+    return entry
+end
+house(200, 200, 206, 205, "kitchen")
+house(400, 400, 404, 404, "bedroom")
+local loaded, seen, blocked = {}, {}, {}
+local function makeSquare(x, y, z)
+    local owner
+    for _, entry in ipairs(houses) do
+        if z == 0 and x >= entry.x1 and x <= entry.x2 and y >= entry.y1 and y <= entry.y2 then owner = entry end
+    end
+    local square = { x = x, y = y, z = z }
+    function square:getBuilding() return owner and owner.building or nil end
+    function square:getRoom() return owner and owner.room or nil end
+    function square:getObjects() return {} end
+    function square:isSeen() return false end
+    return square
+end
+local function load(x1, y1, x2, y2)
+    for x = x1, x2 do
+        for y = y1, y2 do loaded[key(x, y, 0)] = loaded[key(x, y, 0)] or makeSquare(x, y, 0) end
+    end
+end
+U.gridSquare = function(x, y, z) return loaded[key(x, y, z or 0)] end
+U.position = function(value) if value == nil then return nil end return value.x, value.y, value.z end
+U.canSee = function(_, target)
+    return target ~= nil and seen[key(math.floor(target.x), math.floor(target.y), math.floor(target.z or 0))] == true
+end
+U.isClearActorSpawnSquare = function(square)
+    return square ~= nil and not blocked[key(square.x, square.y, square.z)]
+end
+U.isSafeSpawnSquare = U.isClearActorSpawnSquare
+U.idOf = function(value) return value and value.id end
+
+local player = { x = 100.5, y = 100.5, z = 0 }
+function player:isDead() return false end
+function player:getPlayerNum() return 0 end
+function getSpecificPlayer(index) if index == 0 then return player end end
+local function moveTo(x, y) player.x, player.y = x, y end
+
+local hours = 0
+function getGameTime() return { getWorldAgeHours = function() return hours end } end
+local clock = 1000
+SC_TEST_CLOCK = clock
+local function tick(ms)
+    clock = clock + (ms or 0)
+    SC_TEST_CLOCK = clock
+end
+local rolls, rollValue = 0, 0
+function ZombRand() rolls = rolls + 1 return rollValue end
+
+local reports = {}
+SC.Diagnostics = { report = function(category, id, message, detail)
+    reports[#reports + 1] = { category = category, id = id, message = message, detail = detail }
+end }
+local function lastReport(id)
+    for index = #reports, 1, -1 do
+        if reports[index].id == id then return reports[index] end
+    end
+end
+
+-- Game data for the member checks (as lf.people.spawn reads it).
+ItemType = { WEAPON = "weapon" }
+Perks = { MAX = {}, None = {} }
+function Perks.FromString(name)
+    if name ~= "Carpentry" then return Perks.MAX end
+    return { getId = function() return name end }
+end
+local itemKinds = { ["Base.Hammer"] = { weapon = true }, ["Base.Plank"] = {}, ["Base.Nails"] = {},
+    ["Base.Pistol"] = { weapon = true, ranged = true } }
+function getScriptManager()
+    return { FindItem = function(_, name)
+        local kind = itemKinds[name]
+        if not kind then return nil end
+        return { getFullName = function() return name end, getBodyLocation = function() return nil end,
+            isItemType = function(_, category) return kind.weapon == true and category == ItemType.WEAPON end,
+            isRanged = function() return kind.ranged == true end }
+    end }
+end
+SC.Background = { normalizeProfession = function(value) return value == "carpenter" and value or nil end }
+
+-- Stock names: one call a generated person. Like the game's generator, it
+-- knows only its own surnames: asked for another, it gives nothing.
+local generated = {}
+SC.Spawn = { generateIdentity = function(options)
+    generated[#generated + 1] = { gender = options.gender, surname = options.surname, roomGroup = options.roomGroup }
+    local n = #generated
+    if options.surname ~= nil and options.surname:sub(1, 5) ~= "Stock" then return nil end
+    return { forename = "Gen" .. n, surname = options.surname or ("Stock" .. n), gender = options.gender or "male",
+        outfit = "Generic" .. n, visualSeed = n }
+end }
+
+-- Native spawn: one ticket a body; living actors count toward maxCompanions.
+local records, living, inventories = {}, {}, {}
+SC.Registry = {
+    byId = function(actorId) return records[actorId] end,
+    living = function() return living end,
+    isValidId = function(id) return type(id) == "string" and id:sub(1, 3) == "sc-" end,
+}
+local serial, profiles = 0, {}
+SC.Actor = {
+    checkBridge = function() return true end,
+    beginSpawn = function(square, profile)
+        serial = serial + 1
+        local id = "sc-house-" .. serial
+        local items, data = {}, {}
+        inventories[id] = items
+        local actor = { id = id, x = square.x + 0.5, y = square.y + 0.5, z = square.z }
+        function actor:getInventory()
+            return { AddItem = function(_, kind) items[#items + 1] = kind; return { kind = kind } end }
+        end
+        function actor:getModData() return data end
+        local record = { actor = actor, id = id, recruited = false }
+        records[id] = record
+        profiles[id] = profile
+        check(profile.initialize(actor, record) == true, "the body initializes")
+        return { actor = actor }
+    end,
+    pollSpawn = function(ticket) return ticket.actor end,
+    remove = function(actor) records[actor.id] = nil return true end,
+}
+local pendingRetired, stableNoted = {}, {}
+SC.Persistence = {
+    retirePendingFactionActor = function(id, groupId)
+        pendingRetired[#pendingRetired + 1] = id .. "@" .. groupId
+        return true
+    end,
+    noteStablePosition = function(record) stableNoted[record.id] = true; return { x = record.actor.x } end,
+}
+
+-- The member setup itself is the people-setup group's; here: who gets it.
+local applied = {}
+SC.PeopleSetup.apply = function(actor, setup, withItems)
+    applied[actor.id] = { setup = setup, withItems = withItems }
+    return true
+end
+
+-- Recorders for the home protection and the clear.
+local protections, released = {}, {}
+local clears, clearDone = {}, false
+SC.PlaceClearing = {
+    begin = function(area) clears[#clears + 1] = area; return { area = area } end,
+    finished = function() return clearDone end,
+}
+SC.PlaceProtection = {
+    startHome = function(id, owner, scope, value)
+        protections[#protections + 1] = { id = id, owner = owner, scope = scope, house = value }
+        return "home-handle-" .. #protections
+    end,
+    releaseHome = function(handle) released[#released + 1] = handle; return true end,
+    protects = function() return false end,
+}
+
+-- People events.
+local left, died = {}, {}
+SC.Lifecycle.on("person.left", "household-test", function(payload) left[#left + 1] = payload end)
+SC.Lifecycle.on("person.died", "household-test", function(payload) died[#died + 1] = payload end)
+
+-- Registration ---------------------------------------------------------------
+
+check(SC.Oddballs.seal() == true, "the Folk registry seals with no Folk")
+local spawnRule = function(path) return "rule for " .. path end
+local bind = G.binder(spawnRule)
+local function define(owner, definition)
+    local entry, reason, path, rule = SC.GroupDefinition.copy(definition, owner, function(value) return value end)
+    assert(entry, "definition " .. tostring(definition.name) .. ": " .. tostring(path) .. " " .. tostring(rule))
+    return bind({ id = owner }, entry)
+end
+
+local roy = { identity = { gender = "male", forename = "Roy", surname = "Mattingly", personality = "brave",
+    background = "carpenter" }, appearance = { outfit = "Farmer" },
+    kit = { "Base.Hammer", "Base.Plank", "Base.Nails" }, skills = { Carpentry = 3 }, relationship = { trust = 20 } }
+local beverly = { identity = { gender = "female", forename = "Beverly", surname = "Kirby" },
+    weapon = { type = "Base.Pistol", loaded = false, ammo = 6 } }
+local P1, R1, LATE, SHORT, FIELD = "kin.a:kirbys", "kin.a:drifters", "kin.a:late", "kin.b:short", "kin.b:field"
+check(define("kin.a", { name = "kirbys", kind = "household", label = "The Kirby Place",
+    members = { roy, beverly, { identity = { gender = "female" } } },
+    where = { at = { x = 203, y = 202, z = 0 }, radius = 10 }, protect = "building", clear = 6 }) == true,
+    "a placed household binds")
+check(define("kin.a", { name = "drifters", kind = "household",
+    members = { { identity = { gender = "male" } }, { identity = { gender = "female" }, kit = {} },
+        { identity = { gender = "male" } }, { identity = { gender = "female" } } }, lastDay = 30 }) == true,
+    "a random household of four binds")
+check(define("kin.a", { name = "late", kind = "household", members = { { identity = { gender = "male" } } },
+    firstDay = 50 }) == true, "a later random household binds")
+check(define("kin.b", { name = "short", kind = "household", members = { { identity = { gender = "male" } } },
+    firstDay = 1, lastDay = 3 }) == true, "a household with a short window binds")
+local okay, reason, path, rule = define("kin.c", { name = "badkit", kind = "household",
+    members = { { identity = { gender = "male" } }, { identity = { gender = "male" }, kit = { "Base.Gone" } } } })
+check(okay == false and reason == "group_definition_invalid" and path == "members[2].kit[1]"
+    and rule == "rule for kit[1]", "a member the game data refuses: the path and the API's rule")
+check(G.template("kin.c:badkit") == nil, "and nothing binds")
+check(define("kin.b", { name = "field", kind = "household", members = { { identity = { gender = "male" } } },
+    where = { at = { x = 120, y = 120, z = 0 } } }) == true, "a placed household on open ground binds")
+check(#G.placedTemplates() == 2 and G.placedTemplates()[1].id == P1 and G.placedTemplates()[2].id == FIELD,
+    "two placed households, in order")
+
+-- Before anything appears -----------------------------------------------------
+
+local status = G.status(P1)
+check(status.group == P1 and status.kind == "household" and status.state == "waiting" and status.discovered == false
+    and status.standing == "wary" and #status.members == 3 and status.members[2].state == "waiting"
+    and status.home.x == 203 and status.home.y == 202 and status.home.z == 0,
+    "a waiting placed household: three waiting members and its home")
+check(G.status(R1).state == "waiting" and G.status(R1).home == nil and #G.status(R1).members == 4,
+    "a waiting random household has no home yet")
+check(G.status("kin.a:nobody") == nil and G.status("kin.c:badkit") == nil, "unknown groups read nil")
+check(G.export() == nil, "nothing is saved before a household appears")
+hours = 4 * 24
+check(G.status(SHORT).state == "retired" and select(2, G.ready(G.template(SHORT))) == "last_day_passed",
+    "past its last day a household that never appeared is retired")
+hours = 0
+check(select(2, G.ready(G.template(SHORT))) == "first_day_not_reached", "before its first day it waits")
+
+-- Reserved: LF's own groups skip the building of a waiting placed household.
+check(P.reserves({ x1 = 200, y1 = 200, x2 = 206, y2 = 205 }) == true
+    and P.reserves({ x1 = 400, y1 = 400, x2 = 404, y2 = 404 }) == false, "the placed household's building is reserved")
+
+-- Households off: nobody comes.
+SC.Config._setForTests("factionEnabled", false)
+check(select(2, G.ready(G.template(P1))) == "households_disabled" and G.nextRandom(10) == nil,
+    "with households off add-on households stay away")
+load(150, 150, 260, 260)
+moveTo(190.5, 190.5)
+P.pulse(player, clock)
+check(#reports == 0 and G.status(P1).state == "waiting", "the placed pulse leaves a household alone while off")
+SC.Config._setForTests("factionEnabled", true)
+
+-- A disabled add-on's households wait too.
+G.bindOwnerCheck(function(owner) return owner ~= "kin.a" end)
+check(select(2, G.ready(G.template(P1))) == "addon_disabled" and select(2, G.ready(G.template(R1))) == "addon_disabled",
+    "a disabled add-on's households are not ready")
+check(G.nextRandom(10) == nil, "and never the random pick (kin.b's window shut by day 10)")
+G.bindOwnerCheck(function() return true end)
+
+-- Placed ---------------------------------------------------------------------
+
+-- Not a building: a home on open ground waits, with one report.
+moveTo(100.5, 100.5)
+load(90, 90, 130, 130)
+P.pulse(player, clock)
+check(P.waitingReason(FIELD) == "home_not_a_house" and lastReport(FIELD).message == "placed household waiting"
+    and lastReport(FIELD).detail == "home_not_a_house" and G.status(FIELD).state == "waiting",
+    "a placed household needs a building")
+moveTo(190.5, 190.5)
+-- The player can see one ground-floor square.
+seen[key(203, 202, 0)] = true
+-- First the clear at the home; nobody appears until it is done. (The draw
+-- that shares the family surname succeeds from here to the creation.)
+rollValue = 50
+P.pulse(player, clock)
+check(#clears == 1 and clears[1].x == 203 and clears[1].y == 202 and clears[1].radius == 6
+    and P.waitingReason(P1) == "clearing" and G.status(P1).state == "waiting" and #protections == 0,
+    "the clear runs first, once")
+tick(1000)
+P.pulse(player, clock)
+check(#clears == 1 and P.waitingReason(P1) == "clearing", "the household waits while the clear runs")
+-- The house was read on the first pulse (once a session). The square nearest
+-- the home after the one in view is blocked since: it must be skipped.
+blocked[key(203, 203, 0)] = true
+clearDone = true
+-- No room for three more native actors: the protection just started is put
+-- back at once and the household waits.
+for index = 1, 16 do living[index] = {} end
+tick(1000)
+P.pulse(player, clock)
+check(#protections == 1 and released[1] == "home-handle-1" and P.waitingReason(P1) == "native_actor_capacity_reached"
+    and G.status(P1).state == "waiting", "a failed creation releases its home protection")
+living = {}
+tick(10000)
+local generatedBefore = #generated
+local givenSquares
+local createHousehold = F.createAddonHousehold
+F.createAddonHousehold = function(house, template, spawns)
+    givenSquares = spawns
+    return createHousehold(house, template, spawns)
+end
+P.pulse(player, clock)
+F.createAddonHousehold = createHousehold
+rollValue = 0
+local squareText, squaresClear = {}, givenSquares ~= nil and #givenSquares == 3
+for _, point in ipairs(givenSquares or {}) do
+    squareText[#squareText + 1] = point.x .. "," .. point.y
+    if seen[key(point.x, point.y, 0)] or blocked[key(point.x, point.y, 0)] then squaresClear = false end
+end
+check(squaresClear, "the household is given three of the house's clear squares nobody can see, "
+    .. "before the spawn checks them again: " .. table.concat(squareText, " "))
+local group
+for _, entry in ipairs(F.list(false)) do
+    if type(entry.addon) == "table" and entry.addon.id == P1 then group = entry end
+end
+check(group ~= nil and lastReport(P1).message == "placed household appeared", "the placed household appears near its home")
+check(group.archetype == "barricaded_household" and group.oddball == nil and group.name == "The Kirby Place"
+    and group.house.id == "200:200:206:205" and group.house.anchor.x == 203 and group.house.anchor.y == 202,
+    "an LF household in the building at its home, under its label")
+check(#group.members == 3 and group.members[1].role == "leader" and group.members[2].role == "watch"
+    and group.members[3].role == "builder", "roles by order: leader, watch, builder")
+check(group.members[1].identity.forename == "Roy" and group.members[1].identity.surname == "Mattingly"
+    and group.members[1].identity.outfit == "Farmer" and group.members[1].identity.gender == "male"
+    and group.members[2].identity.forename == "Beverly" and group.members[2].identity.surname == "Kirby"
+    and group.members[2].identity.gender == "female" and generated[1].gender == "male",
+    "authored names, gender and outfit")
+local roy3, bev3, third = group.members[1].identity, group.members[2].identity, group.members[3].identity
+local asked = {}
+for index = generatedBefore + 1, #generated do asked[#asked + 1] = tostring(generated[index].surname) end
+check(bev3.surname == "Kirby" and third.gender == "female" and third.surname == "Mattingly"
+    and third.forename:sub(1, 3) == "Gen" and bev3.outfit:sub(1, 7) == "Generic"
+    and table.concat(asked, ",") == "nil,nil,Mattingly,nil",
+    "an authored surname is never the family's; a nameless member gets a game name of her gender and the "
+        .. "household's own family surname after a free draw: asked " .. table.concat(asked, ","))
+check(group.members[1].addonIndex == 1 and group.members[3].addonIndex == 3, "each member remembers their entry")
+for _, entry in ipairs(group.members) do
+    check(entry.spawnQueued == true, "each member is queued to appear")
+end
+check(#protections == 2 and protections[2].id == P1 and protections[2].owner == "kin.a"
+    and protections[2].scope == "building" and protections[2].house.id == "200:200:206:205" and #released == 1,
+    "the home is protected before the household claims it")
+check(G.status(P1).state == "active" and G.status(P1).members[1].state == "waiting", "active, people on their way")
+check(select(2, G.ready(G.template(P1))) == "group_already_created" and G.export().created[P1].group == group.id,
+    "once per world: the ledger holds the household")
+check(P.reserves({ x1 = 200, y1 = 200, x2 = 206, y2 = 205 }) == false, "its building is no longer waiting")
+
+-- The bodies: kit or weapon replaces LF's role gear; nothing gets it.
+for _ = 1, 6 do pollSpawn(player) end
+local ids = {}
+for index, entry in ipairs(group.members) do ids[index] = entry.actorId end
+check(ids[1] and ids[2] and ids[3], "three bodies")
+for index = 1, 3 do
+    local record = records[ids[index]]
+    check(not seen[key(math.floor(record.actor.x), math.floor(record.actor.y), 0)]
+        and not blocked[key(math.floor(record.actor.x), math.floor(record.actor.y), 0)],
+        "member " .. index .. " appears on a clear square the player cannot see")
+end
+check(#inventories[ids[1]] == 0 and applied[ids[1]].withItems == true and applied[ids[1]].setup.kit[1] == "Base.Hammer",
+    "Roy's kit replaces LF's gear")
+check(#inventories[ids[2]] == 0 and applied[ids[2]].withItems == true and applied[ids[2]].setup.weapon.type == "Base.Pistol",
+    "Beverly's weapon replaces LF's gear")
+local gear = table.concat(inventories[ids[3]], ",")
+check(gear:find("Base.Hammer", 1, true) and gear:find("Base.Plank", 1, true) and applied[ids[3]].withItems == false,
+    "a member with neither gets LF's builder gear: " .. gear)
+check(profiles[ids[1]].background.profession == "carpenter" and profiles[ids[1]].state.personality.trust == 20
+    and profiles[ids[1]].state.personality.profile.archetype == "brave", "Roy's background, personality and trust")
+check(profiles[ids[3]].background == nil and profiles[ids[3]].state.personality == nil, "the third has LF's defaults")
+check(records[ids[1]].factionId == group.id and records[ids[1]].factionRole == "leader", "they are the household's")
+check(stableNoted[ids[1]] and stableNoted[ids[2]] and stableNoted[ids[3]],
+    "each body's square is recorded as it is admitted (it may unload before the first health pulse)")
+status = G.status(P1)
+check(status.state == "active" and status.members[1].state == "active" and status.members[1].person == ids[1]
+    and status.home.x == 203, "status: active members with their person IDs")
+
+-- They are the add-on's people.
+local strangers = SC.PeopleStrangers
+check(strangers.source(records[ids[2]]) == "kin.a" and strangers.isFolk(records[ids[2]]) == true,
+    "an unrecruited member is kin.a's person")
+check(G.holding(P1) == true and G.holding("kin.a:nobody") == nil, "the household holds its home")
+
+-- A death: person.died, the member reads dead.
+strangers.noteDeath(records[ids[3]])
+F.memberDied(records[ids[3]])
+strangers.pulse()
+check(#died == 1 and died[1].id == ids[3] and died[1].source == "kin.a", "person.died for the add-on")
+check(G.status(P1).members[3].state == "dead", "a dead member reads dead")
+
+-- Recruited: the member becomes a companion, no longer the add-on's person.
+group.members[2].away = "recruitment_trial"
+check(F.completeMemberRecruitment(group.id, "member-2", ids[2]) == true, "Beverly joins the player")
+records[ids[2]].recruited = true
+local beverlyStatus = G.status(P1).members[2]
+check(beverlyStatus.state == "recruited" and beverlyStatus.companion == ids[2], "a recruit reads recruited, with the companion")
+check(strangers.source(records[ids[2]]) == nil, "a recruit is not the add-on's person")
+check(G.status(P1).state == "active" and G.holding(P1) == true, "Roy still keeps the household")
+-- With the household still open, a member who has left (departed, as LF's
+-- own departures mark them) no longer holds the home.
+group.members[1].departed = true
+check(group.lifecycle ~= "destroyed" and G.holding(P1) == false,
+    "with Roy gone from the house too, nobody holds it: " .. tostring(group.lifecycle))
+group.members[1].departed = nil
+
+-- Random ---------------------------------------------------------------------
+
+local randomHouse = { id = "2000:2000:2006:2005", bounds = { x1 = 2000, y1 = 2000, x2 = 2006, y2 = 2005, z = 0 },
+    anchor = { x = 2003, y = 2002, z = 0 }, openings = {}, squareCount = 42,
+    interior = { { x = 2001, y = 2001, z = 0 }, { x = 2002, y = 2001, z = 0 }, { x = 2003, y = 2001, z = 0 },
+        { x = 2004, y = 2001, z = 0 }, { x = 2005, y = 2001, z = 0 } } }
+load(2000, 2000, 2006, 2005)
+local ownHouse = { id = "3000:3000:3004:3004", bounds = { x1 = 3000, y1 = 3000, x2 = 3004, y2 = 3004, z = 0 },
+    anchor = { x = 3002, y = 3002, z = 0 }, openings = {}, squareCount = 25,
+    interior = { { x = 3001, y = 3001, z = 0 }, { x = 3002, y = 3001, z = 0 } } }
+load(3000, 3000, 3004, 3004)
+local searchStatus, nextHouse = "complete", randomHouse
+F.pollHouseSearch = function()
+    if searchStatus == "pending" then return "pending", nil, "house_searching", { job = true } end
+    return "complete", nextHouse
+end
+moveTo(1900.5, 1900.5)
+hours = 8 * 24
+-- At capacity the roll's household waits for room; the add-on's stays waiting.
+for index = 1, 14 do living[index] = {} end
+local made, why = F.productionPulse(player)
+check(not made and why == "native_actor_capacity_reached" and G.status(R1).state == "waiting",
+    "at capacity the add-on household waits")
+living = {}
+-- The search yields: the waiting add-on household is remembered across it.
+hours = 9 * 24
+searchStatus = "pending"
+made, why = F.productionPulse(player)
+check(not made and why == "house_searching", "the house search yields")
+searchStatus = "complete"
+made, why = F.productionPulse(player)
+local randomGroup = made and F.group(why)
+check(randomGroup and randomGroup.addon.id == R1 and #randomGroup.members == 4,
+    "LF's roll makes the add-on household first, all four members (over LF's own three)")
+check(randomGroup.name ~= nil and randomGroup.name ~= "" and randomGroup.members[4].role == "resident",
+    "without a label LF names it; the fourth is a resident")
+check(G.status(R1).state == "active" and G.status(R1).home.x == 2003, "it reads active, its home the house")
+check(G.status(LATE).state == "waiting", "the later household still waits")
+-- The next roll: nothing ready, LF's own.
+hours = 17 * 24
+nextHouse = ownHouse
+made, why = F.productionPulse(player)
+local own = made and F.group(why)
+check(own and own.addon == nil and G.status(LATE).state == "waiting",
+    "with nothing ready the roll makes LF's own household (" .. tostring(why) .. ")")
+
+-- The random household's bodies: kit = {} keeps LF's gear away.
+for _ = 1, 12 do pollSpawn(player) end
+local emptyKit = randomGroup.members[2].actorId
+check(emptyKit and #inventories[emptyKit] == 0 and applied[emptyKit].withItems == true,
+    "an empty kit means no gear at all")
+local stockGear = randomGroup.members[1].actorId
+check(stockGear and #inventories[stockGear] > 0 and applied[stockGear].withItems == false,
+    "a member without kit or weapon gets LF's gear")
+
+-- Save and load ----------------------------------------------------------------
+
+local savedLedger = SC.StableValue.copyStrict(G.export(), { maxDepth = 4, maxEntries = 64 })
+check(savedLedger.version == 1 and savedLedger.created[P1] and savedLedger.created[R1]
+    and savedLedger.created[P1].day == 0 and savedLedger.created[R1].day == 9, "the ledger saves both households")
+local savedFactions = SC.StableValue.copyStrict(F.export(), { maxDepth = 16, maxEntries = 131072 })
+check(G.restore(nil) == true and G.status(P1).state == "waiting", "an old save without the section: nothing appeared")
+local function factionsWith(change)
+    local copy = SC.StableValue.copyStrict(savedFactions, { maxDepth = 16, maxEntries = 131072 })
+    change(copy.groups[group.id])
+    return (F.restore(copy))
+end
+check(factionsWith(function(saved) saved.addon = { id = "not an id" } end) == false
+    and factionsWith(function(saved) saved.addon.extra = true end) == false
+    and factionsWith(function(saved) saved.members[2].addonIndex = 3 end) == false
+    and factionsWith(function(saved) saved.addon = nil end) == false,
+    "a malformed add-on mark, a member's wrong entry, or entries without the mark are refused")
+check(G.restore({ version = 2, created = {} }) == false and G.restore({ version = 1, created = { bad = {} } }) == false
+    and G.restore({ version = 1, created = { ["kin.a:x"] = { group = "g", day = -1 } } }) == false,
+    "malformed ledgers are refused")
+-- A full ledger (256) fits the save section's own limits.
+local section
+for _, definition in ipairs(SC.SaveSections.definitions()) do
+    if definition.ownerKey == "AddonGroups" then section = definition end
+end
+local full = { version = 1, created = {} }
+for index = 1, 256 do full.created["kin.f:g" .. index] = { group = "faction-household-" .. index, day = index } end
+check(G.restore(full) == true, "a ledger of 256 loads")
+local fullCopy = SC.StableValue.copyStrict(G.export(), { maxDepth = section.depth, maxEntries = section.entries })
+check(section.field == "addonGroups" and fullCopy ~= nil and fullCopy.created["kin.f:g256"].day == 256,
+    "and its export fits the section's depth and entries")
+full.created["kin.f:g257"] = { group = "faction-household-257", day = 1 }
+check(G.restore(full) == false, "257 entries are refused")
+local ledgerLoaded = G.restore(savedLedger)
+local factionsLoaded, factionsWhy = F.restore(savedFactions)
+check(ledgerLoaded == true and factionsLoaded == true, "the ledger and the households load: " .. tostring(factionsWhy))
+local reloaded = F.group(group.id)
+check(reloaded and reloaded.addon.id == P1 and G.status(P1).state == "active"
+    and G.status(P1).members[1].person == ids[1], "after a load the household reads as before")
+moveTo(190.5, 190.5)
+tick(60000)
+P.pulse(player, clock)
+local copies = 0
+for _, entry in ipairs(F.list(false)) do
+    if type(entry.addon) == "table" and entry.addon.id == P1 then copies = copies + 1 end
+end
+check(copies == 1, "a loaded household is never made again")
+
+local randomIds = {}
+for index, entry in ipairs(F.group(randomGroup.id).members) do randomIds[index] = entry.actorId end
+
+-- Missing add-on ---------------------------------------------------------------
+
+-- The add-on is gone this session: its household leaves once unseen.
+local gone = F.group(randomGroup.id)
+gone.addon.id = "kin.z:gone"
+check(G.isMissing(gone) == true and G.isMissing(reloaded) == false, "a household of an add-on not bound is missing")
+seen[key(math.floor(records[randomIds[1]].actor.x), math.floor(records[randomIds[1]].actor.y), 0)] = true
+moveTo(1990.5, 1990.5)
+local done, waitWhy = G.pulseGroup(gone, player, clock)
+check(not done and waitWhy == "household_waiting_unseen", "seen: it waits")
+tick(5000)
+done, waitWhy = G.pulseGroup(gone, player, clock)
+check(not done and waitWhy == "household_waiting_unseen", "still seen: it keeps waiting")
+seen = {}
+G.pulseGroup(gone, player, clock)
+tick(2000)
+gone.members[3].away = "recruitment_trial"
+done, waitWhy = G.pulseGroup(gone, player, clock)
+check(not done and waitWhy == "household_trial_active", "someone on a trial holds it back")
+gone.members[3].away = nil
+done = G.pulseGroup(gone, player, clock)
+check(done == true and gone.lifecycle == "destroyed", "unseen, it leaves (destroyed, as a retired Folk)")
+for index = 1, 4 do
+    check(records[randomIds[index]] == nil and gone.members[index].departed == true
+        and gone.members[index].actorId == nil, "member " .. index .. " is removed")
+end
+strangers.pulse()
+check(#left == 4 and left[1].source == "kin.z" and left[1].reason == "addon_missing", "person.left for each, addon_missing")
+check(lastReport(gone.id).message == "missing add-on household left", "the support report notes it")
+local afterLeaving = SC.StableValue.copyStrict(F.export(), { maxDepth = 16, maxEntries = 131072 })
+local leftLoaded, leftWhy = F.restore(afterLeaving)
+check(leftLoaded == true and F.group(gone.id).lifecycle == "destroyed",
+    "a save after it left loads: " .. tostring(leftWhy))
+check(#F.group(gone.id).members == 4, "four members load (add-on households may have four)")
+reloaded = F.group(group.id)
+
+-- The faction pulse: a missing add-on's household skips the household work,
+-- a bound one gets it (its label once a session).
+G.restore(savedLedger)
+reloaded.name = "Stale"
+G.template(P1).label = { translate = "UI_Kirby" }
+SCBridge = { addonEnglishText = function() return "Kirby Farm" end, addonLocaleText = function() return "Ferme Kirby" end,
+    addonTextLanguage = function() return "FR" end }
+check(G.pulseGroup(reloaded, player, clock) == true and reloaded.name == "Ferme Kirby",
+    "a translated label follows the player's language")
+reloaded.name = "Renamed"
+G.pulseGroup(reloaded, player, clock)
+check(reloaded.name == "Renamed", "once a session")
+
+-- Holding ends when nobody unrecruited is home.
+F.memberDied(records[ids[1]])
+check(G.holding(P1) == false, "with Roy dead and Beverly recruited the home is no longer held")
+check(G.status(P1).state == "dispersed", "a household whose people died or joined reads dispersed")
+F.memberDied(records[ids[2]])
+check(G.status(P1).members[2].state == "dead" and G.status(P1).state == "destroyed",
+    "a recruit who dies later reads dead; everyone dead reads destroyed")
+
+-- Through the faction pulse itself: a missing add-on's household skips the
+-- household work and leaves once unseen (LF's own household, re-pointed at
+-- an add-on that is not there).
+local ownNow = F.group(own.id)
+local ownActor = ownNow.members[1].actorId
+check(ownActor and records[ownActor], "LF's own household has its body")
+ownNow.addon = { id = "kin.z:own" }
+SC.Config._setForTests("factionEnabled", false)
+SC.Config._setForTests("banditFactionEnabled", false)
+moveTo(2950.5, 2950.5)
+local function cycle()
+    for _ = 1, 50 do
+        local finished = F.pulse(player, clock)
+        if finished == true then return true end
+    end
+end
+check(cycle() and ownNow.lifecycle ~= "destroyed", "the first pass starts the unseen wait")
+tick(2500)
+local leftBefore = #left
+check(cycle() and ownNow.lifecycle == "destroyed" and records[ownActor] == nil, "the next pass after 2 s retires it")
+strangers.pulse()
+check(#left == leftBefore + 1 and left[#left].id == ownActor and left[#left].source == "kin.z",
+    "person.left for its member")
+
+SC_TEST_REPORT = "ADDON_HOUSEHOLD_PASS checks=" .. checks

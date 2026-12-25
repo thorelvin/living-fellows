@@ -41,6 +41,7 @@ $script:ScFixtureBefore = @{
     'folk_registration_fixture.lua' = @('SCFactions.lua', 'SCOddballs.lua')
     'folk_registration_refusal_fixture.lua' = @('SCOddballs.lua')
     'placed_folk_fixture.lua' = @('SCFactions.lua', 'SCOddballs.lua', 'SCFactionBehavior.lua')
+    'addon_household_fixture.lua' = @('SCFactions.lua')
     'base_guard_patrol_fixture.lua' = @('SCBaseWork.lua')
     'work_transport_fixture.lua' = @('SCBaseWork.lua')
     'production_fixture.lua' = @('SCBaseWork.lua')

@@ -803,6 +803,28 @@ check(filled == 16 and over[1] == nil and over[2] == "protect_limit_reached",
 local overAddon = { addons[6].places.protect({ x = extra.anchor.x, y = 3002, z = 0 }) }
 check(overAddon[1] == nil and overAddon[2] == "protect_limit_reached", "and an add-on's call sees the same sixteen")
 Protect.reset()
+
+-- A placed household's home (0.27.469): the household's own word decides
+-- (SCAddonGroups.holding), never the Folk ledger, which knows nothing of it.
+local households = {}
+SC.AddonGroups = { holding = function(id) return households[id] end }
+local homeG, frontG = homeHouse(4600)
+households["pp.a6:kirbys"] = true
+holding["pp.a6:kirbys"] = false
+check(Protect.startHome("pp.a6:kirbys", "pp.a6", "building", homeG) and frontG.locked, "a placed household's home is protected")
+pulses()
+check(frontG.locked and Protect.protects(homeG.id), "it holds while the household lives there (the Folk ledger says no)")
+households["pp.a6:kirbys"] = false
+pulses()
+check(not frontG.locked and not Protect.protects(homeG.id), "once nobody unrecruited is home it is put back")
+-- A Folk's home is still the Folk ledger's (holding nil: not a group).
+local homeH, frontH = homeHouse(4700)
+holding["pp.a6:lowell"] = true
+check(Protect.startHome("pp.a6:lowell", "pp.a6", "building", homeH) and frontH.locked, "a Folk home beside it")
+pulses()
+check(frontH.locked, "a Folk's home follows the Folk ledger")
+Protect.reset()
+SC.AddonGroups = nil
 SC.Oddballs = nil
 
 SC_TEST_REPORT = "API place protection PASS: " .. checks .. " checks"
