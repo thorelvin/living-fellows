@@ -6,6 +6,9 @@ local SC = LivingFellows
 SC.Allegiance = SC.Allegiance or {}
 local Allegiance = SC.Allegiance
 
+-- A standoff phase in which an add-on's robbers and the party fight.
+local fighting = { attacking = true, grudge = true }
+
 local function hostileGroup(group)
     return type(group) == "table" and (group.archetype == "bandit_camp"
         or group.standing == "Hostile" or group.lifecycle == "hostile")
@@ -26,6 +29,10 @@ function Allegiance.isHostile(facts)
         or facts.targetExists ~= true or facts.same == true then return false end
     if facts.externalHostile == true then return true end
     if facts.playerConflictHostile == true or facts.playerCampRaid == true then return true end
+    -- An add-on's standoff (API 1.4): robbers and the party hold fire until
+    -- it turns into a fight, as with LF's own camps.
+    if facts.sourceStandoff ~= nil and facts.targetParty == true then return fighting[facts.sourceStandoff] == true end
+    if facts.targetStandoff ~= nil and facts.sourceParty == true then return fighting[facts.targetStandoff] == true end
     local sourceAffiliation = facts.sourceAffiliation
     local targetAffiliation = facts.targetAffiliation
     if facts.activeRaid == true and sourceAffiliation and targetAffiliation

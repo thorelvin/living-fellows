@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.people.escort, stopEscort and escortStatus (SCPeopleEscort), and
--- lf.people.leave (SCPeopleStrangers).
+-- API 1.4 lf.people.escort, stopEscort and escortStatus (SCPeopleEscort),
+-- lf.people.leave (SCPeopleStrangers), and lf.people.standoff, stopStandoff
+-- and standoffStatus (SCAddonStandoff).
 local SC = LivingFellows
 local Host = SC.ApiHost
 local Api = {}
@@ -48,8 +49,41 @@ function Api.leave(record, id)
     return strangers.leave(record.id, id)
 end
 
+-- One to four of the add-on's own strangers rob the player with LF's
+-- challenge and toll; onFinished hears the one ending.
+function Api.standoff(record, ids, demand, onFinished)
+    local standoff = SC.AddonStandoff
+    if not active(record) or not standoff then return nil, "api_unavailable" end
+    local callback
+    if onFinished ~= nil then
+        if type(onFinished) ~= "function" then
+            return Host.fieldFailure(record.id, nil, "standoff_invalid", "onFinished", "must be a function")
+        end
+        callback = function(payload)
+            Host.guard(record, "people", "standoff", onFinished, payload)
+        end
+    end
+    local handle, reason, path, rule = standoff.start(record.id, ids, demand, callback)
+    if handle then return handle end
+    if path then return Host.fieldFailure(record.id, nil, reason, path, rule) end
+    return nil, reason
+end
+
+function Api.stopStandoff(record, handle)
+    local standoff = SC.AddonStandoff
+    if not active(record) or not standoff then return false, "api_unavailable" end
+    return standoff.stop(record.id, handle)
+end
+
+function Api.standoffStatus(record, handle)
+    local standoff = SC.AddonStandoff
+    if not active(record) or not standoff then return nil, "api_unavailable" end
+    return standoff.status(record.id, handle)
+end
+
 Host.onDisable("people", function(record)
     if SC.PeopleEscort then SC.PeopleEscort.dropOwner(record.id) end
+    if SC.AddonStandoff then SC.AddonStandoff.dropOwner(record.id) end
 end)
 
 return Api

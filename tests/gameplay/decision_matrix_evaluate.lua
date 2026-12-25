@@ -13,7 +13,7 @@ local modules = {
     "Positioning", "InfectionCrisis", "Needs", "BaseLife", "BaseWork",
     "Combat", "Vehicle", "Factions", "FactionBehavior", "BanditRaidParty",
     "Production", "AnimalWork", "BaseAlert", "Expedition", "ForceEntry",
-    "FieldWork", "Logistics", "Downtime", "Encounter", "Habits", "GuardPost",
+    "FieldWork", "Logistics", "Downtime", "Encounter", "Habits", "GuardPost", "AddonStandoff",
 }
 
 local function result(value)
@@ -307,6 +307,17 @@ function SC_TEST_DECISION_EVALUATE(emit, kinds)
     observe("unrecruited_encounter_quiet", function(c) c.commands.recruited = false end)
     observe("unrecruited_encounter_under_threat", function(c)
         c.commands.recruited = false
+        combat(c, 1)
+    end)
+    -- A robber in an add-on's standoff (0.27.471): camp bandit priority, and
+    -- the walkers' encounter priority while walkers are near.
+    observe("standoff_robber", function(c)
+        c.commands.recruited = false
+        SC.AddonStandoff = { pressing = function(actor) return actor == c.actor end }
+    end)
+    observe("standoff_robber_under_threat", function(c)
+        c.commands.recruited = false
+        SC.AddonStandoff = { pressing = function(actor) return actor == c.actor end }
         combat(c, 1)
     end)
     observe("field_work_near_leader", function()

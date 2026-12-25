@@ -439,12 +439,13 @@ end)
 
 SC_TEST_DECISION_LOOP_RESTORE()
 -- The original matrix stays an independent gate. Run its evaluate collector
--- again here so all 78 existing scenarios remain a subset of the loop corpus.
+-- again here so all 80 existing scenarios remain a subset of the loop corpus
+-- (two standoff robber rows since 0.27.471).
 SC_TEST_DECISION_EVALUATE(function(_, name, ...)
     emit("evaluate/legacy/" .. name, ...)
 end, {})
 legacyCount = #rows - updateCount - curatedCount
-assert(legacyCount == 78, "decision loop no longer includes the 78 legacy evaluate rows")
+assert(legacyCount == 80, "decision loop no longer includes the 80 legacy evaluate rows")
 
 local contractReport = contracts.verify()
 table.sort(rows)

@@ -115,7 +115,7 @@ end
 local function pursuitLeash(group)
     local addons = SC.AddonGroups
     return addons and group and group.addon and addons.leash(group)
-        or group and group.archetype == "bandit_camp"
+        or group and (group.archetype == "bandit_camp" or group.standoff == true)
         and (U().config("banditFactionPursuitLeash"))
         or group and type(group.oddball) == "table" and folkLeash(group.oddball)
         or (U().config("factionPursuitLeash"))
@@ -595,7 +595,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         local maintained, reason = SC.Combat.maintainFirearm(actor, primary, target)
         if maintained ~= nil then return maintained, reason end
     end
-    local rangedLimit = group and group.archetype == "bandit_camp"
+    local rangedLimit = group and (group.archetype == "bandit_camp" or group.standoff == true)
         and (U().config("banditFactionFirearmMaxRange")) or 12
     if ranged and visible and distance <= rangedLimit then
         if friendlyInLine(actor, target, group, player, "ranged", snapshot, scoped) then
@@ -1440,6 +1440,42 @@ function Behavior.updateHumanCombat(actor, player, runtime, threat, snapshot)
         return handled, reason
     end
     return hostile(actor, threat.actor, group, state, player, snapshot, commands)
+end
+
+-- API 1.4 standoffs (SCAddonStandoff): an add-on's strangers use the camp's
+-- parley, toll pickup and fight through a camp-shaped scene. Modes: parley,
+-- approach (walk up to the player), toll (pickup intent), fight (a threat),
+-- search (a last seen point) and home (back to where it began).
+function Behavior.standoffStep(actor, player, scene, mode, detail)
+    local state = stateFor(actor)
+    if mode ~= "parley" then state.banditHolding = nil end
+    if mode == "parley" then return banditParley(actor, player, scene, state) end
+    if mode == "fight" then return factionHumanCombat(actor, detail, scene, state, player) end
+    if mode == "toll" then return SC.BanditToll.update(actor, scene, player, detail) end
+    if mode == "search" then
+        return moveToStaticPosition(actor, detail, "jog", "faction_search_last_seen", scene)
+    end
+    if mode == "home" then
+        return moveToStaticPosition(actor, scene.house.anchor, "walk", "faction_return_home", scene)
+    end
+    if mode == "approach" then
+        local nav = SC.Navigation
+        if player and nav and type(nav.interactionTargets) == "function" and type(nav.requestAny) == "function" then
+            local targets = nav.interactionTargets(actor, player, { maximum = 8 })
+            if #targets > 0 then
+                return nav.requestAny(actor, targets, "walk", factionNavigationIntent(scene, {
+                    action = "bandit_toll_approach", arrivalDistance = 0.85, movingTarget = true,
+                }))
+            end
+        end
+        U().stop(actor)
+        return true, "standoff_no_way_to_player"
+    end
+    return false, "standoff_mode_unknown"
+end
+
+function Behavior.standoffThreat(actor, player)
+    return rememberHumanThreat(actor, player, stateFor(actor))
 end
 
 function Behavior.reset(actor)

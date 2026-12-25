@@ -28,13 +28,19 @@ function Menu.choices(player)
             end
         end
     end
+    -- An add-on's standoff (API 1.4), under its leader's name.
+    if SC.AddonStandoff then
+        for _, row in ipairs(SC.AddonStandoff.menuRows(player)) do rows[#rows + 1] = row end
+    end
     return rows
 end
 
 local function choose(_, player, groupId, action, serial, memberKey)
     local group = SC.Factions.group(groupId)
     local accepted, detail
-    if SC.Factions.isActiveGroup(group) and group.archetype == "bandit_camp" then
+    if not memberKey and SC.AddonStandoff and SC.AddonStandoff.isScene(groupId) then
+        accepted, detail = SC.AddonStandoff.respond(groupId, player, action, serial)
+    elseif SC.Factions.isActiveGroup(group) and group.archetype == "bandit_camp" then
         if memberKey then
             local member = SC.Factions.member(group, memberKey)
             accepted, detail = SC.BanditCaptivity.resolve(player, group, member, action)

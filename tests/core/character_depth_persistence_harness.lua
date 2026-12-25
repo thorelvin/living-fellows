@@ -2384,6 +2384,87 @@ do
     getGameTime, SC.PeopleStrangers = previousTime, previousStrangers
 end
 
+-- API 1.4 standoffs (0.27.471): a robber saved mid-demand loads still held by
+-- the standoff with the clock where it was; a row that is fighting before
+-- any ending refuses the person's row. A stand-in says who is an add-on
+-- stranger, as above.
+do
+    local previousTime, previousStrangers, previousCell = getGameTime, SC.PeopleStrangers, getCell
+    local id = "sc-standoff-persistence"
+    SC.PeopleStrangers = { is = function(candidate) return candidate.id == id end,
+        pendingDeparture = function() return nil end }
+    getGameTime = function() return { getWorldAgeHours = function() return 600 end } end
+    getCell = function() return { getGridSquare = function() return square end } end
+    local function row(engagement)
+        local bandit = { encounterSchema = 1, demandSerial = 1, engagement = engagement, threatTier = "melee" }
+        if engagement == "demanding" then
+            bandit.demand = { serial = 1, remainingMs = 12000, speakerKey = id, label = "two bandages",
+                items = { { type = "Base.Bandage" } } }
+        else
+            bandit.lastContactHour = 600
+        end
+        return { handle = "lf-standoff:1:1", source = "test.standoff", members = { { key = id, role = "leader" } },
+            bandit = bandit, anchor = { x = 10, y = 10, z = 0 }, take = { { type = "Base.Bandage", count = 2 } },
+            payMs = 20000, after = "stay" }
+    end
+    local robber = makeActor(square)
+    local record = assert(SC.Registry.register(robber, {
+        id = id, recruited = false, source = "test.standoff", key = "robber-cy", personStayUntil = 610,
+        identity = { forename = "Cy", surname = "Moss", gender = "male" },
+    }))
+    check(SC.Commands.restore(robber, record), "an add-on's stranger registers for a standoff")
+    local receipt = SC.AddonStandoff.copySaved(row("demanding"), "test.standoff", id)
+    check(receipt and SC.AddonStandoff.bindRestored(record, receipt) and SC.AddonStandoff.holds(record),
+        "the standoff holds the robber")
+
+    local store = SC_TEST_SET_WORLD_STORE({})
+    local savePlayer = { getModData = function() return store end }
+    local savedOkay, saveWhy = SC.Persistence.save(savePlayer)
+    check(savedOkay, "the standoff saves: " .. tostring(saveWhy))
+    local saved = store.document.companions[id]
+    check(saved and saved.recruited == false and type(saved.standoff) == "table"
+        and saved.standoff.handle == "lf-standoff:1:1" and saved.standoff.after == "stay"
+        and saved.standoff.bandit.engagement == "demanding" and saved.standoff.bandit.demand.remainingMs == 12000
+        and saved.standoff.take[1].count == 2, "the saved robber carries the standoff")
+
+    -- The real restore: the document check, then the queued native restore.
+    local function reload(document)
+        if SC.Registry.byId(id) then SC.Actor.remove(SC.Registry.byId(id).actor) end
+        SC.AddonStandoff.reset()
+        SC.Persistence.reset()
+        store.document.companions = { [id] = document }
+        store.document.factionActors = {}
+        local imported, why = SC.Persistence.restore(savePlayer)
+        local refused = SC.Persistence.quarantineSnapshot().companions[id]
+        for _ = 1, 3 do
+            if SC.Registry.byId(id) or not SC.Persistence.pendingSnapshot()[id] then break end
+            SC.Persistence.restorePulse()
+        end
+        return imported, why, SC.Registry.byId(id), refused and refused.reason
+    end
+    local imported, importWhy, same = reload(saved)
+    check(imported and same and same.actor ~= robber, "the robber loads: " .. tostring(importWhy))
+    check(same and SC.AddonStandoff.holds(same) and SC.AddonStandoff.status("test.standoff", "lf-standoff:1:1") == "pending"
+        and SC.AddonStandoff.phaseOf(same.actor) == "demanding", "the standoff goes on after loading, at the demand")
+
+    local broken = SC.StableValue.copyStrict(saved, { maxDepth = 16, maxEntries = 4096 })
+    broken.standoff = row("attacking")
+    local _, _, gone, goneWhy = reload(broken)
+    check(gone == nil and goneWhy == "invalid standoff receipt",
+        "a standoff row fighting before any ending refuses the person's row: " .. tostring(goneWhy))
+    local recruited = SC.StableValue.copyStrict(saved, { maxDepth = 16, maxEntries = 4096 })
+    recruited.recruited = true
+    local _, _, companion, companionWhy = reload(recruited)
+    check(companion == nil and companionWhy == "invalid standoff receipt",
+        "a companion's row with a standoff is refused: " .. tostring(companionWhy))
+    local _, _, back = reload(saved)
+    check(back ~= nil and SC.AddonStandoff.holds(back), "the good row still loads")
+    if back then SC.Actor.remove(back.actor) end
+    SC.AddonStandoff.reset()
+    SC.Persistence.reset()
+    getGameTime, SC.PeopleStrangers, getCell = previousTime, previousStrangers, previousCell
+end
+
 do
 local P = SC.Persistence
 local food = makeItem("Base.Rabbitmeat", { __class = "Food" })

@@ -93,6 +93,10 @@ local hooks = {
         if fn then Lifecycle.on("escort.finished", "api", fn)
         else Lifecycle.off("escort.finished", "api") end
     end,
+    ["standoff.finished"] = function(fn)
+        if fn then Lifecycle.on("standoff.finished", "api", fn)
+        else Lifecycle.off("standoff.finished", "api") end
+    end,
     ["clear.finished"] = function(fn)
         if fn then Lifecycle.on("clear.finished", "api", fn)
         else Lifecycle.off("clear.finished", "api") end
@@ -282,6 +286,27 @@ local function copyEscort(source)
     return talkFields(source, { id = source.id, handle = handle, outcome = source.outcome, reason = reason })
 end
 
+local standoffOutcomes = { paid = true, refused = true, fought = true, fled = true, interrupted = true }
+
+-- standoff.finished: the robbers' ids and what was set down as { type, count }.
+local function copyStandoff(source)
+    local handle, reason, people, items = source.handle, source.reason, source.people, source.items
+    if type(handle) ~= "string" or #handle == 0 or #handle > 64 or not standoffOutcomes[source.outcome] then return end
+    if reason ~= nil and (type(reason) ~= "string" or #reason == 0 or #reason > 64) then return end
+    if type(people) ~= "table" or #people < 1 or #people > 4 or type(items) ~= "table" or #items > 7 then return end
+    local copy = { handle = handle, outcome = source.outcome, reason = reason, people = {}, items = {} }
+    for index, value in ipairs(people) do
+        if not id(value) then return end
+        copy.people[index] = value
+    end
+    for index, row in ipairs(items) do
+        if type(row) ~= "table" or type(row.type) ~= "string" or #row.type == 0 or #row.type > 96
+            or type(row.count) ~= "number" or row.count % 1 ~= 0 or row.count < 1 or row.count > 7 then return end
+        copy.items[index] = { type = row.type, count = row.count }
+    end
+    return copy
+end
+
 local function copyPlace(source)
     local handle, x, y, z = source.handle, source.x, source.y, source.z
     if type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
@@ -309,6 +334,7 @@ local function copyPayload(name, source)
     if name == "move.reached" then return copyReached(source) end
     if name == "place.entered" then return copyPlace(source) end
     if name == "escort.finished" then return copyEscort(source) end
+    if name == "standoff.finished" then return copyStandoff(source) end
     if name == "clear.finished" then return copyClear(source) end
     if name == "dialogue.closed" then return copyDialogue(source) end
     local category = Work.kindByEvent[name]

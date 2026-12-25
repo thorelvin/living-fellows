@@ -326,6 +326,12 @@ param(
     [switch]$AddonCampResume,
     # With -AddonCampResume: load without the add-on; both camps leave unseen.
     [switch]$AddonCampRemoved,
+    # API 1.4 standoffs (0.27.471): an add-on's strangers rob the player. The companion holds fire, the player
+    # pays from the menu and the robbers collect and walk off; a robber loses the player (fled); a last one is
+    # saved mid-demand.
+    [switch]$AddonStandoffProbe,
+    # Reload the standoff stage clone (-SeedSave): still pending; a refusal from the menu and the companion fights.
+    [switch]$AddonStandoffResume,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -1058,6 +1064,9 @@ if ($AddonCampResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-AddonCampResume requires -SeedSave pointing at the retained stage clone.'
 }
 if ($AddonCampRemoved -and -not $AddonCampResume) { throw '-AddonCampRemoved requires -AddonCampResume.' }
+if ($AddonStandoffResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw '-AddonStandoffResume requires -SeedSave pointing at the retained stage clone.'
+}
 if ($PlacedFolkSurvey -and -not $PlacedFolkProbe) { throw '-PlacedFolkSurvey requires -PlacedFolkProbe.' }
 if ($PlacedFolkRoute -and -not $PlacedFolkProbe) { throw '-PlacedFolkRoute requires -PlacedFolkProbe.' }
 if (-not [string]::IsNullOrWhiteSpace($PlacedFolkHome) -and $PlacedFolkHome -notmatch '^-?\d+,-?\d+,-?\d+$') {
@@ -2381,6 +2390,8 @@ $config = @(
     ('addon_camp_probe=' + ($AddonCampProbe.IsPresent -or $AddonCampResume.IsPresent).ToString().ToLowerInvariant()),
     ('addon_camp_resume=' + $AddonCampResume.IsPresent.ToString().ToLowerInvariant()),
     ('addon_camp_removed=' + $AddonCampRemoved.IsPresent.ToString().ToLowerInvariant()),
+    ('addon_standoff_probe=' + ($AddonStandoffProbe.IsPresent -or $AddonStandoffResume.IsPresent).ToString().ToLowerInvariant()),
+    ('addon_standoff_resume=' + $AddonStandoffResume.IsPresent.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2601,6 +2612,8 @@ $manifest = [ordered]@{
     addonHouseholdResume = $AddonHouseholdResume.IsPresent
     addonCampProbe = $AddonCampProbe.IsPresent
     addonCampResume = $AddonCampResume.IsPresent
+    addonStandoffProbe = $AddonStandoffProbe.IsPresent
+    addonStandoffResume = $AddonStandoffResume.IsPresent
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3188,7 +3201,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
-    $AddonCampProbe -or $AddonCampResume -or
+    $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

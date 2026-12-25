@@ -1575,6 +1575,38 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCAddonGroups.lua'),
     (Join-Path $Gameplay 'addon_camp_harness.lua')) }
 
+@{ Name = 'addon-standoff'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Client 'SCBanditEncounter.lua'),
+    (Join-Path $Client 'SCBanditToll.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCPeopleEscort.lua'),
+    (Join-Path $Client 'SCAddonStandoff.lua'),
+    (Join-Path $Gameplay 'addon_standoff_harness.lua')) }
+
+@{ Name = 'addon-standoff-hooks'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Gameplay 'addon_standoff_hooks_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Gameplay 'addon_standoff_hooks_harness.lua')) }
+
 @{ Name = 'folk-moves'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

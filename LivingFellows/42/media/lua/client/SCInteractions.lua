@@ -67,11 +67,13 @@ local function current(id, actor)
     return record
 end
 
--- An add-on's own bandits take none of its actions (user, 2026-12-25).
+-- An add-on's own bandits take none of its actions (user, 2026-12-25), nor
+-- do robbers held by its standoff (API 1.4).
 local function admits(record, owner)
     if record.recruited == true then return true end
     local strangers = SC.PeopleStrangers
     return strangers and strangers.source(record) == owner and not strangers.isCampMember(record)
+        and not (SC.AddonStandoff and SC.AddonStandoff.holds(record))
         and (strangers.is(record) or strangers.isFolk(record)) or false
 end
 

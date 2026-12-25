@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.27.471 - API 1.4 groundwork: standoffs with an add-on's strangers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.people.standoff(ids, demand, onFinished)` has one to four of the add-on's own strangers rob you with Living Fellows' own bandit challenge and toll. It returns a handle; `lf.people.stopStandoff(handle)` ends it, and `lf.people.standoffStatus(handle)` reads `pending` or how it ended.
+- `demand.take` is `"toll"` (they pick, as Living Fellows' own bandits do) or a list of up to seven items in all as `{ type, count }`. They take what you have of those; if you have none, they tell you you've got nothing worth the trouble and it ends `paid` with no items. `demand.seconds` (10 to 60, default 20) is how long you have to set it down after the 3-second challenge.
+- A standoff ends once, at the turning point: `paid` when you set the items down, `refused` when you refuse or time runs out, `fought` when you aim a weapon at them, close in, run or strike one, and `fled` when you get out of their sight first. `standoff.finished` (sent only to the add-on that started it) and the callback carry the handle, the ending, the robbers' ids and the items set down. With no turning point it ends `interrupted` with a reason: `standoff_stopped`, `people_gone`, `player_died`, `no_contact` (nobody challenged you within 60 seconds), or, with no event, `addon_missing` and `addon_disabled`.
+- With `demand.after = "leave"` (the default) they pick up what you paid and walk off, walk off after you flee, and walk off after a fight once they have lost you for 30 seconds. With `"stay"` they stay after you pay and leave you alone (coming back for what you set down is still a fight), and after a refusal, a fight or a flight they attack on sight until their stay ends.
+- Your companions hold fire through the challenge and the demand and join in once it becomes a fight, as with Living Fellows' own camps. Robbers don't surrender; one who is badly hurt breaks off and walks away. Like Living Fellows' own bandits, robbers put the standoff before eating or drinking while it is under way or while they are fighting you, but not while they only wait out a stay. Walkers near them still come first.
+- While a standoff holds them, its robbers can't be talked to, escorted, recruited or given an add-on's menu actions, and `lf.people.leave` refuses them until it has ended. Starting one closes an open add-on conversation with them. One standoff runs at a time, and at least one robber must be within 30 meters of you.
+- Up to four add-on strangers can be around at once, all add-ons together (it was two). They still count toward the companion limit.
+
 ## 0.27.470 - API 1.4 groundwork: bandit camps from add-ons
 
 Bridge protocol 42.22-isocompanion-41.

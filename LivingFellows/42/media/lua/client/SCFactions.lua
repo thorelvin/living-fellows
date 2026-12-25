@@ -2693,6 +2693,10 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
                 { attacker = attacker, weapon = weapon, damage = damage })
         end
     end
+    -- A strike on a robber in an add-on's standoff turns it into a fight.
+    if attacker and target and attacker ~= target and SC.AddonStandoff then
+        SC.AddonStandoff.noteHit(attacker, target, currentPlayer)
+    end
     if attacker and target and attacker ~= target and SC.BanditEncounter then
         local targetId = U().idOf(target)
         local entry = targetId and membersByActorId[targetId]
@@ -2971,6 +2975,9 @@ local function allegianceFacts(source, target, player, observeOnly)
         activeRaid = activeRaid,
         playerCampRaid = sourceRaider and targetParty or targetRaider and sourceParty or false,
         quietBandit = quietSource == true,
+        -- An add-on's standoff (API 1.4): the phase holding each side.
+        sourceStandoff = SC.AddonStandoff and SC.AddonStandoff.phaseOf(source) or nil,
+        targetStandoff = SC.AddonStandoff and SC.AddonStandoff.phaseOf(target) or nil,
     }
 end
 
@@ -3049,9 +3056,11 @@ function Factions.hostileTargetFor(actor, player, filter)
     if actor == nil then return nil end
     player = player or localPlayer()
     local sourceAffiliation = Factions.affiliation(actor)
-    local includePlayer = sourceAffiliation or Factions.playerConflictHostile(actor, player)
+    -- A robber in an add-on's standoff looks for the player and the party.
+    local robber = SC.AddonStandoff and SC.AddonStandoff.phaseOf(actor) ~= nil
+    local includePlayer = sourceAffiliation or robber or Factions.playerConflictHostile(actor, player)
     local registry = SC.Registry
-    local records = (sourceAffiliation or isPlayerPartyMember(actor, player))
+    local records = (sourceAffiliation or robber or isPlayerPartyMember(actor, player))
         and registry and type(registry.snapshot) == "function" and registry.snapshot() or nil
     local best
     local function consider(candidate)

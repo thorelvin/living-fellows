@@ -1164,6 +1164,8 @@ evaluate | "faction_territorial_policy" | {1={"emergency"=false,"key"="faction:c
 evaluate | "faction_hostile_contact" | {1={"emergency"=true,"key"="faction:hostile","kind"="faction","score"=94,"tier"="survival"}} | -
 evaluate | "unrecruited_encounter_quiet" | {1={"emergency"=false,"key"="encounter","kind"="encounter","score"=48,"tier"="routine"}} | -
 evaluate | "unrecruited_encounter_under_threat" | {1={"emergency"=true,"key"="combat","kind"="combat","score"=89,"tier"="survival"},2={"emergency"=true,"key"="encounter","kind"="encounter","score"=84,"tier"="survival"}} | -
+evaluate | "standoff_robber" | {1={"emergency"=false,"key"="encounter","kind"="encounter","score"=110,"tier"="routine"}} | -
+evaluate | "standoff_robber_under_threat" | {1={"emergency"=true,"key"="combat","kind"="combat","score"=89,"tier"="survival"},2={"emergency"=true,"key"="encounter","kind"="encounter","score"=84,"tier"="survival"}} | -
 evaluate | "field_work_near_leader" | {1={"emergency"=false,"key"="field_work","kind"="field_work","score"=93,"tier"="routine"},2={"emergency"=false,"key"="follow","kind"="follow","score"=48,"tier"="routine"}} | -
 evaluate | "shared_alert_5" | {1={"emergency"=false,"key"="alert","kind"="alert","score"=66,"tier"="tactical"},2={"emergency"=false,"key"="follow","kind"="follow","score"=48,"tier"="routine"}} | -
 evaluate | "shared_alert_11" | {1={"emergency"=false,"key"="follow","kind"="follow","score"=48,"tier"="routine"},2={"emergency"=false,"key"="alert","kind"="alert","score"=45,"tier"="tactical"}} | -

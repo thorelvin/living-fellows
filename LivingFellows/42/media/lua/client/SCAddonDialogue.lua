@@ -81,6 +81,8 @@ end
 
 -- The person's own latest look around, as LF's Talk approach reads it.
 local function danger(actor, record)
+    -- A standoff (API 1.4) is danger: an open conversation closes with it.
+    if SC.AddonStandoff and SC.AddonStandoff.holds(record) then return true end
     local senses = SC.Senses
     local snapshot = senses and type(senses.cached) == "function" and senses.cached(actor, record.runtime) or nil
     if type(snapshot) ~= "table" then return false end
@@ -260,6 +262,7 @@ local function refusal(owner, id, name)
     -- An add-on's own bandits are never talked to (user, 2026-12-25).
     if U().isDead(actor) or away(record) or select(1, U().call(player, "getVehicle")) ~= nil
         or SC.PeopleStrangers and SC.PeopleStrangers.isCampMember(record)
+        or SC.AddonStandoff and SC.AddonStandoff.holds(record)
         or positioning.activeConversation(actor) then
         local expedition = SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor)
         return "person_unavailable", expedition and "expedition" or nil

@@ -53,6 +53,7 @@ livingfellows/42/media/lua/client/scaddondialogueui.lua
 livingfellows/42/media/lua/client/scaddonfolk.lua
 livingfellows/42/media/lua/client/scaddongroups.lua
 livingfellows/42/media/lua/client/scaddonplayer.lua
+livingfellows/42/media/lua/client/scaddonstandoff.lua
 livingfellows/42/media/lua/client/scaddontimedactions.lua
 livingfellows/42/media/lua/client/scalifeadapter.lua
 livingfellows/42/media/lua/client/scallegiance.lua

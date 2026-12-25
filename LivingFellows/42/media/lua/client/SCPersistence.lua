@@ -1983,6 +1983,7 @@ function persistence.captureRecord(record, vehicleState, options)
         sendAway = SC.CompanionLife and SC.CompanionLife.departureData(record) or nil,
         turning = SC.CompanionLife and SC.CompanionLife.turnedData(record) or nil,
         escort = SC.PeopleEscort and SC.PeopleEscort.savedData(record) or nil,
+        standoff = SC.AddonStandoff and SC.AddonStandoff.savedData(record) or nil,
         merchantId = merchant and merchantId or nil,
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
@@ -3844,6 +3845,12 @@ local function validateRecord(id, source, merchantId)
         or not personSource or sendAway or turning) then
         return nil, "invalid escort receipt"
     end
+    local standoff = source.standoff ~= nil and SC.AddonStandoff
+        and SC.AddonStandoff.copySaved(source.standoff, source.source, source.id) or nil
+    if source.standoff ~= nil and (not standoff or source.recruited == true or source.factionId ~= nil
+        or not personSource or escort or sendAway or turning) then
+        return nil, "invalid standoff receipt"
+    end
     if (source.formerBandit ~= nil and (not formerBandit or source.factionId ~= nil))
         or (source.householdRefugee ~= nil and (source.householdRefugee ~= true
             or source.recruited == true or source.factionId ~= nil or formerBandit ~= nil))
@@ -3963,7 +3970,7 @@ local function validateRecord(id, source, merchantId)
     if source.source ~= nil or source.key ~= nil then
         clean.source, clean.key = SC.Registry.savedProvenance(source.source, source.key)
     end
-    clean.sendAway, clean.turning, clean.escort = sendAway, turning, escort
+    clean.sendAway, clean.turning, clean.escort, clean.standoff = sendAway, turning, escort, standoff
     if source.bodyVisuals ~= nil then
         if not SC.PeopleSetup then return nil, "native body visual setup unavailable" end
         local visuals, invalid = SC.PeopleSetup.validateBodyVisuals(source.bodyVisuals)
@@ -5286,6 +5293,7 @@ local function postCommittedRestore(actor, saved)
             SC.CompanionLife.bindRestored(record, saved.sendAway, saved.turning)
         end
         if SC.PeopleEscort and saved.escort then SC.PeopleEscort.bindRestored(record, saved.escort) end
+        if SC.AddonStandoff and saved.standoff then SC.AddonStandoff.bindRestored(record, saved.standoff) end
         if saved.inventory and saved.inventory.preserveNativeIds and SC.NativeWorkout then
             SC.NativeWorkout.restoreLoan(actor)
         end

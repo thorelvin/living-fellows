@@ -980,6 +980,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCBanditCaptivity.lua'),
     (Join-Path $Client 'SCHouseholdRefugee.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
+    (Join-Path $Client 'SCBanditEncounter.lua'),
+    (Join-Path $Client 'SCAddonStandoff.lua'),
     (Join-Path $Core 'character_depth_persistence_harness.lua')) }
 @{ Name = 'work-steps'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
@@ -1117,6 +1119,25 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiPeopleEscort.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_people_escort_harness.lua')) }
+@{ Name = 'api-people-standoff'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCAddonStandoff.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiPeopleEscort.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_people_standoff_harness.lua')) }
 @{ Name = 'people-escort-locks'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

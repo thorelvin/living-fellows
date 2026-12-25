@@ -78,7 +78,8 @@ end
 function Toll.validateDemand(demand)
     return type(demand) == "table" and validText(demand.label, 640)
         and (demand.speech == nil or validText(demand.speech, 640))
-        and optionalBoolean(demand.heldWeapon)
+        and optionalBoolean(demand.heldWeapon) and optionalBoolean(demand.exact)
+        and not (demand.heldWeapon == true and demand.exact == true)
         and validRows(demand.items, MAX_TOLL_ITEMS, false, function(row) return true end)
         and (demand.heldWeapon ~= true or #demand.items == 1)
         and (demand.refund == nil or Toll.validateDrop(demand.refund))
@@ -162,8 +163,33 @@ local function heldWeapon(player, expected)
     end
 end
 
+-- An add-on's standoff (API 1.4) may name exact items: the player's own
+-- items of those types, up to each count, never favourites. No value or
+-- freshness rule and no held-weapon fallback: the add-on asked for these.
+local function quoteExact(player, wanted)
+    local rows, reason = SC.Trade.playerCatalog(player)
+    if not rows then return nil, reason end
+    local need, selected = {}, {}
+    for _, row in ipairs(wanted) do need[row.type] = (need[row.type] or 0) + row.count end
+    for _, row in ipairs(rows) do
+        if #selected >= MAX_TOLL_ITEMS then break end
+        if (need[row.type] or 0) > 0 and not favorite(row.item) then
+            need[row.type] = need[row.type] - 1
+            selected[#selected + 1] = row
+        end
+    end
+    if #selected == 0 then return nil, "bandit_toll_nothing_to_take" end
+    local demand = { items = {}, label = labelFor(selected), speech = speechFor(selected), exact = true }
+    for _, row in ipairs(selected) do
+        demand.items[#demand.items + 1] = { id = U().itemStableId(row.item, true), type = row.type }
+    end
+    if not Toll.validateDemand(demand) then return nil, "bandit_toll_unreadable" end
+    return demand
+end
+
 function Toll.quote(group, player)
     if not group or not group.bandit or not player then return nil, "bandit_toll_unavailable" end
+    if type(group.take) == "table" then return quoteExact(player, group.take) end
     local rows, reason = SC.Trade.playerCatalog(player)
     if not rows then return nil, reason end
     local tier = group.bandit.threatTier
@@ -318,7 +344,7 @@ local function paymentRows(player, demand)
         if index then
             if seen[id] then return nil end
             seen[id] = true
-            local usable = demand.heldWeapon or ((tonumber(row.value) or 0) > 0
+            local usable = demand.heldWeapon or demand.exact or ((tonumber(row.value) or 0) > 0
                 and SC.Trade.usableTollSupply(row.item, row.category))
             if usable and demand.items[index].type == row.type and not favorite(row.item)
                 and U().containerContainsIdentity(row.container, row.item) == true then

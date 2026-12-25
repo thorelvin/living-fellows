@@ -51,6 +51,7 @@ API_FEATURE_MEMBERS = {
     "client/SCCompanionControl.lua": {"moveTo", "moveStatus", "stopMove", "order", "emote", "dropOwner"},
     "client/SCPlaces.lua": {"watch", "unwatch", "describe", "dropOwner"},
     "client/SCPeopleEscort.lua": {"start", "stop", "status", "dropOwner", "isEscorted"},
+    "client/SCAddonStandoff.lua": {"start", "stop", "status", "dropOwner"},
     "client/SCPlaceClearing.lua": {"start", "status", "dropOwner"},
     "client/SCPlaceProtection.lua": {"start", "release", "status", "dropOwner"},
     "client/SCAddonDialogue.lua": {"bind", "bindTopic", "open", "readiness", "dropOwner", "atStop"},

@@ -3,7 +3,8 @@ local SC = LivingFellows
 local Strangers = {}
 SC.PeopleStrangers = Strangers
 
-local MAX_STRANGERS, DEFAULT_STAY = 2, 24
+-- Four add-on strangers at once, all add-ons together (two before 0.27.471).
+local MAX_STRANGERS, DEFAULT_STAY = 4, 24
 local settings, bindings, terminal = {}, {}, {}
 local ownerPresent, startupRecruitment
 local currentBindings = {}
@@ -151,6 +152,8 @@ function Strangers.canRecruit(record)
     local state = settings[record.id]
     if terminal[record.id] or state and state.removalActor or record.personLeaving == true
         or record.runtime and record.runtime.removalPending then return false end
+    -- A robber in an add-on's standoff (API 1.4) is not recruited.
+    if SC.AddonStandoff and SC.AddonStandoff.holds(record) then return false end
     if not record.personRecruitGuarded then return true end
     if state and state.checking then return false end
     local bound = currentBindings[record.id]
@@ -353,6 +356,8 @@ function Strangers.leave(owner, id)
         return nil, "person_unavailable"
     end
     if talking(record) then return nil, "person_busy" end
+    -- A standoff's robbers may be sent off only once it has ended.
+    if SC.AddonStandoff and SC.AddonStandoff.blocksLeave(record) then return nil, "person_busy" end
     record.personLeaving = true
     if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
     return true

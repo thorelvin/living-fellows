@@ -238,6 +238,33 @@ prisoner, and make neither again; `-AddonCampRemoved` with it must see both
 camps leave unseen (four `person.left` with `addon_missing`), end `dispersed`,
 put the protection back and keep both in the ledger.
 
+`-AddonStandoffProbe` (0.27.471) checks API 1.4 standoffs on real strangers.
+A test add-on registers on the 1.4 preview while the game loads. The seed
+save's own companions are told to stay where they are and the player moves to
+open ground 28 to 60 m away (at least 20 m from all of them: a crowd round one
+robber blocks every melee swing). The player is emptied to worn clothes (the
+seed saves were played with an unlimited weight mod), gets two bandages and
+three tins of beans, and the add-on spawns a companion with a bat
+2 m away and two of its own strangers 7 to 10 m away down clear lines. They
+rob the player for the two bandages (`seconds = 30`): through the challenge
+and the demand the companion must hold fire and the robbers must not be
+hostile to the player; the menu row must appear and paying from it must end
+`paid` with one callback and one `standoff.finished` carrying both robbers and
+two bandages, the player holding none. The player is moved 13 to 16 m off;
+within 60 s the robbers must carry both bandages and be walking off. A third
+stranger demands LF's own toll; at the demand the player is moved to an
+indoor square 20 to 50 m away none of them can see, and within 20 s the
+standoff must end `fled` with the robber walking off. A fourth (`after =
+"stay"`) reaches the demand, the companion holding fire, and the game is saved
+mid-demand. `-AddonStandoffResume -SeedSave <the stage clone's save>` must
+read the standoff still `pending` once the robber and the companion are back
+(up to 60 s), show the menu row again, and refusing from it must end `refused`
+with the event (waited for up to 20 s; the delay is printed), the companion and
+the robber now hostile to each other and the robber to the player. The player
+then stands 2 to 4 m from the robber on a clear line; the companion's own
+human threat must be the robber and within 60 s the robber must be hurt. The
+player has god mode throughout.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight
@@ -335,9 +362,10 @@ player dismisses them, and they must read `left` with the same companion ID.
 `-ApiBenchProbe` runs the API test bench (`tests\addons\api-test-bench`,
 0.27.465) in the real game. The run copies the bench into the sandbox mods as
 `LFApiTestBench` and loads it after Living Fellows and before the harness, so
-it opens the 1.4 preview first. The probe removes loose items from the
-clone's overloaded player (the comb exchange needs room; a dropped pile would
-give the camp minutes of floor sorting), steps 6 m outside the camp
+it opens the 1.4 preview first. The probe empties the clone's overloaded
+player to worn clothes, bags too (the seed saves were played with an unlimited
+weight mod; the comb exchange needs room, the heavy load drains health, and a
+dropped pile would give the camp minutes of floor sorting), steps 6 m outside the camp
 when the player starts inside it (inside, stay is camp duty and idle behaviors
 wait behind camp work), ticks all four opt-in tests (the fourth protects a
 building 14 to 40 m away and releases it) and presses Run all. It plays the player's part as the bench asks: it steps 8 m

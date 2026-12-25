@@ -1379,6 +1379,7 @@ local function registerTasks()
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
                 if SC.PlaceProtection then guard("door-protection", nil, SC.PlaceProtection.pulse) end
                 if SC.PeopleEscort then guard("people-escort", nil, SC.PeopleEscort.pulse, current) end
+                if SC.AddonStandoff then guard("people-standoff", nil, SC.AddonStandoff.pulse, current) end
                 if SC.CompanionLife then guard("companion-life", nil, SC.CompanionLife.pulse, player(), current) end
                 if SC.PeopleStrangers then guard("people", nil, SC.PeopleStrangers.pulse) end
                 if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
@@ -2374,6 +2375,7 @@ function runtime.reset(detach)
     resetModule("companion control", SC.CompanionControl, "reset")
     resetModule("places", SC.Places, "reset")
     resetModule("people-escort", SC.PeopleEscort, "reset")
+    resetModule("people-standoff", SC.AddonStandoff, "reset")
     resetModule("place-clearing", SC.PlaceClearing, "reset")
     resetModule("addon-dialogue", SC.AddonDialogue, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")

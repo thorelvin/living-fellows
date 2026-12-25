@@ -365,6 +365,7 @@ require "SCPeople"
 require "SCCompanionLife"
 require "SCPeopleStrangers"
 require "SCPeopleEscort"
+require "SCAddonStandoff"
 require "SCRadioWork"
 require "SCGridControl"
 require "SCGridRadio"
@@ -731,6 +732,7 @@ local function onInitGlobalModData(isNewGame)
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             if SC.PeopleEscort then SC.PeopleEscort.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
+            if SC.AddonStandoff then SC.AddonStandoff.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.PlaceProtection then SC.PlaceProtection.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.PlacedSites then SC.PlacedSites.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.AddonGroups then SC.AddonGroups.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end

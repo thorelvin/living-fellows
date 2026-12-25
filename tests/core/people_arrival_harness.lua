@@ -366,7 +366,10 @@ assert(arrived and reason == "person_arrived" and P.walkNeutral(actor, {}) == ni
 assert(actor.square ~= player)
 assert(actorRecords[walkerId].personStayUntil == 46)
 local second = assert(P.spawn(request("test.other", "second", false)))
-refused(request("test.third", "third", false), "spawn_limit_reached")
+-- Four add-on strangers at once since 0.27.471, all add-ons together.
+assert(P.spawn(request("test.third", "third", false)))
+assert(P.spawn(request("test.fourth", "fourth", false)))
+refused(request("test.fifth", "fifth", false), "spawn_limit_reached")
 tickets[2].pending = false
 P.pulse()
 assert(P.spawnStatus(second) == "spawned")

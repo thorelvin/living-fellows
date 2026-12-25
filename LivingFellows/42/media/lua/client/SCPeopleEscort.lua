@@ -245,7 +245,9 @@ function Escort.start(owner, id, target, onFinished)
     end
     local record = type(id) == "string" and SC.Registry and SC.Registry.byId(id) or nil
     if not record or record.source ~= owner then return nil, "person_not_found" end
-    if Escort.isEscorted(record) then return nil, "person_busy" end
+    if Escort.isEscorted(record) or SC.AddonStandoff and SC.AddonStandoff.holds(record) then
+        return nil, "person_busy"
+    end
     local strangers = SC.PeopleStrangers
     if not strangers or not strangers.is(record) then return nil, "person_not_found" end
     local actor = record.actor

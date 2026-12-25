@@ -53,6 +53,7 @@ local PRIORITY = {
     departure_preparation = 86,
     downtime_passenger_reading = 85,
     encounter_with_threat = 84,
+    encounter_standoff = 110,
     follow_regroup = 82,
     follow_expedition_moving = 82,
     logistics_gift_or_weapon = 82,
@@ -1194,8 +1195,13 @@ function Offers.encounter(context)
         -- Faction residents use their territorial policy and can never fall
         -- through to the generic recruitable encounter state.
     elseif not commands.recruited then
-        addCandidate(context, "encounter", threatCount > 0 and PRIORITY.encounter_with_threat or PRIORITY.encounter_quiet,
-            threatCount > 0)
+        local priority = threatCount > 0 and PRIORITY.encounter_with_threat or PRIORITY.encounter_quiet
+        -- A robber in an add-on's standoff (API 1.4) parleys and fights at the
+        -- priority of LF's own camp bandits while no walkers are near.
+        if threatCount == 0 and SC.AddonStandoff and SC.AddonStandoff.pressing(actor) then
+            priority = PRIORITY.encounter_standoff
+        end
+        addCandidate(context, "encounter", priority, threatCount > 0)
     else
         context.recruitedOffers = true
         context.alert = threatCount == 0 and recentSharedAlert(actor, snapshot, state, current) or nil

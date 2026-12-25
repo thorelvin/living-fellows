@@ -891,6 +891,50 @@ row { id = "lf.people.stopEscort", since = "1.4", plan = "all", needs = "strange
     t.note("an escort 40 m away stopped: interrupted (escort_stopped); a second stop refused")
 end }
 
+row { id = "lf.people.standoff", since = "1.4", plan = "all", needs = "stranger", timeoutMs = 40000, run = function(t)
+    local id = B.personId("stranger")
+    C.refused(t, "nine seconds to pay", "standoff_invalid", "demand.seconds",
+        lf.people.standoff({ id }, { take = "toll", seconds = 9 }))
+    C.refused(t, "eight items", "standoff_invalid", "demand.take",
+        lf.people.standoff({ id }, { take = { { type = "Base.Bandage", count = 4 }, { type = "Base.Pencil", count = 4 } } }))
+    local result = {}
+    local handle, why = C.retry(t, 20000, BUSY, function()
+        return lf.people.standoff({ id }, { take = { { type = "Base.Pencil", count = 1 } }, seconds = 30 },
+            function(payload) result.finished = payload end)
+    end)
+    t.check(handle ~= nil, "standoff refused: " .. tostring(why))
+    -- A failed check ends the row, so stop the standoff first: a robber left
+    -- running fights the party and spoils the rows after it.
+    local function must(value, message)
+        if not value then lf.people.stopStandoff(handle) end
+        return t.check(value, message)
+    end
+    must(lf.people.standoffStatus(handle) == "pending", "status right after the call is "
+        .. tostring(lf.people.standoffStatus(handle)))
+    -- The bench has one stranger: asking it again is person_busy (a second
+    -- standoff with other people, standoff_busy, is in the addon-standoff group).
+    local again, againWhy = lf.people.standoff({ id }, { take = "toll" })
+    must(again == nil and againWhy == "person_busy",
+        "the same robber again: got " .. tostring(again) .. "/" .. tostring(againWhy) .. ", expected person_busy")
+    local escorted, escortWhy = lf.people.escort(id, { at = { x = 0, y = 0 }, radius = 3 })
+    must((escorted == nil or escorted == false) and escortWhy == "person_busy",
+        "escorting a robber: got " .. tostring(escorted) .. "/" .. tostring(escortWhy) .. ", expected person_busy")
+    t.wait(1500)
+    local stopped, stopWhy = lf.people.stopStandoff(handle)
+    t.check(stopped == true, "stopStandoff refused: " .. tostring(stopWhy))
+    local state, reason = lf.people.standoffStatus(handle)
+    t.check(state == "interrupted" and reason == "standoff_stopped",
+        "after stopping: " .. tostring(state) .. "/" .. tostring(reason))
+    C.refused(t, "stopping twice", "standoff_not_found", nil, lf.people.stopStandoff(handle))
+    t.check(result.finished and result.finished.outcome == "interrupted"
+        and result.finished.reason == "standoff_stopped", "the callback heard " .. B.describe(result.finished))
+    local event = t.waitFor(function() return B.findEvent("standoff.finished", { handle = handle }) end, 8000,
+        "standoff.finished")
+    t.check(event.outcome == "interrupted" and event.people[1] == id and #event.items == 0,
+        "standoff.finished is wrong: " .. B.describe(event))
+    t.note("a standoff started with the bench stranger and stopped: interrupted (standoff_stopped)")
+end }
+
 -- Opt-in rows --------------------------------------------------------------
 
 row { id = "lf.player.hurt", since = "1.4", plan = "all", needs = "player", risky = "hurt",
@@ -1280,7 +1324,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("standoff and robbery", "Q7c", "0.27.471")
 C.planned("lf.npcs.define", "Q8", "0.27.472", function() return lf.npcs ~= nil end)
 C.planned("lf.scenarios.define", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
 C.planned("lf.scenarios.current", "Q9a", "0.27.473", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)

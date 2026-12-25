@@ -49,10 +49,16 @@ local function clock(group)
     return state
 end
 
+-- An add-on's standoff (API 1.4, SCAddonStandoff) is shaped like a camp:
+-- members, bandit state and a home point. It has its own time to pay.
 local function available(group)
-    return type(group) == "table" and group.archetype == "bandit_camp"
+    return type(group) == "table" and (group.archetype == "bandit_camp" or group.standoff == true)
         and group.lifecycle ~= "destroyed" and group.lifecycle ~= "dispersed"
         and type(group.bandit) == "table"
+end
+
+local function demandMs(group)
+    return group.standoff == true and group.payMs or DEMAND_MS
 end
 
 local function reset(bandit)
@@ -102,7 +108,7 @@ function Encounter.validate(group)
     if bandit.engagement == "demanding" then
         local demand = bandit.demand
         if type(demand) ~= "table" or demand.serial ~= bandit.demandSerial or demand.serial < 1
-            or not finite(demand.remainingMs) or demand.remainingMs < 0 or demand.remainingMs > DEMAND_MS
+            or not finite(demand.remainingMs) or demand.remainingMs < 0 or demand.remainingMs > demandMs(group)
             or type(demand.speakerKey) ~= "string" or demand.speakerKey == ""
             or type(demand.label) ~= "string" or demand.label == ""
             or type(demand.items) ~= "table" or #demand.items == 0 then return false, "invalid_bandit_demand" end
@@ -197,6 +203,8 @@ local function beginAttack(group, actor, topic, line)
     reset(group.bandit)
     group.bandit.engagement = "attacking"
     group.bandit.lastContactHour = worldHour()
+    -- What turned it, for a standoff's ending: "refused" or anything else.
+    clock(group).turn = topic or "attack"
     say(group, actor, topic or "attack", line or "All right. Now we do this the hard way.")
     return true
 end
@@ -262,7 +270,7 @@ local function demandToll(group, player, actor, key, scene)
     end
     local bandit = group.bandit
     bandit.demandSerial = bandit.demandSerial + 1
-    offer.serial, offer.remainingMs, offer.speakerKey = bandit.demandSerial, DEMAND_MS, key
+    offer.serial, offer.remainingMs, offer.speakerKey = bandit.demandSerial, demandMs(group), key
     bandit.challengeRemainingMs, bandit.demand = nil, offer
     bandit.engagement = "demanding"
     scene.updatedAt = U().nowMs()
@@ -344,7 +352,7 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
         scene.challengedAt = now
         bandit.challengeRemainingMs = math.max(0, math.min(CHALLENGE_MS,
             U().config("banditFactionChallengeMs") or CHALLENGE_MS))
-        SC.Factions.markDiscovered(group.id)
+        if not group.standoff then SC.Factions.markDiscovered(group.id) end
         scene.approaches = setmetatable({}, { __mode = "k" })
         say(group, speaker, "challenge", "Hold it. I see you.")
         elapsed = 0
@@ -370,6 +378,25 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
         end
     end
     return bandit.engagement, distance ~= nil
+end
+
+-- What turned the last attack: the beginAttack topic ("refused" for a
+-- refusal, the time running out or a taken-back toll).
+function Encounter.lastTurn(group)
+    local state = runtime[group]
+    return state and state.turn or nil
+end
+
+-- A standoff's own quiet change: stand down ("unaware") or stay hostile
+-- ("attacking") without a line.
+function Encounter.settle(group, engagement)
+    if not available(group) or (engagement ~= "unaware" and engagement ~= "attacking") then return false end
+    Encounter.normalize(group)
+    reset(group.bandit)
+    runtime[group] = nil
+    group.bandit.engagement = engagement
+    if engagement == "attacking" then group.bandit.lastContactHour = worldHour() end
+    return true
 end
 
 -- A camp busy with walkers is not counting down a challenge or a toll.

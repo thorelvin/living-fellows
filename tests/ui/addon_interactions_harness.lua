@@ -16,6 +16,9 @@ local group = { id = "f-c6-actor", oddball = { id = "zeta.owner:friendly" } }
 -- An add-on's own bandit camp (API 1.4, 0.27.470).
 local campMember = { actorId = "sc-raider", alive = true }
 local camp = { id = "f-c6-camp", archetype = "bandit_camp", addon = { id = "zeta.owner:raiders" } }
+-- A robber held by an add-on's standoff (API 1.4, 0.27.471).
+local robbing = {}
+SC.AddonStandoff = { holds = function(record) return robbing[record.id] == true end }
 SC.Registry = {
     byId = function(id) return entries[id] end,
     isActive = function(actor, id) return entries[id] and entries[id].actor == actor and not actor.retired end,
@@ -129,6 +132,9 @@ labelLocale = "Voir la carte"
 local refreshed = menuFor(companion)
 assert(#child(refreshed, 3).options == 2 and child(refreshed, 4).options[1].name == labelLocale
     and listened.fail == 2 and #log == 2, "translation, isolated disable or once-only log failed")
+robbing["sc-stranger"] = true
+assert(#menuFor(stranger).options == 2, "a robber in its add-on's standoff got its interactions")
+robbing["sc-stranger"] = nil
 local walkIn = menuFor(stranger)
 assert(#walkIn.options == 3 and walkIn.options[3].name == "Alpha" and #child(walkIn, 3).options == 1,
     "a stranger saw another add-on's interaction")

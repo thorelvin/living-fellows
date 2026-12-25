@@ -61,6 +61,8 @@ SC.PeopleStrangers = {
     isFolk = function(record) return record.folk == true end,
     isCampMember = function(record) return record.camp == true end,
 }
+-- A robber held by the add-on's standoff (API 1.4, 0.27.471).
+SC.AddonStandoff = { holds = function(record) return record.robbing == true end }
 SC.Senses = { cached = function(actor, runtime)
     assert(runtime ~= nil, "danger was read without the person's runtime")
     return snapshots[actor]
@@ -76,6 +78,7 @@ local theirs = person("sc-theirs", { source = "dg.a2", stranger = true })
 local passerby = person("sc-passerby")
 local former = person("sc-former", { source = "dg.a1" })
 local bandit = person("sc-bandit", { source = "dg.a1", folk = true, camp = true })
+local robber = person("sc-robber", { source = "dg.a1", stranger = true, robbing = true })
 
 -- English and the player's language for translation keys. No bridge yet:
 -- keys queue and are checked when the add-ons seal.
@@ -330,6 +333,12 @@ end
 check(select(2, one.dialogue.open("sc-bandit", "delivery")) == "person_unavailable"
     and select(1, SC.AddonDialogue.readiness("dg.a1", "sc-bandit", "delivery")) == "person_unavailable",
     "the add-on's own camp member is unavailable")
+-- A robber in the add-on's own standoff is not talked to (0.27.471).
+check(select(2, one.dialogue.open("sc-robber", "delivery")) == "person_unavailable",
+    "the add-on's own robber is unavailable during its standoff")
+robber.robbing = nil
+check(select(1, SC.AddonDialogue.readiness("dg.a1", "sc-robber", "delivery")) ~= "person_unavailable",
+    "released from the standoff the stranger may be talked to again")
 walker.runtime.removalPending = true
 check(select(2, one.dialogue.open("sc-walker", "delivery")) == "person_not_found", "someone leaving is not found")
 walker.runtime.removalPending = nil
@@ -511,6 +520,8 @@ closesWhen(function() player.x = player.x + 20 end, "distance", function() playe
 closesWhen(function() ally.actor.z = 1 end, "distance", function() ally.actor.z = 0 end, "a floor change closes it")
 closesWhen(function() snapshots[ally.actor] = { immediateCount = 1 } end, "danger",
     function() snapshots[ally.actor] = nil end, "combat closes it")
+closesWhen(function() ally.robbing = true end, "danger", function() ally.robbing = nil end,
+    "a standoff starting with the person closes it with danger")
 closesWhen(function() ally.recruited = false end, "departed", function() ally.recruited = true end,
     "a companion who leaves the party closes it")
 closesWhen(function() ally.actor.retired = true end, "departed", function() ally.actor.retired = nil end,

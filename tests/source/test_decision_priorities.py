@@ -39,6 +39,7 @@ EXPECTED = {
     "downtime_stay_habit": 52,
     "downtime_stay_without_habit": 30,
     "encounter_quiet": 48,
+    "encounter_standoff": 110,
     "encounter_with_threat": 84,
     "expedition_delivery": 94,
     "expedition_forage": 86,

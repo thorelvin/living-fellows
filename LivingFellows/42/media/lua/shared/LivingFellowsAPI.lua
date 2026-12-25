@@ -545,6 +545,7 @@ local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
     ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
     ["escort.finished"] = true, ["clear.finished"] = true, ["dialogue.closed"] = true,
+    ["standoff.finished"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -650,6 +651,11 @@ local function addEscorts(people, record)
     people.stopEscort = function(handle) return escortCall(record, "stopEscort", false, handle) end
     people.escortStatus = function(handle) return escortCall(record, "escortStatus", nil, handle) end
     people.leave = function(id) return escortCall(record, "leave", nil, id) end
+    people.standoff = function(ids, demand, onFinished)
+        return escortCall(record, "standoff", nil, ids, demand, onFinished)
+    end
+    people.stopStandoff = function(handle) return escortCall(record, "stopStandoff", false, handle) end
+    people.standoffStatus = function(handle) return escortCall(record, "standoffStatus", nil, handle) end
 end
 
 -- lf.folk.get (API 1.4): one of the add-on's own Folk by local name.

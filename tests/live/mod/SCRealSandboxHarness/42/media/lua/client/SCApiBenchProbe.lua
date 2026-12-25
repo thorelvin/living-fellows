@@ -22,7 +22,7 @@ local ALLOWED_SKIPS = {
 local REQUIRED_EVENTS = {
     "game.ready", "companion.recruited", "order.changed", "spawn.finished", "relationship.changed",
     "inventory.transferred", "move.reached", "move.finished", "escort.finished", "place.entered",
-    "clear.finished", "dialogue.closed",
+    "clear.finished", "dialogue.closed", "standoff.finished",
 }
 local HANDS_ON = { "lf.dialogue.open", "lf.dialogue topic", "lf.interactions (menu)", "lf.orders (menu)" }
 
@@ -76,26 +76,32 @@ local function clickButton(label)
     return false
 end
 
--- The cloned observer carries more than its capacity, so a comb handed over
--- would be refused. Loose items go to the floor of this disposable clone
--- until 5 units are free, as a player would make room.
--- The seed save's player carries far over capacity. The surplus is taken out
--- of this cloned save, not dropped: a pile on the floor in camp gives the
--- residents minutes of floor sorting (no free time for the downtime row) and
--- gives a companion outside loot to pick up.
+-- The seed saves were played with an unlimited weight mod: the player carries
+-- far over capacity (a comb handed over would be refused) and the heavy load
+-- drains health through the run. Everything but worn clothes is taken out of
+-- this cloned save, bags emptied too, not dropped: a pile on the floor in camp
+-- gives the residents minutes of floor sorting (no free time for the downtime
+-- row) and gives a companion outside loot to pick up.
 local function makeRoom(player)
     local inventory = player:getInventory()
-    local items, dropped = inventory:getItems(), 0
-    for index = items:size() - 1, 0, -1 do
-        if inventory:getCapacityWeight() + 5 <= inventory:getEffectiveCapacity(player) then break end
-        local item = items:get(index)
-        if not player:isEquipped(item) and not player:getWornItems():contains(item)
-            and player:getPrimaryHandItem() ~= item and player:getSecondaryHandItem() ~= item then
-            inventory:Remove(item)
-            dropped = dropped + 1
+    local dropped = 0
+    player:setPrimaryHandItem(nil)
+    player:setSecondaryHandItem(nil)
+    local function empty(container, depth)
+        local items = container:getItems()
+        for index = items:size() - 1, 0, -1 do
+            local item = items:get(index)
+            local bag = item and item.getItemContainer and item:getItemContainer() or nil
+            if bag and depth < 4 then empty(bag, depth + 1) end
+            if item and not (container == inventory and player:getWornItems():contains(item)) then
+                container:Remove(item)
+                dropped = dropped + 1
+            end
         end
     end
-    return dropped, string.format("%.1f/%.1f", inventory:getCapacityWeight(), inventory:getEffectiveCapacity(player))
+    empty(inventory, 0)
+    return dropped, string.format("%.1f/%.1f, max %.1f", inventory:getCapacityWeight(),
+        inventory:getEffectiveCapacity(player), player:getMaxWeight())
 end
 
 local function insideCamp(areas, x, y, z)

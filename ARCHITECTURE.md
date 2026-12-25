@@ -393,6 +393,32 @@ household member who moves on or arrives as a refugee, sends `departed`.
 `prisoner_joined` into the camp's history. A missing add-on's camp leaves
 unseen like a household (`retireMissingGroup`) and ends `dispersed`.
 
+Since 0.27.471, `SCAddonStandoff` runs `lf.people.standoff`: one to four of
+an add-on's strangers rob the player with LF's own bandit code. A standoff is
+a scene, not a faction group: a camp-shaped table (`members`, `bandit`,
+`house.anchor`, `standoff = true`, the add-on's `take` and pay time) that
+`SCBanditEncounter`, `SCBanditToll` and `SCFactionBehavior.standoffStep` accept
+as they accept a camp, so the challenge, demand, toll quote, drop, pickup,
+parley and fight are LF's. `SCEncounter`'s stranger update hands a robber to
+`SCAddonStandoff.update` first; walkers pause it. `SCDecision` ranks that
+encounter at `encounter_standoff` (110, a camp bandit's parley or fight)
+while `pressing` holds: before the ending, or fighting with the player seen
+in the last 30 s; walkers keep `encounter_with_threat`. The robbers stay the
+add-on's strangers: `SCFactions` reads `phaseOf` into the allegiance facts and
+`SCAllegiance` makes robbers and the party hostile only in `attacking` or
+`grudge`, so companions hold fire until the fight; `hostileTargetFor` lets a
+robber target the player; the hit handler calls `noteHit`. The ending is
+judged at the turning point from the phase before and after each encounter
+step (`turned`, `Encounter.lastTurn` for a refusal); `standoff.finished` is
+owner-only. `holds` closes conversations (`danger`) and refuses interactions,
+escorts and recruitment; `blocksLeave` refuses `lf.people.leave` until the
+ending. Each robber's saved row carries the scene (`savedData`/`copySaved`,
+refused whole as an escort's is: fighting or paid before an ending, a
+companion's row, a foreign handle); the first restored robber rebuilds it and
+the rest join by handle. The one-second services slice judges each scene
+(owner missing, people gone, player dead, no contact in 60 s). Add-on
+strangers at once went from two to four in the same release.
+
 Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load
 (`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines

@@ -82,6 +82,8 @@ local function firearmKind(itemType)
     return tostring(key) == "Base.ShotgunShells" and "shotgun" or "pistol"
 end
 
+Groups.firearmKind = firearmKind
+
 -- A camp's arms from its people's checked setups, or nil (no one brings
 -- gear: LF's day rule).
 function Groups.arms(setups)

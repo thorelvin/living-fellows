@@ -96,9 +96,10 @@ assert(S.initialize(first, options) and first.personStayUntil == 36 and first.pe
 S.activated(first, options)
 local stock = actor("sc-stock", "builtin")
 assert(not S.is(stock) and S.canRecruit(stock))
-assert(S.canAdmit(0) and not S.canAdmit(1), "one active and one reserved stranger must take both add-on slots")
-pendingCount = 1
-assert(not S.canAdmit(0), "cold parked stranger counts before native activation")
+-- Four add-on strangers at once, all add-ons together (0.27.471; two before).
+assert(S.canAdmit(2) and not S.canAdmit(3), "one active and three reserved strangers must take all four add-on slots")
+pendingCount = 3
+assert(not S.canAdmit(0), "cold parked strangers count before native activation")
 pendingCount = 0
 assert(S.get(first.id).recruited == false and S.get(first.id).order == nil
     and S.get(first.id).activity == nil and S.get(first.id).role == nil)
