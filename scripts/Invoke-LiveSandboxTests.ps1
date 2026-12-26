@@ -340,9 +340,9 @@ param(
     # key is true and stop when the key goes off.
     [switch]$AddonNpcProbe,
     [switch]$AddonNpcChase,
-    # API 1.4 story starts. start and ask make a brand-new world; answer needs -SeedSave from an ask run,
+    # API 1.4 story starts. start, ask and none make a brand-new world; answer needs -SeedSave from an ask run,
     # chosen one from a start or answer run; existing uses an ordinary seed save.
-    [ValidateSet('', 'start', 'ask', 'answer', 'chosen', 'existing')]
+    [ValidateSet('', 'start', 'ask', 'none', 'answer', 'chosen', 'existing')]
     [string]$ScenarioProbe = '',
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
@@ -1071,7 +1071,7 @@ if ($PlacedFolkRemoved -and -not $PlacedFolkResume) { throw '-PlacedFolkRemoved 
 if ($ScenarioProbe -in @('answer', 'chosen') -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw "-ScenarioProbe $ScenarioProbe requires -SeedSave pointing at the retained clone of the earlier run."
 }
-$NewWorld = $ScenarioProbe -in @('start', 'ask')
+$NewWorld = $ScenarioProbe -in @('start', 'ask', 'none')
 if ($AddonHouseholdResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-AddonHouseholdResume requires -SeedSave pointing at the retained stage clone.'
 }

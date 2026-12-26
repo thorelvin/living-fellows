@@ -46,5 +46,19 @@ class TranslationReferences(unittest.TestCase):
                     offenders.append(f"{path.name}: {key}")
         self.assertFalse(offenders, offenders)
 
+    def test_story_window_text_matches_its_fallbacks(self):
+        # The window's own strings stand in when a key is missing; the
+        # approved text lives in UI.json. They must not drift apart.
+        english = json.loads((TRANSLATE / "EN/UI.json").read_text(encoding="utf-8"))
+        source = (PAYLOAD / "42/media/lua/client/SCScenarioUI.lua").read_text(encoding="utf-8")
+        found = dict(re.findall(r'text\("(UI_SC_Story_[A-Za-z]+)", "([^"]+)"[,)]', source))
+        found["UI_SC_Story_People"] = "%1" + re.search(
+            r'"UI_SC_Story_People", count \.\. "([^"]+)", count\)', source).group(1)
+        parts = re.search(r'"UI_SC_Story_OverLimit", "([^"]+)" \.\. count \.\. "([^"]+)"\s*'
+                          r'\.\. limit \.\. "([^"]+)", count, limit\)', source).groups()
+        found["UI_SC_Story_OverLimit"] = "%1".join(parts[:2]) + "%2" + parts[2]
+        self.assertEqual(found, {key: text for key, text in english.items() if key.startswith("UI_SC_Story_")})
+
+
 if __name__ == "__main__":
     unittest.main()

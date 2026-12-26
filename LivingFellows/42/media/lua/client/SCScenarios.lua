@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: MIT
 -- API 1.4 add-on story starts (lf.scenarios.define).
 --
--- A brand-new world with at least one story asks the player once: one of the
--- add-ons' stories, or none. The question stays open across reloads until it
--- is answered. A story's people then join as companions through SCPeople,
+-- A brand-new world with at least one story asks the player once (SCScenarioUI
+-- is the window): one of the add-ons' stories, or none. The question stays
+-- open across reloads until it is answered. A story's people then join as companions through SCPeople,
 -- close to the player ("appear") or walking in from out of sight
 -- ("walk_in"). An arrival without a safe spot is tried again for one game
 -- day, also after a reload; after that the person counts as failed. When

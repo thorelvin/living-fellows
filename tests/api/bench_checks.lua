@@ -112,9 +112,31 @@ local report = B.reportText()
 check(string.find(report, "API.addon", 1, true) and string.find(report, "event dialogue.closed", 1, true),
     "the report is missing rows")
 
--- A story without people, answered as the window will.
+-- The runtime's one-second task asks for the window; the kit has no screen
+-- to draw it on (tests/ui/scenario_ui_harness.lua draws it).
+local openWindow, asked = SC.ScenarioUI.update, 0
+SC.ScenarioUI.update = function() asked = asked + 1 end
+SC_ADDON_KIT_SERVICES(getTimestampMs(), 100)
+SC.ScenarioUI.update = openWindow
+check(asked == 1, "the runtime never asked for the story window")
+
+-- A story without people, answered as the window does.
 check(SC.Scenarios.choose(B.id .. ":bench_alone") == true and B.storyRan and B.storyRan.name == "bench_alone"
     and B.lf.scenarios.current() == "bench_alone", "the bench story was not chosen")
+
+-- The bench's own row for the window, which only a running game reaches.
+local function windowRow(state)
+    local read, outcome = B.lf.scenarios.current, "pass"
+    B.lf.scenarios.current = function() return state == "chosen" and "bench_alone" or nil, state end
+    local ran, stopped = pcall(B.cases["the story window"].run, {
+        check = function(value) if not value then outcome = "fail" end end,
+        note = function() end, skip = function() outcome = "skip" error("skipped", 0) end })
+    B.lf.scenarios.current = read
+    check(ran or outcome == "skip", "the story window row broke: " .. tostring(stopped))
+    return outcome
+end
+check(windowRow("chosen") == "pass" and windowRow("none") == "pass" and windowRow("waiting") == "fail"
+    and windowRow("not_offered") == "skip", "the story window row misreads the answer")
 
 B.rotateToken()
 check(B.saved.runs == 1 and B.saved2.token == B.saved.token, "Run all did not write both tokens")

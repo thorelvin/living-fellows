@@ -51,6 +51,7 @@ livingfellows/42/media/lua/client/scbackground.lua
 livingfellows/42/media/lua/client/scactor.lua
 livingfellows/42/media/lua/client/scaddondialogue.lua
 livingfellows/42/media/lua/client/scaddondialoguetopics.lua
+livingfellows/42/media/lua/client/scuiformat.lua
 livingfellows/42/media/lua/client/scaddondialogueui.lua
 livingfellows/42/media/lua/client/scaddonfolk.lua
 livingfellows/42/media/lua/client/scaddongroups.lua
@@ -360,13 +361,13 @@ livingfellows/42/media/lua/client/scplaces.lua
 livingfellows/42/media/lua/client/scplaceclearing.lua
 livingfellows/42/media/lua/client/scplaceprotection.lua
 livingfellows/42/media/lua/client/scplacedsites.lua
+livingfellows/42/media/lua/client/scscenarioui.lua
 livingfellows/42/media/lua/client/scsupport.lua
 livingfellows/42/media/lua/client/scuibounds.lua
 livingfellows/42/media/lua/client/scuiprofile.lua
 livingfellows/42/media/lua/client/scuipanellayout.lua
 livingfellows/42/media/lua/client/scuibridge.lua
 livingfellows/42/media/lua/client/scmedicalui.lua
-livingfellows/42/media/lua/client/scuiformat.lua
 livingfellows/42/media/lua/client/scuipixels.lua
 livingfellows/42/media/lua/client/scexpeditiontargets.lua
 livingfellows/42/media/lua/client/sccontextmenu.lua

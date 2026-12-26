@@ -173,3 +173,14 @@ assert(Format.stateText("very_careful", text) == "Very careful")
 assert(Format.formatSignalSuccess("whistle", 0, text) == "0 companions received the signal.")
 assert(Format.formatSignalSuccess("follow", 3, text) == "3 companions received the signal.")
 assert(Format.formatSignalSuccess("whistle", nil, text) == "Whistle")
+
+-- Lines for a width: words fill them greedily, and a word wider than a line
+-- (or text written without spaces) is cut where the line is full.
+local function wide(value) return #value * 10 end
+local function wrapped(value, width) return table.concat(Format.wrap(value, width, wide), "|") end
+assert(wrapped("one two three four", 90) == "one two|three|four", wrapped("one two three four", 90))
+assert(wrapped("one two three four", 70) == "one two|three|four", "a line may be full")
+assert(wrapped("  one\n two  ", 200) == "one two", "any white space parts words")
+assert(wrapped("", 50) == "" and #Format.wrap("", 50, wide) == 1, "no text is one empty line")
+assert(wrapped("a abcdefghijkl b", 50) == "a|abcde|fghij|kl b", wrapped("a abcdefghijkl b", 50))
+assert(wrapped("abcde", 50) == "abcde" and wrapped("abc", 3) == "a|b|c", "a letter a line at the least")

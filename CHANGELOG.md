@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.476 - API 1.4 groundwork: the story window
+
+Bridge protocol 42.22-isocompanion-41.
+
+- A brand-new world with at least one add-on story now asks, in a window of its own, how your story starts. Each story has its name, its description and how many people join you; the last choice is to start on your own. Pick one, then press Begin. You only choose once. Without add-on stories there is no window.
+- The world stands still while the window is open, as with the game's own Survival Guide. If that guide is open, the window waits until you close it. Escape (Start on a gamepad) still opens the game's menu, so you can leave, and the window is there when you come back or load the world again.
+- A story with more people than your companion limit is greyed out and says why.
+- The window works with the mouse and with a gamepad, and fits every screen and font size. A description that doesn't fit is cut short.
+- If the answer can't be written to your save, the window closes, the world goes on, and you are asked again the next time you load.
+- Fix: in an add-on's conversation window, text wider than its line, as in languages written without spaces, ran out of the window. It now breaks at the edge.
+
 ## 0.27.475 - API 1.4 groundwork: story starts
 
 Bridge protocol 42.22-isocompanion-41.

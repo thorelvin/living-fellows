@@ -1,0 +1,391 @@
+-- SPDX-License-Identifier: MIT
+-- API 1.4 step Q9b: the window that asks how a brand-new world begins
+-- (SCScenarioUI), over the real SCScenarios and the game's own list, button,
+-- panel and gamepad Lua. The engine under them is the fixture's; the live
+-- -ScenarioProbe clicks the real window in the real game.
+local SC = LivingFellows
+local S, UI, U, F = SC.Scenarios, SC.ScenarioUI, SC.GameplayUtil, SCENARIO_UI
+local checks = 0
+local function check(value, message)
+    checks = checks + 1
+    assert(value, "story window check " .. tostring(checks) .. ": " .. message)
+end
+
+-- The world: brand new, a living player, an answer that can be written.
+local limit, saved, writable, reports = 16, nil, true, {}
+local config = U.config
+U.config = function(key) if key == "maxCompanions" then return limit end return config(key) end
+U.nowMs = function() return 100000 end
+SC.Diagnostics.report = function(feature, _, message, detail) reports[#reports + 1] = feature .. ": " .. message .. ": " .. detail end
+SC.PeopleSetup = { validate = function() return {} end }
+SC.Registry = { isValidId = function() return true end }
+SC.Persistence = { restoreStatus = function() return true end, lastDocument = function() return nil end }
+local clock = { getWorldAgeHours = function() return 2 end, getStartTimeOfDay = function() return 9 end,
+    getTrueMultiplier = function() return 1 end }
+function getGameTime() return clock end
+local player = {}
+function player:isAsleep() return self.asleep == true end
+U.isDead = function(subject) return subject.dead == true end
+function getSpecificPlayer(index) if index == 0 then return player end end
+S.bindHost({
+    read = function() return saved end,
+    write = function(value) if not writable then return false end saved = value return true end,
+}, function() return true end)
+
+local translated = {}
+function getText(key, first, second)
+    local text = translated[key]
+    if not text then return key end
+    return (text:gsub("%%1", tostring(first)):gsub("%%2", tostring(second)))
+end
+
+local ran, off = {}, {}
+local LONG = "Three friends from the plant, one pickup, and a promise to Lowell's sister in Riverside that none of "
+    .. "you has kept yet. You know these two, and they know what you did in March. Nobody talks about it. The pickup "
+    .. "is gone, the phone is dead, and the road east is the only one without smoke over it. If you ever do get to "
+    .. "Riverside, she'll want to know why it took you this long."
+local function people(count)
+    local list = {}
+    for index = 1, count do list[index] = { key = "p" .. index } end
+    return list
+end
+local function story(owner, name, label, description, count)
+    local id = owner .. ":" .. name
+    assert(S.define({ id = id, name = name, label = label, description = description, people = people(count),
+        enabled = function() return not off[id] end, run = function(context) ran[#ran + 1] = context.name end }))
+    return id
+end
+local FRIENDS = story("a.one", "friends", "Old Friends", LONG, 2)
+local NURSE = story("a.one", "nurse", "The Last Nurse", "She kept the clinic open.", 1)
+local CROWD = story("b.two", "crowd", "The whole street", "Everybody made it out.", 4)
+local QUIET = story("b.two", "quiet", "A quiet start, just you and the radio you never sold", "Only you.", 0)
+
+-- A new session in the same world (nil), or a brand-new world.
+local function session(document)
+    UI.reset()
+    saved, writable, ran = document, true, {}
+    F.speed, F.speeds = 1, {}
+    S.start()
+end
+local function state() return select(2, S.current()) end
+local function window() return UI.window() end
+local function element() return window().javaObject end
+local function open()
+    session(nil)
+    UI.update()
+    F.frame()
+    return assert(window(), "the window did not open")
+end
+-- Screen positions, found the way a player does: by looking.
+local function rowCentre(index)
+    local list, y = window().lfList, 0
+    for at = 1, index - 1 do y = y + list.items[at].height end
+    return list:getAbsoluteX() + 40, list:getAbsoluteY() + list:getYScroll() + y + list.items[index].height / 2
+end
+local function pick(index)
+    local x, y = rowCentre(index)
+    check(F.click(x, y), "a click on row " .. index .. " was not taken")
+    F.frame()
+end
+local function begin()
+    local button = window().lfButton
+    return F.click(button:getAbsoluteX() + button:getWidth() / 2, button:getAbsoluteY() + button:getHeight() / 2)
+end
+local function drawn(text)
+    for _, entry in ipairs(F.drawn) do if entry.text == text then return entry end end
+end
+local function detailText()
+    local plan, parts = window().lfPlan, {}
+    for _, entry in ipairs(F.drawn) do
+        if entry.text and entry.owner == window() and entry.x > plan.x + plan.detail.x then parts[#parts + 1] = entry.text end
+    end
+    return table.concat(parts, " ")
+end
+
+-- When it opens ---------------------------------------------------------------------
+session(nil)
+check(state() == "waiting" and window() == nil and F.speed == 1, "nothing opens before the runtime's task")
+player.dead = true
+UI.update()
+check(window() == nil, "no window over a dead player")
+player.dead, player.asleep = nil, true
+UI.update()
+check(window() == nil, "no window while the player sleeps")
+player.asleep = nil
+UI.update()
+local first = window()
+check(first ~= nil and F.inManager(first.javaObject) and first:isVisible(), "the window opens in a new world")
+check(F.speed == 0, "the world is paused while it is open")
+check(first.javaObject.alwaysOnTop == true and F.top == first.javaObject, "it lies above every other window")
+UI.update()
+check(window() == first and #F.manager == 1, "a second task does not open another one")
+
+-- What it shows ---------------------------------------------------------------------
+F.frame()
+check(drawn("How does your story start?") and drawn("You only choose once."), "the title and the line under it")
+check(drawn("Old Friends") and drawn("The Last Nurse") and drawn("The whole street") and drawn("On your own"),
+    "every story and the choice without one is listed")
+check(#first.lfList.items == 5 and first.lfRows[1].id == FRIENDS and first.lfRows[4].id == QUIET
+    and first.lfRows[5].id == nil, "in add-on order, no story last")
+check(first.lfList.selected == -1 and detailText() == "" and first.lfButton.enable == false,
+    "nothing is picked for the player")
+check(begin() and window() == first and state() == "waiting", "Begin does nothing before a pick")
+pick(1)
+check(first.lfList.selected == 1 and detailText() == LONG .. " 2 people join you." and first.lfButton.enable == true,
+    "a picked story shows its description and who joins: " .. detailText())
+pick(2)
+check(detailText() == "She kept the clinic open. 1 person joins you.", "one person: " .. detailText())
+pick(4)
+check(detailText() == "Only you.", "a story without people says nothing about them: " .. detailText())
+pick(5)
+check(detailText() == "Nobody comes with you. Who you meet is up to the road.", "the choice without a story: " .. detailText())
+check(state() == "waiting" and saved.state == "waiting" and #ran == 0 and F.speed == 0, "picking is not answering")
+
+-- Everything inside the box, nothing over anything else.
+local function fits(rows, screenWidth, screenHeight, line, letter)
+    local measure = function(text) return #text * letter end
+    local plan = UI.layout(rows, line * 2, line, measure, screenWidth, screenHeight)
+    if plan.x < 0 or plan.y < 0 or plan.x + plan.width > screenWidth or plan.y + plan.height > screenHeight then
+        return false, "the box leaves the screen"
+    end
+    local list, detail, button = plan.list, plan.detail, plan.button
+    if list.x + list.width >= detail.x or detail.x + detail.width > plan.width then return false, "the columns overlap" end
+    if detail.y + detail.height > button.y or button.y + button.height > plan.height then return false, "the button is covered" end
+    for _, row in ipairs(rows) do
+        if (#row.text + #row.note) * line > detail.height - 14 then return false, "a description runs over: " .. row.label end
+        for _, text in ipairs(row.text) do
+            if measure(text) > detail.width then return false, "a line is too wide: " .. text end
+        end
+        for _, text in ipairs(row.lines) do
+            if measure(text) > list.width then return false, "a label is too wide: " .. text end
+        end
+    end
+    return true, plan
+end
+local okay, plan = fits(first.lfRows, 1280, 720, 15, 7)
+check(okay, tostring(plan))
+check(plan.width == 760 and plan.x == 260 and plan.y == math.floor((720 - plan.height) / 2), "centred at the usual width")
+okay, plan = fits(first.lfRows, 1920, 1080, 30, 14)
+check(okay and plan.width == 1260, "a larger font makes a wider box: " .. tostring(okay and plan.width or plan))
+okay, plan = fits(first.lfRows, 1280, 800, 54, 25)
+check(okay, "the largest font on a small screen: " .. tostring(plan))
+check(first.lfRows[1].text[#first.lfRows[1].text]:sub(-3) == "..." and #first.lfRows[1].note > 0,
+    "a description that can't fit is cut, the line about the people is not")
+okay, plan = fits(first.lfRows, 1280, 720, 15, 7)
+check(okay and #first.lfRows[4].lines == 2 and first.lfRows[4].height == 2 * 15 + 14, "a long label takes two lines")
+check(table.concat(first.lfRows[1].text, " ") == LONG, "a description that fits keeps every word")
+
+-- Input: nothing gets past it but the key for the game's menu --------------------------
+check(F.click(5, 5) and F.click(1270, 700) and F.rightClick(640, 5) and F.wheel(5, 700, 1),
+    "clicks and the wheel beside the box never reach the world")
+check(F.click(plan.x + plan.width - 5, plan.y + 5) and window() == first, "a click on the box itself does nothing")
+check(F.key(Keyboard.KEY_F2) and F.key(Keyboard.KEY_E) and F.key(Keyboard.KEY_TAB), "keys never reach the game")
+check(not F.key(Keyboard.KEY_ESCAPE), "Escape reaches the game's menu")
+F.menuKey = Keyboard.KEY_TAB
+check(F.key(Keyboard.KEY_ESCAPE) and not F.key(Keyboard.KEY_TAB), "the player's own key for the menu passes instead")
+F.menuKey = 0
+check(not F.key(Keyboard.KEY_ESCAPE) and F.key(Keyboard.KEY_TAB), "Escape passes when the menu has no key")
+F.menuKey = Keyboard.KEY_ESCAPE
+pick(1)
+F.pressMenuKey()
+check(MainScreen.instance:isVisible() and not first:isVisible(), "the menu opens over the hidden window")
+-- Quitting starts the clock while the menu is still open; it must keep going.
+setGameSpeed(1)
+first:prerender()
+check(F.speed == 1, "the clock is the menu's while the menu is open")
+F.pressMenuKey()
+check(first:isVisible() and F.speed == 1, "closing the menu starts the clock")
+F.frame()
+check(F.speed == 0 and window() == first and first.lfList.selected == 1, "the window pauses again and keeps the pick")
+
+-- A new screen size draws it afresh.
+F.screen = { width = 1920, height = 1080 }
+F.frame()
+check(first:getWidth() == 1920 and first.lfPlan.x == 580 and first.lfList:getAbsoluteX() == 580 + 14
+    and #element().controls == 2, "it follows the screen's size, with one list and one button")
+F.screen = { width = 1280, height = 720 }
+F.frame()
+
+-- Answers -----------------------------------------------------------------------------
+pick(1)
+check(begin(), "Begin is clicked")
+check(S.current() == FRIENDS and state() == "chosen" and saved.id == FRIENDS and #ran == 1 and ran[1] == "friends",
+    "Begin answers with the picked story, once")
+check(window() == nil and #F.manager == 0 and F.speed == 1, "the window goes and the world starts")
+UI.update()
+check(window() == nil and F.speed == 1, "an answered world is not asked again")
+session(saved)
+UI.update()
+check(window() == nil and state() == "chosen", "nor after a reload")
+
+open()
+pick(5)
+begin()
+check(state() == "none" and saved.state == "none" and #ran == 0 and window() == nil and F.speed == 1,
+    "on your own is an answer too")
+
+-- Unanswered: the question comes back with the next load.
+open()
+pick(2)
+session(saved)
+check(window() == nil and #F.manager == 0 and F.speed == 1, "leaving the world takes the window along")
+UI.update()
+check(window() ~= nil and window().lfList.selected == -1 and F.speed == 0, "the next load asks again, with nothing picked")
+
+-- More people than the companion limit.
+limit = 2
+open()
+local crowded = drawn("The whole street")
+check(crowded.color[1] < .6 and drawn("Old Friends").color[1] > .8, "a story over the limit is grey, one at the limit is not")
+pick(3)
+check(detailText() == "Everybody made it out. This story brings 4 people. Your companion limit is 2."
+    and window().lfButton.enable == false, "it can be read, with the reason: " .. detailText())
+check(begin() and window() ~= nil and state() == "waiting", "but not picked")
+window():answer()
+check(state() == "waiting" and window().lfList.selected == 3, "by any way in")
+pick(1)
+check(window().lfButton.enable == true, "another one still can")
+limit = 16
+
+-- The add-on went away while the window was open: the list is drawn again.
+open()
+pick(1)
+off[FRIENDS] = true
+begin()
+F.frame()
+check(window() ~= nil and #window().lfList.items == 4 and window().lfRows[1].id == NURSE and window().lfList.selected == -1
+    and #element().controls == 2 and state() == "waiting" and #ran == 0, "a story that is gone leaves the list")
+off[NURSE], off[CROWD], off[QUIET] = true, true, true
+F.frame()
+check(window() == nil and F.speed == 1, "without any story left the window goes")
+off = {}
+UI.update()
+check(window() ~= nil, "and comes back with them")
+
+-- An answer that can't be saved never holds the player in a paused world.
+open()
+pick(1)
+writable = false
+begin()
+check(window() == nil and F.speed == 1 and state() == "waiting" and #ran == 0 and #reports == 1,
+    "the world goes on without an answer, and the log says why")
+writable = true
+UI.update()
+check(window() == nil, "not asked again this session")
+session(saved)
+UI.update()
+check(window() ~= nil, "but at the next load")
+
+-- Answered elsewhere: the window goes by itself.
+S.choose(nil)
+F.frame()
+check(window() == nil and F.speed == 1, "a window without a question closes")
+-- Torn down while the game's menu is open: the clock stays the menu's.
+open()
+F.pressMenuKey()
+UI.reset()
+check(window() == nil and F.speed == 0 and #F.manager == 0, "a reset under the menu leaves the clock alone")
+F.pressMenuKey()
+
+-- In the player's language.
+translated = { UI_SC_Story_Title = "Titel", UI_SC_Story_Once = "Einmal", UI_SC_Story_None = "Allein",
+    UI_SC_Story_NoneText = "Niemand", UI_SC_Story_Begin = "Los", UI_SC_Story_OnePerson = "Einer",
+    UI_SC_Story_People = "Es sind %1", UI_SC_Story_OverLimit = "%1 von %2" }
+limit = 3
+open()
+check(drawn("Titel") and drawn("Einmal") and drawn("Allein") and drawn("Los"), "the window's own text is translated")
+pick(1)
+check(detailText() == LONG .. " Es sind 2", "with the number of people: " .. detailText())
+pick(2)
+check(detailText() == "She kept the clinic open. Einer", "one person")
+pick(3)
+check(detailText() == "Everybody made it out. 4 von 3", "and both numbers of the limit: " .. detailText())
+pick(5)
+check(detailText() == "Niemand", "and the choice without a story")
+translated, limit = {}, 16
+
+-- A gamepad: the game's own JoyPadSetup drives it, in a paused game -----------------------
+UI.reset()
+local controller, pad = JoypadState.controllers[0], JoypadState.joypads[1]
+pad:setController(controller)
+pad.player, JoypadState.players[1] = 0, pad
+local function press(button)
+    F.held = button
+    onJoypadRenderTick()
+    F.held = -1
+    onJoypadRenderTick()
+    F.frame()
+end
+F.held = -1
+onJoypadRenderTick()
+open()
+onJoypadRenderTick()
+local padded = window()
+check(pad.focus == padded and padded.lfButton.isJoypad == true, "the gamepad drives the window, Begin shows its button")
+F.screen = { width = 1920, height = 1080 }
+F.frame()
+check(padded.lfButton.isJoypad == true and pad.focus == padded, "a window drawn afresh keeps its gamepad")
+F.screen = { width = 1280, height = 720 }
+F.frame()
+press(Joypad.AButton)
+check(window() == padded and state() == "waiting", "A does nothing before a pick")
+press(Joypad.DPadDown)
+check(padded.lfList.selected == 1 and padded.lfButton.enable == true and detailText():sub(1, 13) == "Three friends",
+    "down picks the first story")
+press(Joypad.DPadDown)
+press(Joypad.DPadUp)
+press(Joypad.DPadUp)
+check(padded.lfList.selected == 5, "up from the first wraps to the last")
+press(Joypad.BButton)
+press(Joypad.XButton)
+press(Joypad.DPadLeft)
+press(Joypad.DPadRight)
+check(window() == padded and padded.lfList.selected == 5 and state() == "waiting", "the other buttons do nothing")
+press(Joypad.Start)
+check(MainScreen.instance:isVisible() and pad.focus == MainScreen.instance and F.speed == 0 and not padded:isVisible(),
+    "Start opens the game's menu with the gamepad on it")
+press(Joypad.Start)
+check(not MainScreen.instance:isVisible() and pad.focus == padded and F.speed == 0 and padded:isVisible()
+    and padded.lfList.selected == 5, "Start again comes back to the window, paused")
+press(Joypad.DPadDown)
+press(Joypad.DPadDown)
+check(padded.lfList.selected == 2, "down wraps to the first")
+press(Joypad.AButton)
+check(S.current() == NURSE and window() == nil and pad.focus == nil and F.speed == 1,
+    "A answers, and the gamepad goes back to the player")
+-- A gamepad picked up while the window is open, and one that something else holds.
+JoypadState.players[1] = nil
+open()
+check(not window().lfButton.isJoypad, "without a gamepad Begin shows no button")
+JoypadState.players[1] = pad
+F.frame()
+onJoypadRenderTick()
+check(pad.focus == window() and window().lfButton.isJoypad == true, "a gamepad picked up later finds the window")
+local other = { onGainJoypadFocus = function() end, onLoseJoypadFocus = function() end, toString = function() return "" end,
+    isVisible = function() return true end }
+setJoypadFocus(0, other)
+onJoypadRenderTick()
+check(not window().lfButton.isJoypad, "Begin shows its button only while the gamepad is on the window")
+UI.reset()
+check(pad.focus == other, "a focus the window no longer holds is left alone")
+open()
+check(pad.focus == window(), "a panel the gamepad was on gives way to the window")
+UI.reset()
+JoypadState.players[1] = nil
+
+-- Eight stories and none: the list scrolls, the last row stays in reach -------------------
+for index = 5, 8 do story("c.three" .. index, "extra", "A long label for story number " .. index .. " of eight", LONG, 1) end
+F.screen = { width = 1280, height = 480 }
+open()
+local list = window().lfList
+check(#list.items == 9 and list:getScrollHeight() > list:getHeight(), "nine rows don't fit a low screen")
+check(fits(window().lfRows, 1280, 480, 15, 7), "the box still does")
+for _ = 1, 40 do F.wheel(list:getAbsoluteX() + 20, list:getAbsoluteY() + 20, 1) F.frame() end
+pick(9)
+check(list.selected == 9 and detailText() == "Nobody comes with you. Who you meet is up to the road.",
+    "the wheel brings the last row into reach")
+begin()
+check(state() == "none", "and it can be chosen")
+UI.reset()
+
+print("scenario_ui_harness: " .. tostring(checks) .. " checks passed")

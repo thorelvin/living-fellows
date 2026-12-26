@@ -3,10 +3,13 @@
 -- (lf.scenarios, 0.27.475). A test add-on registers on the 1.4 preview as
 -- the game loads and defines two stories: live.story:pair brings Nora Storey
 -- (close by, with a bat and trust 30) and Emil Storey (walks in);
--- live.story:alone brings nobody. scenario_mode:
---   start     a new world: asked, waits, the pair is chosen, both come.
---   ask       a new world: asked, saved without an answer.
+-- live.story:alone brings nobody. The answer is given in LF's own window
+-- (0.27.476), clicked through the engine's mouse routing. scenario_mode:
+--   start     a new world: the window opens and the world stands still; the
+--             pair is chosen, both come.
+--   ask       a new world: asked, saved with the window still open.
 --   answer    the save from ask: still asked; the pair is chosen, both come.
+--   none      a new world: started without a story.
 --   chosen    the save from start or answer: the same story and people, told
 --             once, nothing made again.
 --   existing  an ordinary save: never asked.
@@ -149,7 +152,7 @@ function Probe.step(H, current, check, result, setPhase)
                 "at game.ready " .. tostring(seen.ready) .. " now " .. state())
             local okay, reason = SC.Scenarios.choose(PAIR)
             check("scenario_existing_refused", okay == false and reason == "scenario_not_waiting", tostring(reason))
-            return finish()
+            return setPhase("scenario_existing", current)
         end
         if mode == "chosen" then return setPhase("scenario_chosen", current) end
         local rows = SC.Scenarios.offer() or {}
@@ -158,21 +161,128 @@ function Probe.step(H, current, check, result, setPhase)
             "at game.ready " .. tostring(seen.ready) .. " now " .. state() .. " rows=" .. #rows)
         check("scenario_waiting_saved", saved() and saved().state == "waiting", "state=" .. tostring(saved() and saved().state))
         s.companionsBefore = companions()
-        return setPhase("scenario_waiting", current)
+        return setPhase("scenario_window", current)
+    end
+
+    if H.phase == "scenario_existing" then
+        if not waited(5000) then return end
+        check("scenario_existing_no_window", SC.ScenarioUI.window() == nil and not isGamePaused(),
+            "speed=" .. tostring(getGameSpeed()))
+        return finish()
+    end
+
+    -- Input the way UIManager.java hands it out: from the top window down
+    -- until one takes it. The answer says whether LF's window did.
+    local function click(x, y)
+        local list, mine = UIManager.getUI(), SC.ScenarioUI.window().javaObject
+        for index = list:size() - 1, 0, -1 do
+            local element = list:get(index)
+            if element:isVisible() and element:isPointOver(x, y)
+                and element:onConsumeMouseButtonDown(0, x - element:getX(), y - element:getY()) then
+                element:onConsumeMouseButtonUp(0, x - element:getX(), y - element:getY())
+                return element == mine
+            end
+        end
+        return false
+    end
+    local function clickRow(index)
+        local list, y = SC.ScenarioUI.window().lfList, 0
+        for at = 1, index - 1 do y = y + list.items[at].height end
+        return click(list:getAbsoluteX() + 30, list:getAbsoluteY() + list:getYScroll() + y + list.items[index].height / 2)
+    end
+    local function clickBegin()
+        local button = SC.ScenarioUI.window().lfButton
+        return click(button:getAbsoluteX() + button:getWidth() / 2, button:getAbsoluteY() + button:getHeight() / 2)
+    end
+    local function age() return getGameTime():getWorldAgeHours() end
+    local function open()
+        local window = SC.ScenarioUI.window()
+        return window ~= nil and window:isReallyVisible() and isGamePaused()
+    end
+
+    -- The window: paused world, every click and key taken but the game's menu.
+    if H.phase == "scenario_window" then
+        local window = SC.ScenarioUI.window()
+        if not s.step then
+            if not window and not waited(10000) then return end
+            if not window then return fail("window", "no window after 10 s") end
+            s.step, s.at, s.age, s.openedAt = "shown", current, age(), current
+            check("scenario_window_opened", open() and window:getWidth() == getCore():getScreenWidth()
+                    and window:getHeight() == getCore():getScreenHeight() and #window.lfList.items == 3
+                    and window.lfList.selected == -1 and window.lfButton.enable == false,
+                "speed=" .. tostring(getGameSpeed()) .. " size=" .. window:getWidth() .. "x" .. window:getHeight()
+                    .. " rows=" .. #window.lfList.items .. " box=" .. window.lfPlan.width .. "x" .. window.lfPlan.height)
+            return
+        end
+        if not window then return fail("window", "it went away at step " .. s.step) end
+        if current - s.at < 1200 then return end
+        s.at = current
+        if s.step == "shown" then
+            getCore():TakeFullScreenshot("lf-story-window.png")
+            s.step = "input"
+        elseif s.step == "input" then
+            local core, menuKey = getCore(), getCore():getKey(KeybindId.MAIN_MENU)
+            local taken = UIManager.onKeyPress(Keyboard.KEY_F2) and UIManager.onKeyRelease(Keyboard.KEY_F2)
+                and UIManager.onKeyPress(Keyboard.KEY_E) and UIManager.onKeyRelease(Keyboard.KEY_E)
+            check("scenario_window_keys", taken and not UIManager.onKeyPress(menuKey) and not UIManager.onKeyRelease(menuKey),
+                "taken=" .. tostring(taken) .. " menu key=" .. tostring(menuKey))
+            check("scenario_window_clicks", click(8, 8) and click(core:getScreenWidth() - 8, core:getScreenHeight() - 8)
+                and clickBegin() and state() == "nil,waiting" and open(), state())
+            check("scenario_window_pick", clickRow(1) and window.lfList.selected == 1 and window.lfButton.enable == true
+                and state() == "nil,waiting" and open(), "selected=" .. tostring(window.lfList.selected))
+            s.step = "picked"
+        elseif s.step == "picked" then
+            getCore():TakeFullScreenshot("lf-story-window-picked.png")
+            s.step = "menu"
+        elseif s.step == "menu" then
+            ToggleEscapeMenu(getCore():getKey(KeybindId.MAIN_MENU))
+            s.step = "in_menu"
+        elseif s.step == "in_menu" then
+            check("scenario_window_menu_opens", MainScreen.instance:isVisible() and not window:isVisible() and isGamePaused(),
+                "menu=" .. tostring(MainScreen.instance:isVisible()) .. " window=" .. tostring(window:isVisible()))
+            ToggleEscapeMenu(getCore():getKey(KeybindId.MAIN_MENU))
+            s.step = "back"
+        elseif s.step == "back" then
+            check("scenario_window_menu_back", not MainScreen.instance:isVisible() and open() and window.lfList.selected == 1,
+                "speed=" .. tostring(getGameSpeed()) .. " selected=" .. tostring(window.lfList.selected))
+            s.step = "still"
+        elseif current - s.openedAt >= 15000 then
+            -- The menu let the clock run for one frame on the way out.
+            check("scenario_window_world_stands", math.abs(age() - s.age) < .002,
+                string.format("%.5f h in %.1f s", age() - s.age, (current - s.openedAt) / 1000))
+            return setPhase("scenario_waiting", current)
+        end
+        return
     end
 
     -- Unanswered, nothing happens and LF's first visitor stays away.
     if H.phase == "scenario_waiting" then
-        if not waited(15000) then return end
         check("scenario_unanswered_quiet", state() == "nil,waiting" and companions() == s.companionsBefore
                 and #seen.ran == 0 and #seen.started == 0 and SC.FirstMeeting.export().phase == "new",
             state() .. " companions=" .. companions() .. " visitor=" .. tostring(SC.FirstMeeting.export().phase))
         if mode == "ask" then return save("ask") end
-        local okay, reason = SC.Scenarios.choose(PAIR)
-        if okay ~= true then return fail("choose", reason) end
-        check("scenario_chosen_now", state() == "pair,chosen" and #seen.ran == 1 and seen.ran[1] == "pair"
-            and saved().state == "chosen", state() .. " run=" .. table.concat(seen.ran, ","))
-        return setPhase("scenario_arrivals", current)
+        s.age = age()
+        if mode == "none" then clickRow(3) end
+        local clicked = clickBegin()
+        if mode == "none" then
+            check("scenario_none_now", clicked and state() == "nil,none" and #seen.ran == 0 and saved().state == "none", state())
+        else
+            check("scenario_chosen_now", clicked and state() == "pair,chosen" and #seen.ran == 1 and seen.ran[1] == "pair"
+                and saved().state == "chosen", state() .. " run=" .. table.concat(seen.ran, ","))
+        end
+        check("scenario_window_closed", SC.ScenarioUI.window() == nil and not isGamePaused() and getGameSpeed() == 1,
+            "speed=" .. tostring(getGameSpeed()))
+        if state() == "nil,waiting" then return finish() end
+        return setPhase(mode == "none" and "scenario_none" or "scenario_arrivals", current)
+    end
+
+    -- On your own: the world runs, nobody comes from a story.
+    if H.phase == "scenario_none" then
+        if not waited(20000) then return end
+        check("scenario_none_runs", age() > s.age and SC.ScenarioUI.window() == nil and state() == "nil,none"
+                and companions() == s.companionsBefore and #seen.started == 0,
+            string.format("%.4f h, companions=%d", age() - s.age, companions()))
+        return save("none")
     end
 
     if H.phase == "scenario_arrivals" then
@@ -246,6 +356,8 @@ function Probe.step(H, current, check, result, setPhase)
         local nora, emil = named("Nora"), named("Emil")
         check("scenario_reload_people", #nora == 1 and #emil == 1 and nora[1].id == proof.nora
                 and emil[1].id == proof.emil, "Nora x" .. #nora .. ", Emil x" .. #emil)
+        check("scenario_reload_no_window", SC.ScenarioUI.window() == nil and not isGamePaused(),
+            "speed=" .. tostring(getGameSpeed()))
         check("scenario_reload_quiet", #seen.ran == 0 and #seen.started == 0 and #seen.recruited == 0,
             "run=" .. #seen.ran .. " started=" .. #seen.started .. " recruited=" .. #seen.recruited)
         return finish()

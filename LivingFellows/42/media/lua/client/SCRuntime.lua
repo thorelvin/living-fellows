@@ -1376,6 +1376,7 @@ local function registerTasks()
                 if SC.RadioWork then guard("radio-work", nil, SC.RadioWork.pulse) end
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
                 if SC.Scenarios then guard("scenarios", nil, SC.Scenarios.pulse) end
+                if SC.ScenarioUI then guard("scenario-window", nil, SC.ScenarioUI.update) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse, current) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
                 if SC.PlaceProtection then guard("door-protection", nil, SC.PlaceProtection.pulse) end
@@ -2377,6 +2378,7 @@ function runtime.reset(detach)
     resetModule("radio work", SC.RadioWork, "reset")
     resetModule("people", SC.People, "reset")
     resetModule("scenarios", SC.Scenarios, "reset")
+    resetModule("scenario window", SC.ScenarioUI, "reset")
     resetModule("companion control", SC.CompanionControl, "reset")
     resetModule("places", SC.Places, "reset")
     resetModule("people-escort", SC.PeopleEscort, "reset")

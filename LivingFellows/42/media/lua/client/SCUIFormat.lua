@@ -51,6 +51,29 @@ function Format.rosterPriority(row)
     return 3
 end
 
+-- Lines no wider than width: words fill a line greedily. A word wider than a
+-- whole line, or text in a language written without spaces, is cut where the
+-- line is full.
+function Format.wrap(text, width, measure)
+    local lines, line = {}, nil
+    for word in string.gmatch(text, "%S+") do
+        if line and measure(line .. " " .. word) <= width then
+            line = line .. " " .. word
+        else
+            if line then lines[#lines + 1] = line end
+            line = word
+            while measure(line) > width and #line > 1 do
+                local keep = 1
+                while measure(string.sub(line, 1, keep + 1)) <= width do keep = keep + 1 end
+                lines[#lines + 1] = string.sub(line, 1, keep)
+                line = string.sub(line, keep + 1)
+            end
+        end
+    end
+    lines[#lines + 1] = line or ""
+    return lines
+end
+
 function Format.humanize(value)
     if value == nil then
         return ""

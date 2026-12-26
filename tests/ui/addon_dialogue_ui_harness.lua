@@ -167,11 +167,13 @@ local function fits(window)
 end
 
 -- Wrapping on its own.
-local wrapped = UI.wrap("one two three four", 70, measure)
+local wrap = SC.UIFormat.wrap
+local wrapped = wrap("one two three four", 70, measure)
 check(#wrapped == 2 and wrapped[1] == "one two" and wrapped[2] == "three four", "words fill lines up to the width")
-local alone = UI.wrap("a " .. string.rep("x", 20) .. " b", 50, measure)
-check(#alone == 3 and alone[2] == string.rep("x", 20), "a word wider than a line stands on its own line")
-check(#UI.wrap("", 50, measure) == 1, "an empty line is one empty row")
+local cut = wrap("a " .. string.rep("x", 20) .. " b", 50, measure)
+check(table.concat(cut, "|") == "a|xxxxxxx|xxxxxxx|xxxxxx|b", "a word wider than a line is cut where the line is full")
+check(#wrap("abc", 1, measure) == 3, "one letter a line at the least")
+check(#wrap("", 50, measure) == 1, "an empty line is one empty row")
 
 -- Walking over: no window until the person has arrived.
 check(UI.window() == nil, "no window before a conversation")

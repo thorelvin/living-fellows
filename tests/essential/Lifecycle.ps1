@@ -1219,6 +1219,27 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCApiPeople13.lua'),
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_scenarios_harness.lua')) }
+@{ Name = 'scenario-window'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCScenarios.lua'),
+    (Join-Path $ProjectRoot 'tests/ui/scenario_ui_fixture.lua')) + @(
+    'shared/ISBaseObject.lua', 'shared/luautils.lua', 'client/ISUI/ISUITextureGetter.lua',
+    'client/ISUI/Layout/ISDock.lua', 'client/ISUI/Layout/ISBounds.lua', 'client/ISUI/Style/ISBrush.lua',
+    'client/ISUI/Style/ISStyle.lua', 'client/ISUI/Style/UIHorizontalAlignment.lua',
+    'client/ISUI/ISUIElement.lua', 'client/ISUI/ISPanel.lua',
+    'client/ISUI/ISPanelJoypad.lua', 'client/ISUI/ISButton.lua', 'client/ISUI/ISScrollBar.lua',
+    'client/ISUI/ISScrollingListBox.lua', 'client/ISUI/Gamepad/JoyPadSetup.lua' |
+    ForEach-Object { Join-Path (Join-Path $GameRoot 'media/lua') $_ }) + @(
+    (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCScenarioUI.lua'),
+    (Join-Path $ProjectRoot 'tests/ui/scenario_ui_harness.lua')) }
 @{ Name = 'people-escort-locks'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -1376,6 +1397,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCPositioning.lua'),
     (Join-Path $Client 'SCAddonDialogue.lua'),
     (Join-Path $ProjectRoot 'tests/ui/addon_dialogue_ui_fixture.lua'),
+    (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCAddonDialogueUI.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),

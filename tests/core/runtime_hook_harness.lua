@@ -108,10 +108,14 @@ check(SC.State.active == false
     and string.find(tostring(SC.State.disabledReason), "native companion teardown", 1, true) ~= nil,
     "failed native teardown disables runtime with an actionable reason")
 SC.Actor.disposeResult = true
+local storyWindowClosed = 0
+SC.ScenarioUI = { reset = function() storyWindowClosed = storyWindowClosed + 1 end }
 check(SC.Runtime.reset(true) == true
     and SC.Registry.resetCalls == registryResetsBeforeFailure + 1
     and SC.Actor.resetCalls == actorResetsBeforeFailure + 1,
     "verified cleanup retry allows the reset transaction to commit")
+check(storyWindowClosed == 1, "leaving a world takes the story window along")
+SC.ScenarioUI = nil
 
 -- Vararg/return safety (review 1.3): the wrappers must forward every argument and
 -- preserve every return value, so a Build update or another mod that adds

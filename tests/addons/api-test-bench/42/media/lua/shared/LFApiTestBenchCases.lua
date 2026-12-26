@@ -433,6 +433,18 @@ row { id = "lf.scenarios.current", since = "1.4", plan = "all", loadRow = true, 
         or "this world was never asked: only a brand-new one is")
 end }
 
+-- The world stands still while LF's window asks, so a bench running in the
+-- game must find an answer.
+row { id = "the story window", since = "1.4", plan = "all",
+    hint = "Make a new world with the bench on: LF asks how the story starts", run = function(t)
+    local name, state = lf.scenarios.current()
+    if state == "not_offered" then
+        t.skip("this world was made before the bench was added; a new world asks the question")
+    end
+    t.check(state == "chosen" or state == "none", "the world runs with the question still " .. tostring(state))
+    t.note(state == "none" and "answered: on your own" or "answered: " .. tostring(name or "another add-on's story"))
+end }
+
 row { id = "lf.timedActions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "timedActions.define")
     C.refusedAtLoad(t, "timedActions.define:bad", "timed_action_invalid")
@@ -1370,7 +1382,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("scenario choice window", "Q9b", "0.27.476")
 C.planned("debug try-now tools", "Q10", "0.27.477")
 C.planned("add-on health report", "Q10", "0.27.477")
 -- A field, not a call: nothing to detect, so Q10 replaces this row.

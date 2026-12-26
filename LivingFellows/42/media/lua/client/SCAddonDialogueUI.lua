@@ -9,6 +9,7 @@
 -- SC.AddonDialogue.current(); every click goes back through choose().
 require "ISUI/ISCollapsableWindowJoypad"
 require "ISUI/ISButton"
+require "SCUIFormat"
 require "SCAddonDialogue"
 local SC = LivingFellows
 local UI = {}
@@ -26,25 +27,6 @@ local COLORS = {
 
 local window
 
--- Lines no wider than width: words fill a line greedily; a word wider than
--- the whole line stands on a line of its own.
-function UI.wrap(text, width, measure)
-    local lines, line = {}, nil
-    for word in string.gmatch(text, "%S+") do
-        if not line then
-            line = word
-        elseif measure(line .. " " .. word) > width then
-            lines[#lines + 1] = line
-            line = word
-        else
-            line = line .. " " .. word
-        end
-    end
-    if line then lines[#lines + 1] = line end
-    if #lines == 0 then lines[1] = "" end
-    return lines
-end
-
 -- Where everything goes for a view, below a title bar of top pixels: rows
 -- of text { text, y, color }, then one button { index, lines, y, height }
 -- per visible choice in order, and the window's height.
@@ -52,7 +34,7 @@ function UI.layout(view, width, top, lineHeight, measure)
     local inner = width - PAD * 2
     local rows, buttons, y = {}, {}, top + PAD
     for _, line in ipairs(view.text) do
-        for _, piece in ipairs(UI.wrap(line, inner, measure)) do
+        for _, piece in ipairs(SC.UIFormat.wrap(line, inner, measure)) do
             rows[#rows + 1] = { text = piece, y = y, color = COLORS.text }
             y = y + lineHeight
         end
@@ -61,14 +43,14 @@ function UI.layout(view, width, top, lineHeight, measure)
     if view.refused then
         y = y + GAP / 2
         local refusal = SC.GameplayUtil.text(REFUSED_KEY, REFUSED_TEXT)
-        for _, piece in ipairs(UI.wrap(refusal, inner, measure)) do
+        for _, piece in ipairs(SC.UIFormat.wrap(refusal, inner, measure)) do
             rows[#rows + 1] = { text = piece, y = y, color = COLORS.refused }
             y = y + lineHeight
         end
     end
     y = y + GAP
     for _, choice in ipairs(view.choices) do
-        local lines = UI.wrap(choice.label, inner - BUTTON_PAD * 2, measure)
+        local lines = SC.UIFormat.wrap(choice.label, inner - BUTTON_PAD * 2, measure)
         local height = #lines * lineHeight + BUTTON_PAD * 2
         buttons[#buttons + 1] = { index = choice.index, lines = lines, y = y, height = height }
         y = y + height + GAP
