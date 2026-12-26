@@ -803,6 +803,8 @@ function Needs.assess(actor, runtime)
     -- foods. Do not release duty after the first bite drops below the 70%
     -- admission threshold. Orders/travel still own whether eating is allowed.
     local hungerThreshold = U().config("needsHungerThreshold")
+    local hungerUrgent = hunger >= U().config("needsHungerEmergency")
+    if not hungerUrgent then state.lastStarvingReportAt = nil end
     local commands = needsCommands(actor)
     local atBase = commands.order == "base_duty" and not commands.expeditionMember
         and not commands.expeditionMoving and SC.BaseLife
@@ -821,9 +823,8 @@ function Needs.assess(actor, runtime)
             or (state.thirstSupplyMissing == true and thirst >= (U().config("needsThirstThreshold"))),
         hungry = hunger >= hungerThreshold or state.baseMeal == true,
         thirsty = thirst >= (U().config("needsThirstThreshold")),
-        emergency = hunger >= (U().config("needsHungerEmergency"))
-            or thirst >= (U().config("needsThirstEmergency")),
-        hungerEmergency = hunger >= (U().config("needsHungerEmergency")),
+        emergency = hungerUrgent or thirst >= (U().config("needsThirstEmergency")),
+        hungerEmergency = hungerUrgent,
         thirstEmergency = thirst >= (U().config("needsThirstEmergency")),
         exhausted = fatigue >= (U().config("needsFatigueEmergency")),
         active = active or state.pee ~= nil,
@@ -1715,7 +1716,9 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
     local function consume()
         state.foodSearchSince=nil
         local accepted,why=eat(actor,carried,assessment.hunger)
-        if accepted then state.foodTier,state.foodRetryAt=nil,nil
+        if accepted then
+            state.foodTier,state.foodRetryAt=nil,nil
+            state.lastStarvingReportAt=nil
         else
             state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
             state.foodRejected[carried]=current+10000
@@ -1768,6 +1771,42 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
     end
     if status=="error" then return true,"finding_reachable_food" end
     return false,why
+end
+
+local function starvationDetail(reader, ...)
+    if type(reader) ~= "function" then return nil end
+    local ok, value = pcall(reader, ...)
+    if ok then return value end
+end
+
+local function reportStarving(actor, state, assessment, reason)
+    if reason ~= "safe_food_unavailable" and reason ~= "camp_storage_unavailable"
+        and reason ~= "trip_food_unavailable" then return end
+    if not hungerEmergency(assessment) then return end
+    local report = SC.Diagnostics and SC.Diagnostics.report
+    if type(report) ~= "function" then return end
+    local current = U().nowMs()
+    if state.lastStarvingReportAt and current - state.lastStarvingReportAt < 600000 then return end
+    local id = starvationDetail(U().idOf, actor)
+    if id == nil then return end
+
+    local body = U().call(actor, "getBodyDamage")
+    local health = tonumber((U().call(body, "getOverallBodyHealth")))
+    local healthText = health and health > -math.huge and health < math.huge
+        and string.format("%.0f", health) or "unknown"
+    local base = SC.BaseLife or {}
+    local atCamp = starvationDetail(base.isInside, actor) == true
+    local rows = starvationDetail(base.storageRows, nil, true)
+    local count = type(rows) == "table" and #rows or 0
+    local unreadable = 0
+    for index = 1, math.min(count, 64) do
+        if not starvationDetail(base.resolveContainer, rows[index]) then unreadable = unreadable + 1 end
+    end
+    local message = string.format("hungry and no food found: hunger %.2f, health %s, at camp %s, reason %s, marked storage %s, not readable %d",
+        assessment.hunger, healthText, atCamp and "yes" or "no", reason,
+        count > 64 and "64+" or tostring(count), unreadable)
+    state.lastStarvingReportAt = current
+    pcall(report, "starving", id, message, nil, true)
 end
 
 function Needs.update(actor, player, runtime, options)
@@ -1893,6 +1932,7 @@ function Needs.update(actor, player, runtime, options)
         if handled then return track(handled,why) end
         foodReason=why
         state.hungerSupplyMissing=why=="safe_food_unavailable" or nil
+        reportStarving(actor, state, assessment, why)
     elseif not assessment.hungry then
         state.foodTier,state.foodRetryAt,state.foodPending,state.hungerSupplyMissing=nil,nil,nil,nil
         state.foodSearchSince=nil

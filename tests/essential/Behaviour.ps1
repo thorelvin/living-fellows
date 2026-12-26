@@ -3645,6 +3645,9 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $Gameplay 'needs_priority_harness.lua')) }
 @{ Name = 'reading-session'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),

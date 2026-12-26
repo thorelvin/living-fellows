@@ -593,4 +593,139 @@ function SC_TEST_SUPPLY_BUDGET.run()
     SC.BaseLife.storageReserve,SC.BaseLife.availableCountExact,SC.BaseLife.availableCount=oldReserve,oldExact,oldCount
     SC_TEST_REPORT="CAMP_SUPPLY_BUDGET_PASS checks="..checks
 end
+do
+    local failures = {}
+    local function expect(value, message)
+        checks = checks + 1
+        if not value then failures[#failures + 1] = message end
+    end
+    local base, encounter = SC.BaseLife, SC.Encounter
+    local storageRows, resolveContainer, isInside = base.storageRows, base.resolveContainer, base.isInside
+    local originalPrint, timestamp, originalCall = print, getTimestampMs, SC.GameplayUtil.call
+    local console, listed, resolved, wrongListing = {}, 0, 0, false
+    local key = "starving:test-companion"
+    local function reportCount()
+        local entry = SC.Diagnostics.snapshot()[key]
+        return entry and entry.count or 0
+    end
+    local function setup()
+        reset()
+        SC.Diagnostics.reset()
+        console, listed, resolved, wrongListing = {}, 0, 0, false
+        a.values.HUNGER = .86
+    end
+    SC.GameplayUtil.idOf = function(who) return who == a and "test-companion" or "other-companion" end
+    SC.GameplayUtil.call = SC.Call.value
+    getTimestampMs = function() return now end
+    print = function(message)
+        if string.find(message, "[LivingFellows][starving:", 1, true) == 1 then
+            console[#console + 1] = message
+        else
+            originalPrint(message)
+        end
+    end
+    function a:getBodyDamage() return { getOverallBodyHealth = function() return 41.4 end } end
+    base.storageRows = function(category, withdrawals)
+        listed = listed + 1
+        wrongListing = wrongListing or category ~= nil or withdrawals ~= true
+        return storageRows(category, withdrawals)
+    end
+    base.resolveContainer = function(row)
+        resolved = resolved + 1
+        if row.unloaded then error("storage fixture unavailable") end
+        return resolveContainer(row)
+    end
+
+    setup()
+    tick(3)
+    expect(reportCount() == 0, "pending food tiers produce no starvation report")
+    for index = 1, 4 do storage(10 + index, 10, 0, {}) end
+    rows[5] = { x = 15, y = 10, z = 0 }
+    rows[6] = { x = 16, y = 10, z = 0, unloaded = true }
+    local excluded = storage(17, 10, 0, {}); excluded.withdrawals = false
+    listed, resolved, wrongListing = 0, 0, false
+    local handled, reason = update()
+    local prefix = "hungry and no food found: hunger 0.86, health 41, at camp yes, reason "
+    local expected = prefix .. "safe_food_unavailable, marked storage 6, not readable 2"
+    local entry = SC.Diagnostics.snapshot()[key] or {}
+    expect(not handled and reason == "safe_food_unavailable" and entry.lastMessage == expected
+        and console[1] == "[LivingFellows][" .. key .. "] " .. expected,
+        "starvation writes the exact console message")
+    expect(string.find(entry.lastMessage or "", "not readable 2", 1, true) ~= nil,
+        "starvation counts both a missing container and a failed container lookup as unreadable")
+    expect(listed == 1 and resolved == 6 and not wrongListing,
+        "starvation lists withdrawal markers once and checks each listed container")
+
+    local clipboard, oldClipboard = nil, Clipboard
+    Clipboard = { setClipboard = function(value) clipboard = value end }
+    local copied, _, report = SC.Support.copySummary(true)
+    Clipboard = oldClipboard
+    expect(copied and clipboard == report and string.find(clipboard or "",
+        "Diagnostic " .. key .. ": closed, count 1, last " .. expected, 1, true) ~= nil,
+        "the copied support report includes the full starvation entry")
+    expect(SC.Support.snapshot().diagnostics.open == 0 and entry.consecutiveFailures == 0,
+        "a starvation report opens no Support circuit")
+
+    SC.Encounter = { cancelPlayerSupply = encounter.cancelPlayerSupply }
+    now = now + 599999
+    update()
+    expect(reportCount() == 1 and #console == 1, "starvation stays quiet until ten real minutes pass")
+    expect(listed == 1 and resolved == 6, "the cooldown tick reads no diagnostic storage")
+    local other = actor(10, 10, 0)
+    other.values.HUNGER = .86
+    N.update(other, player, roots[other])
+    expect((SC.Diagnostics.snapshot()["starving:other-companion"] or {}).count == 1,
+        "a second companion reports during the first companion's cooldown")
+    now = now + 1
+    update()
+    expect(reportCount() == 2 and #console == 3, "starvation repeats at exactly ten real minutes")
+
+    setup()
+    update()
+    a.inventory = inventory({ food("fresh") })
+    update()
+    expect(action and action.intent.action == "eat_food" and reportCount() == 1 and listed == 1,
+        "finding and starting food produces no starvation report or storage count")
+    a.inventory = inventory(); active = false; action = nil
+    a.values.HUNGER = .85
+    tick(1)
+    expect(reportCount() == 2, "eating re-arms starvation even if hunger remains at emergency level")
+    expect(#console == 2, "the new starvation episode immediately prints to the console")
+
+    setup()
+    update()
+    a.values.HUNGER = .819
+    tick(1)
+    expect(reportCount() == 1 and listed == 1 and resolved == 0,
+        "hunger below emergency produces no starvation report or storage count")
+    a.values.HUNGER = .82
+    tick(1)
+    expect(reportCount() == 2 and #console == 2,
+        "dropping below emergency re-arms starvation at the emergency threshold")
+
+    setup()
+    atHome = false
+    function a:getBodyDamage() error("body fixture unavailable") end
+    for index = 1, 66 do rows[index] = { x = 10 + index, y = 10, z = 0 } end
+    update()
+    local capped = "hungry and no food found: hunger 0.86, health unknown, at camp no, "
+        .. "reason camp_storage_unavailable, marked storage 64+, not readable 64"
+    expect((SC.Diagnostics.snapshot()[key] or {}).lastMessage == capped and resolved == 64,
+        "starvation uses unknown health, reports 64+, and resolves at most 64 markers")
+
+    setup()
+    commands[a] = {}
+    base.isInside = function() error("camp location fixture unavailable") end
+    base.storageRows = function() error("marker listing fixture unavailable") end
+    handled, reason = update()
+    expect(not handled and reason == "camp_storage_unavailable" and reportCount() == 1,
+        "failed diagnostic lookups preserve the meal search result")
+
+    a.getBodyDamage, SC.GameplayUtil.idOf = nil, nil
+    SC.GameplayUtil.call, getTimestampMs, print = originalCall, timestamp, originalPrint
+    SC.Encounter = encounter
+    base.storageRows, base.resolveContainer, base.isInside = storageRows, resolveContainer, isInside
+    SC.Diagnostics.reset()
+    assert(#failures == 0, table.concat(failures, "; "))
+end
 SC_TEST_REPORT="NEEDS_PRIORITY_PASS checks="..checks

@@ -95,7 +95,8 @@ local function keyFor(subsystem, companionId)
     return tostring(subsystem or "core") .. ":" .. tostring(companionId or "global")
 end
 
-function diagnostics.report(subsystem, companionId, message, detail)
+-- printNow: the caller keeps its own limit, so the line skips the shared one.
+function diagnostics.report(subsystem, companionId, message, detail, printNow)
     local key = keyFor(subsystem, companionId)
     local current = nowMs()
     local entry = entries[key]
@@ -115,7 +116,7 @@ function diagnostics.report(subsystem, companionId, message, detail)
     entry.lastDetail = detail ~= nil and tostring(detail) or nil
     entry.lastAt = current
 
-    if current - entry.lastPrint >= SC.Config.get("diagnosticCooldownMs") then
+    if printNow == true or current - entry.lastPrint >= SC.Config.get("diagnosticCooldownMs") then
         entry.lastPrint = current
         rememberReportLine(subsystem, entry.lastMessage)
         local suffix = entry.lastDetail and (": " .. entry.lastDetail) or ""
