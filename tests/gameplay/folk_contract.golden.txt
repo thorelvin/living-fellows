@@ -112,8 +112,8 @@ reach|<definition owner>|pulse|SCOddballs.Oddballs.pulseGroup|callModule
 reach|<definition owner>|pulseRecruited|SCOddballs.Oddballs.pulse|callModule
 reach|<definition owner>|radioOffer|SCOddballDistressRadio.Radio.pulse|member
 reach|<definition owner>|radioRespond|SCOddballDistressRadio.Radio.answer|member
-reach|<definition owner>|siteFor|SCOddballs.Oddballs.debugSpawnRandom|member
 reach|<definition owner>|siteFor|SCOddballs.Oddballs.pulse|member
+reach|<definition owner>|siteFor|SCOddballs.debugSpawn|member
 reach|<definition owner>|siteFor|SCOddballs.outdoorSiteFor|member
 reach|<definition owner>|siteFor|SCOddballs.siteForResident|member
 reach|<definition owner>|siteFor|SCOddballs.siteRules.debugForSquare|member
@@ -338,6 +338,7 @@ reach|OddballKit|livingActor|SCOddballSoldier.actorFor|member
 reach|OddballKit|livingActor|SCOddballWade.Wade.action|member
 reach|OddballKit|livingActor|SCOddballWade.Wade.menuOptions|member
 reach|OddballKit|livingActor|SCOddballWade.Wade.pulse|member
+reach|OddballKit|livingActor|SCOddballs.Oddballs.debugStartOver|member
 reach|OddballKit|loadFirearm|SCOddballAmos.Amos.onSpawn|member
 reach|OddballKit|loadFirearm|SCOddballCecil.Cecil.onSpawn|member
 reach|OddballKit|loadFirearm|SCOddballDefenseLeague.League.onSpawn|member

@@ -140,13 +140,22 @@ function Groups.template(id)
     return byId[id]
 end
 
+-- The template when nothing but its days can hold the group back.
+function Groups.startable(id)
+    local template = byId[id]
+    if not template then return nil, "group_unknown" end
+    if state.created[id] then return nil, "group_already_created" end
+    local kind = KINDS[template.kind]
+    if U().config(kind.config) ~= true then return nil, kind.off end
+    if ownerPresent and ownerPresent(template.owner) == false then return nil, "addon_disabled" end
+    return template
+end
+
 -- Whether the group may appear now. day: the world day.
 function Groups.ready(template, day)
     if type(template) ~= "table" or byId[template.id] ~= template then return false, "group_unknown" end
-    if state.created[template.id] then return false, "group_already_created" end
-    local kind = KINDS[template.kind]
-    if U().config(kind.config) ~= true then return false, kind.off end
-    if ownerPresent and ownerPresent(template.owner) == false then return false, "addon_disabled" end
+    local startable, reason = Groups.startable(template.id)
+    if not startable then return false, reason end
     day = day or worldDay()
     if template.firstDay and day < template.firstDay then return false, "first_day_not_reached" end
     if template.lastDay and day > template.lastDay then return false, "last_day_passed" end
@@ -280,6 +289,27 @@ function Groups.status(id)
     local anchor = type(group.house) == "table" and group.house.anchor
     if type(anchor) == "table" then status.home = { x = anchor.x, y = anchor.y, z = anchor.z } end
     return status
+end
+
+-- The add-on debug menu's Remove and start over. Someone who joined the
+-- player, is on trial with them or is their prisoner keeps the group as it is.
+function Groups.debugStartOver(id, player)
+    if not U().debugMode() then return false, "debug_mode_required" end
+    if not byId[id] then return false, "group_unknown" end
+    local entry, group = savedGroup(id)
+    if not entry then return false, "not_appeared" end
+    if group then
+        for _, member in ipairs(group.members or {}) do
+            local with = memberStatus(group, member).state
+            if with == "recruited" or with == "prisoner" or member.away == "recruitment_trial" then
+                return false, "joined_player"
+            end
+        end
+        local removed, reason = SC.Factions.debugRemoveAddonGroup(group, player)
+        if not removed then return false, reason end
+    end
+    state.created[id] = nil
+    return true
 end
 
 -- A placed group holds its house (and its home protection) while it lives

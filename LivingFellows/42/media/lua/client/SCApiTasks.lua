@@ -96,6 +96,7 @@ function Host.appendSupportSummary(lines)
             and reportPerformance.systemMinuteRate("api.jobs." .. record.id) or 0
         lines[#lines + 1] = string.format("API work %s: %d jobs, %d activities, plan %.3f ms/game minute",
             record.id, record.boundJobs or 0, record.boundActivities or 0, planRate)
+        if SC.ApiHealth then lines[#lines + 1] = SC.ApiHealth.line(record) end
         if record.tripSearches then
             lines[#lines + 1] = string.format("API Search %s: %d bound of %d",
                 record.id, record.boundSearches or 0, #record.tripSearches)

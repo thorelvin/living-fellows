@@ -293,6 +293,10 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
 
 @{ Name = 'api-downtime-runtime'; Extended = $true; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
+    (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
     (Join-Path $Client 'SCApiDowntime.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiJobs.lua'),

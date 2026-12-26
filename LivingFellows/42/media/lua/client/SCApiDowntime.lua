@@ -34,7 +34,7 @@ local function bindTemplate(record, entry)
     end
     return defineAddon({
         kind = entry.kind, label = entry.label, family = entry.family, place = entry.place, pose = entry.pose,
-        durationMs = entry.durationMs, cooldownMs = entry.cooldownMs,
+        durationMs = entry.durationMs, cooldownMs = entry.cooldownMs, priority = entry.priority,
         candidate = function(companionId) return candidate(record, entry, companionId) end,
         finish = finish,
     })

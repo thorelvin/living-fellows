@@ -12,6 +12,7 @@ client/SCApiPlaces.lua	api	Public watched spots and place words
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
 client/SCApiDowntime.lua	api	Bound add-on downtime selection and deferred finish delivery
 client/SCApiEvents.lua	api	Queued public lifecycle events
+client/SCApiHealth.lua	api	Callback health for the support report, and the add-on rows for LF's own tools
 client/SCApiInventory.lua	api	Public companion item exchange and receipts
 client/SCApiJobs.lua	api	Bound add-on job planning and settlement
 client/SCApiPeople13.lua	api	Public person lifecycle bindings

@@ -1147,22 +1147,26 @@ function Offers.logistics(context)
         -- starts for an expedition member, whose mission owns them, and never
         -- takes a worker off a work order, which scores below it (a barricade
         -- worker shelved logs and pasta for minutes with its job in hand).
-        -- Direct orders (Move Here, Check Room, Interact) score below it too:
-        -- a companion sent somewhere shelved item by item until the order's
-        -- time ran out (found by the API test bench, 0.27.465).
+        -- A direct order (Move Here, Check Room, Interact) scores below all of
+        -- it, so every trip to storage and every chore waits: a companion sent
+        -- somewhere shelved item by item, or stocked a medic's kit, until the
+        -- order's time ran out (found by the API test bench, 0.27.465 and
+        -- 0.27.477).
         -- An expedition owns its cargo and route, including when overweight.
         -- Home unloading/loan returns resume after the mission releases them.
-        local shelvingBarred = commands.recruited
-                and (commands.order == "stay" or commands.order == "guard"
-                    or commands.order == "work" or commands.order == "move_to"
-                    or commands.order == "check_room" or commands.order == "interact")
-        local routineShelving = ok and type(load) == "table"
-            and type(load.surplus) == "table" and load.surplus.shelveOnly == true
+        local order = commands.order
+        local direct = order == "move_to" or order == "check_room" or order == "interact"
+        local routine, urgent = false, false
+        if ok and type(load) == "table" then
+            routine = type(load.surplus) == "table" and load.surplus.shelveOnly == true
+            urgent = load.overloaded or load.fieldReturnCleanup == true or load.fieldReturnCargo == true
+                or load.giftPending == true or load.weaponReady == true
+        end
+        local waits = commands.recruited and not urgent
+            and (direct or routine and (order == "stay" or order == "guard" or order == "work"))
         if ok and load and load.shouldManage and commands.temporaryStay ~= true
-            and not (shelvingBarred and routineShelving)
-            and (load.overloaded or load.fieldReturnCleanup == true
-            or load.fieldReturnCargo == true or load.giftPending == true
-            or load.weaponReady == true
+            and not waits
+            and (urgent
             or not (commands.recruited and commands.order == "follow")
             or isCandidateLeaderSettled(context)) then
             -- Overload beats routine follow/work, but never urgent medicine,

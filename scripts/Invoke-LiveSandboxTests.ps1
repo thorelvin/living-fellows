@@ -344,6 +344,13 @@ param(
     # chosen one from a start or answer run; existing uses an ordinary seed save.
     [ValidateSet('', 'start', 'ask', 'none', 'answer', 'chosen', 'existing')]
     [string]$ScenarioProbe = '',
+    # API 1.4 author tools (0.27.477): debug runs the game with -debug and uses the add-on debug menu;
+    # normal checks that an ordinary game has none of it. Both read the Support page and the report.
+    [ValidateSet('', 'debug', 'normal')]
+    [string]$AddonToolsProbe = '',
+    # A direct order comes before chores (0.27.477): a resident on the way to the literature shelf is told to
+    # move here, and must come at once.
+    [switch]$OrderChoreProbe,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -2413,6 +2420,8 @@ $config = @(
     ('addon_npc_probe=' + ($AddonNpcProbe.IsPresent -or $AddonNpcChase.IsPresent).ToString().ToLowerInvariant()),
     ('addon_npc_chase=' + $AddonNpcChase.IsPresent.ToString().ToLowerInvariant()),
     ('scenario_mode=' + $ScenarioProbe),
+    ('addon_tools_mode=' + $AddonToolsProbe),
+    ('order_chore_probe=' + $OrderChoreProbe.IsPresent.ToString().ToLowerInvariant()),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
@@ -2640,6 +2649,8 @@ $manifest = [ordered]@{
     addonNpcProbe = $AddonNpcProbe.IsPresent
     addonNpcChase = $AddonNpcChase.IsPresent
     scenarioProbe = $ScenarioProbe
+    addonToolsProbe = $AddonToolsProbe
+    orderChoreProbe = $OrderChoreProbe.IsPresent
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -2732,7 +2743,7 @@ if ($PrepareOnly) {
 
 $argumentLine = '-cachedir="' + $CacheRoot + '" -nosound -novoip -debuglog=+General,+Lua'
 if ($EngineSound) { $argumentLine = $argumentLine.Replace(' -nosound','') }
-if ($DrivingTurnSide -or $DrivingCalibrationProbe -or $HomeTripProbe -or $ViewCutawayProbe -or $ExpeditionCompatibilityProbe -or $SplitScreenOnly -or $PersonaPlayProbe -or $PersonaDiscoveryProbe -or
+if ($AddonToolsProbe -eq 'debug' -or $DrivingTurnSide -or $DrivingCalibrationProbe -or $HomeTripProbe -or $ViewCutawayProbe -or $ExpeditionCompatibilityProbe -or $SplitScreenOnly -or $PersonaPlayProbe -or $PersonaDiscoveryProbe -or
     ($WoodExpeditionProbe -and $WoodExpeditionCrewSize -eq 3)) { $argumentLine += ' -debug' }
 if ($NoSteam) { $argumentLine += ' -nosteam' }
 $autoGateAgent = -not $SteamLaunch -and -not $ExternalUiControl
@@ -3228,7 +3239,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
-    $ScenarioProbe -or
+    $ScenarioProbe -or $AddonToolsProbe -or $OrderChoreProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

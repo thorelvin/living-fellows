@@ -665,6 +665,32 @@ world({ modData = { LF_AddonsV1 = { schema = 9, addons = {} } } })
 check(select(2, state(one)) == "not_offered" and modData.LF_AddonsV1.schema == 9 and saved() == nil,
     "neither is anything asked when the add-on store is unreadable")
 
+-- The add-on debug menu's Offer the story choice again (0.27.477).
+local debugMode = false
+function isDebugEnabled() return debugMode end
+world({ document = { companions = {} } })
+check(select(2, state(one)) == "not_offered" and select(2, S.debugOffer()) == "debug_mode_required"
+    and saved() == nil and not S.offer(), "outside debug mode an old world isn't asked")
+debugMode = true
+check(S.count() == 8 and S.debugOffer() == true and S.offer() and saved().state == "waiting"
+    and select(2, state(one)) == "waiting", "in debug mode it is, at once: " .. S.count())
+check(S.choose("sc.two:pair") == true and select(2, S.debugOffer()) == "story_starting"
+    and saved().state == "chosen", "not again while the story's people are on the way")
+pulse(6, 5000)
+check(count(people) == 2 and #heard == 1, "they come")
+local second = count(tickets)
+check(S.debugOffer() == true and saved().state == "waiting" and saved().people == nil and S.offer(),
+    "then the question can come again")
+check(S.choose("sc.two:pair") == true, "and the same story picked")
+pulse(6, 5000)
+check(count(people) == 2 and count(tickets) == second and #heard == 2
+    and heard[2].event.people[1].outcome == "spawned", "the people who are here already are not made twice: "
+    .. count(people) .. " " .. count(tickets) .. " " .. #heard)
+check(S.debugOffer() == true and S.choose(nil) == true and saved().state == "none" and S.debugOffer() == true
+    and S.offer(), "also after choosing none")
+world({ modData = { LF_AddonsV1 = { schema = 9, addons = {} } } })
+check(select(2, S.debugOffer()) == "save_storage_unavailable" and not S.offer(), "not when the answer couldn't be saved")
+
 -- A disabled add-on's stories are not listed; with none left, no question.
 world()
 local function recordOf(wanted)
@@ -679,6 +705,8 @@ for index = 3, 6 do Host.disable(recordOf("sc.x" .. index), "scenarios", "test")
 Host.disable(recordOf("sc.two"), "scenarios", "test")
 check(S.offer() == nil and select(2, S.current()) == "not_offered" and F.wants(),
     "with no story left there is no question, and the first visitor doesn't wait")
+check(S.count() == 0 and select(2, S.debugOffer()) == "no_stories", "nor from the debug menu")
+debugMode = false
 world()
 check(saved() == nil, "and a new world without stories keeps no record")
 

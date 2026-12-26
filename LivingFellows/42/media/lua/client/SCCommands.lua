@@ -758,6 +758,22 @@ local function temporaryStaySuperseded(actor, state)
     end
 end
 
+-- What every new order ends: rest and pastimes, work, searching and storage.
+local function stopActivity(actor)
+    if SC.Downtime and type(SC.Downtime.cancel) == "function" then
+        SC.Call.checked("commands", "command-downtime", SC.Downtime.cancel, actor, "command")
+    end
+    if SC.Decision and type(SC.Decision.cancelWork) == "function" then
+        SC.Call.checked("commands", "command-work", SC.Decision.cancelWork, actor, "new_command")
+    end
+    if SC.Encounter and type(SC.Encounter.cancelScavenge) == "function" then
+        SC.Call.checked("commands", "command-scavenge", SC.Encounter.cancelScavenge, actor, "new_command")
+    end
+    if SC.Logistics and type(SC.Logistics.reset) == "function" then
+        pcall(SC.Logistics.reset, actor)
+    end
+end
+
 local function markCommand(actor, entry, state)
     state.commandSerial = (state.commandSerial or 0) + 1
     if state.addonIntent and state.addonIntent.order == state.order then
@@ -775,18 +791,7 @@ local function markCommand(actor, entry, state)
         local episode = SC.Autonomy.episodeStatus(actor)
         if episode and episode.paused then SC.Autonomy.interrupt(actor, "new_command") end
     end
-    if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-        SC.Call.checked("commands", "command-downtime", SC.Downtime.cancel, actor, "command")
-    end
-    if SC.Decision and type(SC.Decision.cancelWork) == "function" then
-        SC.Call.checked("commands", "command-work", SC.Decision.cancelWork, actor, "new_command")
-    end
-    if SC.Encounter and type(SC.Encounter.cancelScavenge) == "function" then
-        SC.Call.checked("commands", "command-scavenge", SC.Encounter.cancelScavenge, actor, "new_command")
-    end
-    if SC.Logistics and type(SC.Logistics.reset) == "function" then
-        pcall(SC.Logistics.reset, actor)
-    end
+    stopActivity(actor)
 end
 
 local function resolve(id)
@@ -1493,11 +1498,38 @@ local function resolvedMoveMode(state, player)
     return state.moveMode == "copy" and "walk" or state.moveMode
 end
 
+-- Moves, room checks and doors ask Navigation at once, which refuses while an
+-- activity holds the companion. So they end it first, as Follow does once it is
+-- accepted. Anything above routine work (treatment, driving, survival, another
+-- player action) keeps its owner, and the order is refused. A resident who
+-- cannot stop this instant gets the order as soon as they can.
+local function freeForOrder(actor, state, action)
+    local service = SC.ActionSupervisor
+    if type(service) ~= "table" or type(service.movementPermission) ~= "function" then return true end
+    local free, reason = service.movementPermission(actor, action, { action = action })
+    if free == true then return true end
+    local held, routine = service.current(actor), service.Priority.WORK
+    if not held or held.priority > routine then return false, reason end
+    local later = state.order == "base_duty" and "base_duty_release" or nil
+    if later and SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
+        local called, stopped, why = SC.Call.checked("commands", "command-camp-work",
+            SC.BaseWork.cancel, actor, "new_command")
+        if not called or stopped ~= true then return false, called and why or stopped, later end
+    end
+    stopActivity(actor)
+    if service.current(actor) == held then service.cancel(actor, "new_command", routine + 1) end
+    free, reason = service.movementPermission(actor, action, { action = action })
+    if free == true then return true end
+    return false, reason, later
+end
+
 local function handleMoveTo(actor, entry, state, payload, player)
     local target = commandTarget(payload)
     local square = U().loadedSquare(target)
     if not square or not U().isSquareFree(square) then return false, "invalid_destination" end
     if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
+    local free, held, later = freeForOrder(actor, state, "ordered_move")
+    if not free then return false, held, later end
     local accepted, status = SC.Navigation.request(actor, square,
         resolvedMoveMode(state, player), {
         action = "ordered_move",
@@ -1525,6 +1557,8 @@ local function handleDoor(actor, entry, state, payload, player, action)
         local square = U().squareOf(object)
         if not square then return false, "invalid_door" end
         if type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
+        local free, held, later = freeForOrder(actor, state, "approach_interaction")
+        if not free then return false, held, later end
         local accepted, status = SC.Navigation.request(actor, square,
             resolvedMoveMode(state, player), {
             action = "approach_interaction",
@@ -1546,6 +1580,8 @@ local function handleDoor(actor, entry, state, payload, player, action)
         return true, status or "approaching_interaction"
     end
     if type(SC.Navigation.interact) ~= "function" then return false, "navigation_unavailable" end
+    local free, held, later = freeForOrder(actor, state, action)
+    if not free then return false, held, later end
     local accepted, status = SC.Navigation.interact(actor, object, action)
     if not accepted then return false, status or "interaction_rejected" end
     markCommand(actor, entry, state)
@@ -1584,6 +1620,8 @@ local function handleCheckRoom(actor, entry, state, payload)
     local _, _, targetZ = U().position(square)
     if math.floor(actorZ or 0) ~= math.floor(targetZ or 0) then return false, "room_check_wrong_floor" end
     if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
+    local free, held, later = freeForOrder(actor, state, "check_room")
+    if not free then return false, held, later end
     local accepted, status = SC.Navigation.request(actor, square, "sneak", {
         action = "check_room",
         orderedFloor = math.floor(targetZ or 0),

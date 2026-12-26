@@ -495,6 +495,9 @@ do
     check(readyStatus.ready == true and readyStatus.combatCollision == true
             and readyStatus.floorAttack == true and readyStatus.combatCapability == nil,
         "a fully wired bridge reports combat and floor-attack capability ready")
+    check(readyStatus.observedProtocol == SC.Identity.bridgeProtocol
+            and readyStatus.expectedProtocol == SC.Identity.bridgeProtocol,
+        "a working bridge names its protocol: " .. tostring(readyStatus.observedProtocol))
     SCBridge.combatDegraded = true
     local degradedStatus = SC.Actor.bridgeStatus(true)
     check(degradedStatus.combatCollision == false

@@ -58,6 +58,7 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCUIAddonList.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $Essential 'interface_commands.lua'),
     (Join-Path $UI 'SCUIAttentionTests.lua'),
@@ -65,6 +66,7 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCUICrisisControlsTests.lua'),
     (Join-Path $UI 'SCUISocialTests.lua'),
     (Join-Path $UI 'SCUITalkTopicsTests.lua'),
+    (Join-Path $UI 'addon_list_page_tests.lua'),
     (Join-Path $UI 'SCHomeTripObservationTests.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
@@ -169,6 +171,10 @@ $interfaceContextFiles = @(
 )
 @{ Name = 'interface-context-menu-lifecycle'; Files = $interfaceContextFiles + @(
     (Join-Path $UI 'SCContextMenuTests.lua')
+) }
+@{ Name = 'interface-addon-debug-menu'; Files = $interfaceContextFiles + @(
+    (Join-Path $Client 'SCAddonDebug.lua'),
+    (Join-Path $UI 'addon_debug_menu_harness.lua')
 ) }
 @{ Name = 'interface-grid-radio-context'; Files = $interfaceContextFiles + @(
     (Join-Path $UI 'SCGridRadioContextTests.lua')

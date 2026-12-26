@@ -4569,13 +4569,10 @@ function siteRules.debugForSquare(definition, square, player, name, building, vi
     return siteForResident(square, player, definition, name, true)
 end
 
--- A private playtest control: skip the calendar and encounter cap, but still
--- place an unused character at a real, safe landmark. It never clears the
--- unique ledger, so clicking repeatedly cannot duplicate a character.
-function Oddballs.debugSpawnRandom(player)
-    if not SC.Config or U().config("debugSpawnEnabled") ~= true then
-        return false, "debug_tools_disabled"
-    end
+-- Skip the calendar and encounter cap, but still place an unused character at
+-- a real, safe landmark. It never clears the unique ledger, so clicking
+-- repeatedly cannot duplicate a character. wanted: only this one.
+local function debugSpawn(player, wanted)
     if state.disabled then return false, "oddball_state_quarantined" end
     if (type(isClient) == "function" and isClient() == true)
         or (type(isServer) == "function" and isServer() == true) then
@@ -4589,22 +4586,22 @@ function Oddballs.debugSpawnRandom(player)
         return false, providerReason or "actor_provider_unavailable"
     end
     if state.pending ~= nil then return false, "oddball_spawn_pending" end
-    local available = 0
+    local pool = {}
     for _, definition in ipairs(definitions) do
-        if state.seeded[definition.id] == nil
-            and state.retired[definition.id] == nil then
-            available = available + 1
+        if state.seeded[definition.id] == nil and state.retired[definition.id] == nil
+            and (wanted == nil or definition.id == wanted) then
+            pool[#pool + 1] = definition
         end
     end
-    if available == 0 then return false, "all_strange_folk_used" end
+    if #pool == 0 then return false, "all_strange_folk_used" end
     local px, py, pz = U().position(player)
     if px == nil then return false, "player_position_unavailable" end
 
     local candidates, found, visitedBuildings = {}, {}, {}
-    local minimum, maximum, budget = 8, 55, 160
+    local minimum, maximum, budget = 8, 55, wanted and 640 or 160
     scanSerial = scanSerial + 1
     local carDefinition = byDispatch.vehicleSearch
-    if carDefinition and state.seeded[carDefinition.id] == nil
+    if carDefinition and wanted == nil and state.seeded[carDefinition.id] == nil
         and state.retired[carDefinition.id] == nil then
         local behavior = behaviorForDefinition(carDefinition)
         if behavior and type(behavior.siteFor) == "function" then
@@ -4631,10 +4628,8 @@ function Oddballs.debugSpawnRandom(player)
             if square then
                 local name = roomName(square)
                 local building = name and select(1, U().call(square, "getBuilding"))
-                for _, definition in ipairs(definitions) do
-                    if not found[definition.id]
-                        and state.seeded[definition.id] == nil
-                        and state.retired[definition.id] == nil then
+                for _, definition in ipairs(pool) do
+                    if not found[definition.id] then
                         local site = siteRules.debugForSquare(
                             definition, square, player, name, building, visitedBuildings)
                         if site then
@@ -4644,7 +4639,7 @@ function Oddballs.debugSpawnRandom(player)
                         end
                     end
                 end
-                if #candidates >= available then break end
+                if #candidates >= #pool then break end
             end
         end
     end
@@ -4657,6 +4652,52 @@ function Oddballs.debugSpawnRandom(player)
     if not group then return false, reason or "oddball_spawn_failed" end
     state.pending = { id = choice.definition.id, groupId = group.id }
     return true, group.id
+end
+
+-- LF's own Debug tab, in private playtest builds only.
+function Oddballs.debugSpawnRandom(player)
+    if not SC.Config or U().config("debugSpawnEnabled") ~= true then
+        return false, "debug_tools_disabled"
+    end
+    return debugSpawn(player)
+end
+
+-- The add-on debug menu's Spawn near me (SCAddonDebug): a random add-on
+-- Folk. The pool's timer, its limit and firstDay don't matter.
+function Oddballs.debugSpawnAddon(player, id)
+    if not U().debugMode() then return false, "debug_mode_required" end
+    if not addonBehaviors[id] then return false, "folk_unknown" end
+    if byId[id].placed then return false, "placed_home" end
+    if state.seeded[id] ~= nil or state.retired[id] ~= nil then return false, "oddball_already_created" end
+    if U().config("oddballsEnabled") == false then return false, "oddballs_disabled" end
+    return debugSpawn(player, id)
+end
+
+-- Its Remove and start over: the Folk leaves the world and their appearance
+-- is forgotten. Someone who joined the player or is on trial stays.
+function Oddballs.debugStartOver(id, player)
+    if not U().debugMode() then return false, "debug_mode_required" end
+    if not addonBehaviors[id] then return false, "folk_unknown" end
+    local pending = state.pending and state.pending.id == id and state.pending or nil
+    if not pending and state.seeded[id] == nil and state.retired[id] == nil then return false, "not_appeared" end
+    local group = Oddballs.folkRecord(id).group
+        or pending and SC.Factions and SC.Factions.group(pending.groupId) or nil
+    local recruitment = group and type(group.recruitment) == "table" and group.recruitment.status
+    if state.retired[id] == "recruited" or recruitment == "trial"
+        or recruitment == "joined" and state.retired[id] == nil then return false, "joined_player" end
+    if group then
+        local exchange = SC.FolkExchange
+        if exchange and exchange.blocked(group)
+            and not exchange.settled(group, SC.OddballKit.livingActor(group), player) then
+            return false, "trade_unfinished"
+        end
+        local removed, reason = SC.Factions.debugRemoveAddonGroup(group, player)
+        if not removed then return false, reason end
+        pendingSetups[group.id] = nil
+    end
+    if pending then state.pending = nil end
+    state.seeded[id], state.retired[id] = nil, nil
+    return true
 end
 
 function Oddballs.export()

@@ -45,6 +45,8 @@ API_FEATURE_MEMBERS = {
     "client/SCAddonPlayer.lua": {"think", "hurt", "dropOwner"},
     "client/SCAddonFolk.lua": {"status"},
     "client/SCAddonGroups.lua": {"status"},
+    "client/SCAddonDebug.lua": {"bindRows"},
+    "client/SCUIAddonList.lua": {"bindRows"},
     "client/SCExternalNpcs.lua": {"define", "status"},
     "client/SCScenarios.lua": {"define", "current"},
     "client/SCCompanionAdjust.lua": {"adjust"},

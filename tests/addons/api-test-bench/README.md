@@ -49,6 +49,10 @@ trip events need a trip, and Quinn Bench is a Strange Folk the bench adds while
 it is installed. To test the save round trip, press Run all, save, quit, load
 the game and press Run all again.
 
+Two author tools have no row, because they aren't calls: start the game with
+`-debug` and right-click the ground for the add-on debug menu, and copy the
+support report for the bench's callback numbers (`API health`).
+
 Rows for 1.4 steps that are planned but not built yet skip and name their step.
 Once a step builds its call, its row fails until that step adds a real test.
 

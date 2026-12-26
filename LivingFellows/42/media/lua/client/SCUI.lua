@@ -5715,6 +5715,7 @@ function SCUIDetail:buildSupport(panel)
         y = self:addInformationLine(panel, y, "UI_SC_Support_DisabledReason",
             status.disabledReason)
     end
+    if SC.UIAddonList then y = SC.UIAddonList.build(self, panel, y) end
     y = self:addSection(panel, y + 4, "UI_SC_Support_Actions")
     y = self:addSupportAction(panel, y, "UI_SC_Support_Copy", "copy")
     y = self:addSupportAction(panel, y, "UI_SC_Support_Recheck", "refresh")

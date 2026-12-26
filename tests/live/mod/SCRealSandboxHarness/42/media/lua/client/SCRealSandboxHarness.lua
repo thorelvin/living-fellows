@@ -16045,6 +16045,12 @@ end
 Harness.probeScenario = function(...)
     return externalProbe("SCScenarioProbe", ...)
 end
+Harness.probeAddonTools = function(...)
+    return externalProbe("SCAddonToolsProbe", ...)
+end
+Harness.probeOrderChore = function(...)
+    return externalProbe("SCOrderChoreProbe", ...)
+end
 Harness.probeDoorProtection = function(...)
     return externalProbe("SCDoorProtectionProbe", ...)
 end
@@ -16593,6 +16599,10 @@ local function tick()
         Harness.probeAddonNpc(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "scenario_" then
         Harness.probeScenario(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 6) == "tools_" then
+        Harness.probeAddonTools(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 6) == "chore_" then
+        Harness.probeOrderChore(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "door_protect_" then
         Harness.probeDoorProtection(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 7) == "placed_" then
@@ -17673,6 +17683,10 @@ local function onGameStart()
         setPhase("addon_npc_load", Harness.startedAt)
     elseif Harness.config.scenario_mode ~= nil and Harness.config.scenario_mode ~= "" then
         setPhase("scenario_load", Harness.startedAt)
+    elseif Harness.config.addon_tools_mode ~= nil and Harness.config.addon_tools_mode ~= "" then
+        setPhase("tools_load", Harness.startedAt)
+    elseif Harness.config.order_chore_probe == "true" then
+        setPhase("chore_load", Harness.startedAt)
     elseif Harness.config.door_protection_probe == "true" then
         setPhase(Harness.config.door_protection_resume == "true" and "door_protect_resume"
             or "door_protect_load", Harness.startedAt)

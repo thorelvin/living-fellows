@@ -53,7 +53,7 @@ end
 
 -- Installed. Each refusal the kit saw must be one the bench asked for:
 -- the deliberate bad calls are addon:* and the names ending in these.
-local BAD = { bad = true, unknown = true, callback = true, ["function"] = true, again = true, ["after-data"] = true }
+local BAD = { bad = true, ["bad-priority"] = true, unknown = true, callback = true, ["function"] = true, again = true, ["after-data"] = true }
 local deliberate = 0
 for name, result in pairs(B.load) do
     local suffix = string.match(name, ":([%w%-]+)$")
@@ -137,6 +137,28 @@ local function windowRow(state)
 end
 check(windowRow("chosen") == "pass" and windowRow("none") == "pass" and windowRow("waiting") == "fail"
     and windowRow("not_offered") == "skip", "the story window row misreads the answer")
+
+-- The author tools (not calls, so no bench rows): the bench's own entries in
+-- the debug menu, its line in the support report and its place in the list.
+local stockDebug = isDebugEnabled
+isDebugEnabled = function() return false end
+check(SC.AddonDebug.enabled() == false, "the add-on debug menu is open in a normal game")
+isDebugEnabled = function() return true end
+check(SC.AddonDebug.enabled() == true, "the add-on debug menu is closed in debug mode")
+isDebugEnabled = stockDebug
+local own, people, listed
+for _, record in ipairs(SC.ApiHost.ordered()) do if record.id == B.id then own = record end end
+for _, row in ipairs(SC.ApiHealth.people()) do if row.id == B.id then people = row end end
+local names = {}
+for _, entry in ipairs(SC.AddonDebug.entries(people)) do names[#names + 1] = entry.name end
+names = table.concat(names, ", ")
+check(string.find(names, "Quinn Bench", 1, true) ~= nil, "the bench's people are missing from the debug menu: " .. names)
+local lines = {}
+SC.ApiHost.appendSupportSummary(lines)
+check(string.find(table.concat(lines, "\n"), "API health " .. B.id .. ": ", 1, true) ~= nil, "no health line for the bench")
+for _, row in ipairs(SC.ApiHealth.addons()) do if row.id == B.id then listed = row end end
+check(listed and listed.state == "working" and listed.api == "1.4", "the bench isn't listed as working")
+print("[LivingFellows/api] BENCH_TOOLS " .. names .. " | " .. SC.ApiHealth.line(own))
 
 B.rotateToken()
 check(B.saved.runs == 1 and B.saved2.token == B.saved.token, "Run all did not write both tokens")

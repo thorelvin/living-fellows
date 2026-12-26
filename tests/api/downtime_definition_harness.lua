@@ -8,6 +8,8 @@ local function check(value, description)
     assert(value, description)
 end
 
+function require() return true end
+check(Host.preview("1.4"), "the preview opens 1.4 before any add-on")
 local author = assert(API.addon({ id = ".camp.habits", name = "Fixture", version = "1", api = "1.0" }))
 local faulty = assert(API.addon({ id = "faulty.candidate", name = "Faulty Fixture", version = "1", api = "1.0" }))
 local function definition(name, place, pose)
@@ -58,6 +60,27 @@ rejects("cooldownMs", -1, "downtime_definition_invalid")
 rejects("candidate", nil, "downtime_definition_invalid")
 rejects("finish", true, "downtime_definition_invalid")
 rejects("unknownField", true, "downtime_definition_invalid")
+
+-- priority is API 1.4 (0.27.477): three words, normal without the field.
+rejects("priority", "high", "downtime_definition_invalid")
+local newer = assert(API.addon({ id = "newer.habits", name = "Newer", version = "1", api = "1.4" }))
+for _, priority in ipairs({ "low", "normal", "high" }) do
+    local spec = definition("priority-" .. priority, "seat", "work_hands")
+    spec.priority = priority
+    check(newer.downtime.define(spec) == true, "priority accepted: " .. priority)
+end
+check(newer.downtime.define(definition("priority-none", "seat", "work_hands")) == true, "priority may be left out")
+for _, priority in ipairs({ "urgent", "High", "", 39, 0, true, false, {} }) do
+    local spec = definition("priority-bad", "seat", "work_hands")
+    spec.priority = priority
+    local accepted, reason, field = newer.downtime.define(spec)
+    check(accepted == false and reason == "downtime_definition_invalid" and field == "priority",
+        "priority refused: " .. tostring(priority))
+end
+local strange = definition("priority-extra", "seat", "work_hands")
+strange.priority, strange.score = "low", 90
+local accepted, _, field = newer.downtime.define(strange)
+check(accepted == false and field == "score", "only the fields the API has")
 
 local longest = definition("duration-boundary", "seat", "work_hands")
 longest.durationMs = 1200000

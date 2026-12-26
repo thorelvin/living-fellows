@@ -200,6 +200,24 @@ function Scenarios.choose(id)
     return true
 end
 
+-- The add-on debug menu's Offer the story choice again: this world asks once
+-- more. People who already came stay; the same story chosen again finds them.
+function Scenarios.debugOffer()
+    if not U().debugMode() then return false, "debug_mode_required" end
+    if #listed() == 0 then return false, "no_stories" end
+    for _, person in ipairs(record and record.people or {}) do
+        if person.state == "waiting" or person.state == "arriving" then return false, "story_starting" end
+    end
+    local question = { version = VERSION, state = "waiting" }
+    if not write(question) then return false, "save_storage_unavailable" end
+    Scenarios.reset()
+    record = question
+    return true
+end
+
+-- How many stories the add-ons have now.
+function Scenarios.count() return #listed() end
+
 -- LF's first visitor waits for the answer and for a story's people; the
 -- first of them to join ends the visit for good (FirstMeeting.recruited).
 function Scenarios.keepsVisitorAway()

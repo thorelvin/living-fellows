@@ -126,5 +126,25 @@ check(retry.item:getContainer() == nextContainer and count(retry.container, retr
     'normal retry uses the new eligible shelf and never fills the relabeled shelf')
 unique(retry, nextContainer)
 
+-- Farm supplies and books with a shelf of their own are only ever shelved, so
+-- a direct order or a post comes before them (SCDecision, 0.27.477).
+local function surplusOf(category, item)
+    SC.Logistics.reset(); SC.BaseWork.reset(); base.reset()
+    check(base.create(f.makeSquare(20,20,0), 'Shelving ' .. category), category .. ' camp created')
+    local actor = f.actor('shelf-only-' .. category, 20, 20)
+    f.registry[actor.id] = actor
+    actor.modData.SC_Order = 'stay'
+    actor.inventory:AddItem(item)
+    local _, object = f.containerObject(f.makeSquare(21,20,0), {})
+    function object:getObjectIndex() return 0 end
+    check(base.registerStorage(object, category), category .. ' shelf registered')
+    local load = SC.Logistics.status(actor)
+    check(load.shouldManage and load.surplus and load.surplus.item == item and load.surplus.category == category,
+        category .. ' has a shelf to go to')
+    check(load.surplus.shelveOnly == true and not load.overloaded, category .. ' is shelving, not a load to get rid of')
+end
+surplusOf('farming', f.item('Base.TomatoSeed', 'Item', { displayCategory='Gardening', weight=1 }))
+surplusOf('literature', f.item('Base.Magazine', 'Literature', { displayCategory='Literature', weight=0.2 }))
+
 SC_TEST_REPORT = 'LOGISTICS_STORAGE_COMMIT_PASS checks=' .. checks
 print(SC_TEST_REPORT)

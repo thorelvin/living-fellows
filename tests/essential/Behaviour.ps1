@@ -1551,6 +1551,37 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCAddonGroups.lua'),
     (Join-Path $Gameplay 'addon_household_harness.lua')) }
 
+@{ Name = 'addon-debug'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCGroupDefinition.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballContract.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Gameplay 'addon_household_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Client 'SCPlacedSites.lua'),
+    (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCAddonGroups.lua'),
+    (Join-Path $Client 'SCAddonFolk.lua'),
+    (Join-Path $Client 'SCFolkExchange.lua'),
+    (Join-Path $Client 'SCAddonDebug.lua'),
+    (Join-Path $Gameplay 'addon_debug_harness.lua')) }
+
 @{ Name = 'addon-camps'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -3549,6 +3580,24 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCCommands.lua'),
     (Join-Path $Client 'SCActionFeedback.lua'),
     (Join-Path $Gameplay 'follow_order_handoff_harness.lua')) }
+@{ Name = 'move-order-handoff'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Gameplay 'base_guard_patrol_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCBaseWork.lua'),
+    (Join-Path $Client 'SCGuardPost.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCCommands.lua'),
+    (Join-Path $Client 'SCActionFeedback.lua'),
+    (Join-Path $Gameplay 'move_order_handoff_harness.lua')) }
 @{ Name = 'encounter-handoff'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),

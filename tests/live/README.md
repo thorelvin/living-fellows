@@ -356,6 +356,32 @@ put them, with god and ghost mode.
   two people after the reload, no window, and nothing is run, told or made again.
 - `existing` uses an ordinary save: `not_offered`, no window, and choosing is refused.
 
+`-AddonToolsProbe debug|normal` (0.27.477) checks the author tools with a test
+add-on: a random Strange Folk for any kitchen and a random household of two,
+both from day 900, a placed Folk, a story without people, a task that takes 6 ms
+and a task that fails.
+- `debug` starts the game with `-debug` and opens the game's own right-click
+  menu. "Living Fellows add-ons" must list all three by name with the placed one
+  not spawnable (screenshot `lf-tools-menu.png`). Pat and the household must
+  appear within 60 m and 60 s; in plain sight, "Remove and start over" must take
+  their bodies off the map at once, with one `person.left` (`departed`) each, and
+  Pat must come again with a new body. When no building near the player fits, the
+  probe moves to Muldraugh, Riverside, then Rosewood. The story question must
+  open its window again, and the world must save.
+- `normal` runs an ordinary game: no menu entry, and every tool refuses.
+- Both read the Support page (`lf-tools-support.png`) and the support report:
+  the slow task named once, on its third run, and the failing task with its line
+  and file, never a whole path. In debug mode the game stops in its Lua debugger
+  on every error, caught or not; the probe switches that off as the game's debug
+  toolstrip does.
+
+`-OrderChoreProbe` (0.27.477) checks that a direct order comes before chores. A
+camp resident gets four magazines and is told to move here while on the way to
+the literature shelf (a general one is relabelled when the camp has none). They
+must take the order at once, arrive without shelving anything on the way, and
+put magazines away afterwards. The `chore_walk` and `chore_idle_walk` notes give
+the time each walk took and how much of it went to planning the way.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight

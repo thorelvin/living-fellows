@@ -2515,6 +2515,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
             SC.Diagnostics.report("terminal", nil, "computer menu failed", failure)
         end
     end
+    if SC.AddonDebug then SC.Diagnostics.guard("addon-debug", nil, SC.AddonDebug.fill, context, player) end
     local memorialName = namedGraveMarker(worldObjects)
     local square, door, targetPayload, doorPayload, barricadeTarget, barricadePayload,
         containerTarget, removeBarricadeTarget, removeBarricadePayload,

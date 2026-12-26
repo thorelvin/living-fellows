@@ -3130,6 +3130,21 @@ end
 
 local AddonActivity = {}
 
+-- The levels of downtime.define's priority (API 1.4; user, 2026-12-26).
+-- low: above idle sitting (12 to 13), below LF's small camp tasks. normal:
+-- also without the field. high: above TV and ordinary reading (up to 38),
+-- below everything a resident needs: washing gear (from 40), resting on the
+-- floor when tired (from 42), a wash (48), bandages (75) and bed (78).
+AddonActivity.SCORES = { low = 14, normal = 24, high = 39 }
+
+-- A follower out of breath sits down at 36 and up, so high waits for them.
+function AddonActivity.scoreFor(template, actor, commands)
+    local level = template.priority or "normal"
+    if level == "high" and commands.order == "follow"
+        and U().characterStatValue(actor, "ENDURANCE", 1) < 0.65 then level = "normal" end
+    return AddonActivity.SCORES[level]
+end
+
 function AddonActivity.allowSquare(actor, square)
     local camp, watch = SC.BaseLife, SC.BaseWatch
     if not camp.withinWorkReach(square) then return false end
@@ -3145,7 +3160,7 @@ function AddonActivity.seatMatches(actor, activity)
         and select(1, U().call(actor, "getSitOnFurnitureObject")) == activity.object
 end
 
-function AddonActivity.offer(template, actor, state, current, desiredKind, readOnly)
+function AddonActivity.offer(template, actor, commands, state, current, desiredKind, readOnly)
     local utility, camp = U(), SC.BaseLife
     if readOnly or desiredKind or not camp or not camp.isInside(actor)
         or select(1, utility.call(actor, "getVehicle")) ~= nil
@@ -3180,7 +3195,8 @@ function AddonActivity.offer(template, actor, state, current, desiredKind, readO
         offer = {}
     end
 
-    offer.kind, offer.score, offer.durationMs = template.kind, 24, template.durationMs
+    offer.kind, offer.durationMs = template.kind, template.durationMs
+    offer.score = AddonActivity.scoreFor(template, actor, commands)
     offer.addon, offer.addonCompanion = template, id
     offer.addonAlreadySeated = seating ~= "standing"
     offer.deadlines = { selected = 0, approaching = 60000, animating = 0, waiting = 0 }
@@ -3193,8 +3209,8 @@ function AddonActivity.offer(template, actor, state, current, desiredKind, readO
 end
 
 function Downtime.defineAddon(template)
-    return Activities.addAddon(template, function(actor, _, state, current, desiredKind, _, _, readOnly)
-        return AddonActivity.offer(template, actor, state, current, desiredKind, readOnly)
+    return Activities.addAddon(template, function(actor, commands, state, current, desiredKind, _, _, readOnly)
+        return AddonActivity.offer(template, actor, commands, state, current, desiredKind, readOnly)
     end)
 end
 

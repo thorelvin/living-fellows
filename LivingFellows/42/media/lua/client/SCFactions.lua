@@ -1755,6 +1755,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     archetype = archetypeProfiles[archetype] and archetype or "barricaded_household"
     local isOddball = type(oddballSpec) == "table"
     local template = type(addonSpec) == "table" and addonSpec.template or nil
+    local authored = template ~= nil or isOddball and SC.StableValue.isAddonKind(oddballSpec.state.id)
     -- A yielded production search may have picked a house before another
     -- faction claimed it. Recheck using the same reservations at creation.
     -- A placed household keeps only the claim rule (no spacing).
@@ -1795,7 +1796,8 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             and SC.AddonText.resolve(template.label, 48) or nil,
         lifecycle = "forming", standing = profile.permanentlyHostile and "Hostile" or "Wary",
         reputation = profile.permanentlyHostile and -100 or -20,
-        discovered = debugCreated == true, debugCreated = debugCreated == true,
+        -- An add-on author's debug spawn still has to be met (folk.met).
+        discovered = debugCreated == true and not authored, debugCreated = debugCreated == true,
         createdDay = worldDay(), lastInteractionDay = worldDay(),
         permanentHostility = profile.permanentlyHostile == true, barterUnlocked = false,
         shortageKind = not isOddball
@@ -3959,13 +3961,15 @@ end
 -- actor ownership and leave pending/active rows intact when retirement cannot
 -- be confirmed. No movement order is needed for an off-screen departure.
 -- Shared by missing add-on Folk and households. prefix names the refusals.
-local function removeAddonActors(group, player, prefix)
+-- inSight: the debug menu also takes people the player is looking at.
+local function removeAddonActors(group, player, prefix, inSight)
     if spawnEntry and spawnEntry.groupId == group.id then return false, prefix .. "_spawn_active" end
     for _, member in ipairs(group.members or {}) do
         local id = member.actorId
         local record = id and SC.Registry.byId(id) or nil
         if record and (record.recruited == true or record.factionId ~= group.id
-            or not record.actor or (not actorHiddenFromPlayer(record.actor, player, record.runtime)
+            or not record.actor or (not inSight
+                and not actorHiddenFromPlayer(record.actor, player, record.runtime)
                 and not detachedMemberSafeToHibernate(record, player))) then
             return false, prefix .. "_actor_not_safe_to_retire"
         end
@@ -4542,13 +4546,72 @@ function Factions.banditProductionPulse(player)
     return true, group.id
 end
 
-function Factions.debugSpawnHousehold(player, size)
-    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+local function debugActorsReady()
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" then
         return false, "actor_provider_unavailable"
     end
-    local ready, providerReason = SC.Actor.checkBridge(false)
-    if ready ~= true then return false, providerReason or "actor_provider_unavailable" end
+    local ready, reason = SC.Actor.checkBridge(false)
+    if ready ~= true then return false, reason or "actor_provider_unavailable" end
+    return true
+end
+
+local function debugHouse(player, archetype)
+    return Factions.findHouse(player, {
+        allowSeen = true, minimumDistance = 8, maximumDistance = 55, sampleBudget = 160,
+        archetype = archetype, factionSpacing = U().config("debugFactionMinHouseDistance"),
+    })
+end
+
+-- The add-on debug menu's Spawn near me (SCAddonDebug): a random add-on
+-- group in a fitting house near the player, seen or not. LF's daily roll,
+-- its limits and the group's days don't matter; the rest does.
+function Factions.debugSpawnAddonGroup(player, id)
+    if not U().debugMode() then return false, "debug_mode_required" end
+    local template, blocked = SC.AddonGroups.startable(id)
+    if not template then return false, blocked end
+    if template.placed then return false, "placed_home" end
+    local ready, reason = debugActorsReady()
+    if not ready then return false, reason end
+    local house, searchReason = debugHouse(player, template.archetype)
+    if not house then return false, searchReason end
+    local group, createReason = createGroup(house, #template.setups, true, template.archetype, nil, nil,
+        { template = template })
+    return group ~= nil, group and group.id or createReason
+end
+
+-- Its Remove and start over: an add-on's Folk or group leaves the world at
+-- once, seen or not, and LF's record of it goes. The caller (SCOddballs,
+-- SCAddonGroups) keeps anyone who joined the player and forgets the
+-- appearance. Boards, a camp's stash and dropped things stay.
+function Factions.debugRemoveAddonGroup(group, player)
+    if not U().debugMode() then return false, "debug_mode_required" end
+    if type(group) ~= "table" or groups[group.id] ~= group then return false, "group_unavailable" end
+    if SC.Trade and SC.Trade.hasPendingFaction(group.id) then return false, "trade_unfinished" end
+    local removed, reason = removeAddonActors(group, player, "group", true)
+    if not removed then return false, reason end
+    local leaving = {}
+    for _, member in ipairs(group.members or {}) do
+        local actorId = member.actorId
+        if actorId then
+            if member.alive ~= false then leaving[#leaving + 1] = actorId end
+            membersByActorId[actorId] = nil
+            releaseMemberJobs(group, actorId)
+        end
+    end
+    if group.archetype == "barricaded_household" and SC.FactionContracts then
+        SC.FactionContracts.onHouseholdDeparture(group)
+    elseif group.archetype == "bandit_camp" and SC.FactionLife then
+        SC.FactionLife.forgetBanditTip(group)
+    end
+    if SC.PeopleStrangers then SC.PeopleStrangers.noteFolkLeft(group, leaving, "departed") end
+    rollbackGroupCreation(group)
+    return true
+end
+
+function Factions.debugSpawnHousehold(player, size)
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    local ready, providerReason = debugActorsReady()
+    if not ready then return false, providerReason end
     local x, y, z = U().position(player)
     if not x then return false, "player_position_unavailable" end
     local origin = { x = x, y = y, z = z or 0 }
@@ -4559,10 +4622,7 @@ function Factions.debugSpawnHousehold(player, size)
         >= (U().config("factionMaxHouseholds")) then
         return false, "faction_cap_reached"
     end
-    local house, reason = Factions.findHouse(player, {
-        allowSeen = true, minimumDistance = 8, maximumDistance = 55, sampleBudget = 160,
-        factionSpacing = U().config("debugFactionMinHouseDistance"),
-    })
+    local house, reason = debugHouse(player)
     if not house then return false, reason end
     local minimum = U().config("factionMemberMin")
     local maximum = U().config("factionMemberMax")
@@ -4573,20 +4633,13 @@ end
 
 function Factions.debugSpawnBanditCamp(player, size, loadoutOverride)
     if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
-    if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" then
-        return false, "actor_provider_unavailable"
-    end
-    local ready, providerReason = SC.Actor.checkBridge(false)
-    if ready ~= true then return false, providerReason or "actor_provider_unavailable" end
+    local ready, providerReason = debugActorsReady()
+    if not ready then return false, providerReason end
     if livingGroupCount("bandit_camp")
         >= (U().config("banditFactionMaxCamps")) then
         return false, "bandit_camp_cap_reached"
     end
-    local house, reason = Factions.findHouse(player, {
-        allowSeen = true, minimumDistance = 8, maximumDistance = 55, sampleBudget = 160,
-        archetype = "bandit_camp",
-        factionSpacing = U().config("debugFactionMinHouseDistance"),
-    })
+    local house, reason = debugHouse(player, "bandit_camp")
     if not house then return false, reason end
     if size == "random" or size == nil then size = banditMemberCount(worldDay()) end
     local group, createReason = createGroup(

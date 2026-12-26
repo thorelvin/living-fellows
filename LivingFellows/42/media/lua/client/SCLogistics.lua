@@ -1679,7 +1679,7 @@ local function selectLiteratureSurplus(actor, audit)
             and not isProtected(actor, record.item) then
             return {
                 item = record.item, category = "literature", source = record.source,
-                proactive = true,
+                proactive = true, shelveOnly = true,
             }
         end
     end
@@ -1729,7 +1729,7 @@ local function selectFarmingSurplus(actor, audit, skip)
             and not isProtected(actor, record.item) then
             return {
                 item = record.item, category = "farming", source = record.source,
-                proactive = true,
+                proactive = true, shelveOnly = true,
             }
         end
     end

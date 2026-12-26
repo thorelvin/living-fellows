@@ -1240,16 +1240,18 @@ row { id = "behavior runs a timed action", since = "1.4", plan = "all", needs = 
     B.hooks.pause_done = function(report)
         if previous then previous(report) end
         if report ~= B.timed or B.status(rowId) ~= "wait" then return end
+        -- Stopped by a command or something urgent: it is offered again.
+        if report.queued == true and report.performed ~= true and report.startCalls < B.PAUSE_TRIES then return end
         B.armed.behavior = false
         if report.queued ~= true then
             B.set(rowId, "fail", "queueTrackedWork refused: " .. tostring(report.queueDetail or report.why))
         elseif type(report.data) ~= "table" or report.data.n ~= 1 then
             B.set(rowId, "fail", "the offer's data did not arrive: " .. B.describe(report.data))
         elseif report.performed ~= true then
-            B.set(rowId, "fail", "the timed action stopped before it finished")
+            B.set(rowId, "fail", "the timed action ended " .. report.startCalls .. " times before it finished")
         else
             B.set(rowId, "pass", "idle behavior offered on stay; its timed action queued through "
-                .. "queueTrackedWork and finished")
+                .. "queueTrackedWork and finished on try " .. report.startCalls)
         end
     end
     -- An add-on behavior scores just below Living Fellows' own chores, so a
@@ -1368,6 +1370,12 @@ row { id = "lf.companions.zombify", since = "1.3", plan = "finish", needs = "pla
     t.note("Casey Bench joined, died and will rise; companion.died says zombified")
 end }
 
+row { id = "downtime priority", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "downtime.define")
+    C.refusedAtLoad(t, "downtime.define:bad-priority", "downtime_definition_invalid", "priority")
+    t.note("Bench: stretch is at high priority; a number is refused")
+end }
+
 -- The rest of API 1.4 --------------------------------------------------------
 -- Planned for later API 1.4 steps and not built yet. A row skips until
 -- its call appears; then it fails until the step that builds the call
@@ -1382,10 +1390,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("debug try-now tools", "Q10", "0.27.477")
-C.planned("add-on health report", "Q10", "0.27.477")
--- A field, not a call: nothing to detect, so Q10 replaces this row.
-C.planned("downtime priority", "Q10", "0.27.477")
 C.planned("quest log", "Q10b", "0.27.478")
 
 row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)

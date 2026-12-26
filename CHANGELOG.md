@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.27.477 - API 1.4 groundwork: tools for add-on authors
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The Support page lists your Living Fellows add-ons: name, version, the API each one uses, and whether it works, is partly off after errors (and which parts), is off, needs a newer Living Fellows, or isn't installed while its saved data is kept. Without add-ons there is no list.
+- For authors, only when the game runs in debug mode (`-debug`): right-click the ground for "Living Fellows add-ons". Every add-on's Strange Folk and groups are there by name. "Spawn near me" brings a random one into a fitting building near you, whatever the day and Living Fellows' own timing. "Show status" gives what `lf.folk.get` or `lf.groups.get` returns. A placed one has "Show home coordinates". "Remove and start over" takes someone away, also in plain sight, so they can appear again; anyone who joined you, is on trial or is your prisoner stays, and so do boards and dropped things. "Offer the story choice again" asks the story question once more. Answers show above you, and in full in console.txt. The game's own setting for hiding debug menu entries hides this one too.
+- Copy the support report and it has one new line for each add-on: how many callbacks ran, how many failed, how many took over 2 ms, and the slowest one. A callback that is slow three times is also named in console.txt.
+- When an add-on's callback fails, console.txt now names the function, the line and the file it happened in.
+- For add-ons on the API 1.4 preview, not yet public: `lf.downtime.define` takes `priority`: `low`, `normal` (also when left out) or `high`. High comes before television and ordinary reading, but never before what someone needs: resting when tired, washing, bandages or bed.
+- Fix: a companion in camp who carried books, magazines or farm supplies, or a medic short of supplies for their kit, went to storage before following Move here, Check room or Interact, and the order could run out of time. Now your order comes first. Someone you told to stay or guard also keeps their post instead of putting such things away. Too heavy a load, a gift and readying a weapon still come first.
+- Fix: Move here, Check room and the open and close door orders were refused while a companion was busy with something ordinary, such as putting things away, searching a cupboard, reading or a camp job. They now drop it and go, as with Follow. A resident who has to finish a last step first goes right after. Treatment, driving and firefighting still can't be interrupted this way. `lf.companions.moveTo` works the same.
+- Fix: the Support page and the support report said "unavailable" for the bridge's protocol while the bridge worked. They now show its version.
+
 ## 0.27.476 - API 1.4 groundwork: the story window
 
 Bridge protocol 42.22-isocompanion-41.

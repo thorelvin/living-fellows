@@ -131,12 +131,25 @@ local function sortedIds()
     return ids
 end
 
+-- An add-on's name in the player's language.
+function Host.addonName(record)
+    return SC.AddonText.resolve(record.name, 96) or record.id
+end
+
+-- Installed add-ons LF turned away as a whole, by id, for the Support page.
+-- newer: made for a later API.
+Host.refusedAddons = {}
+
+local function refuseAddon(record, newer)
+    Host.refusedAddons[record.id] = { id = record.id, name = record.name, version = record.version,
+        api = record.api, newer = newer }
+end
+
 function API.addons()
     local result = {}
     for _, id in ipairs(sortedIds()) do
         local record = records[id]
-        local name = type(record.name) == "string" and record.name or SC.AddonText.resolve(record.name, 96)
-        result[#result + 1] = { id = id, name = name or id, version = record.version }
+        result[#result + 1] = { id = id, name = Host.addonName(record), version = record.version }
     end
     return result
 end
@@ -866,6 +879,11 @@ local workDefinition = {
     end,
 }
 
+-- API 1.4 adds priority; SCDowntime holds each level's fixed score.
+workDefinition.downtimeFields14 = { priority = true }
+for field in pairs(workDefinition.downtimeFields) do workDefinition.downtimeFields14[field] = true end
+workDefinition.downtimePriorities = { low = true, normal = true, high = true }
+
 local function registerJob(record, definition)
     local allowed, reason = Host.registrationAllowed()
     if not allowed then return false, reason end
@@ -932,7 +950,8 @@ local function registerDowntime(record, definition)
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
         return refuse(nil, "definition", "must be a plain table")
     end
-    local field = unexpectedField(definition, workDefinition.downtimeFields)
+    local field = unexpectedField(definition,
+        Host.isPublic14(record) and workDefinition.downtimeFields14 or workDefinition.downtimeFields)
     if field then return refuse(nil, field, "is not a downtime field") end
     local name = definition.name
     if not workDefinition.validName(name) then
@@ -964,6 +983,10 @@ local function registerDowntime(record, definition)
     if definition.finish ~= nil and type(definition.finish) ~= "function" then
         return refuse(nil, "finish", "must be a function")
     end
+    local priority = definition.priority
+    if priority ~= nil and not workDefinition.downtimePriorities[priority] then
+        return refuse(nil, "priority", "must be low, normal or high")
+    end
     if not allowedPoses[pose] then
         return refuse("pose_unavailable", "pose", "must be available at place " .. place)
     end
@@ -973,7 +996,7 @@ local function registerDowntime(record, definition)
     record.downtimeDefinitions[#record.downtimeDefinitions + 1] = {
         kind = kind, label = label, family = family, place = place, pose = pose,
         durationMs = definition.durationMs, cooldownMs = definition.cooldownMs,
-        candidate = definition.candidate, finish = definition.finish,
+        candidate = definition.candidate, finish = definition.finish, priority = priority,
         translationChecks = #translationChecks > 0 and translationChecks or nil,
     }
     return true
@@ -1096,6 +1119,7 @@ function API.addon(definition)
             versionNotices[key] = true
             log(id .. " " .. addOnVersion .. ": " .. reason)
         end
+        refuseAddon({ id = id, name = displayName, version = addOnVersion, api = required }, true)
         return nil, "api_version_unsupported", "api"
     end
 
@@ -1105,6 +1129,7 @@ function API.addon(definition)
         translationChecks = #translationChecks > 0 and translationChecks or nil,
     }
     records[id] = record
+    Host.refusedAddons[id] = nil
     hasAddons = true
     local handle = {
         isActive = function() return Host.isActive(record) end,
@@ -1189,9 +1214,17 @@ function Host.disable(record, surface, reason)
     end
 end
 
-local function callbackResult(record, surface, name, once, okay, ...)
+-- SCApiHealth counts and times every callback and names the failed line.
+local meter
+
+function Host.bindMeter(value)
+    meter = value
+end
+
+local function callbackResult(record, surface, name, once, startedAt, callback, okay, ...)
+    if meter then meter.finish(record, surface, name, startedAt, okay) end
     if okay then return true, ... end
-    local failure = select(1, ...)
+    local failure, trace = ...
     local current = clockMs()
     local key = surface .. ":" .. name
     local last = record.lastErrorLog[key]
@@ -1199,7 +1232,8 @@ local function callbackResult(record, surface, name, once, okay, ...)
         local detail = type(failure) == "string" and string.sub(failure, 1, 512) or type(failure)
         detail = string.gsub(detail, "%c", " ")
         record.lastErrorLog[key] = current
-        log(record.id .. " " .. record.version .. ": " .. name .. " failed (" .. detail .. ")")
+        log(record.id .. " " .. record.version .. ": " .. name .. " failed (" .. detail .. ")"
+            .. (meter and meter.place(trace, callback) or ""))
     end
     local count = (record.errors[surface] or 0) + 1
     record.errors[surface] = count
@@ -1210,17 +1244,17 @@ end
 function Host.guard(record, surface, name, callback, ...)
     local disabled = Host.disabledReason(record, surface)
     if disabled then return false, disabled end
-    return callbackResult(record, surface, name, false, pcall(callback, ...))
+    return callbackResult(record, surface, name, false, meter and meter.clock(), callback, pcall(callback, ...))
 end
 
 function Host.rejectCallback(record, surface, name, detail)
-    return callbackResult(record, surface, name, false, false, detail)
+    return callbackResult(record, surface, name, false, nil, nil, false, detail)
 end
 
 function Host.guardOnce(record, surface, name, callback, ...)
     local disabled = Host.disabledReason(record, surface)
     if disabled then return false, disabled end
-    return callbackResult(record, surface, name, true, pcall(callback, ...))
+    return callbackResult(record, surface, name, true, meter and meter.clock(), callback, pcall(callback, ...))
 end
 
 local addSearchCategory
@@ -1366,6 +1400,7 @@ function Host.seal()
         record.translationChecks = nil
         if not multiplayer and checks and not checkQueuedText(id, checks) then
             records[id] = nil
+            refuseAddon(record)
         else
             ordered[#ordered + 1] = record
         end

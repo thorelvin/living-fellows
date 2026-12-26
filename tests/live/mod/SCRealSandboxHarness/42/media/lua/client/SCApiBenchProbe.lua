@@ -17,6 +17,8 @@ local ALLOWED_SKIPS = {
     ["camp job"] = "no active camp",
     ["camp downtime"] = "no active camp",
     ["lf.companions.zombify"] = "zombify_unavailable",
+    -- The seed save is an old world; -ScenarioProbe covers the question itself.
+    ["the story window"] = "this world was made before the bench was added",
 }
 -- Events the run itself must produce.
 local REQUIRED_EVENTS = {
@@ -217,6 +219,15 @@ function Probe.step(H, current, check, result, setPhase)
 
     if H.phase == "api_bench_run" or H.phase == "api_bench_finish" then
         pcall(Probe.trace, SC, B, s, current)
+        -- The bench companion looted a cupboard on the way in one run and then
+        -- stood indoors, where rows that need open ground fail.
+        Probe.watchOffers(SC, B, s)
+        local hand = not s.lootingOff and B.personId("hand")
+        if hand then
+            s.lootingOff = true
+            print("SC_API_BENCH|setup|scavenging off: "
+                .. tostring(SC.Commands.issue(hand, "set_scavenge", { enabled = false }, player)))
+        end
     end
     if H.phase == "api_bench_run" then
         -- The player's part, one assist at a time, once Run all has queued it.
@@ -279,6 +290,12 @@ function Probe.step(H, current, check, result, setPhase)
         if not waited(20000) then return end
         B.writeReport()
         Probe.judge(B, check)
+        -- The bench's callbacks with the game's own clock (0.27.477).
+        local report = {}
+        SC.ApiHost.appendSupportSummary(report)
+        for _, line in ipairs(report) do
+            if line:find("API health", 1, true) then print("SC_REAL_SANDBOX|NOTE|api_bench_health|" .. line) end
+        end
         setPhase("finish", current)
     end
 end
@@ -450,6 +467,32 @@ function Probe.topic(SC, B, assist, current, player)
     return nil
 end
 
+-- Notes what Living Fellows weighs for the bench companion on each decision.
+-- An add-on's idle behavior waits as long as something serious is among it.
+function Probe.watchOffers(SC, B, s)
+    if s.watching then return end
+    s.watching = true
+    local update, sort = SC.Decision.update, SC.GameplayUtil.sortByScoreDescending
+    local deciding
+    SC.Decision.update = function(actor, ...)
+        local id = B.personId("hand")
+        local record = id and SC.Registry.byId(id)
+        deciding = record ~= nil and record.actor == actor
+        return update(actor, ...)
+    end
+    SC.GameplayUtil.sortByScoreDescending = function(list, ...)
+        if deciding and list[1] and list[1].safetyRank then
+            local names = {}
+            for index, offer in ipairs(list) do
+                names[index] = tostring(offer.kind) .. "/" .. tostring(offer.safetyRank)
+            end
+            table.sort(names)
+            s.offers = table.concat(names, ",")
+        end
+        return sort(list, ...)
+    end
+end
+
 -- What the bench companion is doing and carrying, logged when it changes.
 function Probe.trace(SC, B, s, current)
     if s.traceAt and current - s.traceAt < 1000 then return end
@@ -487,6 +530,11 @@ function Probe.trace(SC, B, s, current)
         .. "|comb=" .. (#combs > 0 and table.concat(combs, ",") or "none")
         .. "|held=" .. tostring(held and held:getFullType())
         .. "|list=" .. tostring(#(B.lf.inventory.list(id) or {}))
+    -- While the idle behavior waits: everything Living Fellows would rather do.
+    if B.armed and B.armed.behavior and s.offers then
+        line = line .. "|asked=" .. tostring(B.timed and B.timed.context ~= nil)
+            .. "|started=" .. tostring(B.timed and B.timed.startCalls) .. "|offers=" .. s.offers
+    end
     if line ~= s.traceLine then
         s.traceLine = line
         print("SC_API_BENCH|trace|" .. line)

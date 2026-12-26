@@ -643,6 +643,8 @@ function actorService.bridgeStatus(force)
         -- degraded state instead of a phantom-ready one.
         local bridge = globalValue("SCBridge")
         if bridge ~= nil then
+            local protocolOk, protocol = staticInvoke(bridge, "getProtocol")
+            if protocolOk then status.observedProtocol = tostring(protocol) end
             local combatOk, combatReady = staticInvoke(bridge, "isCombatCollisionReady")
             if combatOk then status.combatCollision = combatReady == true end
             local floorOk, floorReady = staticInvoke(bridge, "isFloorAttackReady")

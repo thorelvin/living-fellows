@@ -486,19 +486,40 @@ end
 -- a barricade worker otherwise shelves its surplus with the job in hand.
 -- Direct orders (Move Here, Check Room, Interact) score below it too: a
 -- companion sent somewhere shelved item by item until the order timed out.
--- Overload, a pending gift and a ready weapon still come first.
+-- Overload, cargo of a returned trip, a pending gift and a ready weapon still
+-- come first, also with something to shelve. Every other chore (a medic's kit,
+-- a better bag) waits for a direct order, not for other work.
 for _, orderName in ipairs({ "work", "move_to", "check_room", "interact" }) do
-    for _, mode in ipairs({ "shelving", "overload", "weapon" }) do
+    for _, mode in ipairs({ "shelving", "overload", "weapon", "gift", "cleanup", "harvest", "chore" }) do
         modules()
         SC.Logistics.status = function()
             return { shouldManage = true, overloaded = mode == "overload", weaponReady = mode == "weapon",
-                surplus = mode == "shelving" and { shelveOnly = true } or nil }
+                giftPending = mode == "gift", fieldReturnCleanup = mode == "cleanup",
+                fieldReturnCargo = mode == "harvest", medicKitDue = mode == "chore",
+                surplus = mode ~= "chore" and { shelveOnly = true } or nil }
         end
         local candidates = D._evaluateForTests(actor, player, quiet(), order(orderName), healthy(), {}, {}, clock)
         local selected = D._selectWithHysteresisForTests({}, candidates, clock)
-        local wanted = mode == "shelving" and "tactical" or "logistics"
+        local wanted = (mode == "shelving" or mode == "chore" and orderName ~= "work") and "tactical" or "logistics"
         check(selected and selected.kind == wanted, "a " .. orderName .. " order against " .. mode .. " selects "
             .. wanted .. ": " .. tostring(selected and selected.kind))
+    end
+end
+
+-- A companion on its post doesn't leave it to put something away, but still
+-- readies a gift; one resting at the camp does put things away.
+for _, orderName in ipairs({ "stay", "guard", "base_duty" }) do
+    for _, mode in ipairs({ "shelving", "gift" }) do
+        modules()
+        SC.Logistics.status = function()
+            return { shouldManage = true, giftPending = mode == "gift", surplus = { shelveOnly = true } }
+        end
+        local offered = false
+        for _, candidate in ipairs(D._evaluateForTests(actor, player, quiet(), order(orderName), healthy(), {}, {}, clock)) do
+            if candidate.kind == "logistics" then offered = true end
+        end
+        check(offered == (mode == "gift" or orderName == "base_duty"),
+            "a " .. orderName .. " order against " .. mode .. " offers logistics: " .. tostring(offered))
     end
 end
 

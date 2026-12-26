@@ -225,6 +225,7 @@ getBodyLocationGroup	jar
 getBodyPart	jar
 getBodyParts	jar
 getBodyVisuals	jar
+getBoolean	jar
 getBreed	jar
 getBreedByName	jar
 getBrokenGlass	jar

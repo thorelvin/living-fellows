@@ -94,12 +94,11 @@ record("jobs.define:bad", lf.jobs.define {
     name = "bad_job", label = "Bad", affinity = {}, intervalMs = 30000, limit = 1, retryMs = 30000,
     plan = function() end,
 })
--- A standing spot where the resident already is: no free chair needed. An
--- add-on activity scores below most of Living Fellows' own, so a resident
--- takes it when nothing better is on offer.
+-- A standing spot where the resident already is: no free chair needed. High
+-- priority: a resident takes it over television and ordinary reading.
 record("downtime.define", lf.downtime.define {
     name = "stretch", label = "Bench: stretch", family = "habits", place = "point", pose = "work_hands",
-    durationMs = 3000, cooldownMs = 600000,
+    durationMs = 3000, cooldownMs = 600000, priority = "high",
     candidate = function(id)
         if B.armed.downtime ~= true or B.armed.job then return nil end
         local resident = lf.companions.get(id)
@@ -115,6 +114,10 @@ record("downtime.define", lf.downtime.define {
 record("downtime.define:bad", lf.downtime.define {
     name = "bad_downtime", label = "Bad", family = "no_such_family", place = "seat", pose = "work_hands",
     durationMs = 3000, cooldownMs = 600000, candidate = function() end,
+})
+record("downtime.define:bad-priority", lf.downtime.define {
+    name = "bad_priority", label = "Bad", family = "habits", place = "seat", pose = "work_hands",
+    durationMs = 3000, cooldownMs = 600000, priority = 90, candidate = function() end,
 })
 record("supplies.define", lf.supplies.define {
     name = "bench_supplies", label = "Bench supplies", items = { "Base.Pencil", "Base.Notebook" },
@@ -223,6 +226,7 @@ record("groups.define:bad", lf.groups.define { name = "crowd", kind = "household
 -- Behaviour, menus and the timed action -----------------------------------
 B.timed = { startCalls = 0 }   -- the idle behavior's runs
 B.held = { startCalls = 0 }    -- the hold order's runs
+B.PAUSE_TRIES = 3
 
 -- A short timed action of the bench's own, built the first time it runs. It
 -- reports to the table it was made for (B.timed or B.held).
@@ -264,7 +268,14 @@ record("behaviors.define", lf.behaviors.define {
         if type(context.data) == "table" and context.data.hold then
             return { action = B.id .. ":pause", data = { hold = true } }
         end
-        if not B.armed.behavior or B.timed.startCalls > 0 then return nil end
+        if not B.armed.behavior then return nil end
+        -- Living Fellows asks again once the last action is over. Any command
+        -- to the companion ends it, and one that had not begun yet never
+        -- reaches stop: offer the pause again, a few times.
+        if B.timed.startCalls >= B.PAUSE_TRIES then
+            hook("pause_done", B.timed)
+            return nil
+        end
         B.timed.context = context
         return { action = B.id .. ":pause", data = { n = 1 } }
     end,

@@ -243,8 +243,8 @@ function Control.moveTo(owner, id, target, onFinished)
     if not called then return nil, "move_refused" end
     if accepted ~= true then
         if reason == "invalid_destination" then return nil, "destination_invalid" end
-        -- Another LF action holds them (looting a container, a camp chore):
-        -- busy, as a camp worker who cannot stop yet is. Found live.
+        -- An action an order cannot stop holds them (treatment, a chore's
+        -- last moment): busy, as a camp worker who cannot stop yet is.
         if type(reason) == "string" and string.sub(reason, 1, 13) == "action_owned:" then
             return nil, "companion_busy"
         end

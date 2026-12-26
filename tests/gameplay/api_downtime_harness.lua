@@ -50,6 +50,7 @@ SCBridge.addonLocaleText = function(key)
 end
 SCBridge.addonTextLanguage = function() return language end
 local labelInput = { translate = labelKey }
+assert(Host.preview("1.4"))
 local author = assert(API.addon({ id = "example.downtime", name = "Downtime fixture", version = "1", api = "1.0" }))
 assert(author.downtime.define({
     name = name, label = labelInput, family = "habits", place = "seat", pose = "work_hands",
@@ -66,6 +67,21 @@ assert(author.downtime.define({
     end,
 }))
 labelInput.translate = "UI_Test_ChangedAfterAdmission"
+-- Three more by an API 1.4 add-on, one at each priority (0.27.477).
+local wanted = {}
+local levels = assert(API.addon({ id = "level.downtime", name = "Levels", version = "1", api = "1.4" }))
+for _, priority in ipairs({ "low", "normal", "high" }) do
+    assert(levels.downtime.define({
+        name = priority, label = "Level " .. priority, family = "habits", place = "seat", pose = "work_hands",
+        durationMs = duration, cooldownMs = 60000, priority = priority,
+        candidate = function(id) return wanted[id] ~= nil and wanted[id][priority] == true end,
+    }))
+end
+assert(levels.downtime.define({
+    name = "ground", label = "Level ground", family = "habits", place = "floor", pose = "work_hands",
+    durationMs = duration, cooldownMs = 60000, priority = "high",
+    candidate = function(id) return wanted[id] ~= nil and wanted[id].ground == true end,
+}))
 Host.bindCampWork(SC.CampJobs, Life, Steps)
 Host.bindDowntime(D)
 assert(Host.seal())
@@ -290,6 +306,57 @@ local accepted, reason = Commands.issue(ordered.id, "follow", nil, F.player)
 check(accepted and Commands.peek(ordered).order == "follow" and token.phase == "cancelled"
     and D.peek(ordered).active == nil and not Steps.ownsAdopted(ordered), "a real Follow order cancels the exact body (" .. tostring(reason) .. ")")
 deliver(ordered, "cancelled", 4)
+
+-- Priorities. The activity without one ("whittle", an API 1.0 add-on) is at
+-- normal's score; the choice among them is LF's own.
+local function chosen(case, levelsWanted, whittles, prepare)
+    local subject = worker("priority-" .. case)
+    wanted[subject.id], enabled[subject.id] = levelsWanted, whittles
+    if prepare then prepare(subject) end
+    local handled, why = D.update(subject, F.player, runtime)
+    if why == "leader_pause_too_short" then
+        F.clock = F.clock + U.config("followSitDelayMs") + 1
+        handled, why = D.update(subject, F.player, runtime)
+    end
+    local activity = D.peek(subject).active
+    local result = activity and { kind = activity.kind, score = activity.score }
+        or { kind = "none: " .. tostring(handled) .. " " .. tostring(why) }
+    if activity then assert(D.cancel(subject, "fixture_priority")) end
+    return result
+end
+local stockStat = U.characterStatValue
+U.characterStatValue = function(actor, stat, fallback)
+    if stat == "ENDURANCE" and actor.endurance then return actor.endurance end
+    return stockStat(actor, stat, fallback)
+end
+local function describe(result) return result.kind .. " at " .. tostring(result.score) end
+local pick = chosen("all", { low = true, normal = true, high = true }, true)
+check(pick.kind == "level.downtime:high" and pick.score == 39, "high wins over the rest: " .. describe(pick))
+pick = chosen("low-normal", { low = true, normal = true }, false)
+check(pick.kind == "level.downtime:normal" and pick.score == 24, "normal wins over low: " .. describe(pick))
+pick = chosen("low-default", { low = true }, true)
+check(pick.kind == kind and pick.score == 24, "without priority: normal's score, over low: " .. describe(pick))
+pick = chosen("low", { low = true }, false)
+check(pick.kind == "level.downtime:low" and pick.score == 14, "low still beats idle sitting: " .. describe(pick))
+pick = chosen("tired", { high = true }, false, function(subject) subject.fatigue = 0.75 end)
+check(pick.kind ~= "level.downtime:high" and pick.kind:sub(1, 4) ~= "none", "a tired resident rests first: " .. describe(pick))
+local function following(endurance)
+    return function(subject)
+        Commands.peek(subject).order = "follow"
+        subject.endurance = endurance
+    end
+end
+pick = chosen("follow", { high = true }, false, following(1))
+check(pick.kind == "level.downtime:high" and pick.score == 39, "a rested follower takes a high one: " .. describe(pick))
+-- With no free seat LF has a follower out of breath rest on the ground.
+local freeSeat = chair.isFurnitureOccupied
+chair.isFurnitureOccupied, bed.isFurnitureOccupied = function() return true end, function() return true end
+pick = chosen("follow-ground", { ground = true }, false, following(1))
+check(pick.kind == "level.downtime:ground" and pick.score == 39, "a rested follower takes a high one: " .. describe(pick))
+pick = chosen("winded", { ground = true }, false, following(0.5))
+check(pick.kind == "rest_floor", "a follower out of breath rests first: " .. describe(pick))
+chair.isFurnitureOccupied, bed.isFurnitureOccupied = freeSeat, freeSeat
+U.characterStatValue = stockStat
 
 local restored = worker("restored")
 saved.lastDowntime.activity, saved.lastDowntime.kind = "removed.pack:whittle", "removed.pack:whittle"

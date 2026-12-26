@@ -991,6 +991,11 @@ function U.movementStateBlocker(actor)
     return nil
 end
 
+-- The game's own debug mode, which players can't turn on by accident.
+function U.debugMode()
+    return type(isDebugEnabled) == "function" and isDebugEnabled() == true
+end
+
 function U.safehouseBlocker(square, actor)
     local multiplayer = false
     if type(isClient) == "function" then
