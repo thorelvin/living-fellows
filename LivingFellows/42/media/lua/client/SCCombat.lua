@@ -1252,7 +1252,8 @@ function Combat.fastStrikeOpening(actor, player, snapshot, target, weapon, readi
     local fx, fy = tx - ax, ty - ay
     local distance = math.sqrt(fx * fx + fy * fy)
     if distance < nativeMinimum + 0.05
-        or distance > maximum + math.max(0, math.min(0.32, tonumber(lead) or 0)) then return false end
+        or distance > maximum + math.max(0, math.min(0.32, tonumber(lead) or 0))
+        or Combat.leavesReach(actor, target.actor, maximum, utility.nowMs()) then return false end
     local grab = utility.config("combatFastStrikeClearRadius")
     -- A short blade barely knocks back. As in solo kiting, it never swings
     -- while a second pursuer can arrive during the native recovery.
@@ -2551,7 +2552,7 @@ end
 -- of a metre in that time. Keep each friend's recent velocity and return where
 -- it will be when the blow lands, or nil for one standing still.
 Combat._friendMotion = setmetatable({}, { __mode = "k" })
-function Combat._friendLead(friendly, x, y, now)
+function Combat._friendLead(friendly, x, y, now, leadMs)
     local utility = U()
     local motion = Combat._friendMotion
     local sample = motion[friendly]
@@ -2566,7 +2567,7 @@ function Combat._friendLead(friendly, x, y, now)
     end
     local speed = math.sqrt(sample.vx * sample.vx + sample.vy * sample.vy)
     if speed < (utility.config("friendlyFireMeleeLeadMinSpeed")) then return nil end
-    local lead = (utility.config("friendlyFireMeleeLeadMs")) / 1000
+    local lead = (leadMs or utility.config("friendlyFireMeleeLeadMs")) / 1000
     local travel = math.min(speed * lead, utility.config("friendlyFireMeleeLeadMax"))
     return x + sample.vx / speed * travel, y + sample.vy / speed * travel
 end
@@ -2575,6 +2576,20 @@ end
 -- swung now lands, or nil while it stands still (SCFactionBehavior judges
 -- a swing at a person from there).
 Combat.leadPosition = Combat._friendLead
+
+-- A blow lands about 0.4 s after it starts. A body walking off (a zombie
+-- going for someone else, a person running) is out of reach by then: live in
+-- 0.27.473 eight swings in a row at an NPC lunging after the player landed on
+-- nothing. True when the body will be beyond this reach at the blow, or
+-- leadMs from now for one that lands sooner (a shove).
+function Combat.leavesReach(actor, target, reach, now, leadMs)
+    local utility = U()
+    local ax, ay = utility.position(actor)
+    local tx, ty = utility.position(target)
+    if ax == nil or tx == nil or not tonumber(reach) then return false end
+    local x, y = Combat._friendLead(target, tx, ty, now, leadMs)
+    return x ~= nil and (x - ax) ^ 2 + (y - ay) ^ 2 > reach * reach
+end
 
 function Combat.friendlyFireBlocked(actor, target, context)
     local utility = U()
@@ -2758,9 +2773,9 @@ function Combat.firearmCandidateProtected(actor, candidate)
     return SC.Factions.firearmTargetProtected(actor, candidate)
 end
 
-local function lineBlockedByFriendly(actor, target, player, snapshot, kind, floorAttack, shove)
+local function lineBlockedByFriendly(actor, target, player, snapshot, kind, floorAttack, shove, allies)
     return Combat.friendlyFireBlocked(actor, target, {
-        player = player, snapshot = snapshot, kind = kind or "ranged",
+        player = player, snapshot = snapshot, allies = allies, kind = kind or "ranged",
         floorAttack = floorAttack == true, shove = shove == true,
     })
 end
@@ -4048,11 +4063,13 @@ function Combat.groundedFinisher(actor, target, weapon, readiness, commands, opt
     return result
 end
 
-local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
+-- person: the target is a person on a zombie body, chosen by the caller
+-- (planBodyExchange's request; its allies are the caller's own group).
+local function tryShoveFollowUp(actor, state, snapshot, now, commands, player, person)
     local followUp = state.shoveFollowUp
     if type(followUp) ~= "table" then return nil, nil end
     local target = followUp.target
-    if not target or U().isGoneTarget(target) or not U().isZombie(target)
+    if not target or U().isGoneTarget(target) or not (person or U().isZombie(target))
         or not U().sameFloor(actor, target)
         or (SC.TargetRules and SC.TargetRules.enabled and SC.ZombieFacts.ignored(target))
         or not canSeeCombatTarget(actor, target, U().squareOf(target)) then
@@ -4140,7 +4157,8 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
         if not accepted then return nil, "stomp_followup_approach_rejected" end
         return true, floor.approachReason
     end
-    if lineBlockedByFriendly(actor, target, player, snapshot, "melee", true) then
+    if lineBlockedByFriendly(actor, target, player, snapshot, "melee", true, false,
+        person and person.allies or nil) then
         state.shoveFollowUp = nil
         return nil, "shove_followup_friendly_in_attack_lane"
     end
@@ -4289,8 +4307,10 @@ function Offer.floorFinisher(context)
     -- Aggregate immediate pressure also counts prone zombies. Use the bounded
     -- posture-aware check for a floor finisher, so two knocked-down walkers do
     -- not prevent the fighter finishing either before they stand back up.
-    local floorClear = false
-    if grounded then
+    -- Which fight to have is settled before a person's exchange, so a walker
+    -- near a downed person does not leave the fighter standing over it.
+    local floorClear = context.person == true
+    if grounded and not floorClear then
         if SC.CombatSquad and type(SC.CombatSquad.safeFinisher) == "function" then
             floorClear = SC.CombatSquad.safeFinisher(actor, target.actor, snapshot)
         else
@@ -4399,13 +4419,26 @@ function Offer.melee(context)
     local swingMin = spacing and spacing.minimum or 0.15
     local swingMax = spacing and spacing.maximum or (utility.config("combatMeleeDistance"))
     local defend = spacing and spacing.defend or swingMin
+    -- Sampled from beyond reach on, so the first beat in reach already knows
+    -- which way the body is going. One mid-attack stands where it is.
+    local leaving = distance <= swingMax + 1.5
+        and Combat.leavesReach(actor, target.actor, swingMax, utility.nowMs())
+        and distance <= swingMax and target.attacking ~= true
+        and distance >= (spacing and spacing.nativeMinimum or swingMin) + 0.05
+    context.leaving = leaving
+    -- A zombie walks into the outer edge of reach by itself. A person may stand
+    -- there, where every blow falls just short: close to the stance first.
+    if context.person and not target.closingSpeed and spacing then
+        swingMax = math.min(swingMax, spacing.desired)
+    end
     local anticipatoryLead, anticipatoryWait
     if distance > swingMax and squadMode ~= "disengage" then
         anticipatoryLead, anticipatoryWait =
             Combat.anticipatoryMeleeWindow(actor, player, snapshot,
                 target, weapon, readiness, true)
     end
-    if distance < defend then
+    local shove = false
+    if distance < defend and not leaving then
         -- Defend before contact crosses native minimum reach. A shove
         -- creates space when a zombie already attacks or is too close;
         -- otherwise a safe early backstep preserves the stance. It feeds
@@ -4428,11 +4461,7 @@ function Offer.melee(context)
                     + readiness.weaponQuality * 8 - pressure * 3 - fatiguePenalty,
             }
         elseif distance <= (utility.config("combatShoveDistance")) then
-            actions[#actions + 1] = {
-                kind = "shove",
-                score = 96 + pressure * 7 + readiness.strength
-                    - fatiguePenalty * 0.35,
-            }
+            shove = true
         end
         actions[#actions + 1] = {
             kind = "backstep",
@@ -4441,7 +4470,7 @@ function Offer.melee(context)
                 + pressure * 6 + readiness.nimble * 1.5
                 + readiness.fitness - readiness.footing.crowd * 4,
         }
-    elseif distance <= swingMax then
+    elseif distance <= swingMax and not leaving then
         actions[#actions + 1] = {
             kind = "melee",
             score = 58 + weapon.damage * 5 + readiness.combatSkill * 1.8
@@ -4449,6 +4478,8 @@ function Offer.melee(context)
                 - pressure * 3 - fatiguePenalty
                 - math.max(0, readiness.weaponCost - 1.5) * 3 * (1 - readiness.endurance),
         }
+    elseif leaving and Combat.shoveStops(actor, target.actor, distance) then
+        shove = true
     elseif anticipatoryLead then
         actions[#actions + 1] = {
             kind = "melee", anticipatorySwing = true,
@@ -4472,7 +4503,10 @@ function Offer.melee(context)
         -- the next tick resumes the swing/kite exchange from there.
         actions[#actions + 1] = {
             kind = "approach",
-            minimumDistance = spacing and spacing.desired,
+            -- From the stance neither a blow nor a shove reaches one walking
+            -- off, however long it is followed: close in to the weapon's
+            -- shortest reach.
+            minimumDistance = spacing and (leaving and Combat.followDistance(spacing) or spacing.desired),
             score = 61 + weapon.damage * 3 + readiness.combatSkill * 1.2
                 + readiness.nimble * 0.7 + readiness.confidence * 0.08
                 - math.max(0, distance - swingMax - 1) * 2 - pressure * 3,
@@ -4483,6 +4517,12 @@ function Offer.melee(context)
             score = 42 + target.score * 0.2 + readiness.nimble * 1.4
                 + readiness.fitness * 0.7 + math.min(10, readiness.escapeClearance)
                 - readiness.footing.crowd * 4 - (readiness.footing.tree and 8 or 0),
+        }
+    end
+    if shove then
+        actions[#actions + 1] = {
+            kind = "shove",
+            score = 96 + pressure * 7 + readiness.strength - fatiguePenalty * 0.35,
         }
     end
 end
@@ -4541,6 +4581,9 @@ function Offer.drawSpace(context)
 end
 
 function Offer.localKiting(context)
+    -- Solo footwork would swing at, or back away from, a body already leaving
+    -- its reach; the ordinary offers walk after it.
+    if context.leaving then return end
     local actor, snapshot, target = context.actor, context.snapshot, context.target
     local weapon, readiness, kitingMemo = context.weapon, context.readiness, context.kitingMemo
     local utility = context.utility
@@ -4708,6 +4751,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
     context.actor, context.player, context.snapshot = nil, nil, nil
     context.target, context.weapon, context.inventory = nil, nil, nil
     context.commands, context.kitingMemo, context.readiness, context.actions = nil, nil, nil, nil
+    context.leaving = nil
     return utility.sortByScoreDescending(actions), distance
 end
 
@@ -6164,6 +6208,7 @@ function Retreat.weaponCounter(context, utility, distance)
         and target.visible == true and target.obstructed ~= true
         and utility.sameFloor(actor, target.actor)
         and distance >= counterOuterEdge and distance <= (meleeMaximum or 0)
+        and not Combat.leavesReach(actor, target.actor, meleeMaximum, utility.nowMs())
         and not pressureBehindSwing(actor, snapshot, target)
         and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee") then
         accepted = utility.move(actor, "walk", {
@@ -6671,7 +6716,8 @@ local execute = (function()
             local ready, why = strikePreflight(actor, player, snapshot, targetActor,
                 state, lane, floorAttack, false)
             if ready ~= nil then return ready, why, true end
-            local postureChecked = floorAttack and floorClearance(actor, targetActor, snapshot)
+            local postureChecked = floorAttack
+                and (action.person or floorClearance(actor, targetActor, snapshot))
             if floorAttack and postureChecked == false then return false, "finisher_unsafe", true end
             local drawn, drawReason = drawWeapon(actor, snapshot, target, weapon, action)
             if drawn ~= nil then return drawn, drawReason, true end
@@ -6715,13 +6761,13 @@ local execute = (function()
 
     function Execute.stomp(row)
         local lane = row.lane
-        return function(actor, player, snapshot, target, _weapon, _action, _commands, state)
+        return function(actor, player, snapshot, target, _weapon, action, _commands, state)
             local utility = U()
             local targetActor = target and target.actor
             local ready, why = strikePreflight(actor, player, snapshot, targetActor,
                 state, lane, true, false)
             if ready ~= nil then return ready, why, true end
-            local postureChecked = floorClearance(actor, targetActor, snapshot)
+            local postureChecked = action.person or floorClearance(actor, targetActor, snapshot)
             if postureChecked == false then return false, "finisher_unsafe", true end
             if not utility.sameFloor(actor, targetActor) then return false, "different_floor", true end
             if not validFloorTarget(targetActor, snapshot, postureChecked) then
@@ -6919,7 +6965,8 @@ local execute = (function()
         local row = types.byId(action.kind)
         if row == nil then return false, "unknown_action" end
         if row.withdraw then return row.execute(actor, player, snapshot, target, weapon, action, commands, state) end
-        if row.footwork and state.guardPost and not state.guardPost.withdrawn and not action.stairStepBack then
+        if row.footwork and state.guardPost and not state.guardPost.withdrawn and not action.stairStepBack
+            and not action.person then
             if not SC.GuardPost.atPosition(actor, state.guardPost)
                 and (target and target.distanceSq or math.huge) > 2.5^2 then
                 return SC.GuardPost.move(actor, state.guardPost, snapshot)
@@ -7848,6 +7895,7 @@ function UpdateStages.startShoveFollowUp(ctx)
         startedAt = state.lastActionAt,
         expires = state.lastActionAt + (ctx.utility.config("combatShoveFollowupWindowMs")),
     }
+    state.bodyShove = { target = ctx.target.actor, at = state.lastActionAt }
 end
 
 function UpdateStages.clearShoveFollowUp(ctx)
@@ -7933,6 +7981,217 @@ UpdateStages.order = {
     UpdateStages.prepareShot,
     UpdateStages.executeAction,
 }
+
+-- A shove staggers a zombie body where it stands, and never moves it off:
+-- the next move within this time is a blow or a step, not another shove.
+function Combat.shovedLately(state, target, now)
+    local shoved = state and state.bodyShove
+    return shoved ~= nil and shoved.target == target and now - shoved.at < 2500
+end
+
+-- Whether to shove a body that is leaving this weapon's reach. Live in 0.27.474
+-- three companions followed an NPC walking at 1.25 m/s for 27 s, 0.7-0.9 m
+-- behind it, and no blow could reach it: one lands 0.4 s later, half a metre
+-- too far. A shove lands sooner (measured 0.14-0.16 s, a swing 0.26-0.37 s)
+-- and stops the body for the blow that follows.
+function Combat.shoveStops(actor, target, distance)
+    local utility = U()
+    local reach, now = utility.config("friendlyFireShoveRange"), utility.nowMs()
+    return distance <= reach and not Combat.shovedLately(states[actor], target, now)
+        and not Combat.leavesReach(actor, target, reach, now, utility.config("friendlyFireShoveLeadMs"))
+end
+
+-- Where to stop when following a body that is leaving this weapon's reach:
+-- well inside its minimum. A step goes no farther than this distance allows,
+-- so one stopping just outside the minimum is a few centimetres long: live in
+-- 0.27.474 that held companions to an NPC's own 1.5 m/s, 0.9 m behind it, for
+-- 25 s, where they otherwise close in at 2.2 m/s. A blow or a shove comes
+-- before they get that near.
+function Combat.followDistance(spacing)
+    return math.max(0.3, spacing.nativeMinimum - 0.25)
+end
+
+-- Whom this fighter is striking, for the lease on the swing in progress
+-- (Combat.holdNativeAttack). Fights with people never said so, and the lease
+-- took their opponent for dead: live in 0.27.473 it cut swings at a living
+-- one 0.6 s in, up to three times a fight.
+function Combat.noteStrike(actor, target)
+    if actor == nil or target == nil then return end
+    stateFor(actor).target = target
+end
+
+-- The melee exchange with a person on a zombie body (another mod's NPC,
+-- Bandits, A-Life). The body moves, staggers, falls and is struck as a zombie's
+-- does, so the offers, scores and executors are the zombie fight's own: stance
+-- band, early swing at one coming on, wait, back step, shove, the strike once a
+-- shove floors it, and the weapon-or-stomp finisher. The caller
+-- (SCFactionBehavior) keeps who is hostile, pursuit, and who a blow must not
+-- catch: it plans, checks the lane for plan.strike, then acts.
+Combat.planBodyExchange, Combat.actBodyExchange = (function()
+    local function targetRecord(actor, target, body, attacking, now)
+        local utility = U()
+        local ax, ay = utility.position(actor)
+        local tx, ty = utility.position(target)
+        if ax == nil or tx == nil then return nil end
+        local distance = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
+        -- Only the body's own movement counts as closing, as in Senses.
+        Combat._friendLead(target, tx, ty, now)
+        local motion = Combat._friendMotion[target]
+        local closing = motion and distance > 0.05
+            and (motion.vx * (ax - tx) + motion.vy * (ay - ty)) / distance or 0
+        return {
+            actor = target, distanceSq = distance * distance, visible = true, obstructed = false,
+            attacking = body.attacking == true or attacking == true, posture = body.posture,
+            closingSpeed = closing > 0.01 and closing or nil, score = 0,
+            bearing = threatBearing(actor, target),
+        }, distance
+    end
+
+    -- Back to the weapon's stance from inside its own minimum reach, where the
+    -- game turns a swing into a shove (live in 0.27.473: 27 shoves at 0.61 m in
+    -- 30 s and no blow). Nil with no room behind.
+    local function stepOut(actor, target, spacing, snapshot, distance, now)
+        local squad = SC.CombatSquad
+        if not squad or type(squad.safePosition) ~= "function" or distance < 0.05 then return nil end
+        local ax, ay, az = U().position(actor)
+        local tx, ty = U().position(target)
+        local goal = math.max(tonumber(spacing.desired) or 0, spacing.nativeMinimum + 0.15)
+        local gx, gy = tx + (ax - tx) / distance * goal, ty + (ay - ty) / distance * goal
+        if not squad.safePosition(actor, target, gx, gy, az, snapshot, now,
+            { engagedElsewhere = true }) then return nil end
+        return gx - ax, gy - ay
+    end
+
+    local function collect(context)
+        local weapon = context.weapon
+        Offer.unarmedContact(context)
+        Offer.floorFinisher(context)
+        if weapon and not weapon.ranged and not context.grounded then Offer.melee(context) end
+        Offer.strikeBarriers(context)
+        Offer.recovery(context)
+        return U().sortByScoreDescending(context.actions)
+    end
+
+    -- The best offer that belongs to the exchange, or nil when the best answer
+    -- is to walk: the caller owns pursuit.
+    local function choose(context, state, now)
+        local types = SC.CombatActionTypes
+        for _, offer in ipairs(collect(context)) do
+            local row = types.of(offer)
+            local action = stabilizeSpacingAction(state, offer, context.target, now, row)
+            if action ~= offer then row = types.of(action) end
+            if not row.bodyExchange then return nil end
+            if row.footwork then
+                context.actions = { action }
+                Offer.steerFootwork(context)
+                action = context.actions[1]
+            end
+            if action then
+                action.person = true
+                return action, row
+            end
+        end
+        return nil
+    end
+
+    local function followUp(request, target, state, snapshot, now, commands)
+        local pending = state.shoveFollowUp
+        if type(pending) ~= "table" then return nil end
+        if pending.target ~= target then
+            state.shoveFollowUp = nil
+            return nil
+        end
+        local handled, reason = tryShoveFollowUp(request.actor, state, snapshot, now, commands,
+            request.player, request)
+        if reason == "native_combat_stop_failed" then return { done = true, accepted = false, reason = reason } end
+        return handled and { done = true, accepted = true, reason = reason } or nil
+    end
+
+    -- request: actor, target, player, snapshot, allies (whom the fighter must
+    -- not strike), weapon (the usable item in hand, or nil), attacking (its
+    -- adapter says it is striking this fighter).
+    local function plan(request)
+        local actor, target, player = request.actor, request.target, request.player
+        local body = SC.ZombieFacts and SC.ZombieFacts.personBody(target)
+        if not body then return nil end
+        local utility, state, now = U(), stateFor(actor), U().nowMs()
+        local snapshot = type(request.snapshot) == "table" and request.snapshot or {}
+        local commands = commandState(actor)
+        local record, distance = targetRecord(actor, target, body, request.attacking, now)
+        if not record then return nil end
+        local pending = followUp(request, target, state, snapshot, now, commands)
+        if pending then return pending end
+        local grounded = body.posture == "downed" or body.posture == "crawler"
+        local weapon = weaponRecord(request.weapon)
+        if weapon then weapon.equipped = true end
+        local melee = weapon and not weapon.ranged
+        local reach = melee and select(2, Combat.meleeRange(actor, weapon.item))
+            or utility.config("combatShoveDistance")
+        -- 1.1 m is the farthest the wait for one coming on begins.
+        if distance > reach + 1.1 then return nil end
+        local readiness = Combat.readiness(actor, snapshot, weapon, commands)
+        local context = {
+            utility = utility, distance = distance, actor = actor, player = player,
+            snapshot = snapshot, target = record, weapon = weapon, commands = commands,
+            pressure = Combat._engagementPressure(snapshot), readiness = readiness,
+            fatiguePenalty = (1 - readiness.endurance) * 24, isolatedFront = true,
+            grounded = grounded, person = true, soloUnarmed = true, unarmedWithdraw = false,
+            actions = {},
+        }
+        local action, row = choose(context, state, now)
+        local result = { actor = actor, target = target, player = player, snapshot = snapshot,
+            commands = commands, state = state, record = record, weapon = weapon,
+            action = action, row = row, strike = row and row.strike == true, now = now }
+        local spacing = melee and not grounded and Combat.meleeSpacing(actor, weapon.item, record)
+        if spacing and distance < spacing.nativeMinimum + 0.05 then
+            -- After a shove that left the body standing, step out before
+            -- shoving again: the shove never moves it off.
+            if not record.attacking or Combat.shovedLately(state, target, now) then
+                result.stepX, result.stepY = stepOut(actor, target, spacing, snapshot, distance, now)
+            end
+        end
+        if not action and not result.stepX then
+            return nil, context.leaving and "hostile_leaving_reach" or nil
+        end
+        local clearance = result.strike and row.strikeClearance
+        if clearance then
+            result.floorAttack = clearance.floor or action.floorAttack == true
+            result.shove = clearance.shove
+        end
+        return result
+    end
+
+    local function accepted(result, reason)
+        local state, row, now = result.state, result.row, result.now
+        if row.footwork then
+            state.lastSpacingAction, state.lastSpacingTarget = result.action.kind, result.target
+            state.lastSpacingAt = now
+        end
+        if not row.strike or reason == "combat_recovery_wait" or reason == "combat_turn_wait" then return end
+        Combat.noteStrike(result.actor, result.target)
+        if row.followThrough and reason == row.acceptedReason then
+            state.lastActionAt = now
+            UpdateStages[row.followThrough]({ state = state, target = result.record, utility = U() })
+        end
+    end
+
+    local function act(result)
+        if result.done then return result.accepted, result.reason end
+        local actor, target = result.actor, result.target
+        if result.stepX and U().move(actor, "walk", {
+            action = "combat_approach", dx = result.stepX, dy = result.stepY,
+            target = target, facingTarget = target, keepFacing = true,
+            weaponReady = true, tacticalStrafe = true, factionCombat = true,
+        }) == true then return true, "zombie_body_step_back" end
+        if not result.action then return false, "body_step_back_refused" end
+        local ok, reason = execute(actor, result.player, result.snapshot, result.record,
+            result.weapon, result.action, result.commands, result.state)
+        if ok then accepted(result, reason) end
+        return ok, reason
+    end
+
+    return plan, act
+end)()
 
 function UpdateStages.recycleContext(state, ctx)
     ctx.actor, ctx.player, ctx.runtime, ctx.utility, ctx.state = nil, nil, nil, nil, nil

@@ -12,9 +12,17 @@
 -- Two more hostile marked ones must be struck: one left free to walk and
 -- attack, as a real hostile NPC does, and one made still with
 -- setUseless(true), as zombie-NPC mods often switch the zombie AI off.
+-- With addon_npc_chase (0.27.474) eight chases replace all but the control: a
+-- hostile marked body walks after the player, who keeps stepping away, and
+-- the companions must catch it. They run on the squad probe's open lot with
+-- three fresh companions, so no wall or camp job decides the result.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local KEY, HOSTILE = "LiveProbe_NPC", "LiveProbe_Hostile"
+local CHASES, CHASE_MS = 8, 20000
+-- The walk each chased body gets, as zombie-NPC mods set their own
+-- (Bandits: setWalkType); a spawned test zombie shambles at 0.45 m/s.
+local WALKS = { "1", "3", "4", "5" }
 
 local function configured(key)
     local storage = type(getModStorage) == "function" and getModStorage() or nil
@@ -52,7 +60,7 @@ end
 -- Companion swings near the body being watched (counted at the swing's hit
 -- point, with the distance) and the engine's hit events on that body, so a
 -- missed swing can be told from a swing that never came.
-local Swings = { body = nil, swings = 0, hits = 0, zombieHits = 0, distances = {} }
+local Swings = { body = nil, swings = 0, hits = 0, zombieHits = 0, distances = {}, begun = {} }
 local function recruited(character)
     local SC = LivingFellows
     local utility = SC and SC.GameplayUtil
@@ -81,7 +89,13 @@ if configured("addon_npc_probe") == "true" and type(Events) == "table" then
                     off = string.format("%d", math.floor(math.abs(gap) + 0.5))
                 end)
                 pcall(function() kind = weapon and weapon:getType() or "none" end)
-                Swings.distances[#Swings.distances + 1] = string.format("%.2f/%s/%s/off%s/%s", distance, floor, state, off, kind)
+                -- Seen starting at this distance, and this long before the blow.
+                local begun, from = Swings.begun[character], "from?"
+                if begun then
+                    from = string.format("from%.2f@%dms", begun.distance, LivingFellows.GameplayUtil.nowMs() - begun.at)
+                end
+                Swings.distances[#Swings.distances + 1] =
+                    string.format("%.2f/%s/%s/off%s/%s/%s", distance, floor, state, off, kind, from)
             end
         end)
     end
@@ -213,12 +227,13 @@ function Probe.step(H, current, check, result, setPhase)
     local player = H.player
     local function waited(ms) return current - H.phaseStartedAt >= ms end
     local function finish()
-        for _, key in ipairs({ "control", "npc", "foe", "free", "useless", "old" }) do
+        for _, key in ipairs({ "control", "npc", "foe", "free", "useless", "chase", "old" }) do
             local zombie = s[key]
             if zombie and not gone(zombie) then
                 pcall(function() zombie:removeFromWorld(); zombie:removeFromSquare() end)
             end
         end
+        for _, actor in ipairs(s.crew or {}) do pcall(SC.Actor.remove, actor) end
         if s.god ~= nil then pcall(function() player:setGodMod(s.god) end); s.god = nil end
         if s.ghost ~= nil then pcall(function() player:setGhostMode(s.ghost) end); s.ghost = nil end
     end
@@ -312,6 +327,7 @@ function Probe.step(H, current, check, result, setPhase)
     local function tally(zombie)
         if Swings.body ~= zombie then
             Swings.body, Swings.swings, Swings.hits, Swings.zombieHits, Swings.distances = zombie, 0, 0, 0, {}
+            Swings.begun = {}
         end
         s.tally = s.tally or {}
         for _, row in ipairs(companions()) do
@@ -319,6 +335,30 @@ function Probe.step(H, current, check, result, setPhase)
             if zombie and decision and U.distance(row.actor, zombie) <= 3 then
                 local key = tostring(decision.intent)
                 s.tally[key] = (s.tally[key] or 0) + 1
+            end
+            local started = zombie and select(2, pcall(function() return row.actor:isAttackStarted() end)) == true
+            if not started then
+                Swings.begun[row.actor] = nil
+            elseif not Swings.begun[row.actor] then
+                Swings.begun[row.actor] = { at = U.nowMs(), distance = U.distance(row.actor, zombie) }
+            end
+            -- Following one that is leaving its reach: how fast each of them
+            -- goes and how near the follower gets.
+            s.follow = s.follow or { ms = 0, actor = 0, body = 0, nearest = 99, gaps = 0, count = 0, last = {} }
+            local follow, ax, ay = s.follow, row.actor:getX(), row.actor:getY()
+            local bx, by = zombie and zombie:getX(), zombie and zombie:getY()
+            local last = follow.last[row.actor]
+            if zombie and decision and decision.intent == "hostile_leaving_reach" then
+                local gap = U.distance(row.actor, zombie)
+                if last and current - last[5] < 400 then
+                    follow.ms = follow.ms + (current - last[5])
+                    follow.actor = follow.actor + math.sqrt((ax - last[1]) ^ 2 + (ay - last[2]) ^ 2)
+                    follow.body = follow.body + math.sqrt((bx - last[3]) ^ 2 + (by - last[4]) ^ 2)
+                end
+                follow.nearest, follow.gaps, follow.count = math.min(follow.nearest, gap), follow.gaps + gap, follow.count + 1
+                follow.last[row.actor] = { ax, ay, bx, by, current }
+            else
+                follow.last[row.actor] = nil
             end
         end
     end
@@ -334,8 +374,14 @@ function Probe.step(H, current, check, result, setPhase)
             .. " hit events=" .. Swings.hits .. " damage=" .. tostring(Swings.damage or "")
             .. " zombie hit events=" .. Swings.zombieHits
             .. " swings=" .. table.concat(Swings.distances, ","))
+        local follow = s.follow
+        if follow and follow.count > 0 and follow.ms > 0 then
+            print(string.format("SC_REAL_SANDBOX|NOTE|npc_%s_follow|ms=%d follower=%.2f m/s body=%.2f m/s gap mean=%.2f least=%.2f",
+                label, follow.ms, follow.actor / follow.ms * 1000, follow.body / follow.ms * 1000,
+                follow.gaps / follow.count, follow.nearest))
+        end
         Swings.body, Swings.damage = nil, nil
-        s.tally, s.clearSteps = nil, nil
+        s.tally, s.clearSteps, s.follow = nil, nil, nil
     end
     -- The body may walk up to the player all the same; a player within about
     -- 1 m of it stands in every companion blow (live: 0.4 m, nobody struck
@@ -412,6 +458,21 @@ function Probe.step(H, current, check, result, setPhase)
         check("npc_defined", defined == true, "lf.npcs.define returned " .. tostring(defined) .. "/" .. tostring(defineFailure))
         if defined ~= true then return fail("define", tostring(defineFailure)) end
         if type(addZombiesInOutfit) ~= "function" then return fail("site", "addZombiesInOutfit unavailable") end
+        if configured("addon_npc_chase") == "true" then
+            local Squad = SCRealSandboxHarnessProbes and SCRealSandboxHarnessProbes.SCSquadCombatLiveProbe
+            for _, actor in ipairs(SC.Registry.living()) do pcall(SC.Actor.remove, actor) end
+            s.arena = Squad and Squad.findOpenCombatArena(player)
+            if not check("npc_chase_arena", s.arena ~= nil and #SC.Registry.living() == 0,
+                "open lot at " .. tostring(s.arena and s.arena.x) .. ":" .. tostring(s.arena and s.arena.y)
+                    .. ", seed companions left " .. tostring(#SC.Registry.living())) then return fail("arena", "no open lot") end
+            H.clearZombiesNear(s.arena, 20)
+            local edge = Squad.openSquare(math.floor(s.arena.x) + 5, math.floor(s.arena.y), s.arena.z)
+            if not edge or not place(player, edge) then return fail("arena", "no free square for the player") end
+            emptyPockets(player)
+            s.crew = {}
+            setPhase("addon_npc_crew", current)
+            return
+        end
         local list = companions()
         for _, row in ipairs(list) do
             local accepted, why = SC.Commands.issue(row.id, "follow", {}, player)
@@ -424,6 +485,33 @@ function Probe.step(H, current, check, result, setPhase)
         check("npc_pockets_emptied", after <= player:getMaxWeight(),
             "carried weight " .. tostring(before) .. " -> " .. tostring(after))
         setPhase("addon_npc_gather", current)
+        return
+    end
+
+    -- The chase crew: three companions, each with another melee weapon.
+    if H.phase == "addon_npc_crew" then
+        local weapons = { "Base.BallPeenHammer", "Base.Screwdriver", "Base.Crowbar" }
+        if not s.ticket then
+            local squares = SCRealSandboxHarnessProbes.SCSquadCombatLiveProbe.survivorSquares(s.arena)
+            local ticket, why = SC.Actor.beginSpawn(squares[#s.crew + 1], { recruited = true, identity = {
+                forename = "Chase", surname = "Crew" .. (#s.crew + 1), gender = "man", outfit = "Generic01" } })
+            if not ticket then return fail("crew", tostring(why)) end
+            s.ticket, s.ticketAt = ticket, current
+            return
+        end
+        local actor, why = SC.Actor.pollSpawn(s.ticket)
+        if not actor then
+            if why ~= "spawn_pending" or current - s.ticketAt > 12000 then return fail("crew", tostring(why)) end
+            return
+        end
+        s.ticket, s.crew[#s.crew + 1] = nil, actor
+        local weapon = actor:getInventory():AddItem(weapons[#s.crew])
+        actor:setPrimaryHandItem(weapon)
+        local accepted, reason = SC.Commands.issue(SC.Registry.idOf(actor), "follow", {}, player)
+        if not accepted then return fail("crew", "refused follow: " .. tostring(reason)) end
+        if #s.crew < #weapons then return end
+        s.next = "chase"
+        setPhase("addon_npc_site", current)
         return
     end
 
@@ -455,7 +543,23 @@ function Probe.step(H, current, check, result, setPhase)
     -- The next body appears 2 to 3 m from a companion near the player, once
     -- one stands clear of the last fight.
     if H.phase == "addon_npc_site" then
-        local spot = nearestCompanionSpot()
+        local spot
+        if s.next == "chase" then
+            -- Across the lot from the player, with every companion back near
+            -- the player and nothing else about.
+            if not waited(4000) then return end
+            H.clearZombiesNear(s.arena, 20)
+            local far = 0
+            for _, actor in ipairs(s.crew) do far = math.max(far, U.distance(actor, player)) end
+            if far > 6 and not waited(20000) then return end
+            for _, step in ipairs({ { 7, 0 }, { -7, 0 }, { 0, 7 }, { 0, -7 }, { 5, 5 }, { -5, -5 }, { 5, -5 }, { -5, 5 } }) do
+                local square = SCRealSandboxHarnessProbes.SCSquadCombatLiveProbe.openSquare(
+                    math.floor(s.arena.x) + step[1], math.floor(s.arena.y) + step[2], s.arena.z)
+                if square and (not spot or U.distance(square, player) > U.distance(spot, player)) then spot = square end
+            end
+        else
+            spot = nearestCompanionSpot()
+        end
         if not spot and not waited(30000) then return end
         if not spot then return fail("site", "no clear spot 2 to 3 m from a companion and 3 m from the player for the " .. s.next) end
         if s.next == "npc" then
@@ -468,6 +572,11 @@ function Probe.step(H, current, check, result, setPhase)
             if s.next == "useless" then pcall(function() body:setUseless(true) end) end
             s[s.next] = body
             print("SC_REAL_SANDBOX|NOTE|npc_" .. s.next .. "_spawned|at " .. where(body))
+        elseif s.next == "chase" then
+            s.chase = spawnBody(spot, true, 4)
+            if not s.chase then return fail("spawn", "a chase body did not spawn") end
+            s.walk = WALKS[#(s.chases or {}) % #WALKS + 1]
+            pcall(function() s.chase:setWalkType(s.walk) end)
         else
             -- Four health: it lives through the first blow or two.
             s.foe = spawnBody(spot, true, 4)
@@ -491,6 +600,9 @@ function Probe.step(H, current, check, result, setPhase)
         s.watch = nil
         if s.next == "npc" then
             setPhase("addon_npc_neutral", current)
+        elseif s.next == "chase" then
+            s.leg, s.drivenAt, s.clearedAt = nil, nil, nil
+            setPhase("addon_npc_lure", current)
         elseif s.next == "free" or s.next == "useless" then
             body:getModData()[HOSTILE] = true
             setPhase("addon_npc_" .. s.next, current)
@@ -630,6 +742,13 @@ function Probe.step(H, current, check, result, setPhase)
         pcall(function() s.foe:setTarget(nil) end)
         local watcher, dead = watch(s.foe)
         note("calm", s.foe)
+        -- One getting up beside somebody can still land a bite here (seen once
+        -- in 0.27.474: hostile again at 14 s, no blow struck at it).
+        if not s.foeBit and bitParty(s.foe) then
+            s.foeBit = true
+            result("NOTE", "npc_calm_bite", "it marked someone of the party " .. (current - H.phaseStartedAt)
+                .. " ms after the key went off")
+        end
         if waited(4000) and not s.settledHits then s.settledHits = watcher.hits end
         if not waited(14000) and not dead then return end
         local late = watcher.hits - (s.settledHits or watcher.hits)
@@ -637,7 +756,7 @@ function Probe.step(H, current, check, result, setPhase)
         if s.foeBit then
             -- Self-defence keeps it hostile; the party may fight it to death.
             check("npc_calm_grudge_holds", counts and counts.hostile >= 1 or dead and late >= 1,
-                "it marked the party during the fight, so it stays hostile: hostile=" .. tostring(counts and counts.hostile)
+                "it marked the party, so it stays hostile: hostile=" .. tostring(counts and counts.hostile)
                     .. " late blows=" .. late .. " dead=" .. tostring(dead))
         else
             check("npc_calm_stops", late == 0 and not dead and counts and counts.hostile == 0,
@@ -653,6 +772,104 @@ function Probe.step(H, current, check, result, setPhase)
         end
         s.old, s.foe, s.watch, s.next = s.foe, nil, nil, "free"
         setPhase("addon_npc_site", current)
+        return
+    end
+
+    -- A chase: while still neutral the body is walked after the player, who
+    -- steps away as it comes near. It turns hostile only once it has made
+    -- 1.1 m/s for a second and is walking away from every companion within
+    -- 7 m, the nearest 1.2 to 4 m behind it: head on, they simply meet it.
+    local function lead(body)
+        pcall(function() body:setTarget(nil) end)
+        local x, y = body:getX(), body:getY()
+        local leg = s.leg
+        if not leg then
+            leg = { x = x, y = y, at = current, fast = 0, path = 0, ms = 0, idleAt = current }
+            s.leg = leg
+        elseif current - leg.at >= 500 then
+            local moved, dt = math.sqrt((x - leg.x) ^ 2 + (y - leg.y) ^ 2), current - leg.at
+            local speed = moved / dt * 1000
+            leg.path, leg.ms = leg.path + moved, leg.ms + dt
+            leg.fast = speed >= 1.1 and leg.fast + 1 or 0
+            if speed >= 0.4 then leg.idleAt = current end
+            leg.vx, leg.vy = (x - leg.x) / dt * 1000, (y - leg.y) / dt * 1000
+            leg.x, leg.y, leg.at = x, y, current
+        end
+        -- Only a body that stands is sent off again: a new path stops it to turn.
+        if not s.drivenAt or current - leg.idleAt >= 1000 and current - s.drivenAt >= 1500 then
+            s.drivenAt = current
+            pcall(function() body:pathToLocationF(player:getX(), player:getY(), player:getZ()) end)
+        end
+        if U.distance(player, body) < 4 and (not s.clearedAt or current - s.clearedAt >= 500) then
+            s.clearedAt = current
+            local bx, by, bz = body:getX(), body:getY(), math.floor(body:getZ())
+            -- Out of the lot's middle it heads back over it.
+            local fromX, fromY = player:getX(), player:getY()
+            if (fromX - s.arena.x) ^ 2 + (fromY - s.arena.y) ^ 2 > 49 then fromX, fromY = s.arena.x, s.arena.y end
+            local away = math.atan2(fromY - by, fromX - bx)
+            for _, turn in ipairs({ 0, 30, -30, 60, -60, 90, -90, 135, -135, 180 }) do
+                local angle = away + math.rad(turn)
+                local sx, sy = math.floor(bx + math.cos(angle) * 9), math.floor(by + math.sin(angle) * 9)
+                local square = squareAt(sx, sy, bz)
+                local ok, line = pcall(LosUtil.lineClear, getCell(), math.floor(bx), math.floor(by), bz, sx, sy, bz, false)
+                if square and U.isSquareFree(square) and ok and tostring(line) == "Clear" and place(player, square) then
+                    s.clearSteps = (s.clearSteps or 0) + 1
+                    pcall(function() body:pathToLocationF(player:getX(), player:getY(), player:getZ()) end)
+                    break
+                end
+            end
+        end
+        return s.leg
+    end
+    if H.phase == "addon_npc_lure" then
+        local body = s.chase
+        local leg = lead(body)
+        local nearest, behind = 99, true
+        for _, row in ipairs(companions()) do
+            local gap = U.distance(row.actor, body)
+            nearest = math.min(nearest, gap)
+            if gap <= 7 and leg.vx and (leg.vx * (body:getX() - row.actor:getX()) + leg.vy * (body:getY() - row.actor:getY()))
+                < 0.7 * gap * math.sqrt(leg.vx ^ 2 + leg.vy ^ 2) then behind = false end
+        end
+        local moving = leg.fast >= 2 and behind and nearest >= 1.2 and nearest <= 4
+        if not moving and not waited(40000) then return end
+        print(string.format("SC_REAL_SANDBOX|NOTE|npc_chase_start|walk=%s moving=%s after %d ms, body %.2f m/s so far, nearest companion %.1f m",
+            tostring(s.walk), tostring(moving), current - H.phaseStartedAt, leg.ms > 0 and leg.path / leg.ms * 1000 or 0, nearest))
+        s.moving = (s.moving or 0) + (moving and 1 or 0)
+        leg.path, leg.ms, s.watch, s.clearSteps = 0, 0, nil, nil
+        body:getModData()[HOSTILE] = true
+        setPhase("addon_npc_chase", current)
+        return
+    end
+    if H.phase == "addon_npc_chase" then
+        local body = s.chase
+        local leg = lead(body)
+        local watcher, dead = watch(body)
+        note("chase", body)
+        tally(body)
+        local took = current - H.phaseStartedAt
+        if watcher.hits < 1 and not dead and took < CHASE_MS then return end
+        s.chases = s.chases or {}
+        s.chases[#s.chases + 1] = watcher.hits >= 1 and took or false
+        print(string.format("SC_REAL_SANDBOX|NOTE|npc_chase_end|struck=%s ms=%d body walked %.1f m at %.2f m/s, player steps=%d",
+            tostring(watcher.hits >= 1), took, leg.path, leg.ms > 0 and leg.path / leg.ms * 1000 or 0, s.clearSteps or 0))
+        printTally("chase")
+        if #s.chases < CHASES then
+            s.old, s.chase, s.watch, s.next, s.clearedAt = s.chase, nil, nil, "chase", nil
+            setPhase("addon_npc_site", current)
+            return
+        end
+        local times, struck, quick = {}, 0, 0
+        for index, value in ipairs(s.chases) do
+            times[index] = value and tostring(value) or "none"
+            if value then struck = struck + 1 end
+            if value and value <= 10000 then quick = quick + 1 end
+        end
+        check("npc_chase_moving", (s.moving or 0) >= CHASES - 2, "bodies walking when they turned hostile: " .. tostring(s.moving))
+        check("npc_chase_struck", struck >= CHASES - 1 and quick >= CHASES - 2, "struck in " .. struck .. " of " .. CHASES
+            .. " chases (" .. tostring(s.moving) .. " with the body walking at the start), " .. quick .. " within 10 s; ms to the first blow: " .. table.concat(times, ","))
+        finish()
+        setPhase("finish", current)
         return
     end
 

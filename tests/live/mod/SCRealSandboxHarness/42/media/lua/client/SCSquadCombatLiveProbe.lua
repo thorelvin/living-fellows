@@ -268,6 +268,9 @@ end
 -- resetForReuse wipes ModData; dressing can change an outfit ID during the
 -- same life. A private token distinguishes this spawn from a pooled reuse.
 local LIFETIME_KEY = "_SCRealSquadCombatLifetime"
+-- Shared with the chase of SCAddonNpcProbe.
+Probe.findOpenCombatArena, Probe.survivorSquares, Probe.openSquare = findOpenCombatArena, survivorSquares, openSquare
+
 local function sameZombieLifetime(zombie, receipt)
     local data = call(zombie, "getModData")
     return receipt ~= nil and type(data) == "table"
@@ -562,7 +565,91 @@ local function observeFacing(H, actor, state, current)
     window.aimTarget = aimTarget
 end
 
+-- How long two fellows at one standing zombie are in each other's blow with
+-- neither striking (0.27.474): one spell runs until either strikes, the zombie
+-- goes, or the pair has been apart for 1.5 s. A spell that clears and forms
+-- again without a strike is the cycle seen in fights with people. Read only.
+local PAIR_STRIKES = { melee = true, anticipatory_melee = true, shove = true, stomp = true,
+    retreat_melee = true, retreat_anticipatory_melee = true, retreat_shove = true,
+    last_stand_melee = true, last_stand_shove = true, melee_after_shove = true, stomp_after_shove = true }
+
+local function endPairSpell(H, actor, current)
+    local spell = H.squadPairSpells[actor]
+    if not spell then return end
+    H.squadPairSpells[actor] = nil
+    local took = spell.seenAt - spell.startedAt
+    if took <= 0 then return end
+    local totals = H.squadPairTotals
+    totals.spells, totals.ms = totals.spells + 1, totals.ms + took
+    if took >= 3000 then totals.over3s = totals.over3s + 1 end
+    if spell.reforms > 0 then totals.cycled = totals.cycled + 1 end
+    if took > totals.longest then
+        totals.longest, totals.longestReforms = took, spell.reforms
+        totals.longestAttacked, totals.longestActions = spell.attacked, table.concat(spell.actions, ",")
+    end
+end
+
+local function observePairBlock(H, actor, state, current)
+    local U, Combat = LivingFellows.GameplayUtil, LivingFellows.Combat
+    if current < (H.squadPairNextAt[actor] or 0) or not alive(actor) then return end
+    local record = LivingFellows.Registry.byId(U.idOf(actor))
+    local runtime = record and record.runtime or {}
+    H.squadPairNextAt[actor] = current + 150
+    local spell = H.squadPairSpells[actor]
+    if spell then
+        local mate = Combat.peek(spell.friend)
+        local mine = state and PAIR_STRIKES[state.lastAction] and number(state.lastActionAt, 0) or 0
+        local theirs = mate and PAIR_STRIKES[mate.lastAction] and number(mate.lastActionAt, 0) or 0
+        if math.max(mine, theirs) > spell.startedAt or not alive(spell.friend)
+            or not trackedZombie(H, spell.zombie) or current - spell.seenAt > 1500 then
+            endPairSpell(H, actor, current)
+            spell = nil
+        end
+    end
+    local target, nearest = nil, 1.5 * 1.5
+    for _, zombie in ipairs(H.squadCombatZombies) do
+        local gap = trackedZombie(H, zombie) and U.distanceSq(actor, zombie) or math.huge
+        if gap < nearest and call(zombie, "isOnFloor") ~= true and call(zombie, "isCrawling") ~= true then
+            target, nearest = zombie, gap
+        end
+    end
+    if not target then return end
+    local blocked, friend = Combat.friendlyFireBlocked(actor, target,
+        { kind = "melee", snapshot = runtime.snapshot })
+    if blocked ~= true or not friend or U.distanceSq(friend, target) > 1.5 * 1.5 then return end
+    local member = false
+    for _, other in ipairs(H.squadCombatActors) do member = member or other == friend end
+    if not member or not Combat.friendlyFireBlocked(friend, target, { kind = "melee", allies = { actor } }) then return end
+    if not spell or spell.zombie ~= target or spell.friend ~= friend then
+        endPairSpell(H, actor, current)
+        spell = { zombie = target, friend = friend, startedAt = current, seenAt = current,
+            reforms = 0, attacked = 0, actions = {} }
+        H.squadPairSpells[actor] = spell
+    end
+    if current - spell.seenAt > 400 then spell.reforms = spell.reforms + 1 end
+    -- The facts Living Fellows fights by: they also read the attack state.
+    local facts = LivingFellows.ZombieFacts.get(target)
+    if current - spell.seenAt <= 400 and facts and facts.attacking == true and facts.target == actor then
+        spell.attacked = spell.attacked + (current - spell.seenAt)
+    end
+    spell.seenAt = current
+    local action = tostring(runtime.combatAction or "-")
+    if spell.actions[#spell.actions] ~= action and #spell.actions < 12 then
+        spell.actions[#spell.actions + 1] = action
+    end
+end
+
+local function reportPairBlock(H, current)
+    for _, actor in ipairs(H.squadCombatActors or {}) do endPairSpell(H, actor, current) end
+    local totals = H.squadPairTotals
+    print("SC_COMBAT_PAIR_BLOCK|case=" .. caseName(H.squadCombatCase) .. " spells=" .. totals.spells
+        .. " total_ms=" .. totals.ms .. " over_3s=" .. totals.over3s .. " cycled=" .. totals.cycled
+        .. " longest_ms=" .. totals.longest .. " longest_reforms=" .. totals.longestReforms
+        .. " longest_attacked_ms=" .. totals.longestAttacked .. " longest_actions=" .. totals.longestActions)
+end
+
 local function finishTrial(H, current, check, result, setPhase)
+    reportPairBlock(H, current)
     for actor, observation in pairs(H.squadCombatFacing or {}) do
         print("SC_COMBAT_FACING_SUMMARY|case=" .. caseName(H.squadCombatCase) .. " actor=" .. tostring(actor)
             .. " samples=" .. observation.samples .. " live_target_switches=" .. observation.switches
@@ -1101,6 +1188,9 @@ function Probe.step(H, current, check, result, setPhase)
         end
         Events.OnZombieDead.Add(H.squadCombatDeathObserver)
         H.squadCombatActionAt = setmetatable({}, { __mode = "k" })
+        H.squadPairSpells, H.squadPairNextAt = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+        H.squadPairTotals = { spells = 0, ms = 0, over3s = 0, cycled = 0, longest = 0,
+            longestReforms = 0, longestAttacked = 0, longestActions = "" }
         if H.config.squad_combat_photo == "true"
             or H.config.squad_combat_near_observer == "true"
             or H.config.squad_combat_order == "follow" then
@@ -1476,6 +1566,7 @@ function Probe.step(H, current, check, result, setPhase)
                     end
                 end
             end
+            observePairBlock(H, actor, state, current)
             if state and number(state.lastActionAt, 0)
                 > (H.squadCombatActionAt[actor] or 0) then
                 H.squadCombatActionAt[actor] = state.lastActionAt

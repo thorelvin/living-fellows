@@ -16,14 +16,9 @@ local function truthyCall(value, methodName, ...)
     return ok and result == true
 end
 
-local function compute(zombie)
-    local utility = SC.GameplayUtil
-    if not utility or not utility.isZombie(zombie) then
-        return { gone = true, zombie = false }
-    end
-    if utility.isGoneTarget(zombie) then
-        return { gone = true, zombie = true }
-    end
+-- What a zombie body is doing right now: posture, attack, climb. True of the
+-- body whoever wears it, so a person on one is read the same way.
+local function observe(zombie, utility)
     local x, y, z = utility.position(zombie)
     local square = utility.squareOf(zombie)
     local floor = square and select(3, utility.position(square)) or nil
@@ -52,7 +47,7 @@ local function compute(zombie)
                 or string.find(name, "climboverwall", 1, true) ~= nil
         end
     end
-    local facts = {
+    return {
         zombie = true, gone = false, x = x, y = y, z = z,
         square = square, floor = floor,
         posture = sitting and "sitting" or crawling and "crawler"
@@ -61,6 +56,17 @@ local function compute(zombie)
         climbing = climbing == true,
         target = select(1, utility.call(zombie, "getTarget")),
     }
+end
+
+local function compute(zombie)
+    local utility = SC.GameplayUtil
+    if not utility or not utility.isZombie(zombie) then
+        return { gone = true, zombie = false }
+    end
+    if utility.isGoneTarget(zombie) then
+        return { gone = true, zombie = true }
+    end
+    local facts = observe(zombie, utility)
     local rules = SC.TargetRules
     local disposition = rules and rules.enabled and rules.match(zombie, utility) or nil
     if disposition and (disposition ~= "ignore" or not rules.defending(zombie, facts, utility)) then
@@ -92,6 +98,16 @@ function ZombieFacts.get(zombie)
         SC.Performance.count("zombie.facts.hit")
     end
     return entry
+end
+
+-- The body of a person on a zombie body (another mod's NPC, Bandits, A-Life),
+-- or nil for any other body. get() keeps answering ABSENT for them: they are
+-- people to every zombie rule except how their body moves and is struck.
+function ZombieFacts.personBody(value)
+    local utility = SC.GameplayUtil
+    if value == nil or not utility or not utility.instanceOf(value, "IsoZombie")
+        or not utility.isExternalHuman(value) or utility.isGoneTarget(value) then return nil end
+    return observe(value, utility)
 end
 
 function ZombieFacts.ignored(zombie)

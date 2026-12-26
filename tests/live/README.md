@@ -314,7 +314,22 @@ it, and whether a wall stands between them. Each struck step ends with a
 tally of the intents of companions within 3 m and a count of companion swings
 within 3 m and of the engine's hit events on the body. Each swing gives its
 distance, the body's state and the weapon the engine used (BareHands for a
-swing turned into a shove).
+swing turned into a shove), and since 0.27.474 the distance it began at and the
+time to the hit point (`from0.72@302ms`). A `_follow` note then sums up the time
+companions spent on `hostile_leaving_reach` (following a body no blow would
+reach in time): how long, how fast each went, and the gap. A follower at the
+body's own speed for seconds on end is not closing in. During the calm step the probe also watches
+whether the NPC itself bites someone, which rightly keeps it hostile.
+
+`-AddonNpcChase` (0.27.474) uses the same add-on for a chase. On the squad
+probe's open paved lot three fresh companions (hammer, screwdriver, crowbar)
+follow the player, and eight marked bodies in turn, at four native walk types,
+are walked after the player. One turns hostile once it makes 1.1 m/s for a
+second and is walking away from every companion within 7 m, the nearest 1.2 to
+4 m behind it, or after 40 s. At least 6 of 8 must be walking then, at least 7
+must take a companion blow within 20 s, and at least 6 within 10 s. It does not
+reproduce the long trails of `-AddonNpcProbe` (with the 0.27.474 slowdown put
+back it still passed 8 of 8), so read that probe's `_follow` notes for those.
 
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
@@ -713,7 +728,12 @@ written; it does not imply a target survival rate.
 ```
 
 Read `cache/Lua/LivingFellowsHarness/squad-combat-results.txt` in the
-retained run directory for individual trial results.
+retained run directory for individual trial results. After each trial the
+console has a `SC_COMBAT_PAIR_BLOCK` line (0.27.474): how often and how long two
+companions stood in each other's blow at one zombie with neither striking.
+Each companion counts its own spell, so a pair gives two. `cycled` spells
+cleared and formed again without a blow, `longest_attacked_ms` is how long the
+zombie was attacking that companion meanwhile.
 
 The focused Arthur and Spiffo Pack probes each use a separate cloned-save run.
 They scan a loaded 81 by 81 area for an eligible real bedroom or living room,

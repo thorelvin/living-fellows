@@ -116,9 +116,18 @@ function SC_HUMAN_CROWD_MELEE(f)
             x = target:getX(), y = target:getY(), z = target:getZ() }
     end
     local snapshot = { threats = {}, allies = {} }
-    local function fight(who, target)
+    -- Every pose is its own beat: a shove struck in one is over by the next,
+    -- unless the check says otherwise (keep).
+    local oldRandom, roll = ZombRandFloat, 0.5
+    ZombRandFloat = function() return roll end
+    local function fight(who, target, keep)
         who = who or fighter
         intents[who] = nil
+        local memory = Combat.peek(who)
+        if memory and not keep then
+            memory.shoveFollowUp, memory.bodyShove, memory.finisherRolls = nil, nil, nil
+            memory.lastSpacingAction = nil
+        end
         SC.CombatSquad.reset()
         local handled, reason = SC.FactionBehavior.updateHumanCombat(who, player,
             {}, human(target), snapshot)
@@ -427,14 +436,15 @@ function SC_HUMAN_CROWD_MELEE(f)
         local _, edge, edgeSwing = fight()
         check(edgeSwing and edgeSwing.action == "attack_melee",
             "C08c2 just outside the weapon's own minimum it swings: " .. tostring(edge))
-        -- C08d: with no room behind, the old swing stays (the game's shove).
+        -- C08d: with no room behind it shoves. The game made a shove of that
+        -- swing anyway; asked for as one, a floored body is followed up.
         put(fighter, ex - (native - 0.03), ey)
         local oldSafe = SC.CombatSquad.safePosition
         SC.CombatSquad.safePosition = function() return false end
         local _, boxed, boxedMove = fight()
         SC.CombatSquad.safePosition = oldSafe
-        check(boxedMove and boxedMove.action == "attack_melee",
-            "C08d with no room behind it swings as before: " .. tostring(boxed))
+        check(boxedMove and boxedMove.action == "shove",
+            "C08d with no room behind it shoves: " .. tostring(boxed))
         -- C08e: a person on a player body is pushed back by the shove: unchanged.
         enemy.worldX, enemy.worldY = ex + 9, ey
         put(person, ex, ey)
@@ -590,18 +600,19 @@ function SC_HUMAN_CROWD_MELEE(f)
         local _, beyond, beyondMove = fight()
         check(not (beyondMove and beyondMove.action == "attack_melee"),
             "C12c beyond reach it does not swing: " .. tostring(beyond))
-        -- C12d: without the floor attack it keeps the standing way.
+        -- C12d (0.27.474): without the floor attack it holds over the body, as
+        -- zombie fights do; a standing swing passes over anyone lying down.
         native.floorAttackAvailable = function() return false end
         put(fighter, ex - stance, ey)
         local _, standing, standingMove = fight()
-        check(standingMove and standingMove.action == "attack_melee" and standingMove.floorAttack == nil,
-            "C12d with no floor attack available the swing stays standing: " .. tostring(standing))
+        check(standingMove and standingMove.action == "ready_weapon",
+            "C12d with no floor attack available it holds, facing the body: " .. tostring(standing))
         -- C12e: a person on its feet gets no floor swing.
         native.floorAttackAvailable = function() return true end
         enemy.onFloor = false
         put(fighter, ex - stance, ey)
         local _, upright, uprightMove = fight()
-        check(uprightMove and uprightMove.action == "attack_melee" and uprightMove.floorAttack == nil,
+        check(uprightMove and uprightMove.action == "attack_melee" and uprightMove.floorAttack ~= true,
             "C12e a person on its feet gets a standing swing: " .. tostring(upright))
         native.floorAttackAvailable = oldFloor
         SC.NativeActions = nativeBefore
@@ -616,6 +627,7 @@ function SC_HUMAN_CROWD_MELEE(f)
     SC.Factions.isHostileBetween, SC.Registry.byId = old.hostile, old.byId
     SC.Factions.hostileTargetFor = old.hostileTarget
     Combat.clearSwingSpot = old.clearSwingSpot
+    ZombRandFloat = oldRandom
     put(player, nil, nil)
     for _, value in ipairs({ fighter, bandit, mate, other1, other2, low, high }) do
         SC.Senses.reset(value)

@@ -84,6 +84,8 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
         local contact = human()
         contact.external = external
         for _, mode in ipairs({ { "stealth", 100 }, { "weapons_free", 30 } }) do
+            -- Each is its own encounter, not the beat after the last shove.
+            SC.Combat.reset(actor)
             commands.combatDoctrine, actor.body.health, intent, requested = mode[1], mode[2], nil, nil
             local defended, why = SC.FactionBehavior.updateHumanCombat(actor, nil, {}, contact, cornered)
             check(defended and intent and intent.action == "shove" and requested == nil
@@ -93,6 +95,7 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
                     .. "/" .. tostring(requested and requested.intent.action))
         end
         place(enemy, 2, -3)
+        SC.Combat.reset(actor)
         contact = human()
         contact.external = external
         commands.combatDoctrine, actor.body.health, intent = "stealth", 100, nil
@@ -348,6 +351,8 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
 
     actor.inventory:AddItem(bat)
     actor.primary, commands.holdFire = bat, false
+    -- A new fight, not the beat after the shove above.
+    SC.Combat.reset(actor)
     local spacing = SC.Combat.meleeSpacing(actor, bat)
     local outerBand = spacing.maximum - 0.02
     place(enemy, actor:getX() + outerBand, actor:getY())

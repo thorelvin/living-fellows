@@ -7,4 +7,5 @@ local cell, registry, player, containerObject = f.cell, f.registry, f.player, f.
 local makeSquare, squares, movementLog = f.makeSquare, f.squares, f.movementLog
 SC_HUMAN_COMBAT_REGRESSIONS(f)
 SC_HUMAN_CROWD_MELEE(f)
+SC_BODY_EXCHANGE(f)
 print("SUBJECT_PASS checks=" .. tostring(f.checks()))

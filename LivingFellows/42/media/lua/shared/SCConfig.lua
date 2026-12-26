@@ -597,9 +597,11 @@ local valueData = {
     friendlyFireMeleeBodyRadius = 0.25,
     -- A shove is bare-handed whatever is held: the engine's BareHands arc
     -- and reach. A friend moving faster than 0.3 m/s is also checked where
-    -- it will be 0.4 s on, when the blow lands, at most 0.8 m ahead.
+    -- it will be 0.4 s on, when the blow lands, at most 0.8 m ahead. A shove
+    -- lands sooner; that lead is only used to judge one at a body walking off.
     friendlyFireShoveMinAngle = 0.5,
     friendlyFireShoveRange = 1.1,
+    friendlyFireShoveLeadMs = 200,
     friendlyFireMeleeLeadMs = 400,
     friendlyFireMeleeLeadMax = 0.8,
     friendlyFireMeleeLeadMinSpeed = 0.3,

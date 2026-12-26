@@ -474,34 +474,6 @@ local function friendlyInLine(actor, target, group, player, kind, snapshot, raid
         }) == true
 end
 
--- A person on a zombie body (another mod's NPC, Bandits, A-Life) inside the
--- weapon's own minimum reach: the game turns the swing into a bare-handed
--- shove, which staggers a zombie body without moving it back, so the next
--- swing is a shove again (live in 0.27.473: 27 shoves at 0.61 m in 30 s and
--- no blow). Step back to the weapon's stance first, as zombie fights do;
--- with no room behind, the old swing (the shove) stays. A person on a
--- player body is pushed back by the shove, so it keeps the old way.
-local function stepOutOfMinimum(actor, target, spacing, snapshot, distance)
-    if type(spacing) ~= "table" or not tonumber(spacing.nativeMinimum)
-        or not U().instanceOf(target, "IsoZombie")
-        or distance >= spacing.nativeMinimum + 0.05 then return false end
-    local utility = U()
-    local squad = SC.CombatSquad
-    if type(snapshot) ~= "table" or not squad or type(squad.safePosition) ~= "function" then return false end
-    local ax, ay, az = utility.position(actor)
-    local tx, ty = utility.position(target)
-    if ax == nil or tx == nil or distance < 0.05 then return false end
-    local goal = math.max(tonumber(spacing.desired) or 0, spacing.nativeMinimum + 0.15)
-    local gx, gy = tx + (ax - tx) / distance * goal, ty + (ay - ty) / distance * goal
-    if not squad.safePosition(actor, target, gx, gy, az, snapshot, utility.nowMs(),
-        { engagedElsewhere = true }) then return false end
-    return utility.move(actor, "walk", {
-        action = "combat_approach", dx = gx - ax, dy = gy - ay,
-        target = target, facingTarget = target, keepFacing = true,
-        weaponReady = true, tacticalStrafe = true, factionCombat = true,
-    }) == true
-end
-
 local function approachHostile(actor, target, swingMax, group)
     local distance = U().distance(actor, target)
     -- Inside the short reaction envelope, use the same continuous, obstacle-
@@ -567,6 +539,9 @@ local function humanAttack(actor, intent)
         end
         return true, "combat_recovery_wait"
     end
+    if accepted and SC.Combat and type(SC.Combat.noteStrike) == "function" then
+        SC.Combat.noteStrike(actor, intent.target)
+    end
     return accepted, reason
 end
 
@@ -591,6 +566,13 @@ local function fightingMe(target, actor)
         or U().isAddonNpc(target) and SC.role("addonNpcRecognition") or nil
     return adapter ~= nil and type(adapter.isAttacking) == "function"
         and adapter.isAttacking(target, actor) == true
+end
+
+-- A Bandit or an A-Life NPC strikes through its own mod, so its body shows no
+-- zombie attack; its adapter knows. An add-on's NPC is only known to be after
+-- this fighter, which is not a blow: its body's own attack shows that.
+local function strikingMe(target, actor)
+    return not U().isAddonNpc(target) and fightingMe(target, actor)
 end
 
 -- A fighter boxed in against a person, with a friend behind it, cannot step
@@ -732,6 +714,35 @@ local function blockedBlowAtPerson(actor, target, group, player, snapshot, state
     return true, "friendly_in_attack_lane"
 end
 
+-- Melee against a person on a zombie body: SCCombat's exchange, the same one
+-- zombie fights use, with this fight's own lane rules between plan and act.
+-- Returns true and the outcome, or false (and why) when the answer is to walk.
+local function bodyMelee(fight, item)
+    local actor, target, player = fight.actor, fight.target, fight.player
+    local combat = SC.Combat
+    local snapshot = laneSnapshot(actor, fight.snapshot)
+    local allies = laneAllies(actor, fight.group, player)
+    local plan, why = combat.planBodyExchange({
+        actor = actor, target = target, player = player, snapshot = snapshot, allies = allies,
+        weapon = item, attacking = strikingMe(target, actor),
+    })
+    if not plan then return false, why end
+    -- Making room for a friend is finished before waiting or stepping again.
+    local room = fight.state.makeRoom
+    if not plan.done and not plan.strike and not plan.stepX and type(room) == "table"
+        and room.target == target and (room.untilAt or 0) > U().nowMs() then return false end
+    -- A step out of the weapon's minimum reach is for the swing after it, so
+    -- it waits for that swing's lane.
+    if (plan.strike or plan.stepX) and combat.friendlyFireBlocked(actor, target, {
+        kind = "melee", player = player, snapshot = snapshot, allies = allies,
+        floorAttack = plan.floorAttack == true, shove = plan.shove == true and not plan.stepX,
+    }) then
+        return true, blockedBlowAtPerson(actor, target, fight.group, player, snapshot,
+            fight.state, fight.distance)
+    end
+    return true, combat.actBodyExchange(plan)
+end
+
 local function hostile(actor, target, group, state, player, snapshot, commands)
     if target == nil then return false, "hostile_target_unavailable" end
     local raidHome = commands and commands.raidHome
@@ -764,8 +775,16 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         if tx ~= nil then leadX, leadY = SC.Combat.leadPosition(target, tx, ty, now) end
     end
     local shoveDistance = U().config("combatShoveDistance")
+    local fight = visible and SC.Combat and type(SC.Combat.planBodyExchange) == "function"
+        and U().instanceOf(target, "IsoZombie") and { actor = actor, target = target, group = group,
+            state = state, player = player, snapshot = snapshot, distance = distance } or nil
     if primary and select(1, U().call(primary, "isRanged")) == true
         and visible and distance <= shoveDistance then
+        if fight then
+            local settled, handled, why = bodyMelee(fight, primary)
+            if settled then return handled, why end
+            return approachHostile(actor, target, nil, group)
+        end
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
         end
@@ -819,7 +838,14 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         })
     end
 
-    local swingMin, swingMax, spacing
+    local leaving
+    if fight then
+        local settled, handled, why = bodyMelee(fight, primaryOk and primary or nil)
+        if settled then return handled, why end
+        leaving = handled
+    end
+
+    local swingMin, swingMax
     if primaryOk and primary and SC.Combat
         and type(SC.Combat.meleeRange) == "function" then
         swingMin, swingMax = SC.Combat.meleeRange(actor, primary)
@@ -842,12 +868,16 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     -- outer edge leaves a stationary human just beyond the native weapon
     -- reach, so every completed swing misses without another closing step.
     if swingMax and type(SC.Combat.meleeSpacing) == "function" then
-        spacing = SC.Combat.meleeSpacing(actor, primary)
+        local spacing = SC.Combat.meleeSpacing(actor, primary)
         if spacing and tonumber(spacing.desired) then
             swingMax = math.min(swingMax, spacing.desired)
         end
     end
-    if swingMax and visible and (floorStrike and distance <= reach
+    if leaving then
+        local following, why = approachHostile(actor, target, swingMax, group)
+        return following, following and leaving or why
+    end
+    if swingMax and visible and not fight and (floorStrike and distance <= reach
         or distance >= swingMin and distance <= swingMax) then
         -- A person moving off is out of reach before the blow lands: live
         -- in 0.27.473 companions swung eight times at an NPC lunging after
@@ -862,21 +892,14 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
         end
-        if not floorStrike
-            and stepOutOfMinimum(actor, target, spacing, laneSnapshot(actor, snapshot), distance) then
-            return true, "zombie_body_step_back"
-        end
         return humanAttack(actor, {
             action = "attack_melee", weapon = primary, target = target, factionCombat = true,
             floorAttack = floorStrike or nil, groundedAttack = floorStrike or nil,
         })
     end
-    if visible and distance <= shoveDistance and (not swingMin or distance < swingMin) then
+    if visible and not fight and distance <= shoveDistance and (not swingMin or distance < swingMin) then
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             return blockedBlowAtPerson(actor, target, group, player, snapshot, state, distance)
-        end
-        if stepOutOfMinimum(actor, target, spacing, laneSnapshot(actor, snapshot), distance) then
-            return true, "zombie_body_step_back"
         end
         return humanAttack(actor, {
             action = "shove", target = target, factionCombat = true,

@@ -3258,6 +3258,7 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'human_combat_regressions.lua'),
     (Join-Path $Gameplay 'human_crowd_melee_regressions.lua'),
+    (Join-Path $Gameplay 'body_exchange_regressions.lua'),
     (Join-Path $Gameplay 'human_combat_harness.lua')) }
 @{ Name = 'weapon-selection'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

@@ -43,6 +43,7 @@ Types.contract = {
     acceptKiteWait = "Updates the waiting gap for a chosen local kiting action.",
     beforeFloorFollowUp = "Settles an unavailable floor follow-up before its attack.",
     floorFollowUp = "Native intent and accepted reasons for a floor follow-up.",
+    bodyExchange = "Offered in the melee exchange with a person on a zombie body.",
 }
 
 local weaponsFree = { weapons_free = 12 }
@@ -109,7 +110,7 @@ end
 
 local rows = {
     approach = {
-        id = "approach", strike = false, footwork = true, withdraw = false, drawFirst = true,
+        id = "approach", bodyExchange = false, strike = false, footwork = true, withdraw = false, drawFirst = true,
         lane = false, guardMove = "combat_approach", guardFallback = "hold_range", executeHook = "approach", execute = false,
         floorOfferScore = 66, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = true, allowDuringRecoil = false,
@@ -125,7 +126,7 @@ local rows = {
         strikeClearance = false,
     },
     backstep = {
-        id = "backstep", strike = false, footwork = true, withdraw = false, drawFirst = false,
+        id = "backstep", bodyExchange = true, strike = false, footwork = true, withdraw = false, drawFirst = false,
         lane = false, guardMove = "backstep", guardFallback = "hold_range", executeHook = "backstep", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,
@@ -141,7 +142,7 @@ local rows = {
         strikeClearance = false,
     },
     escape = {
-        id = "escape", strike = false, footwork = false, withdraw = true, drawFirst = false,
+        id = "escape", bodyExchange = false, strike = false, footwork = false, withdraw = true, drawFirst = false,
         lane = false, guardMove = false, guardFallback = false, executeHook = "escape", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,
@@ -157,7 +158,7 @@ local rows = {
         strikeClearance = false,
     },
     hold_range = {
-        id = "hold_range", strike = false, footwork = false, withdraw = false, drawFirst = true,
+        id = "hold_range", bodyExchange = true, strike = false, footwork = false, withdraw = false, drawFirst = true,
         lane = false, guardMove = false, guardFallback = false, executeHook = "hold_range", execute = false,
         floorOfferScore = 56, floorBarrierHook = "noFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,
@@ -173,7 +174,7 @@ local rows = {
         strikeClearance = false,
     },
     kite = {
-        id = "kite", strike = false, footwork = true, withdraw = false, drawFirst = false,
+        id = "kite", bodyExchange = false, strike = false, footwork = true, withdraw = false, drawFirst = false,
         lane = false, guardMove = "lateral_kite", guardFallback = "hold_range", executeHook = "kite", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,
@@ -189,7 +190,7 @@ local rows = {
         strikeClearance = false,
     },
     melee = {
-        id = "melee", strike = true, footwork = false, withdraw = false, drawFirst = true,
+        id = "melee", bodyExchange = true, strike = true, footwork = false, withdraw = false, drawFirst = true,
         lane = "melee", guardMove = false, guardFallback = false, executeHook = "melee", execute = false,
         floorOfferScore = 112, floorBarrierHook = "weaponFloorBarrier", floorBarrier = false,
         suppressOnRecovery = true, allowDuringRecoil = false,
@@ -205,7 +206,7 @@ local rows = {
         strikeClearance = { floor = false, floorOffer = true, shove = false, uprightYield = true },
     },
     reload = {
-        id = "reload", strike = false, footwork = false, withdraw = false, drawFirst = true,
+        id = "reload", bodyExchange = false, strike = false, footwork = false, withdraw = false, drawFirst = true,
         lane = false, guardMove = false, guardFallback = false, executeHook = "reload", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,
@@ -221,7 +222,7 @@ local rows = {
         strikeClearance = false,
     },
     retreat = {
-        id = "retreat", strike = false, footwork = false, withdraw = true, drawFirst = false,
+        id = "retreat", bodyExchange = false, strike = false, footwork = false, withdraw = true, drawFirst = false,
         lane = false, guardMove = false, guardFallback = false, executeHook = "retreat", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,
@@ -237,7 +238,7 @@ local rows = {
         strikeClearance = false,
     },
     shoot = {
-        id = "shoot", strike = true, footwork = false, withdraw = false, drawFirst = true,
+        id = "shoot", bodyExchange = false, strike = true, footwork = false, withdraw = false, drawFirst = true,
         lane = "ranged", guardMove = false, guardFallback = false, executeHook = "shoot", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = true, allowDuringRecoil = false,
@@ -253,7 +254,7 @@ local rows = {
         strikeClearance = { floor = false, floorOffer = false, shove = false, uprightYield = false },
     },
     shove = {
-        id = "shove", strike = true, footwork = false, withdraw = false, drawFirst = false,
+        id = "shove", bodyExchange = true, strike = true, footwork = false, withdraw = false, drawFirst = false,
         lane = "melee", guardMove = false, guardFallback = false, executeHook = "shove", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = true, allowDuringRecoil = true,
@@ -269,7 +270,7 @@ local rows = {
         strikeClearance = { floor = false, floorOffer = false, shove = true, uprightYield = true },
     },
     stomp = {
-        id = "stomp", strike = true, footwork = false, withdraw = false, drawFirst = false,
+        id = "stomp", bodyExchange = true, strike = true, footwork = false, withdraw = false, drawFirst = false,
         lane = "melee", guardMove = false, guardFallback = false, executeHook = "stomp", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = true, allowDuringRecoil = true,
@@ -285,7 +286,7 @@ local rows = {
         strikeClearance = { floor = true, floorOffer = false, shove = false, uprightYield = true },
     },
     unjam = {
-        id = "unjam", strike = false, footwork = false, withdraw = false, drawFirst = true,
+        id = "unjam", bodyExchange = false, strike = false, footwork = false, withdraw = false, drawFirst = true,
         lane = false, guardMove = false, guardFallback = false, executeHook = "unjam", execute = false,
         floorOfferScore = 112, floorBarrierHook = "closedFloorBarrier", floorBarrier = false,
         suppressOnRecovery = false, allowDuringRecoil = false,

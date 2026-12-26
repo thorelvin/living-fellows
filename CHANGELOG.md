@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.474 - One way to fight anyone on a zombie body
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Companions now fight another mod's NPCs (built on zombie bodies, as Bandits, A-Life and add-on NPCs are) at close range the way they fight zombies: they swing early at someone coming at them, wait for someone a little farther off, step back when crowded, shove when someone is on them, and strike the moment a shove puts them on the ground. After a shove that leaves the person standing, they step back to their weapon's reach before shoving again.
+- Someone on the ground gets the same choice of weapon or stomp a downed zombie gets, and a companion with empty hands, or a gun in hand at arm's length, stomps too. A walker nearby doesn't stop them finishing a person.
+- Who counts as hostile, how far a fight is chased and who a blow must not hit are unchanged. Fights with Living Fellows' own people, who don't use zombie bodies, keep their own way of fighting.
+- In fights with zombies, companions no longer swing at one walking off, such as one going for you: they judge the swing from where the zombie will be when it lands, and follow until it would reach.
+- A zombie, or another mod's NPC, that keeps walking off just out of a swing's reach is now shoved to a stop and then struck. A shove lands sooner than a swing, so it still reaches.
+- Fix: in a fight with a person, a companion's swing could be cut short 0.6 seconds in, because the check that ends a swing at a dead target didn't know whom the swing was for. This affected fights with every kind of person, bandits included.
+
 ## 0.27.473 - API 1.4 groundwork: other mods' NPCs
 
 Bridge protocol 42.22-isocompanion-41.
