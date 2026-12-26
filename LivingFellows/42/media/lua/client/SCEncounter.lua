@@ -594,7 +594,9 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
                 scan.index=size
             end
             if yielded or scan.index<size then return finish(nil,true) end
-        elseif reason=="unknown" then scan.waiting=true end
+        elseif reason=="unknown" and not options.skipUnresolvedMarkedStorage then
+            scan.waiting=true
+        end
         scan.at,scan.index,scan.container,scan.size=scan.at+1,0,nil,nil
     end
     state.markedScan=nil

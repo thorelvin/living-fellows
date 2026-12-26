@@ -961,8 +961,9 @@ local function consumableFor(actor, predicate)
     end
 end
 
-local function carriedFoodFor(actor, emergency)
+local function carriedFoodFor(actor, emergency, rejected, current)
     return consumableFor(actor, function(item)
+        if rejected and current < (rejected[item] or 0) then return false end
         local tier = Needs.foodTier(item)
         return tier ~= nil and (tier < 3 or emergency)
     end)
@@ -1689,10 +1690,13 @@ local function fetchFromCamp(actor, key, predicate, snapshot, searchOptions)
     if not SC.Encounter or type(SC.Encounter.takePlayerSupply) ~= "function" then
         return false, "camp_storage_unavailable"
     end
-    local options={origin=actor,snapshot=snapshot,moveMode="walk"}
+    -- Unreadable markers cannot supply this meal or drink. Camp jobs still
+    -- wait for those markers to become readable before declaring a shortage.
+    local options={origin=actor,snapshot=snapshot,moveMode="walk",skipUnresolvedMarkedStorage=true}
     if key=="needs_water" then
         local atHome=SC.BaseLife and SC.BaseLife.isInside and SC.BaseLife.isInside(actor)==true
         options.markedOnly=atHome
+        options.completeSearch=atHome
         options.campFloors=atHome and not (searchOptions and searchOptions.radius)
         options.preferredCategories={"water"}
     end
@@ -1703,13 +1707,19 @@ end
 
 local function feed(actor,player,state,assessment,snapshot,scope,options,commands)
     local emergency=hungerEmergency(assessment)
+    local current=U().nowMs()
     local carried,pending=firstInventoryItem(actor,emergency and "emergency_food" or "food",
-        carriedFoodFor(actor,emergency))
+        carriedFoodFor(actor,emergency,state.foodRejected,current))
     if pending then return true,"carried_food_scan_pending" end
     local carriedTier=carried and Needs.foodTier(carried)
     local function consume()
+        state.foodSearchSince=nil
         local accepted,why=eat(actor,carried,assessment.hunger)
-        if accepted then state.foodTier,state.foodRetryAt=nil,nil end
+        if accepted then state.foodTier,state.foodRetryAt=nil,nil
+        else
+            state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
+            state.foodRejected[carried]=current+10000
+        end
         return accepted,why
     end
     if carriedTier==1 then return consume() end
@@ -1721,15 +1731,15 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
         if carried then return consume() end
         return false,"trip_food_unavailable"
     end
-    if U().nowMs()<(state.foodRetryAt or 0) then
-        if carried and carriedTier<3 then return consume() end
+    if current<(state.foodRetryAt or 0) then
+        if carried then return consume() end
         return false,"safe_food_unavailable"
     end
     local tier=state.foodTier or 1
     if carriedTier and carriedTier<=tier then return consume() end
     local maxTier=emergency and 3 or 2
     if tier>maxTier then
-        state.foodTier,state.foodRetryAt=nil,U().nowMs()+10000
+        state.foodTier,state.foodRetryAt=nil,current+10000
         return false,"safe_food_unavailable"
     end
     local wanted=consumableFor(actor,function(item) return Needs.foodTier(item)==tier end)
@@ -1740,10 +1750,18 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
         preferredCategories=tier==1 and {"fresh_food","food"} or {"food","fresh_food"}}
     if scope then search.origin,search.radius=scope.origin,scope.radius end
     if not atHome and not scope then search.radius=6 end
-    local fetched,why,status=fetchFromCamp(actor,"needs_food_"..tier,wanted,snapshot,search)
+    local fetched,why,status,phase=fetchFromCamp(actor,"needs_food_"..tier,wanted,snapshot,search)
+    if carried and (phase=="searching" or status=="error") then
+        if not state.foodSearchSince or current<state.foodSearchSince then state.foodSearchSince=current end
+        -- Give preferred food a reservation interval to become accessible.
+        -- Only emergency hunger makes carried bait and condiments eligible.
+        if current-state.foodSearchSince>=U().config("campStorageReservationMs") then return consume() end
+    else
+        state.foodSearchSince=nil
+    end
     if fetched then return true,why end
-    -- Missing and unreachable better food may advance the preference. An
-    -- unfinished scan or a reserved fridge never licenses eating bait.
+    -- Advance the storage search only after a completed miss. Absent a usable
+    -- carried fallback, unfinished scans and held food stay on the same tier.
     if status=="missing" then
         state.foodTier=tier+1
         return true,"finding_preferred_food"
@@ -1877,6 +1895,7 @@ function Needs.update(actor, player, runtime, options)
         state.hungerSupplyMissing=why=="safe_food_unavailable" or nil
     elseif not assessment.hungry then
         state.foodTier,state.foodRetryAt,state.foodPending,state.hungerSupplyMissing=nil,nil,nil,nil
+        state.foodSearchSince=nil
     end
     if not assessment.thirsty then state.thirstSupplyMissing=nil end
     if hour and peeDueAt and hour >= peeDueAt
@@ -1900,6 +1919,7 @@ function Needs.pauseRoutine(actor,reason,assessment)
         or not token and decision and decision.current~="needs"
         and decision.current~="water_refill" and decision.current~="activity" then
         state.routineWork,state.refillSession,state.foodPending,state.foodTier=nil,nil,nil,nil
+        state.foodSearchSince=nil
         clearRefillSearch(state)
         return true
     end
@@ -1919,6 +1939,7 @@ function Needs.cancel(actor, reason)
     Needs.cancelRefill(actor, reason)
     if actor then stopPeeSound(actor) end
     local state = actor and states[actor]
+    if state then state.foodSearchSince=nil end
     if state and state.pee then
         local task=state.pee
         task.cancelRequestedReason=reason or "bathroom_break_cancelled"
