@@ -428,6 +428,7 @@ local function defaultState(source, recruited)
         possessions = possessions,
         downtime = {
             lastCompleted = normalizeLastDowntime(downtime.lastCompleted),
+            tinLoan = registry.copyTinLoan(downtime.tinLoan),
             facts = facts,
             mediaLines = validMediaLines,
             nextPeeHour = finite(tonumber(downtime.nextPeeHour))
@@ -438,6 +439,13 @@ local function defaultState(source, recruited)
                     0, maximumSafeInteger, false) or nil,
         },
     }
+end
+
+function registry.copyTinLoan(loan)
+    if type(loan)=="table" and type(loan.itemId)=="string" and #loan.itemId>0 and #loan.itemId<=128
+        and type(loan.sourceId)=="string" and #loan.sourceId>0 and #loan.sourceId<=256 then
+        return {itemId=loan.itemId,sourceId=loan.sourceId}
+    end
 end
 
 function registry.savedProvenance(source, key)

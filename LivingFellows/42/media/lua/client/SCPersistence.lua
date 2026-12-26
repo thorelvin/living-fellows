@@ -2060,6 +2060,7 @@ function persistence.captureRecord(record, vehicleState, options)
         knox = vitals.infected == true,
         downtime = {
             lastCompleted = captureLastDowntime(downtime.lastCompleted),
+            tinLoan = SC.Registry.copyTinLoan(downtime.tinLoan),
             facts = downtimeFacts,
             mediaLines = mediaLines,
             nextPeeHour = finite(downtime.nextPeeHour, nil),

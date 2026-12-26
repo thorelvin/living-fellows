@@ -873,6 +873,7 @@ isDoubleDoorObstructed	jar
 isDraggingCorpse	jar
 isDriveable	jar
 isDriver	jar
+isDull	jar
 isEggHatchDoorClosed	jar
 isEmittingLight	jar
 isEmpty	jar

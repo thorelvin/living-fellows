@@ -530,6 +530,7 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
         local owner=okay and container and containerOwner(container)
         local value,reason
         if not container or not owner then reason="unknown"
+        elseif options.storageFilter and not options.storageFilter(row,container) then reason="rejected"
         elseif (state.supplyRejected and state.supplyRejected[container] or 0)>now() then reason="rejected"
         elseif options.radius and ownerDistance(options.origin or actor,owner)>options.radius then reason="outside"
         else
@@ -576,9 +577,9 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
                 local reservation=pruneReservation(source.container,now())
                 if not reservation or reservation.actor==actor then
                     state.markedScan=nil
-                    return finish({container=source.container,item=entry.item,owner=source.owner},false)
+                    return finish({container=source.container,item=entry.item,owner=source.owner,storage=source.storage},false)
                 end
-                scan.waiting=true
+                scan.waiting=scan.waiting or not options.skipReserved
                 source.heldMatch=true
             end
         elseif reason=="gone" or source then
@@ -611,9 +612,9 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
                 local reservation=pruneReservation(source.container,now())
                 if not reservation or reservation.actor==actor then
                     state.markedScan=nil
-                    return finish({container=source.container,item=chosen,owner=source.owner},false)
+                    return finish({container=source.container,item=chosen,owner=source.owner,storage=source.storage},false)
                 end
-                scan.waiting=true
+                scan.waiting=scan.waiting or not options.skipReserved
                 -- A known matching container is pending, not a reason to read
                 -- every remaining copy of the same food while another NPC uses it.
                 scan.index=size
@@ -637,13 +638,14 @@ local function findPlayerSupply(actor, predicate, options, state, supplyKey)
     local origin = options.origin or actor
     local ox, oy, oz = utility.position(origin)
     if not ox then return nil end
-    if insideBase(origin) and SC.BaseLife
+    if (insideBase(origin) or options.campOnly and insideBase(actor)) and SC.BaseLife
         and type(SC.BaseLife.storageRows) == "function"
         and type(SC.BaseLife.resolveContainer) == "function" then
         -- Registered storage is the permitted source set at home. A completed
         -- miss must not start another scan of hundreds of world squares.
         return findMarkedSupply(actor,predicate,oz,state,options,supplyKey)
     end
+    if options.campOnly then return nil end
     local storages = storageIndex()
     local radius = math.max(1, math.min(32,
         math.floor(tonumber(options.radius) or utility.config("campStorageRadius"))))
@@ -780,6 +782,12 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         releasePlayerSupply(actor, state)
         return "unsafe", "camp_supply_threat"
     end
+    if options.locateOnly then
+        local candidate, waiting = findPlayerSupply(actor, predicate, options, discovery, supplyKey)
+        if candidate then return "located", "camp_supply_located", candidate.item end
+        if waiting then return "in_progress", "camp_supply_reserved", "searching" end
+        return "missing", "camp_supply_missing"
+    end
 
     local supply = state.supply
     if supply and options.revalidatePredicate then
@@ -812,6 +820,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
 
     if options.completeSearch then
         if not supplyAccessAllowed(supply)
+            or options.storageFilter and not options.storageFilter(supply.storage,supply.container)
             or options.radius and ownerDistance(options.origin or actor,supply.owner)>options.radius then
             return rejectSupply("camp_supply_access_changed")
         end
@@ -903,7 +912,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
     end
 
     local destination = utility.inventory(actor)
-    if SC.Logistics and type(SC.Logistics.preferredLootDestination) == "function" then
+    if not options.mainInventory and SC.Logistics and type(SC.Logistics.preferredLootDestination) == "function" then
         destination = SC.Logistics.preferredLootDestination(actor, supply.item) or destination
     end
     if utility.canRemoveFromContainer then
@@ -911,7 +920,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         if not allowed then return rejectSupply(reason) end
     end
     if type(options.beforeTransfer) == "function" then
-        local okay, accepted = pcall(options.beforeTransfer, supply.item, supply.container, destination)
+        local okay, accepted = pcall(options.beforeTransfer, supply.item, supply.container, destination, supply.storage)
         if not okay or accepted ~= true then return rejectSupply("camp_supply_receipt_rejected") end
     end
     local transferred, transferReason = utility.transferItemVerified(
@@ -936,7 +945,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         SC.Quirks.onVerifiedLoot(actor, item)
     end
     releasePlayerSupply(actor, state)
-    return "taken", "camp_supply_taken", item
+    return "taken", "camp_supply_taken", item, supply.storage
 end
 
 function Encounter.cancelPlayerSupply(actor)

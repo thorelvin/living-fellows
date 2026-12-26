@@ -1127,6 +1127,45 @@
     "kind": "item_info",
     "detail": "Identifies Markus's service gun so arming does not duplicate it."
   },
+  "LF_MealTinLoan": {
+    "kind": "custody",
+    "owner": "SCNeeds",
+    "writers": [
+      {
+        "file": "client/SCNeeds.lua",
+        "function": "Tins.tryMeal",
+        "anchor": "U().modData(value).LF_MealTinLoan=U().idOf(actor)"
+      }
+    ],
+    "settles": [
+      {
+        "file": "client/SCNeeds.lua",
+        "function": "Tins.returnLoan",
+        "anchor": "data.LF_MealTinLoan=nil",
+        "outcome": "A verified deposit on a marked shelf clears the mark and the saved loan."
+      }
+    ],
+    "clearOnHolderGone": false,
+    "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock",
+    "exceptions": "The borrower may use the tool for their own meal (needs_consume). Nobody may haul it.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "borrower is dead or no longer carries the tool",
+      "effect": "The mark stays on the tool but no longer protects it. The tool can be looted or stored like any other.",
+      "evidence": [
+        {
+          "file": "client/SCNeeds.lua",
+          "function": "Tins.loanProtected",
+          "anchor": "not U().isDead(actor)",
+          "codeHash": "59a918807c7868ec"
+        },
+        {
+          "file": "client/SCNeeds.lua",
+          "function": "Tins.returnLoan"
+        }
+      ]
+    }
+  },
   "LF_MedicKitLoan": {
     "kind": "custody",
     "owner": "SCMedicKit",

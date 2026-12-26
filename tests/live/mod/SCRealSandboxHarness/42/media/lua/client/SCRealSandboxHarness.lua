@@ -16100,6 +16100,9 @@ end
 Harness.probeLostStorage = function(...)
     return externalProbe("SCLostStorageProbe", ...)
 end
+Harness.probeMealTins = function(...)
+    return externalProbe("SCMealTinsProbe", ...)
+end
 
 Harness.probeHygiene = function(...)
     return externalProbe("SCHygieneProbe", ...)
@@ -16591,6 +16594,8 @@ local function tick()
         Harness.probeNeedsPriority(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase),1,13)=="lost_storage_" then
         Harness.probeLostStorage(Harness,current,check,result,setPhase)
+    elseif string.sub(tostring(Harness.phase),1,9)=="meal_tin_" then
+        Harness.probeMealTins(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "tool_storage_" then
         Harness.probeToolStorage(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 14) == "solo_firearms_" then
@@ -17681,6 +17686,8 @@ local function onGameStart()
         setPhase("needs_food_setup",Harness.startedAt)
     elseif Harness.config.lost_storage_probe == "true" then
         setPhase("lost_storage_setup",Harness.startedAt)
+    elseif Harness.config.meal_tins_probe == "true" then
+        setPhase("meal_tin_setup",Harness.startedAt)
     elseif Harness.config.tool_storage_probe == "true" then
         setPhase("tool_storage_load",Harness.startedAt)
     elseif Harness.config.solo_firearms_probe == "true" then

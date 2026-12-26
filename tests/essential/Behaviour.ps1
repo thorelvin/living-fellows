@@ -1744,6 +1744,8 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Core 'strange_folk_behavior_harness.lua')) }
 @{ Name = 'needs-rate-regression'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Gameplay 'needs_rate_regression_harness.lua')) }
 @{ Name = 'scpzoptimizer-adapter'; Extended = $true; Files = @(
@@ -3632,6 +3634,8 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Gameplay 'needs_trip_harness.lua')) }
 @{ Name = 'needs-priority'; Extended = $true; Files = @(

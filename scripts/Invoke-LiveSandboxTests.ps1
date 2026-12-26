@@ -377,6 +377,7 @@ param(
     [switch]$FollowerBoardingProbe,
     [switch]$NeedsPriorityProbe,
     [switch]$LostStorageProbe,
+    [switch]$MealTinsProbe,
     [switch]$SquadCombatFrontOnly,
     [switch]$SquadCombatSingleCase,
     [ValidateRange(1, 6)][int]$SquadCombatCaseIndex = 1,
@@ -2527,6 +2528,7 @@ $config = @(
     ('follower_boarding_probe=' + $FollowerBoardingProbe.IsPresent.ToString().ToLowerInvariant()),
     ('needs_priority_probe=' + $NeedsPriorityProbe.IsPresent.ToString().ToLowerInvariant()),
     ('lost_storage_probe=' + $LostStorageProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('meal_tins_probe=' + $MealTinsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_front_only=' + $SquadCombatFrontOnly.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_single_case=' + $SquadCombatSingleCase.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_case_index=' + $SquadCombatCaseIndex),
@@ -2759,6 +2761,7 @@ $manifest = [ordered]@{
     followerBoardingProbe = $FollowerBoardingProbe.IsPresent
     needsPriorityProbe = $NeedsPriorityProbe.IsPresent
     lostStorageProbe = $LostStorageProbe.IsPresent
+    mealTinsProbe = $MealTinsProbe.IsPresent
     squadCombatFrontOnly = $SquadCombatFrontOnly.IsPresent
     squadCombatSingleCase = $SquadCombatSingleCase.IsPresent
     squadCombatCaseIndex = $SquadCombatCaseIndex

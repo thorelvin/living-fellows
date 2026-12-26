@@ -76,6 +76,7 @@ EXPECTED = {
     "needs_pee_due": 68,
     "needs_pee_overdue": 86,
     "needs_pressure_weight": 42,
+    "needs_tool_return": 77,
     "retreat_order": 122,
     "retreat_player_avoid": 125,
     "scavenge_follow_settled": 58,

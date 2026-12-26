@@ -769,6 +769,11 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Core 'vehicle_key_recovery_harness.lua')) }
 @{ Name = 'camp-supply-transfer-integration'; Extended = $true; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'camp_supply_transfer_integration_harness.lua')) }
+@{ Name = 'meal-tin-loan'; Extended = $true; ReplayLua = 'SCRegistry.lua'; Files = @(Get-ScGameplayFiles) + @(
+    # Restore the real registry after the shared gameplay fixture installs its own.
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Gameplay 'meal_tin_loan_harness.lua')) }
 @{ Name = 'camp-supply-search'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

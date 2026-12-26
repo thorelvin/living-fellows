@@ -4782,14 +4782,37 @@ function actions.needsStatus(actor)
     return trackedActionIsActive(actor, record), record.kind
 end
 
+function actions.openMealTin(actor, meal, name, tool, surface, valid)
+    if activeNeeds[actor] or not SC.Actor or not SC.Actor.isCompanion(actor) then
+        return false, "tin_actor_busy"
+    end
+    if not actions.stopDirect(actor, { preservePosture = true }) then return false, "tin_actor_moving" end
+    local _, inventory = invoke(actor, "getInventory")
+    local record = { actor = actor, inventory = inventory, item = meal.item,
+        kind = "open_tin", staged = {}, startedAt = nowMs(), meal = meal }
+    local opened, reason = SC.NativeHabitActions.startTin(record, name, tool, surface, valid)
+    if opened then
+        activeNeeds[actor] = record
+    elseif not SC.NativeCarriedActions.restore(record) then
+        activeNeeds[actor] = record
+    end
+    return opened, reason
+end
+
 function actions.finishNeeds(actor)
     local record = actor and activeNeeds[actor] or nil
     if not record then return true, "no_tracked_needs_action" end
     if trackedActionIsActive(actor, record) then return false, "needs_action_still_active" end
-    local restored, reason = restoreNeedsItem(actor, record)
+    local restored, reason
+    if record.meal then restored, reason = SC.NativeCarriedActions.restore(record)
+    else restored, reason = restoreNeedsItem(actor, record) end
     if restored then
         activeNeeds[actor] = nil
-        actions.noteResult(actor, record.kind or "needs", "completed", { kind = "short" })
+        if record.meal then
+            record.meal.finished, record.meal.openedFood = record.opened == true, record.openedFood
+        end
+        actions.noteResult(actor, record.kind or "needs",
+            record.meal and not record.opened and "failed" or "completed", { kind = "short" })
     end
     return restored, reason
 end
@@ -4797,6 +4820,7 @@ end
 function actions.cancelNeeds(actor, reason)
     local record = actor and activeNeeds[actor] or nil
     if not record then return true, reason or "no_tracked_needs_action" end
+    if record.meal then record.meal.cancelled = true end
     if trackedActionIsActive(actor, record) then
         -- Clearing the actor's whole queue also removes whatever a vanilla or
         -- third-party action had queued behind this one, and putting our own
@@ -4816,8 +4840,11 @@ function actions.cancelNeeds(actor, reason)
             return false, "native needs action remained queued after cancellation"
         end
     end
-    local restored, restoreReason = restoreNeedsItem(actor, record)
+    local restored, restoreReason
+    if record.meal then restored, restoreReason = SC.NativeCarriedActions.restore(record)
+    else restored, restoreReason = restoreNeedsItem(actor, record) end
     if not restored then return false, restoreReason end
+    if record.meal then record.meal.finished = false end
     activeNeeds[actor] = nil
     return true, reason or "needs_action_cancelled"
 end

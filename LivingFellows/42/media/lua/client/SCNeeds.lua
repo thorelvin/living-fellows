@@ -11,6 +11,7 @@ local Needs = SC.Needs
 local states = setmetatable({}, { __mode = "k" })
 local runtimes = setmetatable({}, { __mode = "k" })
 local stoppedLeaders = setmetatable({}, { __mode = "k" })
+local Tins = {}
 
 local function U()
     return SC.GameplayUtil
@@ -814,6 +815,7 @@ function Needs.assess(actor, runtime)
     local hour = worldHour()
     local peeDueAt = peeSchedule(actor, hour)
     local inVehicle = select(1, U().call(actor, "getVehicle")) ~= nil
+    local hungry = hunger >= hungerThreshold or state.baseMeal == true
     return {
         hunger = hunger,
         thirst = thirst,
@@ -821,7 +823,9 @@ function Needs.assess(actor, runtime)
         mealInProgress = state.baseMeal == true,
         supplyMissing = (state.hungerSupplyMissing == true and (hunger >= hungerThreshold or state.baseMeal == true))
             or (state.thirstSupplyMissing == true and thirst >= (U().config("needsThirstThreshold"))),
-        hungry = hunger >= hungerThreshold or state.baseMeal == true,
+        hungry = hungry,
+        tinReturnDue = Tins.returnDue(actor,state,inVehicle,hungry,
+            thirst >= U().config("needsThirstEmergency")),
         thirsty = thirst >= (U().config("needsThirstThreshold")),
         emergency = hungerUrgent or thirst >= (U().config("needsThirstEmergency")),
         hungerEmergency = hungerUrgent,
@@ -992,9 +996,8 @@ local function frameUnchanged(frame)
         and (frame.index == 0 or U().listGet(items, frame.index - 1) == frame.last)
 end
 
-local function candidateCarried(scan)
-    local frame = scan.bestFrame
-    if U().listGet(inventoryList(frame.container), scan.bestSlot) ~= scan.best then return false end
+local function candidateCarried(item, frame, slot)
+    if U().listGet(inventoryList(frame.container), slot) ~= item then return false end
     while frame.parent do
         local parent = frame.parent
         local bag = U().listGet(inventoryList(parent.container), frame.slot)
@@ -1018,7 +1021,7 @@ end
 -- Keep the cursor and the best item across pulses. Availability and selection
 -- share the result. Large inventories get a short cache after a complete pass
 -- so a preferred-food or water-source search can also make progress.
-local function firstInventoryItem(actor, key, predicate)
+local function firstInventoryItem(actor, key, predicate, classify)
     local inventory = U().inventory(actor)
     if not inventory then return nil, false end
     local state = states[actor] or stateFor(actor)
@@ -1031,8 +1034,13 @@ local function firstInventoryItem(actor, key, predicate)
     if scan and (scan.root.container ~= inventory or scan.version ~= version
         or not frameUnchanged(scan.root)
         or scan.expires and (now >= scan.expires or now < scan.finishedAt)
-        or scan.best and not candidateCarried(scan)) then
+        or scan.best and not candidateCarried(scan.best, scan.bestFrame, scan.bestSlot)) then
         scan = nil
+    end
+    if scan and scan.extra then
+        for _, entry in pairs(scan.extra) do
+            if not candidateCarried(entry.item, entry.frame, entry.slot) then scan = nil break end
+        end
     end
     if scan then
         for i = 2, #scan.stack do
@@ -1044,13 +1052,23 @@ local function firstInventoryItem(actor, key, predicate)
         scan = { root = root, stack = { root }, seen = { [inventory] = true }, version = version }
         scans[key] = scan
     end
-    if scan.expires then return scanResult(scans, key, scan, predicate) end
+    if scan.expires then
+        local item, pending = scanResult(scans, key, scan, predicate)
+        return item, pending, scan.extra
+    end
     local budget = 256
+    local clock=classify and SC.Performance and SC.Performance.preciseNowMs
+    local deadline=clock and clock()+0.75
+    if clock and SC.Performance.remainingBudgetMs then
+        local remaining=SC.Performance.remainingBudgetMs()
+        if remaining and remaining<=0 then return nil,true end
+        if remaining then deadline=math.min(deadline,clock()+remaining) end
+    end
     while #scan.stack > 0 do
         local frame = scan.stack[#scan.stack]
         if frame.index >= frame.size then
             scan.stack[#scan.stack] = nil
-        elseif budget == 0 then
+        elseif budget == 0 or deadline and budget<256 and clock()>=deadline then
             scan.yielded = true
             return nil, true
         else
@@ -1066,6 +1084,16 @@ local function firstInventoryItem(actor, key, predicate)
                         scan.best, scan.score, scan.amount = item, score, amount
                         scan.bestFrame, scan.bestSlot = frame, slot
                     end
+                elseif classify then
+                    local kind, alternate = classify(item)
+                    if kind then
+                        scan.extra = scan.extra or {}
+                        if not scan.extra[kind] or alternate and not scan.extra[alternate] then
+                            local entry = { item = item, frame = frame, slot = slot }
+                            scan.extra[kind] = scan.extra[kind] or entry
+                            if alternate then scan.extra[alternate] = scan.extra[alternate] or entry end
+                        end
+                    end
                 end
                 local nested = select(1, U().call(item, "getInventory"))
                 if nested and not scan.seen[nested] then
@@ -1075,9 +1103,10 @@ local function firstInventoryItem(actor, key, predicate)
             end
         end
     end
-    if scan.yielded then
+    if scan.yielded or classify then
         scan.finishedAt, scan.expires, scan.seen = now, now + 2000, nil
-        return scanResult(scans, key, scan, predicate)
+        local item, pending = scanResult(scans, key, scan, predicate)
+        return item, pending, scan.extra
     end
     scans[key] = nil
     return scan.best, false
@@ -1702,23 +1731,342 @@ local function fetchFromCamp(actor, key, predicate, snapshot, searchOptions)
         options.preferredCategories={"water"}
     end
     for key,value in pairs(searchOptions or {}) do options[key]=value end
-    local status, reason, phase = SC.Encounter.takePlayerSupply(actor, key, predicate, options)
-    return status == "taken" or status == "in_progress", reason or status,status,phase
+    local status, reason, phase, storage = SC.Encounter.takePlayerSupply(actor, key, predicate, options)
+    return status == "taken" or status == "in_progress", reason or status,status,phase,storage
+end
+
+local CAN_OPENER, RING_PULL = "OpenCannedFood", "OpenCannedFood2"
+local KNIFE = "OpenCannedFoodWithKnifeOrSharpStoneFlake"
+local MYSTERY, MYSTERY_KNIFE = "OpenUnlabeledCan", "OpenUnlabeledCanWithKnifeOrSharpStoneFlake"
+
+function Tins.atCamp(actor)
+    return SC.BaseLife and SC.BaseLife.isInside and SC.BaseLife.isInside(actor)==true
+end
+
+function Tins.returnDue(actor,state,inVehicle,hungry,thirstUrgent)
+    local saved=hygieneRecord(actor)
+    if not saved or saved.tinLoan==nil then return false end
+    if inVehicle or state.tinCandidate or state.tinMeal and (state.tinMeal.finished==nil or hungry)
+        or U().nowMs()<(state.tinReturnRetryAt or 0) or not Tins.atCamp(actor) then return false end
+    -- A hungry companion may need the opener for the next tin. It goes back
+    -- once they have had enough, or the search has found nothing more to eat.
+    if not state.tinReturn and (hungry and U().nowMs()>=(state.foodRetryAt or 0)
+        or thirstUrgent and state.thirstSupplyMissing~=true) then return false end
+    return true
+end
+
+function Tins.canReturn(row,container)
+    return row and type(row.id)=="string" and SC.BaseLife.storageAcceptsDeposit
+        and SC.BaseLife.storageAcceptsDeposit(row,container)==true
+end
+
+function Tins.releaseReturn(actor,state,reason)
+    local task=state.tinReturn
+    if not task then return true end
+    local released,why=SC.BaseWork.cancelHabitWithdrawal(actor,task,reason)
+    if released~=true then return false,why end
+    if task.walkingSince and SC.Navigation and SC.Navigation.cancel then
+        SC.Navigation.cancel(actor,reason)
+    end
+    state.tinReturn=nil
+    return true
+end
+
+function Tins.returnLoan(actor,state)
+    local saved=hygieneRecord(actor)
+    local loan=saved and saved.tinLoan
+    if not loan then return false end
+    local function defer(reason)
+        if state.tinReturn then state.tinReturn.failure=reason end
+        local released,why=Tins.releaseReturn(actor,state,reason)
+        if not released then return true,why end
+        state.tinReturnRetryAt,state.tinReturnReason=U().nowMs()+180000,reason
+        return false,reason
+    end
+    if state.tinReturn and state.tinReturn.failure then return defer(state.tinReturn.failure) end
+    local item=state.tinTool
+    if item and not U().inventoryContains(U().inventory(actor),item) then item=nil end
+    if not item then
+        local pending
+        item,pending=firstInventoryItem(actor,"tin_return",function(candidate)
+            return U().itemStableId(candidate,false)==loan.itemId
+        end)
+        if pending then return true,"tin_loan_scan_pending" end
+    end
+    if not item then
+        local released,why=Tins.releaseReturn(actor,state,"borrowed_supply_missing")
+        if not released then return true,why end
+        saved.tinLoan,state.tinTool=nil,nil
+        return false
+    end
+    state.tinTool=item
+    local row=SC.BaseLife.storage(loan.sourceId)
+    local container=row and SC.BaseLife.resolveContainer(row)
+    if not row then return defer("base_storage_changed") end
+    if not container then return defer("base_storage_unloaded") end
+    if row.category=="tools" then
+        local destination,target,why=SC.BaseWork.returnDestination(actor,row,container,item)
+        if not destination then return defer(why) end
+        row,container=destination,target
+        loan.sourceId=row.id
+    end
+    local permitted,why=SC.BaseLife.storageAcceptsDeposit(row,container)
+    if not permitted then return defer(why or "base_storage_deposits_disabled") end
+    local room,roomReason=U().containerHasRoom(container,actor,item)
+    if room~=true then return defer(roomReason or "destination_full") end
+    if state.tinReturn and state.tinReturn.container~=container then
+        local released,reason=Tins.releaseReturn(actor,state,"base_storage_changed")
+        if not released then return true,reason end
+    end
+    local task=state.tinReturn or {container=container}
+    state.tinReturn=task
+    local arrived=false
+    local handled,reason=SC.BaseWork.depositToStorage(actor,task,row,container,item,{
+        -- Release the walking deadline as soon as the deposit reaches its pose.
+        deferCommit=function() arrived=true end,
+    })
+    if not handled then return defer(reason or "base_supply_return_failed") end
+    if reason=="base_supply_returned" then
+        local data=U().modData(item)
+        if data then data.LF_MealTinLoan=nil end
+        saved.tinLoan,state.tinTool,state.tinReturn=nil,nil,nil
+    elseif arrived then
+        task.walkingSince=nil
+    else
+        local now=U().nowMs()
+        task.walkingSince=task.walkingSince or now
+        if now-task.walkingSince>=30000 then return defer("tin_return_timeout") end
+    end
+    return true,reason
+end
+
+function Tins.tool(item,tag)
+    return U().itemHasTag(item,tag) and select(1,U().call(item,"isBroken"))~=true
+        and (tag~="base:sharpknife" or select(1,U().call(item,"isDull"))~=true)
+end
+
+function Tins.kind(item)
+    local full=U().itemType(item)
+    if full=="Base.DentedCan" or full=="Base.WaterRationCan" then return nil end
+    local opening=full=="Base.MysteryCan" and MYSTERY or select(1,U().call(item,"getOpeningRecipe"))
+    if opening==CAN_OPENER or opening==RING_PULL or opening==MYSTERY then
+        if not unsafeFood(item,true) then return full=="Base.Dogfood" and "dogfood" or opening end
+    end
+end
+
+function Tins.classify(actor,state,current)
+    return consumableFor(actor,function(item)
+        if state.foodRejected and current<(state.foodRejected[item] or 0) then return nil end
+        local kind=Tins.kind(item)
+        if kind then
+            return kind,kind==CAN_OPENER and SC.NativeHabitActions.tinAccepts(KNIFE,actor,item,false)
+                and "knife_tin" or nil
+        end
+        if Tins.tool(item,"base:canopener") and SC.NativeHabitActions.tinAccepts(CAN_OPENER,actor,item,true) then
+            return "opener"
+        end
+        if Tins.tool(item,"base:sharpknife") and SC.NativeHabitActions.tinAccepts(KNIFE,actor,item,true) then
+            return "knife"
+        end
+    end)
+end
+
+-- A borrowed opener or knife belongs to its borrower until it's back on the
+-- shelf. The mark means nothing once they are dead or no longer carry it.
+function Tins.loanProtected(item,data,ctx)
+    local holder=data.LF_MealTinLoan
+    if not holder then return false end
+    if ctx.operation=="needs_consume" and ctx.actor and U().idOf(ctx.actor)==holder then return false end
+    local record=SC.Registry and SC.Registry.byId(holder)
+    local actor=record and record.actor
+    return actor and not U().isDead(actor)
+        and U().inventoryContains(U().inventory(actor),item) or false
+end
+
+if SC.Custody and not SC.Custody.registered("meal-tin-loan","SCNeeds") then
+    SC.Custody.claim {
+        name="meal-tin-loan",owner="SCNeeds",marks={"LF_MealTinLoan"},check=Tins.loanProtected,
+    }
+end
+
+function Tins.recipe(actor,item,tier,noOpener)
+    local kind=Tins.kind(item)
+    local recipe,tag
+    if tier==2.5 and kind==RING_PULL then recipe=RING_PULL
+    elseif tier==2.5 and kind==CAN_OPENER and not noOpener then recipe,tag=CAN_OPENER,"opener"
+    elseif tier==4 and kind==CAN_OPENER then recipe,tag=KNIFE,"knife"
+    elseif tier==5 and kind==MYSTERY then
+        if noOpener then recipe,tag=MYSTERY_KNIFE,"knife" else recipe,tag=MYSTERY,"opener" end
+    elseif tier==6 and kind=="dogfood" then
+        if noOpener then recipe,tag=KNIFE,"knife" else recipe,tag=CAN_OPENER,"opener" end
+    end
+    if recipe and SC.NativeHabitActions.tinAccepts(recipe,actor,item,false) then return recipe,tag end
+end
+
+function Tins.tryMeal(actor,state,tier,carried,search,snapshot,commands)
+    local saved=hygieneRecord(actor)
+    local loan=saved and saved.tinLoan
+    local habit=SC.NativeHabitActions
+    if habit.canOpenMealTin and not habit.canOpenMealTin(actor) then
+        state.tinCandidate,state.tinNoOpener=nil,nil
+        return false
+    end
+    local base=Tins.atCamp(actor)
+    local candidate=state.tinCandidate
+    local function eligible(item)
+        return (not state.foodRejected or U().nowMs()>=(state.foodRejected[item] or 0))
+            and Tins.recipe(actor,item,tier,state.tinNoOpener)~=nil
+    end
+    local wanted=consumableFor(actor,eligible)
+    local function clear()
+        state.tinCandidate,state.tinNoOpener=nil,nil
+    end
+    if not candidate then
+        local kinds=tier==2.5 and {RING_PULL,CAN_OPENER} or
+            {tier==4 and "knife_tin" or tier==5 and MYSTERY or "dogfood"}
+        for _,kind in ipairs(kinds) do
+            local entry=carried[kind]
+            if entry and wanted(entry.item) then
+                candidate={item=entry.item,frame=entry.frame,slot=entry.slot}
+                break
+            end
+        end
+        -- Outside camp, followers and other companions use only carried tins
+        -- and tools. Ordinary food keeps its existing field search.
+        if not candidate and base and SC.Encounter then
+            search.locateOnly,search.skipReserved,search.campOnly=true,true,true
+            local pending,why,status,item=fetchFromCamp(actor,"needs_tin_"..tier,wanted,snapshot,search)
+            search.locateOnly=nil
+            if pending or status=="error" then return true,why end
+            if status=="located" then candidate={item=item} end
+        end
+        if not candidate then clear();return false end
+        candidate.serial=commands.commandSerial or 0
+        candidate.startedAt=U().nowMs()
+        state.tinCandidate=candidate
+    end
+    local item=candidate.item
+    if candidate.frame and not candidateCarried(item,candidate.frame,candidate.slot) then
+        clear()
+        return true,"finding_preferred_food"
+    end
+    if U().nowMs()-candidate.startedAt>30000 then
+        SC.Encounter.cancelPlayerSupply(actor)
+        state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
+        state.foodRejected[item]=U().nowMs()+15000
+        clear()
+        return true,"tin_supply_timeout"
+    end
+    local recipe,toolKind=Tins.recipe(actor,item,tier,state.tinNoOpener)
+    if not recipe then clear();return false end
+    local entry=toolKind and carried[toolKind]
+    local tool=toolKind and loan and state.tinTool or entry and entry.item
+    local toolTag=toolKind=="knife" and "base:sharpknife" or "base:canopener"
+    local function usableTool(value)
+        return value and Tins.tool(value,toolTag) and habit.tinAccepts(recipe,actor,value,true)
+            and not (SC.PersonalItems and SC.PersonalItems.isProtected(value,actor,"needs_consume"))
+    end
+    if toolKind and not usableTool(tool) then
+        if base and saved and not loan and SC.Encounter then
+            local function receipt(value,source,destination,row)
+                return row~=nil and type(U().itemStableId(value,true))=="string"
+            end
+            local _,why,status,value,row=fetchFromCamp(actor,"needs_tin_"..toolKind,usableTool,snapshot,{
+                origin=search.origin,radius=search.radius,campOnly=true,campFloors=search.campFloors,
+                completeSearch=true,skipReserved=true,mainInventory=true,revalidatePredicate=true,
+                storageFilter=Tins.canReturn,beforeTransfer=receipt,preferredCategories={"tools","general"},
+            })
+            if status=="taken" then
+                local id=U().itemStableId(value,false)
+                saved.tinLoan={itemId=id,sourceId=row.id}
+                U().modData(value).LF_MealTinLoan=U().idOf(actor)
+                state.tinTool=value
+                return true,"tin_tool_borrowed"
+            end
+            if status=="in_progress" or status=="error" then return true,why end
+        end
+        state.tinCandidate=nil
+        if toolKind=="opener" then state.tinNoOpener=true;return true,"tin_opener_unavailable" end
+        clear();return false
+    end
+    if not candidate.frame then
+        search.skipReserved,search.campOnly=true,true
+        local _,why,status=fetchFromCamp(actor,"needs_tin_"..tier,function(value)
+            return value==item and wanted(value)==true
+        end,snapshot,search)
+        if status=="in_progress" then return true,why end
+        if status~="taken" then
+            state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
+            state.foodRejected[item]=U().nowMs()+10000
+            state.tinCandidate=nil
+            return true,why
+        end
+    end
+    -- The two withdrawals can leave the companion at a different square from
+    -- the one that began the meal search. Validate the surface at craft time.
+    local surface
+    if toolKind=="knife" then
+        surface=habit.tinSurface(actor)
+        if not surface then clear();return false end
+    end
+    local meal={item=item,serial=commands.commandSerial or 0}
+    local started,why=SC.NativeActions.openMealTin(actor,meal,recipe,tool,surface,function()
+        local live=needsCommands(actor)
+        local runtime=runtimes[actor]
+        local seen=runtime and (runtime.senses and runtime.senses.current or runtime.snapshot) or {}
+        return not meal.cancelled and (live.commandSerial or 0)==meal.serial
+            and not live.expeditionMoving and not live.expeditionMember
+            and not Needs.tinInterrupted(actor,live,seen) and not unsafeFood(item,true)
+            and (not toolKind or usableTool(tool))
+    end)
+    clear()
+    if started then state.tinMeal=meal;return true,"opening_tin" end
+    state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
+    state.foodRejected[item]=U().nowMs()+10000
+    return true,why
+end
+
+function Needs.tinInterrupted(actor,commands,snapshot)
+    local state=states[actor]
+    local work=state and (state.tinMeal or state.tinCandidate)
+    return work~=nil and (work.serial~=(commands.commandSerial or 0) or commands.expeditionMember
+        or (snapshot.immediateCount or 0)>0 or (snapshot.pressure or 0)>=1.5
+        or select(1,U().call(actor,"getVehicle"))~=nil)
+end
+
+local function eatIsPaced(reason)
+    return type(reason)=="string" and reason:sub(1,14)=="action_pacing:"
 end
 
 local function feed(actor,player,state,assessment,snapshot,scope,options,commands)
     local emergency=hungerEmergency(assessment)
     local current=U().nowMs()
-    local carried,pending=firstInventoryItem(actor,emergency and "emergency_food" or "food",
-        carriedFoodFor(actor,emergency,state.foodRejected,current))
+    local expedition=options.expeditionMember or options.expeditionTravel or commands.expeditionMember
+    local tins=not expedition and select(1,U().call(actor,"getVehicle"))==nil
+        and SC.NativeActions and SC.NativeActions.openMealTin and SC.NativeHabitActions
+    local key=emergency and "emergency_food" or "food"
+    local carried,pending,extras=firstInventoryItem(actor,tins and key.."_with_tins" or key,
+        carriedFoodFor(actor,emergency,state.foodRejected,current),tins and Tins.classify(actor,state,current))
     if pending then return true,"carried_food_scan_pending" end
+    if tins and extras~=state.tinExtras then
+        -- An item found after a tier miss can make the carried meal viable.
+        local previous=state.tinExtras
+        state.tinExtras=extras
+        for kind,entry in pairs(extras or {}) do
+            if not state.tinCandidate and (not previous or not previous[kind] or previous[kind].item~=entry.item) then
+                state.foodTier,state.foodRetryAt,state.tinNoOpener=nil,nil,nil
+                break
+            end
+        end
+    end
     local carriedTier=carried and Needs.foodTier(carried)
     local function consume()
         state.foodSearchSince=nil
         local accepted,why=eat(actor,carried,assessment.hunger)
         if accepted then
-            state.foodTier,state.foodRetryAt=nil,nil
+            state.foodTier,state.foodRetryAt,state.tinCandidate,state.tinNoOpener=nil,nil,nil,nil
             state.lastStarvingReportAt=nil
+        elseif eatIsPaced(why) then return true,why
         else
             state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
             state.foodRejected[carried]=current+10000
@@ -1726,7 +2074,7 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
         return accepted,why
     end
     if carriedTier==1 then return consume() end
-    if not SC.Encounter or type(SC.Encounter.takePlayerSupply)~="function" then
+    if not tins and (not SC.Encounter or type(SC.Encounter.takePlayerSupply)~="function") then
         if carried then return consume() end
         return false,"camp_storage_unavailable"
     end
@@ -1739,20 +2087,28 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
         return false,"safe_food_unavailable"
     end
     local tier=state.foodTier or 1
+    -- Without tins the tin tiers count as searched, so the search can end.
+    if not tins and tier==2.5 then tier=3 end
     if carriedTier and carriedTier<=tier then return consume() end
-    local maxTier=emergency and 3 or 2
+    local maxTier=emergency and (tins and 6 or 3) or (tins and 2.5 or 2)
     if tier>maxTier then
         state.foodTier,state.foodRetryAt=nil,current+10000
+        state.tinCandidate,state.tinNoOpener=nil,nil
         return false,"safe_food_unavailable"
     end
-    local wanted=consumableFor(actor,function(item) return Needs.foodTier(item)==tier end)
-    local atHome=SC.BaseLife and type(SC.BaseLife.isInside)=="function"
-        and SC.BaseLife.isInside(actor)==true
+    local atHome=Tins.atCamp(actor)
     local search={markedOnly=atHome,campFloors=atHome and not scope,
         revalidatePredicate=true,completeSearch=true,squareBudget=220,
         preferredCategories=tier==1 and {"fresh_food","food"} or {"food","fresh_food"}}
     if scope then search.origin,search.radius=scope.origin,scope.radius end
     if not atHome and not scope then search.radius=6 end
+    if tins and (tier==2.5 or tier>=4) then
+        local handled,why=Tins.tryMeal(actor,state,tier,extras or {},search,snapshot,commands)
+        if handled then return true,why end
+        state.foodTier=tier==2.5 and 3 or tier+1
+        return true,"finding_preferred_food"
+    end
+    local wanted=consumableFor(actor,function(item) return Needs.foodTier(item)==tier end)
     local fetched,why,status,phase=fetchFromCamp(actor,"needs_food_"..tier,wanted,snapshot,search)
     if carried and (phase=="searching" or status=="error") then
         if not state.foodSearchSince or current<state.foodSearchSince then state.foodSearchSince=current end
@@ -1765,8 +2121,8 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
     if fetched then return true,why end
     -- Advance the storage search only after a completed miss. Absent a usable
     -- carried fallback, unfinished scans and held food stay on the same tier.
-    if status=="missing" then
-        state.foodTier=tier+1
+    if status=="missing" or (tins and status==nil) then
+        state.foodTier=tins and tier==2 and 2.5 or tier+1
         return true,"finding_preferred_food"
     end
     if status=="error" then return true,"finding_reachable_food" end
@@ -1809,6 +2165,36 @@ local function reportStarving(actor, state, assessment, reason)
     pcall(report, "starving", id, message, nil, true)
 end
 
+function Tins.afterOpening(actor,state,assessment,commands)
+    local meal=state.tinMeal
+    if not meal then return false end
+    local item,pending
+    if meal.finished and assessment.hungry and meal.serial==(commands.commandSerial or 0) then
+        item=meal.openedFood
+        -- The mystery recipe adds its result directly to the companion's
+        -- inventory. Reuse the bounded food selector and its safety checks.
+        if not item then
+            item,pending=firstInventoryItem(actor,"opened_tin_food",
+                carriedFoodFor(actor,hungerEmergency(assessment)))
+        end
+        if pending then return true,"opened_food_scan_pending" end
+        if item and isSafeFood(item) then
+            local started,why=eat(actor,item,assessment.hunger)
+            if started then
+                state.tinMeal,state.foodTier,state.foodRetryAt=nil,nil,nil
+                state.lastStarvingReportAt=nil
+                state.selectedNeed,state.routineWork="hunger",not hungerEmergency(assessment)
+                return true,why
+            end
+            if eatIsPaced(why) then return true,why end
+        end
+    end
+    state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
+    state.foodRejected[meal.item]=U().nowMs()+10000
+    state.tinMeal,state.foodTier=nil,nil
+    return false
+end
+
 function Needs.update(actor, player, runtime, options)
     if not U().isValidActor(actor) then return false, "invalid_actor" end
     local state = stateFor(actor, runtime)
@@ -1836,16 +2222,31 @@ function Needs.update(actor, player, runtime, options)
     end
     local assessment = Needs.assess(actor, runtime)
     if not routine then Needs.pauseRoutine(actor,"leader_moving",assessment) end
+    local inVehicle=select(1,U().call(actor,"getVehicle"))~=nil
+    local unsafe=(snapshot.immediateCount or 0)>0 or (snapshot.pressure or 0)>=1.5
+    if Needs.tinInterrupted(actor,commands,snapshot)
+        or options.expeditionTravel and (state.tinMeal or state.tinCandidate) then
+        Needs.cancel(actor,"tin_meal_interrupted")
+        return false,"needs_unsafe"
+    end
     local active, kind = nativeNeedsActive(actor, state)
     if active then
         return true, kind == "eat" and "eating"
-            or kind == "refill" and "refilling_water" or "drinking"
+            or kind == "open_tin" and "opening_tin" or kind == "refill" and "refilling_water" or "drinking"
     end
-    if (snapshot.immediateCount or 0) > 0 or (snapshot.pressure or 0) >= 1.5 then
+    if unsafe then
         return false, "needs_unsafe"
+    end
+    if not inVehicle and (routine or hungerEmergency(assessment)) then
+        local handled,why=Tins.afterOpening(actor,state,assessment,commands)
+        if handled then return handled,why end
     end
     local travelling = options.expeditionTravel == true or options.expeditionMember == true
         or commands.expeditionMember == true
+    if assessment.tinReturnDue and routine and not travelling then
+        local handled,why=Tins.returnLoan(actor,state)
+        if handled then return handled,why end
+    end
     local waterScope,foodScope=scope,scope
     if thirstEmergency(assessment) then waterScope=nil end
     if hungerEmergency(assessment) then foodScope=nil end
@@ -1935,7 +2336,8 @@ function Needs.update(actor, player, runtime, options)
         reportStarving(actor, state, assessment, why)
     elseif not assessment.hungry then
         state.foodTier,state.foodRetryAt,state.foodPending,state.hungerSupplyMissing=nil,nil,nil,nil
-        state.foodSearchSince=nil
+        state.foodSearchSince,state.tinCandidate,state.tinNoOpener=nil,nil,nil
+        state.tinExtras=nil
     end
     if not assessment.thirsty then state.thirstSupplyMissing=nil end
     if hour and peeDueAt and hour >= peeDueAt
@@ -1979,7 +2381,13 @@ function Needs.cancel(actor, reason)
     Needs.cancelRefill(actor, reason)
     if actor then stopPeeSound(actor) end
     local state = actor and states[actor]
-    if state then state.foodSearchSince=nil end
+    if state then
+        if state.tinMeal then state.tinMeal.cancelled=true end
+        state.foodSearchSince,state.tinCandidate,state.tinNoOpener,state.tinMeal=nil,nil,nil,nil
+        if state.foodTier and state.foodTier>2 then state.foodTier=nil end
+        local released,why=Tins.releaseReturn(actor,state,reason)
+        if released~=true then return false,why end
+    end
     if state and state.pee then
         local task=state.pee
         task.cancelRequestedReason=reason or "bathroom_break_cancelled"

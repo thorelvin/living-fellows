@@ -266,9 +266,9 @@ function Habit.cancelSmoke(actor, reason)
     return true, record.reason, smoke.snapshot(record)
 end
 
-local function habitRecipeAction(actor, recipe, containers, manual)
+local function habitRecipeAction(actor, recipe, containers, manual, surface)
     local created, action = pcall(function()
-        local logic = HandcraftLogic.new(actor, nil, nil)
+        local logic = HandcraftLogic.new(actor, nil, surface)
         logic:setContainers(containers)
         logic:setRecipe(recipe)
         logic:setTargetVariableInputRatio(1)
@@ -278,9 +278,91 @@ local function habitRecipeAction(actor, recipe, containers, manual)
             if not logic:setManualInputsFor(recipe:getIOForIndex(index), items) then return nil end
         end
         if logic:canPerformCurrentRecipe() ~= true then return nil end
-        return ISHandcraftAction:new(actor, recipe, containers, nil, nil, manual, nil, nil, 1, 0)
+        return ISHandcraftAction:new(actor, recipe, containers, surface, nil, manual, nil, nil, 1, 0)
     end)
     if created and action and type(action.performRecipe) == "function" then return action end
+end
+
+function Habit.tinAccepts(name, actor, item, tool)
+    local _, inputs = invoke(Support.craftRecipe(name), "getInputs")
+    for index = 0, math.min(2, Support.nativeListSize(inputs)) - 1 do
+        local input = Support.nativeListGet(inputs, index)
+        local _, keep = invoke(input, "isKeep")
+        if keep == tool then
+            local _, usable = invoke(input, "canUseItem", item, actor)
+            return usable == true
+        end
+    end
+    return false
+end
+
+function Habit.tinRecipe(name, actor, item, tool)
+    local recipe = Support.craftRecipe(name)
+    local _, inputs = invoke(recipe, "getInputs")
+    local count = tool and 2 or 1
+    if Support.nativeListSize(inputs) ~= count then return nil end
+    local manual = {}
+    for index = 0, count - 1 do
+        local input = Support.nativeListGet(inputs, index)
+        local _, keep = invoke(input, "isKeep")
+        local _, io = invoke(recipe, "getIndexForIO", input)
+        local chosen = keep == true and tool or (keep == false and item)
+        local _, usable = invoke(input, "canUseItem", chosen, actor)
+        if not chosen or usable ~= true or type(io) ~= "number" or manual[io] then return nil end
+        manual[io] = chosen
+    end
+    return recipe, manual
+end
+
+function Habit.tinSurface(actor)
+    local ok, surface = pcall(function()
+        return HandcraftLogic.new(actor, nil, nil):findCraftSurface(actor, 2)
+    end)
+    return ok and surface or nil
+end
+
+function Habit.startTin(record, name, tool, surface, valid)
+    local recipe, selected = Habit.tinRecipe(name, record.actor, record.item, tool)
+    if not recipe or not Carried.stage(record, record.item)
+        or (tool and not Carried.stage(record, tool)) then return false, "tin_inputs_unavailable" end
+    local containers, manual = Support.newJavaList({ record.inventory }), {}
+    if not containers then return false, "tin_native_unavailable" end
+    for io, item in pairs(selected) do
+        manual[io] = Support.newJavaList({ item })
+        if not manual[io] then return false, "tin_native_unavailable" end
+    end
+    local action = habitRecipeAction(record.actor, recipe, containers, manual, surface)
+    if not action then return false, "tin_recipe_rejected" end
+    local stockValid, stockEffect = action.isValid, action.performRecipe
+    action.isValid = function(self)
+        if not valid() or self.craftRecipe ~= recipe
+            or (surface and Habit.tinSurface(record.actor) ~= surface) then return false end
+        for io, item in pairs(selected) do
+            local list = self.manualInputs and self.manualInputs[io]
+            if Support.nativeListSize(list) ~= 1 or Support.nativeListGet(list, 0) ~= item
+                or not Carried.rootOwns(record, item) then return false end
+        end
+        return stockValid(self) == true
+    end
+    action.performRecipe = function(self)
+        if record.opened or not self:isValid() then return false end
+        stockEffect(self)
+        record.opened = not Carried.ownsItem(record, record.item)
+        if record.opened then
+            local output = Support.newJavaList()
+            local read = output and invoke(self.logic, "getCreatedOutputItems", output)
+            local item = read and Support.nativeListGet(output, 0)
+            if item and Carried.ownsItem(record, item) then record.openedFood = item end
+        end
+        return record.opened
+    end
+    -- Stock stop clears the queue. Stop just this action as for the bottle opener.
+    action.stop = function(self)
+        invoke(self, "clearItemsProgressBar", false)
+        invoke(self, "stopSound")
+        Carried.stopQueueAction(record, self)
+    end
+    return Carried.enqueue(record, action)
 end
 
 drink.portableFluids = { Beer = true, Cider = true, Wine = true, Whiskey = true }
@@ -318,6 +400,10 @@ function drink.canReachMouth(actor)
     if type(pane) ~= "table" or type(pane.getEatingMask) ~= "function" then return false end
     local read, mask = pcall(pane.getEatingMask, actor, false)
     return read and not mask
+end
+
+function Habit.canOpenMealTin(actor)
+    return drink.canReachMouth(actor)
 end
 
 function drink.opener(record, item)

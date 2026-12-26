@@ -95,6 +95,7 @@ local PRIORITY = {
     needs_active = 112,
     needs_base = 62,
     needs_pressure_weight = 42,
+    needs_tool_return = 77,
     needs_pee_overdue = 86,
     needs_pee_due = 68,
     combat_base = 72,
@@ -671,6 +672,7 @@ local function needsDecisionScore(needs, active)
     if needs.peeDue then
         score = math.max(score, needs.peeOverdue and PRIORITY.needs_pee_overdue or PRIORITY.needs_pee_due)
     end
+    if needs.tinReturnDue then score = math.max(score, PRIORITY.needs_tool_return) end
     return score
 end
 
@@ -998,9 +1000,10 @@ function Offers.needs(context)
     local actor, commands, needs = context.actor, context.commands, context.needs
     local threatCount, routineNeeds = context.threatCount, context.routineNeeds
     if type(needs) == "table" and (needs.active or needs.hungry or needs.thirsty
-        or needs.peeDue)
+        or needs.peeDue or needs.tinReturnDue)
         and threatCount == 0
-        and (routineNeeds or needs.active or needs.emergency or needs.peeDue)
+        and (routineNeeds or needs.active or needs.emergency or needs.peeDue
+            or needs.tinReturnDue and commands.order=="base_duty" and not commands.expeditionMember)
         and not raidDefersRoutineNeeds(actor, commands, needs) then
         addCandidate(context, "needs", needsDecisionScore(needs), needs.emergency)
     end
@@ -4269,6 +4272,8 @@ function OwnedActivity.readNativeActivity(ctx)
         ctx.needs, ctx.commands, ctx.factionEmergency, ctx.actor, ctx.player, name)
         or OwnedActivity.alarmPreempts(ctx, effectiveOwner)
         or ctx.raidDefersNeeds and effectiveOwner == "needs"
+        or name=="open_tin" and SC.Needs and SC.Needs.tinInterrupted
+            and SC.Needs.tinInterrupted(ctx.actor,ctx.commands,ctx.snapshot)
 end
 
 function OwnedActivity.floorPickup(ctx)
@@ -5206,6 +5211,9 @@ function decisionPreamble.needs_assessment(ctx, step)
     local actor, rootRuntime, player, commands = ctx.actor, ctx.runtime, ctx.player, ctx.commands
     local current = ctx.current
     local needs
+    if SC.Needs and SC.Needs.tinInterrupted and SC.Needs.tinInterrupted(actor,commands,ctx.snapshot) then
+        decisionPreamble.call(ctx,step,"tin-meal-interrupt",SC.Needs.cancel,actor,"tin_meal_interrupted")
+    end
     if SC.Needs and type(SC.Needs.assess) == "function" then
         local ok, value = pcall(SC.Needs.assess, actor, rootRuntime)
         if ok and type(value) == "table" then needs = value end

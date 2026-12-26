@@ -728,4 +728,218 @@ do
     SC.Diagnostics.reset()
     assert(#failures == 0, table.concat(failures, "; "))
 end
+do
+    local previousRegistry,previousBaseWork=SC.Registry,SC.BaseWork
+    local native,U=SC.NativeActions,SC.GameplayUtil
+    local previousStatus,previousFinish,previousCancel=native.needsStatus,native.finishNeeds,native.cancelNeeds
+    local previousId,previousStableId,previousTag=U.idOf,U.itemStableId,U.itemHasTag
+    local previousStorage,previousDeposit,previousRoom=SC.BaseLife.storage,SC.BaseLife.storageAcceptsDeposit,U.containerHasRoom
+    local resident={state={}}
+    local opened
+    function U.idOf() return "resident" end
+    function U.itemStableId(item,create)
+        if not item.stableId and create then item.stableId=item.kind end
+        return item.stableId
+    end
+    function U.itemHasTag(item,tag) return item.tag==tag end
+    SC.Registry={byId=function() return resident end}
+    SC.BaseLife.storage=function(id)
+        for _,row in ipairs(rows) do if row.id==id then return row end end
+    end
+    SC.BaseLife.storageAcceptsDeposit=function(row) return row.deposits~=false end
+    U.containerHasRoom=function() return true end
+    SC.BaseWork={cancelHabitWithdrawal=function() return true end,depositToStorage=function(who,_,_,destination,item)
+        local moved=U.transferItemVerified(who.inventory,destination,item)
+        return moved,moved and "base_supply_returned"
+    end}
+    SC.NativeHabitActions={
+        tinAccepts=function(recipe,_,item,tool)
+            if tool then return true end
+            return not (item.kind=="tuna" and string.find(recipe,"WithKnife",1,true))
+        end,
+        tinSurface=function(who) return who.surface end,
+    }
+    native.needsStatus=function()
+        if opened then return not opened.complete,"open_tin" end
+        return previousStatus()
+    end
+    native.finishNeeds=function()
+        if opened then
+            if opened.complete then
+                opened.meal.finished=true
+                opened.meal.openedFood=opened.output
+                opened=nil
+            end
+        else previousFinish() end
+    end
+    native.cancelNeeds=function()
+        opened=nil
+        return previousCancel()
+    end
+    native.openMealTin=function(who,meal,recipe,tool,surface,valid)
+        if not valid() or meal.item.container~=who.inventory
+            or tool and tool.container~=who.inventory then return false,"bad_fixture_input" end
+        opened={meal=meal,recipe=recipe,tool=tool,surface=surface}
+        return true
+    end
+    local oldType=U.itemType
+    U.itemType=function(item) return item.full or oldType(item) end
+    local function fixture(kind,full,recipe)
+        local item={kind=kind,full=full}
+        function item:getOpeningRecipe() return recipe end
+        return item
+    end
+    local function stock(items)
+        local row=storage(11,10,0,items)
+        row.id="meal-stock"
+        return row
+    end
+    local function start()
+        reset()
+        resident.state={}
+        a.surface={}
+    end
+    local failures={}
+    local function expect(value,message)
+        if not value then failures[#failures+1]=message end
+    end
+    local function beans() return fixture("beans","Base.TinnedBeans","OpenCannedFood") end
+    local function opener() return {kind="modded_opener",tag="base:canopener"} end
+    local function knife() return {kind="knife",tag="base:sharpknife"} end
+    local function complete(item)
+        -- Stand-in for the stock action effect. Needs must wait for this
+        -- completion receipt before it can request its separate eat action.
+        local output=food("opened")
+        U.transferItemVerified(a.inventory,inventory(),item)
+        table.insert(a.inventory.items,output);output.container=a.inventory
+        opened.complete,opened.output=true,output
+        return output
+    end
+
+    start()
+    local sealed,tool=beans(),opener()
+    local shelf=stock({sealed,tool})
+    tick(12)
+    expect(opened and opened.recipe=="OpenCannedFood" and opened.tool==tool and not action,
+        "borrow exact tagged opener and start stock opening before eating")
+    if opened then
+        local output=complete(sealed)
+        tick(1)
+        expect(action and action.intent.item==output and tool.container==a.inventory,
+            "eat the stock output after opening and hold the opener until the meal ends")
+        a.values.HUNGER=.25;active=false;tick(3)
+        expect(tool.container==shelf.container and not resident.state.downtime.tinLoan,
+            "return the exact opener and settle the persisted loan after eating")
+    end
+
+    start();sealed,tool=beans(),opener();shelf=stock({tool})
+    a.inventory=inventory({sealed,knife()});a.values.HUNGER=.82;tick(12)
+    expect(opened and opened.tool==tool and not opened.surface,"prefer the camp opener over a carried knife")
+    if opened then
+        local receipt=resident.state.downtime.tinLoan
+        a.vehicle={};tick(1)
+        expect(not opened and sealed.container==a.inventory and tool.container==a.inventory,
+            "boarding cancels the opening without consuming either exact input")
+        N.reset(a)
+        local restoredTool=opener();restoredTool.stableId=tool.stableId
+        resident.state={downtime={tinLoan=receipt}}
+        a.inventory=inventory({sealed,restoredTool});a.vehicle=nil;a.values.HUNGER=.25
+        tick(4)
+        expect(restoredTool.container==shelf.container and not resident.state.downtime.tinLoan,
+            "recover the saved loan by stable identity without resuming the opening")
+    end
+
+    start();sealed=beans();a.inventory=inventory({sealed,knife()});tick(14)
+    expect(not opened and not action and sealed.container==a.inventory,"routine hunger leaves tins and knives alone without an opener")
+
+    start();sealed=beans();local blade=knife()
+    a.values.HUNGER=.82;a.inventory=inventory({sealed,blade});tick(15)
+    expect(opened and opened.recipe=="OpenCannedFoodWithKnifeOrSharpStoneFlake"
+        and opened.tool==blade and opened.surface==a.surface,"emergency uses the exact knife and native surface")
+
+    start();a.surface=nil;a.values.HUNGER=.82;a.inventory=inventory({beans(),knife()});tick(15)
+    expect(not opened,"knife work needs a native surface")
+
+    start();sealed=beans();a.surface=nil;a.values.HUNGER=.82;a.inventory=inventory({knife()})
+    local closeToCounter,counterAccess=storage(11,10,0,{sealed})
+    closeToCounter.id="counter-food"
+    local previousAccess=U.directInteractionAccess
+    U.directInteractionAccess=function(who,object)
+        if who==a and object==counterAccess and not counterAccess.approach then who.surface={} end
+        return previousAccess(who,object)
+    end
+    tick(15)
+    U.directInteractionAccess=previousAccess
+    expect(opened and opened.meal.item==sealed and opened.surface==a.surface,
+        "knife eligibility uses the surface reached at withdrawal")
+
+    start();a.values.HUNGER=.82
+    local dull=knife();function dull:isDull() return true end
+    blade=knife();a.inventory=inventory({beans(),dull,blade});tick(15)
+    expect(opened and opened.tool==blade,"a dull knife does not mask a usable carried knife")
+
+    start();a.values.HUNGER=.82;a.inventory=inventory({beans(),knife(),bait});tick(15)
+    expect(action and action.intent.item==bait and not opened,"edible emergency food precedes a wound-risk knife recipe")
+
+    start();a.values.HUNGER=.82
+    local tuna=fixture("tuna","Base.TunaTin","OpenCannedFood")
+    sealed=beans();a.inventory=inventory({tuna,sealed,knife()});tick(15)
+    expect(opened and opened.meal.item==sealed,"a knife-incompatible tuna tin does not mask a compatible carried tin")
+
+    start()
+    local ring=fixture("sardines","Base.CannedSardines","OpenCannedFood2")
+    atHome=false;a.inventory=inventory({beans(),ring});tick(10)
+    expect(opened and opened.meal.item==ring and opened.recipe=="OpenCannedFood2" and not opened.tool,
+        "an away companion opens a carried ring pull without a tool")
+
+    start();a.values.HUNGER=.82;sealed=fixture("dented","Base.DentedCan");tool=opener()
+    shelf=stock({sealed});a.inventory=inventory({tool});tick(16)
+    expect(not opened and sealed.container==shelf.container,"even in an emergency dented tins stay on the shelf")
+
+    start();sealed=fixture("mystery","Base.MysteryCan");a.inventory=inventory({sealed,opener()});tick(15)
+    expect(not opened,"unlabelled tins stay sealed during routine hunger")
+    a.values.HUNGER=.82;now=now+11000;tick(16)
+    expect(opened and opened.recipe=="OpenUnlabeledCan","unlabelled tins use their own recipe at emergency hunger")
+
+    for _,policy in ipairs({"withdrawals","reserve","personal","deposits","unreachable"}) do
+        start();sealed=beans();tool=opener();a.inventory=inventory({sealed})
+        local row,object=storage(11,10,0,{tool});row.id="loan"
+        if policy=="withdrawals" then row.withdrawals=false
+        elseif policy=="reserve" then row.reserved=true
+        elseif policy=="personal" then tool.protected=true
+        elseif policy=="deposits" then row.deposits=false
+        else object.blocked=true end
+        tick(14)
+        expect(not opened and tool.container==row.container,"camp loan respects "..policy)
+    end
+
+    start();sealed=beans();tool=opener();a.inventory=inventory({sealed})
+    local row,object=storage(11,10,0,{tool});row.id="busy";object.approach=true
+    local borrower=actor(10,10,0)
+    SC.Encounter.takePlayerSupply(borrower,"busy",function(item) return item==tool end,{})
+    tick(7)
+    expect(not opened and N.assess(a).supplyMissing,"a reserved opener does not pin a second resident's food search")
+    SC.Encounter.cancelPlayerSupply(borrower)
+    object.approach=false;now=now+11000;tick(12)
+    expect(opened and opened.tool==tool,"the second resident can retry when the shared opener is free")
+
+    start();a.values.HUNGER=.82;sealed=beans();a.inventory=inventory({sealed,opener()})
+    commands[a].expeditionMember=true;tick(12)
+    expect(not opened,"expedition food policy stays on the existing meal path")
+
+    start()
+    local dog=fixture("dogfood","Base.Dogfood","OpenCannedFood")
+    a.inventory=inventory({dog,opener()});tick(15)
+    expect(not opened,"sealed dog food is held for emergencies")
+    a.values.HUNGER=.82;now=now+11000;tick(16)
+    expect(opened and opened.meal.item==dog,"sealed dog food is usable as emergency food")
+    native.needsStatus,native.finishNeeds,native.cancelNeeds=previousStatus,previousFinish,previousCancel
+    native.openMealTin=nil;SC.NativeHabitActions=nil
+    SC.Registry,SC.BaseWork=previousRegistry,previousBaseWork
+    U.itemType=oldType
+    U.idOf,U.itemStableId,U.itemHasTag=previousId,previousStableId,previousTag
+    U.containerHasRoom=previousRoom
+    SC.BaseLife.storage,SC.BaseLife.storageAcceptsDeposit=previousStorage,previousDeposit
+    check(#failures==0,table.concat(failures,"; "))
+end
 SC_TEST_REPORT="NEEDS_PRIORITY_PASS checks="..checks

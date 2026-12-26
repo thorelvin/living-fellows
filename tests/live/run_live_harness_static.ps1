@@ -142,6 +142,16 @@ try {
     }
     & python (Join-Path $TestRoot 'test_live_harness_static.py')
     if ($LASTEXITCODE -ne 0) { throw 'Live harness static contracts failed.' }
+    # A probe that compiles but never registers itself stops the live run at its first step.
+    $clientLua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client'
+    $harnessText = [System.IO.File]::ReadAllText((Join-Path $clientLua 'SCRealSandboxHarness.lua'))
+    foreach ($match in [regex]::Matches($harnessText, 'externalProbe\("([A-Za-z0-9]+)"')) {
+        $name = $match.Groups[1].Value
+        $probeText = [System.IO.File]::ReadAllText((Join-Path $clientLua ($name + '.lua')))
+        if (-not $probeText.Contains('SCRealSandboxHarnessProbes.' + $name)) {
+            throw "Live probe $name does not register itself in SCRealSandboxHarnessProbes."
+        }
+    }
     & (Join-Path $TestRoot 'test_steam_launch_static.ps1')
     if (-not $?) { throw 'Steam launch ownership checks failed.' }
     & (Join-Path $TestRoot 'test_sandbox_mod_list.ps1')
