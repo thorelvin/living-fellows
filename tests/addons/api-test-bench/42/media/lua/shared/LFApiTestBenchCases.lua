@@ -407,6 +407,32 @@ row { id = "lf.npcs.status", since = "1.4", plan = "all", loadRow = true, run = 
     t.note("the watchers read none neutral and none hostile; unknown and refused names not found")
 end }
 
+row { id = "lf.scenarios.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    C.loaded(t, "scenarios.define")
+    C.loaded(t, "scenarios.define:alone")
+    C.refusedAtLoad(t, "scenarios.define:bad", "scenario_invalid", "description")
+    C.refusedAtLoad(t, "scenarios.define:again", "scenario_limit_reached", "name")
+    t.note("queued a story with Robin Bench and one without people; one without a description and a third refused")
+end }
+
+row { id = "lf.scenarios.current", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local name, state = lf.scenarios.current()
+    local other, sameState = lf2.scenarios.current()
+    if state == "chosen" then
+        t.check(type(name) == "string" and sameState == "chosen", "a chosen story has no name: " .. tostring(name))
+        t.check(other == name or other == B.id .. ":" .. name, "another add-on should read the full ID, got "
+            .. tostring(other))
+        t.note("this world's story: " .. other)
+        return
+    end
+    t.check(name == nil and other == nil and state == sameState
+        and (state == "waiting" or state == "none" or state == "not_offered"),
+        "scenarios.current read " .. tostring(name) .. ", " .. tostring(state))
+    t.note(state == "waiting" and "this new world is waiting for the player's answer"
+        or state == "none" and "the player started this world without a story"
+        or "this world was never asked: only a brand-new one is")
+end }
+
 row { id = "lf.timedActions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "timedActions.define")
     C.refusedAtLoad(t, "timedActions.define:bad", "timed_action_invalid")
@@ -1344,9 +1370,6 @@ function C.planned(id, step, version, present)
     end }
 end
 
-C.planned("lf.scenarios.define", "Q9a", "0.27.475", function() return lf.scenarios ~= nil and lf.scenarios.define ~= nil end)
-C.planned("lf.scenarios.current", "Q9a", "0.27.475", function() return lf.scenarios ~= nil and lf.scenarios.current ~= nil end)
-C.planned("event scenario.started", "Q9a", "0.27.475", function() return lf.scenarios ~= nil end)
 C.planned("scenario choice window", "Q9b", "0.27.476")
 C.planned("debug try-now tools", "Q10", "0.27.477")
 C.planned("add-on health report", "Q10", "0.27.477")

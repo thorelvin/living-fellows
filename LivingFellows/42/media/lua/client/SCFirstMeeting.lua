@@ -30,6 +30,8 @@ function F.pending() return enabled() and (state.phase=="seeking" or state.phase
 function F.wants()
     if not enabled() then return false end
     if state.phase=="new" then
+        -- An add-on's story start comes first (SCScenarios).
+        if SC.Scenarios and SC.Scenarios.keepsVisitorAway() then return false end
         if history() then state.phase="legacy"
         else state.phase="seeking";state.startedHours=hours() end
     end

@@ -340,6 +340,10 @@ param(
     # key is true and stop when the key goes off.
     [switch]$AddonNpcProbe,
     [switch]$AddonNpcChase,
+    # API 1.4 story starts. start and ask make a brand-new world; answer needs -SeedSave from an ask run,
+    # chosen one from a start or answer run; existing uses an ordinary seed save.
+    [ValidateSet('', 'start', 'ask', 'answer', 'chosen', 'existing')]
+    [string]$ScenarioProbe = '',
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -1064,6 +1068,10 @@ if ($PlacedFolkResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-PlacedFolkResume requires -SeedSave pointing at the retained stage clone.'
 }
 if ($PlacedFolkRemoved -and -not $PlacedFolkResume) { throw '-PlacedFolkRemoved requires -PlacedFolkResume.' }
+if ($ScenarioProbe -in @('answer', 'chosen') -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw "-ScenarioProbe $ScenarioProbe requires -SeedSave pointing at the retained clone of the earlier run."
+}
+$NewWorld = $ScenarioProbe -in @('start', 'ask')
 if ($AddonHouseholdResume -and [string]::IsNullOrWhiteSpace($SeedSave)) {
     throw '-AddonHouseholdResume requires -SeedSave pointing at the retained stage clone.'
 }
@@ -1775,7 +1783,8 @@ if (Test-Path -LiteralPath $bindings -PathType Container) {
 
 # Clone the save before any game process starts. The source save is never opened by
 # the test client because -cachedir redirects every save lookup into CacheRoot.
-Copy-Item -LiteralPath $SeedSave -Destination $TargetSave -Recurse
+# A new world starts without a save folder: the game makes it.
+if (-not $NewWorld) { Copy-Item -LiteralPath $SeedSave -Destination $TargetSave -Recurse }
 
 # Expose existing local/Vortex mod payloads through read-only-use junctions. The
 # sandbox owns only the junction objects; the runner never cleans or writes targets.
@@ -2077,7 +2086,7 @@ foreach ($compatibilityMod in $compatibilityMods) {
 if ($ApiBenchProbe) { $modText = Add-ModEntry $modText 'LFApiTestBench' }
 $modText = Add-ModEntry $modText 'SCRealSandboxHarness'
 [System.IO.File]::WriteAllText((Join-Path $SandboxMods 'default.txt'), $modText, $utf8NoBom)
-[System.IO.File]::WriteAllText((Join-Path $TargetSave 'mods.txt'), $modText, $utf8NoBom)
+if (-not $NewWorld) { [System.IO.File]::WriteAllText((Join-Path $TargetSave 'mods.txt'), $modText, $utf8NoBom) }
 [System.IO.File]::WriteAllText((Join-Path $CacheRoot 'latestSave.ini'),
     ($runId + [Environment]::NewLine + $GameMode + [Environment]::NewLine), $utf8NoBom)
 
@@ -2403,6 +2412,8 @@ $config = @(
     ('addon_standoff_crowd=' + $AddonStandoffCrowd.IsPresent.ToString().ToLowerInvariant()),
     ('addon_npc_probe=' + ($AddonNpcProbe.IsPresent -or $AddonNpcChase.IsPresent).ToString().ToLowerInvariant()),
     ('addon_npc_chase=' + $AddonNpcChase.IsPresent.ToString().ToLowerInvariant()),
+    ('scenario_mode=' + $ScenarioProbe),
+    ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2628,6 +2639,7 @@ $manifest = [ordered]@{
     addonStandoffCrowd = $AddonStandoffCrowd.IsPresent
     addonNpcProbe = $AddonNpcProbe.IsPresent
     addonNpcChase = $AddonNpcChase.IsPresent
+    scenarioProbe = $ScenarioProbe
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3216,6 +3228,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
+    $ScenarioProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

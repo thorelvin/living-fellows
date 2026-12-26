@@ -1,0 +1,355 @@
+-- SPDX-License-Identifier: MIT
+-- API 1.4 add-on story starts (lf.scenarios.define).
+--
+-- A brand-new world with at least one story asks the player once: one of the
+-- add-ons' stories, or none. The question stays open across reloads until it
+-- is answered. A story's people then join as companions through SCPeople,
+-- close to the player ("appear") or walking in from out of sight
+-- ("walk_in"). An arrival without a safe spot is tried again for one game
+-- day, also after a reload; after that the person counts as failed. When
+-- everyone has joined or failed, the story's add-on gets scenario.started.
+--
+-- The answer lives in LF_AddonsV1.scenario (SCApiSave) and is written at
+-- once, like SCPeople's own ledger, so one save never holds one without the
+-- other:
+--   { version = 1, state = "waiting" | "none" }
+--   { version = 1, state = "chosen", id, at = world age in hours, told,
+--     people = { { key, state = "waiting" | "arriving" | "joined" | "failed",
+--                  request, id, reason } } }
+local SC = LivingFellows
+local Scenarios = {}
+SC.Scenarios = Scenarios
+
+local VERSION, MAX_LISTED, MAX_PEOPLE = 1, 8, 4
+local NEW_WORLD_HOURS, ARRIVAL_HOURS = 1, 24
+local RETRY_MS = 5000
+-- The search for a spot near the player: how far, how many squares, and how
+-- many of them get the full zombie check.
+local SPOT_REACH, SPOT_SQUARES, SPOT_CHECKS = 6, 160, 4
+local LABEL_BYTES, DESCRIPTION_BYTES = 48, 400
+
+local entries, byId = {}, {}
+local store, ownerPresent
+-- This world's record, or nil: never asked. unsaved: a change the store has
+-- not taken yet.
+local record, unsaved
+local retryAt, spotsUsed = -math.huge, {}
+
+-- Refusals another try can't change.
+local final = { spawn_invalid = true, spawn_key_taken = true, multiplayer_unsupported = true }
+local personStates = { waiting = true, arriving = true, joined = true, failed = true }
+
+local function U() return SC.GameplayUtil end
+
+local function report(message, detail)
+    local diagnostics = SC.Diagnostics
+    if diagnostics and type(diagnostics.report) == "function" then
+        diagnostics.report("scenarios", nil, message, tostring(detail))
+    end
+end
+
+local function clock()
+    return type(getGameTime) == "function" and getGameTime() or nil
+end
+
+local function worldHours()
+    local hours, read = U().call(clock(), "getWorldAgeHours")
+    if read and SC.StableValue.isFinite(hours) and hours >= 0 then return hours end
+end
+
+-- The game's world age counts from seven in the morning, so a world that
+-- starts at nine already reads two hours old.
+local function hoursSinceWorldStart()
+    local hours = worldHours()
+    local started, read = U().call(clock(), "getStartTimeOfDay")
+    if not hours or not read or not SC.StableValue.isFinite(started) then return nil end
+    return hours - (started >= 7 and started - 7 or started + 17)
+end
+
+local function isNewWorld()
+    local persistence = SC.Persistence
+    if not persistence or persistence.restoreStatus() ~= true or persistence.lastDocument() ~= nil then
+        return false
+    end
+    local hours = hoursSinceWorldStart()
+    return hours ~= nil and hours <= NEW_WORLD_HOURS
+end
+
+local function listed()
+    local rows = {}
+    for _, entry in ipairs(entries) do
+        if entry.enabled() then rows[#rows + 1] = entry end
+    end
+    return rows
+end
+
+local function write(value)
+    return store ~= nil and store.write(value) == true
+end
+
+-- A record another version or a damaged save left behind is never guessed
+-- at: it stays as it is, and this world is not asked again.
+local function readable(value)
+    if type(value) ~= "table" or value.version ~= VERSION then return false end
+    if value.state == "waiting" or value.state == "none" then return true end
+    if value.state ~= "chosen" or not SC.StableValue.isAddonKind(value.id)
+        or not SC.StableValue.isFinite(value.at) or value.at < 0
+        or value.told ~= nil and value.told ~= true or type(value.people) ~= "table" then return false end
+    local count, keys = 0, {}
+    for index, person in pairs(value.people) do
+        count = count + 1
+        if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > MAX_PEOPLE
+            or type(person) ~= "table" or not SC.StableValue.isAddonName(person.key) or keys[person.key]
+            or not personStates[person.state]
+            or person.state == "arriving" and type(person.request) ~= "number"
+            or person.state == "joined" and not SC.Registry.isValidId(person.id)
+            or person.reason ~= nil and (type(person.reason) ~= "string" or #person.reason > 64) then
+            return false
+        end
+        keys[person.key] = true
+    end
+    return count == #value.people
+end
+
+-- Binds a checked definition (SCApiScenarioDefinitions). The game's loaded
+-- data decides here whether its people can be made.
+function Scenarios.define(entry)
+    if byId[entry.id] then return false, "scenario_name_taken", "name" end
+    if #entries >= MAX_LISTED then return false, "scenario_limit_reached", "name" end
+    entry.byKey = {}
+    for index, person in ipairs(entry.people) do
+        local setup, reason, path = SC.PeopleSetup.validate(person)
+        if not setup then
+            return false, reason == "text_key_not_found" and reason or "scenario_invalid",
+                "people[" .. index .. "]." .. (path or "identity")
+        end
+        entry.byKey[person.key] = person
+    end
+    entries[#entries + 1] = entry
+    byId[entry.id] = entry
+    return true
+end
+
+-- answers: LF_AddonsV1.scenario's { read, write }; present(owner): false
+-- when the add-on is missing or disabled.
+function Scenarios.bindHost(answers, present)
+    store, ownerPresent = answers, present
+end
+
+-- Once a session, after the world's saved data is read.
+function Scenarios.start()
+    Scenarios.reset()
+    if not store then return end
+    local saved, failure = store.read()
+    if failure then report("story start unavailable", failure) return end
+    if saved ~= nil then
+        if readable(saved) then record = saved else report("story start record unreadable", type(saved) == "table" and saved.version) end
+        return
+    end
+    if #listed() == 0 or not isNewWorld() then return end
+    local question = { version = VERSION, state = "waiting" }
+    if write(question) then record = question end
+end
+
+-- The stories to choose from now, in add-on load order, or nil when there is
+-- nothing to ask. A row with a reason is shown but can't be picked.
+function Scenarios.offer()
+    if not record or record.state ~= "waiting" then return nil end
+    local rows, limit = {}, U().config("maxCompanions")
+    for index, entry in ipairs(listed()) do
+        rows[index] = {
+            id = entry.id, people = #entry.people,
+            label = SC.AddonText.resolve(entry.label, LABEL_BYTES),
+            description = SC.AddonText.resolve(entry.description, DESCRIPTION_BYTES),
+            reason = #entry.people > limit and "companion_limit_reached" or nil,
+        }
+    end
+    if #rows > 0 then return rows end
+end
+
+-- Returns the story's full ID and "chosen", or nil and waiting, none or
+-- not_offered.
+function Scenarios.current()
+    if not record then return nil, "not_offered" end
+    if record.state == "chosen" then return record.id, "chosen" end
+    if record.state == "waiting" and #listed() == 0 then return nil, "not_offered" end
+    return nil, record.state
+end
+
+-- The player's answer: a story's full ID, or nil for no story.
+function Scenarios.choose(id)
+    if not record or record.state ~= "waiting" then return false, "scenario_not_waiting" end
+    if id == nil then
+        local answer = { version = VERSION, state = "none" }
+        if not write(answer) then return false, "save_storage_unavailable" end
+        record = answer
+        return true
+    end
+    local entry = byId[id]
+    if not entry or not entry.enabled() then return false, "scenario_not_found" end
+    if #entry.people > U().config("maxCompanions") then return false, "companion_limit_reached" end
+    local answer = { version = VERSION, state = "chosen", id = id, at = worldHours() or 0, people = {} }
+    for index, person in ipairs(entry.people) do
+        answer.people[index] = { key = person.key, state = "waiting" }
+    end
+    if not write(answer) then return false, "save_storage_unavailable" end
+    record = answer
+    -- After the answer is written, so current() already reads it. A failure
+    -- in the add-on's own part doesn't take the people away.
+    if entry.run then entry.run({ name = entry.name }) end
+    return true
+end
+
+-- LF's first visitor waits for the answer and for a story's people; the
+-- first of them to join ends the visit for good (FirstMeeting.recruited).
+function Scenarios.keepsVisitorAway()
+    if not record then return false end
+    if record.state == "waiting" then return #listed() > 0 end
+    for _, person in ipairs(record.people or {}) do
+        if person.state == "waiting" or person.state == "arriving" then return true end
+    end
+    return false
+end
+
+-- A free spot the player could walk to without opening anything, two to six
+-- squares off if there is one: the same room, or the open ground outside.
+local function spotNear(player)
+    if U().call(player, "getVehicle") ~= nil then return nil, "square_unavailable" end
+    local start = U().squareOf(player)
+    local px, py, z = U().position(start)
+    if px == nil then return nil, "square_unavailable" end
+    local queue, seen, close, checks = { { start, px, py } }, { [px .. "," .. py] = true }, {}, 0
+    local head = 1
+    while head <= #queue and head <= SPOT_SQUARES do
+        local square, x, y = queue[head][1], queue[head][2], queue[head][3]
+        head = head + 1
+        local reach = math.max(math.abs(x - px), math.abs(y - py))
+        if reach > 0 and not spotsUsed[x .. "," .. y] and U().isClearActorSpawnSquare(square) then
+            if reach == 1 then
+                close[#close + 1] = square
+            else
+                checks = checks + 1
+                if SC.SpawnSafety.checkArrival(square) then return { x = x, y = y, z = z } end
+                if checks >= SPOT_CHECKS then return nil, "square_unsafe" end
+            end
+        end
+        if reach < SPOT_REACH then
+            for _, step in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                local nx, ny = x + step[1], y + step[2]
+                local key = nx .. "," .. ny
+                local near = not seen[key] and U().gridSquare(nx, ny, z)
+                if near and not U().edgeBlocked(square, near) then
+                    seen[key] = true
+                    queue[#queue + 1] = { near, nx, ny }
+                end
+            end
+        end
+    end
+    -- A small room has nothing two squares off.
+    for index = 1, math.min(#close, SPOT_CHECKS - checks) do
+        if SC.SpawnSafety.checkArrival(close[index]) then
+            local x, y = U().position(close[index])
+            return { x = x, y = y, z = z }
+        end
+    end
+    return nil, "square_unsafe"
+end
+
+local function change(person, state, field, value)
+    person.state, person.request, person.id, person.reason = state, nil, nil, nil
+    if field then person[field] = value end
+    unsaved = true
+end
+
+local function join(person, id)
+    change(person, "joined", "id", id)
+    if SC.FirstMeeting then SC.FirstMeeting.recruited() end
+end
+
+local function refused(person, reason)
+    if final[reason] then return change(person, "failed", "reason", reason) end
+    if person.reason ~= reason then person.reason, unsaved = reason, true end
+    -- Its turn comes as soon as an earlier arrival is through.
+    if reason ~= "spawn_limit_reached" then retryAt = U().nowMs() + RETRY_MS end
+end
+
+local function bring(person, owner, definition, player)
+    local at, blocked = spotNear(player)
+    if not at then return refused(person, blocked) end
+    local handle, reason = SC.People.spawn({
+        owner = owner, key = person.key, how = definition.how, at = at, recruited = true,
+        identity = definition.identity, appearance = definition.appearance, health = definition.health,
+        needs = definition.needs, kit = definition.kit, skills = definition.skills,
+        weapon = definition.weapon, relationship = definition.relationship,
+    })
+    if not handle then return refused(person, reason or "spawn_interrupted") end
+    spotsUsed[at.x .. "," .. at.y] = true
+    change(person, "arriving", "request", handle)
+end
+
+-- What became of an arrival, from SCPeople's own saved receipt, so it reads
+-- the same after a reload.
+local function followArrival(person)
+    local state, detail = SC.People.spawnStatus(person.request)
+    if state == "pending" then return end
+    if state == "spawned" then return join(person, detail) end
+    change(person, "waiting")
+    refused(person, detail or "spawn_interrupted")
+end
+
+-- Someone with this person's key is already here or on the way: an arrival
+-- whose answer never came back, or the add-on brought them itself.
+local function alreadyHere(person, owner)
+    local id = SC.People.find(owner, person.key)
+    if not id then return false end
+    local known = SC.Registry.byId(id)
+    if known and known.recruited == true then join(person, id)
+    elseif known then change(person, "failed", "reason", "spawn_key_taken") end
+    return true
+end
+
+local function tell(owner, name)
+    local people = {}
+    for index, person in ipairs(record.people) do
+        people[index] = { key = person.key, outcome = person.state == "joined" and "spawned" or "failed",
+            id = person.id, reason = person.reason }
+    end
+    record.told, unsaved = true, true
+    SC.Lifecycle.publishScenarioStarted(owner, name, people)
+end
+
+function Scenarios.pulse()
+    if record and record.state == "chosen" and not record.told then
+        local owner, name = string.match(record.id, "^([^:]+):(.+)$")
+        local entry, here = byId[record.id], ownerPresent == nil or ownerPresent(owner) ~= false
+        local hours = worldHours()
+        local expired = hours ~= nil and hours - record.at >= ARRIVAL_HOURS
+        local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+        local tried, settled = false, true
+        for _, person in ipairs(record.people) do
+            if person.state == "arriving" then followArrival(person) end
+            if person.state == "waiting" and not alreadyHere(person, owner) then
+                local definition = entry and entry.byKey[person.key]
+                if expired then
+                    change(person, "failed", "reason", person.reason or "spawn_interrupted")
+                elseif here and not definition then
+                    -- The add-on's story changed since the player chose it.
+                    change(person, "failed", "reason", "spawn_invalid")
+                elseif here and player and not U().isDead(player) and not tried and U().nowMs() >= retryAt then
+                    -- One arrival a pulse; the next one a second later.
+                    tried = true
+                    bring(person, owner, definition, player)
+                end
+            end
+            if person.state == "waiting" or person.state == "arriving" then settled = false end
+        end
+        if settled and here then tell(owner, name) end
+    end
+    if unsaved and write(record) then unsaved = false end
+end
+
+function Scenarios.reset()
+    record, unsaved, retryAt, spotsUsed = nil, false, -math.huge, {}
+end
+
+return Scenarios

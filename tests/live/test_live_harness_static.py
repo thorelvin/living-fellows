@@ -260,7 +260,10 @@ require("MainScreen.instance.checkSavefileModal" in lua and "modal:onClick(modal
         "isolated cloned saves must auto-confirm sequential load/conversion prompts")
 require("pcall(tick)" in lua and "unhandled_harness_error" in lua,
         "event errors must become durable failed results")
-require("pcall(MainScreen.continueLatestSave" in lua,
+for probe in set(re.findall(r'externalProbe\("(\w+)"', lua)):
+    body = (LUA.parent / (probe + ".lua")).read_text(encoding="utf-8")
+    require(re.search(r"\.step\(|\bstep\s*=", body), probe + " must define the step function externalProbe calls")
+require("pcall(MainScreen.continueLatestSave" in lua and "pcall(Harness.startNewWorld" in lua,
         "main-menu autoload failures must become durable failed results")
 require("Actor.beginSpawn" in lua and "Actor.pollSpawn" in lua,
         "spawn test must exercise the deferred production API")

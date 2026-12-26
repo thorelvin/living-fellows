@@ -331,6 +331,25 @@ must take a companion blow within 20 s, and at least 6 within 10 s. It does not
 reproduce the long trails of `-AddonNpcProbe` (with the 0.27.474 slowdown put
 back it still passed 8 of 8), so read that probe's `_follow` notes for those.
 
+`-ScenarioProbe <mode>` (0.27.475) checks API 1.4 `lf.scenarios` on the real
+map. A test add-on registers on the 1.4 preview while the game loads and
+defines two stories: one brings Nora Storey (close by) and Emil Storey (walks
+in), one brings nobody. The probe answers through `SC.Scenarios.choose`, as the
+window will. The player stays where the game put them, with god and ghost mode.
+- `start` makes a brand-new world with the steps of the game's New Game screens
+  (default spawn region, no seed save copied; the game mode still comes from the
+  seed). `lf.scenarios.current()` must already read `waiting` at `game.ready`,
+  and for 15 s nobody may come. Then the pair is chosen: `run` once, Nora
+  within 9 m on the player's floor with her bat, Emil out of the player's
+  sight, both joined within 180 s, one `scenario.started`, two
+  `companion.recruited`, both within 8 m of the player within 150 s more, and
+  no first visitor.
+- `ask` makes a new world and saves it without an answer; `answer -SeedSave
+  <the ask clone>` must still be asked, then runs the same checks as `start`.
+- `chosen -SeedSave <the start or answer clone>`: the same story and the same
+  two people after the reload, and nothing is run, told or made again.
+- `existing` uses an ordinary save: `not_offered`, and choosing is refused.
+
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight

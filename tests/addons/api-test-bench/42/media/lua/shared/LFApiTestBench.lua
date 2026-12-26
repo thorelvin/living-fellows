@@ -157,6 +157,7 @@ B.eventOrder = {
     "job.started", "job.finished", "activity.started", "activity.finished", "folk.met", "folk.recruited",
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
     "place.entered", "clear.finished", "dialogue.closed", "standoff.finished",
+    "scenario.started",
 }
 B.eventSpec = {
     ["game.ready"] = { since = "1.0", need = { firstLoad = F, worldAgeHours = N },
@@ -210,6 +211,8 @@ B.eventSpec = {
         hint = "After Run all, close the bench conversation." },
     ["standoff.finished"] = { since = "1.4", need = { handle = S, outcome = S, people = T, items = T },
         may = { reason = S }, hint = "Run all starts a standoff with the bench stranger and stops it." },
+    ["scenario.started"] = { since = "1.4", need = { name = S, people = T },
+        hint = "Comes once in a new world, after you pick a bench story and its people have come." },
 }
 
 local function payloadProblem(spec, payload)

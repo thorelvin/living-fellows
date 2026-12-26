@@ -227,6 +227,37 @@ local function capture()
     end
 end
 
+-- One more top-level field of LF_AddonsV1 for a Living Fellows feature,
+-- beside addons and seen. A write reaches the world's data at once, like
+-- SCPeople's ledger; capture keeps the field as it is.
+function Save.field(name, limits)
+    return {
+        read = function()
+            local store, failure = read()
+            if not store then return nil, failure end
+            if store[name] == nil then return nil end
+            local value, reason = Host.copyData(store[name], limits)
+            return value, reason
+        end,
+        write = function(value)
+            local store, failure = read()
+            local copy
+            if store then copy, failure = Host.copyData(value, limits) end
+            if copy == nil or type(ModData.add) ~= "function" then
+                note("save", failure or "save_storage_write_failed")
+                return false
+            end
+            local replacement = {}
+            for field, prior in pairs(store) do replacement[field] = prior end
+            replacement[name] = copy
+            local okay, accepted = pcall(ModData.add, key, replacement)
+            if okay and accepted ~= false then return true end
+            note("save", "save_storage_write_failed")
+            return false
+        end,
+    }
+end
+
 function Save.sections()
     local store = read()
     local rows = {}

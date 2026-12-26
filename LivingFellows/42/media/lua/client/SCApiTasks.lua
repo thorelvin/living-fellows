@@ -124,6 +124,13 @@ function Host.appendSupportSummary(lines)
                 lines[#lines + 1] = "API NPC kind refused: " .. refusal
             end
         end
+        if record.scenarioDefinitions then
+            lines[#lines + 1] = string.format("API scenarios %s: %d bound of %d",
+                record.id, record.boundScenarios or 0, #record.scenarioDefinitions)
+            for _, refusal in ipairs(record.scenarioRefusals or {}) do
+                lines[#lines + 1] = "API scenario refused: " .. refusal
+            end
+        end
         for _, task in ipairs(record.tasks or {}) do
             local metric = "scheduler." .. task.schedulerName
             local rate = reportPerformance and reportPerformance.systemMinuteRate(metric) or 0

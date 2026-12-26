@@ -144,6 +144,7 @@
     (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
     (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
     (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
+    (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCSupplyCategories.lua'),

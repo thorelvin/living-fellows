@@ -545,7 +545,7 @@ local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
     ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
     ["escort.finished"] = true, ["clear.finished"] = true, ["dialogue.closed"] = true,
-    ["standoff.finished"] = true,
+    ["standoff.finished"] = true, ["scenario.started"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -1135,6 +1135,8 @@ function API.addon(definition)
         addCompanionControl(handle.companions, record)
         require "SCApiNpcDefinitions"
         SC.ApiNpcDefinitions.install(handle, record)
+        require "SCApiScenarioDefinitions"
+        SC.ApiScenarioDefinitions.install(handle, record)
     end
     if Host.isPublic13(record) then
         require "SCApiPersonDefinitions13"
@@ -1336,6 +1338,7 @@ local function bindRecord(record)
     record.tripSearches = filterQueued(record.tripSearches, record, validateQueuedDefinition)
     record.folkDefinitions = filterQueued(record.folkDefinitions, record, validateQueuedDefinition)
     record.groupDefinitions = filterQueued(record.groupDefinitions, record, validateQueuedDefinition)
+    record.scenarioDefinitions = filterQueued(record.scenarioDefinitions, record, validateQueuedDefinition)
     if record.voicePending and not filterQueued(record.voicePending.requests, record, validateQueuedVoice) then
         record.voicePending = nil
     end
@@ -1392,6 +1395,13 @@ function Host.seal()
             summary = summary .. ", " .. (record.boundNpcs or 0) .. "/" .. #record.npcDefinitions .. " NPC kinds bound"
             if record.npcRefusals and #record.npcRefusals > 0 then
                 summary = summary .. ", refused: " .. table.concat(record.npcRefusals, ", ")
+            end
+        end
+        if record.scenarioDefinitions then
+            summary = summary .. ", " .. (record.boundScenarios or 0) .. "/" .. #record.scenarioDefinitions
+                .. " scenarios bound"
+            if record.scenarioRefusals and #record.scenarioRefusals > 0 then
+                summary = summary .. ", refused: " .. table.concat(record.scenarioRefusals, ", ")
             end
         end
         log(summary)

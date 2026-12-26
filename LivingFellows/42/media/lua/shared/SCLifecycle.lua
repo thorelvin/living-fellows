@@ -98,6 +98,9 @@ Lifecycle.contracts = {
     ["standoff.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "people", "items" },
         senders = { "SCLifecycle.Lifecycle.publishStandoffFinished" } },
+    ["scenario.started"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "people" },
+        senders = { "SCLifecycle.Lifecycle.publishScenarioStarted" } },
     ["clear.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "removed", "left" },
         senders = { "SCLifecycle.Lifecycle.publishClearFinished" } },
@@ -268,6 +271,13 @@ function Lifecycle.publishStandoffFinished(owner, handle, outcome, reason, peopl
     if Lifecycle.has("standoff.finished") then
         Lifecycle.notify("standoff.finished", { handle = handle, outcome = outcome, reason = reason,
             people = people, items = items }, { owner = owner })
+    end
+end
+
+-- people: one { key, outcome, id, reason } for each person of the story.
+function Lifecycle.publishScenarioStarted(owner, name, people)
+    if Lifecycle.has("scenario.started") then
+        Lifecycle.notify("scenario.started", { name = name, people = people }, { owner = owner })
     end
 end
 

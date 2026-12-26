@@ -29,6 +29,11 @@ do
         groupsBinders = groupsBinders + 1
         return savedGroupsBinder(spawnRule)
     end
+    local savedScenariosBind, answerStore, storyOwner = SC.Scenarios.bindHost, nil, nil
+    SC.Scenarios.bindHost = function(store, present)
+        answerStore, storyOwner = store, present
+        return savedScenariosBind(store, present)
+    end
     SC.Oddballs = { seal = function()
         folkBoundAtSeal, folkSealed = folkBound, true
     end }
@@ -86,6 +91,9 @@ do
     check(SC.ApiDialogue ~= nil and folkConversations == SC.ApiDialogue,
         "Folk menu choices are given the API's conversation side")
     check(groupsBinders == 1, "add-on households are bound at the seal (API 1.4): " .. groupsBinders)
+    check(answerStore and type(answerStore.read) == "function" and type(answerStore.write) == "function"
+        and storyOwner == SC.ApiHost.peopleOwnerPresent, "story starts are given the save slot for the answer (API 1.4)")
+    SC.Scenarios.bindHost = savedScenariosBind
     SC.AddonFolk.binder = savedBinder
     SC.AddonGroups.binder = savedGroupsBinder
     SC.Diagnostics, SC.HandoverRescue = savedDiagnostics, savedRescue

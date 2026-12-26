@@ -134,6 +134,7 @@ require "SCOddballExchange"
 require "SCFolkExchange"
 require "SCAddonFolk"
 require "SCAddonGroups"
+require "SCScenarios"
 require "SCOddballGordon"
 require "SCOddballMorton"
 require "SCOddballMien"
@@ -737,6 +738,10 @@ local function onInitGlobalModData(isNewGame)
             if SC.PlaceProtection then SC.PlaceProtection.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.PlacedSites then SC.PlacedSites.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.AddonGroups then SC.AddonGroups.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
+        end
+        if SC.Scenarios and SC.ApiHost.save and SC.ApiHost.hasAddons() then
+            SC.Scenarios.bindHost(SC.ApiHost.save.field("scenario", { depth = 4, entries = 64 }),
+                SC.ApiHost.peopleOwnerPresent)
         end
         -- A route stop's or an escort end's line or conversation (API 1.4).
         if SC.ApiDialogue then

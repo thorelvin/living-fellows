@@ -25,6 +25,8 @@ end
 if phase == "removed" then
     check(LFApiTestBench == nil or LFApiTestBench.lf == nil, "the bench is still loaded after removal")
     save()
+    check(ModData.get("LF_AddonsV1").scenario.id == "lf-test.bench:bench_alone",
+        "removing the add-on changed the chosen story")
     SC_ADDON_HARNESS_REPORT = "API_BENCH_REMOVED_PASS checks=" .. checks
     return
 end
@@ -42,6 +44,9 @@ if phase == "restored" then
     check(type(B.restored2) == "table" and B.restored2.token == token.token,
         "save.section restored " .. tostring(B.restored2 and B.restored2.token) .. ", expected " .. token.token)
     check(type(B.saved.seen) == "table", "save.data lost its seen table")
+    local story, state = B.lf.scenarios.current()
+    check(SC_ADDON_KIT_STORY[1] == "lf-test.bench:bench_alone" and story == "bench_alone" and state == "chosen" and B.storyRan == nil and SC.Scenarios.offer() == nil,
+        "the story chosen before the add-on was removed reads " .. tostring(story) .. ", " .. tostring(state))
     SC_ADDON_HARNESS_REPORT = "API_BENCH_REINSTALL_PASS checks=" .. checks
     return
 end
@@ -70,6 +75,12 @@ end
 -- Bound at the seal: the Folk reads back, and the definitions are live.
 local quinn, why = B.lf.folk.get("quinn")
 check(quinn and quinn.state == "waiting", "Quinn Bench did not bind: " .. tostring(why))
+
+-- The real startup read this world as new and asked before game.ready.
+local rows = SC.Scenarios.offer()
+check(SC_ADDON_KIT_STORY and SC_ADDON_KIT_STORY[2] == "waiting", "the question was not open at game.ready")
+check(select(2, B.lf.scenarios.current()) == "waiting" and rows and #rows == 2
+    and rows[1].label == "Bench: with Robin" and rows[1].people == 1, "a new world did not wait for a story")
 
 -- The rows that need no game world, through the bench's own runner.
 B.runLoadRows()
@@ -101,9 +112,18 @@ local report = B.reportText()
 check(string.find(report, "API.addon", 1, true) and string.find(report, "event dialogue.closed", 1, true),
     "the report is missing rows")
 
+-- A story without people, answered as the window will.
+check(SC.Scenarios.choose(B.id .. ":bench_alone") == true and B.storyRan and B.storyRan.name == "bench_alone"
+    and B.lf.scenarios.current() == "bench_alone", "the bench story was not chosen")
+
 B.rotateToken()
 check(B.saved.runs == 1 and B.saved2.token == B.saved.token, "Run all did not write both tokens")
 ModData.add(checkpoint, { runs = B.saved.runs, token = B.saved.token })
 save()
 SC_ADDON_HARNESS_REPORT = "API_BENCH_PASS checks=" .. checks .. " rows=" .. passed .. " planned=" .. skipped
     .. " refusals=" .. deliberate
+
+-- The runtime's own one-second task moves the story on: nobody to wait for,
+-- so the add-on has been told.
+SC_ADDON_KIT_SERVICES(getTimestampMs(), 100)
+check(ModData.get("LF_AddonsV1").scenario.told == true, "the runtime never moved the chosen story on")

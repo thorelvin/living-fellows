@@ -319,6 +319,24 @@ record("npcs.define:bad", lf.npcs.define { name = "bad_npc", modDataKey = "" })
 record("npcs.define:second", lf.npcs.define { name = "traders", modDataKey = "LFApiTestBench.trader" })
 record("npcs.define:again", lf.npcs.define { name = "third", modDataKey = "LFApiTestBench.third" })
 
+-- Story starts (API 1.4, 0.27.475): asked once in a brand-new world. One
+-- brings a companion, one brings nobody; a story without a description and
+-- a third one are refused.
+record("scenarios.define", lf.scenarios.define { name = "bench_story", label = "Bench: with Robin",
+    description = "Robin Bench has been with you since this morning. A test story.",
+    people = { { key = "robin", identity = { forename = "Robin", surname = "Bench", gender = "female" },
+        kit = { "Base.BaseballBat" }, relationship = { trust = 20 } } },
+    run = function(context)
+        B.storyRan = context
+        hook("scenario_run", context)
+    end })
+record("scenarios.define:bad", lf.scenarios.define { name = "bad_story", label = "Bad" })
+record("scenarios.define:alone", lf.scenarios.define { name = "bench_alone", label = "Bench: on your own",
+    description = "Nobody comes with you. A test story without people.",
+    run = function(context) B.storyRan = context end })
+record("scenarios.define:again", lf.scenarios.define { name = "third_story", label = "Third",
+    description = "One more than an add-on may have." })
+
 -- Conversations ---------------------------------------------------------------
 do
     B.dialogueRuns = 0

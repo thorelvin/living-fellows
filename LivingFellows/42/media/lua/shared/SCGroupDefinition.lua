@@ -160,18 +160,24 @@ local function copySkills(value, path)
     return copy
 end
 
-local function copyMember(value, path, textCopier)
-    local okay, reason, field, rule = fieldsFit(value, memberFields, path)
+-- allowed: the field names this kind of person takes.
+local function copyMember(value, path, textCopier, allowed)
+    local okay, reason, field, rule = fieldsFit(value, allowed, path)
     if not okay then return nil, reason, field, rule end
     local member = {}
     local identityReason, identityPath, identityRule
     member.identity, identityReason, identityPath, identityRule = copyIdentity(value.identity, path .. ".identity", textCopier)
     if not member.identity then return nil, identityReason, identityPath, identityRule end
-    if value.appearance ~= nil then
-        if not plain(value.appearance) then return reject(path .. ".appearance", "must be a plain table") end
-        local copy, copyReason, copyPath, copyRule = copyPlain(value.appearance, path .. ".appearance", 0)
-        if copy == nil then return nil, copyReason, copyPath, copyRule end
-        member.appearance = copy
+    if value.appearance ~= nil and not plain(value.appearance) then
+        return reject(path .. ".appearance", "must be a plain table")
+    end
+    -- Copied whole here; their values are checked when the person binds.
+    for _, key in ipairs({ "appearance", "health", "needs" }) do
+        if value[key] ~= nil then
+            local copy, copyReason, copyPath, copyRule = copyPlain(value[key], path .. "." .. key, 0)
+            if copy == nil then return nil, copyReason, copyPath, copyRule end
+            member[key] = copy
+        end
     end
     if value.kit ~= nil then
         local kit, kitReason, kitPath, kitRule = copyList(value.kit, path .. ".kit", 20, 0, function(entry, entryPath)
@@ -201,6 +207,9 @@ local function copyMember(value, path, textCopier)
     end
     return member
 end
+
+-- The people of a story start (lf.scenarios.define) share these checks.
+Definition.copyPerson = copyMember
 
 -- How far members chase from home when where.radius is left out: LF's own
 -- camps chase 24 m (user, 2026-12-25), households 20.
@@ -242,7 +251,7 @@ function Definition.copy(value, owner, textCopier)
     end
     local members, membersReason, membersPath, membersRule = copyList(value.members, "members",
         Definition.maxMembers, 1, function(member, memberPath)
-            return copyMember(member, memberPath, textCopier)
+            return copyMember(member, memberPath, textCopier, memberFields)
         end)
     if not members then return nil, membersReason, membersPath, membersRule end
     local placed

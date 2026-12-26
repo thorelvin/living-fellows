@@ -1375,6 +1375,7 @@ local function registerTasks()
                 if SC.TerminalHardware then guard("terminal-hardware", nil, SC.TerminalHardware.pulse) end
                 if SC.RadioWork then guard("radio-work", nil, SC.RadioWork.pulse) end
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
+                if SC.Scenarios then guard("scenarios", nil, SC.Scenarios.pulse) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse, current) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
                 if SC.PlaceProtection then guard("door-protection", nil, SC.PlaceProtection.pulse) end
@@ -2125,6 +2126,8 @@ function runtime.start()
         .. " save=" .. tostring(SC.Identity.worldSaveKey)
         .. "/schema-" .. tostring(SC.Identity.saveSchema)
         .. " actors=" .. (ready == true and "enabled" or "disabled"))
+    -- Before game.ready, so an add-on reads this world's answer there.
+    if ready and SC.Scenarios then SC.Diagnostics.guard("scenarios", nil, SC.Scenarios.start) end
     if ready and SC.ApiHost and SC.ApiHost.hasAddons() then
         SC.ApiHost.startRuntime(SC.Scheduler, SC.Performance)
     end
@@ -2373,6 +2376,7 @@ function runtime.reset(detach)
     resetModule("radio endpoints", SC.RadioEndpoints, "reset")
     resetModule("radio work", SC.RadioWork, "reset")
     resetModule("people", SC.People, "reset")
+    resetModule("scenarios", SC.Scenarios, "reset")
     resetModule("companion control", SC.CompanionControl, "reset")
     resetModule("places", SC.Places, "reset")
     resetModule("people-escort", SC.PeopleEscort, "reset")

@@ -16042,6 +16042,9 @@ end
 Harness.probeAddonNpc = function(...)
     return externalProbe("SCAddonNpcProbe", ...)
 end
+Harness.probeScenario = function(...)
+    return externalProbe("SCScenarioProbe", ...)
+end
 Harness.probeDoorProtection = function(...)
     return externalProbe("SCDoorProtectionProbe", ...)
 end
@@ -16588,6 +16591,8 @@ local function tick()
         Harness.probeClear(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 10) == "addon_npc_" then
         Harness.probeAddonNpc(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 9) == "scenario_" then
+        Harness.probeScenario(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "door_protect_" then
         Harness.probeDoorProtection(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 7) == "placed_" then
@@ -17666,6 +17671,8 @@ local function onGameStart()
         setPhase("clear_load", Harness.startedAt)
     elseif Harness.config.addon_npc_probe == "true" then
         setPhase("addon_npc_load", Harness.startedAt)
+    elseif Harness.config.scenario_mode ~= nil and Harness.config.scenario_mode ~= "" then
+        setPhase("scenario_load", Harness.startedAt)
     elseif Harness.config.door_protection_probe == "true" then
         setPhase(Harness.config.door_protection_resume == "true" and "door_protect_resume"
             or "door_protect_load", Harness.startedAt)
@@ -17834,6 +17841,30 @@ local function onGameStart()
     end
 end
 
+-- A brand-new world, with the steps the game's own New Game screens take
+-- (NewGameScreen, MapSpawnSelect, CharacterCreationMain); the first spawn
+-- region, and the character the main menu already made.
+Harness.startNewWorld = function(mode, name)
+    ActiveMods.getById("currentGame"):copyFrom(ActiveMods.getById("default"))
+    local menu, spawn = MainScreen.instance, MapSpawnSelect.instance
+    getWorld():setGameMode(mode)
+    menu:setDefaultSandboxVars()
+    if mode ~= "Sandbox" then
+        menu:setSandboxPreset(menu.sandOptions:getSandboxPreset(mode))
+        getWorld():setPreset(mode)
+    end
+    getWorld():setMap("DEFAULT")
+    menu.createWorld = true
+    spawn:saveGenParams()
+    local region = spawn:useDefaultSpawnRegion()
+    setSpawnRegion(region.name)
+    getCore():setSelectedMap(tostring(region.name))
+    getWorld():setWorld(name)
+    createWorld(name)
+    GameWindow.doRenderEvent(false)
+    forceChangeState(LoadingQueueState.new())
+end
+
 local function onMainMenuEnter()
     Harness.config = readConfig()
     if Harness.config.enabled ~= "true" or Harness.config.autoload ~= "true"
@@ -17849,8 +17880,13 @@ local function onMainMenuEnter()
     end
     print("SC_REAL_SANDBOX|BOOT|world=" .. clean(Harness.config.world)
         .. "|mode=" .. clean(Harness.config.mode))
-    local continued, continueFailure = pcall(MainScreen.continueLatestSave,
-        Harness.config.mode, Harness.config.world)
+    local continued, continueFailure
+    if Harness.config.new_world == "true" then
+        continued, continueFailure = pcall(Harness.startNewWorld, Harness.config.mode, Harness.config.world)
+    else
+        continued, continueFailure = pcall(MainScreen.continueLatestSave,
+            Harness.config.mode, Harness.config.world)
+    end
     if not continued then
         result("FAIL", "autoload", continueFailure)
         Harness.finished = true

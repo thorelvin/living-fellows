@@ -1,0 +1,147 @@
+-- SPDX-License-Identifier: MIT
+-- API 1.4 lf.scenarios.define and lf.scenarios.current: an add-on's story
+-- starts, offered once in a brand-new world (SCScenarios). Definitions queue
+-- during registration and bind at the seal; current reads the player's
+-- answer. A story's people take the shapes of lf.people.spawn; checks that
+-- need the game's loaded data run when the scenario binds.
+LivingFellows = LivingFellows or {}
+local SC = LivingFellows
+if not SC.GroupDefinition and type(require) == "function" then require "SCGroupDefinition" end
+local Definitions = {}
+SC.ApiScenarioDefinitions = Definitions
+
+local PER_ADDON, MAX_PEOPLE, LABEL_BYTES, DESCRIPTION_BYTES = 2, 4, 48, 400
+local FIELDS = { name = true, label = true, description = true, people = true, run = true }
+local PERSON_FIELDS = {
+    key = true, how = true, identity = true, appearance = true, health = true, needs = true,
+    kit = true, skills = true, weapon = true, relationship = true,
+}
+
+local function define(record, value)
+    local host = SC.ApiHost
+    local open, reason = host.registrationAllowed()
+    if not open then return false, reason end
+    local function refuse(code, path, rule)
+        return host.fieldFailure(record.id, false, code or "scenario_invalid", path, rule)
+    end
+    if type(value) ~= "table" or getmetatable(value) ~= nil then
+        return refuse(nil, "definition", "must be a plain table")
+    end
+    local field = host.unexpectedField(value, FIELDS)
+    if field then return refuse(nil, field, "is not a scenario field") end
+    if not SC.StableValue.isAddonName(value.name) then
+        return refuse(nil, "name", "must use the add-on Name format")
+    end
+
+    local checks = {}
+    local function text(raw, maximumBytes, path) return host.registrationText(raw, maximumBytes, path, checks) end
+    local entry = { id = record.id .. ":" .. value.name, name = value.name, people = {} }
+    for _, part in ipairs({ { "label", LABEL_BYTES }, { "description", DESCRIPTION_BYTES } }) do
+        local copy, why, rule = text(value[part[1]], part[2], part[1])
+        if not copy then return refuse(why, part[1], rule) end
+        entry[part[1]] = copy
+    end
+    if value.run ~= nil and type(value.run) ~= "function" then return refuse(nil, "run", "must be a function") end
+    entry.run = value.run
+
+    if value.people ~= nil then
+        local function badList(path, rule) return nil, path, rule end
+        if type(value.people) ~= "table" or getmetatable(value.people) ~= nil then
+            return refuse(nil, "people", "must be a dense array")
+        end
+        local dense, count, rule = SC.StableValue.denseArray(value.people, "people", badList, MAX_PEOPLE, 0)
+        if not dense then return refuse(nil, count, rule) end
+        local keys = {}
+        for index = 1, count do
+            local raw, path = value.people[index], "people[" .. index .. "]"
+            local person, why, personPath, personRule = SC.GroupDefinition.copyPerson(raw, path, text, PERSON_FIELDS)
+            if not person then
+                return refuse(why ~= "group_definition_invalid" and why or nil, personPath, personRule)
+            end
+            if not SC.StableValue.isAddonName(raw.key) then
+                return refuse(nil, path .. ".key", "must use the add-on Name format")
+            end
+            if keys[raw.key] then return refuse(nil, path .. ".key", "is already used in this scenario") end
+            if raw.how ~= nil and raw.how ~= "appear" and raw.how ~= "walk_in" then
+                return refuse(nil, path .. ".how", "must be appear or walk_in")
+            end
+            keys[raw.key] = true
+            person.key, person.how = raw.key, raw.how or "appear"
+            entry.people[index] = person
+        end
+    end
+
+    local entries = record.scenarioDefinitions or {}
+    for _, known in ipairs(entries) do
+        if known.name == entry.name then return refuse("scenario_name_taken", "name", "is already registered") end
+    end
+    if #entries >= PER_ADDON then
+        return refuse("scenario_limit_reached", "name", "allows up to " .. PER_ADDON .. " per add-on")
+    end
+    entry.translationChecks = #checks > 0 and checks or nil
+    entries[#entries + 1] = entry
+    record.scenarioDefinitions = entries
+    return true
+end
+
+-- The owner reads its scenario by the plain name it defined; another
+-- add-on's reads as the full ID.
+local function current(record)
+    local host, scenarios = SC.ApiHost, SC.Scenarios
+    if not (host.isPublic14(record) and host.isActive(record)) or host.disabledReason(record, "scenarios")
+        or not scenarios then
+        return nil, "api_unavailable"
+    end
+    local id, state = scenarios.current()
+    if not id then return nil, state end
+    local prefix = record.id .. ":"
+    if string.sub(id, 1, #prefix) == prefix then id = string.sub(id, #prefix + 1) end
+    return id, state
+end
+
+local refusals = {
+    scenario_name_taken = "is already registered",
+    scenario_limit_reached = "allows up to eight scenarios across add-ons",
+}
+
+-- The eight-in-all limit is checked here, in add-on load order.
+local function bind(record)
+    local definitions = record.scenarioDefinitions
+    if not definitions then return true end
+    local host, scenarios = SC.ApiHost, SC.Scenarios
+    if not scenarios then return false end
+    local spawnRule = SC.ApiPeople13 and SC.ApiPeople13.spawnRule
+    local bound, refused = 0, {}
+    for _, entry in ipairs(definitions) do
+        local run = entry.run
+        local accepted, reason, path = scenarios.define({
+            id = entry.id, owner = record.id, name = entry.name, label = entry.label,
+            description = entry.description, people = entry.people,
+            enabled = function() return not host.disabledReason(record, "scenarios") end,
+            run = run and function(context) return host.guard(record, "scenarios", "scenario.run", run, context) end,
+        })
+        if accepted then
+            bound = bound + 1
+        else
+            local field = path and string.match(path, "^people%[%d+%]%.(.+)$")
+            local rule = refusals[reason] or field and spawnRule and spawnRule(field) or "is not supported"
+            host.fieldFailure(entry.id, false, reason, path or "definition", rule)
+            refused[#refused + 1] = entry.id .. " (" .. reason .. (path and " at " .. path or "") .. ")"
+        end
+    end
+    record.boundScenarios, record.scenarioRefusals = bound, refused
+    return true
+end
+
+if SC.ApiHost and type(SC.ApiHost.bindAtSeal) == "function" then
+    SC.ApiHost.bindAtSeal("scenarios", bind)
+end
+
+function Definitions.install(handle, record)
+    handle.scenarios = {
+        define = function(definition) return define(record, definition) end,
+        current = function() return current(record) end,
+    }
+end
+
+return Definitions

@@ -656,6 +656,7 @@ getSqlId	jar
 getSquare	jar
 getSquares	jar
 getStartMode	jar
+getStartTimeOfDay	jar
 getStaticModel	jar
 getStaticMovingObjectIndex	jar
 getStaticMovingObjects	jar

@@ -97,6 +97,10 @@ local hooks = {
         if fn then Lifecycle.on("standoff.finished", "api", fn)
         else Lifecycle.off("standoff.finished", "api") end
     end,
+    ["scenario.started"] = function(fn)
+        if fn then Lifecycle.on("scenario.started", "api", fn)
+        else Lifecycle.off("scenario.started", "api") end
+    end,
     ["clear.finished"] = function(fn)
         if fn then Lifecycle.on("clear.finished", "api", fn)
         else Lifecycle.off("clear.finished", "api") end
@@ -307,6 +311,23 @@ local function copyStandoff(source)
     return copy
 end
 
+-- scenario.started: how each of the story's people settled, in the order the
+-- scenario lists them.
+local function copyScenario(source)
+    local people = source.people
+    if not SC.StableValue.isAddonName(source.name) or type(people) ~= "table" or #people > 4 then return end
+    local copy = { name = source.name, people = {} }
+    for index, row in ipairs(people) do
+        if type(row) ~= "table" or not SC.StableValue.isAddonName(row.key) then return end
+        if row.outcome == "spawned" then
+            if not id(row.id) or row.reason ~= nil then return end
+        elseif row.outcome ~= "failed" or row.id ~= nil or type(row.reason) ~= "string"
+            or #row.reason == 0 or #row.reason > 64 then return end
+        copy.people[index] = { key = row.key, outcome = row.outcome, id = row.id, reason = row.reason }
+    end
+    return copy
+end
+
 local function copyPlace(source)
     local handle, x, y, z = source.handle, source.x, source.y, source.z
     if type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
@@ -335,6 +356,7 @@ local function copyPayload(name, source)
     if name == "place.entered" then return copyPlace(source) end
     if name == "escort.finished" then return copyEscort(source) end
     if name == "standoff.finished" then return copyStandoff(source) end
+    if name == "scenario.started" then return copyScenario(source) end
     if name == "clear.finished" then return copyClear(source) end
     if name == "dialogue.closed" then return copyDialogue(source) end
     local category = Work.kindByEvent[name]

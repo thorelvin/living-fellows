@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.475 - API 1.4 groundwork: story starts
+
+Bridge protocol 42.22-isocompanion-41.
+
+- For add-ons on the API 1.4 preview, not yet public: `lf.scenarios.define { name, label, description, people, run }` adds a way to start a new world. A brand-new world (at most one game hour old, never saved with Living Fellows) with at least one story asks the player once: one of the add-ons' stories, or none. The question stays open across reloads until it is answered. The window that asks comes in the next release; until then the question is only kept.
+- A story brings up to four people, who join as companions. Each has a `key`, an `identity`, and the same optional details `lf.people.spawn` takes: `appearance`, `health`, `needs`, `kit`, `skills`, `weapon` and `relationship`. With `how = "appear"` (the default) they are with you from the start; with `how = "walk_in"` they come walking from out of sight. When there is no safe spot, Living Fellows keeps trying for one game day, also after a reload; then that person counts as not coming.
+- `run(context)` is called once, right when the player picks the story. The event `scenario.started` comes once everyone has arrived or been given up on, with who came and who didn't. It goes only to the add-on whose story it is.
+- `lf.scenarios.current()` reads the world's story from `game.ready` on: its name (another add-on gets the full `addon:name`) and `"chosen"`, or `nil` with `"waiting"`, `"none"` or `"not_offered"`. The answer is saved with the world and stays if the add-on is removed.
+- A story with more people than your companion limit is listed but can't be picked. While the question is open, or a story's people are still on the way, Living Fellows' own first visitor stays away; after a story without people the visitor comes as usual.
+- An add-on can define two stories, and eight are allowed across all add-ons.
+
 ## 0.27.474 - One way to fight anyone on a zombie body
 
 Bridge protocol 42.22-isocompanion-41.

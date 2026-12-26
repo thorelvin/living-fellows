@@ -33,7 +33,8 @@ function isDebugEnabled() return false end
 function isTable(value) return type(value) == "table" end
 function round(value) return math.floor(value + 0.5) end
 function getGameTime()
-    return { getWorldAgeHours = function() return 0 end, getHour = function() return 12 end }
+    return { getWorldAgeHours = function() return 0 end, getHour = function() return 12 end,
+        getStartTimeOfDay = function() return 7 end }
 end
 
 function ModData.get(key) return SC_TEST_GLOBAL_MOD_DATA[key] end
