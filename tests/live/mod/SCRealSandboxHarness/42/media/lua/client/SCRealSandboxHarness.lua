@@ -13926,7 +13926,7 @@ local function describeMedical(actor)
         bandages, clothing), a
 end
 
-local function medicalProbe(current)
+function Harness.probeMedical(current)
     local SC = LivingFellows
     if Harness.medicalTarget == nil and Harness.medicalDone ~= true then
         local living = (SC.Registry and type(SC.Registry.living) == "function"
@@ -16048,6 +16048,9 @@ end
 Harness.probeQuestLog = function(...)
     return externalProbe("SCQuestLogProbe", ...)
 end
+Harness.probeExamples = function(...)
+    return externalProbe("SCExamplesProbe", ...)
+end
 Harness.probeAddonTools = function(...)
     return externalProbe("SCAddonToolsProbe", ...)
 end
@@ -16607,6 +16610,8 @@ local function tick()
         Harness.probeScenario(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "questlog_" then
         Harness.probeQuestLog(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 9) == "examples_" then
+        Harness.probeExamples(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "tools_" then
         Harness.probeAddonTools(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "chore_" then
@@ -17463,7 +17468,7 @@ local function tick()
     elseif Harness.phase == "faction_hostile" then
         probeFactionHostility(current)
     elseif Harness.phase == "medical_probe" then
-        medicalProbe(current)
+        Harness.probeMedical(current)
     elseif Harness.phase == "user_options_setup" or Harness.phase == "user_options_spawn"
         or Harness.phase == "user_options_check" then
         Harness.probeUserOptions(Harness, current, check, result, setPhase)
@@ -17695,6 +17700,8 @@ local function onGameStart()
         setPhase("scenario_load", Harness.startedAt)
     elseif Harness.config.quest_log_mode ~= nil and Harness.config.quest_log_mode ~= "" then
         setPhase("questlog_load", Harness.startedAt)
+    elseif Harness.config.examples_mode ~= nil and Harness.config.examples_mode ~= "" then
+        setPhase("examples_load", Harness.startedAt)
     elseif Harness.config.addon_tools_mode ~= nil and Harness.config.addon_tools_mode ~= "" then
         setPhase("tools_load", Harness.startedAt)
     elseif Harness.config.order_chore_probe == "true" then

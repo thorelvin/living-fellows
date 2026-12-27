@@ -40,4 +40,6 @@ Use either `say` or `dialogue` at a companion route stop or an escort arrival. A
 
 `lf.player.think(text)` shows a short thought over the player. `lf.player.hurt(wounds)` can apply a bounded scratch, laceration or pain for an encounter. Use them after `game.ready`. See the reference for health, bleeding and cooldown limits.
 
+[The Last Nurse](../../addons/examples/the-last-nurse) shows how to turn an author's question and replies into a conversation that opens recruitment.
+
 [Complete kit fixture](../../tests/api/fixtures/1.4/conversations/42/media/lua/shared/LFGuideConversations.lua) · [API reference](reference.md)

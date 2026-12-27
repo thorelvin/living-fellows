@@ -1242,6 +1242,35 @@ foreach ($questGroup in @('api-quests', 'api-quests-multiplayer')) {
         ).ForEach({ Join-Path $Client $_ }) + @((Join-Path $ProjectRoot 'tests/api/api_quests_harness.lua'))
     }
 }
+$exampleSources = [ordered]@{
+    'courier' = @{ Folder = 'the-courier'; Lua = @('LFExampleTheCourier.lua') }
+    'last-nurse' = @{ Folder = 'the-last-nurse'; Lua = @('LastNurseStory.lua', 'LFExampleTheLastNurse.lua') }
+    'old-friends' = @{ Folder = 'old-friends'; Lua = @('LFExampleOldFriends.lua') }
+}
+foreach ($exampleName in $exampleSources.Keys) {
+    $example = $exampleSources[$exampleName]
+    $exampleLua = Join-Path $ProjectRoot "addons/examples/$($example.Folder)/42/media/lua/shared"
+    @{
+        Name = "api-example-$exampleName"
+        Files = @((Join-Path $Core 'core_fixture.lua')) + @(
+            'SCNamespace.lua', 'SCStableValue.lua', 'SCFolkDefinition.lua', 'SCAddonText.lua',
+            'LivingFellowsAPI.lua', 'SCApiDialogueDefinitions.lua', 'SCApiPersonDefinitions13.lua',
+            'SCApiNpcDefinitions.lua', 'SCApiScenarioDefinitions.lua', 'SCApiWorkDefinitions.lua',
+            'SCCall.lua', 'SCNativeList.lua', 'SCConfig.lua', 'SCLifecycle.lua'
+        ).ForEach({ Join-Path $Shared $_ }) + @(
+            'SCGameplayUtil.lua', 'SCAddonDialogue.lua', 'SCApiDialogue.lua', 'SCApiEvents.lua',
+            'SCApiPeople13.lua', 'SCApiQuests.lua', 'SCApiSave.lua', 'SCQuests.lua',
+            'SCBackground.lua', 'SCOddballKit.lua', 'SCFolkExchange.lua', 'SCAddonFolk.lua', 'SCApiFolk.lua',
+            'SCFactionRecruitment.lua'
+        ).ForEach({ Join-Path $Client $_ }) + @(
+            (Join-Path $ProjectRoot 'tests/api/api_examples_fixture.lua'),
+            (Join-Path $Client 'SCInteractions.lua')
+        ) + $example.Lua.ForEach({ Join-Path $exampleLua $_ }) + @(
+            (Join-Path $ProjectRoot ('tests/api/api_example_' + $exampleName.Replace('-', '_') + '_harness.lua'))
+        )
+    }
+}
+
 @{ Name = 'api-scenarios'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

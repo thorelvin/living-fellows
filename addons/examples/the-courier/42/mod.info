@@ -1,0 +1,5 @@
+name=The Courier
+id=LivingFellowsTheCourier
+modversion=1.0.0
+require=\LivingFellows
+description=A courier is waiting for a brother who never came. An example story for the Living Fellows API 1.4.

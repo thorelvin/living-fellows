@@ -32,4 +32,6 @@ Find coordinates in game debug mode at the square you want. Record x, y and the 
 
 A placed Folk occupies no random encounter slot and appears once per save. Death is permanent. Use `lf.folk.get` to read the saved stage and state. A Folk choice can advance the story by returning `stage` with its result. Save separate add-on progress with `lf.save.data`.
 
+[Old Friends](../../addons/examples/old-friends) places three Folk in Knox County and shows how a delivery or a meeting can open recruitment.
+
 [Complete kit fixture](../../tests/api/fixtures/1.4/placed-people/42/media/lua/shared/LFGuidePlacedPeople.lua) · [API reference](reference.md)

@@ -207,6 +207,23 @@ try {
     Remove-Item -LiteralPath $outputPath, $errorPath -Force
 }
 
+$examples14 = [ordered]@{
+    'the-courier' = 'dialogue=1 folk=0'
+    'the-last-nurse' = 'dialogue=1 folk=0'
+    'old-friends' = 'dialogue=0 folk=3'
+}
+foreach ($name in $examples14.Keys) {
+    $output = @(& $kit -AddonRoot (Join-Path $ProjectRoot "addons/examples/$name") -GameRoot $GameRoot)
+    $result = $LASTEXITCODE
+    $output | Write-Output
+    if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
+        throw "API 1.4 example install, removal or return failed: $name"
+    }
+    if (@($output -cmatch "^ADDON_KIT_14_PASS $($examples14[$name]) ").Count -ne 2) {
+        throw "API 1.4 example definitions did not validate on install and return: $name"
+    }
+}
+
 $fixtures14 = Join-Path $ProjectRoot 'tests/api/fixtures/1.4'
 $cases14 = [ordered]@{
     'conversations' = 'dialogue=1 folk=0 groups=0 npcs=0 scenarios=0 quests=0'

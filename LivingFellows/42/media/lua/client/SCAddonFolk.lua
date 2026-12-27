@@ -137,8 +137,11 @@ local function recruitmentPerson(group, id)
         or not SC.Registry.isActive(actor, record.id)
         or (record.runtime and record.runtime.removalPending) then return nil end
     local affiliation = SC.Factions.affiliation(record)
-    if not affiliation or affiliation.group ~= group or affiliation.member ~= member
-        or group.oddball.id ~= id then return nil end
+    local currentGroup = affiliation and affiliation.group
+    -- Recruitment.summary projects the recruitment state for menu reads.
+    -- Its group still points to the live story and member.
+    if not currentGroup or currentGroup.id ~= group.id or currentGroup.oddball ~= group.oddball
+        or affiliation.member ~= member or group.oddball.id ~= id then return nil end
     return record, actor
 end
 
@@ -212,12 +215,12 @@ function AddonFolk.binder(guard, isPublic13, conversations)
                 return ok and allowed == true
             end
             local companion, actor = recruitmentPerson(group, id)
-            if not companion or checkingRecruitment[group] then return false end
+            if not companion or checkingRecruitment[story] then return false end
             local arguments = snapshot(story)
             arguments.person = companion.id
-            checkingRecruitment[group] = true
+            checkingRecruitment[story] = true
             local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, arguments)
-            checkingRecruitment[group] = nil
+            checkingRecruitment[story] = nil
             if not ok or allowed ~= true or activeStory(group, id) ~= story or SC.FolkExchange.blocked(group) then
                 return false
             end

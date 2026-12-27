@@ -13,6 +13,10 @@ Start with the [Event Logger](../../addons/examples/event-logger) for a complete
 - [Story starts](story-starts.md) and [the Notebook](quests.md)
 - [Author tools](author-tools.md) and [compatibility and saves](compatibility.md)
 
+- [The Courier](../../addons/examples/the-courier) follows a stranger through a trade, a walk and a Notebook entry.
+- [The Last Nurse](../../addons/examples/the-last-nurse) opens recruitment after a promise.
+- [Old Friends](../../addons/examples/old-friends) gives three Folk homes and reasons to join.
+
 ## Set up your mod folder
 
 Use a Build 42 folder with a `42/mod.info` and Lua under `42/media/lua/shared`, `client` or `server`. Add `require=\LivingFellows` to the mod metadata. If you also provide a root `mod.info`, declare the dependency there too. Enable Living Fellows and the add-on for the same save.

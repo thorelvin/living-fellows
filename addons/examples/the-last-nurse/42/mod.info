@@ -1,0 +1,5 @@
+name=The Last Nurse
+id=LivingFellowsTheLastNurse
+modversion=1.0.0
+require=\LivingFellows
+description=Sarah Miller has one question before she joins you. A first story for the Living Fellows API 1.4.

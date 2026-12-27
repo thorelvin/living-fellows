@@ -346,6 +346,9 @@ param(
     [string]$ScenarioProbe = '',
     [ValidateSet('', 'stage', 'resume')]
     [string]$QuestLogProbe = '',
+    # Shipped stories. Resume and lost both use the retained clone from stage.
+    [ValidateSet('', 'stage', 'resume', 'lost', 'friends')]
+    [string]$ExamplesProbe = '',
     # API 1.4 author tools (0.27.477): debug runs the game with -debug and uses the add-on debug menu;
     # normal checks that an ordinary game has none of it. Both read the Support page and the report.
     [ValidateSet('', 'debug', 'normal')]
@@ -596,6 +599,18 @@ if ($ApiCompatProbe) {
     )
 }
 if ($ApiBenchProbe) { $WithAddons += 'tests/addons/api-test-bench' }
+if ($ExamplesProbe) {
+    $WithAddons = @($WithAddons + @(
+        'addons/examples/the-courier',
+        'addons/examples/the-last-nurse',
+        'addons/examples/old-friends'
+    ) | Select-Object -Unique)
+    $LivingFellowsOnly = $true
+    if (-not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1800 }
+    if ($ExamplesProbe -in 'resume', 'lost' -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+        throw '-ExamplesProbe resume and lost require the retained stage clone as -SeedSave.'
+    }
+}
 
 $projectPrefix = $ProjectRoot.TrimEnd('\', '/') + '\'
 $addonMods = @{}
@@ -2490,6 +2505,7 @@ $config = @(
     ('addon_npc_chase=' + $AddonNpcChase.IsPresent.ToString().ToLowerInvariant()),
     ('scenario_mode=' + $ScenarioProbe),
     ('quest_log_mode=' + $QuestLogProbe),
+    ('examples_mode=' + $ExamplesProbe),
     ('addon_tools_mode=' + $AddonToolsProbe),
     ('order_chore_probe=' + $OrderChoreProbe.IsPresent.ToString().ToLowerInvariant()),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
@@ -2722,6 +2738,7 @@ $manifest = [ordered]@{
     addonNpcChase = $AddonNpcChase.IsPresent
     scenarioProbe = $ScenarioProbe
     questLogProbe = $QuestLogProbe
+    examplesProbe = $ExamplesProbe
     addonToolsProbe = $AddonToolsProbe
     orderChoreProbe = $OrderChoreProbe.IsPresent
     apiCompatProbe = $ApiCompatProbe.IsPresent
@@ -3330,7 +3347,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
-    $ScenarioProbe -or $QuestLogProbe -or $AddonToolsProbe -or $OrderChoreProbe -or
+    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

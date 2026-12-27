@@ -36,6 +36,7 @@ $script:ScFixtureAfter = @{
     'SCCompanionMapTests.lua' = @('SCCompanionMap.lua')
 }
 $script:ScFixtureBefore = @{
+    'api_examples_fixture.lua' = @('SCInteractions.lua')
     'base_work_fixture.lua' = @('SCBaseWork.lua')
     'folk_meeting_fixture.lua' = @('SCFactions.lua')
     'folk_registration_fixture.lua' = @('SCFactions.lua', 'SCOddballs.lua')

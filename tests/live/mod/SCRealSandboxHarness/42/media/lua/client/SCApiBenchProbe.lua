@@ -49,11 +49,15 @@ local function findNamed(menu, name, depth)
     end
 end
 
--- The real right-click menu with this person clicked; clicks the named row.
-local function clickMenu(SC, actor, name)
+local function personMenu(SC, actor, name)
     local context = ISContextMenu.get(0, 200, 200)
     SC.UIContext.fillWorldObjectContextMenu(0, context, { actor }, false)
-    local option = findNamed(context, name, 1)
+    return findNamed(context, name, 1), context
+end
+
+-- The real right-click menu with this person clicked; clicks the named row.
+local function clickMenu(SC, actor, name)
+    local option, context = personMenu(SC, actor, name)
     local clicked, why = false, "no menu row named " .. name
     if option and not option.notAvailable and option.onSelect then
         clicked, why = pcall(option.onSelect, option.target, option.param1, option.param2, option.param3,
@@ -644,4 +648,7 @@ function Probe.judge(B, check)
     check("api_bench_rows", failed == 0, passed .. " passed, " .. failed .. " failed, " .. skipped .. " allowed skips")
 end
 
+Probe.personMenu, Probe.clickMenu, Probe.clickButton = personMenu, clickMenu, clickButton
+Probe.makeRoom, Probe.besideOnClearLine = makeRoom, besideOnClearLine
+SCRealSandboxHarnessProbes = SCRealSandboxHarnessProbes or {}
 SCRealSandboxHarnessProbes.SCApiBenchProbe = Probe

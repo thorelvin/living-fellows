@@ -233,5 +233,7 @@ function Probe.step(H, current, check, result, setPhase)
 end
 
 SCRealSandboxHarnessProbes = SCRealSandboxHarnessProbes or {}
+Probe.find, Probe.click, Probe.buttonAt = find, click, buttonAt
+
 SCRealSandboxHarnessProbes.SCQuestLogProbe = Probe
 return Probe

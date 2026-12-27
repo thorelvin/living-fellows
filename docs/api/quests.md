@@ -28,4 +28,6 @@ Use `lf.quests.finish(name, "done")` or `"failed"` to end an entry. An ended ent
 
 Each add-on can keep ten open and twenty recent ended entries. The Notebook holds at most 120 entries overall. Removing the add-on hides its entries. Returning with the same ID shows the retained entries again.
 
+[The Courier](../../addons/examples/the-courier) saves a map pin, ticks the Notebook steps as the story moves and records how it ended.
+
 [Complete kit fixture](../../tests/api/fixtures/1.4/quests/42/media/lua/shared/LFGuideQuests.lua) · [API reference](reference.md)

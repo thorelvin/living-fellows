@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.480 - Three add-on examples
+
+Bridge protocol 42.22-isocompanion-41. Three playable API 1.4 stories come with the source.
+
+- The Courier follows Jack Wexler's search for his brother through a trade, a walk and three Notebook steps.
+- The Last Nurse opens Sarah Miller's recruitment after a promise. Its conversation helper is included for add-on authors.
+- Old Friends gives three Folk homes in Muldraugh, Rosewood and West Point, with a delivery and a meeting that open recruitment.
+- Fix: since 0.27.448, right-clicking add-on Strange Folk made for API 1.3 or later never showed the choice to ask them to join, even when their add-on allowed it.
+
 ## 0.27.479 - Add-on API 1.4
 
 Bridge protocol 42.22-isocompanion-41.
