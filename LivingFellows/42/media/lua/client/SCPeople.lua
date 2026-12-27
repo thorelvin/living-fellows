@@ -169,12 +169,17 @@ local function idInUse(id)
     return false
 end
 
+local function keyTaken(key)
+    local row = key and ledger.named[key]
+    return row ~= nil and not row.fate
+end
+
 local function stage(owner, recruited, how, at, key, existingId, public, guarded)
     local room, refusal = People.hasRoom(owner)
     if not room then return nil, refusal end
     if key then
+        if keyTaken(key) then return nil, "spawn_key_taken" end
         local row = ledger.named[key]
-        if row and not row.fate then return nil, "spawn_key_taken" end
         local count = 0
         for savedKey in pairs(ledger.named) do
             if validKey(savedKey, owner) then count = count + 1 end
@@ -285,13 +290,24 @@ local function within(at, player)
     return true
 end
 
+-- The game creates a person only on an empty square. Someone still on their
+-- way in doesn't stand there yet, so their square is taken too.
+local function awaited(square)
+    for _, session in pairs(active) do
+        if session.square == square then return true end
+    end
+    return false
+end
+
 local function locate(how, at, player)
     local reachable, unavailable = within(at, player)
     if not reachable then return nil, unavailable end
     local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
     if not target then return nil, "square_unavailable" end
     if how == "appear" then
-        if arrivalOrigin(target) and SC.SpawnSafety.checkArrival(target) then return target, nil, at end
+        if arrivalOrigin(target) and not awaited(target) and SC.SpawnSafety.checkArrival(target) then
+            return target, nil, at
+        end
         return nil, "square_unsafe"
     end
     if not SC.Navigation or not SC.Navigation.findPath then return nil, "square_unavailable" end
@@ -312,7 +328,7 @@ local function locate(how, at, player)
             local angle = index * math.pi / 4
             local square = U().gridSquare(math.floor(at.x + math.cos(angle) * radius),
                 math.floor(at.y + math.sin(angle) * radius), at.z)
-            if arrivalOrigin(square) and unseen(square, player) then
+            if arrivalOrigin(square) and not awaited(square) and unseen(square, player) then
                 checks = checks + 1
                 if SC.SpawnSafety.checkArrival(square) then
                     local path = SC.Navigation.findPath(square, target, { nodeBudget = 192, reachabilityOnly = true })
@@ -326,7 +342,7 @@ local function locate(how, at, player)
 end
 
 local function dispatch(handle, square, profile, onFinish)
-    local session = { onFinish = onFinish, busy = true }
+    local session = { onFinish = onFinish, busy = true, square = square }
     active[handle] = session
     local called, ticket, reason = pcall(SC.Actor.beginSpawn, square, profile)
     session.busy = false
@@ -493,6 +509,8 @@ function People.spawn(request, onFinish, public)
         active[handle] = { clearing = job or false, spec = spec, since = U().nowMs() }
         return handle
     end
+    -- Before the square: the person who has this key may be the one standing there.
+    if keyTaken(key) then return nil, "spawn_key_taken", public and "key" or nil end
     local square, unavailable, welcome = locate(request.how, at, player)
     if not square then return nil, unavailable, public and "at" or nil end
     local handle, id = stage(request.owner, request.recruited, request.how, welcome, key, nil, public, guarded)

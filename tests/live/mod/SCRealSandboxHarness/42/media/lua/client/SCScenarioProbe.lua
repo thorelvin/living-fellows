@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- Disposable clone or a new world made by the harness. API 1.4 story starts
--- (lf.scenarios, 0.27.475). A test add-on registers on the 1.4 preview as
+-- (lf.scenarios, 0.27.475). A test add-on registers on 1.4 as
 -- the game loads and defines two stories: live.story:pair brings Nora Storey
 -- (close by, with a bat and trust 30) and Emil Storey (walks in);
 -- live.story:alone brings nobody. The answer is given in LF's own window
@@ -41,7 +41,7 @@ local addon, registerFailure, definedPair, definedAlone
 local seen = { ran = {}, started = {}, recruited = {} }
 if mode and mode ~= "" then
     local SC = LivingFellows
-    if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
+    if SC and SC.API and SC.API.supports("1.4") then
         local okay, value, reason = pcall(SC.API.addon,
             { id = "live.story", name = "Live story probe", version = "1", api = "1.4" })
         addon = okay and value or nil
@@ -68,7 +68,7 @@ if mode and mode ~= "" then
             addon.events.on("companion.recruited", function(data) seen.recruited[#seen.recruited + 1] = data end)
         end
     else
-        registerFailure = "preview_unavailable"
+        registerFailure = "api_unavailable"
     end
 end
 

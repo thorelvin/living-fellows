@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.27.479 - Add-on API 1.4
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-ons can give you branching conversations, regulars with places to be, households and bandit camps. They can bring in strangers who ask for an escort or make a demand you can answer, and offer a story start with companions when you begin a new world.
+- The Notebook keeps the things add-ons ask you to do, with steps and a map button when there's a place to find. The Support page shows which add-ons are working.
+- Authors can define starting skills and relationships, read their Folk and groups, and use exact-item trades with saved receipts. Companions can follow routes, speak at stops, emote or take built-in orders. Add-ons can watch places, describe them, protect a house or request a small clear before a scene.
+- The public API also adds saved add-on tables, a first-load flag, player thoughts and bounded wounds, recognition of zombie-bodied NPCs, and priority choices for downtime. Add-ons made for 1.0 to 1.3 work as before.
+- The [author guide](docs/api/README.md), [reference](docs/api/reference.md), kit and test bench cover API 1.4. The debug menu and copied Support report help authors check definitions and callback health.
+- Fix for add-ons: during the short pause after an action, `lf.companions.emote` answered `emote_refused`. It now answers `companion_busy`, so the add-on knows to try again.
+- Fix for add-ons: asking for two people on the same square at the same time accepted both, and the second never came. The second request now answers `square_unsafe` at once. People who walk in at the same time start from different squares.
+
 ## 0.27.478 - API 1.4 groundwork: a notebook for add-ons
 
 Bridge protocol 42.22-isocompanion-41.

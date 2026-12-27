@@ -19,6 +19,20 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
         )
     }
 }
+@{ Name = 'api-public-surface'; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCGroupDefinition.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Shared 'SCApiDialogueDefinitions.lua'),
+    (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
+    (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
+    (Join-Path $Client 'SCApiDescriptor.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_public_surface_harness.lua')) }
 @{ Name = 'api-addon-text'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),

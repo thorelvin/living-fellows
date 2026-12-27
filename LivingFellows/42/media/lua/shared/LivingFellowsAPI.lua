@@ -7,7 +7,7 @@ if not SC.StableValue and type(require) == "function" then require "SCStableValu
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
 if not SC.GroupDefinition and type(require) == "function" then require "SCGroupDefinition" end
-local version = "1.3"
+local version = "1.4"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host
@@ -231,18 +231,29 @@ local publicCatalog = {
     events = {
         ["activity.finished"] = true,
         ["activity.started"] = true,
+        ["clear.finished"] = 4,
         ["companion.died"] = true,
         ["companion.left"] = true,
         ["companion.recruited"] = true,
+        ["dialogue.closed"] = 4,
+        ["escort.finished"] = 4,
         ["folk.met"] = true,
         ["folk.recruited"] = true,
         ["game.ready"] = true,
+        ["inventory.transferred"] = 4,
         ["job.finished"] = true,
         ["job.started"] = true,
+        ["move.finished"] = 4,
+        ["move.reached"] = 4,
         ["order.changed"] = true,
         ["person.died"] = true,
         ["person.left"] = true,
+        ["place.entered"] = 4,
+        ["quest.dropped"] = 4,
+        ["relationship.changed"] = 4,
+        ["scenario.started"] = 4,
         ["spawn.finished"] = true,
+        ["standoff.finished"] = 4,
         ["trip.departed"] = true,
         ["trip.returned"] = true,
     },
@@ -552,18 +563,9 @@ local function voiceHandle(record)
     }
 end
 
--- API 1.4 events that are not in the published catalog yet. They move into
--- SCApiDescriptor when 1.4 is published.
-local previewEvents = {
-    ["relationship.changed"] = true, ["inventory.transferred"] = true,
-    ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
-    ["escort.finished"] = true, ["clear.finished"] = true, ["dialogue.closed"] = true,
-    ["standoff.finished"] = true, ["scenario.started"] = true, ["quest.dropped"] = true,
-}
-
 local function setEvent(record, event, callback)
     if type(event) ~= "string"
-        or not publicCatalog.events[event] and not (previewEvents[event] and Host.isPublic14(record)) then
+        or not publicCatalog.events[event] or publicCatalog.events[event] == 4 and not Host.isPublic14(record) then
         return false, "event_not_public"
     end
     if not Host.isPublic13(record) and (event == "spawn.finished" or event == "person.left" or event == "person.died") then

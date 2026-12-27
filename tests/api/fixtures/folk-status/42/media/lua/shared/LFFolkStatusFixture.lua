@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- API 1.4 Folk with a background, skills and a starting relationship, and
 -- the Folk whose saved state lf.folk.get reads (folk_status_checks.lua).
-local SC = LivingFellows
 -- The game exposes Perks before any Lua file loads; the kit's test VM has
 -- only a small stand-in, so the fixture adds the lookup for the two it names.
 if type(Perks) == "table" and type(Perks.FromString) ~= "function" then
@@ -13,7 +12,6 @@ if type(Perks) == "table" and type(Perks.FromString) ~= "function" then
     end
 end
 local api = require "LivingFellowsAPI"
-assert(SC.ApiHost.preview("1.4"), "the fixture needs the API 1.4 preview")
 local addon = assert(api.addon {
     id = "fixture.folk-status", name = "Folk Status Fixture", version = "1.0.0", api = "1.4",
 })

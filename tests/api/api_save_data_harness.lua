@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- API 1.4 step Q1: lf.save.data, the seen-add-on list behind game.ready's
--- firstLoad, and the 1.4-only game.ready fields. Runs before 1.4 is public,
--- through the internal preview hook.
+-- firstLoad, and the 1.4-only game.ready fields.
 local SC = LivingFellows
 local API, host, bus = SC.API, SC.ApiHost, SC.Lifecycle
 local checks = 0
@@ -49,17 +48,14 @@ local function seenIndex(id)
     for index, value in ipairs(list) do if value == id then return index end end
 end
 
--- The preview hook is closed to everything but the next minor version, and
--- a refused 1.4 registration leaves no record behind.
-check(API.version == "1.3" and API.supports("1.4") == false, "1.4 is not public yet")
-local refused, refusal = API.addon({ id = "early.one", name = "Early", version = "1", api = "1.4" })
-check(refused == nil and refusal == "api_version_unsupported", "1.4 needs the preview hook before publication")
-check(host.preview("1.5") == false and host.preview("2.0") == false and host.preview("1.3") == false,
-    "the hook opens only the next minor version")
-check(host.preview("1.4") == true and API.supports("1.4") == false, "the hook never changes API.supports")
+check(API.version == "1.4" and API.supports("1.4") and not API.supports("1.5"),
+    "only supported versions are published")
+check(not host.preview(API.version), "the preview hook refuses the published version")
+local refused, refusal = API.addon({ id = "early.one", name = "Early", version = "1", api = "1.5" })
+check(refused == nil and refusal == "api_version_unsupported", "the next version is closed")
 
 local one = assert(API.addon({ id = "data.one", name = "Data one", version = "1", api = "1.4" }))
-check(host.preview("1.4") == false, "the hook closes once an add-on registered")
+check(not host.preview("1.5"), "the hook closes once an add-on registered")
 local two = assert(API.addon({ id = "data.two", name = "Data two", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "old.three", name = "Old three", version = "1", api = "1.3" }))
 local mixed = assert(API.addon({ id = "data.mixed", name = "Mixed", version = "1", api = "1.4" }))

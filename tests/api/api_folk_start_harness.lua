@@ -23,7 +23,6 @@ function Perks.FromString(name)
     return { getId = function() return name end }
 end
 
-check(Host.preview("1.4"), "the 1.4 preview opens before the first add-on")
 local old = assert(API.addon { id = "old.folk", name = "Old", version = "1", api = "1.3" })
 local new = assert(API.addon { id = "new.folk", name = "New", version = "1", api = "1.4" })
 

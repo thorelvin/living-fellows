@@ -356,6 +356,9 @@ param(
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
+    [string[]]$WithAddons = @(),
+    [switch]$ApiCompatProbe,
+    [switch]$ApiCompatRemoved,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -571,7 +574,63 @@ if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
     $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
     $ProjectRoot = Split-Path -Parent $scriptDirectory
 }
-$ProjectRoot = [System.IO.Path]::GetFullPath($ProjectRoot)
+$ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
+if ($ApiCompatRemoved -and ($ApiCompatProbe -or $ApiBenchProbe -or $WithAddons.Count -gt 0 -or
+        [string]::IsNullOrWhiteSpace($SeedSave))) {
+    throw '-ApiCompatRemoved requires the retained -SeedSave without add-ons.'
+}
+if ($ApiCompatRemoved) { $LivingFellowsOnly = [switch]$true }
+if ($ApiCompatProbe) {
+    $ApiBenchProbe = [switch]$true
+    $WithAddons += @(
+        'tests/api/fixtures/1.0/event-logger',
+        'tests/api/fixtures/1.0/voice-pack',
+        'tests/api/fixtures/1.1/perimeter-walk',
+        'tests/api/fixtures/1.2/lynn-repair-shop',
+        'tests/api/fixtures/1.2/repair-supplies-search',
+        'tests/api/fixtures/1.3/hired-hand',
+        'tests/api/fixtures/1.3/zombie-pen',
+        'tests/api/fixtures/1.3/field-serum',
+        'tests/api/fixtures/1.3/hold-the-doorway',
+        'tests/api/fixtures/1.3/lua-starter'
+    )
+}
+if ($ApiBenchProbe) { $WithAddons += 'tests/addons/api-test-bench' }
+
+$projectPrefix = $ProjectRoot.TrimEnd('\', '/') + '\'
+$addonMods = @{}
+foreach ($folder in $WithAddons) {
+    $candidate = if ([IO.Path]::IsPathRooted($folder)) { $folder } else { Join-Path $ProjectRoot $folder }
+    $addonDir = [IO.Path]::GetFullPath($candidate)
+    if (-not $addonDir.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "-WithAddons requires a folder inside the project: $folder"
+    }
+    $directory = Get-Item -LiteralPath $addonDir -ErrorAction Stop
+    for ($parent = $directory; $parent -and $parent.FullName.StartsWith($projectPrefix,
+            [StringComparison]::OrdinalIgnoreCase); $parent = $parent.Parent) {
+        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "-WithAddons cannot use a linked folder: $folder"
+        }
+    }
+    $info = Join-Path $addonDir '42/mod.info'
+    if (-not $directory.PSIsContainer -or -not (Test-Path -LiteralPath $info -PathType Leaf)) {
+        throw "-WithAddons requires 42/mod.info: $folder"
+    }
+    if (Get-ChildItem -LiteralPath $addonDir -Recurse -Force | Where-Object {
+            $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1) {
+        throw "-WithAddons cannot copy linked content: $folder"
+    }
+    $contents = Get-Content -LiteralPath $info -Raw -Encoding utf8
+    if ($contents -notmatch '(?m)^id=([a-zA-Z0-9_.-]+)\s*$' -or
+            $Matches[1] -in @('.', '..', 'LivingFellows', 'SurvivorCompanion', 'SCRealSandboxHarness')) {
+        throw "-WithAddons requires a distinct mod ID in 42/mod.info: $folder"
+    }
+    $addonId = $Matches[1]
+    if ($addonMods.ContainsKey($addonId) -and $addonMods[$addonId] -ne $addonDir) {
+        throw "-WithAddons found two folders with mod ID $addonId."
+    }
+    $addonMods[$addonId] = $addonDir
+}
 $GameRoot = [System.IO.Path]::GetFullPath($GameRoot)
 $UserCache = [System.IO.Path]::GetFullPath($UserCache)
 if ($BanditsCombatants -eq 1 -and (-not $BanditsAdapterProbe -or
@@ -1807,7 +1866,7 @@ if (-not $LivingFellowsOnly -and (Test-Path -LiteralPath $realMods -PathType Con
         # The sandbox supplies its own Living Fellows. A pre-0.27.102
         # SurvivorCompanion install is the same mod under its old ID, and linking
         # it would load both payloads.
-        if ($directory.Name -in @('LivingFellows', 'SurvivorCompanion', 'SCRealSandboxHarness')) { continue }
+        if ($directory.Name -in @('LivingFellows', 'SurvivorCompanion', 'SCRealSandboxHarness') -or $addonMods.ContainsKey($directory.Name)) { continue }
         $link = Join-Path $SandboxMods $directory.Name
         if (-not (Test-Path -LiteralPath $link)) {
             New-Item -ItemType Junction -Path $link -Target $directory.FullName | Out-Null
@@ -1902,9 +1961,10 @@ if ($IsolatedSourceBridge) {
 }
 Copy-Item -LiteralPath $sourceMod -Destination (Join-Path $SandboxMods 'LivingFellows') -Recurse
 Copy-Item -LiteralPath $harnessMod -Destination (Join-Path $SandboxMods 'SCRealSandboxHarness') -Recurse
-if ($ApiBenchProbe) {
-    Copy-Item -LiteralPath (Join-Path $ProjectRoot 'tests\addons\api-test-bench') `
-        -Destination (Join-Path $SandboxMods 'LFApiTestBench') -Recurse
+foreach ($addonId in ($addonMods.Keys | Sort-Object)) {
+    $destination = Join-Path $SandboxMods $addonId
+    if (Test-Path -LiteralPath $destination) { throw "Cloned mod folder already exists: $addonId" }
+    Copy-Item -LiteralPath $addonMods[$addonId] -Destination $destination -Recurse
 }
 if ($ViewCutawayProbe -or $NormalExpeditionKitchenProbe -or $FirstHourProbe -or $WoodExpeditionProbe -or $SplitScreenOnly -or $PersonaPlayProbe -or $PersonaDiscoveryProbe -or $HomeTripProbe) {
     # Keep view diagnostics focused. Unrelated large probes can exceed
@@ -2096,7 +2156,10 @@ if ($ProjectALifeDamageProbe -or $ProjectALifeAdapterProbe -or $ProjectALifeEnab
 foreach ($compatibilityMod in $compatibilityMods) {
     $modText = Add-ModEntry $modText $compatibilityMod.id
 }
-if ($ApiBenchProbe) { $modText = Add-ModEntry $modText 'LFApiTestBench' }
+foreach ($addonId in ($addonMods.Keys | Sort-Object)) {
+    $modText = Remove-ModEntry $modText $addonId
+    $modText = Add-ModEntry $modText $addonId
+}
 $modText = Add-ModEntry $modText 'SCRealSandboxHarness'
 [System.IO.File]::WriteAllText((Join-Path $SandboxMods 'default.txt'), $modText, $utf8NoBom)
 if (-not $NewWorld) { [System.IO.File]::WriteAllText((Join-Path $TargetSave 'mods.txt'), $modText, $utf8NoBom) }
@@ -2430,6 +2493,8 @@ $config = @(
     ('addon_tools_mode=' + $AddonToolsProbe),
     ('order_chore_probe=' + $OrderChoreProbe.IsPresent.ToString().ToLowerInvariant()),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
+    ('api_compat_probe=' + $ApiCompatProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('api_compat_removed=' + $ApiCompatRemoved.IsPresent.ToString().ToLowerInvariant()),
     ('api_bench_probe=' + $ApiBenchProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
@@ -2659,6 +2724,9 @@ $manifest = [ordered]@{
     questLogProbe = $QuestLogProbe
     addonToolsProbe = $AddonToolsProbe
     orderChoreProbe = $OrderChoreProbe.IsPresent
+    apiCompatProbe = $ApiCompatProbe.IsPresent
+    apiCompatRemoved = $ApiCompatRemoved.IsPresent
+    withAddons = @($addonMods.Keys | Sort-Object)
     apiBenchProbe = $ApiBenchProbe.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
@@ -3233,6 +3301,21 @@ if ($crashProbeCompleted) {
 $summary = Get-Content -LiteralPath $summaryPath
 $statusLine = $summary | Where-Object { $_ -match '^status=' } | Select-Object -First 1
 $status = $statusLine -replace '^status=', ''
+if ($ApiCompatProbe -and $status -eq 'PASS') {
+    $registrationOwners = 'lf-example\.event-logger|lf-example\.voice-pack|example\.perimeter|example\.lynn-repair|example\.repair-search|example\.hired-hand|example\.zombie-pen|example\.field-serum|example\.doorway|yourname\.companion-starter'
+    $refusals = @(Select-String -LiteralPath $consolePath -Pattern "\[LivingFellows/api\]\s+(?:$registrationOwners):" | Where-Object { $_.Line -notmatch 'was slow \d+ times' })
+    if ($refusals.Count -gt 0) {
+        throw "API compatibility example produced an API diagnostic. Inspect $consolePath."
+    }
+}
+if ($ApiCompatRemoved -and $status -eq 'PASS') {
+    $errors = @(Select-String -LiteralPath $consolePath -Pattern '(?i)(?:ERROR|Exception).*(?:\[LivingFellows|livingfellows[./\\])|\[LivingFellows[^\]]*\].*(?:error|exception|failed)|\[LivingFellows/api\]')
+    $traces = @(Select-String -LiteralPath $consolePath -Pattern '(?i)(?:ERROR|Exception)' -Context 0,12 |
+        Where-Object { ($_.Context.PostContext -join "`n") -match '(?i)(?:LivingFellows[./\\]|[/\\]SC[A-Za-z]+\.lua)' })
+    if ($errors.Count -gt 0 -or $traces.Count -gt 0) {
+        throw "Living Fellows errors after add-on removal. Inspect $consolePath."
+    }
+}
 if ($CleaningMixturesProbe -and $status -eq 'PASS') {
     $cleaningEvents = Get-Content -LiteralPath $eventsPath -Raw
     foreach ($case in @('stored_mix', 'sink_bleach', 'tainted_cleaning_liquid', 'undiluted')) {
@@ -3244,7 +3327,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
 $postSummaryForcedStop = $false
 $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
-    $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or
+    $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
     $ScenarioProbe -or $QuestLogProbe -or $AddonToolsProbe -or $OrderChoreProbe -or

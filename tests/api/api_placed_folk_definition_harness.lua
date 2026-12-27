@@ -14,7 +14,6 @@ local function check(value, message)
     passed = passed + 1
 end
 
-check(Host.preview("1.4"), "the 1.4 preview opens before the first add-on")
 local old = assert(API.addon { id = "old.home", name = "Old", version = "1", api = "1.3" })
 local new = assert(API.addon { id = "new.home", name = "New", version = "1", api = "1.4" })
 

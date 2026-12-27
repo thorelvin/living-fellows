@@ -135,15 +135,12 @@ row { id = "API.version", since = "1.0", plan = "all", loadRow = true, run = fun
 end }
 
 row { id = "API.supports", since = "1.0", plan = "all", loadRow = true, run = function(t)
-    for _, version in ipairs({ "1.0", "1.1", "1.2", "1.3" }) do
+    for _, version in ipairs({ "1.0", "1.1", "1.2", "1.3", "1.4" }) do
         t.check(API.supports(version) == true, version .. " must be supported")
     end
-    t.check(API.supports("2.0") == false and API.supports("1.99") == false, "a newer version must not be supported")
+    t.check(API.supports("2.0") == false and API.supports("1.5") == false, "a newer version must not be supported")
     t.check(API.supports("one") == false and API.supports(5) == false, "a malformed version must not be supported")
-    if B.previewOpen then
-        t.check(API.supports("1.4") == false, "the 1.4 preview must not change API.supports")
-    end
-    t.note("1.0 to 1.3 supported; 2.0, 1.99 and bad input not")
+    t.note("1.0 through 1.4 supported; 1.5, 2.0 and bad input refused")
 end }
 
 row { id = "API.addon", since = "1.0", plan = "all", loadRow = true, run = function(t)
@@ -785,7 +782,7 @@ row { id = "lf.voice.say", since = "1.0", plan = "all", needs = "hand", timeoutM
     t.note("the bench companion said a bench line")
 end }
 
-row { id = "lf.companions.emote", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+row { id = "lf.companions.emote", since = "1.4", plan = "all", needs = "hand", timeoutMs = 100000, run = function(t)
     local id = B.personId("hand")
     C.refused(t, "an unknown emote", "emote_invalid", nil, lf.companions.emote(id, "moonwalk"))
     local played, why = C.retry(t, 20000, BUSY, function() return lf.companions.emote(id, "wavehi") end)
@@ -794,7 +791,8 @@ row { id = "lf.companions.emote", since = "1.4", plan = "all", needs = "hand", t
     local stranger = B.personId("stranger")
     if stranger then
         t.wait(3000)
-        local waved, strangerWhy = C.retry(t, 20000, BUSY, function() return lf.companions.emote(stranger, "wavehi") end)
+        -- A visitor who finds a body may take and put on its clothes, one by one.
+        local waved, strangerWhy = C.retry(t, 60000, BUSY, function() return lf.companions.emote(stranger, "wavehi") end)
         t.check(waved == true, "the stranger's emote refused: " .. tostring(strangerWhy))
         text = text .. " and so did the stranger"
     end
@@ -1445,7 +1443,6 @@ row { id = "let go of a notebook entry", since = "1.4", plan = "all",
 end }
 
 row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)
-    if not API.supports("1.4") then t.skip("1.4 is still a preview; step Q11 (0.27.479) publishes it") end
     t.check(API.version == "1.4", "API.supports(1.4) is true but API.version is " .. tostring(API.version))
     t.note("API 1.4 is published")
 end }

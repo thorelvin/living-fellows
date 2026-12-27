@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Disposable clone only. API 1.4 lf.npcs.define on the real map (0.27.473).
 -- When the run's config asks for this probe, a test add-on registers on the
--- 1.4 preview as the game loads and defines its NPCs by a mod data key. The
+-- 1.4 as the game loads and defines its NPCs by a mod data key. The
 -- seed save's companions follow the player to open ground; the player has
 -- god and ghost mode, so the engine's zombies leave them alone. The probe
 -- plays the other mod. A plain zombie is struck (the control). A marked one
@@ -44,7 +44,7 @@ end
 local addon, registerFailure, defined, defineFailure
 if configured("addon_npc_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
+    if SC and SC.API and SC.API.supports("1.4") then
         local okay, value, reason = pcall(SC.API.addon,
             { id = "live.npcprobe", name = "Live NPC probe", version = "1", api = "1.4" })
         addon = okay and value or nil
@@ -53,7 +53,7 @@ if configured("addon_npc_probe") == "true" then
             defined, defineFailure = addon.npcs.define({ name = "guards", modDataKey = KEY, hostileKey = HOSTILE })
         end
     else
-        registerFailure = "preview_unavailable"
+        registerFailure = "api_unavailable"
     end
 end
 

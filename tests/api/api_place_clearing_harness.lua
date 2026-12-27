@@ -89,8 +89,7 @@ local function goneCount(list)
     return count
 end
 
--- Add-ons: five on the 1.4 preview, one on 1.3.
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
+-- Add-ons: five on 1.4, one on 1.3.
 local addons = {}
 for index = 1, 5 do
     addons[index] = assert(API.addon({ id = "cl.a" .. index, name = "Clear " .. index, version = "1", api = "1.4" }))

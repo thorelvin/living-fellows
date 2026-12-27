@@ -34,6 +34,12 @@ An add-on can add context-menu interactions through `lf.interactions.define`. Th
 
 Removing an add-on keeps its recruited companions and their source IDs. Its unplaced pending requests fail and its unrecruited strangers depart when unseen. A save section preserves your add-on state while removed.
 
+## Companion commands and interrupted actions
+
+A command to a companion ends what they are doing. This includes changing a setting such as scavenging. Protected treatment, driving and survival actions can refuse an order or delay it. A timed action or behavior ended before it begins receives no `stop`, `complete` or `perform` callback. Offer it again if the work is still needed.
+
+API 1.4 adds `moveTo`, `moveStatus`, `stopMove`, `order` and `emote`. An emote answers `companion_busy` while someone walks, loots, dresses or pauses between two actions. Try again a second later. A route may wait, play an emote or speak at each stop. Its handle lasts for the session. Downtime activities can set `priority` to `low`, `normal` or `high`. Omit it for `normal`.
+
 ## Influence which zombies companions engage
 
 Define `lf.targets.define { name = "inside_pen", modDataKey = "yourmod_inside_pen", rule = "ignore" }` during registration. A match requires the exact mod-data key to be true. Use one add-on-owned key per rule. An ignore rule yields to close self-defence, and a priority rule yields to an active grab. The rules affect Living Fellows companions' choices. Let the game handle zombie targeting and navigation.

@@ -101,8 +101,7 @@ local function loggedText(text)
     return false
 end
 
--- Add-ons: two on the 1.4 preview, one on 1.3.
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
+-- Add-ons: two on 1.4, one on 1.3.
 local one = assert(API.addon({ id = "dg.a1", name = "Dialogue one", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "dg.a2", name = "Dialogue two", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "dg.old", name = "Dialogue old", version = "1", api = "1.3" }))

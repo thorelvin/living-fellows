@@ -123,8 +123,7 @@ SCBridge = {
     addonLocaleText = function(key) return locale[key] or english[key] end,
 }
 
--- Add-ons: two on the 1.4 preview, each with its own conversation.
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
+-- Add-ons: two on 1.4, each with its own conversation.
 local one = assert(API.addon({ id = "st.one", name = "Stops one", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "st.two", name = "Stops two", version = "1", api = "1.4" }))
 local function conversation(name, text)

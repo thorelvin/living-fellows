@@ -31,7 +31,7 @@ end
 
 if mode == "stage" or mode == "resume" then
     local SC = LivingFellows
-    if SC and SC.ApiHost and SC.ApiHost.preview("1.4") then
+    if SC and SC.API and SC.API.supports("1.4") then
         addon, stageReason = SC.API.addon({ id = "live.notebook", name = "Notebook probe", version = "1", api = "1.4" })
     end
     if addon and addon.quests then

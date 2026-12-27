@@ -1338,3 +1338,23 @@ topology batches and kiting inputs in 15 seconds of combat. The counter hooks
 only enter a copy of the package. The census of furniture cells runs before
 timing. Collect `combat-counters.csv` and discard runs with changed wave
 populations or observer interference.
+
+## Add-on compatibility
+
+Use `-WithAddons <folder>[,<folder>]` to copy one or more Build 42 add-on folders
+from the project into a disposable run and enable their mod IDs. Supply paths
+relative to the project or absolute paths inside it. Each folder needs
+`42/mod.info`. This switch also works with the other probes.
+
+`-ApiCompatProbe` installs the frozen examples, Lua starter and API Test Bench.
+It checks their active handles and Support rows, runs the normal bench cases
+and saves a recruited person, a stranger and the add-on sections. Use a fresh
+clone for this stage. Use the saved clone printed by the stage with
+`-ApiCompatRemoved -SeedSave <stage-save>`. That run enables only Living Fellows
+and the harness, checks retained sections, checks that the recruit stays and the
+unrecruited stranger leaves, and checks the console for Living Fellows errors.
+
+```powershell
+.\scripts\Invoke-LiveSandboxTests.ps1 -ApiCompatProbe -LivingFellowsOnly -TimeoutSeconds 2400
+.\scripts\Invoke-LiveSandboxTests.ps1 -ApiCompatRemoved -SeedSave $stageSave -TimeoutSeconds 300
+```

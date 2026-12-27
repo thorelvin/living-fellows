@@ -39,7 +39,6 @@ U.instanceOf = function(value, class)
 end
 
 N._clearForTests()
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
 local one = assert(API.addon({ id = "np.one", name = "NPCs one", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "np.old", name = "NPCs old", version = "1", api = "1.3" }))
 check(type(one.npcs) == "table" and type(one.npcs.define) == "function" and type(one.npcs.status) == "function",

@@ -190,9 +190,10 @@ local function reset()
     cell:getGridSquare(5, 0, 0).zombie = nil
 end
 
+-- Each request gets its own square. Two arrivals can't share one.
 local function request(owner, key, recruited, how)
     return { owner = owner or "test.people", key = key, recruited = recruited ~= false, how = how or "appear",
-        at = { x = 5, y = 0, z = 0 }, identity = { gender = "female" } }
+        at = { x = 5, y = math.min(#tickets, 9), z = 0 }, identity = { gender = "female" } }
 end
 
 local function refused(row, expected)
@@ -268,6 +269,29 @@ tickets[1].refuseCancel = true
 assert(P.prepareReset() == false and P.reservedCount() == 4)
 tickets[1].refuseCancel = false
 assert(P.prepareReset() == true and tickets[1].cancelled)
+
+-- The game creates a person only on an empty square, so a square someone is
+-- still arriving on is refused at once and not left to fail later.
+reset()
+local sameSpot = request(nil, "same_one")
+local arriving = assert(P.spawn(sameSpot))
+refused(sameSpot, "spawn_key_taken")
+sameSpot.key = "same_two"
+refused(sameSpot, "square_unsafe")
+assert(#tickets == 1 and P.reservedCount() == 1 and P.find("test.people", "same_two") == nil,
+    "a taken square kept a reservation or reached the game")
+tickets[1].pending, tickets[1].reject = false, "square_unsafe"
+P.pulse()
+assert(P.spawnStatus(arriving) == "failed" and P.spawn(sameSpot), "a finished arrival kept its square")
+
+reset()
+local pair = { x = 0, y = 0, z = 0 }
+for index = 1, 2 do
+    local entering = request(nil, "pair_" .. index, false, "walk_in")
+    entering.at = pair
+    assert(P.spawn(entering))
+end
+assert(tickets[1].square ~= tickets[2].square, "two people walking in were given the same start square")
 
 reset()
 limit = 1

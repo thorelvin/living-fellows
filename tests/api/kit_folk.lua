@@ -62,6 +62,10 @@ local function spawn(world, id, definition, ordinal)
     for _, kind in ipairs(definition.kit) do
         assert(count(record.actor.inventory, kind) > 0, "Folk spawn did not seed " .. kind)
     end
+    for _, skill in ipairs(definition.skills or {}) do
+        assert(record.actor:getPerkLevel(Perks.FromString(skill.id)) == skill.level,
+            "Folk spawn did not set " .. skill.id)
+    end
     return group, record
 end
 

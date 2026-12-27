@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- The preview API, world save and owner event in stock Kahlua.
+-- The public API, world save and owner event in stock Kahlua.
 local SC = LivingFellows
 local Q, H = SC.Quests, SC.ApiHost
 local multiplayer = SC_TEST_GROUP == "api-quests-multiplayer"
@@ -32,7 +32,6 @@ end
 local function addon(name, api)
     return assert(SC.API.addon({ id = "quest." .. name, name = name, api = api or "1.4", version = "1" }))
 end
-assert(H.preview("1.4"))
 local first, other, old = addon("first"), addon("other"), addon("old", "1.3")
 assert(first.quests and not old.quests, "preview surface")
 local ownerEvents, otherEvents = {}, {}

@@ -206,6 +206,18 @@ function kit.folkAssets()
     return rows
 end
 
+function kit.notePerson(owner, name, person)
+    local kind = owner .. ":" .. name
+    local identity, appearance = person.identity, person.appearance or {}
+    if appearance.outfit then noteAsset("ADDON_FOLK_OUTFIT", kind, identity.gender, appearance.outfit) end
+    noteFolkItems(kind, "kit", person.kit)
+    for _, entry in ipairs(appearance.clothes or {}) do
+        noteFolkItems(kind, "extra", { type(entry) == "table" and entry.type or entry })
+    end
+    noteFolkItems(kind, "extra", appearance.bodyVisuals)
+    if person.weapon then noteFolkItems(kind, "kit", { person.weapon.type }) end
+end
+
 local function hookFolk(id, handle)
     if not handle then return end
     local define = handle.define
@@ -214,7 +226,29 @@ local function hookFolk(id, handle)
     end
 end
 
+local function hookDefinition(id, handle, name)
+    if not handle then return end
+    local define = handle.define
+    handle.define = function(spec)
+        return outcome(id .. "." .. name .. ".define", nil, define(spec))
+    end
+end
+
+local function hookQuest(id, handle)
+    if not handle then return end
+    local set = handle.set
+    handle.set = function(name, entry)
+        return outcome(id .. ".quests.set", nil, set(name, entry))
+    end
+end
+
 local function hookSave(id, record, handle)
+    if handle.data then
+        local data = handle.data
+        handle.data = function(defaults)
+            return outcome(id .. ".save.data", function(root) record.root, record.defaults = root, defaults end, data(defaults))
+        end
+    end
     local section = handle.section
     handle.section = function(spec)
         if type(spec) ~= "table" or getmetatable(spec) ~= nil
@@ -275,6 +309,11 @@ api.addon = function(spec)
         hookWork(id, record.jobs, handle.jobs, "jobs", "plan")
         hookWork(id, record.activities, handle.downtime, "downtime", "candidate")
         hookPeople13(id, record, handle)
+        hookDefinition(id, handle.dialogue, "dialogue")
+        hookDefinition(id, handle.groups, "groups")
+        hookDefinition(id, handle.npcs, "npcs")
+        hookDefinition(id, handle.scenarios, "scenarios")
+        hookQuest(id, handle.quests)
     end
     return outcome("API.addon", registered, addon(spec))
 end

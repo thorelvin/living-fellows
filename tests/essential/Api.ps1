@@ -159,14 +159,23 @@ Write-Output 'API_GATE_PASS stage=1.2 examples=5 search=2'
 
 foreach ($name in @('hired-hand', 'zombie-pen', 'field-serum', 'hold-the-doorway')) {
     $example = Join-Path $ProjectRoot "addons/examples/$name"
-    $output = @(& $kit -AddonRoot $example -GameRoot $GameRoot)
+    $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.3/$name"
+    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) {
+        throw "The $name example differs from its frozen API 1.3 fixture."
+    }
+    $output = @(& $kit -AddonRoot $frozen -GameRoot $GameRoot)
     $result = $LASTEXITCODE
     $output | Write-Output
     if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
         throw "API 1.3 example or removal round trip failed: $name"
     }
 }
-& $kit -AddonRoot (Join-Path $ProjectRoot 'addons/templates/lua-starter') -GameRoot $GameRoot
+$starter = Join-Path $ProjectRoot 'addons/templates/lua-starter'
+$frozenStarter = Join-Path $ProjectRoot 'tests/api/fixtures/1.3/lua-starter'
+if (((Get-AddonFiles $frozenStarter) -join "`n") -cne ((Get-AddonFiles $starter) -join "`n")) {
+    throw 'The Lua starter differs from its frozen fixture.'
+}
+& $kit -AddonRoot $frozenStarter -GameRoot $GameRoot
 if ($LASTEXITCODE -ne 0) { throw 'Lua starter example failed.' }
 
 $refusal13 = Join-Path $ProjectRoot 'tests/api/fixtures/kit-fields13'
@@ -194,6 +203,57 @@ try {
         }
     }
     Write-Output 'API_1_3_KIT_FIELD_REFUSALS_PASS fields=6'
+} finally {
+    Remove-Item -LiteralPath $outputPath, $errorPath -Force
+}
+
+$fixtures14 = Join-Path $ProjectRoot 'tests/api/fixtures/1.4'
+$cases14 = [ordered]@{
+    'conversations' = 'dialogue=1 folk=0 groups=0 npcs=0 scenarios=0 quests=0'
+    'placed-people' = 'dialogue=0 folk=1 groups=0 npcs=0 scenarios=0 quests=0'
+    'groups' = 'dialogue=0 folk=0 groups=1 npcs=0 scenarios=0 quests=0'
+    'other-npcs' = 'dialogue=0 folk=0 groups=0 npcs=1 scenarios=0 quests=0'
+    'story-starts' = 'dialogue=0 folk=0 groups=0 npcs=0 scenarios=1 quests=0'
+    'quests' = 'dialogue=0 folk=0 groups=0 npcs=0 scenarios=0 quests=1'
+    'encounters' = $null
+}
+foreach ($name in $cases14.Keys) {
+    $output = @(& $kit -AddonRoot (Join-Path $fixtures14 $name) -GameRoot $GameRoot)
+    $result = $LASTEXITCODE
+    $output | Write-Output
+    if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
+        throw "API 1.4 fixture or removal round trip failed: $name"
+    }
+    if ($cases14[$name] -and @($output -ceq "ADDON_KIT_14_PASS $($cases14[$name])").Count -ne 2) {
+        throw "API 1.4 fixture did not validate its definitions on install and return: $name"
+    }
+    if ($name -in 'groups', 'story-starts' -and -not ($output -cmatch '^ADDON_FOLK_ASSETS_PASS outfits=1 items=[1-9]')) {
+        throw "API 1.4 fixture did not validate its installed assets: $name"
+    }
+}
+
+$outputPath = [IO.Path]::GetTempFileName()
+$errorPath = [IO.Path]::GetTempFileName()
+try {
+    $powerShell = (Get-Command powershell.exe -ErrorAction Stop).Source
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $kit),
+        '-AddonRoot', ('"{0}"' -f (Join-Path $fixtures14 'field-refusals')), '-GameRoot', ('"{0}"' -f $GameRoot))
+    $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru `
+        -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath
+    $output = Get-Content -LiteralPath $outputPath -Encoding utf8
+    $errors = Get-Content -LiteralPath $errorPath -Raw -Encoding utf8
+    $output | Write-Output
+    if ($process.ExitCode -ne 1 -or $errors -notmatch 'add-on refused registration or callback:') {
+        throw 'API 1.4 field refusals did not fail the author kit.'
+    }
+    foreach ($field in @('nodes.greeting.choices[1].next', 'where.radius', 'skills.Carpentry', 'members[1].identity.gender',
+        'modDataKey', 'people[1].how', 'entry.steps[1].done')) {
+        $expected = '^\[LivingFellows/api\] fixture\.fields14: ' + [regex]::Escape($field) + ' '
+        if (@($output -cmatch $expected).Count -ne 1) {
+            throw "API 1.4 field refusal lost its exact diagnostic: $field"
+        }
+    }
+    Write-Output 'API_1_4_KIT_FIELD_REFUSALS_PASS fields=7'
 } finally {
     Remove-Item -LiteralPath $outputPath, $errorPath -Force
 }

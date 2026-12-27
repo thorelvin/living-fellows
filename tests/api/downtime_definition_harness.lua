@@ -9,7 +9,6 @@ local function check(value, description)
 end
 
 function require() return true end
-check(Host.preview("1.4"), "the preview opens 1.4 before any add-on")
 local author = assert(API.addon({ id = ".camp.habits", name = "Fixture", version = "1", api = "1.0" }))
 local faulty = assert(API.addon({ id = "faulty.candidate", name = "Faulty Fixture", version = "1", api = "1.0" }))
 local function definition(name, place, pose)

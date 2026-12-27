@@ -55,6 +55,9 @@ if phase == "removed" then
             "removed add-on work definitions are still bound")
         assert(SC.BaseLife.active() and not SC.BaseLife.job(savedOpenJob), "cold restore retained the orphan job")
     end
+    if seed and seed.quests then
+        assert(not SC.Quests.hasVisible(), "removed owners still have visible Notebook entries")
+    end
     assert(equal(seed, save()), "removing the add-on changed or lost its saved data")
     SC_ADDON_HARNESS_REPORT = "ADDON_KIT_REMOVAL_PASS"
     appendStatus(folkStatus)
@@ -66,6 +69,21 @@ if phase == "removed" then
     return
 end
 
+-- Check restored Notebook entries before author callbacks can set them again.
+if phase == "restored" and seed and seed.quests then
+    for _, row in ipairs(seed.quests) do
+        local record = kit.records[row.owner]
+        if record then
+            local expected = { name = row.name, state = row.state }
+            for key, value in pairs(row.data) do expected[key] = value end
+            local actual = record.handle.quests and record.handle.quests.get(row.name)
+            assert(equal(actual, expected), "re-enabling lost Notebook entry " .. row.owner .. ":" .. row.name)
+        end
+    end
+end
+
+-- Give actual game.ready listeners a slice before checking runtime refusals.
+if SC_ADDON_KIT_EVENTS then SC_ADDON_KIT_EVENTS(getTimestampMs(), 100) end
 checkRefusals()
 kit.collectFolk()
 local registered, jobs, activities, searches = 0, 0, 0, 0
@@ -104,6 +122,13 @@ for id, record in pairs(kit.records) do
             end
         end
     end
+    if phase == "restored" and record.root then
+        local entry = seed and seed.addons[id]
+        local expected = {}
+        for key, value in pairs(record.defaults) do expected[key] = value end
+        for key, value in pairs(entry and entry.data or {}) do expected[key] = value end
+        assert(equal(expected, record.root), "re-enabling lost save.data for " .. id)
+    end
     if phase == "restored" and record.restored then
         local entry = seed and seed.addons[id]
         assert(entry and record.restored.calls == 1 and equal(entry.data, record.restored.data),
@@ -116,6 +141,7 @@ if phase == "restored" then
     SC_ADDON_HARNESS_REPORT = "ADDON_KIT_RESTORE_PASS"
     appendStatus(Folk.restored(seedWorld))
     appendStatus(Search.restored(seedWorld))
+    appendStatus(SC_ADDON_KIT_DEFINITIONS14.collect())
     if perimeter then
         assert(savedOpenJob and not SC.BaseLife.job(savedOpenJob), "reinstall revived the removed job")
         assert(not jobInWorld(seedWorld, savedOpenJob), "removed save still contains the open job")
@@ -229,6 +255,17 @@ local lifecycleSamples = {
         source = "example.kit", outcome = "spawned", id = "sc-kit-person" },
     ["person.left"] = { id = "sc-kit-person", source = "example.kit", reason = "addon_missing", at = SC_TEST_CLOCK },
     ["person.died"] = { id = "sc-kit-person", source = "example.kit", at = SC_TEST_CLOCK },
+    ["relationship.changed"] = { id = "sc-kit-companion", trust = 10, bond = 10, tier = "ally" },
+    ["inventory.transferred"] = { id = "sc-kit-companion", receipt = "kit", toPerson = {}, toPlayer = { "Base.Bandage" } },
+    ["move.finished"] = { id = "sc-kit-companion", handle = "kit", outcome = "arrived" },
+    ["move.reached"] = { id = "sc-kit-companion", handle = "kit", point = 1, round = 1 },
+    ["place.entered"] = { handle = "kit", x = 100, y = 100, z = 0 },
+    ["escort.finished"] = { id = "sc-kit-person", handle = "kit", outcome = "arrived" },
+    ["standoff.finished"] = { handle = "kit", outcome = "paid", people = { "sc-kit-person" }, items = {} },
+    ["scenario.started"] = { name = "kit", people = {} },
+    ["quest.dropped"] = { name = "kit" },
+    ["clear.finished"] = { handle = "kit", outcome = "cleared", removed = 0, left = 0 },
+    ["dialogue.closed"] = { id = "sc-kit-companion", name = "kit", reason = "finished" },
 }
 local workKinds = {
     ["job.started"] = "sort", ["job.finished"] = "sort",
@@ -258,7 +295,15 @@ for _, name in ipairs(names) do
             payload[key] = value
         end
     end
-    SC.Lifecycle.notify(name, payload)
+    if contract.audience == "owner" then
+        for id, record in pairs(kit.records) do
+            if record.events[name] and record.events[name].calls == 0 then
+                SC.Lifecycle.notify(name, payload, { owner = id })
+            end
+        end
+    else
+        SC.Lifecycle.notify(name, payload)
+    end
 end
 for _ = 1, 32 do
     SC_TEST_CLOCK = SC_TEST_CLOCK + 1
@@ -300,8 +345,13 @@ if repair then
         and returned.payload.category == departed.payload.category and returned.payload.outcome == "returned",
         "repair supplies did not receive the real Search lifecycle events")
 end
+local definitions14 = SC_ADDON_KIT_DEFINITIONS14.collect()
 local store = save()
 for id, record in pairs(kit.records) do
+    if record.root and not equal(record.root, {}) then
+        assert(store and store.addons[id] and equal(store.addons[id].data, record.root),
+            "add-on save.data did not commit: " .. id)
+    end
     if record.saved then
         assert(store and store.addons[id] and record.saved.calls == 1,
             "add-on save section did not commit: " .. id)
@@ -312,6 +362,7 @@ checkRefusals()
 SC_ADDON_HARNESS_REPORT = SCVoiceTextDump.report(kit.rows)
     .. "\nADDON_KIT_SCENARIO_PASS events=" .. eventCount .. " tasks=" .. taskCount
 appendStatus(localized)
+appendStatus(definitions14)
 appendStatus(folkStatus)
 appendStatus(searchStatus)
 local folkAssets = kit.folkAssets()

@@ -1,0 +1,4 @@
+name=Zombie Pen
+id=LFExampleZombiePen
+modversion=1.0.0
+require=\LivingFellows

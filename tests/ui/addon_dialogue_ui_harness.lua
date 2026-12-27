@@ -64,7 +64,6 @@ local stranger = person("sc-stranger", { source = "ui.a1", stranger = true }, "B
 local translated = {}
 function getText(key) return translated[key] or key end
 
-check(Host.preview("1.4"), "the preview opens 1.4")
 local addon = assert(API.addon({ id = "ui.a1", name = "Window", version = "1", api = "1.4" }))
 local heard = {}
 check(addon.events.on("dialogue.closed", function(data) heard[#heard + 1] = data end), "the add-on listens")

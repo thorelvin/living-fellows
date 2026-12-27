@@ -102,7 +102,10 @@ local function busy(actor)
     if select(1, U().call(actor, "isMoving")) == true then return true end
     local supervisor, native = SC.ActionSupervisor, SC.NativeActions
     if supervisor and supervisor.peekOwner and supervisor.peekOwner(actor) ~= nil then return true end
-    return native and native.activityStatus and native.activityStatus(actor) ~= "none" or false
+    if not native then return false end
+    if native.activityStatus and native.activityStatus(actor) ~= "none" then return true end
+    -- The short pause between two actions refuses the next one, and is soon over.
+    return native.pacingStatus ~= nil and native.pacingStatus(actor) == true
 end
 
 function Control.order(id, name)

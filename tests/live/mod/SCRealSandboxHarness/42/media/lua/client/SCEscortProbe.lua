@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- Disposable clone only. API 1.4 escorts on a real stranger. When the run's
--- config asks for this probe, a test add-on registers on the 1.4 preview as
+-- config asks for this probe, a test add-on registers on 1.4 as
 -- the game loads, spawns its own stranger, and escorts them to a spot 5 to 16 m
 -- down a clear line. The player is placed at the spot; the stranger walks after the
 -- player through LF's own follow, arrives, becomes a stranger holding the
@@ -28,13 +28,13 @@ end
 local addon, registerFailure
 if configured("escort_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
+    if SC and SC.API and SC.API.supports("1.4") then
         local okay, value, reason = pcall(SC.API.addon,
             { id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
     else
-        registerFailure = "preview_unavailable"
+        registerFailure = "api_unavailable"
     end
 end
 

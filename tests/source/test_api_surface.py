@@ -12,6 +12,7 @@ import sys
 from custody_registrations import tokenize
 from test_config_contract import lua_string
 from test_job_types import LuaSource, registry_entries
+from api14_source import check_api14_source
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -158,7 +159,9 @@ def check_naming(declarations):
             raise ValueError(f"{name}: enum values must be lowercase and unique")
         reasons = entry.get("reasons")
         if reasons is not None and (not isinstance(reasons, list)
-                or any(not isinstance(reason, str) or not REFUSAL.fullmatch(reason) for reason in reasons)
+                or any(not isinstance(reason, str) or not (REFUSAL.fullmatch(reason)
+                        or entry["added"] == "1.4" and re.fullmatch(r"[a-z]+(?:_[a-z]+)*", reason))
+                    for reason in reasons)
                 or len(set(reasons)) != len(reasons)):
             raise ValueError(f"{name}: refusal reasons must use <thing>_<state>")
         if kind == "topics":
@@ -262,11 +265,14 @@ def runtime_catalog(declarations):
             if event.get("public") is not True or ("payload" in descriptor
                     and event.get("payload") != descriptor["payload"]):
                 raise ValueError(f"{name}: public payload order differs from SCLifecycle")
+            if descriptor["added"] == "1.4" and descriptor.get("audience") != event.get("audience"):
+                raise ValueError(f"{name}: public event audience differs from SCLifecycle")
             if set(event.get("additions", [])) != set(descriptor.get("additions", {})):
                 raise ValueError(f"{name}: versioned payload fields differ from SCLifecycle")
     if events:
         lines.append("    events = {")
-        lines.extend(f"        [{quote(name)}] = true," for name in events)
+        lines.extend(f"        [{quote(name)}] = {4 if declarations['events', name]['added'] == '1.4' else 'true'},"
+                     for name in events)
         lines.append("    },")
     roles = declarations.get(("records", "CampRole"), {}).get("values")
     if roles is not None:
@@ -416,7 +422,14 @@ def markdown(records):
             for field, value in entry.items():
                 if field == "added" or value == []:
                     continue
-                lines.append(f"**{field.title()}**")
+                heading = {
+                    "fields14": "Fields added in 1.4",
+                    "values14": "Values added in 1.4",
+                    "reasons14": "Reasons added in 1.4",
+                    "detail14": "API 1.4 behavior",
+                    "presentSince": "Present on handles declaring",
+                }.get(field, field.title())
+                lines.append(f"**{heading}**")
                 lines.append("")
                 if isinstance(value, dict):
                     for key, detail in sorted(value.items()):
@@ -431,12 +444,19 @@ def markdown(records):
     return "\n".join(lines)
 
 
-PREVIEW_CALL = re.compile(r"Host\s*[.:]\s*preview\b|\[\s*[\"']preview[\"']\s*\]")
+PREVIEW_CALL = re.compile(r"\b(?:Host|ApiHost)\s*[.:]\s*preview\b|\[\s*[\"']preview[\"']\s*\]")
 
 
 def check_preview_hook(project=PROJECT):
     """Host.preview opens the next API version for tests; no shipped file calls it."""
     payload = project / "LivingFellows"
+    published = re.compile(r'\bpreview\s*\(\s*["\']1\.4["\']|\[\s*["\']preview["\']\s*\]\s*\(\s*["\']1\.4["\']')
+    test_hook = re.compile(r"\b(?:Host|host|ApiHost|H)\s*[.:]\s*preview\b")
+    hook_checks = project / "tests/api/api_save_data_harness.lua"
+    for path in sorted((project / "tests").rglob("*.lua")):
+        code = "\n".join(line.split("--", 1)[0] for line in path.read_text(encoding="utf-8").splitlines())
+        if published.search(code) or path != hook_checks and test_hook.search(code):
+            raise ValueError(f"{path.relative_to(project).as_posix()}: register for public API 1.4")
     for path in sorted(payload.rglob("*.lua")):
         text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
@@ -459,6 +479,7 @@ def main():
         declarations = load_descriptor(args.descriptor)
         check_naming(declarations)
         check_preview_hook()
+        check_api14_source(PROJECT, declarations)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)
             check_history(published, declarations)

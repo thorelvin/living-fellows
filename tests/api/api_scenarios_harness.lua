@@ -171,7 +171,6 @@ local function saved()
 end
 
 -- Definitions.
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
 local one = assert(API.addon({ id = "sc.one", name = "Stories one", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "sc.two", name = "Stories two", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "sc.old", name = "Stories old", version = "1", api = "1.3" }))

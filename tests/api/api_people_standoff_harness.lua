@@ -52,7 +52,6 @@ local settled = {}
 SC.BanditEncounter = { settle = function(scene, state) settled[#settled + 1] = state end }
 SC.BanditToll = { forgetRuntime = function() end }
 
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
 local one = assert(API.addon({ id = "sp.one", name = "Standoff one", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "sp.two", name = "Standoff two", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "sp.old", name = "Standoff old", version = "1", api = "1.3" }))
@@ -188,4 +187,4 @@ drain()
 check(#heardOne == 3 and select(2, one.people.standoffStatus(third)) == "addon_disabled",
     "a disabled add-on's standoff ends interrupted addon_disabled without an event")
 
-assert(checks == 48, "api standoff checks ran: " .. checks)
+assert(checks == 47, "api standoff checks ran: " .. checks)

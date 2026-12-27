@@ -3,13 +3,11 @@
 -- every function and event of Living Fellows API 1.4 (which keeps every
 -- 1.0 to 1.3 call) on its own test people, a companion and a stranger it
 -- spawns, and shows PASS, FAIL, SKIP or WAIT with the reason for each.
--- 1.4 calls that are planned but not built yet have rows that say so.
 --
 -- This file registers the bench, keeps the results and runs the tests one
 -- at a time from its own tick. LFApiTestBenchDefine.lua makes every
 -- definition at file load; LFApiTestBenchCases.lua holds the tests;
 -- LFApiTestBenchPanel.lua is the window. Not shipped to players.
-require "LFApiTestBenchPreview"
 local API = require "LivingFellowsAPI"
 if not API then return end
 
@@ -43,20 +41,9 @@ function B.player()
     if player and not player:isDead() then return player end
 end
 
--- Registration as API 1.4: published, or the preview this file opened.
--- A second 1.4 add-on holds the save.section test, since an add-on has one
--- save section and the bench's own is save.data.
-local preview = LFApiTestBenchPreview
-B.published14 = API.supports("1.4") == true
-B.previewOpen = preview ~= nil and preview.opened == true
-B.api14 = B.published14 or B.previewOpen
+-- A second add-on holds the save.section test because the bench uses save.data.
+B.api14 = API.supports("1.4") == true
 B.apiAsked = "1.4"
-if not B.api14 then
-    B.unavailable = "API 1.4 is not open: another add-on registered before the bench. "
-        .. "Load the bench before other Living Fellows add-ons."
-    print("[LF API Bench] " .. B.unavailable)
-    return
-end
 local lf, reason, path = API.addon {
     id = B.id, name = "LF API Test Bench", version = B.version, api = "1.4",
 }
@@ -148,7 +135,7 @@ end
 -- Events --------------------------------------------------------------
 
 -- Required and optional fields of each public payload (docs/api/reference.md
--- and the 1.4 preview). A payload missing a required field, or with a field
+-- through 1.4). A payload missing a required field, or with a field
 -- of the wrong type, fails that event's row.
 local S, N, T, F = "string", "number", "table", "boolean"
 B.eventOrder = {
@@ -325,7 +312,7 @@ local function begin(id)
     local case = B.cases[id]
     if not case then return nil end
     if case.since == "1.4" and not B.api14 then
-        B.set(id, "skip", "needs API 1.4; the preview was closed when the bench loaded")
+        B.set(id, "skip", "needs API 1.4; the installed version does not support it")
         return nil
     end
     if case.risky and not B.options[case.risky] then
@@ -538,8 +525,7 @@ function B.reportText()
     local counts = B.summary()
     local lines = {
         "LF API Test Bench report",
-        "Living Fellows API " .. tostring(API.version) .. "; the bench runs API 1.4"
-            .. (B.published14 and "" or " (preview)"),
+        "Living Fellows API " .. tostring(API.version) .. "; the bench runs API 1.4",
         "PASS " .. counts.pass .. ", FAIL " .. counts.fail .. ", SKIP " .. counts.skip
             .. ", WAIT " .. counts.wait .. ", NOT RUN " .. counts.idle,
         "",

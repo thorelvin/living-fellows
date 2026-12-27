@@ -15,7 +15,9 @@ from typing import Iterable
 LINE_BYTES = 189
 LABEL_BYTES = 48
 LABELS = frozenset({"folk-menu", "folk-name", "jobs-label", "downtime-label", "supply-label",
-                    "orders-label", "interactions-label"})
+                    "orders-label", "interactions-label", "dialogue-topic", "group-label", "scenario-label"})
+TEXT_LIMITS = {"scenario-description": 400, "quest-title": 64, "quest-text": 400,
+               "quest-giver": 96, "quest-place": 96, "quest-step": 120}
 BLANK_SPACES = frozenset({0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000})
 WARN_WORD_COUNT = 18
 FAIL_WORDS = frozenset({
@@ -139,7 +141,7 @@ def read_dump(path: Path) -> list[VoiceLine]:
 def check_shape(row: VoiceLine, value: str, label: str) -> list[Finding]:
     findings: list[Finding] = []
     text_kind = "label" if row.voice in LABELS else "line"
-    maximum = LABEL_BYTES if row.voice in LABELS else LINE_BYTES
+    maximum = LABEL_BYTES if row.voice in LABELS else TEXT_LIMITS.get(row.voice, LINE_BYTES)
     codes = tuple(map(ord, value))
     if all(code in BLANK_SPACES for code in codes):
         findings.append(Finding("ERROR", "empty_line", label, f"{text_kind} is empty"))

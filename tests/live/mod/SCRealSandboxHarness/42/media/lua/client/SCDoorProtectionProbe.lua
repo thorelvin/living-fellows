@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- Disposable clone only. API 1.4 door protection (Q6b0) on the real map. A
--- test add-on registers on the 1.4 preview as the game loads. The harness
+-- test add-on registers on 1.4 as the game loads. The harness
 -- picks a real building 15 to 40 m from the player (one with a double door if
 -- any is near), opens one unseen outside door, protects the building and
 -- checks every door and window it holds: locked, strengthened, the open door
@@ -38,13 +38,13 @@ end
 local addon, registerFailure
 if configured("door_protection_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
+    if SC and SC.API and SC.API.supports("1.4") then
         local okay, value, reason = pcall(SC.API.addon,
             { id = "live.protect", name = "Live protect probe", version = "1", api = "1.4" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
     else
-        registerFailure = "preview_unavailable"
+        registerFailure = "api_unavailable"
     end
 end
 

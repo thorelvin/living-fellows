@@ -99,7 +99,6 @@ local function loggedText(...)
     return false
 end
 
-check(Host.preview("1.4"), "the preview opens 1.4")
 local addons = {}
 for index = 1, 5 do
     addons[index] = assert(API.addon({ id = "tp.a" .. index, name = "Topic add-on " .. index, version = "1", api = "1.4" }))

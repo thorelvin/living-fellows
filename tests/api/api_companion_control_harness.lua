@@ -70,7 +70,11 @@ SC.Senses = { cached = function(value, runtime)
     return { threatCount = threats[value] or 0 }
 end }
 SC.ActionSupervisor = { peekOwner = function(value) return owners[value] end }
-SC.NativeActions = { activityStatus = function(value) return activity[value] or "none" end }
+local pausing = {}
+SC.NativeActions = {
+    activityStatus = function(value) return activity[value] or "none" end,
+    pacingStatus = function(value) return pausing[value] == true end,
+}
 local arrived, held, routes, routeReads = {}, {}, {}, 0
 SC.Decision = { arrivedMoveSerial = function(value) return arrived[value], held[value] end }
 SC.Navigation = { status = function(value)
@@ -104,8 +108,7 @@ SC.Commands = {
 }
 local function last() return issued[#issued] end
 
--- Add-ons: two on the 1.4 preview, one on 1.3.
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
+-- Add-ons: two on 1.4, one on 1.3.
 local one = assert(API.addon({ id = "cc.one", name = "Control one", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "cc.two", name = "Control two", version = "1", api = "1.4" }))
 local three = assert(API.addon({ id = "cc.three", name = "Control three", version = "1", api = "1.4" }))
@@ -220,6 +223,10 @@ mate.moving, owners[mate] = nil, { owner = "work" }
 check(select(2, one.companions.emote(mate.id, "wavehi")) == "companion_busy", "no emote mid-action")
 owners[mate], activity[mate] = nil, "active"
 check(select(2, one.companions.emote(mate.id, "wavehi")) == "companion_busy", "no emote in a native activity")
+activity[mate], pausing[mate] = nil, true
+check(select(2, one.companions.emote(mate.id, "wavehi")) == "companion_busy",
+    "the short pause after an action is busy, not a refusal")
+pausing[mate] = nil
 activity[mate], mate.refuseEmote = nil, true
 check(select(2, one.companions.emote(mate.id, "wavehi")) == "emote_refused", "LF's action path can refuse")
 mate.refuseEmote = nil

@@ -11,9 +11,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-ApiTestBen
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-ApiTestBench.ps1 -Uninstall
 ```
 
-Enable **LF API Test Bench** in the mod list, below Living Fellows and above any
-other Living Fellows add-on. API 1.4 is still a preview: the bench opens it,
-and that works only before the first add-on registers.
+Enable **LF API Test Bench** alongside Living Fellows. The bench requires API 1.4.
 
 ## Use
 

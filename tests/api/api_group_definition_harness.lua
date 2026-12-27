@@ -49,7 +49,6 @@ SC.Background = { normalizeProfession = function(value)
     return (value == "nurse" or value == "carpenter") and value or nil
 end }
 
-check(Host.preview("1.4"), "the 1.4 preview opens before the first add-on")
 local old = assert(API.addon { id = "old.camp", name = "Old", version = "1", api = "1.3" })
 local new = assert(API.addon { id = "new.camp", name = "New", version = "1", api = "1.4" })
 check(old.groups == nil, "a 1.3 add-on has no lf.groups")

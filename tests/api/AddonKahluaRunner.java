@@ -96,6 +96,18 @@ public final class AddonKahluaRunner {
         return target;
     }
 
+    /** The skill IDs the installed game knows, so the kit accepts and refuses the same names. */
+    private KahluaTable perks() throws Exception {
+        KahluaTable known = platform.newTable();
+        for (var field : Class.forName("zombie.characters.skills.PerkFactory$Perks").getFields()) {
+            Object perk = field.get(null);
+            if (perk == null || Set.of("MAX", "None").contains(field.getName())) continue;
+            known.rawset(perk.getClass().getMethod("getId").invoke(perk), Boolean.TRUE);
+        }
+        if (known.isEmpty()) throw new AssertionError("The installed game lists no skills");
+        return known;
+    }
+
     private void boot(List<Path> addons, String scenario) throws Exception {
         Path payload = project.resolve(MOD_LUA);
         Path coreFixture = project.resolve("tests/core/core_fixture.lua");
@@ -115,8 +127,13 @@ public final class AddonKahluaRunner {
                 }
                 return 0;
             });
+            environment.rawset("SC_ADDON_KIT_PERKS", perks());
+            execute(fixtures.resolve("kit_perks.lua"));
             AddonKitTranslations.mount(platform, environment, game, project.resolve("LivingFellows"), addons);
             execute(fixtures.resolve("voice_text_dump.lua"));
+            if (!"-".equals(scenario) && fixtures.resolve("kit_scenario.lua").equals(Path.of(scenario).toRealPath())) {
+                execute(fixtures.resolve("kit_assets.lua"));
+            }
             Object world = environment.rawget("SC_ADDON_KIT_WORLD");
             if (world != null) environment.rawset("SC_TEST_GLOBAL_MOD_DATA", copy(world));
         }
@@ -177,6 +194,7 @@ public final class AddonKahluaRunner {
             Path scenarioFile = Path.of(scenario).toRealPath();
             if ("kit".equals(mode) && fixtures.resolve("kit_scenario.lua").equals(scenarioFile)) {
                 execute(fixtures.resolve("kit_world.lua"));
+                execute(fixtures.resolve("kit_definitions14.lua"));
                 execute(fixtures.resolve("kit_folk.lua"));
                 execute(fixtures.resolve("kit_search.lua"));
             }

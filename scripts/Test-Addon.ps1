@@ -19,6 +19,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $log = [IO.Path]::GetTempFileName()
 try {
+    # The stock runner exercises 1.4 definitions; the same text and asset passes check its report.
     # Write each native log line as it arrives so a failed boot keeps the exact refusal.
     $writer = [IO.StreamWriter]::new($log, $false, [Text.UTF8Encoding]::new($false))
     try {

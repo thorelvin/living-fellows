@@ -388,4 +388,24 @@ for path in release_files:
     require("SCRealSandboxHarness" not in path.read_text(encoding="utf-8"),
             f"private harness leaked into release surface: {path.name}")
 
+compat_probe = (LUA.parent / "SCApiCompatProbe.lua").read_text(encoding="utf-8")
+require("[string[]]$WithAddons" in runner
+        and "$addonDir.StartsWith($projectPrefix" in runner
+        and "Join-Path $addonDir '42/mod.info'" in runner
+        and "Copy-Item -LiteralPath $addonMods[$addonId]" in runner
+        and "$modText = Add-ModEntry $modText $addonId" in runner,
+        "the runner must validate, copy and enable project add-on folders")
+require("[switch]$ApiCompatProbe" in runner and "[switch]$ApiCompatRemoved" in runner
+        and "if ($ApiCompatRemoved) { $LivingFellowsOnly = [switch]$true }" in runner
+        and "api_compat_probe=" in runner and "api_compat_removed=" in runner
+        and "SCRealSandboxHarnessProbes.SCApiCompatProbe = Probe" in compat_probe
+        and 'externalProbe("SCApiCompatProbe"' in lua and 'setPhase("api_compat_removed"' in lua,
+        "API compatibility must exercise installed and removed stages")
+require("SC.UIAddonList.build" in compat_probe and "SC.ApiHost.isActive" in compat_probe
+        and "SC.ApiHost.refusedAddons" in compat_probe
+        and 'ModData.get("LF_AddonsV1")' in compat_probe
+        and "Living Fellows errors after add-on removal" in runner,
+        "API compatibility must cover Support, activation, saved sections and removal errors")
+
+
 print(f"LIVE_HARNESS_STATIC_PASS assertions={checks}")

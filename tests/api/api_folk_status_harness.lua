@@ -152,7 +152,6 @@ check(third.state == "active" and third.met == true and third.person == "sc-p1" 
 check(SC.AddonFolk.status("t.folk:none") == nil, "no record, no status")
 
 -- The facade: 1.4 only, the add-on's own Folk by local name.
-check(Host.preview("1.4"), "the preview opens 1.4")
 local one = assert(API.addon({ id = "t.folk", name = "One", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "u.folk", name = "Two", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "v.folk", name = "Old", version = "1", api = "1.3" }))

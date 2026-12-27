@@ -50,7 +50,6 @@ SCBridge.addonLocaleText = function(key)
 end
 SCBridge.addonTextLanguage = function() return language end
 local labelInput = { translate = labelKey }
-assert(Host.preview("1.4"))
 local author = assert(API.addon({ id = "example.downtime", name = "Downtime fixture", version = "1", api = "1.0" }))
 assert(author.downtime.define({
     name = name, label = labelInput, family = "habits", place = "seat", pose = "work_hands",

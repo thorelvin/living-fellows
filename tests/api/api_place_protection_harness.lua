@@ -225,7 +225,6 @@ garage[1].following, garage[2].previous, garage[2].following, garage[3].previous
 
 -- Add-ons ---------------------------------------------------------------------
 
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
 local addons = {}
 for index = 1, 6 do
     addons[index] = assert(API.addon({ id = "pp.a" .. index, name = "Protect " .. index, version = "1", api = "1.4" }))

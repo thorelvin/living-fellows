@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: MIT
+"""Compare the 1.4 reference with the Lua validators and refusal sites."""
+
+from pathlib import Path
+import re
+
+
+# Each entry identifies a record and the Lua field-set tables used by its validator.
+FIELDS = {
+    "DialogueDefinition": ("SCApiDialogueDefinitions", "definitionFields"),
+    "DialogueNode": ("SCApiDialogueDefinitions", "nodeFields"),
+    "DialogueChoice": ("SCApiDialogueDefinitions", "choiceFields"),
+    "DialogueTopic": ("SCApiDialogueDefinitions", "topicFields"),
+    "FolkDefinition": ("SCFolkDefinition", "fields"),
+    "FolkPlacement": ("SCFolkDefinition", "placementFields"),
+    "FolkMenuChoice": ("SCFolkDefinition", "choiceFields"),
+    "FolkRoute": ("SCFolkDefinition", "routeFields"),
+    "FolkRoutePoint": ("SCFolkDefinition", "routePointFields"),
+    "FolkRouteHours": ("SCFolkDefinition", "hoursFields"),
+    "StartingRelationship": ("SCFolkDefinition", "relationshipFields"),
+    "PersonSpawnRequest": ("SCPeople", "requestFields"),
+    "PersonIdentity": ("SCPeopleSetup", "identityFields"),
+    "PersonAppearance": ("SCPeopleSetup", "appearanceFields"),
+    "PersonSpawnWeapon": ("SCPeopleSetup", "weaponFields"),
+    "JobDefinition": ("LivingFellowsAPI", "jobFields"),
+    "GroupDefinition": ("SCGroupDefinition", "fields"),
+    "GroupMember": ("SCGroupDefinition", "memberFields"),
+    "GroupIdentity": ("SCGroupDefinition", "identityFields"),
+    "GroupPlacement": ("SCGroupDefinition", "whereFields"),
+    "NpcDefinition": ("SCApiNpcDefinitions", "FIELDS"),
+    "ScenarioDefinition": ("SCApiScenarioDefinitions", "FIELDS"),
+    "ScenarioPerson": ("SCApiScenarioDefinitions", "PERSON_FIELDS"),
+    "QuestEntry": ("SCQuests", "fields"),
+    "QuestStep": ("SCQuests", "stepFields"),
+    "EscortTarget": ("SCPeopleEscort", "TARGET_FIELDS"),
+    "StandoffDemand": ("SCAddonStandoff", "DEMAND_FIELDS"),
+    "DowntimeDefinition": ("LivingFellowsAPI", "downtimeFields downtimeFields14"),
+}
+
+
+# Public call to implementation and the helpers whose refusal codes it forwards.
+# The Api wrappers are added below wherever method names agree.
+CALLS = {
+    "companions.moveTo": ("SCCompanionControl", "Control.moveTo companion"),
+    "companions.moveStatus": ("SCCompanionControl", "Control.moveStatus"),
+    "companions.stopMove": ("SCCompanionControl", "Control.stopMove"),
+    "companions.order": ("SCCompanionControl", "Control.order companion"),
+    "companions.emote": ("SCCompanionControl", "Control.emote person"),
+    "companions.adjust": ("SCCompanionAdjust", "Adjust.adjust"),
+    "inventory.list": ("SCCompanionExchange", "Exchange.list companion"),
+    "inventory.exchange": ("SCCompanionExchange", "Exchange.exchange companion normalize"),
+    "inventory.status": ("SCCompanionExchange", "Exchange.status"),
+    "places.watch": ("SCPlaces", "Places.watch"),
+    "places.unwatch": ("SCPlaces", "Places.unwatch"),
+    "places.describe": ("SCPlaces", "Places.describe"),
+    "places.clear": ("SCPlaceClearing", "Clearing.start open"),
+    "places.clearStatus": ("SCPlaceClearing", "Clearing.status"),
+    "places.protect": ("SCPlaceProtection", "Protect.start Protect.begin"),
+    "places.release": ("SCPlaceProtection", "Protect.release"),
+    "places.protectStatus": ("SCPlaceProtection", "Protect.status"),
+    "people.escort": ("SCPeopleEscort", "Escort.start"),
+    "people.escortStatus": ("SCPeopleEscort", "Escort.status"),
+    "people.stopEscort": ("SCPeopleEscort", "Escort.stop"),
+    "people.standoff": ("SCAddonStandoff", "Standoff.start checkPerson"),
+    "people.standoffStatus": ("SCAddonStandoff", "Standoff.status"),
+    "people.stopStandoff": ("SCAddonStandoff", "Standoff.stop"),
+    "people.leave": ("SCPeopleStrangers", "Strangers.leave"),
+    "dialogue.define": ("SCApiDialogueDefinitions", "Definitions.define Definitions.copy copyChoice copyNode copyLines copyTopic copyText"),
+    "dialogue.open": ("SCAddonDialogue", "Dialogue.open refusal"),
+    "groups.define": ("LivingFellowsAPI", "registerGroup"),
+    "groups.get": ("SCApiGroups", "Api.get"),
+    "folk.get": ("SCApiFolk", "Api.get"),
+    "folk.define": ("LivingFellowsAPI", "registerFolk"),
+    "npcs.define": ("SCApiNpcDefinitions", "define"),
+    "npcs.status": ("SCApiNpcDefinitions", "status"),
+    "player.think": ("SCAddonPlayer", "Player.think"),
+    "player.hurt": ("SCAddonPlayer", "Player.hurt"),
+    "scenarios.define": ("SCApiScenarioDefinitions", "define"),
+    "scenarios.current": ("SCApiScenarioDefinitions", "current"),
+    "save.data": ("LivingFellowsAPI", "saveData"),
+    "jobs.define": ("LivingFellowsAPI", "registerJob"),
+    "downtime.define": ("LivingFellowsAPI", "registerDowntime"),
+    "quests.set": ("SCQuests", "Quests.set invalid commit"),
+    "quests.finish": ("SCQuests", "Quests.finish finish invalid commit"),
+    "quests.remove": ("SCQuests", "Quests.remove invalid commit"),
+    "quests.get": ("SCQuests", "Quests.get invalid"),
+    "quests.list": ("SCQuests", "Quests.list"),
+}
+
+WRAPPERS = {
+    "companions": ("SCApiCompanionControl", "Api"),
+    "places": ("SCApiPlaces", "Api"),
+    "people": ("SCApiPeopleEscort", "Api"),
+    "player": ("SCApiPlayer", "Api"),
+    "inventory": ("SCApiInventory", "Inventory"),
+}
+
+LOOKUPS = {
+    "inventory.exchange": ("SCCompanionExchange", "publicReasons"),
+    "places.protect": ("SCPlaceProtection", "HOUSE_REASONS"),
+}
+
+# A successful second result or a secondary diagnostic, rather than a refusal.
+NON_REFUSALS = {
+    "pending",  # A status is pending in the first result. Exchange keeps pending as a refusal.
+    "unknown",  # Receipt status.
+    "not_offered",  # Scenario state.
+    "floor",  # Internal dialogue readiness detail.
+    "request",  # Internal validation path returned by normalizers.
+}
+
+FUNCTION = re.compile(r"(?m)^(?:local )?function ([\w.]+)\(")
+CODE = r'"([a-z][a-z0-9]*(?:_[a-z0-9]+)*)"'
+
+
+def check_api14_source(project: Path, declarations):
+    lua = project / "LivingFellows/42/media/lua"
+
+    def source(module):
+        for layer in ("shared", "client"):
+            path = lua / layer / (module + ".lua")
+            if path.is_file():
+                return re.sub(r"(?m)--[^\n]*", "", path.read_text(encoding="utf-8"))
+        raise ValueError(f"missing API source module {module}")
+
+    def literal_table(module, variable):
+        match = re.search(rf"\b{variable}\s*=\s*\{{([^{{}}]*)\}}", source(module), re.S)
+        if not match:
+            raise ValueError(f"{module}.{variable}: missing validator table")
+        return match.group(1)
+
+    for name, (module, tables) in FIELDS.items():
+        accepted = set()
+        for table in tables.split():
+            accepted.update(re.findall(r"\b(\w+)\s*=\s*true\b", literal_table(module, table)))
+        if name == "PersonSpawnRequest":
+            accepted.remove("owner")  # The handle inserts its own owner and rejects authors supplying it.
+        entry = declarations["records", name]
+        declared = set(entry.get("fields", {})) | set(entry.get("fields14", {}))
+        if accepted != declared:
+            raise ValueError(f"{name}: missing fields {sorted(accepted - declared)}, "
+                             f"extra fields {sorted(declared - accepted)}")
+
+    ready = source("SCApiEvents").split("local function addReadyFacts(", 1)[1].split("\nend", 1)[0]
+    if set(re.findall(r"\bdata\.(\w+)\s*=", ready)) != set(declarations["events", "game.ready"]["fields14"]):
+        raise ValueError("game.ready: the 1.4 payload fields differ from the event copier")
+
+    def codes(module, names):
+        code = source(module)
+        chunks = {}
+        matches = list(FUNCTION.finditer(code))
+        for index, match in enumerate(matches):
+            stop = matches[index + 1].start() if index + 1 < len(matches) else len(code)
+            # A top-level local assignment following the function is separate.
+            chunks[match[1]] = code[match.end():stop].split("\nend", 1)[0]
+        found = set()
+        for name in names.split():
+            if name not in chunks:
+                raise ValueError(f"{module}: missing refusal source {name}")
+            body = chunks[name]
+            found.update(re.findall(r"\breturn\s+(?:nil|false|refused)\s*,\s*" + CODE, body))
+            found.update(re.findall(r"\breturn\s+refuse\(\s*" + CODE, body))
+            found.update(re.findall(r"\bfieldFailure\([^()\n]*?,\s*(?:false|nil)\s*,\s*" + CODE, body))
+            found.update(re.findall(r"\breturn\s+(?:nil|false)\s*,[^\n]*?\bor\s+" + CODE, body))
+        return found
+
+    for call, (module, methods) in CALLS.items():
+        found = codes(module, methods)
+        area, method = call.split(".")
+        wrapper = WRAPPERS.get(area)
+        if wrapper and call != "companions.adjust":
+            found.update(codes(wrapper[0], f"{wrapper[1]}.{method}"))
+        if call in LOOKUPS:
+            found.update(re.findall(r"=\s*" + CODE, literal_table(*LOOKUPS[call])))
+        if call == "dialogue.open":
+            # The readiness helper returns the refusal as its first result.
+            text = source("SCAddonDialogue").split("local function refusal(", 1)[1].split("\nend", 1)[0]
+            found.update(re.findall(r"\breturn\s+" + CODE, text))
+        if call in {"dialogue.define", "groups.define", "scenarios.define"}:
+            found.add("text_key_not_found")  # registrationText is shared by these validators.
+        if call == "groups.define":
+            found.add("group_definition_invalid")  # SCGroupDefinition.reject.
+        if call == "scenarios.define":
+            found.add("scenario_invalid")  # The local refusal helper supplies the fallback.
+        if call == "inventory.exchange":
+            # The code signals incomplete rollback as a refusal in the second result.
+            found = found - NON_REFUSALS | {"pending"}
+        else:
+            found -= NON_REFUSALS
+        declaration = declarations["functions", "lf." + call]
+        documented = set(declaration.get("reasons", [])) | set(declaration.get("reasons14", []))
+        if found - documented:
+            raise ValueError(f"lf.{call}: missing refusal codes {sorted(found - documented)}")
+
+    additions = {name[3:] for (kind, name), entry in declarations.items()
+                 if kind == "functions" and entry["added"] == "1.4"}
+    if additions - CALLS.keys():
+        raise ValueError(f"new calls have no refusal source: {sorted(additions - CALLS.keys())}")

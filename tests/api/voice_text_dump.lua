@@ -10,25 +10,25 @@ local function escape(value)
     end))
 end
 
-local function variant(value, where)
+local function variant(value, where, bytes)
     if type(value) == "string" then return escape(value), "", "" end
     local SC = LivingFellows
     local key = SC and SC.StableValue and SC.StableValue.addonTextKey(value)
     local catalog = key and SC_ADDON_KIT_CATALOG_FOR(key)
-    local english = catalog and SC.AddonText.english(value, 189)
+    local english = catalog and SC.AddonText.english(value, bytes or 189)
     assert(type(english) == "string", "invalid voice line at " .. where)
     return escape(english), catalog, escape(key)
 end
 
-function Dump.add(rows, corpus, topic, voice, index, value)
+function Dump.add(rows, corpus, topic, voice, index, value, bytes)
     local raw, clean = value, nil
     if type(value) == "table" and value.translate == nil then
         raw, clean = value[1], value.clean
     end
     local where = corpus .. "/" .. topic .. "/" .. voice .. "[" .. index .. "]"
-    local rawText, rawFile, rawKey = variant(raw, where)
+    local rawText, rawFile, rawKey = variant(raw, where, bytes)
     local cleanText, cleanFile, cleanKey = "", "", ""
-    if clean ~= nil then cleanText, cleanFile, cleanKey = variant(clean, where .. ".clean") end
+    if clean ~= nil then cleanText, cleanFile, cleanKey = variant(clean, where .. ".clean", bytes) end
     local fields = { corpus, topic, voice, tostring(index), rawText, clean == nil and "0" or "1", cleanText }
     if rawKey ~= "" or cleanKey ~= "" then
         fields[8], fields[9], fields[10], fields[11] = rawFile, rawKey, cleanFile, cleanKey

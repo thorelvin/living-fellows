@@ -36,7 +36,7 @@ end
 
 local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
-check(B.previewOpen and B.api14, "the bench did not open API 1.4")
+check(B.api14, "the bench did not register for API 1.4")
 check(B.lf.isActive() and B.lf2.isActive(), "a bench handle is not active")
 check(type(SC_ADDON_KIT_EVENTS) == "function", "the event scheduler is missing")
 SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
@@ -110,8 +110,7 @@ for _, id in ipairs(B.rows) do
     if case.plan == "all" and case.loadRow then
         print("[LivingFellows/api] BENCH_ROW " .. string.upper(result.status) .. " " .. id .. " - " .. result.detail)
         if result.status == "skip" then
-            check(string.find(result.detail, "planned, not built yet", 1, true) ~= nil
-                or string.find(result.detail, "still a preview", 1, true) ~= nil,
+            check(string.find(result.detail, "planned, not built yet", 1, true) ~= nil,
                 id .. " skipped without being a planned step: " .. result.detail)
             skipped = skipped + 1
         else

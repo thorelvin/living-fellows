@@ -21,7 +21,6 @@ local function count(value)
     return total
 end
 
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
 local new = assert(API.addon({ id = "rel.new", name = "Relationship new", version = "1", api = "1.4" }))
 local old = assert(API.addon({ id = "rel.old", name = "Relationship old", version = "1", api = "1.3" }))
 local heard = {}

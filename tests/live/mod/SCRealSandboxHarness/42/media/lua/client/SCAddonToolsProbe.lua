@@ -47,7 +47,7 @@ if mode and mode ~= "" then
         return realPrint(...)
     end
     local SC = LivingFellows
-    if SC and SC.ApiHost and SC.API and SC.ApiHost.preview("1.4") then
+    if SC and SC.API and SC.API.supports("1.4") then
         local okay, value, reason = pcall(SC.API.addon,
             { id = "live.tools", name = "Live tools probe", version = "1", api = "1.4" })
         addon = okay and value or nil
@@ -85,7 +85,7 @@ if mode and mode ~= "" then
             end }) }
         end
     else
-        registerFailure = "preview_unavailable"
+        registerFailure = "api_unavailable"
     end
 end
 

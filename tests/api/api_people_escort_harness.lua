@@ -74,8 +74,7 @@ SC.Places.describe = function(point)
     return words[point.x .. ":" .. point.y]
 end
 
--- Add-ons: three on the 1.4 preview, one on 1.3.
-check(Host.preview("1.4"), "the preview hook opens 1.4 before any add-on")
+-- Add-ons: three on 1.4, one on 1.3.
 local one = assert(API.addon({ id = "es.one", name = "Escort one", version = "1", api = "1.4" }))
 local two = assert(API.addon({ id = "es.two", name = "Escort two", version = "1", api = "1.4" }))
 local three = assert(API.addon({ id = "es.three", name = "Escort three", version = "1", api = "1.4" }))

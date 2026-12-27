@@ -182,6 +182,12 @@ function Probe.step(H, current, check, result, setPhase)
             if waited(60000) then return fail("load", "the bench add-on never became active") end
             return
         end
+        if H.config.api_compat_probe == "true" then
+            local compat = SCRealSandboxHarnessProbes.SCApiCompatProbe
+            if not compat or not compat.checkInstalled(SC, check) then
+                return fail("compat", "compatibility add-ons or Support rows missing")
+            end
+        end
         check("api_bench_loaded", B.api14 == true, "the bench runs API 1.4; " .. #B.rows .. " rows")
         local dropped, load = makeRoom(player)
         print("SC_API_BENCH|setup|made room: removed " .. dropped .. " items, now " .. load)
@@ -298,7 +304,7 @@ function Probe.step(H, current, check, result, setPhase)
         for _, line in ipairs(report) do
             if line:find("API health", 1, true) then print("SC_REAL_SANDBOX|NOTE|api_bench_health|" .. line) end
         end
-        setPhase("finish", current)
+        setPhase(H.config.api_compat_probe == "true" and "api_compat_stage" or "finish", current)
     end
 end
 
@@ -534,10 +540,30 @@ function Probe.watchOffers(SC, B, s)
     end
 end
 
+-- What keeps the bench stranger busy, logged when it changes.
+function Probe.traceStranger(SC, B, s)
+    local person = B.people and B.people.stranger
+    local record = person and person.id and SC.Registry.byId(person.id)
+    local actor = record and record.actor
+    if not actor then return end
+    local owner = SC.ActionSupervisor.peekOwner(actor)
+    local phase, by, name = SC.NativeActions.activityStatus(actor)
+    local pausing, pause = SC.NativeActions.pacingStatus(actor)
+    local line = "row=" .. tostring(B.current and B.current.id) .. "|moving=" .. tostring(actor:isMoving())
+        .. "|owner=" .. tostring(type(owner) == "table" and (owner.kind or owner.name or owner.id) or owner)
+        .. "|native=" .. tostring(phase) .. ":" .. tostring(by) .. ":" .. tostring(name)
+        .. "|pause=" .. tostring(pausing and pause.source or false)
+    if line ~= s.strangerLine then
+        s.strangerLine = line
+        print("SC_API_BENCH|stranger|" .. line)
+    end
+end
+
 -- What the bench companion is doing and carrying, logged when it changes.
 function Probe.trace(SC, B, s, current)
     if s.traceAt and current - s.traceAt < 1000 then return end
     s.traceAt = current
+    Probe.traceStranger(SC, B, s)
     local person = B.people and B.people.hand
     local id = person and person.id
     local record = id and SC.Registry.byId(id)
@@ -592,7 +618,6 @@ function Probe.judge(B, check)
             if row.status == "pass" then
                 passed = passed + 1
             elseif row.status == "skip" and (string.find(row.detail, "planned, not built yet", 1, true)
-                or string.find(row.detail, "still a preview", 1, true)
                 or ALLOWED_SKIPS[id] and string.find(row.detail, ALLOWED_SKIPS[id], 1, true)) then
                 skipped = skipped + 1
             else

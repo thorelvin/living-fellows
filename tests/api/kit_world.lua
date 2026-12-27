@@ -65,6 +65,15 @@ function World.open()
             end
             return false
         end
+        -- What an add-on reads to see whether the player carries something.
+        function value:getItemCount(kind)
+            local total = 0
+            for _, item in ipairs(self.items) do if item.kind == kind then total = total + 1 end end
+            return total
+        end
+        value.getItemCountRecurse = value.getItemCount
+        function value:containsTypeRecurse(kind) return self:getItemCount(kind) > 0 end
+        value.containsType = value.containsTypeRecurse
         return value
     end
 
@@ -78,6 +87,10 @@ function World.open()
         function actor:getModData() return self.data end
         function actor:getCurrentSquare() return self.square end
         function actor:isDead() return false end
+        local levels = {}
+        function actor:getPerkLevel(perk) return levels[perk] or 0 end
+        function actor:setPerkLevelDebug(perk, level) levels[perk] = level end
+        function actor:getXp() return { setXPToLevel = function() end, getXP = function() return 0 end } end
         local record = { id = id, actor = actor, recruited = recruited == true, factionId = factionId }
         records[id] = record
         return record

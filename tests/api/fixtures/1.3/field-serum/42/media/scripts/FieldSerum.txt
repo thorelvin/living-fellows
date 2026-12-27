@@ -1,0 +1,15 @@
+module LFExampleFieldSerum
+{
+    item FieldSerum
+    {
+        DisplayCategory = FirstAid,
+        DisplayName = Field serum,
+        ItemType = base:normal,
+        Weight = 0.1,
+        Icon = PillsPainkiller,
+        Medical = true,
+        StaticModel = PillBottle,
+        WorldStaticModel = PainKillers_Ground,
+        Tooltip = Tooltip_FieldSerum,
+    }
+}
