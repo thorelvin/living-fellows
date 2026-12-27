@@ -39,7 +39,7 @@ assert(first.events.on("quest.dropped", function(event) ownerEvents[#ownerEvents
     and other.events.on("quest.dropped", function(event) otherEvents[#otherEvents + 1] = event end)
     and not old.events.on("quest.dropped", function() end), "preview event")
 local handles = {}
-for i = 1, 12 do handles[i] = addon("bulk" .. i).quests end
+for i = 1, 30 do handles[i] = addon("bulk" .. i).quests end
 local one, two = first.quests, other.quests
 denied("api_unavailable", nil, one.list())
 assert(H.seal())
@@ -196,21 +196,22 @@ for _, name in ipairs(one.list()) do assert(one.remove(name)) end
 for _, handle in ipairs(handles) do
     for i = 1, 10 do assert(handle.set("full" .. i, rich()) and handle.finish("full" .. i), "full book saves") end
 end
-assert(#store.LF_AddonsV1.quests == 120)
+assert(#store.LF_AddonsV1.quests == 300, "the world stores all 300 entries")
 Q.reset()
 Q.start()
 for _, handle in ipairs(handles) do
-    assert(#handle.list() == 10 and handle.get("full10").steps[8].text.translate == "Q_120", "full book reloads")
+    local names, last = handle.list(), handle.get("full10")
+    assert(names and #names == 10 and last and last.steps[8].text.translate == "Q_120", "full book reloads")
 end
 assert(#shown == 0)
 local ordered, absent = H.ordered(), nil
 for i, record in ipairs(ordered) do if record.id == "quest.bulk2" then absent = table.remove(ordered, i) break end end
 local _, endings = Q.visible()
-assert(#endings == 110, "removed owner hidden")
+assert(#endings == 290, "removed owner hidden")
 assert(one.set("space", rich()))
 ordered[#ordered + 1] = absent
 local _, returned = Q.visible()
-assert(#returned == 119 and not handles[2].get("full1") and handles[2].get("full2") and handles[1].get("full1"),
+assert(#returned == 299 and not handles[2].get("full1") and handles[2].get("full2") and handles[1].get("full1"),
     "removed first, then oldest ending; rest return")
 assert(two.set("space", rich()) and not handles[1].get("full1"), "oldest loaded ending evicted")
 
@@ -234,7 +235,7 @@ rev = Q.revision()
 H.disable(absent, "all", "test")
 assert(Q.revision() ~= rev, "an open page notices that an add-on was turned off")
 denied("api_unavailable", nil, handles[2].list())
-assert(#Q.visible() == 108 and #store.LF_AddonsV1.quests == 120, "disabled owner kept, hidden")
+assert(#Q.visible() == 288 and #store.LF_AddonsV1.quests == 300, "disabled owner kept, hidden")
 Q.reset()
 local unknown = function() end
 store.LF_AddonsV1.quests = unknown

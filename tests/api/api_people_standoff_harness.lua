@@ -130,9 +130,11 @@ SC.AddonScenes = { hasPerson = function(id) return id == "sc-bob" end }
 check(select(2, one.people.standoff({ "sc-ann", "sc-bob" }, toll)) == "person_busy",
     "nobody turns on the player out of a scene")
 SC.AddonScenes = nil
+SC.AddonEndings.remember("other", "lf-standoff:100000:1", "interrupted")
 local handle = one.people.standoff({ "sc-ann", "sc-bob" },
     { take = { { type = "Base.Bandage", count = 2 } }, seconds = 15, after = "stay" },
     function(data) finished[#finished + 1] = data end)
+check(handle ~= "lf-standoff:100000:1", "the standoff skips another owner when the clock repeats")
 check(type(handle) == "string" and handle:sub(1, 12) == "lf-standoff:", "the standoff starts and returns a handle")
 check(one.people.standoffStatus(handle) == "pending", "its status reads pending")
 check(select(2, two.people.standoffStatus(handle)) == "standoff_not_found"
@@ -183,6 +185,45 @@ drain()
 check(#heardOne == 3 and heardOne[3].items[1].type == "Base.Bandage" and heardOne[3].items[1].count == 2,
     "a good one is")
 
+-- While the robbers are still loading, their standoff reads pending and can
+-- be stopped; whoever loads afterwards is an ordinary stranger.
+SC.AddonEndings.remember("sp.one", "lf-escort:8:9", "arrived")
+local foreign, missing = one.people.standoffStatus("lf-escort:8:9")
+check(foreign == nil and missing == "standoff_not_found", "a standoff status query rejects an escort handle")
+
+local waiting = {}
+SC.Persistence = { pendingHold = function(kind, owner, wanted)
+    for id, held in pairs(waiting) do
+        if kind == "standoff" and held.source == owner and held.handle == wanted then return held, id end
+    end
+end }
+local function saved(id, wanted, outcome, reason)
+    waiting[id] = { handle = wanted, source = "sp.one", members = { { key = "sc-fay", role = "leader" },
+        { key = "sc-gil", role = "robber" } }, outcome = outcome, reason = reason,
+        house = { anchor = { x = 1, y = 1, z = 0 } }, bandit = {} }
+    return waiting[id]
+end
+local fay, gil = saved("sc-fay", "lf-standoff:3:1"), saved("sc-gil", "lf-standoff:3:1")
+saved("sc-old", "lf-standoff:3:2", "fled")
+check(one.people.standoffStatus("lf-standoff:3:1") == "pending"
+    and one.people.standoffStatus("lf-standoff:3:2") == "fled", "a standoff can be read while its people load")
+check(select(2, two.people.standoffStatus("lf-standoff:3:1")) == "standoff_not_found"
+    and select(2, two.people.stopStandoff("lf-standoff:3:1")) == "standoff_not_found"
+    and select(2, one.people.stopStandoff("lf-standoff:3:2")) == "standoff_not_found",
+    "but not by another add-on, and an ended one can't be stopped")
+local heard = #heardOne
+check(one.people.stopStandoff("lf-standoff:3:1") == true, "it stops while they load")
+drain()
+check(#heardOne == heard + 1 and heardOne[#heardOne].outcome == "interrupted"
+    and heardOne[#heardOne].reason == "standoff_stopped" and #heardOne[#heardOne].people == 2, "with its event")
+check(one.people.standoffStatus("lf-standoff:3:1") == "interrupted" and fay.outcome == nil and gil.outcome == nil,
+    "the ending is kept beside the saved rows")
+waiting = {}
+local fayRecord = person("sc-fay", "sp.one")
+check(not Standoff.bindRestored(fayRecord, fay) and not Standoff.holds(fayRecord), "nobody is held after loading")
+table.remove(heardOne)
+SC.Persistence = nil
+
 -- Disabling the add-on ends its standoff quietly.
 local third = one.people.standoff({ "sc-ann" }, toll)
 check(type(third) == "string", "a third standoff starts")
@@ -191,4 +232,4 @@ drain()
 check(#heardOne == 3 and select(2, one.people.standoffStatus(third)) == "addon_disabled",
     "a disabled add-on's standoff ends interrupted addon_disabled without an event")
 
-assert(checks == 48, "api standoff checks ran: " .. checks)
+assert(checks == 56, "api standoff checks ran: " .. checks)

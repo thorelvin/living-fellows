@@ -2,6 +2,7 @@ file	layer	reason
 client/SCActionSupervisor.lua	core	Runtime services
 client/SCActor.lua	core	Runtime services
 client/SCUIFolkFeedback.lua	feature	Strange Folk and household context feedback
+client/SCAddonEndings.lua	feature	Saved endings of add-on escorts and standoffs
 client/SCAddonTimedActions.lua	core	Exact supervised native timed-action scope
 client/SCApiCompanionControl.lua	api	Public companion moves, built-in orders and emotes
 client/SCApiDialogue.lua	api	Public add-on conversations

@@ -17,6 +17,8 @@ $RegressionRunner = Join-Path $ProjectRoot 'tests\gameplay\KahluaTestRunner.java
 $Lua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCRealSandboxHarness.lua'
 $QuestLogLua = Join-Path (Split-Path -Parent $Lua) 'SCQuestLogProbe.lua'
 $ExamplesLua = Join-Path (Split-Path -Parent $Lua) 'SCExamplesProbe.lua'
+$StoryLua = Join-Path (Split-Path -Parent $Lua) 'SCStoryProbe.lua'
+$TurnoffLua = Join-Path (Split-Path -Parent $Lua) 'SCTurnoffProbe.lua'
 $OrderChoreLua = Join-Path (Split-Path -Parent $Lua) 'SCOrderChoreProbe.lua'
 $OddballProbe = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCOddballCoreyEarlProbe.lua'
 $ArthurPackProbe = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCOddballArthurPackProbe.lua'
@@ -69,7 +71,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Live harness Lua compiler build failed.' }
     Push-Location -LiteralPath $GameRoot
     try {
-        & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $Lua $QuestLogLua $ExamplesLua $OrderChoreLua $DrivingLua $FollowRoadLua $FacingLua $SixSeatLua $SquadCombatLua $StairCombatLua $FarmCorridorLua $WaterSourceLua $UpstairsHaulLua $FirestationRestLua $FloorSortLua $BaseAlertLua $BarricadeLua $ViewCutawayLua $HomeTripLua $HomeDriveFixtureLua $HomeRadioLua $NormalKitchenLua $WoodExpeditionLua $BanditsAdapterLua $BanditsCombatLua
+        & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $Lua $QuestLogLua $ExamplesLua $StoryLua $TurnoffLua $OrderChoreLua $DrivingLua $FollowRoadLua $FacingLua $SixSeatLua $SquadCombatLua $StairCombatLua $FarmCorridorLua $WaterSourceLua $UpstairsHaulLua $FirestationRestLua $FloorSortLua $BaseAlertLua $BarricadeLua $ViewCutawayLua $HomeTripLua $HomeDriveFixtureLua $HomeRadioLua $NormalKitchenLua $WoodExpeditionLua $BanditsAdapterLua $BanditsCombatLua
         if ($LASTEXITCODE -ne 0) { throw 'Live harness Kahlua compilation failed.' }
         & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $BanditsCloseLua $BanditsLifecycleLua $BanditsArmorLua $BanditsVehicleLua $BanditsLaneLua $BanditsVehicleFireLua $BanditsWallLua $ALifeAdapterLua $GridControlLua $ChefTinsLua $FillPacksLua
         if ($LASTEXITCODE -ne 0) { throw 'Bandits close-combat probe compilation failed.' }

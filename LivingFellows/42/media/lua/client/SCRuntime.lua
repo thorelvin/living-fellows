@@ -2139,6 +2139,7 @@ function runtime.start()
     -- Before game.ready, so an add-on reads this world's answer there.
     if ready and SC.Scenarios then SC.Diagnostics.guard("scenarios", nil, SC.Scenarios.start) end
     if ready and SC.Quests then SC.Diagnostics.guard("quests", nil, SC.Quests.start) end
+    if ready and SC.AddonEndings then SC.Diagnostics.guard("addon-endings", nil, SC.AddonEndings.start) end
     if ready and SC.ApiHost and SC.ApiHost.hasAddons() then
         SC.ApiHost.startRuntime(SC.Scheduler, SC.Performance)
     end
@@ -2394,6 +2395,7 @@ function runtime.reset(detach)
     resetModule("places", SC.Places, "reset")
     resetModule("people-escort", SC.PeopleEscort, "reset")
     resetModule("people-standoff", SC.AddonStandoff, "reset")
+    resetModule("addon-endings", SC.AddonEndings, "reset")
     resetModule("external-npcs", SC.ExternalNpcs, "reset")
     resetModule("place-clearing", SC.PlaceClearing, "reset")
     resetModule("addon-dialogue", SC.AddonDialogue, "reset")

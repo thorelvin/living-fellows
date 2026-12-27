@@ -368,6 +368,9 @@ param(
     # Scenes, lines and memories (0.27.485). stage: play and interrupt scenes with real people, then save during one.
     # resume: load that clone (-SeedSave); the memories are kept and the scene is gone.
     [ValidateSet('', 'stage', 'resume')][string]$StoryProbe = '',
+    # The Turnoff played through its own menus, with a second add-on that reaches for Nora (0.27.489). whole: from
+    # her arrival to the end. stage saves with the escort under way, resume (-SeedSave) finishes that clone.
+    [ValidateSet('', 'whole', 'stage', 'resume')][string]$TurnoffProbe = '',
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -623,6 +626,14 @@ if ($ApiCompatProbe) {
 }
 if ($ApiBenchProbe) { $WithAddons += 'tests/addons/api-test-bench' }
 if ($DefinitionProbe) { $WithAddons += 'tests/api/fixtures/definition-status' }
+if ($TurnoffProbe) {
+    $WithAddons += 'addons/examples/the-turnoff'
+    $LivingFellowsOnly = $true
+    if (-not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 1800 }
+    if ($TurnoffProbe -eq 'resume' -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+        throw '-TurnoffProbe resume requires the retained stage clone as -SeedSave.'
+    }
+}
 if ($ExamplesProbe) {
     $WithAddons = @($WithAddons + @(
         'addons/examples/the-courier',
@@ -2535,6 +2546,7 @@ $config = @(
     ('order_chore_blocked_job=' + $OrderChoreBlockedJobId),
     ('definition_probe=' + $DefinitionProbe.IsPresent.ToString().ToLowerInvariant()),
     ('story_mode=' + $StoryProbe),
+    ('turnoff_mode=' + $TurnoffProbe),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
     ('api_compat_probe=' + $ApiCompatProbe.IsPresent.ToString().ToLowerInvariant()),
     ('api_compat_removed=' + $ApiCompatRemoved.IsPresent.ToString().ToLowerInvariant()),
@@ -2778,6 +2790,7 @@ $manifest = [ordered]@{
     orderChoreBlockedJob = $OrderChoreBlockedJobId
     definitionProbe = $DefinitionProbe.IsPresent
     storyProbe = $StoryProbe
+    turnoffProbe = $TurnoffProbe
     apiCompatProbe = $ApiCompatProbe.IsPresent
     apiCompatRemoved = $ApiCompatRemoved.IsPresent
     withAddons = @($addonMods.Keys | Sort-Object)
@@ -3390,7 +3403,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
-    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or $StoryProbe -or
+    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or $StoryProbe -or $TurnoffProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

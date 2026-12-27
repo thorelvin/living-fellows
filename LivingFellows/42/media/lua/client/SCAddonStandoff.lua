@@ -21,9 +21,7 @@ local PAY_MIN, PAY_MAX, PAY_DEFAULT = 10, 60, 20
 local START_M = 30
 local CONTACT_MS, LOST_MS, LOSE_MS, GAP_MS = 60000, 6000, 30000, 1500
 local BREAK_HEALTH = 35
-local HISTORY_PER_OWNER = 32
 local PREFIX = "lf-standoff:"
-local OUTCOMES = { paid = true, refused = true, fought = true, fled = true, interrupted = true }
 local FIGHTING = { attacking = true, grudge = true }
 local DEMAND_FIELDS = { take = true, seconds = true, after = true }
 local AFTER = { leave = true, stay = true }
@@ -39,7 +37,7 @@ local rules = {
     after = "must be \"leave\" or \"stay\"",
 }
 
-local scenes, byPerson, journals = {}, {}, {}
+local scenes, byPerson = {}, {}
 local prefix, serial = nil, 0
 local ownerPresent
 
@@ -161,19 +159,6 @@ local function arms(actors)
     return "melee", nil
 end
 
-local function remember(scene, outcome, reason)
-    local journal = journals[scene.source]
-    if not journal then
-        journal = { rows = {}, order = {} }
-        journals[scene.source] = journal
-    end
-    if not journal.rows[scene.handle] then journal.order[#journal.order + 1] = scene.handle end
-    journal.rows[scene.handle] = { state = outcome, reason = reason }
-    while #journal.order > HISTORY_PER_OWNER do
-        journal.rows[table.remove(journal.order, 1)] = nil
-    end
-end
-
 local function people(scene)
     local list = {}
     for _, member in ipairs(scene.members) do list[#list + 1] = member.key end
@@ -198,10 +183,14 @@ end
 -- The one ending. A quiet ending (the add-on is gone or disabled) sends no
 -- event or callback.
 local function finish(scene, outcome, reason, quiet)
+    -- A pending member may still carry the demand after the leader loads.
+    if SC.Persistence and SC.Persistence.releasePendingHold then
+        SC.Persistence.releasePendingHold("standoff", scene.source, scene.handle)
+    end
     if scene.outcome ~= nil then return end
     scene.outcome, scene.reason = outcome, reason
     if outcome == "paid" then scene.items = handedOver(scene) end
-    remember(scene, outcome, reason)
+    SC.AddonEndings.remember(scene.source, scene.handle, outcome, reason)
     local callback = scene.onFinished
     scene.onFinished = nil
     if quiet then return end
@@ -361,7 +350,7 @@ function Standoff.start(owner, ids, demand, onFinished)
     x, y, z = math.floor(x), math.floor(y), math.floor(z or 0)
     local tier, gun = arms(actors)
     if not prefix then prefix = PREFIX .. tostring(math.floor(U().nowMs())) .. ":" end
-    serial = serial + 1
+    serial = SC.AddonEndings.nextSerial("standoff", prefix, serial, scenes)
     local handle = prefix .. serial
     local scene = {
         handle = handle, id = handle, source = owner, standoff = true, archetype = "addon_standoff",
@@ -380,9 +369,21 @@ function Standoff.start(owner, ids, demand, onFinished)
     return handle
 end
 
+-- A saved standoff none of whose people have loaded yet.
+local function loading(owner, handle)
+    local pending = SC.Persistence and SC.Persistence.pendingHold
+    if pending then return pending("standoff", owner, handle) end
+end
+
 function Standoff.stop(owner, handle)
     local scene = ownScene(owner, handle)
-    if not scene then return false, "standoff_not_found" end
+    if not scene then
+        if Standoff.status(owner, handle) ~= "pending" then return false, "standoff_not_found" end
+        -- Keep the roster for the event while finish releases the saved copies.
+        local saved = loading(owner, handle)
+        finish({ source = owner, handle = handle, members = saved.members }, "interrupted", "standoff_stopped")
+        return true
+    end
     finish(scene, "interrupted", "standoff_stopped")
     if SC.BanditEncounter then SC.BanditEncounter.settle(scene, "unaware") end
     release(scene)
@@ -390,16 +391,16 @@ function Standoff.stop(owner, handle)
 end
 
 function Standoff.status(owner, handle)
-    if type(handle) ~= "string" then return nil, "standoff_not_found" end
+    if type(handle) ~= "string" or string.sub(handle, 1, #PREFIX) ~= PREFIX then return nil, "standoff_not_found" end
     local scene = ownScene(owner, handle)
-    if scene then
-        if scene.outcome == nil then return "pending" end
-        return scene.outcome, scene.reason
+    if not scene then
+        local outcome, reason = SC.AddonEndings.get(owner, handle)
+        if outcome then return outcome, reason end
+        scene = loading(owner, handle)
+        if not scene then return nil, "standoff_not_found" end
     end
-    local journal = journals[owner]
-    local known = journal and journal.rows[handle]
-    if known then return known.state, known.reason end
-    return nil, "standoff_not_found"
+    if scene.outcome == nil then return "pending" end
+    return scene.outcome, scene.reason
 end
 
 -- Reads for LF's own code -----------------------------------------------------
@@ -719,7 +720,7 @@ function Standoff.copySaved(saved, source, id)
         or string.sub(saved.handle, 1, #PREFIX) ~= PREFIX or not plain(saved.members)
         or #saved.members < 1 or #saved.members > MAX_PEOPLE or not plain(saved.bandit)
         or not whole(saved.payMs, PAY_MIN * 1000, PAY_MAX * 1000) or not AFTER[saved.after]
-        or saved.outcome ~= nil and not OUTCOMES[saved.outcome]
+        or saved.outcome ~= nil and not SC.AddonEndings.isOutcome("standoff", saved.outcome)
         or saved.reason ~= nil and not text(saved.reason, 64)
         or saved.take ~= "toll" and not (plain(saved.take) and #saved.take >= 1 and savedItems(saved.take, MAX_ITEMS))
         or not savedItems(saved.items, MAX_ITEMS) or not plain(saved.anchor)
@@ -764,6 +765,8 @@ function Standoff.bindRestored(record, saved)
     if type(record) ~= "table" or type(saved) ~= "table" or byPerson[record.id] then return false end
     local scene = scenes[saved.handle]
     if not scene then
+        -- Stopped while they were loading: ordinary strangers again.
+        if saved.outcome == nil and SC.AddonEndings.get(saved.source, saved.handle) then return false end
         scene = saved
         scene.startedAt = U().nowMs()
         scenes[scene.handle] = scene
@@ -780,7 +783,7 @@ function Standoff.bindRestored(record, saved)
 end
 
 function Standoff.reset()
-    scenes, byPerson, journals = {}, {}, {}
+    scenes, byPerson = {}, {}
     prefix, serial = nil, 0
 end
 

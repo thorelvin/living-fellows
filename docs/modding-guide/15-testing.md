@@ -1,0 +1,27 @@
+# Test your add-on
+
+Start with the author kit, which checks structure and registration without starting the game. Then use a disposable save to check what the player sees and what people do.
+
+## Run the kit
+
+Open PowerShell in the Living Fellows checkout. The kit needs the installed game, Python on your path and a JDK to compile its test driver. For Build 42.23.0 use JDK 25. If the kit cannot find it, set `SC_TEST_JAVA_HOME` to the JDK folder.
+
+Point `-AddonRoot` at the folder containing `42/mod.info`. This command uses the Lua starter in the checkout. Substitute the path to your own folder for Companion Log.
+
+```powershell
+.\scripts\Test-Addon.ps1 -AddonRoot .\addons\templates\lua-starter
+```
+
+The kit checks layout, definitions, authored text and loading through install, removal and return. If your game is in a different Steam library, pass its folder with `-GameRoot`. Read the printed reason and field path if a check fails. The kit uses Kahlua, the Lua runtime shipped with Project Zomboid.
+
+## Try the bench and debug menu
+
+Install the [LF API Test Bench](../../tests/addons/api-test-bench) with `scripts\Install-ApiTestBench.ps1`. In an isolated save, open **LF API Test Bench** from the ground menu and choose **Run all**. Read the instructions on rows that need input.
+
+With game debug entries visible, open **Living Fellows add-ons** from the ground menu. Try a Folk encounter or group. Look at the Support page and copy its report when something fails. It shows add-on versions, callback errors and slow or disabled parts.
+
+## Test the whole loop
+
+Check a fresh save, a reload during the work and removing and re-enabling the add-on. For a story, try declining, walking away and losing a person. For a trade, check both inventories, including after reload. For Companion Log, follow the two-save check in [Save your add-on's progress](13-saving.md#finish-companion-log).
+
+The kit checks the Lua contract. The live save shows whether footsteps, menus, sound and timing work as you intended. See [Author tools](../api/author-tools.md) for debug and report details.

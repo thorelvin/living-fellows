@@ -376,10 +376,17 @@ local function launch(handle, id, spec, square)
         return false, refused, setupPath, true
     end
     local initialize, how, options, strangers = profile.initialize, spec.how, spec.options, spec.strangers
+    -- SCActor wraps initialization failures in a diagnostic and can defer
+    -- the terminal poll until cleanup finishes. Keep our own refusal on this
+    -- request, without interpreting the provider's diagnostic as an API reason.
+    local function refuse(reason)
+        active[handle].reason = reason
+        return false, reason
+    end
     profile.initialize = function(actor, input)
-        if population() > U().config("maxCompanions") then return false, "companion_limit_reached" end
+        if population() > U().config("maxCompanions") then return refuse("companion_limit_reached") end
         if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary())) then
-            return false, "square_unsafe"
+            return refuse("square_unsafe")
         end
         if initialize then
             local applied, why = initialize(actor, input)
@@ -763,7 +770,7 @@ function People.pulse(radio)
                 if called and reason ~= "spawn_pending" then
                     session.ticket, session.actor = nil, actor
                     session.failed = actor == nil
-                    session.reason = reasons[reason] and reason or nil
+                    session.reason = session.reason or (reasons[reason] and reason or nil)
                 end
             elseif session.uncertain then
                 local record = SC.Registry.byId(request.id)

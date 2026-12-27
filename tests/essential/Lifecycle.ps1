@@ -166,6 +166,41 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiSave.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_save_data_harness.lua'))
 }
+foreach ($tutorial in @('starter', 'complete')) {
+    @{ Name = "modding-guide-$tutorial"; NoConfig = $true; Files = @(
+        (Join-Path $Shared 'SCStableValue.lua'),
+        (Join-Path $Shared 'LivingFellowsAPI.lua'),
+        (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+        (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+        (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
+        (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
+        (Join-Path $Shared 'SCLifecycle.lua'),
+        (Join-Path $Client 'SCApiEvents.lua'),
+        (Join-Path $Client 'SCApiSave.lua'),
+        (Join-Path $ProjectRoot 'tests/api/modding_guide_tutorial.lua')) }
+}
+@{ Name = 'modding-guide-recipes'; NoConfig = $true; Files = @(
+    (Join-Path $ProjectRoot 'tests/api/modding_guide_recipes.lua')) }
+$guideSetup = @(Get-ScGameplayFiles) + @(
+    'SCAddonText.lua', 'SCFolkDefinition.lua', 'SCGroupDefinition.lua', 'SCOrderContract.lua',
+    'SCOrderRegistry.lua', 'LivingFellowsAPI.lua',
+    'SCApiDialogueDefinitions.lua', 'SCApiPersonDefinitions13.lua', 'SCApiWorkDefinitions.lua',
+    'SCApiNpcDefinitions.lua', 'SCApiScenarioDefinitions.lua'
+).ForEach({ Join-Path $Shared $_ }) + @(
+    'SCAddonDialogue.lua', 'SCAddonPlayer.lua', 'SCAddonScenes.lua', 'SCCompanionControl.lua', 'SCApiDialogue.lua',
+    'SCApiPlayer.lua', 'SCApiPeople13.lua', 'SCApiPeopleEscort.lua', 'SCApiPlaces.lua',
+    'SCPlaces.lua', 'SCPersistence.lua', 'SCApiInventory.lua', 'SCCompanionExchange.lua',
+    'SCApiEvents.lua', 'SCApiSave.lua',
+    'SCApiQuests.lua', 'SCQuests.lua', 'SCPeopleSetup.lua', 'SCAddonGroups.lua', 'SCApiGroups.lua',
+    'SCWorkSteps.lua', 'SCApiJobs.lua', 'SCApiDowntime.lua', 'SCInteractions.lua'
+).ForEach({ Join-Path $Client $_ })
+foreach ($guide in @('visitor', 'conversation', 'scene', 'escort', 'place', 'trade',
+        'job', 'downtime', 'household', 'notebook', 'mark', 'recovery')) {
+    @{ Name = "modding-guide-$guide"; Files = $guideSetup + @(
+        (Join-Path $ProjectRoot 'tests/api/modding_guide_examples.lua'),
+        (Join-Path $ProjectRoot 'tests/api/scene_hold_fixture.lua'),
+        (Join-Path $ProjectRoot 'tests/api/modding_guide_harness.lua')) }
+}
 @{ Name = 'api-people-events'; Extended = $true; NoConfig = $true
     Golden = (Join-Path $ProjectRoot 'tests/api/api_people_events.golden.txt')
     Files = @(
@@ -490,6 +525,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
     (Join-Path $Core 'persistence_bootstrap_harness.lua')) }
 @{ Name = 'evacuation-pending-restoration'; Files = @($lifecycleArrivalFiles) + @(
@@ -1017,6 +1053,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'action_supervisor_harness.lua'),
     (Join-Path $Client 'SCBanditCaptivity.lua'),
     (Join-Path $Client 'SCHouseholdRefugee.lua'),
+    (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
     (Join-Path $Client 'SCBanditEncounter.lua'),
     (Join-Path $Client 'SCAddonStandoff.lua'),
@@ -1158,6 +1195,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCPlaces.lua'),
+    (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
@@ -1196,6 +1234,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCAddonStandoff.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
@@ -1248,6 +1287,12 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCUIAddonList.lua'),
     (Join-Path $Client 'SCApiHealth.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_health_harness.lua')) }
+@{ Name = 'api-addon-endings'; Files = @((Join-Path $Core 'core_fixture.lua')) + @(
+        'SCNamespace.lua', 'SCStableValue.lua', 'SCFolkDefinition.lua', 'SCAddonText.lua', 'SCGroupDefinition.lua',
+        'LivingFellowsAPI.lua', 'SCApiNpcDefinitions.lua', 'SCApiPersonDefinitions13.lua',
+        'SCApiScenarioDefinitions.lua', 'SCApiWorkDefinitions.lua', 'SCCall.lua', 'SCLifecycle.lua'
+    ).ForEach({ Join-Path $Shared $_ }) + @('SCGameplayUtil.lua', 'SCAddonEndings.lua', 'SCApiSave.lua'
+    ).ForEach({ Join-Path $Client $_ }) + @((Join-Path $ProjectRoot 'tests/api/api_addon_endings_harness.lua')) }
 foreach ($questGroup in @('api-quests', 'api-quests-multiplayer')) {
     @{
         Name = $questGroup
@@ -1263,12 +1308,21 @@ foreach ($questGroup in @('api-quests', 'api-quests-multiplayer')) {
 }
 $exampleSources = [ordered]@{
     'courier' = @{ Folder = 'the-courier'; Lua = @('LFExampleTheCourier.lua') }
+    'turnoff' = @{ Folder = 'the-turnoff'; Lua = @('LFExampleTheTurnoff.lua') }
     'last-nurse' = @{ Folder = 'the-last-nurse'; Lua = @('LastNurseStory.lua', 'LFExampleTheLastNurse.lua') }
     'old-friends' = @{ Folder = 'old-friends'; Lua = @('LFExampleOldFriends.lua') }
 }
 foreach ($exampleName in $exampleSources.Keys) {
     $example = $exampleSources[$exampleName]
     $exampleLua = Join-Path $ProjectRoot "addons/examples/$($example.Folder)/42/media/lua/shared"
+    $storyModules = @()
+    if ($exampleName -eq 'turnoff') {
+        $storyModules = @(
+            'SCApiTasks.lua', 'SCAddonPlayer.lua', 'SCAddonScenes.lua', 'SCApiPeopleEscort.lua',
+            'SCAddonEndings.lua', 'SCPeopleEscort.lua', 'SCPlaces.lua', 'SCApiPlaces.lua', 'SCCompanionControl.lua',
+            'SCApiCompanionControl.lua'
+        ).ForEach({ Join-Path $Client $_ })
+    }
     @{
         Name = "api-example-$exampleName"
         Files = @((Join-Path $Core 'core_fixture.lua')) + @(
@@ -1281,10 +1335,11 @@ foreach ($exampleName in $exampleSources.Keys) {
             'SCApiPeople13.lua', 'SCApiQuests.lua', 'SCApiSave.lua', 'SCQuests.lua',
             'SCBackground.lua', 'SCOddballKit.lua', 'SCFolkExchange.lua', 'SCAddonFolk.lua', 'SCApiFolk.lua',
             'SCFactionRecruitment.lua'
-        ).ForEach({ Join-Path $Client $_ }) + @(
+        ).ForEach({ Join-Path $Client $_ }) + $storyModules + @(
             (Join-Path $ProjectRoot 'tests/api/api_examples_fixture.lua'),
             (Join-Path $Client 'SCInteractions.lua')
         ) + $example.Lua.ForEach({ Join-Path $exampleLua $_ }) + @(
+            (Join-Path $ProjectRoot 'tests/api/scene_hold_fixture.lua'),
             (Join-Path $ProjectRoot ('tests/api/api_example_' + $exampleName.Replace('-', '_') + '_harness.lua'))
         )
     }
@@ -1447,6 +1502,7 @@ foreach ($exampleName in $exampleSources.Keys) {
     (Join-Path $Client 'SCPositioning.lua'),
     (Join-Path $Client 'SCAddonDialogue.lua'),
     (Join-Path $Client 'SCCompanionControl.lua'),
+    (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),

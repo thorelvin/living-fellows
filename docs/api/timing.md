@@ -114,8 +114,10 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |
 | `relationship.changed`, `order.changed` | `companions.get(id)` |
 
-The status calls for walks, escorts, standoffs, scenes and clearings keep the last 32
-endings, in this session only. After a reload, use your own saved stage.
+Escorts and standoffs keep their last 32 endings with the save. After a reload they read
+`pending` until their people have loaded, which takes until the player is near. Walks,
+scenes and clearings keep their last 32 endings in this session only. After a reload, use
+your own saved stage for those.
 
 `dialogue.closed`, `place.entered`, `job.started`, `job.finished`,
 `activity.started`, `activity.finished`, `trip.departed` and `trip.returned` can't

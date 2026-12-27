@@ -4,7 +4,7 @@ local SC = LivingFellows
 local Quests = {}
 SC.Quests = Quests
 
-local OPEN_MAX, ENDED_MAX, BOOK_MAX = 10, 20, 120
+local OPEN_MAX, ENDED_MAX, BOOK_MAX = 10, 20, 300
 local STEP_MAX, NOTICE_MS = 8, 60000
 local stateKeys = { open = true, done = true, failed = true, dropped = true }
 local lengths = { title = 64, text = 400, giver = 96, place = 96 }

@@ -1624,6 +1624,7 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCBanditEncounter.lua'),
     (Join-Path $Client 'SCBanditToll.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
+    (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
     (Join-Path $Client 'SCAddonStandoff.lua'),
     (Join-Path $Gameplay 'addon_standoff_harness.lua')) }

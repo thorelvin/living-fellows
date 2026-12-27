@@ -22,7 +22,32 @@ A request handle confirms that Living Fellows accepted the arrival. Wait for `sp
 
 You can supply an outfit, clothing, body visuals, carried items and a held weapon. The game validates the item scripts, outfit, background, personality and perk IDs when you request the person. A loaded gun uses its native magazine or tube. The `weapon.ammo` field sets the count of loose reserve rounds. Input health, needs and perks set starting condition.
 
-Use `recruited = false` for a stranger. Give them a stay in game hours and optional greetings from voice topics your add-on owns. The player can approach and Talk through the ordinary interaction. A `canRecruit` callback receives `{ person = id }` and returns true when the player can recruit them. Add-on Folk recruitment also supplies the current story `stage`. A named stranger that needs a recruitment check keeps that requirement when the save reopens. Restore the callback with `lf.people.setCanRecruit(key, callback)` in your add-on. While a check is unavailable, Talk refuses recruitment.
+Use `recruited = false` for a stranger. Give them a stay in game hours and optional greetings from voice topics your add-on owns. The player can approach and Talk through the ordinary interaction. A `canRecruit` callback receives `{ person = id }` and returns true when the player can recruit them. Add-on Folk recruitment also supplies the current story `stage`. While a check is unavailable, Talk refuses recruitment.
+
+A named stranger's check goes in two places, because it lives in two:
+
+```lua
+local function ready() return saved.stage == "found_the_letter" end
+
+-- When your file loads, every session. A callback can't be saved.
+lf.people.setCanRecruit("mabel", ready)
+
+-- When you ask for her. This marks her in the save as someone with a check.
+lf.people.spawn { key = "mabel", recruited = false, canRecruit = ready, ... }
+```
+
+Without the field in `spawn` the player can recruit her at once. Without `setCanRecruit` nobody can recruit her after a reload.
+
+### Is she here yet?
+
+Read the person first, then the request.
+
+| You read | What it means |
+| --- | --- |
+| `people.find(key)` returns an ID and `people.get(id)` a person | She is here. |
+| `people.find(key)` returns an ID, but `people.get(id)` returns nil | She is on her way, or the save is still loading her. Wait and read again. |
+| `people.find(key)` returns nil and `"died"` or `"left"` | She is gone for good. Give the story an ending for it. |
+| `people.find(key)` returns nil alone | She was never brought in, or the arrival failed. Read `people.spawnStatus(request)` for the reason, wait for a better moment and ask again. Give up after a few tries. |
 
 `lf.people.get(id)` reads a companion, an add-on stranger or a member of add-on Folk. Find the exact contacting Folk member in `folk.met.person` when present. A neutral person has no companion order or camp role. Treat physical details that are absent while an actor is unloaded as unknown.
 

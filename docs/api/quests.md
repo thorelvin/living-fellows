@@ -26,7 +26,7 @@ An entry needs a title. It can also show text, a giver, a place, up to eight ste
 
 Use `lf.quests.finish(name, "done")` or `"failed"` to end an entry. An ended entry stays readable, and `set` refuses it with `quest_finished`. Read it with `get` or get the list of owned names with `list`. Use `remove` to delete an entry.
 
-Each add-on can keep ten open and twenty recent ended entries. The Notebook holds at most 120 entries overall. Removing the add-on hides its entries. Returning with the same ID shows the retained entries again.
+Each add-on can keep ten open and twenty recent ended entries. The Notebook holds at most 300 entries overall. Removing the add-on hides its entries. Returning with the same ID shows the retained entries again.
 
 [The Courier](../../addons/examples/the-courier) saves a map pin, ticks the Notebook steps as the story moves and records how it ended.
 

@@ -209,6 +209,7 @@ try {
 
 $examples14 = [ordered]@{
     'the-courier' = 'dialogue=1 folk=0'
+    'the-turnoff' = 'dialogue=2 folk=0'
     'the-last-nurse' = 'dialogue=1 folk=0'
     'old-friends' = 'dialogue=0 folk=3'
 }

@@ -403,6 +403,16 @@ keeps them through two orders and tells the newest when asked. The game is saved
 during a scene. `-StoryProbe resume -SeedSave <the stage clone's save>` must find
 the scene gone, both memories kept and the untold one told next.
 
+`-TurnoffProbe whole` (0.27.489) plays The Turnoff from `addons/examples` through its
+own menu rows and conversation buttons. Nora walks in, tells her story, is led off,
+walks back and joins. A second add-on reaches for her in her scene and on the walk
+back, and must be refused each time. The player walks off during her story, which
+must carry on where it stopped. Once she has joined, a scene asked for during her
+walk must be refused while the walk goes on, and a group order must end a scene once
+with `order_changed`. `-TurnoffProbe stage` saves with the walk back under way and
+`-TurnoffProbe resume -SeedSave <the stage clone's save>` finishes that story. `whole`
+on a world saved by an older release is the upgrade check before a release.
+
 `-DefinitionProbe` (0.27.484) installs `tests/api/fixtures/definition-status`,
 which has one good and one bad definition of each of the 14 kinds. The rows read
 in its first `game.ready` must match, with the game's own translations behind

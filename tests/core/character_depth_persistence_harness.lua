@@ -2368,6 +2368,43 @@ do
     store.document.companions = { [id] = saved }
     store.document.factionActors = {}
     local imported, importReason = SC.Persistence.restore(savePlayer)
+    local held, heldId = SC.Persistence.pendingHold("escort", "test.escort", "lf-escort:1:1")
+    check(SC.Registry.byId(id) == nil and heldId == id and held.phase == "escort"
+        and SC.Persistence.pendingHold("escort", "test.other", "lf-escort:1:1") == nil
+        and SC.Persistence.pendingHold("standoff", "test.escort", "lf-escort:1:1") == nil
+        and SC.PeopleEscort.status("test.escort", "lf-escort:1:1") == "pending",
+        "the escort reads pending while the person is still loading")
+    -- Branch the pending world, then return to the untouched save below.
+    local function stopWhileLoading()
+        local P, owner, handle = SC.Persistence, "test.escort", "lf-escort:1:1"
+        local requested, _, job = P.requestScheduledSave(savePlayer)
+        check(requested and P.isScheduledSavePending(job), "a capture is in flight before stopping")
+        check(not SC.PeopleEscort.stop("test.other", handle) and P.isScheduledSavePending(job),
+            "another owner cannot change the saved escort or its pending capture")
+        check(SC.PeopleEscort.stop(owner, handle) and not P.isScheduledSavePending(job),
+            "stopping cancels any capture of the pre-stop state")
+        for index = 1, 32 do SC.AddonEndings.remember(owner, "lf-escort:2:" .. index, "arrived") end
+        local pending = P.pendingHold("escort", owner, handle)
+        check(SC.AddonEndings.get(owner, handle) == nil and held.phase == "escort"
+            and pending.phase == "release" and pending.outcome == "interrupted" and pending.reason == "escort_stopped"
+            and not SC.PeopleEscort.stop(owner, handle), "even after eviction a pending stop cannot repeat")
+        local ok, document = P.save(savePlayer)
+        local stopped = ok and document.companions[id]
+        check(stopped and stopped.escort.phase == "release" and stopped.escort.reason == "escort_stopped"
+            and stopped.escort.outcome == "interrupted" and saved.escort.phase == "escort",
+            "saving before activation preserves the stop and leaves the old document alone")
+        P.reset()
+        SC.AddonEndings.reset()
+        local clean = assert(P._validateRecordForTests(id, stopped))
+        local actor = assert(P.restoreAt(clean, square))
+        SC.PeopleEscort.pulse()
+        check(not SC.PeopleEscort.isEscorted(SC.Registry.byId(id)) and SC.Registry.byId(id).recruited == false
+            and SC.Registry.byId(id).personStayUntil == worldHour + 6,
+            "activation releases the person as a stranger without relying on the endings list")
+        assert(SC.Actor.remove(actor))
+        SC.PeopleEscort.reset()
+    end
+    stopWhileLoading()
     local nativeRestored = SC.Registry.byId(id)
     local restored, reason
     if nativeRestored then restored = nativeRestored.actor
@@ -2428,8 +2465,8 @@ end
 -- stranger, as above.
 do
     local previousTime, previousStrangers, previousCell = getGameTime, SC.PeopleStrangers, getCell
-    local id = "sc-standoff-persistence"
-    SC.PeopleStrangers = { is = function(candidate) return candidate.id == id end,
+    local id, partner = "sc-standoff-persistence", "sc-standoff-partner"
+    SC.PeopleStrangers = { is = function(candidate) return candidate.id == id or candidate.id == partner end,
         pendingDeparture = function() return nil end }
     getGameTime = function() return { getWorldAgeHours = function() return 600 end } end
     getCell = function() return { getGridSquare = function() return square end } end
@@ -2441,7 +2478,8 @@ do
         else
             bandit.lastContactHour = 600
         end
-        return { handle = "lf-standoff:1:1", source = "test.standoff", members = { { key = id, role = "leader" } },
+        return { handle = "lf-standoff:1:1", source = "test.standoff",
+            members = { { key = id, role = "leader" }, { key = partner, role = "robber" } },
             bandit = bandit, anchor = { x = 10, y = 10, z = 0 }, take = { { type = "Base.Bandage", count = 2 } },
             payMs = 20000, after = "stay" }
     end
@@ -2497,8 +2535,34 @@ do
         "a companion's row with a standoff is refused: " .. tostring(companionWhy))
     local _, _, back = reload(saved)
     check(back ~= nil and SC.AddonStandoff.holds(back), "the good row still loads")
+    local function stopWhileLoading(partial)
+        local P, owner, handle = SC.Persistence, "test.standoff", "lf-standoff:1:1"
+        local function enqueue(actorId)
+            local raw = assert(SC.StableValue.copyStrict(saved, { maxDepth = 16, maxEntries = 4096 }))
+            raw.id, raw.key, raw.extra = actorId, actorId .. "-key", "keep"
+            assert(P.retainForRecovery({ id = actorId, runtime = { lastStableSnapshot = raw } }))
+            return raw
+        end
+        local original = enqueue(partner)
+        if not partial then enqueue(id) end
+        check(SC.AddonStandoff.status(owner, handle) == "pending"
+            and SC.AddonStandoff.stop(owner, handle), "a standoff stops even with unloaded members")
+        for index = 1, 32 do SC.AddonEndings.remember(owner, "lf-standoff:2:" .. index, "fled") end
+        check(SC.AddonEndings.get(owner, handle) == nil and not P.pendingHold("standoff", owner, handle)
+            and not SC.AddonStandoff.stop(owner, handle) and not SC.AddonStandoff.holds(back),
+            "no waiting robber restarts a stopped demand after the ending is evicted")
+        local ok, document = P.save(savePlayer)
+        check(ok and not document.companions[id].standoff and not document.companions[partner].standoff
+            and document.companions[partner].extra == "keep" and original.standoff.handle == handle,
+            "every copy is released while the original receipt and unrelated raw fields are kept")
+    end
+    stopWhileLoading(true)
     if back then SC.Actor.remove(back.actor) end
     SC.AddonStandoff.reset()
+    SC.Persistence.reset()
+    SC.AddonEndings.reset()
+    stopWhileLoading(false)
+    SC.AddonEndings.reset()
     SC.Persistence.reset()
     getGameTime, SC.PeopleStrangers, getCell = previousTime, previousStrangers, previousCell
 end

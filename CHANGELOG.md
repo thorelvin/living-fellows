@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.27.489 - A guide for mod authors
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The Notebook now has room for 300 entries, up from 120. Entries from add-ons you've removed stay out of sight and still take up room, and there's now plenty of it.
+
+For add-on authors:
+
+- New [Modding Guide](docs/modding-guide/index.md): your first add-on in ten minutes, a chapter for each part of the API with examples that are tested, recipes built on the game's own code, and help when something doesn't work.
+- New example, The Turnoff: a woman asks you to walk her to a meeting point. It shows a scene that carries on after an interruption, an escort, the Notebook, a choice and two endings.
+- API 1.4: after a reload, `lf.people.escortStatus` and `lf.people.standoffStatus` say `pending` while the people are still loading, and can tell how the last 32 ended. The stop calls work then too.
+- The API reference explains each call in plain text, and the People page shows how to keep a stranger from being recruited and how to tell whether they've arrived.
+
 ## 0.27.488 - Tins in the pot, fuller packs
 
 Bridge protocol 42.22-isocompanion-41.

@@ -414,6 +414,7 @@ check(escorted[1].outcome == "died" and escorted[1].talk == "skipped" and escort
     and #said == 0, "a death skips it")
 -- The body keeps its hold until LF retires it; drop it here by hand.
 Escort.reset()
+SC.AddonEndings.reset()
 walker.recruited = false
 handle = escortTo({ at = here, radius = 3 })
 bothThere(12, 10)
@@ -458,6 +459,7 @@ savedTalk.say, savedTalk.dialogue = nil, "greet"
 local restoredTalk = Escort.copySaved(savedTalk, "st.one", walker.key)
 check(restoredTalk ~= nil and restoredTalk.dialogue == "greet" and restoredTalk.say == nil, "a saved conversation comes back")
 Escort.reset()
+SC.AddonEndings.reset()
 check(Escort.bindRestored(walker, copied) == true, "the restored escort binds")
 bothThere(12, 10)
 check(#said == 1 and said[1].line == "Here we are." and escorted[1].talk == "said", "the restored escort says its line")

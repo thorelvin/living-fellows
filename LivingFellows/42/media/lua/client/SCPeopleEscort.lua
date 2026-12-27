@@ -8,7 +8,8 @@
 -- is a stranger again, holding the spot where they stand, with a fresh stay.
 -- An arrived escort may end with a line (say) or one of the add-on's
 -- conversations (dialogue), once the person is a stranger again (API 1.4).
--- The escort is saved with the person; callbacks last one session.
+-- The escort is saved with the person, and how it ended by SCAddonEndings;
+-- callbacks last one session.
 local SC = LivingFellows
 local Escort = {}
 SC.PeopleEscort = Escort
@@ -16,9 +17,7 @@ SC.PeopleEscort = Escort
 local RADIUS_MAX, HOURS_MAX, STAY_DEFAULT = 100, 72, 24
 local FAR_M, FAR_MS = 100, 120000
 local RELEASE_RETRY_MS = 5000
-local HISTORY_PER_OWNER = 32
 local LINE_BYTES = 189
-local OUTCOMES = { arrived = true, died = true, abandoned = true, timed_out = true, interrupted = true }
 local PHASES = { escort = true, release = true }
 local rules = {
     target = "must be a plain table with at, radius and optional hours, stayGameHours, and say or dialogue",
@@ -30,7 +29,7 @@ local rules = {
     radius = "must be a number of meters from 1 to 100",
     hours = "must be a number of game hours from 1 to 72",
 }
-local rows, byHandle, journals = {}, {}, {}
+local rows, byHandle = {}, {}
 local prefix, serial = nil, 0
 local ownerPresent, stopTalk
 
@@ -154,19 +153,6 @@ function Escort.lockFor(id)
     return "UI_SC_Escort_LockedSomewhere"
 end
 
-local function remember(row, outcome, reason)
-    local journal = journals[row.source]
-    if not journal then
-        journal = { rows = {}, order = {} }
-        journals[row.source] = journal
-    end
-    if not journal.rows[row.handle] then journal.order[#journal.order + 1] = row.handle end
-    journal.rows[row.handle] = { state = outcome, reason = reason }
-    while #journal.order > HISTORY_PER_OWNER do
-        journal.rows[table.remove(journal.order, 1)] = nil
-    end
-end
-
 local function drop(row)
     if rows[row.id] == row then rows[row.id] = nil end
     if byHandle[row.handle] == row then byHandle[row.handle] = nil end
@@ -214,7 +200,7 @@ end
 local function finish(row, outcome, reason, now, quiet)
     if row.phase ~= "escort" then return end
     row.phase, row.outcome, row.reason = "release", outcome, reason
-    remember(row, outcome, reason)
+    SC.AddonEndings.remember(row.source, row.handle, outcome, reason)
     local callback = row.onFinished
     row.onFinished = nil
     local released = release(row, now)
@@ -267,7 +253,7 @@ function Escort.start(owner, id, target, onFinished)
         return nil, "escort_refused"
     end
     if not prefix then prefix = "lf-escort:" .. tostring(math.floor(U().nowMs())) .. ":" end
-    serial = serial + 1
+    serial = SC.AddonEndings.nextSerial("escort", prefix, serial, byHandle)
     local row = {
         id = record.id, source = record.source, key = record.key, actor = actor, handle = prefix .. serial,
         at = checked.at, radius = checked.radius, stayHours = checked.stayHours,
@@ -278,24 +264,40 @@ function Escort.start(owner, id, target, onFinished)
     return row.handle
 end
 
+-- A saved escort whose person hasn't loaded yet.
+local function loading(owner, handle)
+    local pending = SC.Persistence and SC.Persistence.pendingHold
+    if pending then return pending("escort", owner, handle) end
+end
+
 function Escort.stop(owner, handle)
     local row = type(handle) == "string" and byHandle[handle] or nil
-    if not row or row.source ~= owner or row.phase ~= "escort" then return false, "escort_not_found" end
-    finish(row, "interrupted", "escort_stopped", U().playMs())
+    if row and row.source == owner and row.phase == "escort" then
+        finish(row, "interrupted", "escort_stopped", U().playMs())
+        return true
+    end
+    if Escort.status(owner, handle) ~= "pending" then return false, "escort_not_found" end
+    -- They are released once they've loaded (bindRestored).
+    local _, id = loading(owner, handle)
+    if SC.Persistence.releasePendingHold then SC.Persistence.releasePendingHold("escort", owner, handle) end
+    SC.AddonEndings.remember(owner, handle, "interrupted", "escort_stopped")
+    if SC.Lifecycle then
+        SC.Lifecycle.publishEscortFinished(owner, id, handle, "interrupted", "escort_stopped")
+    end
     return true
 end
 
 function Escort.status(owner, handle)
-    if type(handle) ~= "string" then return nil, "escort_not_found" end
+    if type(handle) ~= "string" or string.sub(handle, 1, 10) ~= "lf-escort:" then return nil, "escort_not_found" end
     local row = byHandle[handle]
-    if row and row.source == owner then
-        if row.phase == "escort" then return "pending" end
-        return row.outcome, row.reason
+    if not row or row.source ~= owner then
+        local outcome, reason = SC.AddonEndings.get(owner, handle)
+        if outcome then return outcome, reason end
+        row = loading(owner, handle)
+        if not row then return nil, "escort_not_found" end
     end
-    local journal = journals[owner]
-    local known = journal and journal.rows[handle]
-    if known then return known.state, known.reason end
-    return nil, "escort_not_found"
+    if row.phase == "escort" then return "pending" end
+    return row.outcome, row.reason
 end
 
 local function judge(row, player, now)
@@ -356,6 +358,14 @@ end
 
 -- Save --------------------------------------------------------------------
 
+-- A stop before activation must survive the ending history rolling over.
+-- Keep the saved escort until the person can be released on foot.
+function Escort.stoppedCopy(saved)
+    local row = U().copyShallow(saved)
+    row.phase, row.outcome, row.reason = "release", "interrupted", "escort_stopped"
+    return row
+end
+
 function Escort.savedData(record)
     local row = record and rows[record.id]
     if not matches(row, record) or row.outcome == "died" then return nil end
@@ -397,7 +407,7 @@ function Escort.copySaved(saved, source, key)
         return nil
     end
     if saved.phase == "escort" and (saved.outcome ~= nil or saved.reason ~= nil)
-        or saved.phase == "release" and (not OUTCOMES[saved.outcome] or saved.outcome == "died"
+        or saved.phase == "release" and (not SC.AddonEndings.isOutcome("escort", saved.outcome) or saved.outcome == "died"
             or saved.reason ~= nil and not savedText(saved.reason, 64)) then
         return nil
     end
@@ -418,12 +428,16 @@ function Escort.bindRestored(record, saved)
         phase = saved.phase, outcome = saved.outcome, reason = saved.reason,
         say = saved.say, dialogue = saved.dialogue,
     }
+    local outcome, reason = SC.AddonEndings.get(row.source, row.handle)
+    if outcome and row.phase == "escort" then
+        row.phase, row.outcome, row.reason = "release", outcome, reason
+    end
     rows[row.id], byHandle[row.handle] = row, row
     return true
 end
 
 function Escort.reset()
-    rows, byHandle, journals = {}, {}, {}
+    rows, byHandle = {}, {}
     prefix, serial = nil, 0
 end
 

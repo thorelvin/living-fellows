@@ -123,7 +123,8 @@ SC.Actor = {
             recruited = profile.recruited, source = profile.source, key = profile.key }
         if profile.initialize then
             local prepared, problem = profile.initialize(actor, record)
-            if not prepared then return nil, problem end
+            -- Match SCActor.finalizeSpawn: a failure reaches the poller as a diagnostic.
+            if not prepared then return nil, "actor initialization failed: " .. tostring(problem) end
         end
         actorRecords[profile.id] = record
         return actor, "spawn_ready"
@@ -544,6 +545,11 @@ lateRefusal("late_crowd", "appear", function()
     actorRecords["sc-late-one"] = { id = "sc-late-one", actor = { id = "sc-late-one" }, recruited = true }
     actorRecords["sc-late-two"] = { id = "sc-late-two", actor = { id = "sc-late-two" }, recruited = true }
 end, "companion_limit_reached")
+
+lateRefusal("late_provider", "appear", function(ticket)
+    -- Even a matching diagnostic from a different source is not an LF refusal.
+    ticket.reject = "actor initialization failed: square_unsafe"
+end, "spawn_interrupted")
 
 -- A spawn's clear (API 1.4): the arrival waits for it, then picks its square
 -- against the cleared ground; a clear that leaves a zombie on the spot does

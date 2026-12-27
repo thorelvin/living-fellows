@@ -467,7 +467,7 @@ def markdown(records):
                         lines.append(f"- `{key}` — {detail}")
                 elif isinstance(value, list):
                     lines.extend(f"- `{detail}`" for detail in value)
-                elif field in {"when", "lifetime"}:
+                elif field in {"when", "lifetime", "detail", "detail14", "trigger"}:
                     lines.append(value)
                 else:
                     lines.append(f"`{value}`")
@@ -523,6 +523,35 @@ def check_timing_examples(declarations, project=PROJECT):
         raise ValueError("The people guide's scene example differs from the tested fixture")
 
 
+def check_modding_guide_examples(project=PROJECT):
+    guide = project / "docs/modding-guide"
+    fixtures = "\n".join(
+        (project / "tests/api" / name).read_text(encoding="utf-8")
+        for name in (
+            "modding_guide_tutorial.lua",
+            "modding_guide_recipes.lua",
+            "fixtures/definition-status/42/media/lua/shared/LFDefinitionTimingExamples.lua",
+        )
+    )
+    tested = (project / "tests/api/modding_guide_examples.lua").read_text(encoding="utf-8")
+    standalone = re.findall(
+        r"^function examples\.\w+\(\)\n(.*?)\nend\n+(?=function examples\.|LFGuideExamples)",
+        tested, re.M | re.S,
+    )
+    fixtures += "\n" + "\n".join(standalone)
+    count = 0
+    published = []
+    for chapter in sorted(guide.glob("[0-9][0-9]-*.md")):
+        blocks = re.findall(r"```lua\n(.*?)\n```", chapter.read_text(encoding="utf-8"), re.S)
+        for block in blocks:
+            if fixtures.count(block) != 1:
+                raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
+        count += len(blocks)
+        published.extend(blocks)
+    if count != 22 or len(standalone) != 12 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 22 tested modding guide examples, including all 12 standalone files")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
@@ -538,6 +567,7 @@ def main():
         check_naming(declarations)
         check_preview_hook()
         check_timing_examples(declarations)
+        check_modding_guide_examples()
         check_api14_source(PROJECT, declarations)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)

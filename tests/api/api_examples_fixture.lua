@@ -13,6 +13,7 @@ end
 
 local owners = {
     ["api-example-courier"] = "example.courier",
+    ["api-example-turnoff"] = "example.turnoff",
     ["api-example-last-nurse"] = "example.last-nurse",
     ["api-example-old-friends"] = "example.old-friends",
 }
@@ -36,6 +37,7 @@ function Perks.FromString(name)
 end
 
 local player = { x = 7.2, y = 8.4, z = 1.1 }
+F.player = player
 function player:getX() return self.x end
 function player:getY() return self.y end
 function player:getZ() return self.z end
@@ -73,7 +75,7 @@ Host.views = { readPerson = function(id, public14)
     end
 end }
 
-local expectedKey = F.owner == "example.courier" and "jack" or "sarah"
+local expectedKey = ({ ["example.courier"] = "jack", ["example.turnoff"] = "nora" })[F.owner] or "sarah"
 local function lookup(owner, key)
     if owner == "test.nurse-table" or owner == "test.nurse-partial" then
         assert(key == expectedKey)
@@ -199,7 +201,7 @@ function F.save()
     Bus.notify("persistence-after-save")
     return assert(Host.copyData(F.modData.LF_AddonsV1, { entries = 8192, depth = 10 }))
 end
-function F.quest() return SC.Quests.get(F.owner, "delivery") end
+function F.quest(name) return SC.Quests.get(F.owner, name or "delivery") end
 
 SC.OrderRegistry = { defineMenu = function(slot, rows)
     assert(slot == "person.tail" and #rows == 1)

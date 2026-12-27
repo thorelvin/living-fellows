@@ -189,7 +189,9 @@ SC.AddonScenes = { hasPerson = function(id) return staged[id] == true end }
 check(select(2, one.people.escort("sc-ann", here)) == "person_busy" and #begun == 0,
     "nobody is led out of a scene")
 staged["sc-ann"] = nil
+SC.AddonEndings.remember("other", "lf-escort:100000:1", "interrupted")
 local handleAnn = one.people.escort("sc-ann", here, function(data) finishedAnn[#finishedAnn + 1] = data end)
+check(handleAnn ~= "lf-escort:100000:1", "the escort skips another owner when the clock repeats")
 check(type(handleAnn) == "string" and string.match(handleAnn, "^lf%-escort:%d+:%d+$") ~= nil,
     "an escort returns a session handle")
 check(#begun == 1 and begun[1].actor == ann.actor and begun[1].player == player and ann.recruited == true,
@@ -490,8 +492,51 @@ local inOrder = #endedOrder == #begunHandles
 for index, handle in ipairs(begunHandles) do inOrder = inOrder and endedOrder[index] == handle end
 check(inOrder, "same-pulse endings follow handle order")
 
--- The finished journal keeps the last 32 escorts per add-on.
+-- While the person is still loading, the escort reads pending, can be
+-- stopped, and its ending outlives a reload.
+SC.AddonEndings.remember("es.one", "lf-standoff:8:9", "paid")
+local foreign, missing = one.people.escortStatus("lf-standoff:8:9")
+check(foreign == nil and missing == "escort_not_found", "an escort status query rejects a standoff handle")
+
+local waiting = {}
+SC.Persistence = { pendingHold = function(field, owner, handle)
+    for id, held in pairs(waiting) do
+        if field == "escort" and held.source == owner and held.handle == handle then return held, id end
+    end
+end }
+local function saved(id, handle, phase, outcome, why)
+    waiting[id] = { source = "es.one", key = id .. "-key", handle = handle, at = { x = 1, y = 1 }, radius = 2,
+        stayHours = 24, phase = phase or "escort", outcome = outcome, reason = why }
+    return waiting[id]
+end
+local late = saved("sc-late", "lf-escort:2:1")
+check(one.people.escortStatus("lf-escort:2:1") == "pending", "an escort reads pending while the person loads")
+check(select(2, three.people.escortStatus("lf-escort:2:1")) == "escort_not_found"
+    and select(2, three.people.stopEscort("lf-escort:2:1")) == "escort_not_found", "but only for its own add-on")
+saved("sc-over", "lf-escort:2:2", "release", "timed_out", "time_limit")
+local overOutcome, overReason = one.people.escortStatus("lf-escort:2:2")
+check(overOutcome == "timed_out" and overReason == "time_limit"
+    and select(2, one.people.stopEscort("lf-escort:2:2")) == "escort_not_found", "an ended one tells how")
+local before = #heardOne
+check(one.people.stopEscort("lf-escort:2:1") == true, "an escort stops while the person loads")
+drain()
+check(#heardOne == before + 1 and heardOne[#heardOne].id == "sc-late" and heardOne[#heardOne].outcome == "interrupted"
+    and heardOne[#heardOne].reason == "escort_stopped", "with its event")
+check(one.people.escortStatus("lf-escort:2:1") == "interrupted"
+    and select(2, one.people.stopEscort("lf-escort:2:1")) == "escort_not_found" and late.phase == "escort",
+    "once, without touching the saved row")
+local lateRecord = person("sc-late", "es.one", { recruited = true })
+check(Escort.bindRestored(lateRecord, late), "the stopped person loads")
+waiting = {}
+pulse()
+check(not Escort.isEscorted(lateRecord) and lateRecord.recruited == false and #heardOne == before + 1
+    and select(2, one.people.escortStatus("lf-escort:2:1")) == "escort_stopped", "and is let go without a second event")
+SC.Persistence = nil
+
+-- The last 32 endings per add-on are kept.
+clock = clock + 1
 Escort.reset()
+SC.AddonEndings.reset()
 local first
 for index = 1, 33 do
     local record = person("sc-j" .. index, "es.three")

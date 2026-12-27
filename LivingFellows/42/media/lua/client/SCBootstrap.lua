@@ -373,6 +373,7 @@ require "SCPeopleSetup"
 require "SCPeople"
 require "SCCompanionLife"
 require "SCPeopleStrangers"
+require "SCAddonEndings"
 require "SCPeopleEscort"
 require "SCAddonStandoff"
 require "SCRadioWork"
@@ -752,6 +753,9 @@ local function onInitGlobalModData(isNewGame)
         end
         if SC.ApiQuests and SC.ApiHost.save and SC.ApiHost.hasAddons() then
             SC.ApiQuests.bindHost()
+        end
+        if SC.AddonEndings and SC.ApiHost.save and SC.ApiHost.hasAddons() then
+            SC.AddonEndings.bindHost(SC.ApiHost.save.field("endings", SC.AddonEndings.limits))
         end
         -- A route stop's or an escort end's line or conversation (API 1.4).
         if SC.ApiDialogue then

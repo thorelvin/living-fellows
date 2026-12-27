@@ -2,7 +2,7 @@
 
 # Your first add-on with only Lua
 
-Copy the [Lua starter folder](../../addons/templates/lua-starter) into the game's local mods directory. Rename the folder and change `name` and `id` in `42/mod.info`. Keep `require=\\LivingFellows`. Give the Lua file a unique name and change the add-on ID in the script to one you control. Enable both mods on a Build 42 single-player save.
+Copy the [Lua starter folder](../../addons/templates/lua-starter) into the game's local mods directory. Rename the folder and change `name` and `id` in `42/mod.info`. Keep `require=\LivingFellows`. Give the Lua file a unique name and change the add-on ID in the script to one you control. Enable both mods on a Build 42 single-player save.
 
 The starter prints the name of a companion after they join. Start a save and recruit someone to try it. Check the console for a line starting with your add-on's display name. The starter needs API 1.0. To use the calls below, change its required version to the one listed for the feature.
 

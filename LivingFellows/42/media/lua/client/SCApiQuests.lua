@@ -19,11 +19,11 @@ local function ownerStatus(owner)
 end
 
 function Api.bindHost()
-    -- Root + 120 rows at up to 54 values each (including all Text boxes).
+    -- Root + 300 rows at up to 54 values each (including all Text boxes).
     -- The deepest table is a step's Text box, at depth five.
     SC.Quests.bindHost(Host.save.field("quests", {
-        depth = 5, entries = 1 + 120 * 54, stringBytes = 400,
-        arrayLength = 120, rowEntries = 54,
+        depth = 5, entries = 1 + 300 * 54, stringBytes = 400,
+        arrayLength = 300, rowEntries = 54,
     }), ownerStatus)
 end
 

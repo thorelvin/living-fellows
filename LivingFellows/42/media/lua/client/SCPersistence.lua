@@ -6044,6 +6044,39 @@ function persistence.isPending(id)
     return type(id) == "string" and pending[id] ~= nil
 end
 
+-- The saved escort or standoff of someone who hasn't loaded yet, for its
+-- status call. A nil owner checks for handle collisions across all add-ons.
+function persistence.pendingHold(field, owner, handle)
+    for id, entry in pairs(pending) do
+        local held = entry.record and entry.record[field]
+        if held and held.handle == handle and (owner == nil or held.source == owner) then return held, id end
+    end
+end
+
+-- A stopped hold must stay stopped even after the history rolls over.
+-- Restore uses record, while a save before activation re-emits raw. Replace
+-- both without changing the previous document or any unrelated fields.
+function persistence.releasePendingHold(field, owner, handle)
+    if field ~= "escort" and field ~= "standoff" then return end
+    local function replace(source)
+        local copy = SC.GameplayUtil.copyShallow(source)
+        if field == "escort" then
+            copy.escort = SC.PeopleEscort.stoppedCopy(source.escort)
+        else
+            copy.standoff = nil
+        end
+        return copy
+    end
+    for _, entry in pairs(pending) do
+        local held = entry.record and entry.record[field]
+        if held and held.handle == handle and held.source == owner then
+            persistence.cancelPendingSave("add-on hold ended")
+            entry.record = replace(entry.record)
+            if entry.raw then entry.raw = replace(entry.raw) end
+        end
+    end
+end
+
 local function ownedFactionRecord(record, id, groupId)
     return type(record) == "table" and record.id == id and record.factionId == groupId
         and (record.recruited == nil or record.recruited == false)

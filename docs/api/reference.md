@@ -341,7 +341,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Defines a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.`
+Defines a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.
 
 **When it answers**
 
@@ -365,7 +365,7 @@ Available since API 1.1.
 
 **Detail**
 
-`Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.`
+Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.
 
 **When it answers**
 
@@ -385,7 +385,7 @@ Available since API 1.3.
 
 **API 1.4 behavior**
 
-`Trust and bond each have a saved daily change budget of ten per companion. The result reports measured deltas.`
+Trust and bond each have a saved daily change budget of ten per companion. The result reports measured deltas.
 
 **Arguments**
 
@@ -408,7 +408,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day.`
+Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day.
 
 **When it answers**
 
@@ -444,7 +444,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Plays a stock emote when the person is still and safe.`
+Plays a stock emote when the person is still and safe.
 
 **When it answers**
 
@@ -468,7 +468,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.`
+Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.
 
 **When it answers**
 
@@ -488,7 +488,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.`
+Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.
 
 **When it answers**
 
@@ -520,7 +520,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Point and round are one-based. An ended move can report order_changed, companion_lost, addon_disabled, move_stopped, no_path or move_timed_out.`
+Point and round are one-based. An ended move can report order_changed, companion_lost, addon_disabled, move_stopped, no_path or move_timed_out.
 
 **When it answers**
 
@@ -559,7 +559,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it. Arrival leaves the companion on Stay. During a scene the answer is companion_busy.`
+Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it. Arrival leaves the companion on Stay. During a scene the answer is companion_busy.
 
 **When it answers**
 
@@ -594,7 +594,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Issues Follow, Stay, Guard or Regroup through ordinary companion commands. During a scene the answer is companion_busy.`
+Issues Follow, Stay, Guard or Regroup through ordinary companion commands. During a scene the answer is companion_busy.
 
 **When it answers**
 
@@ -628,7 +628,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Keeps up to eight memories from this add-on per recruited companion. Repeating the same text moves it to the newest position. Text is limited to 189 bytes and resolved in the player's language when called. The journal shows the text and Talk gives untold story memories priority.`
+Keeps up to eight memories from this add-on per recruited companion. Repeating the same text moves it to the newest position. Text is limited to 189 bytes and resolved in the player's language when called. The journal shows the text and Talk gives untold story memories priority.
 
 **When it answers**
 
@@ -662,7 +662,7 @@ Available since API 1.3.
 
 **Detail**
 
-`The optional reason is private printable text up to 120 UTF-8 bytes. The event reason is sent_away.`
+The optional reason is private printable text up to 120 UTF-8 bytes. The event reason is sent_away.
 
 **When it answers**
 
@@ -692,7 +692,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Ends the owner's active move. If the move still owns the order it gives Stay.`
+Ends the owner's active move. If the move still owns the order it gives Stay.
 
 **When it answers**
 
@@ -722,7 +722,7 @@ Available since API 1.3.
 
 **Detail**
 
-`The sandbox must allow reanimation. One transformation may start per in-game hour.`
+The sandbox must allow reanimation. One transformation may start per in-game hour.
 
 **When it answers**
 
@@ -752,7 +752,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns a copy. If several attempts use the same name, prefers the one that holds it. For voice.extend use the topic. Available at file load and when the add-on is inactive or disabled.`
+Returns a copy. If several attempts use the same name, prefers the one that holds it. For voice.extend use the topic. Available at file load and when the add-on is inactive or disabled.
 
 **When it answers**
 
@@ -772,7 +772,7 @@ Available since API 1.4.
 
 **Detail**
 
-`One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on. Available at file load and when the add-on is inactive or disabled.`
+One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on. Available at file load and when the add-on is inactive or disabled.
 
 **When it answers**
 
@@ -806,7 +806,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Define up to 16 conversations and four Talk topics per add-on. Up to 16 topics bind across all add-ons. A refused topic leaves its conversation ready with the topic reason and fieldPath.`
+Define up to 16 conversations and four Talk topics per add-on. Up to 16 topics bind across all add-ons. A refused topic leaves its conversation ready with the topic reason and fieldPath.
 
 **When it answers**
 
@@ -842,7 +842,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Available for a companion or the add-on's own eligible stranger or Folk. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once.`
+Available for a companion or the add-on's own eligible stranger or Folk. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once.
 
 **When it answers**
 
@@ -883,7 +883,7 @@ Available since API 1.1.
 
 **Detail**
 
-`Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Use definitions.get to check it at game.ready.`
+Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Use definitions.get to check it at game.ready.
 
 **When it answers**
 
@@ -940,7 +940,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Registering again replaces this add-on's listener for the event.`
+Registering again replaces this add-on's listener for the event.
 
 **When it answers**
 
@@ -960,7 +960,7 @@ Available since API 1.2.
 
 **API 1.4 behavior**
 
-`Placed definitions wait for their own home and use a separate placement pass. They appear once per world.`
+Placed definitions wait for their own home and use a separate placement pass. They appear once per world.
 
 **Arguments**
 
@@ -982,7 +982,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Defines a Strange Folk. Up to 32 bind in add-on ID order and share the stock spawn pool. Use definitions.get to check it at game.ready.`
+Defines a Strange Folk. Up to 32 bind in add-on ID order and share the stock spawn pool. Use definitions.get to check it at game.ready.
 
 **When it answers**
 
@@ -1012,7 +1012,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads a detached copy of the caller's own Folk state by local name.`
+Reads a detached copy of the caller's own Folk state by local name.
 
 **When it answers**
 
@@ -1046,7 +1046,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Defines a household or bandit camp with one to four members. Each add-on can define four and all add-ons together can define sixteen. Each group forms at most once in a world. Unrecruited group members retire when unseen after removal.`
+Defines a household or bandit camp with one to four members. Each add-on can define four and all add-ons together can define sixteen. Each group forms at most once in a world. Unrecruited group members retire when unseen after removal.
 
 **When it answers**
 
@@ -1076,7 +1076,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads a detached copy of the caller's group. An unspawned group past its last day reads retired.`
+Reads a detached copy of the caller's group. An unspawned group past its last day reads retired.
 
 **When it answers**
 
@@ -1110,7 +1110,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Allows up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name.`
+Allows up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name.
 
 **When it answers**
 
@@ -1153,7 +1153,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Moves the whole request or puts the items back. Repeat a committed receipt with the same person and item lists to read it without moving items again.`
+Moves the whole request or puts the items back. Repeat a committed receipt with the same person and item lists to read it without moving items again.
 
 **When it answers**
 
@@ -1184,7 +1184,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Lists exact script item types and counts from the companion's exchangeable inventory. Equipped or protected items and containers with contents can be excluded.`
+Lists exact script item types and counts from the companion's exchangeable inventory. Equipped or protected items and containers with contents can be excluded.
 
 **When it answers**
 
@@ -1213,7 +1213,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns unknown when no receipt is available. A pending receipt can become rolled_back.`
+Returns unknown when no receipt is available. A pending receipt can become rolled_back.
 
 **When it answers**
 
@@ -1269,7 +1269,7 @@ Available since API 1.1.
 
 **Detail**
 
-`Defines a camp job under the add-on's namespace. Use definitions.get to check it at game.ready.`
+Defines a camp job under the add-on's namespace. Use definitions.get to check it at game.ready.
 
 **When it answers**
 
@@ -1302,7 +1302,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Recognizes a zombie-bodied kind by mod data. Allows two definitions per add-on and eight overall.`
+Recognizes a zombie-bodied kind by mod data. Allows two definitions per add-on and eight overall.
 
 **When it answers**
 
@@ -1332,7 +1332,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the counts of observed neutral and hostile bodies for the caller's definition.`
+Reads the counts of observed neutral and hostile bodies for the caller's definition.
 
 **When it answers**
 
@@ -1366,7 +1366,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Defines an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.`
+Defines an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.
 
 **When it answers**
 
@@ -1403,7 +1403,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle, and waits for a scene with that person to end. A missing owner ends it quietly.`
+Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle, and waits for a scene with that person to end. A missing owner ends it quietly.
 
 **When it answers**
 
@@ -1411,7 +1411,7 @@ Starts now. Reports on a later update. About once per second. Read the callback,
 
 **How long it lasts**
 
-Saved with the world. An active escort survives reload without its callback. Recent endings last for the session.
+Saved with the world. An active escort survives reload without its callback. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.people.escortStatus`
 
@@ -1433,7 +1433,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads status for the caller's own escort.`
+Reads status for the caller's own escort. It is pending while the person is still loading after a reload.
 
 **When it answers**
 
@@ -1441,7 +1441,7 @@ Final when the call returns.
 
 **How long it lasts**
 
-Snapshot at the time of the call. A pending escort can be restored. The last 32 endings are session state.
+Snapshot at the time of the call. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.people.find`
 
@@ -1458,7 +1458,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died.`
+Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died.
 
 **When it answers**
 
@@ -1482,7 +1482,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent.`
+Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent.
 
 **When it answers**
 
@@ -1514,7 +1514,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Recruitment closes while the stranger leaves. The event reason is addon_leave.`
+Recruitment closes while the stranger leaves. The event reason is addon_leave.
 
 **When it answers**
 
@@ -1554,7 +1554,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Runs copied beats for companions and your own strangers and Folk. They stop and stay until the scene ends, then carry on with the same order. The player's order to one of them or their group ends it. Someone on the way somewhere gives person_busy: on a moveTo route, also at its stops, or on the player's Move here. At most four scenes can run across add-ons. People must start within 12 metres of the first named person in alphabetical order, and the player within 20 metres of someone on the same floor.`
+Runs copied beats for companions and your own strangers and Folk. They stop and stay until the scene ends, then carry on with the same order. The player's order to one of them or their group ends it. Someone on the way somewhere gives person_busy: on a moveTo route, also at its stops, or on the player's Move here. At most four scenes can run across add-ons. People must start within 12 metres of the first named person in alphabetical order, and the player within 20 metres of someone on the same floor.
 
 **When it answers**
 
@@ -1590,7 +1590,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Speaks exact text of up to 189 bytes for a companion or your own stranger or Folk. Danger is allowed. A displayed line or an active scene can refuse the request.`
+Speaks exact text of up to 189 bytes for a companion or your own stranger or Folk. Danger is allowed. A displayed line or an active scene can refuse the request.
 
 **When it answers**
 
@@ -1621,7 +1621,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the caller's scene and the number of the last beat played. That is one less than from before the first one.`
+Reads the caller's scene and the number of the last beat played. That is one less than from before the first one.
 
 **When it answers**
 
@@ -1656,7 +1656,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Sets the check for an exact guarded stranger or pending request. Talk matches the check to the restored identity. Up to 64 named checks per add-on.`
+Sets the check for an exact guarded stranger or pending request. Talk matches the check to the restored identity. Up to 64 named checks per add-on.
 
 **When it answers**
 
@@ -1672,7 +1672,7 @@ Available since API 1.3.
 
 **API 1.4 behavior**
 
-`An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons.`
+An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons.
 
 **Arguments**
 
@@ -1700,7 +1700,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap.`
+Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap.
 
 **When it answers**
 
@@ -1735,7 +1735,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Checks a retained request from the calling add-on. Pending has no second value. Spawned returns the exact person ID and failed returns a reason.`
+Checks a retained request from the calling add-on. Pending has no second value. Spawned returns the exact person ID and failed returns a reason.
 
 **When it answers**
 
@@ -1773,7 +1773,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Challenges the player with one to four distinct strangers the add-on brought in. At least one must be within 30 metres on the player's floor. The player can pay, refuse, flee or fight. Missing owners' strangers retire.`
+Challenges the player with one to four distinct strangers the add-on brought in. At least one must be within 30 metres on the player's floor. The player can pay, refuse, flee or fight. Missing owners' strangers retire.
 
 **When it answers**
 
@@ -1781,7 +1781,7 @@ Starts now. Reports on a later update. About once per second for ongoing checks.
 
 **How long it lasts**
 
-Saved with the world. An active standoff survives reload without its callback. Recent endings last for the session.
+Saved with the world. An active standoff survives reload without its callback. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.people.standoffStatus`
 
@@ -1803,7 +1803,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads status for the caller's own scene.`
+Reads status for the caller's own scene. It is pending while its people are still loading after a reload.
 
 **When it answers**
 
@@ -1811,7 +1811,7 @@ Final when the call returns.
 
 **How long it lasts**
 
-Snapshot at the time of the call. A pending standoff can be restored. The last 32 endings are session state.
+Snapshot at the time of the call. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.people.stopEscort`
 
@@ -1833,7 +1833,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Ends the owner's active escort as interrupted. A seated person is released when on foot.`
+Ends the owner's active escort as interrupted. A seated person is released when on foot.
 
 **When it answers**
 
@@ -1841,7 +1841,7 @@ The finish callback runs before the call returns. escort.finished is queued for 
 
 **How long it lasts**
 
-Session only. The last 32 endings are readable.
+Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.people.stopScene`
 
@@ -1863,7 +1863,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Interrupts the caller's active scene with scene_stopped.`
+Interrupts the caller's active scene with scene_stopped.
 
 **When it answers**
 
@@ -1893,7 +1893,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Interrupts an owned scene and releases its people.`
+Interrupts an owned scene and releases its people.
 
 **When it answers**
 
@@ -1901,7 +1901,7 @@ The finish callback runs before the call returns. standoff.finished is queued fo
 
 **How long it lasts**
 
-Session only. The last 32 endings are readable.
+Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.places.clear`
 
@@ -1928,7 +1928,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Makes a bounded sweep of loaded squares. Visible or chasing zombies are left alone. One clear per add-on can run at a time, with ten starts per game day.`
+Makes a bounded sweep of loaded squares. Visible or chasing zombies are left alone. One clear per add-on can run at a time, with ten starts per game day.
 
 **When it answers**
 
@@ -1958,7 +1958,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns the counts of zombies removed and left.`
+Returns the counts of zombies removed and left.
 
 **When it answers**
 
@@ -1989,7 +1989,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns building and street words for a square. Street details are absent when unavailable.`
+Returns building and street words for a square. Street details are absent when unavailable.
 
 **When it answers**
 
@@ -2032,7 +2032,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Locks and strengthens eligible doors and windows of a loaded house. Allows four active protections per add-on and sixteen overall. Caps the house at 96 exterior openings and 128 objects. Ends on release, removal, a player within 12 metres, or after 168 game hours.`
+Locks and strengthens eligible doors and windows of a loaded house. Allows four active protections per add-on and sixteen overall. Caps the house at 96 exterior openings and 128 objects. Ends on release, removal, a player within 12 metres, or after 168 game hours.
 
 **When it answers**
 
@@ -2062,7 +2062,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns state, reason, scope, counts and bounds.`
+Returns state, reason, scope, counts and bounds.
 
 **When it answers**
 
@@ -2092,7 +2092,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Opens room locks still held by the caller's protection.`
+Opens room locks still held by the caller's protection.
 
 **When it answers**
 
@@ -2122,7 +2122,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Removes a watch belonging to the caller.`
+Removes a watch belonging to the caller.
 
 **When it answers**
 
@@ -2155,7 +2155,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Watches the local player enter from outside. Starting inside waits for the next entry. Each add-on can watch 64 places.`
+Watches the local player enter from outside. Starting inside waits for the next entry. Each add-on can watch 64 places.
 
 **When it answers**
 
@@ -2188,7 +2188,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Applies one or two wounds to different parts. Refuses below 50 health or if the result would leave more than two parts bleeding. Scratches and lacerations carry no zombie infection.`
+Applies one or two wounds to different parts. Refuses below 50 health or if the result would leave more than two parts bleeding. Scratches and lacerations carry no zombie infection.
 
 **When it answers**
 
@@ -2221,7 +2221,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Shows a thought over the living, awake local player. Wait five real seconds across add-ons and ten per add-on.`
+Shows a thought over the living, awake local player. Wait five real seconds across add-ons and ten per add-on.
 
 **When it answers**
 
@@ -2255,7 +2255,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Ends an open entry as done or failed. Leaving the outcome out means done.`
+Ends an open entry as done or failed. Leaving the outcome out means done.
 
 **When it answers**
 
@@ -2287,7 +2287,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns a detached copy of one owned Notebook entry.`
+Returns a detached copy of one owned Notebook entry.
 
 **When it answers**
 
@@ -2312,7 +2312,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns an array of the caller's entry names. Read each entry with get.`
+Returns an array of the caller's entry names. Read each entry with get.
 
 **When it answers**
 
@@ -2344,7 +2344,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Deletes an owned open or ended entry.`
+Deletes an owned open or ended entry.
 
 **When it answers**
 
@@ -2378,7 +2378,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Creates or updates the caller's open Notebook entry. Repeating the same entry has no effect. Allows ten open entries per add-on and 120 rows overall.`
+Creates or updates the caller's open Notebook entry. Repeating the same entry has no effect. Allows ten open entries per add-on and 300 rows overall.
 
 **When it answers**
 
@@ -2410,7 +2410,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 bytes per string. A rejected capture leaves the previous section intact.`
+Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 bytes per string. A rejected capture leaves the previous section intact.
 
 **When it answers**
 
@@ -2442,7 +2442,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Uses the LF_AddonsV1 global ModData key.`
+Uses the LF_AddonsV1 global ModData key.
 
 **When it answers**
 
@@ -2467,7 +2467,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the saved answer or waiting state. The owner gets its local name and others get the qualified ID. An unavailable handle returns nil and api_unavailable as its second result.`
+Reads the saved answer or waiting state. The owner gets its local name and others get the qualified ID. An unavailable handle returns nil and api_unavailable as its second result.
 
 **When it answers**
 
@@ -2501,7 +2501,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Allows two story starts per add-on and eight overall. A new world with a choice waits for an answer, which is saved before the optional callback runs. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.`
+Allows two story starts per add-on and eight overall. A new world with a choice waits for an answer, which is saved before the optional callback runs. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.
 
 **When it answers**
 
@@ -2540,7 +2540,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Adds a copied category for Search for supplies under Supplies to find. Up to 16 bind globally in add-on ID order. Use definitions.get to check it at game.ready.`
+Adds a copied category for Search for supplies under Supplies to find. Up to 16 bind globally in add-on ID order. Use definitions.get to check it at game.ready.
 
 **When it answers**
 
@@ -2573,7 +2573,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Allows up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities.`
+Allows up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities.
 
 **When it answers**
 
@@ -2638,7 +2638,7 @@ Available since API 1.3.
 
 **Detail**
 
-`The exact actor and work kit are available for the duration of the supervised start callback.`
+The exact actor and work kit are available for the duration of the supervised start callback.
 
 **When it answers**
 
@@ -2678,7 +2678,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Returns the qualified topic. Use definitions.get with the local name to check it at game.ready.`
+Returns the qualified topic. Use definitions.get with the local name to check it at game.ready.
 
 **When it answers**
 
@@ -2718,7 +2718,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Copies the lines. A seal conflict disables this add-on's voice. Use definitions.list to check the extension at game.ready.`
+Copies the lines. A seal conflict disables this add-on's voice. Use definitions.list to check the extension at game.ready.
 
 **When it answers**
 
@@ -2757,7 +2757,7 @@ Available since API 1.0.
 
 **Detail**
 
-`One successful line per add-on per 30 seconds, subject to the existing party speech budget.`
+One successful line per add-on per 30 seconds, subject to the existing party speech budget.
 
 **When it answers**
 
@@ -2838,7 +2838,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Context holds the current order, position and known threat count. An explicit order also provides data and recentThreats, which indicates danger observed within five real-time seconds. Define up to four behaviors per add-on. Sixteen bind globally.`
+Context holds the current order, position and known threat count. An explicit order also provides data and recentThreats, which indicates danger observed within five real-time seconds. Define up to four behaviors per add-on. Sixteen bind globally.
 
 ### `BehaviorHandle`
 
@@ -2863,7 +2863,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.`
+Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.
 
 ### `BuiltinCompanionOrder`
 
@@ -2961,7 +2961,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports a clear's ending and counts.`
+Reports a clear's ending and counts.
 
 ### `ClearOutcome`
 
@@ -3045,7 +3045,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Set say or dialogue for stop talk. A conversation holds the route until it closes. Wait and emote start afterward.`
+Set say or dialogue for stop talk. A conversation holds the route until it closes. Wait and emote start afterward.
 
 ### `DefinitionHandle`
 
@@ -3090,7 +3090,7 @@ Available since API 1.4.
 
 **Detail**
 
-`queued means accepted before world start. ready means bound and working. refused means Living Fellows rejected the call or could not bind the definition. disabled means its kind or add-on is off.`
+queued means accepted before world start. ready means bound and working. refused means Living Fellows rejected the call or could not bind the definition. disabled means its kind or add-on is off.
 
 ### `DefinitionStatus`
 
@@ -3106,7 +3106,7 @@ Available since API 1.4.
 
 **Detail**
 
-`An unusable local name is omitted. queued and ready have no reason except when a ready conversation's Talk topic was refused. In that case the row carries the topic reason and path.`
+An unusable local name is omitted. queued and ready have no reason except when a ready conversation's Talk topic was refused. In that case the row carries the topic reason and path.
 
 ### `DescribePoint`
 
@@ -3204,7 +3204,7 @@ Available since API 1.1.
 
 **API 1.4 behavior**
 
-`The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.`
+The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.
 
 **Fields**
 
@@ -3220,7 +3220,7 @@ Available since API 1.1.
 
 **Detail**
 
-`Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity.`
+Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity.
 
 ### `DowntimeFamily`
 
@@ -3258,7 +3258,7 @@ Available since API 1.1.
 
 **Detail**
 
-`The keys name the available places. A bed takes real sleep to play its native lying animation in Build 42.23.0, so none of the light poses is offered for beds. Use a chair, the floor or a standing point instead.`
+The keys name the available places. A bed takes real sleep to play its native lying animation in Build 42.23.0, so none of the light poses is offered for beds. Use a chair, the floor or a standing point instead.
 
 ### `DowntimePriority`
 
@@ -3315,7 +3315,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports the end after the person is released. A missing owner ends the escort quietly.`
+Reports the end after the person is released. A missing owner ends the escort quietly.
 
 ### `EscortOutcome`
 
@@ -3345,7 +3345,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Use at most one of say or dialogue. The talk runs on arrival after release.`
+Use at most one of say or dialogue. The talk runs on arrival after release.
 
 ### `EventHandle`
 
@@ -3379,7 +3379,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.`
+Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.
 
 ### `FolkContext`
 
@@ -3406,7 +3406,7 @@ Available since API 1.2.
 
 **API 1.4 behavior**
 
-`A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death.`
+A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death.
 
 **Fields**
 
@@ -3439,7 +3439,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Up to 16 local Name beat IDs with one to four Text lines each. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.`
+Up to 16 local Name beat IDs with one to four Text lines each. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.
 
 ### `FolkMenuChoice`
 
@@ -3458,7 +3458,7 @@ Available since API 1.2.
 
 **Detail**
 
-`A click revalidates the current actor interaction and passes fresh plain data to the guarded callbacks. A nil result declines the choice.`
+A click revalidates the current actor interaction and passes fresh plain data to the guarded callbacks. A nil result declines the choice.
 
 ### `FolkMovement`
 
@@ -3493,7 +3493,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Each room name or fragment is at most 160 bytes. Post and Pace use a room selector. Roadside and Landmark each require the matching outside selector.`
+Each room name or fragment is at most 160 bytes. Post and Pace use a room selector. Roadside and Landmark each require the matching outside selector.
 
 ### `FolkRoute`
 
@@ -3515,7 +3515,7 @@ Available since API 1.4.
 
 **Detail**
 
-`The window can wrap midnight. Outside it the person holds the home.`
+The window can wrap midnight. Outside it the person holds the home.
 
 ### `FolkRoutePoint`
 
@@ -3577,7 +3577,7 @@ Available since API 1.2.
 
 **Detail**
 
-`A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.`
+A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.
 
 ### `GroupDefinition`
 
@@ -3709,7 +3709,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Available must return true. A valid click executes once and its result is informational.`
+Available must return true. A valid click executes once and its result is informational.
 
 ### `InteractionHandle`
 
@@ -3731,7 +3731,7 @@ Available since API 1.4.
 
 **Detail**
 
-`At least one item must move. Repeat a type to transfer multiple items. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.`
+At least one item must move. Repeat a type to transfer multiple items. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.
 
 ### `InventoryHandle`
 
@@ -3822,7 +3822,7 @@ Available since API 1.1.
 
 **API 1.4 behavior**
 
-`The same target and steps fields apply to 1.4 plans. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.`
+The same target and steps fields apply to 1.4 plans. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.
 
 **Fields**
 
@@ -3831,7 +3831,7 @@ Available since API 1.1.
 
 **Detail**
 
-`The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.`
+The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.
 
 **Reasons**
 
@@ -3861,7 +3861,7 @@ Available since API 1.1.
 
 **Detail**
 
-`Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.`
+Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.
 
 ### `MoveFinished`
 
@@ -3876,7 +3876,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports a move's terminal state after it can be read.`
+Reports a move's terminal state after it can be read.
 
 ### `MoveOutcome`
 
@@ -3895,7 +3895,7 @@ Available since API 1.0.
 
 **Detail**
 
-`A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.`
+A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.
 
 ### `NpcDefinition`
 
@@ -3941,7 +3941,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Context holds the menu location and at for a ground target. Define up to four orders per add-on. Sixteen bind globally.`
+Context holds the menu location and at for a ground target. Define up to four orders per add-on. Sixteen bind globally.
 
 ### `OrderHandle`
 
@@ -3998,7 +3998,7 @@ Available since API 1.2.
 
 **Detail**
 
-`The outfit and clothes field limits above are for Folk. A spawn takes an outfit ID up to 96 UTF-8 bytes and up to 24 distinct wearable items.`
+The outfit and clothes field limits above are for Folk. A spawn takes an outfit ID up to 96 UTF-8 bytes and up to 24 distinct wearable items.
 
 ### `PersonFate`
 
@@ -4015,7 +4015,7 @@ Available since API 1.2.
 
 **API 1.4 behavior**
 
-`A Folk definition may also supply background. Its value must name a Living Fellows background.`
+A Folk definition may also supply background. Its value must name a Living Fellows background.
 
 **Fields**
 
@@ -4027,7 +4027,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Folk require both names. A spawn can omit either name to use the native name generator.`
+Folk require both names. A spawn can omit either name to use the native name generator.
 
 ### `PersonRecruitContext`
 
@@ -4044,7 +4044,7 @@ Available since API 1.3.
 
 **API 1.4 behavior**
 
-`A recruited person can include the relationship block. A neutral person has no relationship block.`
+A recruited person can include the relationship block. A neutral person has no relationship block.
 
 **Fields**
 
@@ -4052,7 +4052,7 @@ Available since API 1.3.
 
 **Detail**
 
-`The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role.`
+The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role.
 
 ### `PersonSpawnPoint`
 
@@ -4093,7 +4093,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.`
+Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.
 
 ### `PersonSpawnWeapon`
 
@@ -4107,7 +4107,7 @@ Available since API 1.3.
 
 **Detail**
 
-`A loaded ranged weapon receives a full native magazine or tube and a chambered round if supported.`
+A loaded ranged weapon receives a full native magazine or tube and a chambered round if supported.
 
 ### `Personality`
 
@@ -4130,7 +4130,7 @@ Available since API 1.4.
 - `kind` — PlaceKind
 - `meters` — optional number
 - `street` — optional string
-- `text` — string, display phrase
+- `text` — optional string, display phrase
 
 ### `PlaceEntered`
 
@@ -4145,7 +4145,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports entry to a watched area.`
+Reports entry to a watched area.
 
 ### `PlaceHandle`
 
@@ -4196,7 +4196,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Lacerations are refused on the neck. Pain raises stiffness to at least 40.`
+Lacerations are refused on the neck. Pain raises stiffness to at least 40.
 
 ### `PlayerWoundKind`
 
@@ -4230,7 +4230,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Room scope includes up to eight interior room doors.`
+Room scope includes up to eight interior room doors.
 
 ### `ProtectionScope`
 
@@ -4396,7 +4396,7 @@ Available since API 1.0.
 
 **Detail**
 
-`The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.`
+The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.
 
 ### `ScenarioArrival`
 
@@ -4478,7 +4478,7 @@ Available since API 1.4.
 
 **Detail**
 
-`The scene is copied and validated before it starts. Beats keep their number in the list, also when the scene starts later in it.`
+The scene is copied and validated before it starts. Beats keep their number in the list, also when the scene starts later in it.
 
 ### `SceneBeat`
 
@@ -4494,7 +4494,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Use who with say or emote. A thought can have a wait, and a wait can stand alone. A busy actor may skip an emote.`
+Use who with say or emote. A thought can have a wait, and a wait can stand alone. A busy actor may skip an emote.
 
 ### `SceneFinished`
 
@@ -4509,7 +4509,7 @@ Available since API 1.4.
 
 **Detail**
 
-`An interruption reports danger_nearby, person_unavailable, person_busy, order_changed, person_too_far, player_too_far, player_unavailable or scene_stopped.`
+An interruption reports danger_nearby, person_unavailable, person_busy, order_changed, person_too_far, player_too_far, player_unavailable or scene_stopped.
 
 ### `SceneOutcome`
 
@@ -4555,7 +4555,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports the scene's outcome when decided.`
+Reports the scene's outcome when decided.
 
 ### `StandoffOutcome`
 
@@ -4581,7 +4581,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Supply at least one. These are starting values.`
+Supply at least one. These are starting values.
 
 ### `StartingSkills`
 
@@ -4589,7 +4589,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Map up to 64 exact native perk IDs to whole levels from 0 to 5.`
+Map up to 64 exact native perk IDs to whole levels from 0 to 5.
 
 ### `StopTalk`
 
@@ -4616,7 +4616,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.`
+Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.
 
 ### `SupplyHandle`
 
@@ -4646,7 +4646,7 @@ Available since API 1.3.
 
 **Detail**
 
-`A zombie matches when the exact mod-data key has boolean value true.`
+A zombie matches when the exact mod-data key has boolean value true.
 
 ### `TaskDefinition`
 
@@ -4673,7 +4673,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.`
+Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.
 
 ### `TimedActionDefinition`
 
@@ -4686,7 +4686,7 @@ Available since API 1.3.
 
 **Detail**
 
-`The start callback can queue one exact supervised action on that actor. Define up to four timed actions per add-on. Sixteen bind globally.`
+The start callback can queue one exact supervised action on that actor. Define up to four timed actions per add-on. Sixteen bind globally.
 
 ### `TimedActionHandle`
 
@@ -4710,7 +4710,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Use dot calls during start. The kit belongs to the exact actor and expires when start returns. Queue one stock timed action. Living Fellows observes completion or cancellation before restoring staged inventory.`
+Use dot calls during start. The kit belongs to the exact actor and expires when start returns. Queue one stock timed action. Living Fellows observes completion or cancellation before restoring staged inventory.
 
 ### `TranslationKey`
 
@@ -4722,7 +4722,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.`
+Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.
 
 ### `VoiceArguments`
 
@@ -4730,7 +4730,7 @@ Available since API 1.0.
 
 **Detail**
 
-`A dense array of strings, finite numbers or booleans supplied to the numbered placeholders.`
+A dense array of strings, finite numbers or booleans supplied to the numbered placeholders.
 
 **Maxvalues**
 
@@ -4756,7 +4756,7 @@ Available since API 1.0.
 
 **Detail**
 
-`Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The personalityMoods.brave.steady key selects a personality and mood together. An extension uses the keys and placeholders declared by its public topic.`
+Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The personalityMoods.brave.steady key selects a personality and mood together. An extension uses the keys and placeholders declared by its public topic.
 
 **Linebytes**
 
@@ -4829,7 +4829,7 @@ Available since API 1.1.
 
 **API 1.4 behavior**
 
-`Add { "emote", EmoteName } to play a stock emote once during the job.`
+Add { "emote", EmoteName } to play a stock emote once during the job.
 
 **Values**
 
@@ -4840,7 +4840,7 @@ Available since API 1.1.
 
 **Detail**
 
-`At most 16 steps. Use { "move_to", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.`
+At most 16 steps. Use { "move_to", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.
 
 ## Topics
 
@@ -4863,7 +4863,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The group notices evening approaching away from camp.`
+The group notices evening approaching away from camp.
 
 ### `ambient.dusk.camp`
 
@@ -4884,7 +4884,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The group notices evening approaching at camp.`
+The group notices evening approaching at camp.
 
 ### `ambient.fog`
 
@@ -4905,7 +4905,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion comments on fog.`
+A companion comments on fog.
 
 ### `ambient.morning`
 
@@ -4926,7 +4926,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The group notices morning arriving.`
+The group notices morning arriving.
 
 ### `ambient.rain`
 
@@ -4947,7 +4947,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion comments on rain.`
+A companion comments on rain.
 
 ### `banter.crowd.yield`
 
@@ -4972,7 +4972,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion asks someone in their path to make room.`
+A companion asks someone in their path to make room.
 
 ### `banter.follow`
 
@@ -4996,7 +4996,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`Companions make incidental conversation while following.`
+Companions make incidental conversation while following.
 
 ### `banter.routine`
 
@@ -5020,7 +5020,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`Companions make incidental conversation during quiet moments.`
+Companions make incidental conversation during quiet moments.
 
 ### `burial.dig.done`
 
@@ -5040,7 +5040,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion finishes digging a grave.`
+A companion finishes digging a grave.
 
 ### `burial.dig.start`
 
@@ -5062,7 +5062,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion starts digging a grave.`
+A companion starts digging a grave.
 
 ### `burial.fallen`
 
@@ -5087,7 +5087,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion acknowledges a named person who died.`
+A companion acknowledges a named person who died.
 
 ### `combat.kill`
 
@@ -5109,7 +5109,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion comments after a credited zombie kill.`
+A companion comments after a credited zombie kill.
 
 ### `gestures.sneeze`
 
@@ -5129,7 +5129,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion sneezes outside stealth-specific contexts.`
+A companion sneezes outside stealth-specific contexts.
 
 ### `gestures.stretch`
 
@@ -5145,7 +5145,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A resting companion stretches in an eligible quiet moment.`
+A resting companion stretches in an eligible quiet moment.
 
 ### `guidance.first_meeting`
 
@@ -5161,7 +5161,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The early survivor calls out to the player.`
+The early survivor calls out to the player.
 
 ### `guidance.recruit_hint`
 
@@ -5177,7 +5177,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A newly recruited companion explains how they will follow.`
+A newly recruited companion explains how they will follow.
 
 ### `power_night.comment`
 
@@ -5201,7 +5201,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion reacts to a programme during a camp Power Night.`
+A companion reacts to a programme during a camp Power Night.
 
 ### `radio_work.found_female`
 
@@ -5217,7 +5217,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A camp radio search finds a woman.`
+A camp radio search finds a woman.
 
 ### `radio_work.found_male`
 
@@ -5233,7 +5233,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A camp radio search finds a man.`
+A camp radio search finds a man.
 
 ### `radio_work.quiet`
 
@@ -5249,7 +5249,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A camp radio search ends after hearing no survivor.`
+A camp radio search ends after hearing no survivor.
 
 ### `radio_work.start`
 
@@ -5265,7 +5265,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion starts a camp radio search.`
+A companion starts a camp radio search.
 
 ### `respects.act`
 
@@ -5285,7 +5285,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion stops to pay respects at a body.`
+A companion stops to pay respects at a body.
 
 ### `respects.memento`
 
@@ -5306,7 +5306,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion comments on a memento left with the body.`
+A companion comments on a memento left with the body.
 
 ### `study.open`
 
@@ -5329,7 +5329,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion starts studying a corpse.`
+A companion starts studying a corpse.
 
 ### `tales.open`
 
@@ -5353,7 +5353,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion opens a story about a fight or narrow escape.`
+A companion opens a story about a fight or narrow escape.
 
 ### `voice.expedition.drive_home`
 
@@ -5374,7 +5374,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad starts its return leg by car.`
+The squad starts its return leg by car.
 
 ### `voice.expedition.drive_out`
 
@@ -5396,7 +5396,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad starts the outbound leg by car.`
+The squad starts the outbound leg by car.
 
 ### `voice.expedition.park_site`
 
@@ -5416,7 +5416,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad parks at the expedition site.`
+The squad parks at the expedition site.
 
 ### `voice.expedition.turn_home.danger`
 
@@ -5434,7 +5434,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad turns back due to danger.`
+The squad turns back due to danger.
 
 ### `voice.expedition.turn_home.done`
 
@@ -5452,7 +5452,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad turns back after completing its task.`
+The squad turns back after completing its task.
 
 ### `voice.expedition.turn_home.full`
 
@@ -5469,7 +5469,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad turns back after filling its available storage.`
+The squad turns back after filling its available storage.
 
 ### `voice.expedition.turn_home.radio`
 
@@ -5485,7 +5485,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The squad turns back after a radio order.`
+The squad turns back after a radio order.
 
 ### `voice.job.done.dressings`
 
@@ -5501,7 +5501,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion finishes a dressing job.`
+A companion finishes a dressing job.
 
 ### `voice.job.done.store`
 
@@ -5518,7 +5518,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion finishes storing camp supplies.`
+A companion finishes storing camp supplies.
 
 ### `voice.job.start.dressings`
 
@@ -5534,7 +5534,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion starts a dressing job.`
+A companion starts a dressing job.
 
 ### `voice.job.start.store`
 
@@ -5553,7 +5553,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion starts storing camp supplies.`
+A companion starts storing camp supplies.
 
 ### `voice.wood.chop`
 
@@ -5575,7 +5575,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`The woodcutter starts chopping a tree.`
+The woodcutter starts chopping a tree.
 
 ### `voice.wood.load`
 
@@ -5593,7 +5593,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A companion loads wood for the expedition.`
+A companion loads wood for the expedition.
 
 ### `voice.wood.timber`
 
@@ -5614,7 +5614,7 @@ Available since API 1.0.
 
 **Trigger**
 
-`A tree falls during woodcutting.`
+A tree falls during woodcutting.
 
 ## Events
 
@@ -5678,7 +5678,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports a clear's ending and counts.`
+Reports a clear's ending and counts.
 
 ### `companion.died`
 
@@ -5709,7 +5709,7 @@ Available since API 1.0.
 
 **Detail**
 
-`A companion's death is followed by this event with reason retired once removal commits.`
+A companion's death is followed by this event with reason retired once removal commits.
 
 ### `companion.recruited`
 
@@ -5747,7 +5747,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports why a conversation closed.`
+Reports why a conversation closed.
 
 ### `escort.finished`
 
@@ -5783,7 +5783,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports the end after the person is released. A missing owner ends the escort quietly.`
+Reports the end after the person is released. A missing owner ends the escort quietly.
 
 ### `folk.met`
 
@@ -5803,7 +5803,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Queued once when a Strange Folk group is first discovered through contact.`
+Queued once when a Strange Folk group is first discovered through contact.
 
 ### `folk.recruited`
 
@@ -5821,7 +5821,7 @@ Available since API 1.2.
 
 **Detail**
 
-`Queued after companion.recruited when a Strange Folk companion joins permanently.`
+Queued after companion.recruited when a Strange Folk companion joins permanently.
 
 ### `game.ready`
 
@@ -5834,11 +5834,11 @@ Available since API 1.0.
 
 **API 1.4 behavior**
 
-`World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.`
+World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.
 
 **Detail**
 
-`The payload is an empty table.`
+The payload is an empty table.
 
 ### `inventory.transferred`
 
@@ -5864,7 +5864,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports a committed exchange once. Checking or repeating a receipt does not publish it again.`
+Reports a committed exchange once. Checking or repeating a receipt does not publish it again.
 
 ### `job.finished`
 
@@ -5928,7 +5928,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports a move's terminal state after it can be read.`
+Reports a move's terminal state after it can be read.
 
 ### `move.reached`
 
@@ -5963,7 +5963,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports arrival at a route stop after attempting its talk.`
+Reports arrival at a route stop after attempting its talk.
 
 ### `order.changed`
 
@@ -6050,7 +6050,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports entry to a watched area.`
+Reports entry to a watched area.
 
 ### `quest.dropped`
 
@@ -6070,7 +6070,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports that the player confirmed letting go of an entry. Read it back with state dropped.`
+Reports that the player confirmed letting go of an entry. Read it back with state dropped.
 
 ### `relationship.changed`
 
@@ -6092,7 +6092,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports committed changes to a recruited companion's relationship.`
+Reports committed changes to a recruited companion's relationship.
 
 ### `scenario.started`
 
@@ -6114,7 +6114,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports once after the chosen story's arrivals settle. If the owner is absent when they settle it is told when it returns.`
+Reports once after the chosen story's arrivals settle. If the owner is absent when they settle it is told when it returns.
 
 ### `scene.finished`
 
@@ -6144,7 +6144,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Queued after the ending is readable and before the callback. A disabled add-on's scene ends quietly.`
+Queued after the ending is readable and before the callback. A disabled add-on's scene ends quietly.
 
 ### `spawn.finished`
 
@@ -6180,7 +6180,7 @@ Available since API 1.3.
 
 **Detail**
 
-`Queued once after an accepted request reaches its terminal result.`
+Queued once after an accepted request reaches its terminal result.
 
 ### `standoff.finished`
 
@@ -6212,7 +6212,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Reports the scene's outcome when decided.`
+Reports the scene's outcome when decided.
 
 ### `trip.departed`
 
@@ -6238,7 +6238,7 @@ Available since API 1.0.
 
 **Detail**
 
-`An add-on Search reports kind search and includes its category. Stock trips omit category.`
+An add-on Search reports kind search and includes its category. Stock trips omit category.
 
 ### `trip.returned`
 
@@ -6266,7 +6266,7 @@ Available since API 1.0.
 
 **Detail**
 
-`An add-on Search keeps the departed kind and category when it returns, including after removal of the add-on. Stock trips omit category.`
+An add-on Search keeps the departed kind and category when it returns, including after removal of the add-on. Stock trips omit category.
 
 ## Snapshot
 
@@ -6324,7 +6324,7 @@ Available since API 1.0.
 
 **Detail**
 
-`inVehicle is omitted while the companion is unavailable or their actor details are private.`
+inVehicle is omitted while the companion is unavailable or their actor details are private.
 
 **Fields**
 
