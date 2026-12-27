@@ -1428,15 +1428,20 @@ end }
 
 row { id = "let go of a notebook entry", since = "1.4", plan = "all",
     hint = "Open More > Notebook and let go of the bench's spare note.", run = function(t)
-    local name = "bench-drop"
+    local name, rowId = "bench-drop", t.case.id
     lf.quests.remove(name)
-    t.check(lf.quests.set(name, { title = "Spare bench note", canDrop = true, quiet = true }), "could not add the spare note")
-    t.note("Open More > Notebook, find Spare bench note, and press Let it go and Yes, let it go.")
-    t.waitFor(function()
+    C.watch("quest.dropped", function(payload)
+        if payload.name ~= name or B.status(rowId) ~= "wait" then return end
         local entry = lf.quests.get(name)
-        return entry and entry.state == "dropped"
-    end, 120000, "the player to let the spare note go")
-    t.waitFor(function() return B.findEvent("quest.dropped", { name = name }) end, 8000, "quest.dropped")
+        if entry and entry.state == "dropped" then
+            B.set(rowId, "pass", "let go in the notebook, and quest.dropped came")
+        else
+            B.set(rowId, "fail", "quest.dropped came, but the note reads " .. tostring(entry and entry.state))
+        end
+    end)
+    t.check(lf.quests.set(name, { title = "Spare bench note", canDrop = true, quiet = true }), "could not add the spare note")
+    t.arm("YOUR TURN: open More > Notebook, find Spare bench note, press Let it go and then Yes, let it go")
+    C.assist("notebook", name)
 end }
 
 row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)

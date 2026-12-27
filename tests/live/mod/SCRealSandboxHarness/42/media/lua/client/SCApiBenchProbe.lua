@@ -24,9 +24,10 @@ local ALLOWED_SKIPS = {
 local REQUIRED_EVENTS = {
     "game.ready", "companion.recruited", "order.changed", "spawn.finished", "relationship.changed",
     "inventory.transferred", "move.reached", "move.finished", "escort.finished", "place.entered",
-    "clear.finished", "dialogue.closed", "standoff.finished",
+    "clear.finished", "dialogue.closed", "standoff.finished", "quest.dropped",
 }
-local HANDS_ON = { "lf.dialogue.open", "lf.dialogue topic", "lf.interactions (menu)", "lf.orders (menu)" }
+local HANDS_ON = { "lf.dialogue.open", "lf.dialogue topic", "lf.interactions (menu)", "lf.orders (menu)",
+    "let go of a notebook entry" }
 
 local function squareAt(x, y, z) return getCell():getGridSquare(x, y, z) end
 
@@ -209,6 +210,7 @@ function Probe.step(H, current, check, result, setPhase)
             interaction = function(id) s.assists[#s.assists + 1] = { kind = "interaction", id = id } end,
             order = function(id) s.assists[#s.assists + 1] = { kind = "order", id = id } end,
             scavenge = function(id) s.assists[#s.assists + 1] = { kind = "scavenge", id = id } end,
+            notebook = function(name) s.assists[#s.assists + 1] = { kind = "notebook", name = name } end,
         }
         local started = B.runAll()
         if not started then return fail("run", "Run all refused") end
@@ -349,6 +351,7 @@ function Probe.assist(SC, B, s, assist, current, player)
         end
         return nil
     end
+    if kind == "notebook" then return Probe.notebook(SC, B, assist, current) end
     if kind == "scavenge" then
         -- The panel's Scavenge when safe tick issues this command.
         local called, accepted, reason = pcall(SC.Commands.issue, assist.id, "set_scavenge", { enabled = false }, player)
@@ -382,6 +385,44 @@ local function findControl(root, predicate)
         local match = findControl(child, predicate)
         if match then return match end
     end
+end
+
+-- Lets the bench's spare note go: opens the page and presses its own button
+-- twice through the game's hit testing. No other bench note can be let go.
+function Probe.notebook(SC, B, assist, current)
+    local row = B.status("let go of a notebook entry")
+    if row ~= "wait" then
+        SC.UI.close()
+        return "row " .. tostring(row) .. " after " .. tostring(assist.presses or 0) .. " presses"
+    end
+    if assist.nextAt and current < assist.nextAt then return nil end
+    assist.nextAt = current + 800
+    if not assist.root then
+        assist.root = SC.UI.open("notebook")
+        return not assist.root and "the panel did not open" or nil
+    end
+    if (assist.presses or 0) >= 2 then return nil end
+    local panel = assist.root.detail.content
+    for _, button in ipairs(panel.childrenInOrder or {}) do
+        if button.scNotebookAction == "drop" then
+            panel:setYScroll(-math.min(math.max(0, panel:getScrollHeight() - panel:getHeight()),
+                math.max(0, button:getY() - 28)))
+            local x = button:getAbsoluteX() + button:getWidth() / 2
+            local y = button:getAbsoluteY() + button:getHeight() / 2
+            local list = UIManager.getUI()
+            for index = list:size() - 1, 0, -1 do
+                local element = list:get(index)
+                if element:isVisible() and element:isPointOver(x, y)
+                    and element:onConsumeMouseButtonDown(0, x - element:getX(), y - element:getY()) then
+                    element:onConsumeMouseButtonUp(0, x - element:getX(), y - element:getY())
+                    assist.presses = (assist.presses or 0) + 1
+                    return nil
+                end
+            end
+            return "nothing took the click"
+        end
+    end
+    return "no button to let a note go"
 end
 
 -- The topic: Avery's Talk tab (Check in), then Morgan's right-click menu
