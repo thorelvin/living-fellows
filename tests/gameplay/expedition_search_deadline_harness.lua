@@ -109,7 +109,7 @@ function getGameTime() return { getWorldAgeHours = function() return 100 + elaps
     getMinutesPerDay = function() return minutesPerDay end } end
 function destroyPlayerData() end
 Events = nil
-local function begin(dayLength, small, withShelf, returnHours)
+local function begin(dayLength, small, withShelf, returnHours, fillPacks)
     if E.current() then assert(E.prepareReset() and E.reset()) end
     Encounter.reset()
     cells, elapsed, contentReads = {}, 0, 0
@@ -120,7 +120,7 @@ local function begin(dayLength, small, withShelf, returnHours)
     local siteId = bounds[1] .. ":" .. bounds[2] .. ":" .. bounds[3] .. ":" .. bounds[4]
     local started, mission = E.start({ { id = actor.id, actor = actor } }, {
         kind = "search", destination = { x = 100, y = 100, z = 0 },
-        request = { category = "useful", quantity = 1 }, turnHomeAfterHours = returnHours or 4,
+        request = { category = "useful", quantity = 1, fillPacks = fillPacks }, turnHomeAfterHours = returnHours or 4,
         site = { id = siteId, label = "Test store", knowledge = "player_seen_interior" } })
     assert(started, "real search controller starts: " .. tostring(mission))
     actor.square = square(100, 100, 0)
@@ -184,6 +184,56 @@ do
         "an immediate threat still prevents ordinary container search")
     assert(E.prepareReset() and E.reset() and not E.current(), "cancellation releases the mission during discovery")
 end
+do
+    local mission = begin(60, true, false, 4, true)
+    local search = mission.scout.search
+    local function pick(category, id)
+        return E.noteVerifiedSearchLoot(actor, { verified = true, missionId = mission.radioSession,
+            requestedCategory = category, stableId = id, type = "Base.CannedFood",
+            sourceX = 100, sourceY = 100, sourceZ = 0 })
+    end
+    assert(not pick("pack_useful", "early"), "packing cannot consume room before the request is met")
+    assert(pick("useful", "requested"), "settle the requested item first")
+    E.pulse()
+    assert(mission.scout.phase == "searching", "fill packs keeps a satisfied search at the site")
+    local eligible, _, category = E.searchOrderFor(actor)
+    assert(eligible and category == "pack_useful", "the next normal order is to look for useful extras")
+    assert(E.searchLootRemaining(actor, mission.radioSession, "useful") == 0,
+        "a queued requested batch stops at the phase boundary")
+    assert(pick(category, "extra") and not pick(category, "extra"), "extra cargo settles once")
+    for index = 3, 18 do assert(pick(category, "extra-" .. index)) end
+    SC.ForceEntry = { copyTrip = function() return nil end }
+    SC.ViewSession.adopt = function() return true end
+    local saved = assert(E.export())
+    assert(saved.scout.search.request.fillPacks and #saved.scout.search.acquisitions == 18,
+        "active save includes the option and recorded excess cargo")
+    assert(E.prepareReset() and E.reset() and E.restore(saved))
+    mission = E.current()
+    search = mission.scout.search
+    assert(search.request.fillPacks and #search.acquisitions == 18,
+        "cold reload restores packing and exact extra cargo")
+    local delivery = assert(SC.ExpeditionIntegration.create(mission))
+    local savedDelivery = SC.ExpeditionIntegration.copy(delivery)
+    assert(savedDelivery and #savedDelivery.items == 18 and savedDelivery.items[1].id == "requested"
+        and savedDelivery.items[2].id == "extra",
+        "camp delivery preserves the request and the extras")
+    SC.Logistics.expeditionPackFull = function() return true end
+    for _ = 1, 4 do beat() if search.endReason then break end end
+    assert(search.endReason == "capacity_full", "the safe carry limit turns the crew home")
+    SC.Logistics.expeditionPackFull = nil
+
+    mission = begin(60, true, false, 4, true)
+    search = mission.scout.search
+    assert(pick("useful", "requested"))
+    for _ = 1, 120 do beat() if mission.scout.phase ~= "searching" then break end end
+    assert(search.endReason == "search_deadline", "packing observes the original search deadline")
+
+    mission = begin(60, true, false)
+    assert(pick("useful", "requested"))
+    beat()
+    assert(mission.scout.search.endReason == "quantity_met", "the omitted option still turns home at the quota")
+end
+
 do
     local mission = begin(60, true, false)
     local audit, full, checks = SC.Logistics.audit, false, 0

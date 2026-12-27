@@ -92,6 +92,42 @@ assert(not choice(plantain, "food", { scavengeRequestedCategory = "food" })
 function plantain:getHungerChange() return -0.1 end
 assert(not SC.Needs.isSafeFoodItem(plantain), "ordinary consumption ignored CantEat")
 
+-- A closed tin as the game has it: it can't be eaten, and it says nothing about hunger.
+local function tin(name, opening)
+    local value = supplyItem(name, "Food", "Food")
+    function value:getScriptItem() return cantEat end
+    function value:getHungerChange() return 0 end
+    function value:getOpeningRecipe() return opening end
+    return value
+end
+do
+    local trip, own = { scavengeRequestedCategory = "food" }, {}
+    local beans, unlabelled = tin("TinnedBeans", "OpenCannedFood"), tin("MysteryCan")
+    local dented = tin("DentedCan", "OpenCannedFood")
+    local meal = supplyItem("Crisps", "Food", "Food")
+    assert(not SC.Needs.isSafeFoodItem(beans), "a closed tin became a meal")
+    assert(choice(beans, "food", trip), "a food trip left a closed tin behind")
+    assert(choice(unlabelled, "food", trip), "a food trip left a tin without a label behind")
+    local _, dentedReason = choice(dented, "food", trip)
+    assert(dentedReason == "unsafe_food", "a dented tin was taken: " .. tostring(dentedReason))
+    assert(SC.Needs.lootTier(beans) == 2 and SC.Needs.lootTier(unlabelled) == 4 and SC.Needs.lootTier(dented) == nil,
+        "tins are taken in the wrong order")
+    local counts, items, target = audit.counts, audit.items, audit.profile.target.food
+    audit.counts, audit.items = { food = 0 }, {}
+    assert(choice(beans, "food", own), "a hungry companion left a closed tin behind")
+    for index = 1, target do audit.items[index] = { item = beans, category = "food" } end
+    audit.counts.food = target
+    -- Someone looking after themselves, not bringing extras home for the camp.
+    local function wants(value) return (logistics.canTake(actor, value, "food", audit)) end
+    assert(not wants(beans), "a companion filled the pack with tins")
+    assert(wants(meal), "tins in the pack took the place of a meal")
+    assert(logistics.canTake(actor, meal, "food", audit, nil, {}), "tins in the pack kept a meal on the camp shelf")
+    for index = 1, target do audit.items[index] = { item = meal, category = "food" } end
+    audit.closedTinsOf = nil
+    assert(not wants(meal), "a companion with enough meals took one more")
+    audit.counts, audit.items, audit.closedTinsOf = counts, items, nil
+end
+
 local hazards = { isRotten = true, isBurnt = true, getPoisonPower = 1, isbDangerousUncooked = true }
 for method, result in pairs(hazards) do
     plantain[method] = function() return result end

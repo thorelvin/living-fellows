@@ -62,7 +62,7 @@ function Checks.itemOwner(item)
     return nil, false
 end
 
-local function ownsChefFireSupply(item, data, actor, jobId)
+local function ownsChefFireSupply(item, data, actor, jobId, operation)
     if type(jobId) ~= "string" or not actor or type(actor) == "string"
         or not SC.BaseLife or not SC.BaseLife.job then return false end
     local job = SC.BaseLife.job(jobId)
@@ -73,7 +73,9 @@ local function ownsChefFireSupply(item, data, actor, jobId)
     local id = Checks.itemNativeId(item)
     if id == nil then return false end
     for _, receipt in ipairs(job.target and job.target.chefSupplies or {}) do
-        if receipt.heatSupply == true and receipt.token == data.SC_ChefSupplyReceipt
+        if (receipt.heatSupply == true or operation == "chef_supply"
+                and (receipt.tinSupply == "ingredient" or receipt.tinSupply == "opener"))
+            and receipt.token == data.SC_ChefSupplyReceipt
             and receipt.oldId ~= nil and tostring(receipt.oldId) == tostring(id) then return true end
     end
     return false
@@ -81,7 +83,7 @@ end
 
 function Checks.chefSupply(item, data, ctx)
     if data.SC_ChefSupplyReceipt ~= nil
-        and not ownsChefFireSupply(item, data, ctx.actor, ctx.chefFireJobId)
+        and not ownsChefFireSupply(item, data, ctx.actor, ctx.chefFireJobId, ctx.operation)
         and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
             or SC.BaseLife.chefSupplyReserved(data)) then return true end
 end

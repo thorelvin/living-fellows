@@ -1147,11 +1147,20 @@ end)()
     writeNamed("preset_rename", "A Medicine")
     assert(detail.expeditionPresetName == "A Medicine")
     draft.kind, draft.travelMode = "search", "straight"
+    assert(not draft.fillPacks, "legacy search drafts default to leaving at the quota")
     draft.category, draft.quantity, draft.hours = "medicine", 2, 4
+    draft.fillPacks = true
     press("preset_update")
     assert(confirm, "updating a preset requires confirmation")
     confirm()
     assert(detail.feedbackSuccess)
+    local packed = false
+    for _, content in pairs(files) do
+        if content:find("A Medicine\tsearch\tstraight\t4\tclose_defense\t1\tmedicine\t2\t1", 1, true) then
+            packed = true
+        end
+    end
+    assert(packed, "the search preset writes the enabled packing option")
     select("presetName", "b Scout")
     confirm = nil
     press("preset_delete")
@@ -1162,6 +1171,14 @@ end)()
     local camp = { id = "current-camp" }
     SC.BaseLife.active = function() return camp end
     SC.BaseLife.isInside = function() return true end
+    local placeCandidates = expedition.placeCandidates
+    expedition.placeCandidates = function() return {} end
+    select("presetName", "A Medicine")
+    press("preset_use")
+    assert(detail.expeditionDraft.fillPacks == true, "loading the named search preset restores packing")
+    draft = detail.expeditionDraft
+    press("presets")
+    expedition.placeCandidates = placeCandidates
     line = { id = "current-line", anchor = { x = 1030, y = 1320, z = 0 },
         sites = { { x = 1031, y = 1320, z = 0 } } }
     select("presetName", "e Set")

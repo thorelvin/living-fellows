@@ -53,6 +53,8 @@ $BanditsVehicleLua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\
 $BanditsLaneLua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCBanditsProtectedLaneAcceptance.lua'
 $BanditsVehicleFireLua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCBanditsVehicleFireEvidence.lua'
 $BanditsWallLua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCBanditsWallAcceptance.lua'
+$ChefTinsLua = Join-Path (Split-Path -Parent $Lua) 'SCChefTinsProbe.lua'
+$FillPacksLua = Join-Path (Split-Path -Parent $Lua) 'SCFillPacksProbe.lua'
 $Shared = Join-Path $ProjectRoot 'LivingFellows\42\media\lua\shared'
 $Client = Join-Path $ProjectRoot 'LivingFellows\42\media\lua\client'
 
@@ -69,7 +71,7 @@ try {
     try {
         & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $Lua $QuestLogLua $ExamplesLua $OrderChoreLua $DrivingLua $FollowRoadLua $FacingLua $SixSeatLua $SquadCombatLua $StairCombatLua $FarmCorridorLua $WaterSourceLua $UpstairsHaulLua $FirestationRestLua $FloorSortLua $BaseAlertLua $BarricadeLua $ViewCutawayLua $HomeTripLua $HomeDriveFixtureLua $HomeRadioLua $NormalKitchenLua $WoodExpeditionLua $BanditsAdapterLua $BanditsCombatLua
         if ($LASTEXITCODE -ne 0) { throw 'Live harness Kahlua compilation failed.' }
-        & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $BanditsCloseLua $BanditsLifecycleLua $BanditsArmorLua $BanditsVehicleLua $BanditsLaneLua $BanditsVehicleFireLua $BanditsWallLua $ALifeAdapterLua $GridControlLua
+        & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $BanditsCloseLua $BanditsLifecycleLua $BanditsArmorLua $BanditsVehicleLua $BanditsLaneLua $BanditsVehicleFireLua $BanditsWallLua $ALifeAdapterLua $GridControlLua $ChefTinsLua $FillPacksLua
         if ($LASTEXITCODE -ne 0) { throw 'Bandits close-combat probe compilation failed.' }
         & $GameJava -cp "$BuildRoot;$Jar" KahluaTestRunner $BanditsCombatLua $BanditsCloseLua (Join-Path $TestRoot 'bandits_close_observer_regression.lua')
         if ($LASTEXITCODE -ne 0) { throw 'Bandits close-combat observer regression failed.' }
@@ -93,6 +95,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'View cutaway live probe regression failed.' }
         & $GameJava -cp "$BuildRoot;$Jar" KahluaTestRunner $NormalKitchenLua (Join-Path $TestRoot 'normal_expedition_kitchen_regression_harness.lua')
         if ($LASTEXITCODE -ne 0) { throw 'Normal expedition kitchen probe regression failed.' }
+        & $GameJava -cp "$BuildRoot;$Jar" KahluaTestRunner $FillPacksLua (Join-Path $TestRoot 'fill_packs_probe_regression.lua')
+        if ($LASTEXITCODE -ne 0) { throw 'Fill Packs probe regression failed.' }
         & $GameJava -cp "$BuildRoot;$Jar" KahluaTestRunner $ViewCutawayLua $WoodExpeditionLua (Join-Path $TestRoot 'wood_expedition_probe_regression_harness.lua')
         if ($LASTEXITCODE -ne 0) { throw 'Wood expedition live probe regression failed.' }
         & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $OddballProbe

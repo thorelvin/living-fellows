@@ -554,4 +554,82 @@ do
         and unrelatedTrunk.container == T.car.trunk,
         "all medicinal finds reach medical storage and the unrelated item stays in the trunk")
 end
+do
+    local food = T.storage("packs-food", "food", {}, 24)
+    local construction = T.storage("packs-construction", "construction", {}, 24)
+    local fullShelf = T.storage("packs-crafting", "crafting", {}, 0)
+    local cargo, receipts, packs = {}, {}, { {}, {} }
+    local stock = {
+        { "Base.TinnedBeans", "food" }, { "Base.Thread", "crafting" },
+        { "Base.TinnedSoup", "food" }, { "Base.NailsBox", "construction" },
+        { "Base.CannedCorn", "food" },
+    }
+    local crew = { T.actor("packs-a", "Al", {}), T.actor("packs-b", "Bea", {}) }
+    for index = 1, 20 do
+        local spec = stock[(index - 1) % #stock + 1]
+        local carrier = crew[index <= 10 and 1 or 2]
+        -- One unsuitable extra immediately after the first deposit.
+        if index ~= 2 and spec == stock[2] then spec = stock[4] end
+        local item = T.item("packs-" .. index, spec[2], spec[1])
+        local pack = packs[index <= 10 and 1 or 2]
+        pack[#pack + 1], cargo[index] = item, item
+        receipts[index] = { id = item.id, itemType = item.fullType, memberId = carrier.id }
+    end
+    for index, actor in ipairs(crew) do
+        local bag = T.item("packs-bag-" .. index, "container")
+        bag.nested = T.container(packs[index])
+        bag.nested.getContainingItem = function() return bag end
+        actor.inventory = T.container({ bag })
+    end
+    local storages = T.storages
+    T.storages = { food, construction, fullShelf }
+    local delivery = assert(I.copy(I.create({ radioSession = "trip:full-packs", homeBaseId = "camp:1",
+        returnCamp = {}, roster = crew,
+        scout = { kind = "search", search = { endReason = "search_deadline",
+            request = { category = "food", quantity = 1, fillPacks = true }, acquisitions = receipts } },
+    })))
+    I.refresh(delivery)
+    local first = crew[1]
+    check(select(2, I.update(delivery, first)) == "receipt_taken_from_bag"
+        and select(2, I.update(delivery, first)) == "expedition_supply_stored"
+        and I.summary(delivery).stored == 1, "one of 20 exact mixed receipts is already on its shelf")
+
+    local originalHasRoom, fullAttempts = SC.WorkTransport.hasRoom, 0
+    SC.WorkTransport.hasRoom = function(container, actor, item)
+        if container == fullShelf.container then fullAttempts = fullAttempts + 1 end
+        return originalHasRoom(container, actor, item)
+    end
+    local originalDeposit, thirdStarted = SC.BaseWork.depositToStorage, nil
+    SC.BaseWork.depositToStorage = function(actor, state, shelf, container, item, options)
+        if item == cargo[3] then
+            thirdStarted = thirdStarted or T.now
+            if T.now - thirdStarted < 6000 then return true, "base_storage_looting" end
+        end
+        return originalDeposit(actor, state, shelf, container, item, options)
+    end
+    local handled, reason = I.update(delivery, first)
+    check(handled and reason == "matching_storage_full" and I.wants(delivery, first),
+        "a full shelf must not yield to leisure while another exact receipt is ready: " .. tostring(reason))
+    for _ = 1, 48 do
+        T.now = T.now + 250
+        for _, actor in ipairs(crew) do
+            if I.wants(delivery, actor) then I.update(delivery, actor) end
+        end
+        if I.summary(delivery).stored == 19 then break end
+    end
+    check(I.summary(delivery).stored == 19 and fullAttempts == 1
+        and not delivery.items[2].stored and #fullShelf.container.items == 0,
+        "both carriers finish the other receipts while one shelf stays full")
+    fullShelf.container.capacity = 1
+    for _ = 1, 24 do
+        T.now = T.now + 250
+        if I.wants(delivery, first) then I.update(delivery, first) end
+        if I.summary(delivery).stored == 20 then break end
+    end
+    check(I.summary(delivery).stored == 20 and cargo[2].container == fullShelf.container
+        and not I.wants(delivery, first) and not I.wants(delivery, crew[2]),
+        "the last exact receipt goes on its shelf when there is space")
+    SC.BaseWork.depositToStorage, T.storages = originalDeposit, storages
+    SC.WorkTransport.hasRoom = originalHasRoom
+end
 print("EXPEDITION_INTEGRATION_PASS checks=" .. checks)

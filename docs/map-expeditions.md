@@ -60,3 +60,7 @@ Manual missions retain expedition save schema 8, with version 2 descriptors
 for new logging rectangles and their work progress. Existing point targets
 and three-patch missions retain their original bounds and behaviour. Reloading
 preserves checked cells, borrowed axes, pending pickups and exact cargo.
+
+## Scavenging with full packs
+
+Turn on **Fill packs before returning** in Search trip settings to keep looking after the crew finds the requested supplies. The crew takes useful extras within its normal walking load and turns home when it fills that allowance or reaches the trip's time limit. Search presets remember the option. Its default is off.

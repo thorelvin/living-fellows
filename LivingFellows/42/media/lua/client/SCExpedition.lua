@@ -219,8 +219,13 @@ local function copySite(value)
         knowledge = value.knowledge, street = value.street }
 end
 
+local PACK_RECEIPT_LIMIT = 256
+local PACK_CATEGORY = "pack_useful"
+
 local function validRequest(value)
     if type(value) ~= "table" or SUPPLY_CATEGORIES[value.category] ~= true then return false end
+    if value.fillPacks ~= nil and (type(value.fillPacks) ~= "boolean"
+        or value.fillPacks and not TripKinds.canFillPacks(value)) then return false end
     if value.category == "forage" then
         return SC.ForageExpedition ~= nil and SC.ForageExpedition.focus(value.focus) ~= nil
             and value.quantity == SC.ForageExpedition.MAX_CARGO
@@ -233,7 +238,8 @@ end
 
 local function copyRequest(value)
     if value == nil then return nil end
-    return { category = value.category, quantity = value.quantity, focus = value.focus }
+    return { category = value.category, quantity = value.quantity, focus = value.focus,
+        fillPacks = value.fillPacks == true or nil }
 end
 
 local function validReceipt(value)
@@ -277,10 +283,19 @@ local function copyReceipts(values)
     return result
 end
 
+local function packing(search)
+    return search.request.fillPacks == true and #search.acquisitions >= search.request.quantity
+end
+
+local function activeSearchCategory(search)
+    return packing(search) and PACK_CATEGORY or search.request.category
+end
+
 local function validSearch(value)
     return type(value) == "table" and validRequest(value.request)
         and validReceipts(value.acquisitions,
-            value.request.category == "forage" and value.request.quantity or nil)
+            value.request.fillPacks and PACK_RECEIPT_LIMIT
+                or value.request.category == "forage" and value.request.quantity or nil)
         and type(value.radius) == "number"
         and value.radius >= 2 and value.radius <= 8
         and value.radius == math.floor(value.radius)
@@ -623,7 +638,8 @@ function debriefContext.validWork(value, requestValidator, receiptLimit)
         or not validPoint(value.destination)
         or not validPoint(value.returnPoint)
         or not requestValidator(value.request)
-        or not validReceipts(value.acquisitions, receiptLimit or value.request.quantity)
+        or not validReceipts(value.acquisitions, receiptLimit
+            or (value.request.fillPacks and PACK_RECEIPT_LIMIT or value.request.quantity))
         or (value.forage ~= nil) ~= (value.request.category == TripKinds.byId("forage").category)
         or (value.forage and (not SC.ForageExpedition.copy(value.forage)
             or (value.forage.focus or "anything") ~= (value.request.focus or "anything")))
@@ -4605,8 +4621,7 @@ function Expedition.testSearchFor(actor)
     end
     local itinerary = mission.scout
     local search = itinerary and itinerary.search
-    if itinerary == nil or itinerary.phase ~= "searching" or search == nil
-        or #search.acquisitions >= search.request.quantity then return false end
+    if itinerary == nil or itinerary.phase ~= "searching" or search == nil then return false end
     if search.request.category == "fish" or itinerary.trapLine or itinerary.forage then return false end
     -- Give every squad member a first chance at the supplies when the request
     -- is large enough. If a member cannot find a usable container, the others
@@ -4615,6 +4630,8 @@ function Expedition.testSearchFor(actor)
     local current = type(clock) == "function" and clock() or 0
     local failures = search.workerFailures or {}
     if current < (failures[member.id] or 0) then return false end
+    if packing(search) then return #search.acquisitions < PACK_RECEIPT_LIMIT end
+    if #search.acquisitions >= search.request.quantity then return false end
     local counts, living, smallest = {}, 0, math.huge
     for _, record in ipairs(mission.roster) do
         if alive(record) and (mission.survivors == nil
@@ -4908,7 +4925,7 @@ function Expedition.searchOrderFor(actor)
     local destination = itinerary.destination
     local site = { x = destination.x, y = destination.y, z = destination.z,
         buildingId = itinerary.site and itinerary.site.id or nil }
-    return true, target, search.request.category, mission.radioSession, site, search.radius
+    return true, target, activeSearchCategory(search), mission.radioSession, site, search.radius
 end
 
 function Expedition.testSearchTargetFor(actor)
@@ -4923,7 +4940,7 @@ function Expedition.testSearchCategoryFor(actor)
         local itinerary = mission.scout
         if itinerary and itinerary.phase == "searching"
             and itinerary.search then
-            return itinerary.search.request.category
+            return activeSearchCategory(itinerary.search)
         end
         return mission.testSearchCategory
     end
@@ -4966,7 +4983,8 @@ function Expedition.searchLootRemaining(actor, session, category)
     local itinerary = mission.scout
     local search = itinerary and itinerary.search
     if not search and mission.testSearch then return nil end
-    if not search or itinerary.phase ~= "searching" or category ~= search.request.category then return 0 end
+    if not search or itinerary.phase ~= "searching" or category ~= activeSearchCategory(search) then return 0 end
+    if packing(search) then return PACK_RECEIPT_LIMIT - #search.acquisitions end
     return math.max(0, math.min(16, search.request.quantity) - #search.acquisitions)
 end
 
@@ -5063,14 +5081,15 @@ function Expedition.noteVerifiedSearchLoot(actor, loot, owner)
         or mission.testSearch == true and mission.leader.actor ~= actor
         or type(loot) ~= "table" or loot.verified ~= true
         or loot.missionId ~= mission.radioSession
-        or loot.requestedCategory ~= search.request.category
+        or loot.requestedCategory ~= activeSearchCategory(search)
         or type(loot.stableId) ~= "string" or #loot.stableId == 0
         or #loot.stableId > 160
         or type(loot.type) ~= "string" then return false end
     for _, receipt in ipairs(search.acquisitions) do
         if receipt.id == loot.stableId then return false end
     end
-    if #search.acquisitions >= math.min(16, search.request.quantity) then return false end
+    local limit = packing(search) and PACK_RECEIPT_LIMIT or math.min(16, search.request.quantity)
+    if #search.acquisitions >= limit then return false end
     local source = {
         x = loot.sourceX, y = loot.sourceY, z = loot.sourceZ,
     }
@@ -7769,7 +7788,7 @@ function ScoutPulse.searching(scout, frame)
     local now, workBlocked = frame.now, frame.workBlocked
     if scout.phase == "searching" then
         local search = scout.search
-        if #search.acquisitions >= search.request.quantity then
+        if #search.acquisitions >= search.request.quantity and not packing(search) then
             startReturnFromSite(scout, scout.forage and "forage_cargo_limit" or "quantity_met")
             return true
         end
@@ -7800,7 +7819,15 @@ function ScoutPulse.searching(scout, frame)
         if mission.support and now < mission.support.untilAt then return true end
         if not scoutFollowersNearLeader() then return true end
         local line = scout.trapLine
-        if (not line or line.mode == "check")
+        if search.request.fillPacks then
+            local full = SC.Logistics and SC.Logistics.expeditionPackFull
+            if not full then return true end
+            for _, member in ipairs(mission.roster) do
+                if alive(member) and (not mission.survivors or mission.survivors[member.id])
+                    and not full(member.actor) then return true end
+            end
+            startReturnFromSite(scout, "capacity_full")
+        elseif (not line or line.mode == "check")
             and SC.Logistics and SC.Logistics.expeditionLoadFull
             and SC.Logistics.expeditionLoadFull(mission.leader.actor) then
             startReturnFromSite(scout, "capacity_full")

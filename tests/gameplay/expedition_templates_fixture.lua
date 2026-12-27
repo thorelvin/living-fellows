@@ -55,9 +55,17 @@ for _, spec in ipairs(stock.callbacks) do
     probes[#probes + 1] = { expression, replacement }
     replay = replaceOnce(replay, expression, replacement)
 end
+-- Keep the stock Search and Fishing policy shared within the replay, with its
+-- original fields. The live table now has its own delivery policy additions.
+local stockSearchIntegration = [[
+local searchIntegration = {
+    create = false, cargo = false, validate = false,
+    updateBeforeReady = false, updateReady = false, updateNoItem = false, updateItem = false,
+}
+]]
 probes[#probes + 1] = {
     "\nreturn Kinds\n",
-    "\nSC_TEST_TRIP_REPLAYING_0418 = true\nSC_TEST_TRIP_EXPECTED = " .. replay
+    "\nSC_TEST_TRIP_REPLAYING_0418 = true\n" .. stockSearchIntegration .. "SC_TEST_TRIP_EXPECTED = " .. replay
         .. "\nSC_TEST_TRIP_REPLAYING_0418 = nil\nreturn Kinds\n",
 }
 SC_TEST_LOCAL_PROBES = { ["SCExpeditionKinds.lua"] = probes }

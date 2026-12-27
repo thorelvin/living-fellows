@@ -390,6 +390,10 @@ param(
     [switch]$NeedsPriorityProbe,
     [switch]$LostStorageProbe,
     [switch]$MealTinsProbe,
+    [switch]$ChefTinsProbe,
+    # 'near' picks a loaded building by itself. -FillPacksOff sends the same trip with the option off.
+    [ValidatePattern('^$|^near$|^\d+:\d+:\d+:\d+$')][string]$FillPacksPlace = '',
+    [switch]$FillPacksOff,
     # stage: the 0.27.483 player feedback fixes, then save. resume: load that clone (-SeedSave) and read the habits.
     [ValidateSet('', 'stage', 'resume')][string]$PlayerFeedback = '',
     # stage: save while an opener is borrowed and a guard holds a door. resume: load that clone (-SeedSave), see the
@@ -2551,6 +2555,9 @@ $config = @(
     ('lost_storage_probe=' + $LostStorageProbe.IsPresent.ToString().ToLowerInvariant()),
     ('meal_tins_probe=' + $MealTinsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('meal_tins_loan=' + $MealTinsLoan),
+    ('chef_tins_probe=' + $ChefTinsProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('fill_packs_place=' + $FillPacksPlace),
+    ('fill_packs_off=' + $FillPacksOff.IsPresent.ToString().ToLowerInvariant()),
     ('player_feedback=' + $PlayerFeedback),
     ('squad_combat_front_only=' + $SquadCombatFrontOnly.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_single_case=' + $SquadCombatSingleCase.IsPresent.ToString().ToLowerInvariant()),
@@ -2789,6 +2796,8 @@ $manifest = [ordered]@{
     lostStorageProbe = $LostStorageProbe.IsPresent
     mealTinsProbe = $MealTinsProbe.IsPresent
     mealTinsLoan = $MealTinsLoan
+    chefTinsProbe = $ChefTinsProbe.IsPresent
+    fillPacksPlace = $FillPacksPlace
     playerFeedback = $PlayerFeedback
     squadCombatFrontOnly = $SquadCombatFrontOnly.IsPresent
     squadCombatSingleCase = $SquadCombatSingleCase.IsPresent

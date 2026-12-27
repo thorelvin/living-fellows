@@ -16605,6 +16605,10 @@ local function tick()
         Harness.probeLostStorage(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "feedback_" then
         Harness.probePlayerFeedback(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 10) == "chef_tins_" then
+        externalProbe("SCChefTinsProbe", Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 11) == "fill_packs_" then
+        externalProbe("SCFillPacksProbe", Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase),1,9)=="meal_tin_" then
         Harness.probeMealTins(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "tool_storage_" then
@@ -17703,6 +17707,10 @@ local function onGameStart()
         setPhase("lost_storage_setup",Harness.startedAt)
     elseif Harness.config.player_feedback == "stage" or Harness.config.player_feedback == "resume" then
         setPhase("feedback_setup", Harness.startedAt)
+    elseif Harness.config.chef_tins_probe == "true" then
+        setPhase("chef_tins_setup", Harness.startedAt)
+    elseif Harness.config.fill_packs_place and Harness.config.fill_packs_place ~= "" then
+        setPhase("fill_packs_setup", Harness.startedAt)
     elseif Harness.config.meal_tins_probe == "true" then
         setPhase("meal_tin_setup",Harness.startedAt)
     elseif Harness.config.tool_storage_probe == "true" then

@@ -4,6 +4,8 @@ Assign a companion **Chef** in the base job selector. The Chef works while on ba
 
 For the first test, put a bowl and fresh salad ingredient, or bread slices and a safe sandwich filling, in marked Food/Tools storage or another loaded camp container. The Chef uses marked storage first and respects its withdrawal reserve. A cooked dish goes to a marked Food fridge first, then to another powered camp fridge.
 
+When there is no suitable fresh ingredient, try a bowl and a sealed tin of corn in marked food storage. Put a can opener in marked Tools storage, or in the Chef's pack. The Chef opens the tin just before adding the corn and returns a borrowed opener after the meal. An order that interrupts the opening leaves the tin sealed and returns borrowed supplies.
+
 For soup, provide a pot, two bowls, clean water from a reachable sink, and either a powered oven or an already lit campfire. The Chef fills the pot, cooks through the game's heat system, divides the soup into two bowls with the native handcraft recipe, and returns the empty pot to camp storage. It does not light or refuel campfires.
 
 Four additional dishes use Build 42's native evolved recipes: **fish soup**, **fish stew**, **venison stew**, and a **venison sandwich**. Put fish fillets or venison in camp Food storage. The three pot dishes accept raw meat, but must finish cooking before the Chef serves or stores them; stews are divided into two bowls and the pot is returned just like soup. The automatic job rotates through available dishes and skips a named dish when its required meat or equipment is missing.

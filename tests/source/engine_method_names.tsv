@@ -450,6 +450,7 @@ getItemByIndex	jar
 getItemContainer	jar
 getItemCount	jar
 getItemKey	jar
+getItemRecipe	jar
 getItemType	jar
 getItems	jar
 getItemsCanBeUse	jar
@@ -553,6 +554,7 @@ getOptionByName	jar
 getOriginalname	jar
 getOutermostContainer	jar
 getOutfitName	jar
+getOutputMapper	jar
 getOutputResources	jar
 getOutputs	jar
 getOverallBodyHealth	jar
@@ -570,6 +572,7 @@ getPassengerPositionWorldPos	jar
 getPatchType	jar
 getPatchesNumber	jar
 getPathFindBehavior2	jar
+getPatternForResult	jar
 getPercentage	jar
 getPerk	jar
 getPerkLevel	jar
@@ -613,6 +616,7 @@ getRequireInHandOrInventory	jar
 getRequiredItems	jar
 getRequiredSkill	jar
 getRequiredSkillCount	jar
+getResultItems	jar
 getRoom	jar
 getRoomDef	jar
 getRoomID	jar

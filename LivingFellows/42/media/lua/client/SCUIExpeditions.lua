@@ -535,7 +535,7 @@ local function newDraft(detail, group)
     group = group or row and row.group
     if group ~= "alpha" and group ~= "bravo" and group ~= "charlie" then group = "alpha" end
     return { kind = "scout", tripType = Kinds.byPlanner("scout").id, style = "stealth", hours = 2, travelMode = "road",
-        restockBaseDuty = false, category = "food", quantity = 4, places = {}, placePage = 1,
+        restockBaseDuty = false, fillPacks = false, category = "food", quantity = 4, places = {}, placePage = 1,
         group = group }
 end
 
@@ -1076,6 +1076,7 @@ local function applyPreset(detail, preset)
     local draft = newDraft(detail, #oldSquad > 0 and #oldSquad <= 4 and oldGroup or nil)
     draft.presetLoaded = true
     draft.hours, draft.style, draft.restockBaseDuty = preset.hours, preset.style, preset.restockBaseDuty
+    draft.fillPacks = preset.fillPacks == true
     setTripKind(draft, preset.kind, draft.kind)
     local policy = Kinds.plannerPolicy(preset.kind)
     if context then
@@ -1433,7 +1434,9 @@ local function tripOptions(draft)
         travelMode = draft.travelMode, restockBaseDuty = draft.restockBaseDuty == true,
         parkingZoneId = draft.parkingZoneId, vehicleSqlId = draft.vehicleSqlId,
         request = policy.quantityField and
-            { category = tripType.category or draft.category, quantity = draft[policy.quantityField] } or nil }
+            { category = tripType.category or draft.category, quantity = draft[policy.quantityField],
+                fillPacks = Kinds.plannerAllowsPackFill(draft.kind) and not addedSearchCategory(draft.category)
+                    and draft.fillPacks == true or nil } or nil }
 end
 
 local function previewPlace(team, place, draft)
@@ -1501,6 +1504,7 @@ function Planner.repeatDraft(plan)
     if policy.categoryField then
         draft[policy.categoryField] = request[policy.requestCategoryField] or draft[policy.categoryField]
     end
+    draft.fillPacks = Kinds.plannerAllowsPackFill(plan.kind) and request.fillPacks == true
     if policy.quantityField then
         if policy.quantityField == "quantity" then draft.quantity = request.quantity or draft.quantity
         else draft[policy.quantityField] = request.quantity or request.mode end
@@ -2304,6 +2308,15 @@ local function buildTripSettings(detail, panel, y, draft)
             y = addSelector(detail, panel, y, selector.key, selector.field, options)
         end
     end
+    if Kinds.plannerAllowsPackFill(draft.kind) and not addedSearchCategory(draft.category) then
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_FillPacks", "fillPacks", {
+            { value = false, key = "UI_SC_Expedition_No" },
+            { value = true, key = "UI_SC_Expedition_Yes" },
+        })
+        if draft.fillPacks then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_FillPacksHelp"))
+        end
+    end
     y = addSelector(detail, panel, y, "UI_SC_Expedition_TurnHome",
         "hours", TIMES)
     y = addSelector(detail, panel, y, "UI_SC_Expedition_Combat",
@@ -2485,8 +2498,12 @@ function reviewCopy.fishReview(detail, panel, y, draft)
 end
 
 function reviewCopy.searchReview(detail, panel, y, draft)
-    return reviewLine(detail, panel, y, "UI_SC_Expedition_SearchRequest",
+    y = reviewLine(detail, panel, y, "UI_SC_Expedition_SearchRequest",
         selectedLabel(CATEGORIES, draft.category), draft.quantity)
+    if draft.fillPacks and not addedSearchCategory(draft.category) then
+        y = reviewLine(detail, panel, y, "UI_SC_Expedition_FillPacksHelp")
+    end
+    return y
 end
 
 function Planner._buildTypeReview(policy, detail, panel, y, draft)

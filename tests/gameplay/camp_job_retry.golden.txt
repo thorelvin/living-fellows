@@ -590,6 +590,9 @@ barricade | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | fal
 barricade | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 barricade | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 barricade | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+barricade | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+barricade | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+barricade | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 barricade | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 barricade | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 barricade | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -2727,6 +2730,9 @@ build | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false |
 build | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 build | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 build | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+build | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+build | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+build | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 build | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 build | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 build | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -5058,6 +5064,10 @@ camp_craft | chef_hot_cook_recovery_pending | after-park -> 0 | 60000 | false | 
 camp_craft | chef_hot_cook_recovery_pending | field-unhandled -> false
 camp_craft | chef_hot_cook_recovery_pending | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 camp_craft | chef_hot_cook_recovery_pending | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
+camp_craft | chef_ingredient_missing | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+camp_craft | chef_ingredient_missing | field-unhandled -> false
+camp_craft | chef_ingredient_missing | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+camp_craft | chef_ingredient_missing | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
 camp_craft | chef_ingredients_lost | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 camp_craft | chef_ingredients_lost | field-unhandled -> false
 camp_craft | chef_ingredients_lost | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
@@ -7707,6 +7717,9 @@ clean | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false |
 clean | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 clean | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 clean | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+clean | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+clean | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+clean | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 clean | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 clean | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 clean | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -9840,6 +9853,9 @@ cook | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false | 
 cook | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 cook | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 cook | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+cook | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+cook | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+cook | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 cook | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 cook | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 cook | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -11974,6 +11990,9 @@ craft_supply | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | 
 craft_supply | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 craft_supply | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 craft_supply | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+craft_supply | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+craft_supply | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+craft_supply | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 craft_supply | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 craft_supply | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 craft_supply | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -14114,6 +14133,9 @@ farm | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false | 
 farm | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 farm | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 farm | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+farm | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+farm | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+farm | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 farm | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 farm | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 farm | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -16250,6 +16272,9 @@ fetch | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false |
 fetch | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 fetch | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 fetch | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+fetch | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+fetch | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+fetch | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 fetch | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 fetch | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 fetch | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -18383,6 +18408,9 @@ forage | chef_hot_cook_in_progress | sixth -> 0 | 60000 | false | true | false |
 forage | chef_hot_cook_recovery_pending | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 forage | chef_hot_cook_recovery_pending | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 forage | chef_hot_cook_recovery_pending | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+forage | chef_ingredient_missing | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+forage | chef_ingredient_missing | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+forage | chef_ingredient_missing | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 forage | chef_ingredients_lost | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 forage | chef_ingredients_lost | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 forage | chef_ingredients_lost | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -20517,6 +20545,9 @@ gather_materials | chef_hot_cook_in_progress | sixth -> 6 | 320000 | false | fal
 gather_materials | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 gather_materials | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 gather_materials | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_hot_cook_recovery_pending | - | -
+gather_materials | chef_ingredient_missing | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredient_missing | - | -
+gather_materials | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredient_missing | - | -
+gather_materials | chef_ingredient_missing | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredient_missing | - | -
 gather_materials | chef_ingredients_lost | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredients_lost | - | -
 gather_materials | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredients_lost | - | -
 gather_materials | chef_ingredients_lost | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredients_lost | - | -
@@ -22650,6 +22681,9 @@ generator_service | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | fal
 generator_service | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 generator_service | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 generator_service | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+generator_service | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+generator_service | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+generator_service | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 generator_service | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 generator_service | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 generator_service | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -24783,6 +24817,9 @@ inflate_tires | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false |
 inflate_tires | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 inflate_tires | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 inflate_tires | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+inflate_tires | chef_ingredient_missing | after-park -> 7 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+inflate_tires | chef_ingredient_missing | first -> 1 | 3600000 | false | false | false | true | false | true | 3600000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+inflate_tires | chef_ingredient_missing | sixth -> 6 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 inflate_tires | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 inflate_tires | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 inflate_tires | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -26916,6 +26953,9 @@ preserve | chef_hot_cook_in_progress | sixth -> 6 | 180000 | true | true | false
 preserve | chef_hot_cook_recovery_pending | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 preserve | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 preserve | chef_hot_cook_recovery_pending | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+preserve | chef_ingredient_missing | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+preserve | chef_ingredient_missing | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+preserve | chef_ingredient_missing | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 preserve | chef_ingredients_lost | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 preserve | chef_ingredients_lost | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 preserve | chef_ingredients_lost | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -29053,6 +29093,9 @@ production | chef_hot_cook_in_progress | sixth -> 6 | 320000 | false | false | f
 production | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 production | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 production | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_hot_cook_recovery_pending | - | -
+production | chef_ingredient_missing | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredient_missing | - | -
+production | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredient_missing | - | -
+production | chef_ingredient_missing | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredient_missing | - | -
 production | chef_ingredients_lost | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredients_lost | - | -
 production | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredients_lost | - | -
 production | chef_ingredients_lost | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | chef_ingredients_lost | - | -
@@ -31186,6 +31229,9 @@ radio_work | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | fa
 radio_work | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 radio_work | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 radio_work | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+radio_work | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+radio_work | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+radio_work | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 radio_work | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 radio_work | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 radio_work | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -33322,6 +33368,9 @@ refuel_generator | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | fals
 refuel_generator | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 refuel_generator | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 refuel_generator | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+refuel_generator | chef_ingredient_missing | after-park -> 7 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+refuel_generator | chef_ingredient_missing | first -> 1 | 3600000 | false | false | false | true | false | true | 3600000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+refuel_generator | chef_ingredient_missing | sixth -> 6 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 refuel_generator | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 refuel_generator | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 refuel_generator | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -35456,6 +35505,9 @@ refuel_vehicle | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false 
 refuel_vehicle | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 refuel_vehicle | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 refuel_vehicle | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+refuel_vehicle | chef_ingredient_missing | after-park -> 7 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+refuel_vehicle | chef_ingredient_missing | first -> 1 | 3600000 | false | false | false | true | false | true | 3600000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+refuel_vehicle | chef_ingredient_missing | sixth -> 6 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 refuel_vehicle | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 refuel_vehicle | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 refuel_vehicle | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -37589,6 +37641,9 @@ repair | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false 
 repair | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 repair | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 repair | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+repair | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+repair | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+repair | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 repair | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 repair | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 repair | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -39722,6 +39777,9 @@ replace_bandage | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false
 replace_bandage | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 replace_bandage | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 replace_bandage | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+replace_bandage | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+replace_bandage | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+replace_bandage | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 replace_bandage | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 replace_bandage | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 replace_bandage | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -41855,6 +41913,9 @@ sort | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | false | 
 sort | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 sort | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 sort | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+sort | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+sort | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+sort | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 sort | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 sort | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 sort | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -43992,6 +44053,9 @@ sort_floor | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | fa
 sort_floor | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 sort_floor | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 sort_floor | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+sort_floor | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+sort_floor | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+sort_floor | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 sort_floor | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 sort_floor | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 sort_floor | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -46125,6 +46189,9 @@ stack_logs | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | fa
 stack_logs | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 stack_logs | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 stack_logs | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+stack_logs | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+stack_logs | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+stack_logs | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 stack_logs | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 stack_logs | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 stack_logs | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -48455,6 +48522,10 @@ trap | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false 
 trap | chef_hot_cook_recovery_pending | field-unhandled -> false
 trap | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 trap | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+trap | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+trap | chef_ingredient_missing | field-unhandled -> false
+trap | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+trap | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 trap | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 trap | chef_ingredients_lost | field-unhandled -> false
 trap | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -51300,6 +51371,10 @@ trap_supply | chef_hot_cook_recovery_pending | after-park -> 0 | 60000 | false |
 trap_supply | chef_hot_cook_recovery_pending | field-unhandled -> false
 trap_supply | chef_hot_cook_recovery_pending | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 trap_supply | chef_hot_cook_recovery_pending | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+trap_supply | chef_ingredient_missing | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+trap_supply | chef_ingredient_missing | field-unhandled -> false
+trap_supply | chef_ingredient_missing | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+trap_supply | chef_ingredient_missing | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 trap_supply | chef_ingredients_lost | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 trap_supply | chef_ingredients_lost | field-unhandled -> false
 trap_supply | chef_ingredients_lost | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -53949,6 +54024,9 @@ unload_vehicle | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false 
 unload_vehicle | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 unload_vehicle | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 unload_vehicle | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+unload_vehicle | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+unload_vehicle | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+unload_vehicle | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 unload_vehicle | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 unload_vehicle | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 unload_vehicle | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -56094,6 +56172,9 @@ wash_dressings | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false 
 wash_dressings | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 wash_dressings | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 wash_dressings | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+wash_dressings | chef_ingredient_missing | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+wash_dressings | chef_ingredient_missing | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+wash_dressings | chef_ingredient_missing | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 wash_dressings | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 wash_dressings | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 wash_dressings | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
@@ -58228,6 +58309,9 @@ wash_vehicle | chef_hot_cook_in_progress | sixth -> 6 | 320000 | true | false | 
 wash_vehicle | chef_hot_cook_recovery_pending | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
 wash_vehicle | chef_hot_cook_recovery_pending | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_hot_cook_recovery_pending | - | -
 wash_vehicle | chef_hot_cook_recovery_pending | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_hot_cook_recovery_pending | - | -
+wash_vehicle | chef_ingredient_missing | after-park -> 7 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
+wash_vehicle | chef_ingredient_missing | first -> 1 | 3600000 | false | false | false | true | false | true | 3600000 | true | pending | false | true | 0 | chef_ingredient_missing | - | -
+wash_vehicle | chef_ingredient_missing | sixth -> 6 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredient_missing | - | -
 wash_vehicle | chef_ingredients_lost | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -
 wash_vehicle | chef_ingredients_lost | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | chef_ingredients_lost | - | -
 wash_vehicle | chef_ingredients_lost | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | chef_ingredients_lost | - | -

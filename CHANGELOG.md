@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.488 - Tins in the pot, fuller packs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The Chef opens labelled tins when there is no fresh ingredient that fits the meal. They use the game's own action and a can opener from the marked storage or their own pack, and put a borrowed one back after the meal. An order or danger stops the opening, and the tin stays sealed.
+- Companions take closed tins when they look for food, on trips and for themselves. Before, they left every one behind, because a closed tin can't be eaten as it is. Fresh food comes first, tins without a label last, and dented tins stay behind. Tins in someone's pack don't stop them from looking for a meal.
+- New choice for Search trips: **Fill packs before returning**. The crew finds what you asked for first, then picks up useful extras until their normal walking load is reached or it's time to head home. It's off by default, and trip presets remember it.
+
 ## 0.27.487 - Blocked doorways and short walks
 
 Bridge protocol 42.22-isocompanion-41.

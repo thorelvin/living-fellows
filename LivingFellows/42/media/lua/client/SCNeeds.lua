@@ -1854,6 +1854,19 @@ function Tins.kind(item)
     end
 end
 
+-- A closed tin isn't a meal until someone opens it, but it's food to bring along. Never a dented one.
+function Needs.isClosedTin(item)
+    return not isSafeFood(item) and Tins.kind(item) ~= nil
+end
+
+-- The order for taking food: fresh, then lasting and tinned, spices, and last a tin of dog food or without a label.
+function Needs.lootTier(item)
+    local tier = Needs.foodTier(item)
+    if tier then return tier end
+    local kind = Tins.kind(item)
+    return kind and ((kind == "dogfood" or kind == MYSTERY) and 4 or 2) or nil
+end
+
 function Tins.classify(actor,state,current)
     return consumableFor(actor,function(item)
         if state.foodRejected and current<(state.foodRejected[item] or 0) then return nil end
@@ -1862,7 +1875,7 @@ function Tins.classify(actor,state,current)
             return kind,kind==CAN_OPENER and SC.NativeHabitActions.tinAccepts(KNIFE,actor,item,false)
                 and "knife_tin" or nil
         end
-        if Tins.tool(item,"base:canopener") and SC.NativeHabitActions.tinAccepts(CAN_OPENER,actor,item,true) then
+        if Needs.mealCanOpener(actor,item) then
             return "opener"
         end
         if Tins.tool(item,"base:sharpknife") and SC.NativeHabitActions.tinAccepts(KNIFE,actor,item,true) then
@@ -1904,6 +1917,27 @@ function Tins.recipe(actor,item,tier,noOpener)
         if noOpener then recipe,tag=KNIFE,"knife" else recipe,tag=CAN_OPENER,"opener" end
     end
     if recipe and SC.NativeHabitActions.tinAccepts(recipe,actor,item,false) then return recipe,tag end
+end
+
+function Needs.labelledTinRecipe(actor,item)
+    return Tins.recipe(actor,item,2.5,false)
+end
+
+function Needs.mealCanOpener(actor,item)
+    return Tins.tool(item,"base:canopener")
+        and SC.NativeHabitActions.tinAccepts(CAN_OPENER,actor,item,true)
+end
+
+-- A cook who can't put the opener back now owes it like a hungry companion
+-- does, and returns it later. False when they already owe another one.
+function Needs.oweTinTool(actor,item,sourceId)
+    local saved=hygieneRecord(actor)
+    if not saved or saved.tinLoan~=nil then return false end
+    local id=U().itemStableId(item,true)
+    if type(id)~="string" then return false end
+    saved.tinLoan={itemId=id,sourceId=sourceId}
+    U().modData(item).LF_MealTinLoan=U().idOf(actor)
+    return true
 end
 
 function Tins.tryMeal(actor,state,tier,carried,search,snapshot,commands)

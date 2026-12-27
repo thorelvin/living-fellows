@@ -337,6 +337,14 @@ function Logistics.expeditionLoadFull(actor)
     return weight ~= nil and weight >= limit
 end
 
+-- Use the same walking allowance as lootChoice, without scanning bags.
+function Logistics.expeditionPackFull(actor)
+    local weight, physical = U().inventoryLoad(actor)
+    local capacity = math.min(physical, U().carryCapacity(actor, physical))
+    local soft = loadRatios(Logistics.roleOf(actor), actor)
+    return capacity > 0 and weight + 0.000001 >= capacity * math.min(0.72, soft)
+end
+
 -- Exact items a job owns until it delivers them: field-order harvest, wood
 -- and borrowed axes, a harvest kept for pickup, refuel/upkeep supplies and
 -- expedition receipts. keptHarvestDeposit admits one case: a harvest kept for
@@ -984,11 +992,25 @@ end
 local usefulSupplyCategories = Supply.useful
 local function requestedSupplyMatches(requestedCategory, category)
     return requestedCategory ~= nil and (requestedCategory == category
-        or requestedCategory == "useful" and usefulSupplyCategories[category] == true)
+        or (requestedCategory == "useful" or requestedCategory == "pack_useful")
+            and usefulSupplyCategories[category] == true)
 end
 
 -- Admission also supplies its upgrade difference or stock target to callers
 -- scoring the same item against this audit.
+-- How many of the carried things are closed tins. The count is kept until something is added.
+local function closedTins(audit)
+    local items = audit.items or {}
+    if audit.closedTinsOf ~= #items then
+        local count = 0
+        for _, record in ipairs(items) do
+            if record.category == "food" and SC.Needs.isClosedTin(record.item) then count = count + 1 end
+        end
+        audit.closedTins, audit.closedTinsOf = count, #items
+    end
+    return audit.closedTins
+end
+
 function Logistics.canTake(actor, item, category, audit, requestedCategory, sourceStorage)
     if not actor or not item then return false, "invalid_loot" end
     if Logistics.manualOnlyFilterMask(item) then return false, "manual_only_filter_mask" end
@@ -1022,9 +1044,14 @@ function Logistics.canTake(actor, item, category, audit, requestedCategory, sour
         end
     end
     local target = dynamicTarget(audit, category, actor)
+    -- Without a tin opener nobody gets full from tins, so they don't take the place of a meal.
+    local tins = category == "food" and SC.Needs and SC.Needs.isClosedTin
+        and not SC.Needs.isClosedTin(item) and closedTins(audit) or 0
+    if target > 0 then target = target + tins end
     local needsWeapon = false
     if category == "weapon" and SC.Combat and SC.Combat.weaponOperational and SC.Combat.weaponAvailability
-        and not added and not requestedSupplyMatches(requestedCategory, category) then
+        and not added and (requestedCategory == "pack_useful"
+            or not requestedSupplyMatches(requestedCategory, category)) then
         if not SC.Combat.weaponOperational(actor, item) then return false, "weapon_unusable" end
         local _, usable = SC.Combat.weaponAvailability(actor)
         needsWeapon = target > 0 and usable == 0
@@ -1035,7 +1062,7 @@ function Logistics.canTake(actor, item, category, audit, requestedCategory, sour
     -- supply requests on their existing checked paths.
     if sourceStorage and requestedCategory==nil and not needsWeapon then
         local carriedTarget=tonumber(audit.profile.target[category]) or 0
-        if (audit.counts[category] or 0)>=carriedTarget then
+        if (audit.counts[category] or 0)>=carriedTarget+tins then
             return false,"camp_stock_already_stored"
         end
     end
@@ -2256,6 +2283,9 @@ function Logistics.lootChoice(actor, item, category, projection, commands, stora
         category = classifiedCategory
     end
     local requestedCategory = commands and commands.scavengeRequestedCategory
+    if requestedCategory == "pack_useful" and not usefulSupplyCategories[category] then
+        return nil, "supply_not_requested", category
+    end
     local habitKind, habitForm
     if fieldScavenge and category == "general" and requestedCategory == nil and not storage then
         habitKind, habitForm = HabitStock.kind(item)
@@ -2272,7 +2302,8 @@ function Logistics.lootChoice(actor, item, category, projection, commands, stora
             return nil, "field_tool_duplicate", category
         end
         if category == "food" and SC.Needs and SC.Needs.isSafeFoodItem
-            and not SC.Needs.isSafeFoodItem(item, addedSupplyCategories[requestedCategory] ~= nil) then
+            and not SC.Needs.isSafeFoodItem(item, addedSupplyCategories[requestedCategory] ~= nil)
+            and not (SC.Needs.isClosedTin and SC.Needs.isClosedTin(item)) then
             return nil, "unsafe_food"
         end
         if category == "water" and SC.Needs and SC.Needs.isSafeWaterItem
@@ -2330,6 +2361,9 @@ function Preparation.lootVacancy(projection, record, factor)
     audit.counts = {}
     for key, value in pairs(projection.audit.counts) do audit.counts[key] = value end
     audit.counts[record.category] = math.max(0, (audit.counts[record.category] or 0) - 1)
+    if record.category == "food" and SC.Needs and SC.Needs.isClosedTin and SC.Needs.isClosedTin(record.item) then
+        audit.closedTins, audit.closedTinsOf = closedTins(projection.audit) - 1, #(audit.items or {})
+    end
     local weight = U().itemWeight(record.item)
     local delta = weight * factor
     audit.weight = math.max(0, audit.weight - delta)
@@ -3319,7 +3353,8 @@ function Preparation.warn(preparation, warning)
 end
 
 function Preparation.foodTier(item)
-    return SC.Needs and type(SC.Needs.foodTier) == "function" and SC.Needs.foodTier(item) or 2
+    local tier = SC.Needs and (SC.Needs.lootTier or SC.Needs.foodTier)
+    return type(tier) == "function" and tier(item) or 2
 end
 
 -- Departure keeps one portable basic of each kind. Camp-duty stock targets

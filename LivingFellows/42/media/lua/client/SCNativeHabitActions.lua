@@ -296,6 +296,24 @@ function Habit.tinAccepts(name, actor, item, tool)
     return false
 end
 
+-- Resolve the stock mapper for a preview. Only performRecipe creates the food used in a meal.
+function Habit.tinOutputType(name, item)
+    local _, outputs = invoke(Support.craftRecipe(name), "getOutputs")
+    if Support.nativeListSize(outputs) ~= 1 then return nil end
+    local _, mapper = invoke(Support.nativeListGet(outputs, 0), "getOutputMapper")
+    local _, results = invoke(mapper, "getResultItems")
+    local _, script = invoke(item, "getScriptItem")
+    if script == nil then return nil end
+    for index = 0, Support.nativeListSize(results) - 1 do
+        local result = Support.nativeListGet(results, index)
+        local _, pattern = invoke(mapper, "getPatternForResult", result)
+        if Support.nativeListSize(pattern) == 1 and Support.nativeListGet(pattern, 0) == script then
+            local _, fullType = invoke(result, "getFullName")
+            return fullType
+        end
+    end
+end
+
 function Habit.tinRecipe(name, actor, item, tool)
     local recipe = Support.craftRecipe(name)
     local _, inputs = invoke(recipe, "getInputs")
@@ -352,7 +370,10 @@ function Habit.startTin(record, name, tool, surface, valid)
             local output = Support.newJavaList()
             local read = output and invoke(self.logic, "getCreatedOutputItems", output)
             local item = read and Support.nativeListGet(output, 0)
-            if item and Carried.ownsItem(record, item) then record.openedFood = item end
+            if item and Carried.ownsItem(record, item) then
+                record.openedFood = item
+                if record.onOpened then record.onOpened(item) end
+            end
         end
         return record.opened
     end

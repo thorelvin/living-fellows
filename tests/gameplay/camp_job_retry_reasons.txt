@@ -198,6 +198,7 @@ chef_heat_owner_changed
 chef_heating_receipt_missing
 chef_hot_cook_in_progress
 chef_hot_cook_recovery_pending
+chef_ingredient_missing
 chef_ingredients_lost
 chef_inventory_missing
 chef_job_cancel_required

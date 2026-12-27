@@ -351,6 +351,13 @@ local function recipeByName(name)
     return nil
 end
 
+local Tin = {}
+
+function Tin.unprotected(actor, item, job)
+    return not (SC.PersonalItems and SC.PersonalItems.isProtected(item, actor,
+        "chef_supply", nil, job and job.id))
+end
+
 local function eligibleIngredient(recipe, actor, baseItem, rows, spec)
     if not ArrayList or type(ArrayList.new) ~= "function" then
         return nil, nil, "recipe_container_list_missing"
@@ -364,10 +371,59 @@ local function eligibleIngredient(recipe, actor, baseItem, rows, spec)
         allowed[U().listGet(eligible, index)] = true
     end
     local row, item = bestItem(rows, function(candidate)
-        return allowed[candidate] == true and safeFood(candidate, spec.hot)
-            and (not spec.ingredient or U().itemType(candidate) == spec.ingredient)
+        if allowed[candidate] ~= true or not safeFood(candidate, spec.hot) then return false end
+        local opening = select(1, call(candidate, "getOpeningRecipe"))
+        local kind = U().itemType(candidate)
+        return (not opening or opening == "") and kind ~= "Base.MysteryCan" and kind ~= "Base.DentedCan"
+            and (not spec.ingredient or kind == spec.ingredient)
     end)
     return row, item, item and nil or "chef_ingredient_missing"
+end
+
+function Tin.opener(actor, rows)
+    local function usable(item)
+        return SC.Needs.mealCanOpener(actor, item) and Tin.unprotected(actor, item, rows.job)
+    end
+    local marked = { job = rows.job }
+    for _, row in ipairs(rows) do
+        if row.carried then
+            for _, item in ipairs(U().inventoryItemsDeep(row.container, 240, 12)) do
+                if usable(item) and not foreignSupply(rows.job, item) then return row, item end
+            end
+        elseif row.storage and SC.BaseLife.storageAcceptsDeposit(row.storage, row.container) then
+            marked[#marked + 1] = row
+        end
+    end
+    return bestItem(marked, usable)
+end
+
+function Tin.ingredient(actor, rows, recipe, spec)
+    if spec.ingredient or not SC.Needs or not SC.Needs.labelledTinRecipe
+        or not SC.NativeHabitActions or not instanceItem then return nil end
+    local marked = { job = rows.job }
+    for _, row in ipairs(rows) do
+        if row.storage or row.carried then marked[#marked + 1] = row end
+    end
+    local checked, opener
+    local compatible = {}
+    return bestItem(marked, function(item)
+        local opening, needsOpener = SC.Needs.labelledTinRecipe(actor, item)
+        if not opening or not Tin.unprotected(actor, item, rows.job) then return false end
+        local fullType = U().itemType(item)
+        if compatible[fullType] == nil then
+            local output = SC.NativeHabitActions.tinOutputType(opening, item)
+            local ok, preview = false, nil
+            if output then ok, preview = pcall(instanceItem, output) end
+            compatible[fullType] = ok and safeFood(preview, spec.hot)
+                and select(1, call(recipe, "getItemRecipe", preview)) ~= nil
+        end
+        if not compatible[fullType] then return false end
+        if needsOpener and not checked then
+            local _, available = Tin.opener(actor, rows)
+            opener, checked = available, true
+        end
+        return not needsOpener or opener ~= nil
+    end)
 end
 
 local function previewBase(spec, baseItem, bread)
@@ -485,7 +541,7 @@ local function supplySource(row)
     return { x = x, y = y, z = z, index = index }
 end
 
-local function recordSupply(state, row, item)
+local function recordSupply(state, row, item, tinSupply)
     local job = state.job
     if not job or not job.target or foreignSupply(job, item) then return false end
     local data = select(1, call(item, "getModData"))
@@ -503,16 +559,19 @@ local function recordSupply(state, row, item)
         and (source.x == nil or source.index == nil) then return false end
     data.SC_ChefSupplyReceipt = token
     job.target.chefSupplies[#job.target.chefSupplies + 1] = {
-        token = token, oldId = id, source = source,
+        token = token, oldId = id, source = source, tinSupply = tinSupply,
     }
     return true
 end
 
-local function take(actor, state, row, item)
+local function take(actor, state, row, item, tinSupply)
+    if tinSupply and not Tin.unprotected(actor, item, state.job) then
+        return false, "chef_supply_changed", true
+    end
     if row.carried then
         if not contains(U().inventory(actor), item) then
             return false, "chef_supply_missing", true end
-        if not recordSupply(state, row, item) then
+        if not recordSupply(state, row, item, tinSupply) then
             return false, "chef_supply_receipt_unavailable", true end
         return true, "chef_supply_carried", false
     end
@@ -526,7 +585,9 @@ local function take(actor, state, row, item)
     local moved, moveReason
     if row.storage and SC.BaseWork then
         moved, moveReason = SC.BaseWork.withdrawFromStorage(actor,
-            state.transfer, row.storage, row.container, item)
+            state.transfer, row.storage, row.container, item, tinSupply and {
+                validate = function() return Tin.unprotected(actor, item, state.job) end,
+            } or nil)
         if moved and not contains(U().inventory(actor), item) then
             return true, moveReason, false
         end
@@ -535,7 +596,7 @@ local function take(actor, state, row, item)
             U().inventory(actor), item)
     end
     if moved and contains(U().inventory(actor), item) then
-        if not recordSupply(state, row, item) then
+        if not recordSupply(state, row, item, tinSupply) then
             U().transferItemVerified(U().inventory(actor), row.container, item)
             return false, "chef_supply_receipt_unavailable", true end
         state.borrowed = state.borrowed or {}
@@ -1922,10 +1983,28 @@ local function prepareOutdoor(actor, state, job, scan)
     return nil, accepted, why, failed
 end
 
+local function selectRecipe(state, job, choice)
+    local spec = choice.spec
+    state.spec, state.recipe, state.sources = spec, choice.recipe, choice.sources
+    state.baseRow, state.baseItem = choice.baseRow, choice.baseItem
+    state.dryRow, state.dryItem = choice.dryRow, choice.dryItem
+    state.prepBreadRow, state.prepBread = choice.breadRow, choice.bread
+    state.prepKnifeRow, state.prepKnife = choice.knifeRow, choice.knife
+    state.firePlan = choice.firePlan
+    state.phase = choice.baseItem and "take_base" or "take_bread"
+    job.target.recipe = spec.id or spec.name
+    job.target.portioned = spec.portioned == true
+    job.target.prepVenison = choice.cookIngredient
+    job.target.prepFish = choice.sliceFish
+    job.target.prepFrozen = choice.thawIngredient
+    return true
+end
+
 local function chooseRecipe(actor, state, job, scan, marked)
     local allSources = sources(scan, marked, nil, actor, job)
     local fridgeReady = #storageDestinations(scan) > 0
     local missingTool
+    local tinFallbacks = {}
     local availableBowls = 0
     for _, source in ipairs(allSources) do
         local count = 0
@@ -2092,24 +2171,25 @@ local function chooseRecipe(actor, state, job, scan, marked)
                     end
                 end
             end
-            if heatReady and recipe and filling and (not spec.dry or dryItem)
+            if heatReady and recipe and (not spec.dry or dryItem)
                 and ((row and item) or (bread and knife))
                 and (waterRequired(spec) == 0
-                    or usablePotFluid(item, waterRequired(spec))) then
-                state.spec, state.recipe = spec, recipe
-                state.baseRow, state.baseItem, state.sources = row, item, allSources
-                state.dryRow, state.dryItem = dryRow, dryItem
-                state.prepBreadRow, state.prepBread = breadRow, bread
-                state.prepKnifeRow, state.prepKnife = knifeRow, knife
-                state.firePlan = (spec.hot or needsCookIngredient) and availableOutdoor or nil
-                state.phase = item and "take_base" or "take_bread"
-                job.target.recipe = spec.id or spec.name
-                job.target.portioned = spec.portioned == true
-                job.target.prepVenison = needsCookIngredient
-                job.target.prepFish = needsSliceFish
-                job.target.prepFrozen = needsThawIngredient
-                return true
+                    or usablePotFluid(item, waterRequired(spec)))
+                and (filling or preview and not spec.ingredient) then
+                local choice = { spec = spec, recipe = recipe, sources = allSources,
+                    baseRow = row, baseItem = item, dryRow = dryRow, dryItem = dryItem,
+                    breadRow = breadRow, bread = bread, knifeRow = knifeRow, knife = knife,
+                    firePlan = (spec.hot or needsCookIngredient) and availableOutdoor or nil,
+                    cookIngredient = needsCookIngredient, sliceFish = needsSliceFish,
+                    thawIngredient = needsThawIngredient }
+                if filling then return selectRecipe(state, job, choice) end
+                tinFallbacks[#tinFallbacks + 1] = choice
             end
+        end
+    end
+    for _, choice in ipairs(tinFallbacks) do
+        if Tin.ingredient(actor, allSources, choice.recipe, choice.spec) then
+            return selectRecipe(state, job, choice)
         end
     end
     if missingTool == "heat_source" and outdoorReason then
@@ -2505,6 +2585,85 @@ function CookPhases.prepareBase(actor, state, job, scan)
     return CookPhases.prepareIngredients(actor, state, job, scan)
 end
 
+function Tin.open(actor, state, job, opening, needsOpener)
+    local habit, carried = SC.NativeHabitActions, SC.NativeCarriedActions
+    local item, tool = state.ingredient, nil
+    if needsOpener then
+        local row
+        row, tool = Tin.opener(actor, state.sources)
+        if not tool then return false, "chef_ingredient_missing", true end
+        if not row.carried then
+            local taken, reason, terminal = take(actor, state, row, tool, "opener")
+            if not taken or not contains(U().inventory(actor), tool) then
+                return taken, reason, terminal
+            end
+        end
+    end
+    -- Stock crafting can place the result before it removes the used input.
+    local reserve = math.max(1, U().itemWeight(item))
+    local fits, capacityReason, terminal = craftCapacity(actor, reserve)
+    if not fits then return false, capacityReason, terminal end
+    local inventory = U().inventory(actor)
+    local inProgress = { actor = actor, inventory = inventory, item = item,
+        kind = "open_tin", staged = {}, startedAt = now() }
+    local commands = SC.Commands and SC.Commands.peek(actor)
+    local serial = commands and commands.commandSerial
+    function inProgress.onOpened(output)
+        local data, opened = U().modData(item), U().modData(output)
+        local token = data and data.SC_ChefSupplyReceipt
+        if token and opened then
+            for _, receipt in ipairs(job.target.chefSupplies) do
+                if receipt.token == token then
+                    receipt.oldId = itemId(output)
+                    opened.SC_ChefSupplyReceipt = token
+                    break
+                end
+            end
+        end
+        for _, loan in ipairs(state.borrowed) do
+            if loan.item == item then loan.item = output end
+        end
+        state.ingredient = output
+        job.target.ingredientId = itemId(output)
+    end
+    local started, reason = habit.startTin(inProgress, opening, tool, nil, function()
+        local live = SC.Commands and SC.Commands.peek(actor)
+        local record = SC.Registry and SC.Registry.byId(U().idOf(actor))
+        local runtime = record and record.runtime or U().actorState(actor)
+        local threat = runtime and (runtime.senses and runtime.senses.current or runtime.snapshot)
+        return not inProgress.cancelled and ownsCook(actor, job) and SC.BaseLife.isInside(actor)
+            and (not live or live.commandSerial == serial)
+            and not (threat and ((threat.immediateCount or 0) > 0 or (threat.pressure or 0) >= 1.5))
+            and not select(1, call(actor, "getVehicle"))
+            and craftCapacity(actor, reserve)
+            and SC.Needs.labelledTinRecipe(actor, item) == opening
+            and Tin.unprotected(actor, item, job)
+            and (not tool or SC.Needs.mealCanOpener(actor, tool) and Tin.unprotected(actor, tool, job))
+    end)
+    if not started then
+        carried.restore(inProgress)
+        return reason == "open_tin_queue_busy", reason, reason ~= "open_tin_queue_busy"
+    end
+    state.tinOpening = inProgress
+    return true, "chef_open_tin"
+end
+
+function Tin.settle(state, cancel)
+    local opening = state.tinOpening
+    if not opening then return true end
+    local carried = SC.NativeCarriedActions
+    local queue = carried.queue(opening)
+    if queue and queue.current == opening.timedAction then
+        if not cancel and now() - opening.startedAt < 90000 then return nil, "chef_open_tin" end
+        opening.cancelled = true
+        carried.stopQueueAction(opening, opening.timedAction)
+        if queue.current == opening.timedAction then return nil, "chef_open_tin" end
+    end
+    if not carried.restore(opening) then return nil, "chef_open_tin" end
+    state.tinOpening = nil
+    return opening.openedFood ~= nil or cancel, "chef_native_action_interrupted"
+end
+
 function CookPhases.prepareIngredients(actor, state, job, scan)
     if state.phase == "select_ingredient" then
         local row, item, reason = eligibleIngredient(state.recipe, actor,
@@ -2544,10 +2703,13 @@ function CookPhases.prepareIngredients(actor, state, job, scan)
             end
         end
         if state.phase == "select_ingredient" and not item then
-            return false, reason, true
+            row, item = Tin.ingredient(actor, state.sources, state.recipe, state.spec)
+            if not item then return false, reason, true end
         end
         if state.phase == "select_ingredient" then
             state.ingredientRow, state.ingredient = row, item
+            state.sealedIngredient = SC.Needs and SC.Needs.labelledTinRecipe
+                and SC.Needs.labelledTinRecipe(actor, item) ~= nil
             state.phase = "take_ingredient"
         end
     end
@@ -2624,7 +2786,7 @@ function CookPhases.prepareIngredients(actor, state, job, scan)
     end
     if state.phase == "take_ingredient" then
         local taken, reason, terminal = take(actor, state, state.ingredientRow,
-            state.ingredient)
+            state.ingredient, state.sealedIngredient and "ingredient" or nil)
         if not taken or not contains(U().inventory(actor), state.ingredient) then
             return taken, reason, terminal
         end
@@ -2665,12 +2827,20 @@ function CookPhases.prepareIngredients(actor, state, job, scan)
         return true, "chef_bowl_carried"
     end
     if state.phase == "combine" then
+        if state.tinOpening then
+            local settled, reason = Tin.settle(state, false)
+            if not settled then return settled == nil, reason, settled == false end
+        end
         if not contains(U().inventory(actor), state.baseItem)
             or not contains(U().inventory(actor), state.ingredient) then
             return false, "chef_ingredients_lost", true
         end
         if not ISAddItemInRecipe or type(ISAddItemInRecipe.new) ~= "function" then
             return false, "chef_recipe_action_missing", true
+        end
+        if SC.Needs and SC.Needs.labelledTinRecipe then
+            local opening, needsOpener = SC.Needs.labelledTinRecipe(actor, state.ingredient)
+            if opening then return Tin.open(actor, state, job, opening, needsOpener) end
         end
         local action = ISAddItemInRecipe:new(actor, state.recipe,
             state.baseItem, state.ingredient)
@@ -3143,17 +3313,44 @@ function Chef.forgetGoneJob(job)
     if job.target then job.target.chefSupplies = nil end
 end
 
+-- The meal is served, so a missing or full shelf must not keep the cook here.
+local function returnOpener(actor, job, receipt, item)
+    local transfer = stateFor(actor, job).transfer
+    local storage, source, reason = SC.BaseWork.loanShelf(actor, item, receipt.source.storageId)
+    local allowed = storage ~= nil
+    if storage and storage.category ~= "tools" then
+        allowed, reason = SC.BaseLife.storageAcceptsDeposit(storage, source)
+    end
+    if allowed == true then
+        local handled, why, destination = SC.BaseWork.returnToStorage(actor, transfer, storage, source, item)
+        if handled and why ~= "base_supply_returned" then return false, why end
+        if handled then
+            receipt.source.storageId, receipt.returned = destination.id, true
+            return true
+        end
+        reason = why
+    end
+    local released, why = SC.BaseWork.cancelHabitWithdrawal(actor, transfer, reason)
+    if released ~= true then return false, why end
+    SC.Needs.oweTinTool(actor, item, receipt.source.storageId)
+    receipt.returned = true
+    return true
+end
+
 local function returnHeatSupplies(actor, job)
     local inventory = U().inventory(actor)
     for _, receipt in ipairs(job.target and job.target.chefSupplies or {}) do
-        if receipt.heatSupply == true and not receipt.returned and receipt.source and receipt.source.storageId then
+        if (receipt.heatSupply == true or receipt.tinSupply == "opener") and not receipt.returned and receipt.source and receipt.source.storageId then
             local item = findInventoryItem(inventory, function(candidate)
                 local data = U().modData(candidate)
                 return data and data.SC_ChefSupplyReceipt == receipt.token
             end)
             if item then
                 local storage = SC.BaseLife.storage(receipt.source.storageId)
-                if storage then
+                if receipt.tinSupply == "opener" then
+                    local returned, reason = returnOpener(actor, job, receipt, item)
+                    if not returned then return false, reason end
+                elseif storage then
                     local source, object = SC.BaseLife.resolveContainer(storage), SC.BaseLife.resolveObject(storage)
                     if not source or not object then return false, "chef_fire_supply_home_unloaded" end
                     local at, reason, terminal = approach(actor, object, "chef_return_fire_supply")
@@ -3290,6 +3487,10 @@ function Chef.cancelActor(actor, reason)
     if allowed ~= true then return false, blockReason end
     local state = states[actor]
     if not state then return true end
+    if state.tinOpening then
+        local stopped, reason = Tin.settle(state, true)
+        if not stopped then return false, reason end
+    end
     local returned, returnReason = returnChefSupplies(actor, state)
     if returned ~= true then return false, returnReason end
     releaseSupplyTokens(actor, state, state.job)

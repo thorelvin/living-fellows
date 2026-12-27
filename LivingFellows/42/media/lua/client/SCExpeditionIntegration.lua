@@ -189,6 +189,7 @@ function Integration.valid(value)
     local wood = tripType == woodType and value.version == 2
     local home = tripType == homeType
     local forage = tripType == forageType and SC.ForageExpedition
+    if value.fillPacks ~= nil and (type(value.fillPacks) ~= "boolean" or not Kinds.fillsPacks(tripType)) then return false end
     local named = value.supplyCategory ~= nil
     if named and (not Kinds.supportsNamedSupplyDelivery(tripType) or not SC.StableValue.isAddonKind(value.supplyCategory)) then return false end
     if (value.version ~= 1 and not wood)
@@ -202,7 +203,7 @@ function Integration.valid(value)
         or value.requested > (wood and WOOD_LIMIT or forage and forage.MAX_CARGO or named and 16 or 8)
         or value.requested ~= math.floor(value.requested)
         or (wood and not validate(value))
-        or type(value.items) ~= "table" or #value.items > ((wood or home) and WOOD_LIMIT or forage and forage.MAX_CARGO or 16)
+        or type(value.items) ~= "table" or #value.items > ((wood or home or value.fillPacks) and WOOD_LIMIT or forage and forage.MAX_CARGO or 16)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
     if tripType == forageType and not validate(value) then return false end
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
@@ -295,7 +296,7 @@ function Integration.copy(value)
     local copy = { version = value.version, kind = value.kind,
         campHandoff = value.campHandoff == true or nil,
         requestedMode = value.requestedMode, tripId = value.tripId,
-        supplyCategory = value.supplyCategory,
+        supplyCategory = value.supplyCategory, fillPacks = value.fillPacks == true or nil,
         retryRemainingMs = remainingRetry(value),
         returnedToBase = value.returnedToBase,
         toolReason = value.toolReason,
@@ -370,6 +371,7 @@ function Integration.create(mission)
     local record = { version = wood and 2 or 1, kind = recordType.deliveryKind or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
+        fillPacks = request.fillPacks == true or nil,
         supplyCategory = category and category.added and category.id
             or recoveryCargo and orphan.id or nil,
         retryRemainingMs = wood and 0 or nil,
@@ -1451,12 +1453,15 @@ end
 local function itemForWorker(record, actor, state)
     if woodRecord(record) and (remainingRetry(record) or 0) > 0 then return nil end
     local homeReady, homeReason
-    for _, row in ipairs(record.items) do
+    local start = state and state.searchReceiptIndex or 1
+    for offset = 0, #record.items - 1 do
+        local index = (start + offset - 1) % #record.items + 1
+        local row = record.items[index]
         if not row.stored and not row.released and (not state or not state.retryByReceipt
             or (state.retryByReceipt[row.id] or 0) <= U().nowMs())
             and (remainingRetry(row) or 0) <= 0 then
             local item, source, holder, _, kind = locate(record, row)
-            if item and holder == actor then return row, item, source, holder, kind end
+            if item and holder == actor then return row, item, source, holder, kind, index end
             if record.kind == "home" and (kind == "trunk"
                 or not item and row.carrierKind == "trunk" and not row.carrierId) then
                 if homeReady == nil then
@@ -1465,7 +1470,7 @@ local function itemForWorker(record, actor, state)
                 if not homeReady then row.reason = homeReason
                 elseif item then return row, item, source, holder, kind end
             elseif item and kind == "trunk" and (atBase(holder) or woodCarAtHome(record, holder)) then
-                return row, item, source, holder, kind
+                return row, item, source, holder, kind, index
             end
         end
     end
@@ -1993,7 +1998,7 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
         if wood then
             record.retryRemainingMs = WOOD_RETRY_MS
             retryClocks[record] = U().nowMs()
-        else
+        elseif not tripType.integration.rotateReceipts then
             local member = memberFor(record, actor)
             if record.restock and member and not member.dutyDone then
                 return restock(actor, member, record, state)
@@ -2094,7 +2099,7 @@ function Integration.update(record, actor)
         if consumed then return handled, reason end
     end
     local wood = tripType == woodType and record.version == 2
-    local row, item, source, _, kind = itemForWorker(record, actor, state)
+    local row, item, source, _, kind, index = itemForWorker(record, actor, state)
     if not row then
         if tripType == homeType then state.homeStorage, state.navigationChoice = nil, nil end
         if wood and hooks.updateNoItem then
@@ -2107,7 +2112,21 @@ function Integration.update(record, actor)
         local consumed, handled, reason, detail = hooks.updateItem(actor, state, row)
         if consumed then return handled, reason, detail end
     end
-    return deliverItem(record, actor, state, row, item, source, kind, tripType)
+    if not hooks.rotateReceipts then return deliverItem(record, actor, state, row, item, source, kind, tripType) end
+    -- Finish this receipt across polls. On failure, give the next receipt its
+    -- turn even if the failed receipt's cooldown has expired by then.
+    state.searchReceiptIndex = index
+    local handled, reason = deliverItem(record, actor, state, row, item, source, kind, tripType)
+    if not handled then
+        if SC.ActionSupervisor and SC.ActionSupervisor.containsDeferredStatus
+            and SC.ActionSupervisor.containsDeferredStatus(reason) then return false, reason end
+        if (state.retryByReceipt[row.id] or 0) <= U().nowMs() then deferReceipt(state, row, 2500) end
+        state.searchReceiptIndex = index + 1
+        -- A failed shelf or transfer only yields this receipt. Keep the work
+        -- slot while the carrier has another receipt to try on the next poll.
+        if itemForWorker(record, actor, state) then return true, reason end
+    end
+    return handled, reason
 end
 
 function Integration.reset()

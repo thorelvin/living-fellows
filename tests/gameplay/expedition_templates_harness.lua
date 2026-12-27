@@ -5,6 +5,12 @@ local oldRows = assert(SC_TEST_TRIP_EXPECTED)
 local callbackOrigins = SC_TEST_TRIP_CALLBACK_COUNT()
 assert(callbackOrigins == 87, "the frozen callback origin coverage changed")
 
+local additions = {
+    ["expedition.2.integration"] = { rotateReceipts = true },
+    ["expedition.2.plannerUI"] = { fillPacks = true },
+    ["expedition.3.integration"] = { rotateReceipts = true }, -- Fishing shares the Search delivery policy.
+}
+
 -- The compared tables may differ as objects. Their alias relationships must
 -- still agree, and each actual callback must be the same Kahlua function.
 local actualByStock, stockByActual = {}, {}
@@ -27,7 +33,14 @@ local function compare(stock, actual, path)
     assert(origin == nil or rawequal(origin, stock), path .. " gained a shared table")
     actualByStock[stock], stockByActual[actual] = actual, stock
     for field, value in pairs(stock) do compare(value, actual[field], path .. "." .. tostring(field)) end
-    for field in pairs(actual) do assert(stock[field] ~= nil, path .. " gained field " .. tostring(field)) end
+    local expected = additions[path] or {}
+    for field, value in pairs(expected) do
+        assert(stock[field] == nil, path .. " already contained field " .. field)
+        compare(value, actual[field], path .. "." .. field)
+    end
+    for field in pairs(actual) do
+        assert(stock[field] ~= nil or expected[field] ~= nil, path .. " gained field " .. tostring(field))
+    end
 end
 
 assert(#oldRows == 8 and #kinds.rows == #oldRows, "stock expedition row count changed")

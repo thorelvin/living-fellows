@@ -62,6 +62,28 @@ local function complete(actor)
 end
 
 do
+    local extra = nails(1)[1]
+    local worker, cupboard = fixture({ extra })
+    local commands = commandViews[worker]
+    commands.scavengeMissionId, commands.scavengeRequestedCategory = "fill-pack-trip", "food"
+    local memory
+    for _ = 1, 30 do
+        tick(worker)
+        memory = SC.Encounter.peek(worker).visited[cupboard]
+        if memory then break end
+    end
+    check(memory and memory.result == "nothing_needed" and cupboard:contains(extra),
+        "the requested pass leaves a cupboard of extra supplies alone")
+    commands.scavengeRequestedCategory = "pack_useful"
+    tick(worker)
+    check(not SC.Encounter.peek(worker).visited[cupboard] and f.clock < memory.expires,
+        "packing reopens cupboards skipped for the original request before the old cooldown expires")
+    animate(worker)
+    complete(worker)
+    check(worker.inventory:contains(extra), "the returned visit takes the useful extra through the normal batch")
+end
+
+do
     local find = nails(1)[1]
     local worker, cupboard = fixture({ find })
     local logistics, loot = SC.Logistics, SC.ScavengeLoot
@@ -275,6 +297,13 @@ do
     check(not Logistics.expeditionLoadFull(worker), "ordinary hard capacity admits just below its boundary")
     weight.weight = 9
     check(Logistics.expeditionLoadFull(worker), "ordinary hard capacity rejects exactly at the boundary")
+    local comfortable = 0.72 * math.min(10, SC.GameplayUtil.carryCapacity(worker, 10))
+    weight.weight = comfortable - 0.01
+    check(not Logistics.expeditionPackFull(worker), "extras still fit below the walking load")
+    weight.weight = comfortable
+    check(Logistics.expeditionPackFull(worker) and not Logistics.expeditionLoadFull(worker),
+        "extras stop at the walking load, well before the pack is full")
+    weight.weight = 9
     role = "quartermaster"
     local physicalWeight, limit, inventory = Logistics.physicalLoadLimit(worker)
     check(physicalWeight == 9 and limit == 9.5 and inventory == worker.inventory,
@@ -493,6 +522,15 @@ check(not SC.Logistics.lootChoice(actor, heavy, "construction", projection, {}, 
     "the next heavy item cannot exceed the Strength ceiling despite ample physical space")
 check(SC.Logistics.lootChoice(actor, f.item("Base.Nails", "Material", { weight = .05 }),
     "construction", projection, {}, nil, true), "a rejected heavy item does not hide lighter useful loot")
+
+local packOrder = { scavengeRequestedCategory = "pack_useful" }
+check(SC.Logistics.lootChoice(actor, f.item("Base.Nails", "Material", { weight = .05 }),
+    "construction", projection, packOrder, nil, true), "packing admits useful camp stock")
+local junkChoice, packReason = SC.Logistics.lootChoice(actor, f.item("Base.Junk", "Normal", { weight = .05 }),
+    "general", projection, packOrder, nil, true)
+check(not junkChoice and packReason == "supply_not_requested", "packing rejects junk outside the useful supply rule")
+check(not SC.Logistics.lootChoice(actor, heavy, "construction", projection, packOrder, nil, true),
+    "a useful extra still has to fit the walking allowance")
 
 do
     local resident = SC.BaseLife.resident

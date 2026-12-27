@@ -212,6 +212,7 @@ function T.reviewFingerprint(target, options, records)
     parts[#parts+1]=tostring(request.mode)
     parts[#parts+1]=tostring(request.category)
     parts[#parts+1]=tostring(request.quantity)
+    if request.fillPacks == true then parts[#parts+1]="fillPacks" end
     for _,record in ipairs(records or {}) do parts[#parts+1]=tostring(record.id) end
     return table.concat(parts,"|")
 end

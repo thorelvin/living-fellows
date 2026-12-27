@@ -624,6 +624,9 @@
     "chef_hot_cook_recovery_pending": [
       "client/SCChefWork.lua"
     ],
+    "chef_ingredient_missing": [
+      "client/SCChefWork.lua"
+    ],
     "chef_ingredients_lost": [
       "client/SCChefWork.lua"
     ],

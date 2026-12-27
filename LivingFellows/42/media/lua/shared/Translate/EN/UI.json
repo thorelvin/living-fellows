@@ -626,6 +626,8 @@
     "UI_SC_Expedition_Progress": "Phase: %1. Target: %2.",
     "UI_SC_Expedition_PlannedDestination": "Planned destination: %1.",
     "UI_SC_Expedition_AwayStatus": "The crew is out of sight. Get an update by radio or in person.",
+    "UI_SC_Expedition_FillPacks": "Fill packs before returning",
+    "UI_SC_Expedition_FillPacksHelp": "Find the requested supplies first, then pick up useful extras until the packs are full or it’s time to head home.",
     "UI_SC_Expedition_RestockBaseDuty": "Restock and resume base duty",
     "UI_SC_Expedition_RestockChoice": "Restock and resume base duty: %1.",
     "UI_SC_Expedition_PlannedReturnCamp": "The crew will return to %1.",

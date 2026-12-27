@@ -299,7 +299,17 @@ end
 local canOpener = item("P38", bag)
 local toolInput = tinInput(true, function(value) return value == canOpener end)
 local foodInput = tinInput(false, function(value) return value.kind == "Base.TinnedBeans" end)
+local beanScript, cornScript = {}, {}
+local beanResult = { getFullName = function() return "Base.OpenBeans" end }
+local cornResult = { getFullName = function() return "Base.CannedCornOpen" end }
+local mapper = {
+    getResultItems = function() return { cornResult, beanResult } end,
+    getPatternForResult = function(_, result)
+        return { result == beanResult and beanScript or cornScript }
+    end,
+}
 local tinRecipe = { getInputs = function() return { toolInput, foodInput } end,
+    getOutputs = function() return { { getOutputMapper = function() return mapper end } } end,
     getIndexForIO = function(_, input) return input == toolInput and 0 or 1 end,
     getIOForIndex = function(_, index) return index == 0 and toolInput or foodInput end }
 function getScriptManager()
@@ -337,6 +347,10 @@ local function openTin(value)
     return started, reason, meal
 end
 local beans, spare = item("TinnedBeans", bag), item("TinnedBeans")
+function beans:getScriptItem() return beanScript end
+assert(SC.NativeHabitActions.tinOutputType("OpenCannedFood", beans) == "Base.OpenBeans"
+    and SC.NativeHabitActions.tinOutputType("OpenCannedFood", spare) == nil,
+    "the Chef preview resolves the exact native mapper pattern without taking the first result")
 local started, reason, meal = openTin(beans)
 assert(started, reason)
 assert(inventory:contains(beans) and inventory:contains(canOpener) and select(2, actions.needsStatus(actor)) == "open_tin",

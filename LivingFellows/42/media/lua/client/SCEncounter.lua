@@ -35,6 +35,7 @@ local function manualEquipmentOnly(item)
 end
 
 local function matchesSupplyRequest(requestedCategory, category, item)
+    if requestedCategory == "pack_useful" then return Supply.useful[category] == true end
     if addedSupplyCategories[requestedCategory] then return Supply.matchesAdded(requestedCategory, item) end
     return requestedCategory == "useful" and category ~= nil
         or requestedCategory == category
@@ -1345,7 +1346,8 @@ function Encounter._wantedCategories(actor, commands, needs)
         wanted.weapon = true
     end
     if type(commands) == "table" and commands.scavengeRequestedCategory then
-        if commands.scavengeRequestedCategory == "useful" then
+        if commands.scavengeRequestedCategory == "useful"
+            or commands.scavengeRequestedCategory == "pack_useful" then
             for category in pairs(categoryRoomTokens) do wanted[category] = true end
             wanted.weapon = true
         else
@@ -3068,6 +3070,15 @@ function Encounter.tryScavenge(actor, player, runtime, neutralOverride)
         if stopped ~= true then return true, why or "scavenge_visual_cancel_pending" end
     end
     local commands = commandState(actor)
+    if commands.scavengeRequestedCategory == "pack_useful" and commands.scavengeMissionId
+        and state.packingMissionId ~= commands.scavengeMissionId then
+        state.packingMissionId = commands.scavengeMissionId
+        -- A cupboard with none of the requested supplies may still hold
+        -- useful extras. Keep real access failures on their existing delay.
+        for container, memory in pairs(state.visited) do
+            if memory.result == "nothing_needed" then state.visited[container] = nil end
+        end
+    end
     local snapshot = rootRuntime.senses and rootRuntime.senses.current or rootRuntime.snapshot
     local time = now()
     if state.haul and state.haul.commandSerial ~= (tonumber(commands.commandSerial) or 0) then

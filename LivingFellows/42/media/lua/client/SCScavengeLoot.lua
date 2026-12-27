@@ -219,7 +219,7 @@ function Loot.scan(visit, evaluate, deadline, budget)
                                 parentBag = node.parentBag, score = score, category = category,
                                 band = band or 1, sequence = visit.sequence, weight = U().itemWeight(item),
                                 foodTier = category == "food" and SC.Needs and SC.Needs.foodTier
-                                    and (SC.Needs.foodTier(item) or 99) or 2 })
+                                    and ((SC.Needs.lootTier or SC.Needs.foodTier)(item) or 99) or 2 })
                         end
                     end
                 end

@@ -270,6 +270,23 @@ check("moving launch checks entry and dispatches once", function()
     assert(source == actor:getCurrentSquare() and counters.polls == 2)
 end)
 
+check("Search launches with the selected pack setting", function()
+    local draft = detail.expeditionDraft
+    draft.kind, draft.category, draft.quantity = "search", "medicine", 2
+    draft.fillPacks = true
+    click("review")
+    finish()
+    assert(reviewed())
+    click("launch")
+    finish()
+    local mission = assert(expedition.current())
+    local request = mission.scout.search.request
+    assert(request.category == "medicine" and request.quantity == 2 and request.fillPacks,
+        "the panel starts an ordinary Search with its requested supplies and pack option")
+    local repeated = planner.repeatDraft({ kind = "search", request = request, intent = "place" })
+    assert(repeated.fillPacks, "repeat trip review restores the pack option")
+end)
+
 check("launch survives pause after road work begins", function()
     click("review")
     finish()

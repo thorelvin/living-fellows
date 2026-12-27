@@ -377,6 +377,196 @@ actorInventory:Remove(leftover)
 actorInventory:Remove(unrelatedToken)
 assert(util.inventoryContains(fridge, salad) and saladData.SC_ChefJobId == job.id
     and job.target.cookPhase == "stored", "receipt identifies the exact stored meal")
+
+do
+    local native, carried, hasTag = SC.NativeHabitActions, SC.NativeCarriedActions, util.itemHasTag
+    local persistence = SC.Persistence
+    SC.Persistence = { restoreStatus = function() return true end }
+    local oldItems, oldGetItems = shelf.items, recipe.getItemsCanBeUse
+    local oldWorld, oldDoc = world, baseLife.export()
+    baseLife.reset()
+    local created, camp = baseLife.create({ x = 0, y = 0, z = 0 }, "Tin kitchen")
+    assert(created)
+    world = camp
+    camp.zones = oldWorld.zones
+    local oldStock, oldInventory = fridge.items, actorInventory.items
+    local oldSaladJob = saladData.SC_ChefJobId
+    local queue = {}
+    local tin = food("Base.CannedCorn")
+    local opened = food("Base.CannedCornOpen")
+    local opener = food("Base.ModOpener")
+    local knife = food("Base.KitchenKnife")
+    local mystery, dented = food("Base.MysteryCan"), food("Base.DentedCan")
+    function tin:getOpeningRecipe() return "OpenCannedFood" end
+    util.itemHasTag = function(item, tag)
+        if item == opener then return tag == "base:canopener" end
+        if item == knife then return tag == "base:sharpknife" end
+        return hasTag(item, tag)
+    end
+    function recipe:getItemRecipe(item) return item:getFullType() == opened:getFullType() and {} end
+    function recipe:getItemsCanBeUse()
+        if shelf:contains(tomato) then return { tomato } end
+        if actorInventory:contains(opened) then return { opened } end
+        return {}
+    end
+    local opening, opens = nil, 0
+    SC.NativeHabitActions = {
+        tinAccepts = function(name, _, item, tool)
+            return name == "OpenCannedFood" and (tool and item == opener or not tool and item == tin)
+        end,
+        tinOutputType = function(_, item) if item == tin then return opened:getFullType() end end,
+        startTin = function(record, name, tool, surface, valid)
+            assert(name == "OpenCannedFood" and tool == opener and surface == nil
+                and actorInventory:contains(tool) and actorInventory:contains(tin),
+                "the shared native opening action gets the exact labelled tin and tagged opener")
+            if valid() ~= true then
+                local claim = baseLife.job(world.jobs[1].id)
+                return false, "Chef tin validity: job=" .. tostring(claim == world.jobs[1])
+                    .. " tin protected=" .. tostring(SC.PersonalItems.isProtected(tin, actor, "chef_supply", nil, world.jobs[1].id))
+                    .. " opener protected=" .. tostring(SC.PersonalItems.isProtected(tool, actor, "chef_supply", nil, world.jobs[1].id))
+                    .. " inside=" .. tostring(baseLife.isInside(actor))
+            end
+            opens, opening = opens + 1, record
+            record.valid = valid
+            record.timedAction = {}
+            queue.current = record.timedAction
+            return true
+        end,
+    }
+    SC.NativeCarriedActions = {
+        restore = function() return true end,
+        queue = function() return queue end,
+        stopQueueAction = function(_, action)
+            assert(queue.current == action)
+            queue.current = nil
+        end,
+    }
+    local function setup(id, items, held)
+        chef.reset()
+        shelf.items, fridge.items, actorInventory.items = items, {}, held or {}
+        queuedAction, opening, queue.current = nil, nil, nil
+        local job = { id = id, type = "cook", assignedId = actor.id, state = "active", target = {} }
+        world.jobs = { job }
+        return job
+    end
+    local job = setup("job:fresh", { bowl, tin, opener, tomato })
+    chef.update(actor, {}, job, player)
+    assert(queuedAction and queuedAction.usedItem == tomato and opens == 0 and shelf:contains(tin),
+        "the Chef uses an eligible fresh ingredient before a tin")
+    queuedAction:stop()
+    assert(chef.cancelJob(job, actor.id))
+    job = setup("job:unsafe", { bowl, tin, mystery, dented, knife })
+    local handled = chef.update(actor, {}, job, player)
+    assert(not handled and opens == 0 and shelf:contains(tin), "the Chef never opens tins with a knife")
+    job = setup("job:reserved", { bowl, tin, opener })
+    local available = baseLife.availableCountExact
+    baseLife.availableCountExact = function(_, kind)
+        return kind == tin:getFullType() and 0 or available()
+    end
+    handled = chef.update(actor, {}, job, player)
+    assert(not handled and opens == 0 and shelf:contains(tin), "a reserved tin stays sealed on the shelf")
+    baseLife.availableCountExact = available
+    job = setup("job:private", { bowl, tin, opener })
+    opener.data.SC_PersonalOwnerId = "chef:other"
+    opener.data.SC_PersonalKey = "personal-opener"
+    handled = chef.update(actor, {}, job, player)
+    assert(not handled and opens == 0 and shelf:contains(opener), "a personal opener is unavailable to the Chef")
+    opener.data.SC_PersonalOwnerId, opener.data.SC_PersonalKey = nil, nil
+
+    job = setup("job:tins-cancel", { bowl, tin, opener })
+    local _, openingReason = chef.update(actor, {}, job, player)
+    assert(opening and shelf:contains(tin) == false and queue.current,
+        "a cook with no fresh ingredient queues native opening: " .. tostring(openingReason))
+    assert(SC.PersonalItems.isProtected(opener, { id = "chef:other" }, "chef_supply", nil, job.id)
+        and SC.PersonalItems.isProtected(tin, { id = "chef:other" }, "chef_supply", nil, job.id),
+        "another cook cannot take the exact loan or ingredient")
+    local byId, runtime = SC.Registry.byId, { snapshot = { immediateCount = 1 } }
+    SC.Registry.byId = function(id)
+        if id == actor.id then return { actor = actor, runtime = runtime } end
+        return byId(id)
+    end
+    assert(not opening.valid(), "an immediate threat in the cook's live runtime stops opening")
+    SC.Registry.byId = byId
+    assert(chef.cancelJob(job, actor.id) and shelf:contains(opener) and shelf:contains(tin)
+        and tin.data.SC_ChefSupplyReceipt == nil and not queue.current,
+        "interrupting native opening returns the sealed tin and the exact opener")
+
+    job = setup("job:tins-load", { bowl, tin, opener })
+    chef.update(actor, {}, job, player)
+    assert(opening and queue.current and actorInventory:contains(opener))
+    local target = assert(SC.StableValue.copyStrict(job.target, { maxDepth = 3, maxEntries = 64 }))
+    queue.current = nil
+    chef.reset()
+    job.target = target
+    chef.update(actor, {}, job, player)
+    assert(opening and queue.current and opens == 3, "cold resume reuses the exact tin and borrowed opener")
+    actorInventory:Remove(tin)
+    actorInventory:AddItem(opened)
+    opening.openedFood = opened
+    opening.onOpened(opened)
+    queue.current = nil
+    chef.reset()
+    chef.update(actor, {}, job, player)
+    assert(queuedAction and queuedAction.usedItem == opened and opens == 3,
+        "cold resume adds the verified opened item without opening another tin")
+    queuedAction:complete()
+    local _, why, _, complete = chef.update(actor, {}, job, player)
+    assert(complete and shelf:contains(opener) and opener.data.SC_ChefSupplyReceipt == nil
+        and util.inventoryContains(fridge, salad), "meal handoff returns the exact borrowed opener: " .. tostring(why))
+
+    -- The opener's shelf is unmarked while the meal cooks. The meal ends all the same.
+    local rows, lookup, resolve, resolveObject, registryById =
+        baseLife.storageRows, baseLife.storage, baseLife.resolveContainer, baseLife.resolveObject, SC.Registry.byId
+    local spare, spareRow, spareObject = container("shelves", {}), { id = "chef-tools", category = "tools" }, {}
+    for key, value in pairs(supplyObject) do spareObject[key] = value end
+    function spareObject:getContainer() return spare end
+    function square:getObjects() return { supplyObject, object, spareObject } end
+    local cook = { actor = actor, state = {}, runtime = {} }
+    SC.Registry.byId = function(id) return id == actor.id and cook or registryById(id) end
+    for _, other in ipairs({ true, false }) do
+        cook.state = {}
+        job = setup(other and "job:tins-other-shelf" or "job:tins-no-shelf", { bowl, tin, opener })
+        chef.update(actor, {}, job, player)
+        actorInventory:Remove(tin)
+        actorInventory:AddItem(opened)
+        opening.openedFood = opened
+        opening.onOpened(opened)
+        queue.current = nil
+        chef.reset()
+        chef.update(actor, {}, job, player)
+        assert(queuedAction and queuedAction.usedItem == opened, "the tinned meal is cooking")
+        queuedAction:complete()
+        baseLife.storage = function(id) return other and id == spareRow.id and spareRow or nil end
+        baseLife.storageRows = function(category) return other and category == "tools" and { spareRow } or {} end
+        baseLife.resolveContainer = function(row) return row == spareRow and spare or nil end
+        baseLife.resolveObject = function(row) return row == spareRow and spareObject or nil end
+        for _ = 1, 4 do
+            _, why, _, complete = chef.update(actor, {}, job, player)
+            if complete then break end
+        end
+        assert(complete and opener.data.SC_ChefSupplyReceipt == nil, "a lost shelf ends the meal: " .. tostring(why))
+        local loan = cook.state.downtime and cook.state.downtime.tinLoan
+        if other then
+            assert(spare:contains(opener) and not loan, "the opener goes to another Tools shelf")
+        else
+            assert(actorInventory:contains(opener) and loan and loan.itemId == util.itemStableId(opener, false)
+                and loan.sourceId == "chef-crafting" and opener.data.LF_MealTinLoan == actor.id,
+                "without another shelf the cook owes the opener and can leave the kitchen")
+            opener.data.LF_MealTinLoan = nil
+        end
+        baseLife.storageRows, baseLife.storage, baseLife.resolveContainer, baseLife.resolveObject =
+            rows, lookup, resolve, resolveObject
+    end
+    SC.Registry.byId = registryById
+    function square:getObjects() return { supplyObject, object } end
+    SC.NativeHabitActions, SC.NativeCarriedActions, util.itemHasTag = native, carried, hasTag
+    SC.Persistence = persistence
+    shelf.items, fridge.items, actorInventory.items, world = oldItems, oldStock, oldInventory, oldWorld
+    saladData.SC_ChefJobId = oldSaladJob
+    assert(baseLife.restore(oldDoc))
+    recipe.getItemsCanBeUse = oldGetItems
+end
+
 baseLife.storageRows, baseLife.resolveContainer, baseLife.resolveObject,
     baseLife.storage, baseLife.availableCountExact = previousRows,
     previousResolve, previousObject, previousStorage, previousAvailable

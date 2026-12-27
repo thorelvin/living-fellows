@@ -670,6 +670,7 @@ TripRadio.supply = TripRadio.policy { supplyTopic = "SupplyProgress",
 local searchRepeat = Plan.repeatPolicy("search", "search", false, Plan.copySearchRepeat(false))
 local searchDebrief = Plan.workDebrief("search", false, 16, false)
 local searchIntegration = Plan.integrationPolicy()
+searchIntegration.rotateReceipts = true
 local searchReport = { valid = Report.validSearchReport, copy = Report.copyOrdinaryReport }
 local ordinaryPlaces = {
     candidate = "placeCandidates", preview = "previewAtPlace",
@@ -989,7 +990,7 @@ Kinds.rows = {
         radio = TripRadio.policy { describeScout = TripRadio.describeScout },
         radioStatus = true }),
     Kinds.template("search", { id = "search",
-        plannerUI = { option = task("search", "Search"), places = ordinaryPlaces, sharedMapChoice = true,
+        plannerUI = { option = task("search", "Search"), places = ordinaryPlaces, sharedMapChoice = true, fillPacks = true,
             categoryField = "category", requestCategoryField = "category", quantityField = "quantity",
             settings = { setting("Supplies", "category"), quantitySetting }, review = plannerStep("searchReview") },
         plannerKinds = { "search" } }),
@@ -1509,6 +1510,18 @@ end
 
 function Kinds.forRequest(request)
     return type(request) == "table" and byCategory[request.category] or byId.search
+end
+
+function Kinds.fillsPacks(kind)
+    return type(kind) == "table" and type(kind.plannerUI) == "table" and kind.plannerUI.fillPacks == true
+end
+
+function Kinds.canFillPacks(request)
+    return Kinds.fillsPacks(Kinds.forRequest(request)) and SC.SupplyCategories.added[request.category] == nil
+end
+
+function Kinds.plannerAllowsPackFill(key)
+    return Kinds.fillsPacks(byPlanner[key])
 end
 
 local function classify(kind, request)

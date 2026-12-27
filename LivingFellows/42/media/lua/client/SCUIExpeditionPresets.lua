@@ -49,6 +49,8 @@ function Presets.create(options)
         if not rule or not includes(options.hours, row.hours)
             or not includes(options.styles, row.style)
             or type(row.restockBaseDuty) ~= "boolean" then return false end
+        if row.fillPacks and (row.kind ~= "search" or missingAddon
+            or SC.SupplyCategories and SC.SupplyCategories.added[row.category]) then return false end
         if row.kind == "fuel" then
             if row.travel ~= nil then return false end
         elseif not includes(rule.trap and options.trapTravel or options.travel, row.travel) then
@@ -80,6 +82,7 @@ function Presets.create(options)
             lines[index] = table.concat({ row.name, row.kind, row.travel or "", tostring(row.hours),
                 row.style, row.restockBaseDuty and "1" or "0", row.category or "",
                 row.quantity and tostring(row.quantity) or "" }, "\t")
+            if row.fillPacks then lines[index] = lines[index] .. "\t1" end
         end
         return lines
     end
@@ -90,12 +93,13 @@ function Presets.create(options)
         local rows, names, missing = {}, {}, {}
         for _, line in ipairs(lines) do
             local fields = SC.UIProfile.fields(line)
-            if #fields ~= 8 or (fields[6] ~= "1" and fields[6] ~= "0") then return nil end
+            if (#fields ~= 8 and #fields ~= 9) or (fields[6] ~= "1" and fields[6] ~= "0")
+                or (#fields == 9 and fields[9] ~= "1" and fields[9] ~= "0") then return nil end
             local name = normalizeName(fields[1])
             if name ~= fields[1] or names[name:lower()] then return nil end
             local row = { name = name, kind = fields[2], travel = fields[3] ~= "" and fields[3] or nil,
                 hours = tonumber(fields[4]), style = fields[5], restockBaseDuty = fields[6] == "1",
-                category = fields[7] ~= "" and fields[7] or nil,
+                fillPacks = fields[9] == "1", category = fields[7] ~= "" and fields[7] or nil,
                 quantity = fields[8] ~= "" and (tonumber(fields[8]) or fields[8]) or nil }
             local orphan = row.kind == "search" and options.isMissingSearchCategory
                 and options.isMissingSearchCategory(row.category)
@@ -138,6 +142,8 @@ function Presets.create(options)
         elseif draft.kind ~= "fuel" then travel = draft.travelMode end
         local row = { kind = draft.kind, travel = travel, hours = draft.hours,
             style = draft.style, restockBaseDuty = draft.restockBaseDuty == true }
+        row.fillPacks = draft.kind == "search" and draft.fillPacks == true
+            and not (SC.SupplyCategories and SC.SupplyCategories.added[draft.category])
         if draft.kind == "forage" then row.category = draft.forageFocus or "anything"
         elseif rule.category then row.category = draft.category end
         if draft.kind == "wood" then row.quantity = draft.woodQuantity or 12
