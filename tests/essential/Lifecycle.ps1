@@ -1215,6 +1215,19 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCUIAddonList.lua'),
     (Join-Path $Client 'SCApiHealth.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_health_harness.lua')) }
+foreach ($questGroup in @('api-quests', 'api-quests-multiplayer')) {
+    @{
+        Name = $questGroup
+        Golden = $(if ($questGroup -eq 'api-quests') { Join-Path $ProjectRoot 'tests/api/api_quest_events.golden.txt' })
+        Files = @((Join-Path $Core 'core_fixture.lua')) + @(
+            'SCNamespace.lua', 'SCStableValue.lua', 'SCFolkDefinition.lua', 'SCAddonText.lua', 'SCGroupDefinition.lua',
+            'LivingFellowsAPI.lua', 'SCApiNpcDefinitions.lua', 'SCApiPersonDefinitions13.lua',
+            'SCApiScenarioDefinitions.lua', 'SCApiWorkDefinitions.lua', 'SCCall.lua', 'SCLifecycle.lua'
+        ).ForEach({ Join-Path $Shared $_ }) + @(
+            'SCGameplayUtil.lua', 'SCAddonPlayer.lua', 'SCApiEvents.lua', 'SCApiQuests.lua', 'SCApiSave.lua', 'SCQuests.lua'
+        ).ForEach({ Join-Path $Client $_ }) + @((Join-Path $ProjectRoot 'tests/api/api_quests_harness.lua'))
+    }
+}
 @{ Name = 'api-scenarios'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

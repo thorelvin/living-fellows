@@ -9,6 +9,9 @@ client/SCApiPlayer.lua	api	Public thoughts and safe wounds for add-on encounters
 client/SCApiFolk.lua	api	Public read of an add-on's own Folk
 client/SCApiGroups.lua	api	Public read of an add-on's own groups
 client/SCApiPlaces.lua	api	Public watched spots and place words
+client/SCApiQuests.lua	api	Public world notebook runtime and save binding
+client/SCQuests.lua	feature	World notebook entries and notifications
+client/SCUINotebook.lua	feature	Notebook page under More
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
 client/SCApiDowntime.lua	api	Bound add-on downtime selection and deferred finish delivery
 client/SCApiEvents.lua	api	Queued public lifecycle events

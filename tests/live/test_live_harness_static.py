@@ -263,6 +263,11 @@ require("pcall(tick)" in lua and "unhandled_harness_error" in lua,
 for probe in set(re.findall(r'externalProbe\("(\w+)"', lua)):
     body = (LUA.parent / (probe + ".lua")).read_text(encoding="utf-8")
     require(re.search(r"\.step\(|\bstep\s*=", body), probe + " must define the step function externalProbe calls")
+quest_probe = (LUA.parent / "SCQuestLogProbe.lua").read_text(encoding="utf-8")
+require('SCRealSandboxHarnessProbes.SCQuestLogProbe = Probe' in quest_probe
+        and 'externalProbe("SCQuestLogProbe"' in lua and 'Harness.config.quest_log_mode' in lua
+        and '[string]$QuestLogProbe' in runner and "'quest_log_mode=' + $QuestLogProbe" in runner,
+        "QuestLogProbe must be selectable, routed and registered")
 require("pcall(MainScreen.continueLatestSave" in lua and "pcall(Harness.startNewWorld" in lua,
         "main-menu autoload failures must become durable failed results")
 require("Actor.beginSpawn" in lua and "Actor.pollSpawn" in lua,

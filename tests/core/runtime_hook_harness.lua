@@ -110,12 +110,16 @@ check(SC.State.active == false
 SC.Actor.disposeResult = true
 local storyWindowClosed = 0
 SC.ScenarioUI = { reset = function() storyWindowClosed = storyWindowClosed + 1 end }
+local priorQuests, questResets = SC.Quests, 0
+SC.Quests = { reset = function() questResets = questResets + 1 end }
 check(SC.Runtime.reset(true) == true
     and SC.Registry.resetCalls == registryResetsBeforeFailure + 1
     and SC.Actor.resetCalls == actorResetsBeforeFailure + 1,
     "verified cleanup retry allows the reset transaction to commit")
 check(storyWindowClosed == 1, "leaving a world takes the story window along")
 SC.ScenarioUI = nil
+check(questResets == 1, "the runtime clears the notebook at the world boundary")
+SC.Quests = priorQuests
 
 -- Vararg/return safety (review 1.3): the wrappers must forward every argument and
 -- preserve every return value, so a Build update or another mod that adds

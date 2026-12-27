@@ -236,6 +236,20 @@ function Save.field(name, limits)
             local store, failure = read()
             if not store then return nil, failure end
             if store[name] == nil then return nil end
+            if limits and limits.arrayLength then
+                -- Keep a bad row's index so the feature can log and skip it.
+                local rows = store[name]
+                if type(rows) ~= "table" or getmetatable(rows) ~= nil then return nil, "api_data_invalid" end
+                local dense, count = SC.StableValue.denseArray(rows, name, nil, limits.arrayLength, 0)
+                if not dense then return nil, "api_data_invalid" end
+                local copy = {}
+                local rowLimits = { depth = limits.depth - 1, entries = limits.rowEntries,
+                    stringBytes = limits.stringBytes }
+                for index = 1, count do
+                    copy[index] = Host.copyData(rows[index], rowLimits) or false
+                end
+                return copy
+            end
             local value, reason = Host.copyData(store[name], limits)
             return value, reason
         end,

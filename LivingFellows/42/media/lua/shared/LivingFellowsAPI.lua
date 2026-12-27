@@ -558,7 +558,7 @@ local previewEvents = {
     ["relationship.changed"] = true, ["inventory.transferred"] = true,
     ["move.reached"] = true, ["move.finished"] = true, ["place.entered"] = true,
     ["escort.finished"] = true, ["clear.finished"] = true, ["dialogue.closed"] = true,
-    ["standoff.finished"] = true, ["scenario.started"] = true,
+    ["standoff.finished"] = true, ["scenario.started"] = true, ["quest.dropped"] = true,
 }
 
 local function setEvent(record, event, callback)
@@ -633,6 +633,23 @@ local function placesHandle(record)
         protect = function(point, options) return placesCall(record, "protect", nil, point, options) end,
         release = function(handle) return placesCall(record, "release", false, handle) end,
         protectStatus = function(handle) return placesCall(record, "protectStatus", nil, handle) end,
+    }
+end
+
+-- lf.quests 1.4: the world notebook (SCApiQuests).
+local function questCall(record, method, refused, ...)
+    local api = SC.ApiQuests
+    if api then return api.call(record, method, refused, ...) end
+    return refused, "api_unavailable"
+end
+
+local function questHandle(record)
+    return {
+        set = function(name, entry) return questCall(record, "set", false, name, entry) end,
+        finish = function(name, outcome) return questCall(record, "finish", false, name, outcome) end,
+        remove = function(name) return questCall(record, "remove", false, name) end,
+        get = function(name) return questCall(record, "get", nil, name) end,
+        list = function() return questCall(record, "list", nil) end,
     }
 end
 
@@ -1150,6 +1167,7 @@ function API.addon(definition)
     if Host.isPublic14(record) then
         handle.inventory = inventoryHandle(record)
         handle.places = placesHandle(record)
+        handle.quests = questHandle(record)
         handle.dialogue = dialogueHandle(record)
         handle.player = playerHandle(record)
         handle.folk.get = function(name) return folkGet(record, name) end

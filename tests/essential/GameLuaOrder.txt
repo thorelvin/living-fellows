@@ -79,6 +79,7 @@ livingfellows/42/media/lua/client/scapipeople13.lua
 livingfellows/42/media/lua/client/scapipeopleescort.lua
 livingfellows/42/media/lua/client/scapiplaces.lua
 livingfellows/42/media/lua/client/scapiplayer.lua
+livingfellows/42/media/lua/client/scapiquests.lua
 livingfellows/42/media/lua/client/scapisave.lua
 livingfellows/42/media/lua/client/scapitasks.lua
 livingfellows/42/media/lua/client/scapiviews.lua
@@ -222,6 +223,7 @@ livingfellows/42/media/lua/client/scoddballtommy.lua
 livingfellows/42/media/lua/client/scoddballexchange.lua
 livingfellows/42/media/lua/client/scfolkexchange.lua
 livingfellows/42/media/lua/client/scscenarios.lua
+livingfellows/42/media/lua/client/scquests.lua
 livingfellows/42/media/lua/client/scoddballgordon.lua
 livingfellows/42/media/lua/client/scoddballmorton.lua
 livingfellows/42/media/lua/client/scoddballmien.lua
@@ -366,6 +368,7 @@ livingfellows/42/media/lua/client/scplaceprotection.lua
 livingfellows/42/media/lua/client/scplacedsites.lua
 livingfellows/42/media/lua/client/scscenarioui.lua
 livingfellows/42/media/lua/client/scsupport.lua
+livingfellows/42/media/lua/client/scuinotebook.lua
 livingfellows/42/media/lua/client/scuibounds.lua
 livingfellows/42/media/lua/client/scuiprofile.lua
 livingfellows/42/media/lua/client/scuipanellayout.lua

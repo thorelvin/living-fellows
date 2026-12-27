@@ -1376,21 +1376,68 @@ row { id = "downtime priority", since = "1.4", plan = "all", loadRow = true, run
     t.note("Bench: stretch is at high priority; a number is refused")
 end }
 
--- The rest of API 1.4 --------------------------------------------------------
--- Planned for later API 1.4 steps and not built yet. A row skips until
--- its call appears; then it fails until the step that builds the call
--- replaces the row with a real test.
+-- The API 1.4 notebook -------------------------------------------------------
 
-function C.planned(id, step, version, present)
-    row { id = id, since = "1.4", plan = "all", loadRow = true, run = function(t)
-        if present and present() then
-            t.check(false, "this build has it, but the bench has no test for it yet: add one to LFApiTestBenchCases.lua")
-        end
-        t.skip("planned, not built yet: step " .. step .. " (" .. version .. ")")
-    end }
+local function benchQuest()
+    return { title = "Bench notebook entry", text = "A note for the test bench.",
+        giver = "The bench", place = "The meeting point", at = { x = 8500, y = 11500, z = 0 },
+        steps = { { text = "Read the notebook" }, { text = "Check the map", done = true } },
+        canDrop = true, quiet = true }
 end
 
-C.planned("quest log", "Q10b", "0.27.478")
+row { id = "lf.quests.set", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    lf.quests.remove("bench-entry")
+    local accepted, why = lf.quests.set("bench-entry", benchQuest())
+    t.check(accepted, "could not write the bench entry: " .. tostring(why))
+    C.refused(t, "an entry without a title", "quest_invalid", "entry.title", lf.quests.set("bench-bad", {}))
+end }
+
+row { id = "lf.quests.get and list", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local entry = lf.quests.get("bench-entry")
+    t.check(entry and entry.name == "bench-entry" and entry.state == "open" and entry.title == "Bench notebook entry"
+        and entry.text == "A note for the test bench." and entry.giver == "The bench"
+        and entry.place == "The meeting point" and entry.at.x == 8500 and entry.at.y == 11500 and entry.at.z == 0
+        and entry.canDrop and entry.quiet and entry.steps[1].text == "Read the notebook"
+        and entry.steps[2].done, "the entry did not read back with every field")
+    local names = lf.quests.list()
+    local found = false
+    for _, name in ipairs(names) do if name == "bench-entry" then found = true end end
+    t.check(found and not lf2.quests.get("bench-entry"), "the entry is missing or visible to the other add-on")
+end }
+
+row { id = "lf.quests.set (step)", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local updated = benchQuest()
+    updated.steps[1].done = true
+    t.check(lf.quests.set("bench-entry", updated), "could not tick the first step")
+    local entry = lf.quests.get("bench-entry")
+    t.check(entry and entry.steps[1].done, "the first step is still open")
+end }
+
+row { id = "lf.quests.finish", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    lf.quests.remove("bench-failed")
+    t.check(lf.quests.set("bench-failed", { title = "A missed meeting", quiet = true }), "could not write the second entry")
+    t.check(lf.quests.finish("bench-entry") and lf.quests.finish("bench-failed", "failed"), "could not finish both entries")
+    local done, failed = lf.quests.get("bench-entry"), lf.quests.get("bench-failed")
+    t.check(done and done.state == "done" and failed and failed.state == "failed", "the endings did not read back")
+end }
+
+row { id = "lf.quests.remove", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    t.check(lf.quests.remove("bench-failed"), "could not remove the failed entry")
+    C.refused(t, "the removed entry", "quest_not_found", nil, lf.quests.get("bench-failed"))
+end }
+
+row { id = "let go of a notebook entry", since = "1.4", plan = "all",
+    hint = "Open More > Notebook and let go of the bench's spare note.", run = function(t)
+    local name = "bench-drop"
+    lf.quests.remove(name)
+    t.check(lf.quests.set(name, { title = "Spare bench note", canDrop = true, quiet = true }), "could not add the spare note")
+    t.note("Open More > Notebook, find Spare bench note, and press Let it go and Yes, let it go.")
+    t.waitFor(function()
+        local entry = lf.quests.get(name)
+        return entry and entry.state == "dropped"
+    end, 120000, "the player to let the spare note go")
+    t.waitFor(function() return B.findEvent("quest.dropped", { name = name }) end, 8000, "quest.dropped")
+end }
 
 row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)
     if not API.supports("1.4") then t.skip("1.4 is still a preview; step Q11 (0.27.479) publishes it") end

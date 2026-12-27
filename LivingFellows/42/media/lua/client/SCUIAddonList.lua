@@ -9,7 +9,7 @@ SC.UIAddonList = List
 local PARTS = {
     behaviors = true, companions = true, dialogue = true, downtime = true, events = true, folk = true,
     groups = true, interactions = true, jobs = true, npcs = true, orders = true, people = true,
-    places = true, player = true, save = true, scenarios = true, targets = true, tasks = true,
+    places = true, player = true, quests = true, save = true, scenarios = true, targets = true, tasks = true,
     timedActions = true, trips = true, voice = true,
 }
 local STATES = { working = "UI_SC_Addons_Working", off = "UI_SC_Addons_Off", newer = "UI_SC_Addons_Newer",

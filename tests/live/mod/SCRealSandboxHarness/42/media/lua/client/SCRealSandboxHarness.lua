@@ -16045,6 +16045,9 @@ end
 Harness.probeScenario = function(...)
     return externalProbe("SCScenarioProbe", ...)
 end
+Harness.probeQuestLog = function(...)
+    return externalProbe("SCQuestLogProbe", ...)
+end
 Harness.probeAddonTools = function(...)
     return externalProbe("SCAddonToolsProbe", ...)
 end
@@ -16599,6 +16602,8 @@ local function tick()
         Harness.probeAddonNpc(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 9) == "scenario_" then
         Harness.probeScenario(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 9) == "questlog_" then
+        Harness.probeQuestLog(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "tools_" then
         Harness.probeAddonTools(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "chore_" then
@@ -17683,6 +17688,8 @@ local function onGameStart()
         setPhase("addon_npc_load", Harness.startedAt)
     elseif Harness.config.scenario_mode ~= nil and Harness.config.scenario_mode ~= "" then
         setPhase("scenario_load", Harness.startedAt)
+    elseif Harness.config.quest_log_mode ~= nil and Harness.config.quest_log_mode ~= "" then
+        setPhase("questlog_load", Harness.startedAt)
     elseif Harness.config.addon_tools_mode ~= nil and Harness.config.addon_tools_mode ~= "" then
         setPhase("tools_load", Harness.startedAt)
     elseif Harness.config.order_chore_probe == "true" then

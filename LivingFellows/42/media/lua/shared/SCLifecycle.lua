@@ -101,6 +101,9 @@ Lifecycle.contracts = {
     ["scenario.started"] = { kind = "notify", public = true, audience = "owner",
         payload = { "name", "people" },
         senders = { "SCLifecycle.Lifecycle.publishScenarioStarted" } },
+    ["quest.dropped"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name" },
+        senders = { "SCLifecycle.Lifecycle.publishQuestDropped" } },
     ["clear.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "removed", "left" },
         senders = { "SCLifecycle.Lifecycle.publishClearFinished" } },
@@ -278,6 +281,12 @@ end
 function Lifecycle.publishScenarioStarted(owner, name, people)
     if Lifecycle.has("scenario.started") then
         Lifecycle.notify("scenario.started", { name = name, people = people }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishQuestDropped(owner, name)
+    if Lifecycle.has("quest.dropped") then
+        Lifecycle.notify("quest.dropped", { name = name }, { owner = owner })
     end
 end
 

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.478 - API 1.4 groundwork: a notebook for add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+- When an add-on writes something down for you, Notebook appears under More, just after Journal. It shows what is still to do and what is behind you. A note can include who asked, where to go and a list of steps. Some notes let you look up the spot on the map or let the note go.
+- On the API 1.4 preview, `lf.quests` can set, read, list, finish and remove notebook entries. Entries belong to the world and stay if their add-on is removed. If you let a note go, only the add-on that wrote it gets `quest.dropped`.
+- An add-on can keep ten things still to do and its last twenty endings. The notebook holds up to 120 entries. When the book is full, an old ending makes room, starting with endings from add-ons that are gone.
+
 ## 0.27.477 - API 1.4 groundwork: tools for add-on authors
 
 Bridge protocol 42.22-isocompanion-41.

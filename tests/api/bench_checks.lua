@@ -1,9 +1,8 @@
 -- SPDX-License-Identifier: MIT
 -- The API test bench (tests/addons/api-test-bench) in the add-on kit's stock
 -- Kahlua boot (0.27.465): it opens API 1.4, registers its two add-ons,
--- every definition binds at the seal, every row that needs no game world
--- passes (planned 1.4 steps skip), and both save sections (save.data and
--- save.section) come back after the add-on is removed and reinstalled.
+-- every definition binds at the seal and every applicable load row passes.
+-- The two save sections and the notebook entry survive removal and return.
 local SC, kit = LivingFellows, SC_ADDON_KIT
 local phase = SC_ADDON_KIT_PHASE
 local checkpoint = "SC_TEST_T1B_BENCH_TOKEN"
@@ -27,6 +26,10 @@ if phase == "removed" then
     save()
     check(ModData.get("LF_AddonsV1").scenario.id == "lf-test.bench:bench_alone",
         "removing the add-on changed the chosen story")
+    local rows = ModData.get("LF_AddonsV1").quests
+    check(rows and #rows == 1 and rows[1].name == "bench-entry" and rows[1].state == "done",
+        "removing the bench lost its notebook entry")
+    check(not SC.Quests.hasVisible(), "a removed bench entry is still visible")
     SC_ADDON_HARNESS_REPORT = "API_BENCH_REMOVED_PASS checks=" .. checks
     return
 end
@@ -35,6 +38,8 @@ local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.previewOpen and B.api14, "the bench did not open API 1.4")
 check(B.lf.isActive() and B.lf2.isActive(), "a bench handle is not active")
+check(type(SC_ADDON_KIT_EVENTS) == "function", "the event scheduler is missing")
+SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
 
 if phase == "restored" then
     local token = ModData.get(checkpoint)
@@ -47,9 +52,19 @@ if phase == "restored" then
     local story, state = B.lf.scenarios.current()
     check(SC_ADDON_KIT_STORY[1] == "lf-test.bench:bench_alone" and story == "bench_alone" and state == "chosen" and B.storyRan == nil and SC.Scenarios.offer() == nil,
         "the story chosen before the add-on was removed reads " .. tostring(story) .. ", " .. tostring(state))
+    local entry = B.questAtReady
+    local atPublish = SC_ADDON_KIT_QUEST and SC_ADDON_KIT_QUEST[1]
+    check(entry and entry.state == "done" and entry.steps[1].done and SC.Quests.hasVisible()
+        and atPublish and atPublish.state == "done",
+        "returning to the same world did not restore the bench entry")
     SC_ADDON_HARNESS_REPORT = "API_BENCH_REINSTALL_PASS checks=" .. checks
     return
 end
+
+check(B.questAtReady == nil and B.questAtReadyReason == "quest_not_found",
+    "the empty notebook was unavailable to the first game.ready callback: " .. tostring(B.questAtReadyReason))
+check(SC_ADDON_KIT_QUEST and SC_ADDON_KIT_QUEST[2] == "quest_not_found",
+    "the empty notebook was unavailable when game.ready was published")
 
 -- Installed. Each refusal the kit saw must be one the bench asked for:
 -- the deliberate bad calls are addon:* and the names ending in these.
@@ -105,7 +120,10 @@ for _, id in ipairs(B.rows) do
         end
     end
 end
-check(passed >= 22, "only " .. passed .. " load rows passed")
+check(passed >= 27, "only " .. passed .. " load rows passed")
+local benchEntry = B.lf.quests.get("bench-entry")
+check(benchEntry and benchEntry.state == "done" and benchEntry.steps[1].done,
+    "the finished load rows did not leave their notebook entry")
 
 -- The report lists every row.
 local report = B.reportText()
@@ -115,10 +133,13 @@ check(string.find(report, "API.addon", 1, true) and string.find(report, "event d
 -- The runtime's one-second task asks for the window; the kit has no screen
 -- to draw it on (tests/ui/scenario_ui_harness.lua draws it).
 local openWindow, asked = SC.ScenarioUI.update, 0
+local pulseNotebook, pulses = SC.Quests.pulse, 0
 SC.ScenarioUI.update = function() asked = asked + 1 end
+SC.Quests.pulse = function() pulses = pulses + 1 end
 SC_ADDON_KIT_SERVICES(getTimestampMs(), 100)
-SC.ScenarioUI.update = openWindow
+SC.ScenarioUI.update, SC.Quests.pulse = openWindow, pulseNotebook
 check(asked == 1, "the runtime never asked for the story window")
+check(pulses == 1, "the runtime never pulsed notebook notices")
 
 -- A story without people, answered as the window does.
 check(SC.Scenarios.choose(B.id .. ":bench_alone") == true and B.storyRan and B.storyRan.name == "bench_alone"

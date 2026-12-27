@@ -101,6 +101,10 @@ local hooks = {
         if fn then Lifecycle.on("scenario.started", "api", fn)
         else Lifecycle.off("scenario.started", "api") end
     end,
+    ["quest.dropped"] = function(fn)
+        if fn then Lifecycle.on("quest.dropped", "api", fn)
+        else Lifecycle.off("quest.dropped", "api") end
+    end,
     ["clear.finished"] = function(fn)
         if fn then Lifecycle.on("clear.finished", "api", fn)
         else Lifecycle.off("clear.finished", "api") end
@@ -357,6 +361,10 @@ local function copyPayload(name, source)
     if name == "escort.finished" then return copyEscort(source) end
     if name == "standoff.finished" then return copyStandoff(source) end
     if name == "scenario.started" then return copyScenario(source) end
+    if name == "quest.dropped" then
+        if SC.StableValue.isAddonName(source.name) then return { name = source.name } end
+        return nil
+    end
     if name == "clear.finished" then return copyClear(source) end
     if name == "dialogue.closed" then return copyDialogue(source) end
     local category = Work.kindByEvent[name]

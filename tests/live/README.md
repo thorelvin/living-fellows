@@ -356,6 +356,22 @@ put them, with god and ghost mode.
   two people after the reload, no window, and nothing is run, told or made again.
 - `existing` uses an ordinary save: `not_offered`, no window, and choosing is refused.
 
+`-QuestLogProbe stage|resume` checks the API 1.4 notebook in a disposable clone.
+Use a quiet seed with the stock world map enabled. The switch isolates Living
+Fellows and the harness from other add-ons. The harness registers its own
+preview add-on before the seal.
+
+- `stage` writes notes at the first `game.ready`, opens More and Notebook by
+  clicking the real controls, and takes normal and larger-font screenshots
+  with the game's Small and Large fonts. It ticks a step with the page open,
+  checks the native map's center and zoom, and makes both presses of the drop
+  button. It checks the owner's event, captures the three halo messages and
+  saves the clone. The screenshots start with `lf-notebook-`.
+- `resume` takes that retained clone as `-SeedSave`. The add-on reads the open,
+  done, failed and dropped entries in its first `game.ready`. The probe waits
+  for the halo cooldown and checks that loading emitted no message or drop
+  event.
+
 `-AddonToolsProbe debug|normal` (0.27.477) checks the author tools with a test
 add-on: a random Strange Folk for any kitchen and a random household of two,
 both from day 900, a placed Folk, a story without people, a task that takes 6 ms

@@ -49,6 +49,7 @@ API_FEATURE_MEMBERS = {
     "client/SCUIAddonList.lua": {"bindRows"},
     "client/SCExternalNpcs.lua": {"define", "status"},
     "client/SCScenarios.lua": {"define", "current"},
+    "client/SCQuests.lua": {"available", "bindHost", "ownerChanged"},
     "client/SCCompanionAdjust.lua": {"adjust"},
     "client/SCCompanionLife.lua": {"sendAway", "zombify"},
     "client/SCCompanionExchange.lua": {"list", "exchange", "status"},

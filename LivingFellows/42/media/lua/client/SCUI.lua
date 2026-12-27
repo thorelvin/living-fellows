@@ -125,6 +125,7 @@ local TAB_KEYS = {
     -- Secondary views opened from the More launcher (not in the tab row).
     factions = "UI_SC_Tab_Factions",
     journal = "UI_SC_Tab_Journal",
+    notebook = "UI_SC_Tab_Notebook",
     sheet = "UI_SC_Tab_Sheet",
     support = "UI_SC_Tab_Support",
     debug = "UI_SC_Tab_Debug",
@@ -141,6 +142,7 @@ local MORE_TABS = {
     base = true,
     factions = true,
     journal = true,
+    notebook = true,
     sheet = true,
     support = true,
     debug = true,
@@ -3023,18 +3025,25 @@ function SCUIDetail:contentViewportHeight()
     return math.max(1, self:getHeight() - self:feedbackFooterHeight() - 2)
 end
 
-function SCUIDetail:addInformationLine(panel, y, labelKey, value)
+function SCUIDetail:addInformationLine(panel, y, labelKey, value, style)
     local provider = type(value) == "function" and value or nil
     local resolved = provider and value() or value
     local textValue = UI.text(labelKey, resolved or unknownValue())
     local metrics = self.metrics or UI.layoutMetrics()
     local maximumWidth = math.max(80, panel:getWidth() - 32)
-    local lines = UI.wrapText(UIFont.Small, textValue, maximumWidth)
+    local lines
+    if style and style.wrapWords then
+        lines = Format.wrap(textValue, maximumWidth, function(line) return UI.textWidth(UIFont.Small, line) end)
+    else
+        lines = UI.wrapText(UIFont.Small, textValue, maximumWidth)
+    end
+    local r, g, b = 0.88, 0.89, 0.83
+    if style and style.highlight then r, g, b = 0.94, 0.84, 0.55 end
     local labels = {}
     for _, line in ipairs(lines) do
-        local label = ISLabel:new(8, y, metrics.fontHeight, line, 0.88, 0.89, 0.83, 1, UIFont.Small, true)
+        local label = ISLabel:new(8, y, metrics.fontHeight, line, r, g, b, 1, UIFont.Small, true)
         label:initialise()
-        label.tooltip = textValue
+        label.tooltip = style and style.tooltip or textValue
         panel:addChild(label)
         labels[#labels + 1] = label
         panel.scContentWidth = math.max(panel.scContentWidth or panel:getWidth(), UI.textWidth(UIFont.Small, line) + 24)
@@ -3221,6 +3230,8 @@ local function selectedRowValue(detail, formatter)
 end
 
 function SCUIDetail:refreshValues()
+    if SC.UINotebook and (self.tab == "notebook" or self.tab == "more")
+        and not SC.UINotebook.refresh(self) then return false end
     if (self.tab == "expeditions" or self.tab == "groups"
             and SC.HomeTrip and SC.HomeTrip.current and SC.HomeTrip.current())
         and SC.UIExpeditions.refreshZoom(self) ~= true then
@@ -4231,22 +4242,26 @@ function SCUIDetail:buildMore(panel, row)
         { key = "UI_SC_Tab_Factions", tab = "factions", description = "UI_SC_More_Factions" },
         { key = "UI_SC_Tab_Sheet", tab = "sheet", description = "UI_SC_More_Sheet" },
         { key = "UI_SC_Tab_Journal", tab = "journal", description = "UI_SC_More_Journal" },
+        { key = "UI_SC_Tab_Notebook", tab = "notebook", description = "UI_SC_More_Notebook" },
         { key = "UI_SC_Tab_Support", tab = "support", description = "UI_SC_More_Support" },
     }) do
-        local label = UI.text(entry.key)
-        local visibleLabel = fitText(UIFont.Small, label, math.max(40, width - 16))
-        local button = ISButton:new(8, y, width, metrics.buttonHeight,
-            visibleLabel, self, onMoreButton)
-        button:initialise()
-        makeButtonTranslucent(button)
-        button:setWidth(width)
-        button.scMoreTab = entry.tab
-        button.tooltip = label
-        panel:addChild(button)
-        y = y + metrics.buttonHeight + 4
-        y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
-            UI.text(entry.description))
+        if entry.tab ~= "notebook" or SC.UINotebook and SC.UINotebook.hasEntries() then
+            local label = UI.text(entry.key)
+            local visibleLabel = fitText(UIFont.Small, label, math.max(40, width - 16))
+            local button = ISButton:new(8, y, width, metrics.buttonHeight,
+                visibleLabel, self, onMoreButton)
+            button:initialise()
+            makeButtonTranslucent(button)
+            button:setWidth(width)
+            button.scMoreTab = entry.tab
+            button.tooltip = label
+            panel:addChild(button)
+            y = y + metrics.buttonHeight + 4
+            y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                UI.text(entry.description))
+        end
     end
+    if SC.UINotebook then SC.UINotebook.capture(self) end
     if SC.Config and type(SC.Config.get) == "function"
         and SC.Config.get("debugSpawnEnabled") == true then
         local label = UI.text("UI_SC_Tab_Debug")
@@ -5774,6 +5789,8 @@ function SCUIDetail:rebuild(preserveScroll)
         bottom = self:buildMore(panel, row)
     elseif self.tab == "journal" then
         bottom = self:buildJournal(panel, row)
+    elseif self.tab == "notebook" and SC.UINotebook then
+        bottom = SC.UINotebook.build(self, panel)
     elseif self.tab == "sheet" then
         bottom = self:buildSheet(panel, row)
     elseif self.tab == "groups" then
@@ -5804,6 +5821,7 @@ function SCUIDetail:rebuild(preserveScroll)
 end
 
 function SCUIDetail:setTab(tab)
+    if self.tab == "notebook" and tab ~= "notebook" and SC.UINotebook then SC.UINotebook.leave(self) end
     self.tab = UI.normalizeTab(tab) or "status"
     self.feedback = nil
     self.feedbackUntil = nil
@@ -5873,6 +5891,7 @@ end
 local SCUIRoot = ISPanel:derive("SCUIRoot")
 
 function SCUIRoot:setVisible(visible)
+    if not visible and self.detail and SC.UINotebook then SC.UINotebook.leave(self.detail) end
     ISPanel.setVisible(self, visible)
     if UI.instance ~= self then return end
     local enabled = self:isVisible() and self.collapsed == false

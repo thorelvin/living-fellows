@@ -135,6 +135,7 @@ require "SCFolkExchange"
 require "SCAddonFolk"
 require "SCAddonGroups"
 require "SCScenarios"
+require "SCQuests"
 require "SCOddballGordon"
 require "SCOddballMorton"
 require "SCOddballMien"
@@ -296,6 +297,7 @@ require "SCAddonDebug"
 require "SCAddonDialogueTopics"
 require "SCSupport"
 require "SCUIAddonList"
+require "SCUINotebook"
 require "SCUI"
 require "SCViewControl"
 require "SCSteering"
@@ -305,6 +307,7 @@ require "SCApiGroups"
 require "SCApiInventory"
 require "SCApiCompanionControl"
 require "SCApiPlaces"
+require "SCApiQuests"
 require "SCApiDialogue"
 require "SCApiPeopleEscort"
 require "SCAddonTimedActions"
@@ -745,6 +748,9 @@ local function onInitGlobalModData(isNewGame)
         if SC.Scenarios and SC.ApiHost.save and SC.ApiHost.hasAddons() then
             SC.Scenarios.bindHost(SC.ApiHost.save.field("scenario", { depth = 4, entries = 64 }),
                 SC.ApiHost.peopleOwnerPresent)
+        end
+        if SC.ApiQuests and SC.ApiHost.save and SC.ApiHost.hasAddons() then
+            SC.ApiQuests.bindHost()
         end
         -- A route stop's or an escort end's line or conversation (API 1.4).
         if SC.ApiDialogue then

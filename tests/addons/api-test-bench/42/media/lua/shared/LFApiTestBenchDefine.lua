@@ -36,7 +36,12 @@ record("voice.extend:bad", lf.voice.extend("no.such.topic", { common = { "Never 
 -- Events ----------------------------------------------------------------
 for _, name in ipairs(B.eventOrder) do
     if B.eventAllowed(name) then
-        record("events.on:" .. name, lf.events.on(name, function(payload) B.noteEvent(name, payload) end))
+        record("events.on:" .. name, lf.events.on(name, function(payload)
+            if name == "game.ready" and lf.quests then
+                B.questAtReady, B.questAtReadyReason = lf.quests.get("bench-entry")
+            end
+            B.noteEvent(name, payload)
+        end))
     end
 end
 record("events.on:unknown", lf.events.on("no.such.event", function() end))

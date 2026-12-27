@@ -15,6 +15,7 @@ $BuildRoot = Join-Path ([System.IO.Path]::GetTempPath()) `
 $Compiler = Join-Path $ProjectRoot 'tests\ui\ReflectLuaCompiler.java'
 $RegressionRunner = Join-Path $ProjectRoot 'tests\gameplay\KahluaTestRunner.java'
 $Lua = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCRealSandboxHarness.lua'
+$QuestLogLua = Join-Path (Split-Path -Parent $Lua) 'SCQuestLogProbe.lua'
 $OddballProbe = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCOddballCoreyEarlProbe.lua'
 $ArthurPackProbe = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCOddballArthurPackProbe.lua'
 $SmokerProbe = Join-Path $TestRoot 'mod\SCRealSandboxHarness\42\media\lua\client\SCOddballSmokerProbe.lua'
@@ -64,7 +65,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Live harness Lua compiler build failed.' }
     Push-Location -LiteralPath $GameRoot
     try {
-        & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $Lua $DrivingLua $FollowRoadLua $FacingLua $SixSeatLua $SquadCombatLua $StairCombatLua $FarmCorridorLua $WaterSourceLua $UpstairsHaulLua $FirestationRestLua $FloorSortLua $BaseAlertLua $BarricadeLua $ViewCutawayLua $HomeTripLua $HomeDriveFixtureLua $HomeRadioLua $NormalKitchenLua $WoodExpeditionLua $BanditsAdapterLua $BanditsCombatLua
+        & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $Lua $QuestLogLua $DrivingLua $FollowRoadLua $FacingLua $SixSeatLua $SquadCombatLua $StairCombatLua $FarmCorridorLua $WaterSourceLua $UpstairsHaulLua $FirestationRestLua $FloorSortLua $BaseAlertLua $BarricadeLua $ViewCutawayLua $HomeTripLua $HomeDriveFixtureLua $HomeRadioLua $NormalKitchenLua $WoodExpeditionLua $BanditsAdapterLua $BanditsCombatLua
         if ($LASTEXITCODE -ne 0) { throw 'Live harness Kahlua compilation failed.' }
         & $GameJava -cp "$BuildRoot;$Jar" ReflectLuaCompiler $BanditsCloseLua $BanditsLifecycleLua $BanditsArmorLua $BanditsVehicleLua $BanditsLaneLua $BanditsVehicleFireLua $BanditsWallLua $ALifeAdapterLua $GridControlLua
         if ($LASTEXITCODE -ne 0) { throw 'Bandits close-combat probe compilation failed.' }

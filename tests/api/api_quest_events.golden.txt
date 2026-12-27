@@ -1,0 +1,3 @@
+quest.first	quest.dropped	q
+quest.first	quest.dropped	copy_check
+quest.other	no-events

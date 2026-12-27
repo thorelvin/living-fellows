@@ -75,6 +75,21 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCExpeditionMapLayoutTests.lua')
 )
 @{ Name = 'interface-selected-and-cached'; Files = $interfacePanelFiles }
+@{ Name = 'notebook-page'; Files = @(
+    (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\ISBaseObject.lua'),
+    (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
+    (Join-Path $GameRoot 'media\lua\client\ISUI\ISTickBox.lua'),
+    (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCUIBounds.lua'),
+    (Join-Path $Client 'SCUINotebook.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCUI.lua'),
+    (Join-Path $UI 'notebook_page_harness.lua')
+) }
 @{
     Name = 'interface.companion-panel-matrix'
     Extended = $true
