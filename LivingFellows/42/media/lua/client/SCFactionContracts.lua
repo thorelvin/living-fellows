@@ -1079,8 +1079,8 @@ function Contracts.talk(groupOrId, player, topic, forced)
     local record = recordForMember(memberByKey(group, speakerKey))
     response = toneFor(group, record and record.actor or nil) .. " " .. response
     rememberDialogue(group, topic, response, speakerKey, topic == "private")
-    if record and record.actor then U().say(record.actor, response) end
-    return true, response
+    local spoke = record and record.actor and U().say(record.actor, response) == true
+    return true, response, spoke, response
 end
 
 function Contracts.accept(groupOrId, player, forced)

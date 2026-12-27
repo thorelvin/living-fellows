@@ -413,7 +413,7 @@ function June.menuOptions(group, player)
     if not recruitment or recruitment.status ~= "joined" then
         options[#options + 1] = { id = "recruit",
             label = "Invite June and all ten rabbits",
-            enabled = nearby and canJoin, detail = reason }
+            enabled = nearby and canJoin, detail = reason, detailIsReason = true }
         if recruitment and recruitment.status == "trial" then
             options[#options + 1] = { id = "recruitment_decide",
                 label = "Ask June for her decision",

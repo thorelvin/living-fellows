@@ -196,16 +196,16 @@ function BaseObjectRef.resolve(reference, context)
     local square = utility and utility.gridSquare(reference.x, reference.y, reference.z) or nil
     if not square then return nil, "object_square_unloaded" end
     local found, matches = nil, 0
-    utility.squareObjects(square, function(object)
+    local complete = utility.squareObjects(square, function(object)
         local objectId = BaseObjectRef.identity(object, context, false)
         if objectId == reference.objectId then
             matches = matches + 1
             found = object
         end
     end, SQUARE_OBJECT_LIMIT)
-    if matches == 1 then return found end
+    if matches == 1 then return found, nil, complete end
     if matches > 1 then return nil, "ambiguous_object_identity" end
-    return nil, "object_identity_mismatch"
+    return nil, "object_identity_mismatch", complete
 end
 
 return BaseObjectRef

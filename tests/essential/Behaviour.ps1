@@ -1199,6 +1199,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_dehydrated_harness.lua')) }
 @{ Name = 'oddball-deputy'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballDeputy.lua'),
     (Join-Path $Core 'oddball_deputy_harness.lua')) }
 @{ Name = 'oddball-distress-radio'; Extended = $true; Files = @(
@@ -1254,6 +1255,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'oddball-garage-rescue'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_garage_rescue_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballGarageRescue.lua'),
     (Join-Path $Core 'oddball_garage_rescue_harness.lua')) }
 @{ Name = 'oddball-hitchhiker'; Extended = $true; Files = @(
@@ -1728,6 +1730,7 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Core 'oddball_room_guard_harness.lua')) }
 @{ Name = 'oddball-silas-rusty'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballSilas.lua'),
     (Join-Path $Client 'SCOddballRusty.lua'),
     (Join-Path $Core 'oddball_silas_rusty_harness.lua')) }

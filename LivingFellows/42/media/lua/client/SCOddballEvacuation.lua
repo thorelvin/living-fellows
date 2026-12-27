@@ -235,8 +235,11 @@ end
 function Evacuation.action(group, action, player, sqlId)
     local story = valueFor(group)
     if action ~= "car_ready" or not story or story.stage ~= "awaiting_car"
-        or story.failed or not nearbyJoy(group, player) then
+        or story.failed then
         return false, text("CarUnavailable")
+    end
+    if not nearbyJoy(group, player) then
+        return false, text("CarUnavailable"), false, "evacuation_out_of_reach"
     end
     local okay = vehicle().accept(group, player, sqlId)
     if okay ~= true then return false, text("CarUnavailable") end

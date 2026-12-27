@@ -114,7 +114,10 @@ function U.gridSquare(x, y)
     end
     return nil
 end
-function U.say(value, line) value.lastLine = line end
+function U.say(value, line)
+    value.lastLine = line
+    return true
+end
 SC.NativeList = { get = function(list, index) return list[index + 1] end }
 SC.Registry = { byId = function(id)
     return id == "eli" and { actor = actor } or nil

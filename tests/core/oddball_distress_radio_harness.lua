@@ -213,10 +213,14 @@ assert(Radio.answer(group.id, player) == false and answered == 0
     and not anyMarker,
     "a reply within three tiles is not delivered by native radio")
 player.x = 100
-assert(Radio.answer(group.id, player) == true and answered == 1
+local priorNote = player.note
+local accepted, receipt, spoke, reply = Radio.answer(group.id, player)
+assert(accepted == true and answered == 1
     and annotations["[LF] Eli Rourke rescue, 90 MHz"].x == 120
     and #Radio.replyOptions(player) == 0,
     "real reply records exactly one map marker")
+assert(not spoke and reply == receipt and reply == "Eli: Marked the garage. Bring a splint." and player.note == priorNote,
+    "the radio returns its authored reply separately from operational status")
 assert(#transmissions >= 3
     and transmissions[#transmissions].frequency == channel,
     "native radio dispatch carries the answer on 90 MHz")

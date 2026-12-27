@@ -20,6 +20,7 @@ local CHATTER = { "normal", "less", "rare" }
 local COUGH_SNEEZES = { "normal", "rare", "off" }
 local SPEECH_COLORS = { "speaker", "white" }
 local LAMP = { "flash", "steady", "off" }
+local BANDIT_CAMPS = { "world", "none", "fewer", "more" }
 local values = {
     showTips = true,
     chatter = "normal",
@@ -28,6 +29,7 @@ local values = {
     protectRecruitedCompanions = false,
     banditsCompatibility = true,
     alifeCompatibility = true,
+    banditCamps = "world",
     speechColors = "speaker",
     terminalLamp = "flash",
     emmaMissedLog = not scopedStorage,
@@ -71,6 +73,11 @@ local banditsOption = tickBox("banditsCompatibility", "UI_SC_ModOptions_BanditsC
     true, "UI_SC_ModOptions_BanditsCompatibility_Tooltip")
 local alifeOption = tickBox("alifeCompatibility", "UI_SC_ModOptions_ALifeCompatibility",
     true, "UI_SC_ModOptions_ALifeCompatibility_Tooltip")
+local banditCampsOption = combo("banditCamps", "UI_SC_ModOptions_BanditCamps",
+    "UI_SC_ModOptions_BanditCamps_Tooltip", BANDIT_CAMPS, {
+        "UI_SC_ModOptions_BanditCampsWorld", "UI_SC_ModOptions_BanditCampsNone",
+        "UI_SC_ModOptions_BanditCampsFewer", "UI_SC_ModOptions_BanditCampsMore",
+    })
 local speechColorsOption = combo("speechColors", "UI_SC_ModOptions_SpeechColors",
     "UI_SC_ModOptions_SpeechColors_Tooltip", SPEECH_COLORS, {
         "UI_SC_ModOptions_SpeakerColors", "UI_SC_ModOptions_WhiteText",
@@ -89,6 +96,23 @@ if type(options.addButton)=="function" then
     end
 else
     resetTipsOption=tickBox("resetTips","UI_SC_ModOptions_ResetTips",false,"UI_SC_ModOptions_ResetTips_Tooltip")
+end
+
+-- The game's Mods page shows tooltips for tick boxes and drops the ones on dropdowns.
+local function showDropdownTooltips()
+    for _, option in ipairs(options.data) do
+        if option.type == "combobox" and option.tooltip and option.element then
+            option.element:setToolTipMap({ defaultTooltip = getText(option.tooltip) })
+        end
+    end
+end
+if MainOptions and type(MainOptions.addModOptionsPanel) == "function" and not MainOptions.LFTooltipsWrapped then
+    MainOptions.LFTooltipsWrapped = true
+    local addPanel = MainOptions.addModOptionsPanel
+    MainOptions.addModOptionsPanel = function(...)
+        addPanel(...)
+        pcall(showDropdownTooltips)
+    end
 end
 
 local function seedLegacyOptions()
@@ -190,6 +214,8 @@ function UserOptions.apply()
     values.protectRecruitedCompanions = protectionOption:getValue() == true
     values.banditsCompatibility = banditsOption:getValue() == true
     values.alifeCompatibility = alifeOption:getValue() == true
+    values.banditCamps = selectedChoice(banditCampsOption, BANDIT_CAMPS)
+    SC.Config.setBanditCampRate(values.banditCamps)
     values.speechColors = selectedChoice(speechColorsOption, SPEECH_COLORS)
     values.terminalLamp = selectedChoice(lampOption,LAMP)
     if SC.State and SC.State.active and SC.BanditsAdapter then SC.BanditsAdapter.initialize() end

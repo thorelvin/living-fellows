@@ -621,13 +621,55 @@ local coreyChoices = child(coreyMenu, coreyTalk)
 check(coreyChoices and find(coreyChoices, "Ask what Corey wrote", true) and #opened == chatBefore,
     "a clicked unrecruited Strange Folk actor opens authored choices without requiring a roster selection")
 local diary = find(coreyChoices, "Ask what Corey wrote", true)
+local halo
+local previousHalo = T.doctor.setHaloNote
+function T.doctor:setHaloNote(message) halo = message end
 select(diary)
 check(#storyCalls == 1 and storyCalls[1].id == oddball.id and storyCalls[1].action == "ask_diary"
     and storyCalls[1].player == T.doctor and #opened == chatBefore,
     "the actual context callback dispatches Corey's diary choice to the exact story and player")
+check(halo == "UI_SC_Oddball_CoreyDiaryRecalled", "Corey's finished sentence has no prefix")
+local realStory = SC.Oddballs.storyAction
+local addon
+SC.Oddballs.isAdded = function() return addon == true end
+for _, sample in ipairs({
+    { true, "exact_mash_for_whiskey_trade" },
+    { true, "UI_SC_Wade_LineAccepted", false, "UI_SC_Wade_LineAccepted" },
+    { false, "still_too_far", false, "UI_SC_Oddball_TooFar" },
+    { false, "still_goods_missing", false, "UI_SC_Oddball_ItemsMissing" },
+    { false, "sugar_transfer_failed", false, "UI_SC_Oddball_ActionUnavailable" },
+    { false, "player_has_no_book", true },
+    { false, "foreign callback error", false, "UI_SC_Oddball_ActionUnavailable", true },
+    { false, "foreign spoken refusal", true, nil, true },
+    { true, nil, false, nil, true },
+}) do
+    addon, halo = sample[5], nil
+    SC.Oddballs.storyAction = function() return sample[1], sample[2], sample[3] end
+    select(diary)
+    check(halo == sample[4], "choice feedback for " .. tostring(sample[2]))
+end
+SC.Oddballs.storyAction = realStory
+addon = false
+for code, key in pairs({
+    not_at_altar = "UI_SC_Oddball_TooFar", evacuation_out_of_reach = "UI_SC_Oddball_TooFar",
+    water_first = "UI_SC_Oddball_ItemsMissing", gold_ring_required = "UI_SC_Oddball_ItemsMissing",
+    -- Cecil also refuses a player who is too close or armed.
+    trade_line_not_safe = "UI_SC_Oddball_ActionUnavailable",
+    -- The player has the item, but something is still inside it.
+    container_must_be_empty = "UI_SC_Oddball_ActionUnavailable",
+    -- These describe the person's own goods or an unfinished story.
+    wrapped_present_unavailable = "UI_SC_Oddball_ActionUnavailable",
+    final_delivery_unfinished = "UI_SC_Oddball_ActionUnavailable",
+    household_stash_item_placed_elsewhere = "UI_SC_Oddball_ActionUnavailable",
+    source_missing = "UI_SC_Oddball_ActionUnavailable",
+}) do
+    check(SC.UIFolkFeedback.refusalKey(code) == key, "the right sentence for " .. code)
+end
 choicesEnabled = false
 select(diary)
-check(#storyCalls == 1, "a story choice that changed after opening cannot dispatch")
+check(#storyCalls == 1 and halo == "UI_SC_Oddball_ChoiceChanged",
+    "a story choice that changed after opening cannot dispatch and keeps its existing message")
+T.doctor.setHaloNote = previousHalo
 choicesEnabled = true
 local previousX = unknown.square.x
 unknown.square.x = previousX + 100

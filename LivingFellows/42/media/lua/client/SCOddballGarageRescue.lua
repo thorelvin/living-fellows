@@ -435,11 +435,11 @@ function Rescue.action(group, action, player)
         end
         local splint, bandage = hasPlayerSupplies(player)
         if not splint or not bandage then
-            SC.Oddballs.say(actor, not splint and "Please find a splint. Bone first."
+            local spoke = SC.Oddballs.say(actor, not splint and "Please find a splint. Bone first."
                 or "Need a clean bandage too. This cut's still open.",
                 { id = ID, beat = "supplies" })
             return false, not splint and "garage_splint_missing"
-                or "garage_bandage_missing"
+                or "garage_bandage_missing", spoke
         end
         if not SC.MedicalUI or type(SC.MedicalUI.open) ~= "function" then
             return false, "garage_medical_panel_unavailable" end

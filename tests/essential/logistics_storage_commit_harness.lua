@@ -95,6 +95,28 @@ remapped.containers[#remapped.containers + 1] = newContainer
 check(base.resolveContainer(remapped.row) == newContainer, 'same marked object now resolves to the replacement container')
 finish(remapped, false)
 
+-- The Base page reads a shelf without changing which container the camp counts.
+local watched = begin('read-only look')
+check(base.setStorageCategory(watched.row.id, 'medical'), 'the shelf counts as medical stock')
+local spare = f.inventory()
+function spare:getParent() return watched.object end
+function spare:getType() return watched.container:getType() end
+function watched.object:getContainer() return spare end
+local function counted(container)
+    local revision = base.stockRevision()
+    SC.GameplayUtil.touchInventoryIndex(container)
+    return base.stockRevision() > revision
+end
+check(counted(watched.container) and not counted(spare), 'the camp counts the shelf it was marked with')
+check(base.resolveContainer(watched.row, true) == spare, 'a read-only look sees the replacement container')
+check(counted(watched.container) and not counted(spare), 'a read-only look leaves the counted container alone')
+watched.object.square.objects = {}
+check(base.resolveContainer(watched.row, true) == nil and counted(watched.container),
+    'a read-only look at a missing shelf leaves the counted container alone')
+watched.object.square.objects = { watched.object }
+check(base.resolveContainer(watched.row) == spare and counted(spare) and not counted(watched.container),
+    'the camp itself moves its count to the replacement container')
+
 local unloaded = begin('object unloaded')
 unloaded.object.square.objects = {}
 check(base.resolveContainer(unloaded.row) == nil, 'removed native object no longer resolves as a storage container')

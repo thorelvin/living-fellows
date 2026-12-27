@@ -174,9 +174,9 @@ function Gordon.action(group, action, player)
     if action == "decon" and not v.decontaminated then
         local washed, reason = clean(player)
         if not washed then
-            SC.Oddballs.say(actor, "Wash it off. I can see the blood from here.",
+            local spoke = SC.Oddballs.say(actor, "Wash it off. I can see the blood from here.",
                 { id = ID, beat = "decontamination" })
-            return false, reason
+            return false, reason, spoke
         end
         local entry = door(v)
         if not entry then return false, "bunker_door_unloaded" end

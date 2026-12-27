@@ -287,8 +287,36 @@ gearDetail.expeditionDraft = { kind = "fish", group = "alpha", leaderId = id,
     placeId = "bank", places = { { id = "bank", label = "River bank" } },
     placesLoaded = true, placesTotal = 1, travelMode = "road" }
 function gearDetail:rebuild() end
+do
+    local draft = gearDetail.expeditionDraft
+    draft.review = true
+    local function reviewCopy(reason, preview)
+        draft.previewError, draft.preview = reason, preview
+        gearDetail.lines = {}
+        Planner.build(gearDetail, newPanel(360))
+        return table.concat(gearDetail.lines, "\n")
+    end
+    for _, sample in ipairs({
+        { nil, "UI_SC_Expedition_CannotLeave" },
+        { "internal_unknown_preview", "UI_SC_Expedition_CannotLeave" },
+        { "driver_impaired", "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_DriverImpaired" },
+        { "forest_scan_pending", "UI_SC_Expedition_WoodFindingForest" },
+    }) do
+        local copy = reviewCopy(sample[1])
+        assert(copy:find(sample[2], 1, true) and not copy:find("UI_SC_Expedition_RadioHint", 1, true)
+            and not copy:find("internal_unknown_preview", 1, true), "review gives only the relevant route status")
+        if sample[1] == "forest_scan_pending" then assert(not copy:find("CannotLeave", 1, true)) end
+    end
+    local copy = reviewCopy(nil, { distance = 35, mode = "straight" })
+    assert(copy:find("UI_SC_Expedition_RadioHint", 1, true) and not copy:find("CannotLeave", 1, true))
+    draft.review, draft.preview = nil, nil
+end
+gearReason = "internal_unknown_launch"
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-assert(gearDetail.feedback == "UI_SC_Expedition_Failed:UI_SC_Expedition_FishingRodMissing:Tess Nolan",
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeave", "unknown launch failures use the safe fallback")
+gearReason = "fishing_rod_missing"
+Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_FishingRodMissing:Tess Nolan",
     "a missing-rod footer resolves the registry identity instead of showing its id")
 for reason, key in pairs({
     local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
@@ -296,7 +324,7 @@ for reason, key in pairs({
 }) do
     gearReason = reason
     Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-    assert(gearDetail.feedback == "UI_SC_Expedition_Failed:" .. key
+    assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:" .. key
         and not gearDetail.feedbackSuccess,
         "expedition capability failures explain the missing update or render event")
 end
@@ -304,20 +332,20 @@ record.identity = nil
 record.name = "Mara Ellis"
 gearReason = "fishing_bait_missing"
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-assert(gearDetail.feedback == "UI_SC_Expedition_Failed:UI_SC_Expedition_FishingBaitMissing:Mara Ellis",
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_FishingBaitMissing:Mara Ellis",
     "a record without identity fields uses its saved human name")
 record.name = id
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-assert(gearDetail.feedback == "UI_SC_Expedition_Failed:UI_SC_Expedition_FishingBaitMissing:Actor Name",
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_FishingBaitMissing:Actor Name",
     "an invalid saved name falls back to the actor's own name")
 record.actor.name = id
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-assert(gearDetail.feedback == "UI_SC_Expedition_Failed:UI_SC_Expedition_FishingBaitMissing:A squad member",
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_FishingBaitMissing:A squad member",
     "a missing human identity uses a readable fallback and never an internal id")
 record.identity = { forename = "Tess", surname = "Nolan" }
 gearReason, gearMember = "fishing_rod_missing", record
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-assert(gearDetail.feedback == "UI_SC_Expedition_Failed:UI_SC_Expedition_FishingRodMissing:Tess Nolan",
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_FishingRodMissing:Tess Nolan",
     "the gear status may also return the affected member record")
 gearMember = id
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
@@ -362,7 +390,7 @@ assert(#campRequiredPanel.children == 0
 assert(Planner.viewStructureSignature() ~= planningSignature,
     "marking or removing a camp refreshes the open planner")
 Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
-assert(gearDetail.feedback == "UI_SC_Expedition_RequiresCamp",
+assert(gearDetail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_RequiresCamp",
     "a stale launch control explains the camp requirement")
 assert(Planner.applyMapTarget(gearDetail, {}) == false,
     "a stale map callback cannot choose a destination without a camp")
@@ -777,7 +805,16 @@ assert(string.find(table.concat(packing.lines, "\n"), "UI_SC_Expedition_Preparat
     Planner.onButton(detail, { scExpeditionAction = "launch" })
     assert(not detail.feedbackSuccess and detail.expeditionDraft.previewError == "car_unavailable"
         and dispatches == 5, "launch rechecks the exact car and refuses a newly missing vehicle")
+    local mapTrip = cases[2]
+    fixture.setDebrief({ kind = "search", repeatPlan = mapTrip })
+    Planner.onButton(detail, { scExpeditionAction = "repeat", scTripId = mapTrip.tripId })
+    detail.lines = {}
+    Planner.build(detail, newPanel(400))
+    assert(table.concat(detail.lines, "\n"):find(
+        "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_NoUsableCar", 1, true),
+        "a map target with a failed car preflight shows the expedition parking advice")
     missingCar = false
+    fixture.setDebrief({ kind = "scout", repeatPlan = scout })
     Planner.onButton(detail, { scExpeditionAction = "repeat", scTripId = scout.tripId })
     loadChanged = true
     Planner.onButton(detail, { scExpeditionAction = "launch" })
@@ -891,6 +928,11 @@ end)()
         "a Set destination beyond the last permitted road stop gives a useful reason instead of Launch")
     Planner.onButton(detail, { scExpeditionAction = "start_trap_line" })
     assert(#launches == 1 and not detail.feedbackSuccess, "a stale Launch click cannot bypass a failed preview")
+    routeFailure = "fuel_insufficient"
+    Planner.onButton(detail, assert(child("refresh_cars")))
+    assert(not child("review") and table.concat(detail.lines, "\n"):find(
+        "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_CarNeedsFuel", 1, true),
+        "the trap-line editor shows the car preflight's fuel advice before Review")
     routeFailure = nil
     Planner.onButton(detail, assert(child("refresh_cars")))
     review()
@@ -1148,7 +1190,7 @@ end)()
     line.sites[1].x = 1033
     pendingPulse()
     assert(#launches == launchesBefore and not detail.expeditionDraft.review
-        and detail.feedback == "UI_SC_Expedition_PresetTrapLineChanged",
+        and detail.feedback == "UI_SC_Expedition_CannotLeaveReason:UI_SC_Expedition_PresetTrapLineChanged",
         "a changed line cannot dispatch after asynchronous preparation")
     LivingFellows.Scheduler, LivingFellows.ExpeditionRoute = nil, nil
     review()

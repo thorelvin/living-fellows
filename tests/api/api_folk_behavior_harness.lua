@@ -88,11 +88,16 @@ local testedEnabled = fixture.enabled
 player.z = 1
 assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
 player.z = 0
+local function outOfReach()
+    local accepted, reason, _, feedback = O.storyAction(group.id, "ask", player)
+    return accepted == false and reason == "folk_unreachable" and feedback == "folk_out_of_reach"
+        and fixture.enabled == testedEnabled
+end
 visible = false
-assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
+assert(outOfReach(), "a choice behind a wall reads as too far away")
 visible = true
 player.x = 115
-assert(O.storyAction(group.id, "ask", player) == false and fixture.enabled == testedEnabled)
+assert(outOfReach(), "a choice from across the yard reads as too far away")
 player.x = 101
 fixture.allowed = false
 assert(O.storyAction(group.id, "ask", player) == false and fixture.choose == 0)
@@ -113,6 +118,12 @@ assert(O.storyAction(group.id, "ask", player) == true and spoken[3] == "See how 
 fixture.locale = "EN"
 assert(O.storyAction(group.id, "ask", player) == true and spoken[4] == "I reckon I can.",
     "Folk line cached its translation across a language change")
+fixture.mode = "spoken_decline"
+local dialogueAccepted, dialogueReason, dialogueSpoken = O.storyAction(group.id, "ask", player)
+assert(dialogueAccepted == true and dialogueReason == nil and dialogueSpoken == true
+    and spoken[5] == "See how the day goes." and group.oddball.stage == "traded",
+    "a choice that replies with speech alone keeps its stage and reports the spoken reply")
+fixture.mode = nil
 fixture.locale = "PTBR"
 assert(option(":recruitment_ask").enabled, "approved recruitment missing from Talk choices")
 assert(O.storyAction(group.id, ":recruitment_ask", player) == true

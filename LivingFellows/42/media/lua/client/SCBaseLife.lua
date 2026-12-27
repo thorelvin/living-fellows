@@ -2802,38 +2802,39 @@ function BaseLife.blueprintsVisible()
     return base == nil or base.settings.blueprints ~= false
 end
 
-function BaseLife.resolveContainer(storage)
+function BaseLife.resolveContainer(storage, readOnly)
     if storage and storage.category=="milk" then return nil,nil,"fluid_storage" end
     -- Only readiness stock shelves bump the audit revision. Craft stock on
     -- Tools/General/Crafting/Weapons shelves refreshes on the audit timer,
     -- so ordinary hauls there do not restart every stock-keyed cache.
-    local tracked = storage and operations.rows[storage] and operations.stockCategory(storage)
-    local object, reason = BaseLife.resolveObject(storage)
+    local tracked = not readOnly and storage and operations.rows[storage] and operations.stockCategory(storage)
+    local object, reason, complete = BaseLife.resolveObject(storage)
     if not object then
         if tracked then operations.trackContainer(storage, nil) end
-        return nil, nil, reason
+        return nil, nil, reason, complete
     end
     if storage.containerIndex ~= nil then
-        local container = select(1, U().call(object, "getContainerByIndex", storage.containerIndex))
+        local container, read = U().call(object, "getContainerByIndex", storage.containerIndex)
         if not container or select(1, U().call(container, "getType")) ~= storage.containerType then
             if tracked then operations.trackContainer(storage, nil) end
-            return nil, object, "storage_compartment_unavailable"
+            return nil, object, "storage_compartment_unavailable", complete and read
         end
         if tracked then operations.trackContainer(storage, container) end
         return container, object
     end
-    local container = select(1, U().call(object, "getContainer"))
+    local container, read = U().call(object, "getContainer")
     if tracked then operations.trackContainer(storage, container) end
-    return container, object, not container and "object_has_no_container" or nil
+    return container, object, not container and "object_has_no_container" or nil, complete and read
 end
 
 function BaseLife.resolveFluidContainer(storage)
     if not storage or storage.category~="milk" or BaseLife.storage(storage.id)~=storage then
         return nil,nil,"base_storage_changed"
     end
-    local object,reason=BaseLife.resolveObject(storage)
-    if not object then return nil,nil,reason end
-    return select(1,U().call(object,"getFluidContainer")),object
+    local object,reason,complete=BaseLife.resolveObject(storage)
+    if not object then return nil,nil,reason,complete end
+    local container,read=U().call(object,"getFluidContainer")
+    return container,object,not container and read and "object_has_no_container" or nil,complete and read
 end
 
 function BaseLife.availableCount(storage, itemType)

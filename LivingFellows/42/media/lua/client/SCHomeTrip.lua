@@ -1289,8 +1289,8 @@ function Home.copyDebrief(value)
 end
 function Home.dismiss() if E() and E().dismissHomeDebrief then E().dismissHomeDebrief() end end
 function Home.isMemberId(id) local active=Home.current() return active and E().isMemberId(id) or false end
-function Home.reasonText(reason,arg)
-    if not reason then return "" end
+function Home.reasonText(reason,arg,knownOnly)
+    if not reason then return not knownOnly and "" or nil end
     local keys={home_view_trip="NoViewTrip",home_view_expedition="NoViewExpedition",home_view_base_watch="NoViewBaseWatch",
         home_safe_handover_unavailable="SafeHandoverUnavailable",home_no_camp="NoCamp",home_already_home="AlreadyHome",
         home_too_many="TooMany",home_not_following="NotFollowing",home_out_of_earshot="OutOfEarshot",
@@ -1345,6 +1345,7 @@ function Home.reasonText(reason,arg)
         home_radio_not_stopped="RadioNotStopped",home_radio_returning="RadioReturning",home_radio_holding="RadioHolding",
         home_radio_recall_stopping="RadioRecallStopping",
         home_radio_resumed="RadioResumed",home_radio_status="RadioStatusReply",home_radio_queued="RadioReceived"}
+    if knownOnly and not keys[reason] then return nil end
     local key="UI_SC_HomeTrip_"..(keys[reason] or "Unavailable")
     return type(getText)=="function" and getText(key,arg or "") or key
 end

@@ -890,8 +890,8 @@ function Preacher.action(group, action, player)
         end
         local book = firstBook(player)
         if not book then
-            SC.Oddballs.say(actor, LINES.noBook[1], { id = ID, beat = "no_book" })
-            return false, "player_has_no_book"
+            local spoke = SC.Oddballs.say(actor, LINES.noBook[1], { id = ID, beat = "no_book" })
+            return false, "player_has_no_book", spoke
         end
         local kind = U().itemType(book)
         if not SC.OddballExchange or type(SC.OddballExchange.take) ~= "function" then

@@ -324,7 +324,7 @@ function Rusty.menuOptions(group, player)
     if eligible and state.stage ~= "recruited" then
         options[#options + 1] = { id = "recruit",
             label = "Ask Rusty to come along", enabled = nearby,
-            detail = reason }
+            detail = reason, detailIsReason = true }
     end
     local summary = SC.FactionRecruitment
         and type(SC.FactionRecruitment.summary) == "function"
@@ -332,7 +332,7 @@ function Rusty.menuOptions(group, player)
     if summary and summary.status == "trial" then
         options[#options + 1] = { id = "recruitment_decide",
             label = "Ask Rusty for his decision", enabled = nearby
-                and summary.canDecide == true, detail = summary.reason }
+                and summary.canDecide == true, detail = summary.reason, detailIsReason = true }
         options[#options + 1] = { id = "recruitment_return",
             label = "Tell Rusty to return to the theatre",
             enabled = summary.canReturn == true }

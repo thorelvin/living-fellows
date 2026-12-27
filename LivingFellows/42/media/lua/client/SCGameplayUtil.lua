@@ -1287,7 +1287,11 @@ end
 function U.squareObjects(square, callback, limit)
     if not square then return end
     local objects, ok = U.call(square, "getObjects")
-    if ok then U.each(objects, limit or 48, callback) end
+    if ok and objects then
+        limit = limit or 48
+        U.each(objects, limit, callback)
+        return U.listSize(objects) < limit
+    end
 end
 
 function U.squareSpecialObjects(square, callback, limit)

@@ -257,11 +257,21 @@ do
     -- Storing orders or trust rebuilds the companion's saved state.
     local actor, saved, shelf, _, tool = borrow()
     local itemId = saved.tinLoan.itemId
+    local lines = {}
+    for index = 1, 2048 do lines[index] = "media-" .. index end
+    saved.mediaLines, saved.nextPeeHour, saved.lastShowerHour = lines, 4.5, 2
+    saved.smokingHabit, saved.nextSmokeHour = "former", 8
+    saved.drinkingHabit, saved.nextDrinkHour = "recovery", 24
     SC.Commands.adjustRelationship(actor, 1, 0)
     local kept = SC.Registry.byId(actor.id).state.downtime
     check(kept ~= saved, "the relationship change rebuilt the saved state")
     check(kept.tinLoan and kept.tinLoan.itemId == itemId and kept.tinLoan.sourceId == shelf.row.id,
         "a change of trust keeps the borrowed opener on record")
+    for key, value in pairs(saved) do
+        if key ~= "facts" and key ~= "lastCompleted" then
+            check(kept[key] == value, "a change of trust lost or replaced downtime field " .. key)
+        end
+    end
     actor.hunger = 0
     Needs.reset(actor)
     untilReady(actor, function() return tool:getContainer() == shelf.container end)

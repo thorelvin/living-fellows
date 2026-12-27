@@ -1253,7 +1253,7 @@ local function callModule(group, methodName, ...)
     if type(module) ~= "table" or type(module[methodName]) ~= "function" then
         return nil, "oddball_behavior_unavailable"
     end
-    local called, value, reason = pcall(module[methodName], ...)
+    local called, value, reason, spoke, feedbackCode = pcall(module[methodName], ...)
     if not called then
         if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
             SC.Diagnostics.report("oddballs", group and group.id,
@@ -1261,7 +1261,7 @@ local function callModule(group, methodName, ...)
         end
         return nil, "oddball_behavior_failed"
     end
-    return value, reason
+    return value, reason, spoke, feedbackCode
 end
 
 local function isResidentRoom(id, name)
@@ -3701,8 +3701,8 @@ function Oddballs.storyAction(groupId, action, player, payload)
     if not group or type(group.oddball) ~= "table" then
         return false, "oddball_unavailable"
     end
-    local accepted, reason = callModule(group, "action", group, action, player, payload)
-    return accepted == true, reason
+    local accepted, reason, spoke, feedbackCode = callModule(group, "action", group, action, player, payload)
+    return accepted == true, reason, spoke, feedbackCode
 end
 
 function Oddballs.sealedDoorGroup(object, player)

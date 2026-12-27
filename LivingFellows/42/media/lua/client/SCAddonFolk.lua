@@ -27,7 +27,7 @@ local function interaction(group, player, id, sourceActor)
     local _, _, playerZ = utility.position(player)
     local _, _, actorZ = utility.position(actor)
     if playerZ == nil or playerZ ~= actorZ or utility.isDead(player)
-        or not SC.OddballKit.seenWithin(actor, player, TALK_RADIUS) then return nil end
+        or not SC.OddballKit.seenWithin(actor, player, TALK_RADIUS) then return nil, nil, true end
     return story, actor
 end
 
@@ -262,8 +262,10 @@ function AddonFolk.binder(guard, isPublic13, conversations)
         end
 
         function behavior.action(group, choiceId, player)
-            local story, actor = interaction(group, player, id)
-            if not story then return false, "folk_unreachable" end
+            local story, actor, distant = interaction(group, player, id)
+            if not story then
+                return false, "folk_unreachable", false, distant and "folk_out_of_reach" or nil
+            end
             local exchange = SC.FolkExchange
             if not exchange.settled(group, actor, player) then return false, "folk_trade_recovery_pending" end
             if choiceId == ASK_TO_JOIN then return SC.FactionRecruitment.ask(group, player, false) end
@@ -282,18 +284,21 @@ function AddonFolk.binder(guard, isPublic13, conversations)
             end
             local ok, raw = guard(record, "folk", id .. "." .. choice.id .. ".choose",
                 choice.choose, snapshot(story), context(group))
-            if not ok then return false, raw end
+            if not ok then return false, raw, false, "folk_choice_callback_failed" end
             local result, reason = SC.FolkDefinition.choiceResult(raw, definition.lines)
             if not result then
                 if reason then reportChoice(id, group, choice.id, reason) end
                 return false, reason or "folk_choice_declined"
             end
+            local spoke
             local accepted, detail = exchange.run(group, actor, player, result, result.say and function()
-                return speak(id, result.say, definition.lines[result.say], story, actor)
+                local spoken, reason = speak(id, result.say, definition.lines[result.say], story, actor)
+                spoke = spoken == true
+                return spoken, reason
             end or nil)
             if accepted == true then SC.Oddballs.markMet(group, "faction", actor)
             else reportChoice(id, group, choice.id, detail) end
-            return accepted, detail
+            return accepted, detail, spoke
         end
 
         function behavior.pulse(group, player, current)

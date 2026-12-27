@@ -23,12 +23,13 @@ local function hasCamp()
     return expedition and expedition.hasCamp and expedition.hasCamp()
 end
 
-function M.reason(reason)
+function M.reason(reason, knownOnly)
     if reason == "expedition_camp_required" then return tr("UI_SC_Expedition_RequiresCamp") end
     local key = "UI_SC_Map_Reason_" .. tostring(reason)
     local translated = tr(key)
     if translated ~= key then return translated end
-    return SC.UI and SC.UI.baseFailureReason(reason) or tostring(reason or "")
+    if SC.UI and SC.UI.baseFailureReason then return SC.UI.baseFailureReason(reason, knownOnly) end
+    if not knownOnly then return tostring(reason or "") end
 end
 
 local function usable(session)

@@ -354,18 +354,6 @@ local function defaultState(source, recruited)
     local facts
     facts, copyReason = ownedCopy(downtime.facts, "downtime.facts", 6, 256, {})
     if copyReason then return nil, copyReason end
-    local mediaLines
-    mediaLines, copyReason = ownedCopy(downtime.mediaLines,
-        "downtime.mediaLines", 2, 2049, {})
-    if copyReason then return nil, copyReason end
-    if type(mediaLines) ~= "table" then mediaLines = {} end
-    local validMediaLines = {}
-    for _, guid in ipairs(mediaLines) do
-        if type(guid) == "string" and guid ~= "" and #guid <= 128 then
-            validMediaLines[#validMediaLines + 1] = guid
-        end
-    end
-
     local folkIdentity = SC.role("survivorIdentity")
     local folk = folkIdentity and folkIdentity.savedId(source.folk)
     return {
@@ -430,15 +418,44 @@ local function defaultState(source, recruited)
             lastCompleted = normalizeLastDowntime(downtime.lastCompleted),
             tinLoan = registry.copyTinLoan(downtime.tinLoan),
             facts = facts,
-            mediaLines = validMediaLines,
+            mediaLines = registry.copyMediaLines(downtime.mediaLines),
             nextPeeHour = finite(tonumber(downtime.nextPeeHour))
                 and boundedNumber(downtime.nextPeeHour, 0,
                     0, maximumSafeInteger, false) or nil,
             lastShowerHour = finite(tonumber(downtime.lastShowerHour))
                 and boundedNumber(downtime.lastShowerHour, 0,
                     0, maximumSafeInteger, false) or nil,
+            smokingHabit = registry.savedSmokingHabit(downtime.smokingHabit),
+            nextSmokeHour = finite(tonumber(downtime.nextSmokeHour))
+                and boundedNumber(downtime.nextSmokeHour, 0,
+                    0, maximumSafeInteger, false) or nil,
+            drinkingHabit = registry.savedDrinkingHabit(downtime.drinkingHabit),
+            nextDrinkHour = finite(tonumber(downtime.nextDrinkHour))
+                and boundedNumber(downtime.nextDrinkHour, 0,
+                    0, maximumSafeInteger, false) or nil,
         },
     }
+end
+
+function registry.savedSmokingHabit(value)
+    if value == "social" or value == "former" or value == "none" then return value end
+end
+
+function registry.savedDrinkingHabit(value)
+    if value == "occasional" or value == "dependent" or value == "recovery" or value == "none" then return value end
+end
+
+function registry.copyMediaLines(source)
+    local lines = {}
+    if type(source) ~= "table" then return lines end
+    for index = 1, 2048 do
+        local guid = rawget(source, index)
+        if guid == nil then break end
+        if type(guid) == "string" and guid ~= "" and #guid <= 128 then
+            lines[#lines + 1] = guid
+        end
+    end
+    return lines
 end
 
 function registry.copyTinLoan(loan)

@@ -421,7 +421,7 @@ function UI.baseFailureReason(reason, knownOnly)
     if type(reason) ~= "string" then return not knownOnly and UI.humanize(tostring(reason)) or nil end
     local homeReason = string.gsub(reason, "^group_prevalidation:", "")
     if string.sub(homeReason, 1, 5) == "home_" and SC.HomeTrip and SC.HomeTrip.reasonText then
-        return SC.HomeTrip.reasonText(homeReason)
+        return SC.HomeTrip.reasonText(homeReason, nil, knownOnly)
     end
     local cookReasons = {
         chef_cooker_outside_camp = "UI_SC_Base_CookOutside",
@@ -4646,15 +4646,22 @@ function SCUIDetail:buildBase(panel, row)
                 UI.text("UI_SC_Base_NoStorages"))
         else
             for _, storage in ipairs(base.storageRows) do
+                local record = SC.BaseLife.storage(storage.id)
+                local container, object, reason, complete
+                if record then
+                    if storage.category == "milk" then
+                        container, object, reason, complete = SC.BaseLife.resolveFluidContainer(record)
+                    else
+                        container, object, reason, complete = SC.BaseLife.resolveContainer(record, true)
+                    end
+                end
                 if storage.category=="milk" or storage.category=="manure" then
-                    local record=SC.BaseLife.storage(storage.id)
-                    local object=record and SC.BaseLife.resolveObject(record)
                     local milk=storage.category=="milk" and SC.FarmStorage.milkInfo(object)
                     y=self:addInformationLine(panel,y,"UI_SC_Info_Message",
                         milk and (milk.amount<=0.0001 or milk.fluid) and UI.text("UI_SC_Base_MilkAmount",string.format("%.1f",milk.amount),
                             string.format("%.1f",milk.capacity))
                         or storage.category=="manure" and UI.text("UI_SC_Base_ManureAmount",
-                            record and SC.FarmStorage.manureCount(record) or UI.text("UI_SC_State_unavailable"))
+                            SC.FarmStorage.manureCount(container) or UI.text("UI_SC_State_unavailable"))
                         or milk and UI.text("UI_SC_Base_MilkIncompatible") or UI.text("UI_SC_State_unavailable"))
                 end
                 local line = UI.text("UI_SC_Base_StorageRow",
@@ -4679,6 +4686,11 @@ function SCUIDetail:buildBase(panel, row)
                     y = self:addBaseRecordSelector(panel, y, "UI_SC_Base_StorageReserveSelector",
                         tonumber(storage.reserve) or 0, BASE_RESERVE_LEVELS,
                         "set_storage_reserve", storage.id, "amount")
+                end
+                if complete and (reason == "object_identity_mismatch"
+                    or reason == "storage_compartment_unavailable" or reason == "object_has_no_container") then
+                    y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                        UI.text("UI_SC_Base_StorageMissing"))
                 end
                 y = self:addBaseManagementAction(panel, y,
                     UI.text("UI_SC_Base_RemoveStorage", storage.x, storage.y, storage.z),

@@ -1886,13 +1886,17 @@ do
 -- intact rather than becoming an opaque table-address string; a legacy plain
 -- string is preserved.
 local downtimeActor = makeActor(square)
+local mediaLines = { "vhs-carpentry-line-1", "tv-cooking-line-2", {}, "", string.rep("x", 129) }
+for index = 6, 2049 do mediaLines[index] = "media-" .. index end
 local downtimeRecord = SC.Registry.register(downtimeActor, {
     id = "sc-downtime-record", recruited = true,
     identity = { forename = "Nia", surname = "Cole", gender = "female" },
     state = { downtime = {
         lastCompleted = { kind = "read", label = "Read a book", at = 1234 },
-        mediaLines = { "vhs-carpentry-line-1", "tv-cooking-line-2" },
+        mediaLines = mediaLines,
         nextPeeHour = 250.5, lastShowerHour = 244.25,
+        smokingHabit = "former", nextSmokeHour = 251,
+        drinkingHabit = "recovery", nextDrinkHour = 264,
         tinLoan = { itemId = "opener-1", sourceId = "shelf-1", stray = true },
     } },
 })
@@ -1907,8 +1911,15 @@ check(capturedDowntime ~= nil and type(capturedDowntime.downtime.lastCompleted) 
         and capturedDowntime.downtime.lastCompleted.at == 1234,
     "save capture keeps the structured last-downtime fact instead of stringifying the table")
 check(capturedDowntime.downtime.mediaLines[1] == "vhs-carpentry-line-1"
-        and capturedDowntime.downtime.mediaLines[2] == "tv-cooking-line-2",
-    "save capture keeps learned TV and VHS lines for each restored companion")
+        and capturedDowntime.downtime.mediaLines[2] == "tv-cooking-line-2"
+        and capturedDowntime.downtime.mediaLines[3] == "media-6"
+        and #capturedDowntime.downtime.mediaLines == 2045
+        and capturedDowntime.downtime.mediaLines[2045] == "media-2048",
+    "save capture preserves valid learned lines and skips malformed or over-limit saved entries")
+for _, field in ipairs({ "smokingHabit", "nextSmokeHour", "drinkingHabit", "nextDrinkHour" }) do
+    check(capturedDowntime.downtime[field] == downtimeRecord.state.downtime[field],
+        "save capture preserves " .. field)
+end
 check(capturedDowntime.downtime.nextPeeHour == 250.5
         and capturedDowntime.downtime.lastShowerHour == 244.25,
     "save capture keeps the companion's next break and last shower times")

@@ -958,6 +958,13 @@ LivingFellows.Registry = {
     copyTinLoan = function(loan)
         return loan and { itemId = loan.itemId, sourceId = loan.sourceId } or nil
     end,
+    savedSmokingHabit = function(value) return value end,
+    savedDrinkingHabit = function(value) return value end,
+    copyMediaLines = function(value)
+        local result = {}
+        for index, guid in ipairs(value or {}) do result[index] = guid end
+        return result
+    end,
 }
 
 local configValues = {

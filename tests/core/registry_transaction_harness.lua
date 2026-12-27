@@ -21,6 +21,32 @@ end
 
 do
     local actor = actorWith()
+    local saved = {
+        smokingHabit = "former", nextSmokeHour = 11.5,
+        drinkingHabit = "recovery", nextDrinkHour = 22,
+    }
+    local record = assert(SC.Registry.register(actor, {
+        id = "sc-restored-habits", recruited = true, restored = true, state = { downtime = saved },
+    }))
+    for field, value in pairs(saved) do
+        check(record.state.downtime[field] == value, "restored downtime loses " .. field)
+    end
+    SC.Registry.unregister(actor)
+
+    actor = actorWith()
+    record = assert(SC.Registry.register(actor, {
+        id = "sc-invalid-habits", recruited = true, restored = true, state = { downtime = {
+            smokingHabit = {}, nextSmokeHour = "bad", drinkingHabit = "invalid", nextDrinkHour = -4,
+        } },
+    }))
+    check(record.state.downtime.smokingHabit == nil and record.state.downtime.drinkingHabit == nil
+        and record.state.downtime.nextSmokeHour == nil and record.state.downtime.nextDrinkHour == 0,
+        "invalid profiles are dropped and cooldowns use the neighbouring hour bounds")
+    SC.Registry.unregister(actor)
+end
+
+do
+    local actor = actorWith()
     local profile = { folk = "doctor_pest", folkFacts = { feud_settled = true, invented = true } }
     local record = SC.Registry.register(actor, {
         id = "sc-restored-folk", recruited = true, restored = true, state = profile,

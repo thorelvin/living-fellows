@@ -330,12 +330,11 @@ function Radio.answer(groupId, player)
         if type(life.removeMapAnnotation) == "function" then
             life.removeMapAnnotation(marker)
         end
-        return false, okay and responseReason or tostring(accepted)
+        return false, okay and responseReason or tostring(accepted), nil, okay and reply or nil
     end
     story.radioAnswered = true
     story.radioMapText = marker
-    U().call(player, "setHaloNote", reply or responseReason or textValue)
-    return true, reply or responseReason or "location_marked"
+    return true, reply or responseReason or "location_marked", nil, reply
 end
 
 function Radio.install()

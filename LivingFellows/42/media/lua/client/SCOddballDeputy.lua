@@ -128,8 +128,8 @@ local function markHostile(group, state, reason)
     state.hostileReason = reason
     state.badgePresented = false
     state.checkpointDeadlineAt = nil
-    speak(group, "hostile")
-    return true, "deputy_hostile"
+    local spoke = speak(group, "hostile")
+    return true, "deputy_hostile", spoke
 end
 
 local function releaseCaptives(group, state)
@@ -468,7 +468,7 @@ function Deputy.menuOptions(group, player)
         local eligible, reason = Deputy.canRecruit(group)
         options[#options + 1] = { id = "recruit",
             label = "Ask Deputy Vance to join", enabled = nearby and eligible,
-            detail = reason }
+            detail = reason, detailIsReason = true }
     end
     local summary = SC.FactionRecruitment
         and type(SC.FactionRecruitment.summary) == "function"
@@ -476,7 +476,7 @@ function Deputy.menuOptions(group, player)
     if summary and summary.status == "trial" then
         options[#options + 1] = { id = "recruitment_decide",
             label = "Ask Vance for her decision", enabled = nearby
-                and summary.canDecide == true, detail = summary.reason }
+                and summary.canDecide == true, detail = summary.reason, detailIsReason = true }
         options[#options + 1] = { id = "recruitment_return",
             label = "Tell Vance to return to the station", enabled = nearby
                 and summary.canReturn == true }
@@ -534,8 +534,8 @@ function Deputy.action(group, action, player, payload)
         if state.stage ~= "checkpoint" then return false, "no_active_checkpoint" end
         if state.checkpointSession == SESSION_KEY
             and U().nowMs() >= (tonumber(state.checkpointDeadlineAt) or math.huge) then
-            markHostile(group, state, "deadline_refused")
-            return false, "checkpoint_expired"
+            local _, _, spoke = markHostile(group, state, "deadline_refused")
+            return false, "checkpoint_expired", spoke
         end
         local inventory = U().inventory(player)
         if not inventory then return false, "player_inventory_unavailable" end

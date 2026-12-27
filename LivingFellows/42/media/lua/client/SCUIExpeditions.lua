@@ -575,10 +575,13 @@ local function trapOptions(draft)
         vehicleSqlId = drive and draft.vehicleSqlId or nil }
 end
 
-local function woodReason(reason)
-    if type(reason)=="string" and reason:match("^fuel_") and SC.ExpeditionFuel then return SC.ExpeditionFuel.reason(reason) end
+local function woodReason(reason, knownOnly)
+    if type(reason)=="string" and reason:match("^fuel_") and SC.ExpeditionFuel then
+        local message = SC.ExpeditionFuel.reason(reason)
+        if not knownOnly or message ~= reason then return message end
+    end
     if type(reason)=="string" and reason:match("^wood_area_") and SC.ExpeditionMap then
-        return SC.ExpeditionMap.reason(reason)
+        return SC.ExpeditionMap.reason(reason, knownOnly)
     end
     local keys = {
         driver_impaired = "UI_SC_Expedition_DriverImpaired",
@@ -663,9 +666,79 @@ local function woodReason(reason)
     }
     if keys[reason] then return tr(keys[reason]) end
     if SC.UI and type(SC.UI.baseFailureReason) == "function" then
-        return SC.UI.baseFailureReason(reason)
+        local message = SC.UI.baseFailureReason(reason, knownOnly)
+        if not knownOnly or message ~= reason then return message end
     end
-    return tostring(reason or "")
+    if not knownOnly then return tostring(reason or "") end
+end
+
+function Planner.departureFailure(reason)
+    local keys = {
+        repeat_squad_changed = "UI_SC_Expedition_RepeatCrewChanged",
+        squad_empty = "UI_SC_Expedition_NoMembers",
+        squad_too_large = "UI_SC_Expedition_TooMany",
+        expedition_requires_one_to_four_companions = "UI_SC_Expedition_TooMany",
+        infection_restriction = "UI_SC_Expedition_MemberRestricted",
+        place_no_longer_selectable = "UI_SC_Map_Reason_map_target_changed",
+        fuel_insufficient = "UI_SC_Expedition_CarNeedsFuel",
+        fuel_unreadable = "UI_SC_HomeTrip_FuelUnreadable",
+        driver_needs_key = "UI_SC_HomeTrip_NeedsKey",
+        driver_needs_key_from_player = "UI_SC_HomeTrip_NeedsKey",
+        engine_unusable = "UI_SC_HomeTrip_EngineUnusable",
+        wheel_unusable = "UI_SC_HomeTrip_WheelUnusable",
+        too_few_seats = "UI_SC_HomeTrip_TooFewSeats",
+        seat_unavailable = "UI_SC_HomeTrip_SeatUnavailable",
+        car_has_other_occupants = "UI_SC_HomeTrip_CarOccupied",
+        road_access_not_loaded = "UI_SC_HomeTrip_RoadAccess",
+        road_access_unavailable = "UI_SC_HomeTrip_RoadAccess",
+        road_access_too_far = "UI_SC_HomeTrip_RoadAccess",
+        car_unavailable = "UI_SC_Expedition_NoUsableCar",
+        car_moved = "UI_SC_Expedition_NoUsableCar",
+        car_reserved = "UI_SC_Expedition_NoUsableCar",
+        player_car = "UI_SC_Expedition_NoUsableCar",
+        car_identity_unavailable = "UI_SC_Expedition_NoUsableCar",
+        car_orientation_unavailable = "UI_SC_Expedition_NoUsableCar",
+        parking_missing = "UI_SC_Expedition_NoUsableCar",
+        car_moving = "UI_SC_Base_Reason_car_moving",
+        parking_not_stationary = "UI_SC_Base_Reason_car_moving",
+        parking_exit_blocked = "UI_SC_Base_Reason_parking_exit_blocked",
+        door_inaccessible = "UI_SC_Base_Reason_door_inaccessible",
+        road_access_blocked = "UI_SC_Base_Reason_road_access_blocked",
+        road_access_vehicle_blocked = "UI_SC_Base_Reason_road_access_vehicle_blocked",
+        parking_footprint_outside_area = "UI_SC_Base_Reason_parking_footprint_outside_area",
+        squad_changed = "UI_SC_Map_ReviewChanged",
+        leader_unavailable = "UI_SC_Map_Reason_leader_unavailable",
+        destination_required = "UI_SC_Expedition_DestinationRequired",
+        destination_changed = "UI_SC_Expedition_DestinationRequired",
+        expedition_camp_required = "UI_SC_Expedition_RequiresCamp",
+        return_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
+        wood_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
+        local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
+        local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",
+        review_required = "UI_SC_Expedition_PresetReviewRequired",
+        preset_review_required = "UI_SC_Expedition_PresetReviewRequired",
+        repeat_check_changed = "UI_SC_Expedition_RepeatCheckChanged",
+        map_review_changed = "UI_SC_Map_ReviewChanged",
+        expedition_launch_timed_out = "UI_SC_Expedition_LaunchTimedOut",
+        expedition_unavailable = "UI_SC_Expedition_Unavailable",
+        UI_SC_Expedition_Unavailable = "UI_SC_Expedition_Unavailable",
+        UI_SC_Expedition_TrapLineCampRequired = "UI_SC_Expedition_TrapLineCampRequired",
+        UI_SC_Expedition_TrapLineMissing = "UI_SC_Expedition_TrapLineMissing",
+        UI_SC_Expedition_PresetTrapAlreadySet = "UI_SC_Expedition_PresetTrapAlreadySet",
+        UI_SC_Expedition_PresetTrapLineChanged = "UI_SC_Expedition_PresetTrapLineChanged",
+        UI_SC_Expedition_PresetReviewRequired = "UI_SC_Expedition_PresetReviewRequired",
+    }
+    local message
+    if type(reason) == "table" then message = reason.gearMessage
+    elseif reason == "expedition_member_unavailable" or reason == "team_unavailable" then
+        message = tr("UI_SC_HomeTrip_MemberUnavailable", tr("UI_SC_Expedition_SquadMember"))
+    elseif keys[reason] then message = tr(keys[reason])
+    elseif type(reason) == "string" then
+        if reason:match("^map_") and SC.ExpeditionMap then message = SC.ExpeditionMap.reason(reason, true) end
+        message = message or woodReason(reason, true)
+    end
+    if message then return tr("UI_SC_Expedition_CannotLeaveReason", message) end
+    return tr("UI_SC_Expedition_CannotLeave")
 end
 
 function Planner.refreshForestPreview(detail)
@@ -1205,7 +1278,6 @@ local function gearMessage(reason, name, record)
     if reason == "fishing_bait_missing" then
         return tr("UI_SC_Expedition_FishingBaitMissing", memberName(name, record))
     end
-    return reason
 end
 
 local function fishingPreparationMessage(view, mission)
@@ -1551,7 +1623,7 @@ local function dispatchPlan(detail)
     local tripType = draftType(draft)
     local policy = tripType and tripType.plannerUI or Kinds.plannerPolicy(draft.kind)
     if draft.presetLoaded and (not draft.review or not draft.preview or trapMode(draft)) then
-        return false, tr("UI_SC_Expedition_PresetReviewRequired")
+        return false, "preset_review_required"
     end
     if not draft.repeatTripId and not policy.automaticAction and not selectedPlace(draft) then
         return false, "destination_changed"
@@ -1568,16 +1640,16 @@ local function dispatchPlan(detail)
         if not draft.review or not draft.preview then return false, "review_required" end
         local former = draft.repeatFingerprint
         local ready, issue = Planner.reviewRepeat(detail, records)
-        if not ready then return false, woodReason(issue) end
-        if former ~= draft.repeatFingerprint then return false, tr("UI_SC_Expedition_RepeatCheckChanged") end
+        if not ready then return false, issue end
+        if former ~= draft.repeatFingerprint then return false, "repeat_check_changed" end
     end
     if draft.mapTarget then
         local options=tripOptions(draft)
         if not draft.review or draft.reviewFingerprint~=SC.ExpeditionTargets.reviewFingerprint(draft.mapTarget,options,records) then
-            return false,tr("UI_SC_Map_ReviewChanged")
+            return false,"map_review_changed"
         end
         local target,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
-        if not target or target.kind~=draftMapKind(draft) then return false,SC.ExpeditionMap.reason(why or "map_target_changed") end
+        if not target or target.kind~=draftMapKind(draft) then return false,why or "map_target_changed" end
         draft.mapPlace=target.place
     end
     local options = tripOptions(draft)
@@ -1591,7 +1663,8 @@ local function dispatchPlan(detail)
             options.expectedSiteId = site and site.id
         end
         local called, accepted, failure = pcall(start, records, options)
-        return called and accepted == true, called and woodReason(failure) or tostring(accepted)
+        if called and accepted == true then return true, woodReason(failure) end
+        return false, called and failure or nil
     end
     local ok, accepted, result, memberName
     if policy.places and policy.places.start then
@@ -1600,8 +1673,8 @@ local function dispatchPlan(detail)
         ok, accepted, result, memberName = pcall(expedition.startAtPlace, records, draft.placeId, draft.kind, options)
     end
     if not ok or accepted ~= true then
-        return false, ok and gearMessage(result, memberName, records[1])
-            or tostring(accepted)
+        local gear = ok and gearMessage(result, memberName, records[1])
+        return false, gear and { gearMessage = gear } or ok and result or nil
     end
     return true
 end
@@ -1636,23 +1709,13 @@ local function finishTrapLine(detail, accepted, reason)
     else
         draft.review = false
     end
-    local message = type(reason) == "string" and reason:match("^UI_SC_Expedition_") and tr(reason)
     feedback(detail, accepted and tr("UI_SC_Expedition_TrapLineStarted")
-        or message or woodReason(reason), accepted == true)
+        or Planner.departureFailure(reason), accepted == true)
     detail:rebuild(accepted ~= true)
 end
 
 local function finishDispatch(detail, ok, reason)
     local draft = detail.expeditionDraft
-    local failureLabels = {
-        expedition_camp_required = "UI_SC_Expedition_RequiresCamp",
-        return_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
-        wood_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
-        driver_impaired = "UI_SC_Expedition_DriverImpaired",
-        local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
-        local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",
-    }
-    if not ok and failureLabels[reason] then reason = tr(failureLabels[reason]) end
     local preparation
     if ok then
         local expedition = SC.Expedition
@@ -1674,7 +1737,7 @@ local function finishDispatch(detail, ok, reason)
         end
     end
     feedback(detail, ok and (preparation or tr("UI_SC_Expedition_Departed"))
-        or tr("UI_SC_Expedition_Failed", reason), ok)
+        or Planner.departureFailure(reason), ok)
     if ok then
         draft.review, draft.repeatTripId, draft.repeatCrew = false, nil, nil
     end
@@ -1696,11 +1759,11 @@ local function reviewPlan(detail)
         end
         draft.preview, draft.previewError = preview, reason
     elseif draft.mapTarget then
-        if not team then return false, tr("UI_SC_Expedition_Failed", reason) end
+        if not team then return false, Planner.departureFailure(reason) end
         local fresh,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
         if not fresh or fresh.kind~=draftMapKind(draft) then
             draft.review = false
-            return false, SC.ExpeditionMap.reason(why or "map_target_changed")
+            return false, Planner.departureFailure(why or "map_target_changed")
         end
         draft.mapPlace=fresh.place
         local options=tripOptions(draft)
@@ -1713,9 +1776,9 @@ local function reviewPlan(detail)
     elseif not team or not selectedPlace(draft) then
         local places = policy.places
         local missing = places and ((draft.placesTotal or 0) == 0 and places.empty or places.missing)
-        local message = not team and woodReason(reason)
-            or tr(missing or "UI_SC_Expedition_DestinationRequired")
-        return false, message
+        if not team then return false, Planner.departureFailure(reason) end
+        return false, tr("UI_SC_Expedition_CannotLeaveReason",
+            tr(missing or "UI_SC_Expedition_DestinationRequired"))
     else
         draft.preview, draft.previewError = previewPlace(team, selectedPlace(draft), draft)
     end
@@ -1761,7 +1824,8 @@ function Planner.pulseLaunch(_, budgetMs)
     end
     if campRequired() then
         Planner.cancelLaunch(detail)
-        launch.finish(detail, false, tr("UI_SC_Expedition_RequiresCamp"))
+        launch.finish(detail, false, launch.review and tr("UI_SC_Expedition_RequiresCamp")
+            or "expedition_camp_required")
         return
     end
     local now = preparationNowMs()
@@ -1769,7 +1833,8 @@ function Planner.pulseLaunch(_, budgetMs)
     launch.activeStartedAt = launch.activeStartedAt or now
     if now and now - launch.activeStartedAt > 12000 then
         Planner.cancelLaunch(detail)
-        launch.finish(detail, false, tr("UI_SC_Expedition_LaunchTimedOut"))
+        launch.finish(detail, false, launch.review and tr("UI_SC_Expedition_LaunchTimedOut")
+            or "expedition_launch_timed_out")
         return
     end
     if budgetMs and budgetMs < 1 then return true, nil, true end
@@ -1777,7 +1842,8 @@ function Planner.pulseLaunch(_, budgetMs)
     if advanced and not ready then return true, nil, true end
     if not advanced or reason then
         Planner.cancelLaunch(detail)
-        launch.finish(detail, false, advanced and reason or tostring(ready))
+        launch.finish(detail, false, launch.review and Planner.departureFailure(advanced and reason)
+            or advanced and reason or nil)
         return
     end
 
@@ -1791,7 +1857,8 @@ function Planner.pulseLaunch(_, budgetMs)
     if called and launch.preparation.pending then return true, nil, true end
     Planner.cancelLaunch(detail)
     detail.expeditionDraft = working
-    launch.finish(detail, called and accepted == true, called and result or tostring(accepted))
+    launch.finish(detail, called and accepted == true, called and result
+        or not called and launch.review and Planner.departureFailure() or nil)
 end
 
 local function beginLaunch(detail, dispatch, finish, review)
@@ -1816,7 +1883,7 @@ local function beginLaunch(detail, dispatch, finish, review)
         { initialDelayMs = 1, maxDelayMs = 160, fixedInterval = true, continuations = true })
     if not scheduled then
         Planner.cancelLaunch(detail)
-        finish(detail, false, tr("UI_SC_Expedition_Unavailable"))
+        finish(detail, false, review and tr("UI_SC_Expedition_Unavailable") or "expedition_unavailable")
         return
     end
     detail:rebuild(false)
@@ -1862,7 +1929,9 @@ function Planner.onButton(detail, button)
     end
     if campRequired() and action ~= "retry_delivery" and action ~= "retry_preparation"
         and action ~= "retry_force_entry" then
-        feedback(detail, tr("UI_SC_Expedition_RequiresCamp"), false)
+        local message = (action == "launch" or action == "start_trap_line")
+            and Planner.departureFailure("expedition_camp_required") or tr("UI_SC_Expedition_RequiresCamp")
+        feedback(detail, message, false)
         detail:rebuild(false)
         return
     end
@@ -1875,7 +1944,8 @@ function Planner.onButton(detail, button)
             local reason = issue or (draft.review and "UI_SC_Expedition_PresetTrapLineChanged"
                 or "UI_SC_Expedition_PresetReviewRequired")
             clearTrapReview(draft)
-            feedback(detail, tr(reason), false)
+            feedback(detail, action == "start_trap_line" and Planner.departureFailure(reason)
+                or tr(reason), false)
             detail:rebuild(true)
             return
         end
@@ -2273,8 +2343,12 @@ function Planner.buildTrapLine(detail, panel, y, draft, line)
     if drive and destinationReady then
         Planner.refreshTrapDrivePreview(detail)
         if not draft.preview then
+            local reason = draft.previewError
+            local checking = not reason or reason == "forest_scan_pending" or reason == "DATA_NOT_READY"
+                or reason == "trap_line_road_preview_pending"
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                woodReason(draft.previewError or "trap_line_road_preview_pending"))
+                checking and woodReason(reason == "forest_scan_pending" and reason
+                    or "trap_line_road_preview_pending") or Planner.departureFailure(reason))
             destinationReady = false
         end
     end
@@ -2769,10 +2843,13 @@ function Planner.build(detail, panel)
                 y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                     tr("UI_SC_Expedition_RouteProvisional"))
             end
-        elseif draft.previewError then
-            local reason = draft.previewError == "repeat_squad_changed" and tr("UI_SC_Expedition_RepeatCrewChanged")
-                or woodReason(draft.previewError)
-            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", reason)
+        else
+            local reason = draft.previewError
+            local checking = reason == "forest_scan_pending" or reason == "wood_area_route_pending"
+                or reason == "fuel_station_scan_pending" or reason == "DATA_NOT_READY"
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                checking and (woodReason(reason, true) or tr("UI_SC_Expedition_CheckingRoute"))
+                or Planner.departureFailure(reason))
         end
         if draft.repeatTripId then
             for _, row in ipairs(draft.repeatReadiness or {}) do
@@ -2780,8 +2857,8 @@ function Planner.build(detail, panel)
                     or row.reason == "pack_space_unknown" and tr("UI_SC_Expedition_RepeatPackUnknown", memberName(row.name))
                     or row.reason == "fishing_rod_missing" and tr("UI_SC_Expedition_FishingRodWaiting", memberName(row.name))
                     or row.reason == "fishing_bait_missing" and tr("UI_SC_Expedition_FishingBaitWaiting", memberName(row.name))
-                    or woodReason(row.reason)
-                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", reason)
+                    or woodReason(row.reason, true)
+                if reason then y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", reason) end
             end
         end
         local camp = expedition and expedition.plannedReturnCamp and expedition.plannedReturnCamp()
@@ -2793,8 +2870,8 @@ function Planner.build(detail, panel)
                 tr("UI_SC_Expedition_RestockChoice", tr("UI_SC_Expedition_Yes")))
         end
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Map_TimerHint"))
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_RadioHint"))
         if draft.preview then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_RadioHint"))
             return addReviewActions(detail, panel, y + 4,
                 "UI_SC_Expedition_Launch", trapTask and "start_trap_line" or "launch")
         end

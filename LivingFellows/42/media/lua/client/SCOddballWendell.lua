@@ -585,13 +585,13 @@ function Wendell.menuOptions(group, player)
         { id = "recruit", label = "Ask Wendell to join",
             enabled = nearby and eligible and (status == nil or status == "available"
                 or status == "candidate"),
-            detail = eligible and "Chickens remain at the farm" or reason },
+            detail = eligible and "Chickens remain at the farm" or reason, detailIsReason = not eligible },
     }
     if status == "trial" then
         options[#options + 1] = { id = "recruitment_decide",
             label = "Ask Wendell for his decision",
             enabled = nearby and recruitment.canDecide == true,
-            detail = recruitment.reason }
+            detail = recruitment.reason, detailIsReason = true }
         options[#options + 1] = { id = "recruitment_return",
             label = "Tell Wendell to return to the farm",
             enabled = recruitment.canReturn == true,

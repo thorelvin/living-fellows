@@ -66,11 +66,15 @@ player.x = 10
 local choices = rescue.menuOptions(group, player)
 assert(choices[2] and choices[2].enabled == false,
     "a treatment invitation requires the player's supplies")
-local impossible, missing = rescue.action(group, "treat_leg", player)
+local impossible, missing, spoke = rescue.action(group, "treat_leg", player)
 assert(not impossible and missing == "garage_splint_missing"
     and not group.oddball.rescued,
     "missing supplies never heal the leg")
+assert(spoke == true, "Eli asks for the splint himself, so the menu adds nothing")
 player.inventory:AddItem("Base.Splint")
+impossible, missing, spoke = rescue.action(group, "treat_leg", player)
+assert(not impossible and missing == "garage_bandage_missing" and spoke == true,
+    "Eli asks for the bandage himself")
 player.inventory:AddItem("Base.Bandage")
 choices = rescue.menuOptions(group, player)
 assert(choices[2].enabled == true,

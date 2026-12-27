@@ -59,6 +59,7 @@ assert(addon.folk.define {
             calls.choose = calls.choose + 1
             story.stage = "choose mutation"
             if calls.mode == "decline" then return nil end
+            if calls.mode == "spoken_decline" then return { say = "answer" } end
             if calls.mode == "invalid" then return { say = "unknown", stage = "invalid" } end
             if calls.mode == "throw" then error("fixture callback failed") end
             return { stage = "traded", say = "answer" }

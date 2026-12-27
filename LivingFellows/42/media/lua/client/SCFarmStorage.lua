@@ -13,8 +13,7 @@ local function now() return U().nowMs() end
 function F.isManure(item)
     return string.match(U().itemType(item) or "","^Base%.Dung_")~=nil
 end
-function F.manureCount(storage)
-    local container=SC.BaseLife.resolveContainer(storage)
+function F.manureCount(container)
     if not container then return nil end
     local count=0
     for _,item in ipairs(U().inventoryItems(container,64)) do

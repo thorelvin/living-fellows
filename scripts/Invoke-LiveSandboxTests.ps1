@@ -378,6 +378,8 @@ param(
     [switch]$NeedsPriorityProbe,
     [switch]$LostStorageProbe,
     [switch]$MealTinsProbe,
+    # stage: the 0.27.483 player feedback fixes, then save. resume: load that clone (-SeedSave) and read the habits.
+    [ValidateSet('', 'stage', 'resume')][string]$PlayerFeedback = '',
     # stage: save while an opener is borrowed. resume: load that clone (-SeedSave) and see it returned.
     [ValidateSet('', 'stage', 'resume')][string]$MealTinsLoan = '',
     [switch]$SquadCombatFrontOnly,
@@ -2532,6 +2534,7 @@ $config = @(
     ('lost_storage_probe=' + $LostStorageProbe.IsPresent.ToString().ToLowerInvariant()),
     ('meal_tins_probe=' + $MealTinsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('meal_tins_loan=' + $MealTinsLoan),
+    ('player_feedback=' + $PlayerFeedback),
     ('squad_combat_front_only=' + $SquadCombatFrontOnly.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_single_case=' + $SquadCombatSingleCase.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_case_index=' + $SquadCombatCaseIndex),
@@ -2766,6 +2769,7 @@ $manifest = [ordered]@{
     lostStorageProbe = $LostStorageProbe.IsPresent
     mealTinsProbe = $MealTinsProbe.IsPresent
     mealTinsLoan = $MealTinsLoan
+    playerFeedback = $PlayerFeedback
     squadCombatFrontOnly = $SquadCombatFrontOnly.IsPresent
     squadCombatSingleCase = $SquadCombatSingleCase.IsPresent
     squadCombatCaseIndex = $SquadCombatCaseIndex

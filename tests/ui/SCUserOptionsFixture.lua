@@ -28,6 +28,18 @@ end
 
 function getText(key) return key end
 
+-- The game's Mods page: a control per option, and tooltips on tick boxes only.
+MainOptions = { pages = 0 }
+function MainOptions:addModOptionsPanel()
+    self.pages = self.pages + 1
+    for _, group in ipairs(PZAPI.ModOptions.Data) do
+        for _, option in ipairs(group.data) do
+            option.element = { setToolTipMap = function(control, map) control.tooltip = map end }
+            if option.type == "tickbox" then option.element.tooltip = getText(option.tooltip) end
+        end
+    end
+end
+
 local diskLines = {
     "combobox|LivingFellows|chatter|3",
     "combobox|LivingFellows|coughSneezes|2",

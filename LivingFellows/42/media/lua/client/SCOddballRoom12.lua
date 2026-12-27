@@ -315,7 +315,7 @@ function Room12.menuOptions(group, player)
         and SC.FactionRecruitment.summary(group.id) or nil
     if recruitment and recruitment.status == "joined" then return {} end
     local options = { { id = "recruit", label = "Invite Delbert and Sweet Pea",
-        enabled = nearby and canJoin, detail = reason } }
+        enabled = nearby and canJoin, detail = reason, detailIsReason = true } }
     if recruitment and recruitment.status == "trial" then
         options[#options + 1] = { id = "recruitment_decide",
             label = "Ask Delbert for his decision",

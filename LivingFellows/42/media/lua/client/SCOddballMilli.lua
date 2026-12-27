@@ -927,7 +927,7 @@ function Milli.menuOptions(group, player)
         local canJoin, reason = Milli.canRecruit(group)
         options[#options + 1] = { id = "recruit",
             label = "Invite Milli and the babies",
-            enabled = nearby and canJoin, detail = reason }
+            enabled = nearby and canJoin, detail = reason, detailIsReason = true }
     end
     return options
 end

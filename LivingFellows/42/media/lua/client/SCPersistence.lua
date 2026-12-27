@@ -1945,17 +1945,6 @@ function persistence.captureRecord(record, vehicleState, options)
     downtimeFacts, copyReason = copyList(downtime.facts,
         SC.Config.get("maxDowntimeFacts"), "$.downtime.facts")
     if copyReason ~= nil then return nil, copyReason end
-    -- Native companions are rebuilt on load. Keep the per-viewer TV/VHS line
-    -- ledger with the same saved actor so a replay cannot award its XP again.
-    local mediaLines
-    mediaLines, copyReason = copyList(downtime.mediaLines, 2048,
-        "$.downtime.mediaLines")
-    if copyReason ~= nil then return nil, copyReason end
-    for _, guid in ipairs(mediaLines) do
-        if type(guid) ~= "string" or #guid > 128 then
-            return nil, "invalid learned media line"
-        end
-    end
     local vehicleCopy
     vehicleCopy, copyReason = stableCopy(vehicleState, 4, 96, "$.vehicle")
     if copyReason ~= nil then return nil, copyReason end
@@ -2062,12 +2051,13 @@ function persistence.captureRecord(record, vehicleState, options)
             lastCompleted = captureLastDowntime(downtime.lastCompleted),
             tinLoan = SC.Registry.copyTinLoan(downtime.tinLoan),
             facts = downtimeFacts,
-            mediaLines = mediaLines,
+            -- Keep the viewer's TV/VHS ledger across the native actor rebuild.
+            mediaLines = SC.Registry.copyMediaLines(downtime.mediaLines),
             nextPeeHour = finite(downtime.nextPeeHour, nil),
             lastShowerHour = finite(downtime.lastShowerHour, nil),
-            smokingHabit = downtime.smokingHabit,
+            smokingHabit = SC.Registry.savedSmokingHabit(downtime.smokingHabit),
             nextSmokeHour = finite(downtime.nextSmokeHour, nil),
-            drinkingHabit = downtime.drinkingHabit,
+            drinkingHabit = SC.Registry.savedDrinkingHabit(downtime.drinkingHabit),
             nextDrinkHour = finite(downtime.nextDrinkHour, nil),
         },
         vehicle = vehicleCopy,

@@ -64,15 +64,16 @@ group:apply()
 assert(user.get("speechColors") == "white", "white option applies live")
 api:save()
 local disk = SC_TEST_MOD_OPTIONS_DISK()
-assert(disk[7] == "combobox|LivingFellows|speechColors|2")
+assert(disk[7] == "combobox|LivingFellows|banditCamps|1")
+assert(disk[8] == "combobox|LivingFellows|speechColors|2")
 assert(disk[1] == "combobox|LivingFellows|chatter|2")
 assert(disk[2] == "combobox|LivingFellows|coughSneezes|3")
 assert(disk[3] == "tickbox|LivingFellows|ordinaryColds|true")
 assert(disk[4] == "tickbox|LivingFellows|protectRecruitedCompanions|false")
 assert(disk[5] == "tickbox|LivingFellows|banditsCompatibility|true")
 assert(disk[6] == "tickbox|LivingFellows|alifeCompatibility|true")
-assert(disk[8] == "combobox|LivingFellows|terminalLamp|2", "Apply stores migrated settings under the current ID")
-assert(disk[10] == "tickbox|LivingFellows|emmaMissedLog|false", "Apply preserves the migrated EMMA opt-out")
+assert(disk[9] == "combobox|LivingFellows|terminalLamp|2", "Apply stores migrated settings under the current ID")
+assert(disk[11] == "tickbox|LivingFellows|emmaMissedLog|false", "Apply preserves the migrated EMMA opt-out")
 assert(disk[#disk] == "tickbox|AnotherMod|enabled|false", "Apply retains the unrelated row")
 for _, row in ipairs(disk) do
     if row:find("|SurvivorCompanion|", 1, true) then
@@ -106,4 +107,61 @@ assert(user.get("speechColors") == "white", "white option survives reload")
 group:getOption("speechColors"):setValue(99)
 group:apply()
 assert(user.get("speechColors") == "speaker", "malformed colour option uses default")
+
+MainOptions:addModOptionsPanel()
+assert(MainOptions.pages == 1, "the game's page is built once")
+local dropdowns = 0
+for _, option in ipairs(group.data) do
+    if option.type == "combobox" then
+        dropdowns = dropdowns + 1
+        assert(option.element.tooltip and option.element.tooltip.defaultTooltip == option.tooltip
+            and option.tooltip:find("_Tooltip$"), option.id .. " shows its explanation")
+    elseif option.type == "tickbox" then
+        assert(option.element.tooltip == option.tooltip, option.id .. " keeps the game's tooltip")
+    end
+end
+assert(dropdowns == 5, "chatter, coughs, bandit camps, speech colours and the lamp")
+
+local config = LivingFellows.Config
+local sandbox = { LivingFellows = { BanditCampsEnabled = true, BanditCampDailyChance = 1, MaxBanditCamps = 2 } }
+local rate = group:getOption("banditCamps")
+local function applyRate(index, expected)
+    rate:setValue(index)
+    group:apply()
+    assert(user.get("banditCamps") == expected)
+end
+local function expectBandits(enabled, chance, cooldown)
+    assert(config.get("banditFactionEnabled") == enabled)
+    assert(config.get("banditFactionDailySpawnChancePercent") == chance)
+    assert(config.get("banditFactionSpawnCooldownDays") == cooldown)
+    assert(config.get("banditFactionMaxCamps") == 2)
+    assert(config.get("banditFactionFirstEligibleDay") == config.defaults.banditFactionFirstEligibleDay)
+end
+assert(user.get("banditCamps") == "world")
+applyRate(3, "fewer")
+assert(config.refreshSandbox(sandbox))
+expectBandits(true, 1, 20)
+sandbox.LivingFellows.BanditCampDailyChance = 0
+assert(config.refreshSandbox(sandbox))
+expectBandits(true, 0, 20)
+sandbox.LivingFellows.BanditCampDailyChance = 61
+assert(config.refreshSandbox(sandbox))
+expectBandits(true, 30, 20)
+applyRate(4, "more")
+expectBandits(true, 100, 5)
+applyRate(2, "none")
+expectBandits(false, 61, 10)
+config._setForTests("banditFactionEnabled", true)
+config._setForTests("banditFactionDailySpawnChancePercent", 77)
+assert(config.get("banditFactionEnabled") == true and config.get("banditFactionDailySpawnChancePercent") == 77)
+config._resetForTests()
+applyRate(1, "world")
+expectBandits(true, 61, 10)
+sandbox.LivingFellows.BanditCampsEnabled = false
+assert(config.refreshSandbox(sandbox))
+applyRate(4, "more")
+expectBandits(false, 100, 5)
+api:save()
+applyRate(1, "world")
+assert(user.load() and user.get("banditCamps") == "more")
 SC_TEST_REPORT = "SCUserOptions legacy migration, persistence and live Apply PASS"

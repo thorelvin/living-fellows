@@ -11,6 +11,7 @@ if type(require) == "function" then require "SCSupplyCategories" end
 require "SCContextMenu"
 require "SCOrderRegistry"
 require "SCEmmaAccess"
+require "SCUIFolkFeedback"
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
@@ -476,6 +477,8 @@ local function contextNowMs()
     return 0
 end
 
+local pendingContractWithdrawals = {}
+
 local function pendingContractWithdrawal(factionId, contractId)
     local pending = pendingContractWithdrawals[factionId]
     if not pending or pending.contractId ~= contractId
@@ -486,20 +489,27 @@ local function pendingContractWithdrawal(factionId, contractId)
     return true
 end
 
+local ACCESS_ANSWERS = {
+    guest_access_granted = "UI_SC_Faction_AccessGranted",
+    lower_weapon_required = "UI_SC_Faction_LowerWeapon",
+    trust_too_low = "UI_SC_Faction_TrustTooLow",
+}
+
 local function factionConversationAction(target, factionId, action, topic, player)
     if not SC.FactionContracts then return end
-    local ok, accepted, detail
+    local ok, accepted, _, spoke, message
     if action == "open" then
         if SC.UI and type(SC.UI.open) == "function" then
             SC.UI.open("factions")
-            ok, accepted, detail = true, true, "conversation_opened"
+            ok, accepted = true, true
         end
     elseif action == "talk" then
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionContracts.talk, factionId, player, topic, false)
     elseif action == "access" then
-        ok, accepted, detail = pcall(
-            SC.FactionContracts.requestAccess, factionId, player, false)
+        local answer
+        ok, accepted, answer = pcall(SC.FactionContracts.requestAccess, factionId, player, false)
+        message = ok and ACCESS_ANSWERS[answer] and text(ACCESS_ANSWERS[answer]) or nil
     elseif action == "accept_contract" then
         pendingContractWithdrawals[factionId] = nil
         local contractSummary = SC.FactionContracts.summary(factionId)
@@ -509,7 +519,7 @@ local function factionConversationAction(target, factionId, action, topic, playe
             SC.UI.openQuestOffer(factionId)
             return
         end
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionContracts.accept, factionId, player, false)
     elseif action == "fulfill_contract" then
         local contractSummary = SC.FactionContracts.summary(factionId)
@@ -520,7 +530,7 @@ local function factionConversationAction(target, factionId, action, topic, playe
             SC.UI.openQuestTurnIn(factionId)
             return
         end
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionContracts.fulfill, factionId, player, false)
         if ok and accepted == true then pendingContractWithdrawals[factionId] = nil end
     elseif action == "withdraw_contract" then
@@ -529,7 +539,7 @@ local function factionConversationAction(target, factionId, action, topic, playe
         local contractId = contract and contract.id or nil
         if contractId and pendingContractWithdrawal(factionId, contractId) then
             pendingContractWithdrawals[factionId] = nil
-            ok, accepted, detail = pcall(
+            ok, accepted, _, spoke, message = pcall(
                 SC.FactionContracts.withdraw, factionId, player, false)
         else
             if contractId then
@@ -545,37 +555,33 @@ local function factionConversationAction(target, factionId, action, topic, playe
                 if SC.UI and type(SC.UI.refresh) == "function" then SC.UI.refresh() end
                 return
             end
-            ok, accepted, detail = true, false, "no_active_contract"
+            ok, accepted = true, false
         end
     elseif action == "accept_shelter" or action == "decline_shelter" then
-        ok, accepted, detail = pcall(SC.FactionLife.replyToShelterOffer,
+        ok, accepted, _, spoke, message = pcall(SC.FactionLife.replyToShelterOffer,
             factionId, player, action == "accept_shelter")
-        if accepted == true then
-            detail = text(action == "accept_shelter" and "UI_SC_Faction_ShelterAccepted"
+        if ok and accepted == true then
+            message = text(action == "accept_shelter" and "UI_SC_Faction_ShelterAccepted"
                 or "UI_SC_Faction_ShelterDeclined")
         end
     elseif action == "recruitment_ask" then
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionRecruitment.ask, factionId, player, false)
     elseif action == "recruitment_review" then
         if SC.UISocial then SC.UISocial.reviewJoining(factionId) end
         return
     elseif action == "recruitment_trial" then
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionRecruitment.startTrial, factionId, player, false)
     elseif action == "recruitment_decide" then
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionRecruitment.decide, factionId, player)
     elseif action == "recruitment_return" then
-        ok, accepted, detail = pcall(
+        ok, accepted, _, spoke, message = pcall(
             SC.FactionRecruitment.returnNow, factionId, player, false)
     end
-    if player then
-        safeMethod(player, "setHaloNote", ok and accepted == true
-            and text("UI_SC_CommandAcceptedResult", text("UI_SC_Context_Household"),
-                tostring(detail or "Done"))
-            or text("UI_SC_Base_ActionFailed", tostring(detail or accepted)))
-    end
+    message = SC.UIFolkFeedback.conversationMessage(ok, accepted, spoke, message, text)
+    if player and message then safeMethod(player, "setHaloNote", message) end
     if SC.UI and type(SC.UI.refresh) == "function" then SC.UI.refresh() end
 end
 
@@ -753,26 +759,25 @@ local function oddballStoryAction(_target, groupId, action, player, payload, sou
         safeMethod(player, "setHaloNote", text("UI_SC_Oddball_ChoiceChanged"))
         return
     end
-    local ok, accepted, detail = false, false, "story_unavailable"
+    local ok, accepted, detail, spoke, feedbackCode = false, false, "story_unavailable", false, nil
     if SC.Oddballs and type(SC.Oddballs.storyAction) == "function" then
-        ok, accepted, detail = pcall(SC.Oddballs.storyAction,
+        ok, accepted, detail, spoke, feedbackCode = pcall(SC.Oddballs.storyAction,
             groupId, action, player, payload)
     end
-    if player then
-        local message = detail == "fan_diary_recalled" and text("UI_SC_Oddball_CoreyDiaryRecalled")
-            or tostring(detail or "Done")
-        safeMethod(player, "setHaloNote", ok and accepted == true
-            and text("UI_SC_Oddball_ActionAccepted", message)
-            or text("UI_SC_Oddball_ActionFailed", tostring(ok and detail or accepted)))
+    local message
+    if ok and accepted == true then
+        if not (oddballs.isAdded and oddballs.isAdded(group)) then
+            message = SC.UIFolkFeedback.storySuccess(detail, text)
+        end
+    elseif not (ok and spoke == true) then
+        message = text(SC.UIFolkFeedback.refusalKey(ok and (feedbackCode or detail)
+            or "story_unavailable"))
     end
+    if player and message then safeMethod(player, "setHaloNote", message) end
     if SC.UI and type(SC.UI.refresh) == "function" then SC.UI.refresh() end
 end
 
 local function addOddballStoryChoices(menu, group, player, sourceRow, options)
-    if not sourceRow then
-        local stage = group.oddball and group.oddball.stage or "unmet"
-        addUnavailableOption(menu, text("UI_SC_Oddball_Progress", tostring(stage)))
-    end
     options = options or SC.Oddballs and type(SC.Oddballs.menuOptions) == "function"
         and SC.Oddballs.menuOptions(group, player) or {}
     if #options == 0 then
@@ -787,8 +792,8 @@ local function addOddballStoryChoices(menu, group, player, sourceRow, options)
             item = menu:addOption(label, nil, oddballStoryAction,
                 group.id, row.id, player, row.payload, sourceRow, row.confirm)
         end
-        local detail = row.detail or row.reason
-        if item and detail and type(ISToolTip) == "table" then
+        local detail = not row.detailIsReason and row.detail
+        if item and type(detail) == "string" and detail ~= "" and type(ISToolTip) == "table" then
             local tooltip = ISToolTip:new()
             tooltip:initialise()
             tooltip:setVisible(false)
@@ -2818,22 +2823,21 @@ end
 local function answerDistressFromRadio(_target, player, groupId)
     local radio = SC.OddballDistressRadio
     if not radio or type(radio.answer) ~= "function" then return end
-    local okay, accepted, reason = pcall(radio.answer, groupId, player)
-    local feedback = okay and accepted == true
-        and tostring(reason or "Rescue location marked on your map.")
-        or "Radio reply failed: " .. tostring(okay and reason or accepted)
-    safeMethod(player, "setHaloNote", feedback)
+    local okay, accepted, reason, spoke, reply = pcall(radio.answer, groupId, player)
+    if okay and accepted == true and reason == "location_marked" and not reply then
+        reply = "Rescue location marked on your map."
+    end
+    local feedback = SC.UIFolkFeedback.conversationMessage(okay, accepted, spoke, reply, text)
+    if feedback then safeMethod(player, "setHaloNote", feedback) end
     return okay and accepted == true, reason
 end
 
 local function callSoldierFromRadio(_target, player, groupId, topic)
     local soldier = SC.OddballSoldier
     if not soldier or type(soldier.call) ~= "function" then return end
-    local okay, accepted, reason = pcall(soldier.call, groupId, topic, player)
-    if not okay or accepted ~= true then
-        safeMethod(player, "setHaloNote",
-            "Radio call failed: " .. tostring(okay and reason or accepted))
-    end
+    local okay, accepted, reason, spoke, reply = pcall(soldier.call, groupId, topic, player)
+    local feedback = SC.UIFolkFeedback.conversationMessage(okay, accepted, spoke, reply, text)
+    if feedback then safeMethod(player, "setHaloNote", feedback) end
     return okay and accepted == true, reason
 end
 

@@ -223,6 +223,9 @@ check("first_kill_warns", Silas.onZombieDead(cult, sleeper1, player,
 check("same_zombie_once", Silas.onZombieDead(cult, sleeper1, player,
     player) == false and cult.oddball.sleeperKills == 1)
 
+local confessed, missingWeapon, spoke = Silas.action(cult, "confess", player)
+check("confession_weapon_request_spoken", not confessed and missingWeapon == "weapon_required"
+    and spoke == true and leader.lastLine:find("Confess your iron", 1, true))
 local weapon = player.inv:AddItem("Base.Axe")
 weapon.weapon = true
 player.primary = weapon

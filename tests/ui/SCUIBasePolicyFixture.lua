@@ -32,7 +32,7 @@ LivingFellows = {
     end },
     Interaction = { descriptor = function(action) return { key = action } end },
     BaseWatch = { isRemote = function() return fixture.remote end },
-    BaseLife = { setPolicy = function(key, selected)
+    BaseLife = { storage = function() return nil end, setPolicy = function(key, selected)
         fixture.calls[#fixture.calls + 1] = { key = key, selected = selected }
         if fixture.throws then error("policy unavailable") end
         return fixture.accepts, "policy_rejected"

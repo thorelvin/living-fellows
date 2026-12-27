@@ -388,6 +388,7 @@ livingfellows/42/media/lua/client/scuiattention.lua
 livingfellows/42/media/lua/client/screlationshiphelp.lua
 livingfellows/42/media/lua/client/scuisocial.lua
 livingfellows/42/media/lua/client/scconstructionplanner.lua
+livingfellows/42/media/lua/client/scuifolkfeedback.lua
 livingfellows/42/media/lua/client/scuicontext.lua
 livingfellows/42/media/lua/client/scui.lua
 livingfellows/42/media/lua/client/scviewcontrol.lua

@@ -401,8 +401,9 @@ function Silas.action(group, action, player, payload)
         speak(group, state.sleeperKills > 0 and "history" or "creed")
         return true, "creed_explained"
     elseif action == "confess" then
-        speak(group, "confess")
-        return confess(group, player)
+        local spoke = speak(group, "confess")
+        local accepted, reason = confess(group, player)
+        return accepted, reason, reason == "weapon_required" and spoke
     end
     return false, "unsupported_cult_action"
 end

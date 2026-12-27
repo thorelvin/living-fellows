@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 0.27.483 - Player feedback: fixes and clear answers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Fix: "Promise to help" in a household's right-click menu never worked for supplies, medicine and nearby threats. It stopped with an error, and the menu broke once a promise was active.
+- Fix: giving someone an order no longer makes them forget when they last used the toilet or showered, or which TV programmes they've learned from. Their smoking and drinking habits now survive loading a save. A habit an older version has already lost doesn't come back.
+- Strange Folk, households and radio calls no longer show internal codes. When something doesn't work, a short sentence above you says why: you're too far away, you don't have what they asked for, or it won't work right now. When the person answers out loud, nothing is added. The "Story:" line is gone from their menu.
+- Ask a household to let you in and you now get an answer: they will, you have to lower your weapon first, or they don't trust you enough yet.
+- When a squad can't leave on an expedition, the page names the reason, such as a car without fuel or a key, no usable car, or someone in quarantine. The note about radios only shows when the squad can leave.
+- New setting in Options > Mods: New bandit camps. Keep the world's own setting, or choose none, fewer or more in a game you're already playing. Camps that already exist stay.
+- The settings with a drop-down list in Options > Mods now show their explanation when you hold the mouse over them.
+- A marked storage that has been moved or removed is pointed out in the camp's storage list, right above the button that clears its mark.
+
 ## 0.27.482 - Companions open their own tins
 
 Bridge protocol 42.22-isocompanion-41.

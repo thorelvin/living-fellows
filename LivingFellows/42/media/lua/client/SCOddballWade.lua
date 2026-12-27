@@ -134,10 +134,14 @@ end
 
 function Wade.action(group, action, player)
     local story, actor = valueFor(group), SC.OddballKit.livingActor(group, 1)
-    if action ~= "offer_line" or not story or story.stage ~= "unmet" or not story.rodId
-        or not nearby(actor, player, 3.5) then return false, getText("UI_SC_Wade_TradeUnavailable") end
+    if action ~= "offer_line" or not story or story.stage ~= "unmet" or not story.rodId then
+        return false, getText("UI_SC_Wade_TradeUnavailable")
+    end
+    if not nearby(actor, player, 3.5) then
+        return false, getText("UI_SC_Wade_TradeUnavailable"), false, "wade_out_of_reach"
+    end
     local line = offeredLine(player)
-    if not line then return false, getText("UI_SC_Wade_LineMissing") end
+    if not line then return false, getText("UI_SC_Wade_LineMissing"), false, "UI_SC_Wade_LineMissing" end
     local id = U().itemStableId(line, true)
     if not id then return false, getText("UI_SC_Wade_TradeUnavailable") end
     local source = read(line, "getContainer") or U().inventory(player)

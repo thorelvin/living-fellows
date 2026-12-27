@@ -59,7 +59,28 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIAddonList.lua'),
-    (Join-Path $Client 'SCUI.lua'),
+    (Join-Path $Client 'SCUI.lua')
+)
+@{ Name = 'interface-departure-reasons'; Files = $interfacePanelFiles + @(
+    (Join-Path $UI 'SCUIDepartureReasonTests.lua'),
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Client 'SCUIExpeditionPresets.lua'),
+    (Join-Path $Client 'SCUIExpeditions.lua'),
+    (Join-Path $UI 'SCUIDepartureReasonRun.lua')
+) }
+@{ Name = 'interface-marked-storage'; Files = $interfacePanelFiles + @(
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCSupplyCategories.lua'),
+    (Join-Path $Client 'SCBaseObjectRef.lua'),
+    (Join-Path $Client 'SCFarmStorage.lua'),
+    (Join-Path $Client 'SCBaseLife.lua'),
+    (Join-Path $UI 'SCUIMarkedStorageTests.lua')
+) }
+$interfacePanelFiles += @(
     (Join-Path $Essential 'interface_commands.lua'),
     (Join-Path $UI 'SCUIAttentionTests.lua'),
     (Join-Path $UI 'SCUIBaseRefreshTests.lua'),
@@ -182,10 +203,14 @@ $interfaceContextFiles = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCUIFolkFeedback.lua'),
     (Join-Path $Client 'SCUIContext.lua')
 )
 @{ Name = 'interface-context-menu-lifecycle'; Files = $interfaceContextFiles + @(
     (Join-Path $UI 'SCContextMenuTests.lua')
+) }
+@{ Name = 'interface-conversation-feedback'; Files = $interfaceContextFiles + @(
+    (Join-Path $UI 'SCUIConversationFeedbackTests.lua')
 ) }
 @{ Name = 'interface-addon-debug-menu'; Files = $interfaceContextFiles + @(
     (Join-Path $Client 'SCAddonDebug.lua'),
@@ -494,6 +519,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Gameplay 'terminal_grid_harness.lua')) }
 @{ Name = 'scuser-options'; Extended = $true; Files = @(
     (Join-Path $UI 'SCUserOptionsFixture.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $GameRoot 'media\lua\client\PZAPI\ModOptions.lua'),
     (Join-Path $Client 'SCUserOptions.lua'),
     (Join-Path $UI 'SCUserOptionsTests.lua')) }

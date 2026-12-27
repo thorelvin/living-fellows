@@ -195,6 +195,13 @@ check("thirty_second_refusal", refused.standing == "Hostile"
 check("captive_still_noncombat_hostile", Deputy.intentFor(
     records["refused-captive-1"].actor, player, {}, refused).mode == "deputy_captive")
 
+local late = group("late")
+Deputy.pulse(late, player, now)
+now = late.oddball.checkpointDeadlineAt
+local surrendered, expired, spoke = Deputy.action(late, "surrender_weapons", player)
+check("late_surrender_spoken", not surrendered and expired == "checkpoint_expired"
+    and spoke == true and records["late-rhonda"].actor.lastLine:find("Hands off my prisoners", 1, true))
+
 local bypass = group("bypass")
 player.x = 8
 Deputy.pulse(bypass, player, now)

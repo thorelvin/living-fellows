@@ -2171,12 +2171,30 @@ function SC.Config._resetForTests()
     SC.Config._testOverrides = nil
 end
 
+local banditCampRate = "world"
+
+function SC.Config.setBanditCampRate(rate)
+    if rate ~= "none" and rate ~= "fewer" and rate ~= "more" then rate = "world" end
+    banditCampRate = rate
+end
+
 local function effectiveValue(key)
     key = key == "circuitBreakerFailures" and "circuitBreakerErrors" or key
     local overrides = SC.Config._testOverrides
     if overrides ~= nil and overrides[key] ~= nil then return overrides[key] end
-    if runtimeOverrides[key] ~= nil then return runtimeOverrides[key] end
-    return SC.Config._values[key]
+    local value = runtimeOverrides[key]
+    if value == nil then value = SC.Config._values[key] end
+    if banditCampRate == "none" and key == "banditFactionEnabled" then return false end
+    if banditCampRate == "fewer" then
+        if key == "banditFactionDailySpawnChancePercent" and value > 0 then
+            return math.max(1, math.floor(value / 2))
+        end
+        if key == "banditFactionSpawnCooldownDays" then return value * 2 end
+    elseif banditCampRate == "more" then
+        if key == "banditFactionDailySpawnChancePercent" then return math.min(100, value * 2) end
+        if key == "banditFactionSpawnCooldownDays" then return math.max(1, value / 2) end
+    end
+    return value
 end
 
 local sectionViews = {}

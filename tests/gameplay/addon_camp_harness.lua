@@ -238,6 +238,10 @@ check(G.nextRandom(10, "bandits") == G.template(R1) and G.nextRandom(10, "househ
 check(P.reserves({ x1 = 200, y1 = 200, x2 = 206, y2 = 205 }) == true, "the placed camp's building is reserved")
 
 -- Camps off: add-on camps stay away; households don't.
+SC.Config.setBanditCampRate("none")
+check(select(2, G.ready(G.template(P1))) == "bandits_disabled",
+    "None also blocks an unspawned placed add-on camp")
+SC.Config.setBanditCampRate("world")
 SC.Config._setForTests("banditFactionEnabled", false)
 check(select(2, G.ready(G.template(P1))) == "bandits_disabled" and G.nextRandom(10, "bandits") == nil
     and G.nextRandom(10, "household") == G.template(H1), "with camps off add-on camps stay away")
@@ -390,6 +394,20 @@ local function campHouse(x)
 end
 moveTo(4950.5, 4950.5)
 nextHouse = campHouse(5000)
+do
+    hours, searchStatus = 20 * 24, "pending"
+    check(select(2, F.banditProductionPulse(player)) == "house_searching", "a bandit search is in progress")
+    SC.Config._setForTests("banditFactionEnabled", nil)
+    SC.Config.setBanditCampRate("none")
+    searchStatus = "complete"
+    check(select(2, F.banditProductionPulse(player)) == "bandit_factions_disabled",
+        "turning off new camps stops the active search")
+    check(G.nextRandom(21, "bandits") == nil, "None also blocks random add-on camps")
+    SC.Config.setBanditCampRate("world")
+    check(select(2, F.banditProductionPulse(player)) == "bandit_daily_roll_already_made",
+        "setting World again does not revive the abandoned search or repeat the roll")
+    SC.Config._setForTests("banditFactionEnabled", true)
+end
 -- Day 21: LF's day rule would make a mixed camp, armed by the roll.
 hours = 21 * 24
 searchStatus = "pending"

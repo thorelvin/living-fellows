@@ -135,7 +135,7 @@ function M.planner()
         for _, reason in ipairs({ "return_delivery_queue_full", "wood_delivery_queue_full" }) do
             local detail = { expeditionDraft = {}, rebuild = missing }
             tested.finishDispatch(detail, false, reason)
-            assert(detail.feedback == "Expedition: Finish an earlier delivery to make room for this one."
+            assert(detail.feedback == "The squad can't leave yet. Finish an earlier delivery to make room for this one."
                 and not detail.feedbackSuccess, "queue-full launch feedback must explain how to retry")
         end
         for _, kind in ipairs(deliveryKinds) do
