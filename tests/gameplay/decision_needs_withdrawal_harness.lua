@@ -101,7 +101,7 @@ local function setup(drink, field)
         return true
     end)
     c:spy("GameplayUtil.move", function(subject, mode, intent)
-        if intent.action == "open_window" then
+        if intent.action == "open_window" or intent.action == "climb_window" then
             return SC.NativeTraversalActions.window(subject, intent.action, intent, { directNative = true })
         end
         if intent.action == "loot_container" then
@@ -346,8 +346,58 @@ do
         assert(not c.actor.openingWindow, "a different window action inherited Needs protection")
     end)
 
+    -- An open window and an empty frame are climbed. The climb waits for the
+    -- actor to finish turning before the engine takes it.
+    for _, frame in ipairs({ false, true }) do
+        case("emergency hunger keeps a climb through " .. (frame and "an empty frame" or "an open window"), function()
+            local c = setup(false, false)
+            local actor = c.actor
+            local window = { square = actor, IsOpen = function() return true end }
+            local allowed = { canClimbThrough = function() return true end, objectOpen = function() return true end }
+            local route = {}
+            c.atShelf = false
+            function actor:getCompanionActionStateName() return "turning" end
+            c:spy("Navigation.requestAny", function(_, targets, _, intent)
+                local handled, reason
+                if frame then
+                    handled, reason = navTraversal.handleWindowFrame(actor, window, actor, targets[1], c.current, intent, allowed)
+                else
+                    handled, reason = navTraversal.handleWindow(actor, route, window, actor, targets[1], c.current, intent, allowed)
+                end
+                return handled ~= false, reason
+            end)
+            for _ = 1, 4 do
+                c:step()
+                if native.activityStatus(actor) ~= "none" then break end
+            end
+            local _, owner, name, _, record = native.activityStatus(actor)
+            assert(owner == "traversal" and name == "climb_window", "the climb was not requested")
+            c:step()
+            local _, _, _, _, after = native.activityStatus(actor)
+            assert(after == record, "hunger dropped the waiting climb")
+        end)
+    end
+
     navTraversal.admitWindow, SC.Topology.windowOpensFromSide = admitWindow, opensFromSide
 end
+
+case("a withdrawal leaves the next companion's quiet pause alone", function()
+    local first = setup(false, false)
+    first:assertHeld(first:startPickup())
+    local second = setup(false, false)
+    second.stats = { HUNGER = 0.2, THIRST = 0.2, FATIGUE = 0.2 }
+    local reads = 0
+    SC.NativeActions = setmetatable({ activityStatus = function(...)
+        reads = reads + 1
+        return native.activityStatus(...)
+    end }, { __index = native })
+    local visual = second:startOtherPickup()
+    second:step()
+    assert(reads > 0 and second.queue.current == visual, "the calm camp pick-up was not held")
+    local before = reads
+    second:step()
+    assert(reads == before, "a calm camp pick-up was read again during its quiet pause")
+end)
 
 do
     local ladderSafety = nativeTraversal.ladderSafety
