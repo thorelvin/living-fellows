@@ -158,6 +158,34 @@ check(foundStatus == "in_progress" and foundPhase~="searching",
     "a hammer at the bottom of a full crate is found on the next slice")
 E.cancelPlayerSupply(reader)
 
+do
+    local contents = {}
+    for index = 1, 300 do contents[index] = makeItem("Base.Nails") end
+    local hammer = makeItem("Base.Hammer")
+    local reads = 0
+    function contents:size() return 300 end
+    function contents:get(index)
+        reads = reads + 1
+        if index == 299 then error("unreadable item slot") end
+        return self[index + 1]
+    end
+    local _, marked = shelf(2, 3, contents)
+    local _, nextShelf = shelf(3, 3, { hammer })
+    local seeker = worker(0, 0)
+    rows = { marked, nextShelf }
+    local result, _, phase
+    for _ = 1, 5 do
+        local before = reads
+        result, _, phase = E.takePlayerSupply(seeker, "build_hammer", isHammer, {
+            snapshot = quiet.snapshot, locateOnly = true, completeSearch = true,
+        })
+        check(reads - before <= 64, "an unreadable slot counts against the per-pulse item budget")
+        if result == "located" then break end
+    end
+    check(result == "located" and phase == hammer,
+        "an unreadable final slot in a 300-slot marked crate does not hide the next shelf")
+end
+
 -- The transfer cases keep the real verified transfer and removal checks. Only
 -- travel, animation and the storage records stand in for the game world.
 U.directInteractionAccess = function(actor, owner)

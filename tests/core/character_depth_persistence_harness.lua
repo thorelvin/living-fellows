@@ -1863,7 +1863,9 @@ local guardActor = makeActor(square)
 local guardRecord = SC.Registry.register(guardActor, {
     id = "sc-guard-anchor", recruited = true,
     identity = { forename = "Iris", surname = "Kane", gender = "female" },
-    state = { order = { current = "guard", anchor = { x = 42, y = 17, z = 0 } } },
+    state = { order = {
+        current = "guard", anchor = { x = 42, y = 17, z = 0 }, guardSide = { x = -1, y = 0 },
+    } },
 })
 check(guardRecord ~= nil and type(guardRecord.state.order.anchor) == "table"
         and guardRecord.state.order.anchor.x == 42 and guardRecord.state.order.anchor.y == 17,
@@ -1873,11 +1875,16 @@ local guardCommand = SC.Commands.peek(guardActor)
 check(type(guardCommand.anchor) == "table" and guardCommand.anchor.x == 42
         and guardCommand.anchor.y == 17,
     "restore reconstructs the guard post from the saved anchor, not the actor's current position")
+check(guardCommand.guardSide and guardCommand.guardSide.x == -1 and guardCommand.guardSide.y == 0,
+    "restoring a saved guard order keeps the chosen side of the door")
 -- Round-trip: capture reads the anchor back from the mod-data writeStable mirrored.
 local capturedGuard = SC.Persistence.captureRecord(guardRecord)
 check(capturedGuard ~= nil and type(capturedGuard.order.anchor) == "table"
         and capturedGuard.order.anchor.x == 42 and capturedGuard.order.anchor.y == 17,
     "save capture stores the guard anchor from the actor's mod-data: " .. tostring(capturedGuard))
+check(capturedGuard.order.guardSide and capturedGuard.order.guardSide.x == -1
+        and capturedGuard.order.guardSide.y == 0,
+    "capturing the restored guard order retains the same side")
 SC.Registry.unregister(guardActor)
 end
 

@@ -261,6 +261,24 @@ check(select(2, G.ready(G.template(P1))) == "addon_disabled" and select(2, G.rea
 check(G.nextRandom(10) == nil, "and never the random pick (kin.b's window shut by day 10)")
 G.bindOwnerCheck(function() return true end)
 
+do
+    local ledger = { version = 1, created = {} }
+    for index = 1, 256 do
+        ledger.created["retired.addon:home-" .. index] = { group = "retired-" .. index, day = 0 }
+    end
+    check(G.restore(ledger), "a full ledger from previously installed add-ons loads")
+    local template = G.template(P1)
+    local home = assert(F.placedHouseholdAt(U.gridSquare(203, 202, 0), template.placed))
+    local spawns = { { x = 202, y = 202 }, { x = 203, y = 202 }, { x = 204, y = 202 } }
+    local factionCount, generatedCount = #F.list(false), #generated
+    local created, reason = F.createAddonGroup(home, template, spawns)
+    check(not created and reason == "faction_save_limit_reached"
+        and #F.list(false) == factionCount and #generated == generatedCount
+        and G.status(P1).state == "waiting",
+        "a full ledger refuses creation before a household can appear without a receipt")
+    G.restore(nil)
+end
+
 -- Placed ---------------------------------------------------------------------
 
 -- Not a building: a home on open ground waits, with one report.

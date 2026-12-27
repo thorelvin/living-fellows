@@ -448,8 +448,11 @@ local function judge(move, now)
     end
 end
 
-local function finish(index, move, outcome, reason, stop)
-    table.remove(active, index)
+local function finish(move, outcome, reason, stop)
+    if byHandle[move.handle] ~= move then return false end
+    for index, entry in ipairs(active) do
+        if entry == move then table.remove(active, index); break end
+    end
     if byActor[move.actor] == move then byActor[move.actor] = nil end
     byHandle[move.handle] = nil
     remember(move, outcome, reason)
@@ -462,18 +465,21 @@ local function finish(index, move, outcome, reason, stop)
     if callback then
         pcall(callback, { id = move.id, handle = move.handle, outcome = outcome, reason = reason })
     end
+    return true
 end
 
 -- Runs on the existing one-second services slice and reads only active moves.
 function Control.pulse(current)
     if #active == 0 then return true end
     local now = tonumber(current) or U().nowMs()
-    local index = 1
-    while index <= #active do
-        local move = active[index]
-        local outcome, reason, stop = judge(move, now)
-        if outcome and OUTCOMES[outcome] then finish(index, move, outcome, reason, stop)
-        else index = index + 1 end
+    -- Callbacks can stop entries in this batch or append moves for the next pulse.
+    local batch = {}
+    for index, move in ipairs(active) do batch[index] = move end
+    for _, move in ipairs(batch) do
+        if byHandle[move.handle] == move then
+            local outcome, reason, stop = judge(move, now)
+            if outcome and OUTCOMES[outcome] then finish(move, outcome, reason, stop) end
+        end
     end
     return true
 end
@@ -484,13 +490,7 @@ end
 function Control.stopMove(owner, handle)
     local move = type(handle) == "string" and byHandle[handle] or nil
     if not move or move.owner ~= owner then return false, "move_not_found" end
-    for index, entry in ipairs(active) do
-        if entry == move then
-            finish(index, move, "interrupted", "move_stopped", true)
-            return true
-        end
-    end
-    return false, "move_not_found"
+    return finish(move, "interrupted", "move_stopped", true)
 end
 
 -- A disabled add-on's moves end on the next pulse; their callbacks never run.

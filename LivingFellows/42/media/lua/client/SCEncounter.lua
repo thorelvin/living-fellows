@@ -551,6 +551,7 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
     local function accepted(item,source)
         if examined>=itemLimit or examined>0 and clock()>=deadline then return false,"budget" end
         examined=examined+1
+        if item==nil then return false end
         if SC.PersonalItems and SC.PersonalItems.isProtected(item,actor,"camp_supply") then return false end
         local called,matches=pcall(predicate,item)
         return called and matches==true and storageAllows(source.storage,item)
@@ -600,13 +601,16 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
                 scan.index=math.max(0,scan.index-(scan.size-size))
             end
             scan.size=size
-            local chosen,yielded
-            utility.each(source.items,itemLimit-examined,function(item)
+            local chosen
+            -- The cursor counts slots, including ones the native list could not read.
+            local lastIndex=math.min(size,scan.index+itemLimit-examined)-1
+            for index=scan.index,lastIndex do
+                local item=utility.listGet(source.items,index)
                 local allowed,why=accepted(item,source)
-                if why=="budget" then yielded=true return false end
-                scan.index=scan.index+1
-                if allowed then chosen=item return false end
-            end,scan.index)
+                if why=="budget" then return finish(nil,true) end
+                scan.index=index+1
+                if allowed then chosen=item break end
+            end
             if chosen then
                 remember(source,chosen)
                 local reservation=pruneReservation(source.container,now())
@@ -619,7 +623,7 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
                 -- every remaining copy of the same food while another NPC uses it.
                 scan.index=size
             end
-            if yielded or scan.index<size then return finish(nil,true) end
+            if scan.index<size then return finish(nil,true) end
         elseif reason=="unknown" and not options.skipUnresolvedMarkedStorage then
             scan.waiting=true
         end

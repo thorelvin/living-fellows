@@ -386,8 +386,9 @@ param(
     [switch]$MealTinsProbe,
     # stage: the 0.27.483 player feedback fixes, then save. resume: load that clone (-SeedSave) and read the habits.
     [ValidateSet('', 'stage', 'resume')][string]$PlayerFeedback = '',
-    # stage: save while an opener is borrowed. resume: load that clone (-SeedSave) and see it returned.
-    [ValidateSet('', 'stage', 'resume')][string]$MealTinsLoan = '',
+    # stage: save while an opener is borrowed and a guard holds a door. resume: load that clone (-SeedSave), see the
+    # opener returned and the guard on the same side. elsewhere: the same, with the opener in a bag and its shelf unmarked.
+    [ValidateSet('', 'stage', 'resume', 'elsewhere')][string]$MealTinsLoan = '',
     [switch]$SquadCombatFrontOnly,
     [switch]$SquadCombatSingleCase,
     [ValidateRange(1, 6)][int]$SquadCombatCaseIndex = 1,

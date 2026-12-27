@@ -196,11 +196,16 @@ function Groups.memberSetup(group, member)
     return template and index and template.setups[index] or nil
 end
 
--- SCFactions createGroup, once the group is in LF's records.
-function Groups.noteCreated(template, group)
+function Groups.canRecord(id)
+    if state.created[id] then return true end
     local count = 0
     for _ in pairs(state.created) do count = count + 1 end
-    if count >= LEDGER_LIMIT and not state.created[template.id] then return false end
+    return count < LEDGER_LIMIT
+end
+
+-- SCFactions createGroup, once the group is in LF's records.
+function Groups.noteCreated(template, group)
+    if not Groups.canRecord(template.id) then return false end
     state.created[template.id] = { group = group.id, day = worldDay() }
     return true
 end

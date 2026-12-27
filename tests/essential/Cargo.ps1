@@ -1576,6 +1576,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),

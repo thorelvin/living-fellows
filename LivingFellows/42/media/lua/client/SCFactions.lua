@@ -1755,6 +1755,9 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     archetype = archetypeProfiles[archetype] and archetype or "barricaded_household"
     local isOddball = type(oddballSpec) == "table"
     local template = type(addonSpec) == "table" and addonSpec.template or nil
+    if template and not SC.AddonGroups.canRecord(template.id) then
+        return nil, "faction_save_limit_reached"
+    end
     local authored = template ~= nil or isOddball and SC.StableValue.isAddonKind(oddballSpec.state.id)
     -- A yielded production search may have picked a house before another
     -- faction claimed it. Recheck using the same reservations at creation.

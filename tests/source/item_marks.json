@@ -1150,14 +1150,14 @@
     "exceptions": "The borrower may use the tool for their own meal (needs_consume). Nobody may haul it.",
     "deathOutcome": {
       "kind": "retain",
-      "trigger": "borrower is dead or no longer carries the tool",
+      "trigger": "borrower is dead, no longer carries the tool, or has no saved loan for it",
       "effect": "The mark stays on the tool but no longer protects it. The tool can be looted or stored like any other.",
       "evidence": [
         {
           "file": "client/SCNeeds.lua",
           "function": "Tins.loanProtected",
           "anchor": "not U().isDead(actor)",
-          "codeHash": "59a918807c7868ec"
+          "codeHash": "54c03cb217091309"
         },
         {
           "file": "client/SCNeeds.lua",

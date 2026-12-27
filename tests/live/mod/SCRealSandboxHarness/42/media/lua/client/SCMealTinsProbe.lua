@@ -89,6 +89,110 @@ local function openerIn(container,U)
     end
 end
 
+-- A square beside a door where a guard can be posted, near the player.
+local function doorPost(SC,U,player)
+    local x,y,z=U.position(player)
+    for radius=2,25 do
+        for dx=-radius,radius do
+            for dy=-radius,radius do
+                if math.max(math.abs(dx),math.abs(dy))==radius then
+                    local square=U.gridSquare(math.floor(x)+dx,math.floor(y)+dy,z)
+                    local post=square and SC.GuardPost.detect(square,square)
+                    if post and post.kind=="door" then return square,post end
+                end
+            end
+        end
+    end
+end
+
+-- The stage run's second companion guards a door over the save. True when
+-- she stands on her side of it.
+local function postGuard(H,current,result,setPhase,SC,U)
+    local function fail(why)
+        result("FAIL","guard_posted",tostring(why))
+        setPhase("finish",current)
+    end
+    local guard=H.tinGuard
+    if not guard then
+        local square=doorPost(SC,U,H.player)
+        if not square then return fail("no door near the player") end
+        local ticket,why=SC.Actor.beginSpawn(square,{recruited=true,
+            identity={forename="Iris",surname="Kane",gender="woman",outfit="Generic01"}})
+        if not ticket then return fail(why) end
+        H.tinGuard={ticket=ticket,square=square}
+        return
+    end
+    if not guard.actor then
+        local actor,why=SC.Actor.pollSpawn(guard.ticket)
+        if not actor then
+            if why~="spawn_pending" then fail(why) end
+            return
+        end
+        guard.actor,guard.id=actor,SC.Registry.idOf(actor)
+        SC.Commands.issue(guard.id,"guard",{square=guard.square},H.player)
+        guard.at=current
+        return
+    end
+    if guard.side then return true end
+    local state=SC.Commands.peek(guard.actor)
+    if state and state.order=="guard" and state.guardSide then
+        guard.side={x=state.guardSide.x,y=state.guardSide.y}
+        result("PASS","guard_posted","side="..guard.side.x..","..guard.side.y)
+        return true
+    end
+    if current-guard.at>10000 then fail("order="..tostring(state and state.order)) end
+end
+
+local function checkGuard(H,current,result,SC)
+    local proof=ModData.get(PROOF).guard
+    if not proof or H.tinGuardSeen then return end
+    local record=SC.Registry.byId(proof.id)
+    local state=record and record.actor and SC.Commands.peek(record.actor)
+    if not state then
+        if current-H.startedWatching>60000 then H.tinGuardSeen=true;result("FAIL","guard_keeps_side","she never loaded") end
+        return
+    end
+    H.tinGuardSeen=true
+    local side=state.guardSide
+    local kept=state.order=="guard" and side and side.x==proof.side.x and side.y==proof.side.y
+    result(kept and "PASS" or "FAIL","guard_keeps_side","saved="..proof.side.x..","..proof.side.y.." order="..tostring(state.order)
+        .." side="..tostring(side and side.x..","..side.y))
+end
+
+-- "elsewhere": the opener sits in a bag, its shelf is unmarked and another
+-- container is a marked Tools storage.
+local function moveShelf(SC,U,actor,tool,proof)
+    local first,object=SC.BaseLife.resolveContainer(SC.BaseLife.storage(proof.row))
+    if not object then return nil,"the first shelf is not loaded" end
+    local x,y,z=U.position(object)
+    local ok,why
+    for radius=1,12 do
+        for dx=-radius,radius do
+            for dy=-radius,radius do
+                local square=math.max(math.abs(dx),math.abs(dy))==radius and U.gridSquare(x+dx,y+dy,z)
+                local objects=square and square:getObjects()
+                for index=0,(objects and objects:size() or 0)-1 do
+                    local other=objects:get(index)
+                    local container=other~=object and other:getContainer()
+                    if container and container~=first and not U.instanceOf(other,"IsoDeadBody")
+                        and container:getEffectiveCapacity(actor)-container:getCapacityWeight()>2 then
+                        ok,why=SC.BaseLife.registerStorage(other,"tools",container)
+                        if ok then
+                            local bag=actor:getInventory():AddItem("Base.Bag_Schoolbag")
+                            actor:getInventory():Remove(tool)
+                            bag:getItemContainer():AddItem(tool)
+                            local removed,reason=SC.BaseLife.removeStorage(proof.row)
+                            if not removed then return nil,"unmark: "..tostring(reason) end
+                            return {first=first,shelf=container,bag=bag,row=why.id}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil,"no second container: "..tostring(why)
+end
+
 -- The clone a stage run saved while the opener was borrowed. Living Fellows'
 -- own loop does the rest here: the probe only gives the order and watches.
 local function resumeLoan(H,current,result,setPhase,SC,U)
@@ -104,6 +208,8 @@ local function resumeLoan(H,current,result,setPhase,SC,U)
         if current-H.phaseStartedAt>60000 then finish("FAIL","loan_borrower_loaded",proof.id) end
         return
     end
+    H.startedWatching=H.startedWatching or current
+    checkGuard(H,current,result,SC)
     local loan=record.state and record.state.downtime and record.state.downtime.tinLoan
     if not H.tinLoanSeen then
         local tool=openerIn(actor:getInventory(),U)
@@ -113,17 +219,29 @@ local function resumeLoan(H,current,result,setPhase,SC,U)
         end
         H.tinLoanSeen=true
         finish("PASS","loan_survives_load","the opener is carried, marked and on the saved loan")
+        if H.config.meal_tins_loan=="elsewhere" then
+            local moved,problem=moveShelf(SC,U,actor,tool,proof)
+            if not moved then return finish("FAIL","shelf_moved",problem) end
+            H.tinMoved=moved
+        end
         actor:getStats():set(CharacterStat.HUNGER,0)
         SC.Commands.issue(proof.id,"base_duty",nil,H.player)
         setPhase("meal_tin_loan_return",current)
         return
     end
-    local shelf=SC.BaseLife.resolveContainer(SC.BaseLife.storage(proof.row))
+    local moved=H.tinMoved
+    local shelf=moved and moved.shelf or SC.BaseLife.resolveContainer(SC.BaseLife.storage(proof.row))
     local tool=shelf and openerIn(shelf,U)
-    if tool and not loan and not openerIn(actor:getInventory(),U) then
+    if moved and (openerIn(moved.first,U) or tool and openerIn(moved.bag:getItemContainer(),U)) then
+        return finish("FAIL","loan_returned_after_load","the opener is on the unmarked shelf or there are two")
+    end
+    if H.tinReturned then
+        if H.tinGuardSeen then setPhase("finish",current) end
+    elseif tool and not loan and not openerIn(actor:getInventory(),U) then
         finish(tool:getModData().LF_MealTinLoan==nil and "PASS" or "FAIL","loan_returned_after_load",
             "back on the shelf after "..(current-H.phaseStartedAt).."ms mark="..tostring(tool:getModData().LF_MealTinLoan))
-        setPhase("finish",current)
+        if H.tinGuardSeen then setPhase("finish",current) end
+        H.tinReturned=true
     elseif current-H.phaseStartedAt>150000 then
         finish("FAIL","loan_returned_after_load","still out: "..tostring((U.actorState(actor).needs or {}).tinReturnReason))
     end
@@ -131,7 +249,7 @@ end
 
 function Probe.step(H,current,check,result,setPhase)
     local SC,U=LivingFellows,LivingFellows.GameplayUtil
-    if H.config.meal_tins_loan=="resume" then return resumeLoan(H,current,result,setPhase,SC,U) end
+    if H.config.meal_tins_loan=="resume" or H.config.meal_tins_loan=="elsewhere" then return resumeLoan(H,current,result,setPhase,SC,U) end
     local function fail(name,why)
         result("FAIL",name,tostring(why))
         setPhase("finish",current)
@@ -174,8 +292,9 @@ function Probe.step(H,current,check,result,setPhase)
     -- The seed camp's own residents load in over the first seconds. They would
     -- use the same shelf, so the test resident must stay alone.
     for _,other in ipairs(SC.Registry.living()) do
-        if other~=actor then SC.Actor.remove(other) end
+        if other~=actor and not (H.tinGuard and other==H.tinGuard.actor) then SC.Actor.remove(other) end
     end
+    if H.config.meal_tins_loan=="stage" and postGuard(H,current,result,setPhase,SC,U)~=true then return end
     local inv=actor:getInventory()
     local case=phases[fixture.case]
     if H.phase=="meal_tin_prepare" then
@@ -260,7 +379,7 @@ function Probe.step(H,current,check,result,setPhase)
     if H.config.meal_tins_loan=="stage" and case.opener=="storage" and inv:contains(fixture.tool) then
         local record=SC.Registry.byId(U.idOf(actor))
         if not (record.state.downtime and record.state.downtime.tinLoan) then return end
-        ModData.add(PROOF,{id=record.id,row=fixture.row.id})
+        ModData.add(PROOF,{id=record.id,row=fixture.row.id,guard={id=H.tinGuard.id,side=H.tinGuard.side}})
         local saved,why=SC.Runtime.save()
         result(saved==true and "PASS" or "FAIL","loan_saved",saved==true and "saved while the opener was borrowed" or tostring(why))
         setPhase("finish",current)

@@ -4643,6 +4643,36 @@ function BaseWork.cancelHabitWithdrawal(actor, state, reason)
     return cancelStorageVisual(actor, state, reason or "habit_withdrawal_cancelled")
 end
 
+-- Another marked Tools shelf that is there, takes deposits and has room.
+function BaseWork.otherToolShelf(actor, item, exceptId)
+    for _, row in ipairs(SC.BaseLife.storageRows("tools")) do
+        if row.id ~= exceptId then
+            local destination = SC.BaseLife.resolveContainer(row)
+            if destination and SC.BaseLife.resolveObject(row)
+                and SC.BaseLife.storageAcceptsDeposit(row, destination) == true
+                and U().containerHasRoom(destination, actor, item) == true then
+                return row, destination
+            end
+        end
+    end
+end
+
+-- Where a borrowed tool goes: the shelf it came from, or another Tools shelf
+-- once that one was unmarked or its furniture is gone. One that is only
+-- unloaded is waited for.
+function BaseWork.loanShelf(actor, item, storageId)
+    local row = SC.BaseLife.storage(storageId)
+    if row then
+        local container, _, missing, looked = SC.BaseLife.resolveContainer(row)
+        if container then return row, container end
+        if missing ~= "object_identity_mismatch" or looked ~= true then
+            return nil, nil, "base_storage_unloaded"
+        end
+    end
+    local other, target = BaseWork.otherToolShelf(actor, item, storageId)
+    return other, target, not other and "base_storage_changed" or nil
+end
+
 -- Prefer a loan's source. A full Tools shelf may be repaid to another marked
 -- Tools shelf; ordinary supply returns keep their original-source contract.
 -- Selection never grants deposit permission to an overflow destination.
@@ -4668,16 +4698,8 @@ function BaseWork.returnDestination(actor, storage, container, item)
     local permitted, permissionReason = SC.BaseLife.storageAcceptsDeposit(storage, container)
     if permitted and (room == true or reason ~= "destination_full") then return storage, container end
     if not permitted and permissionReason ~= "base_storage_deposits_disabled" then return storage, container end
-    for _, row in ipairs(alternatives) do
-        if row.id ~= storage.id then
-            local destination = SC.BaseLife.resolveContainer(row)
-            if destination and SC.BaseLife.resolveObject(row)
-                and SC.BaseLife.storageAcceptsDeposit(row, destination) == true
-                and U().containerHasRoom(destination, actor, item) == true then
-                return row, destination
-            end
-        end
-    end
+    local other, target = BaseWork.otherToolShelf(actor, item, storage.id)
+    if other then return other, target end
     return nil, nil, not permitted and permissionReason or "destination_full"
 end
 

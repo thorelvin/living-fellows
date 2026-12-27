@@ -780,6 +780,29 @@ states[mate].order = "follow"
 drain()
 reachedOne, heardOne = {}, {}
 
+do
+    states[mate].order, states[other].order = "follow", "follow"
+    local successor, stopped, finished
+    local firstMove = assert(one.companions.moveTo(mate.id, at(2, 8), function()
+        successor = one.companions.moveTo(mate.id, at(3, 8), function()
+            finished = (finished or 0) + 1
+        end)
+        one.companions.order(mate.id, "stay")
+        one.companions.stopMove(stopped)
+    end))
+    stopped = assert(one.companions.moveTo(other.id, at(4, 8)))
+    arrive(mate)
+    Control.pulse(clock)
+    check(one.companions.moveStatus(firstMove) == "arrived"
+        and select(2, one.companions.moveStatus(stopped)) == "move_stopped",
+        "finishing a route can synchronously stop a second route")
+    check(successor and one.companions.moveStatus(successor) == "pending" and not finished,
+        "a route created by a finish callback waits for the next service pulse")
+    Control.pulse(clock)
+    check(select(2, one.companions.moveStatus(successor)) == "order_changed" and finished == 1,
+        "the next pulse settles the successor's superseding order once")
+end
+
 -- History keeps the last 32 finished moves per add-on.
 local first
 for index = 1, 33 do

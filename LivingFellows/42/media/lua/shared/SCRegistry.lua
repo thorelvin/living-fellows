@@ -302,6 +302,13 @@ local function defaultState(source, recruited)
             z = boundedNumber(order.anchor.z, 0, -128, 128, false),
         }
     end
+    local guardSide
+    if not missingOrder and currentOrder == "guard" and type(order.guardSide) == "table" then
+        local x, y = order.guardSide.x, order.guardSide.y
+        if ((x == -1 or x == 1) and y == 0) or ((y == -1 or y == 1) and x == 0) then
+            guardSide = { x = x, y = y }
+        end
+    end
     local defaultScavenge = recruited == true
         and SC.Config.get("defaultScavenge") == true
     local followDistance = finite(tonumber(order.followDistance))
@@ -382,6 +389,7 @@ local function defaultState(source, recruited)
             followDistance = followDistance,
             allowOverload = order.allowOverload == true,
             anchor = anchor,
+            guardSide = guardSide,
             scavenge = order.scavenge == nil and defaultScavenge or order.scavenge == true,
             rideWithPlayer = order.rideWithPlayer == nil
                 and SC.Config.get("defaultRideWithPlayer") ~= false

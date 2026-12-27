@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 0.27.486 - Fixes from a bug hunt
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Fix: one damaged or unreadable item slot in a marked crate no longer stops companions from finding the supplies behind it, there or in the next storage.
+- Fix: someone guarding a door stays on the side you chose after loading a save.
+- Fix: a borrowed can opener goes back even when it ended up in a bag. An opener that has been returned or taken from them is no longer reserved.
+- When the shelf a can opener came from has been unmarked or moved, they put it in another marked Tools storage with room.
+
+For add-on authors, API 1.4:
+
+- Fix: a walk or a stop started in a move's own callback now waits for the next update, and every handle ends exactly once.
+- Fix: a household or bandit camp isn't created when the world's record of add-on groups is full. It used to appear without a record.
+
 ## 0.27.485 - Scenes, exact lines and memories for story add-ons
 
 Bridge protocol 42.22-isocompanion-41.

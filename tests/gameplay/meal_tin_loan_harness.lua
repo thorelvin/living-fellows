@@ -312,10 +312,49 @@ local function readyToReturn()
     return actor, saved, shelf, tool, x, y
 end
 
-for _, problem in ipairs({ "full", "closed" }) do
+do
+    local actor, saved, shelf, tool = readyToReturn()
+    local bag = F.item("Base.Bag_Schoolbag", "Container", { nestedInventory = F.inventory() })
+    function bag.nestedInventory:getContainingItem() return bag end
+    actor.inventory:AddItem(bag)
+    actor.inventory:Remove(tool)
+    bag.nestedInventory:AddItem(tool)
+    check(SC.WorkTransport.isCargoProtected(tool, actor, "work_gather"),
+        "a bagged opener is still on loan")
+    for _ = 1, 10 do
+        if actor.approach then actor.square = actor.approach end
+        if actor.visual then actor.visual.complete = true end
+        advance(actor)
+    end
+    check(tool:getContainer() == shelf.container and saved.tinLoan == nil
+        and tool:getModData().LF_MealTinLoan == nil, "the exact borrowed opener returns from a carried bag")
+end
+
+do
+    local actor, saved, _, tool = readyToReturn()
+    local playerInventory = F.inventory()
+    actor.inventory:Remove(tool)
+    playerInventory:AddItem(tool)
+    advance(actor)
+    check(saved.tinLoan == nil, "taking an opener clears the borrower's receipt")
+    playerInventory:Remove(tool)
+    actor.inventory:AddItem(tool)
+    check(not SC.WorkTransport.isCargoProtected(tool, actor, "work_gather"),
+        "an old mark cannot reserve the opener again after its receipt has cleared")
+end
+
+for _, problem in ipairs({ "full", "closed", "unmarked", "moved" }) do
     local actor, saved, shelf, tool, x, y = readyToReturn()
     local alternate = stock(x - 2, y, "tools", {})
-    if problem == "full" then shelf.container.capacity = 0 else shelf.row.deposits = false end
+    if problem == "full" then shelf.container.capacity = 0
+    elseif problem == "closed" then shelf.row.deposits = false
+    elseif problem == "unmarked" then assert(Life.removeStorage(shelf.row.id))
+    else
+        local objects = shelf.object.square.objects
+        for index = #objects, 1, -1 do
+            if objects[index] == shelf.object then table.remove(objects, index) end
+        end
+    end
     advance(actor)
     check(saved.tinLoan and saved.tinLoan.sourceId == alternate.row.id,
         problem .. " Tools shelf retargets the saved loan before deposit")
@@ -351,6 +390,8 @@ end
 
 for _, problem in ipairs({ "full", "closed", "unloaded", "unmarked", "unreachable", "walk timeout" }) do
     local actor, saved, shelf, tool, x, y = readyToReturn()
+    -- A shelf that is only unloaded is waited for, also with another one near.
+    if problem == "unloaded" then stock(x - 2, y, "tools", {}) end
     assert(Life.assign(actor.id, "builder", true))
     assert(Life.enqueueJob({ type = "maintain", assignedId = actor.id, target = {} }))
     local restoreSquare

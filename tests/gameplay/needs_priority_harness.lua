@@ -61,7 +61,7 @@ local function water()
     return {getFluidContainer=function() return f end}
 end
 SC.Commands={effective=function(a) return commands[a] or {} end}
-SC.PersonalItems={isProtected=function(item) return item.protected==true end}
+function SC.PersonalItems.isProtected(item) return item.protected==true end
 SC.CleaningSupplies={containsCleaner=function(item) return item.cleaner==true end}
 SC.BaseLife={
     isInside=function() return atHome end,
@@ -422,13 +422,12 @@ SC_TEST_SUPPLY_BUDGET={}
 function SC_TEST_SUPPLY_BUDGET.run()
     local P=SC.Performance
     local inspected,resolved,exactCounts=0,0,0
-    local originalEach,originalResolve=SC.GameplayUtil.each,SC.BaseLife.resolveContainer
+    local originalGet,originalResolve=SC.GameplayUtil.listGet,SC.BaseLife.resolveContainer
     local oldReserve,oldExact,oldCount=SC.BaseLife.storageReserve,SC.BaseLife.availableCountExact,SC.BaseLife.availableCount
-    SC.GameplayUtil.each=function(items,limit,callback,offset)
-        return originalEach(items,limit,function(value)
-            if value and value.supplyAudit then inspected=inspected+1 end
-            return callback(value)
-        end,offset)
+    SC.GameplayUtil.listGet=function(items,index)
+        local value=originalGet(items,index)
+        if value and value.supplyAudit then inspected=inspected+1 end
+        return value
     end
     SC.BaseLife.resolveContainer=function(row)
         resolved=resolved+1
@@ -589,7 +588,7 @@ function SC_TEST_SUPPLY_BUDGET.run()
     status=query(a,"expired-frame",function() return false end)
     check(status=="in_progress" and inspected==0 and resolved==0,"an exhausted scheduler frame starts no supply scan")
     P.endFrame(4,false);P._setClock(nil)
-    SC.GameplayUtil.each,SC.BaseLife.resolveContainer=originalEach,originalResolve
+    SC.GameplayUtil.listGet,SC.BaseLife.resolveContainer=originalGet,originalResolve
     SC.BaseLife.storageReserve,SC.BaseLife.availableCountExact,SC.BaseLife.availableCount=oldReserve,oldExact,oldCount
     SC_TEST_REPORT="CAMP_SUPPLY_BUDGET_PASS checks="..checks
 end
@@ -748,9 +747,14 @@ do
     end
     SC.BaseLife.storageAcceptsDeposit=function(row) return row.deposits~=false end
     U.containerHasRoom=function() return true end
-    SC.BaseWork={cancelHabitWithdrawal=function() return true end,depositToStorage=function(who,_,_,destination,item)
-        local moved=U.transferItemVerified(who.inventory,destination,item)
+    SC.BaseWork={cancelHabitWithdrawal=function() return true end,depositToStorage=function(who,_,_,destination,item,options)
+        local moved=U.transferItemVerified(options and options.source or who.inventory,destination,item)
         return moved,moved and "base_supply_returned"
+    end,loanShelf=function(_,_,id)
+        local row=SC.BaseLife.storage(id)
+        local container=row and SC.BaseLife.resolveContainer(row)
+        if container then return row,container end
+        return nil,nil,row and "base_storage_unloaded" or "base_storage_changed"
     end}
     SC.NativeHabitActions={
         tinAccepts=function(recipe,_,item,tool)
@@ -804,7 +808,11 @@ do
         if not value then failures[#failures+1]=message end
     end
     local function beans() return fixture("beans","Base.TinnedBeans","OpenCannedFood") end
-    local function opener() return {kind="modded_opener",tag="base:canopener"} end
+    local function opener()
+        local item={kind="modded_opener",tag="base:canopener"}
+        function item:getContainer() return self.container end
+        return item
+    end
     local function knife() return {kind="knife",tag="base:sharpknife"} end
     local function complete(item)
         -- Stand-in for the stock action effect. Needs must wait for this

@@ -1785,7 +1785,7 @@ function Tins.returnLoan(actor,state)
     end
     if state.tinReturn and state.tinReturn.failure then return defer(state.tinReturn.failure) end
     local item=state.tinTool
-    if item and not U().inventoryContains(U().inventory(actor),item) then item=nil end
+    if item and SC.PersonalItems.ownedBy(item,actor)~=true then item=nil end
     if not item then
         local pending
         item,pending=firstInventoryItem(actor,"tin_return",function(candidate)
@@ -1800,10 +1800,9 @@ function Tins.returnLoan(actor,state)
         return false
     end
     state.tinTool=item
-    local row=SC.BaseLife.storage(loan.sourceId)
-    local container=row and SC.BaseLife.resolveContainer(row)
-    if not row then return defer("base_storage_changed") end
-    if not container then return defer("base_storage_unloaded") end
+    local row,container,gone=SC.BaseWork.loanShelf(actor,item,loan.sourceId)
+    if not row then return defer(gone) end
+    loan.sourceId=row.id
     if row.category=="tools" then
         local destination,target,why=SC.BaseWork.returnDestination(actor,row,container,item)
         if not destination then return defer(why) end
@@ -1822,6 +1821,7 @@ function Tins.returnLoan(actor,state)
     state.tinReturn=task
     local arrived=false
     local handled,reason=SC.BaseWork.depositToStorage(actor,task,row,container,item,{
+        source=U().call(item,"getContainer"),
         -- Release the walking deadline as soon as the deposit reaches its pose.
         deferCommit=function() arrived=true end,
     })
@@ -1879,8 +1879,11 @@ function Tins.loanProtected(item,data,ctx)
     if ctx.operation=="needs_consume" and ctx.actor and U().idOf(ctx.actor)==holder then return false end
     local record=SC.Registry and SC.Registry.byId(holder)
     local actor=record and record.actor
+    local downtime=record and record.state and record.state.downtime
+    local loan=downtime and downtime.tinLoan
     return actor and not U().isDead(actor)
-        and U().inventoryContains(U().inventory(actor),item) or false
+        and loan and loan.itemId==U().itemStableId(item,false)
+        and SC.PersonalItems.ownedBy(item,actor)==true or false
 end
 
 if SC.Custody and not SC.Custody.registered("meal-tin-loan","SCNeeds") then
