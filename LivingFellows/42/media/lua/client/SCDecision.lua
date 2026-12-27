@@ -4083,6 +4083,7 @@ function OwnedActivity.finish(ctx, okay, ...)
     ctx.native, ctx.activityKnown, ctx.nativePhase, ctx.nativeOwner, ctx.nativeName = nil, nil, nil, nil, nil
     ctx.factionEmergency, ctx.urgent, ctx.alarm, ctx.alarmDirective = nil, nil, nil, nil
     ctx.raidDefersNeeds, ctx.supervisedOwner, ctx.token, ctx.ownerEntry = nil, nil, nil, nil
+    ctx.needsWithdrawal = nil
     ctx.next, OwnedActivity.spare = OwnedActivity.spare, ctx
     if not okay then error((...), 0) end
     return ...
@@ -4093,6 +4094,7 @@ function OwnedActivity.yield()
 end
 
 function OwnedActivity.held(ctx)
+    if ctx.needsWithdrawal then return true, ctx.state.intent, true end
     return true, ctx.state.intent
 end
 
@@ -4250,11 +4252,19 @@ function OwnedActivity.readNativeActivity(ctx)
     if type(native) ~= "table" then return OwnedActivity.yield end
     if type(native.activityStatus) ~= "function" then return end
 
-    local phase, owner, name = native.activityStatus(ctx.actor)
+    local phase, owner, name, _, record = native.activityStatus(ctx.actor)
     ctx.activityKnown, ctx.nativePhase, ctx.nativeOwner, ctx.nativeName = true, phase, owner, name
     -- A supervised procedure's native visual child keeps its parent's
     -- protection. Without a parent, evaluate the native action's own policy.
     local effectiveOwner = ctx.supervisedOwner or owner
+    -- Needs owns its exact shelf pickup and any native traversal on the way.
+    if not ctx.supervisedOwner and (owner == "visual" or owner == "traversal")
+        and (phase == "active" or phase == "result_pending") and SC.Encounter
+        and type(SC.Encounter.ownsNeedsWithdrawal) == "function"
+        and SC.Encounter.ownsNeedsWithdrawal(ctx.actor, owner, name, record) then
+        effectiveOwner = "needs"
+        ctx.needsWithdrawal = true
+    end
     ctx.urgent = ownerNeedsImmediatePreemption(effectiveOwner, ctx.snapshot, ctx.assessment,
         ctx.needs, ctx.commands, ctx.factionEmergency, ctx.actor, ctx.player, name)
         or OwnedActivity.alarmPreempts(ctx, effectiveOwner)
@@ -5588,7 +5598,7 @@ function decisionPreamble.owned_activity(ctx)
     local actor, player, snapshot, assessment = ctx.actor, ctx.player, ctx.snapshot, ctx.assessment
     local needs, commands, state, current = ctx.needs, ctx.commands, ctx.state, ctx.current
     local rootRuntime = ctx.runtime
-    local held, heldReason = holdOwnedActivityOrPacing(
+    local held, heldReason, needsWithdrawal = holdOwnedActivityOrPacing(
         actor, player, snapshot, assessment, needs, commands, state, current, rootRuntime)
     if held then
         -- Callouts are speech only. A companion busy with an owned activity
@@ -5599,7 +5609,9 @@ function decisionPreamble.owned_activity(ctx)
         warnAboutThreat(actor, snapshot, commands, state, current, true)
         warnAboutHeardThreat(actor, snapshot, state, current)
         Decision.remarkOnNoise(actor, snapshot, state, current)
-        if commands.recruited and commands.expeditionMember ~= true
+        -- Recheck withdrawals each beat so fresh medical urgency can interrupt
+        -- and a finished visual can hand its item to Needs immediately.
+        if not needsWithdrawal and commands.recruited and commands.expeditionMember ~= true
             and quietHoldOrders[commands.order]
             and (tonumber(assessment.bleedingCount) or 0) == 0 and not assessment.critical
             and quietSurroundings(actor, snapshot) then

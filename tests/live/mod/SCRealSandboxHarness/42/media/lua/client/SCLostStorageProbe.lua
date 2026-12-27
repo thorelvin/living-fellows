@@ -3,8 +3,15 @@
 -- The two lost markers are fixture rows: one on a square that isn't loaded and
 -- one whose furniture is gone. The camp, shelf and actions are the real ones.
 local Probe={}
+-- "own" cases are driven by Living Fellows alone: the companion is on camp duty
+-- and the probe only watches. The others call the needs code step by step.
 local phases={
-    {name="lost_storage_other_shelf",hunger=.76,shelf="Base.Crisps",eat=true},
+    {name="starving_walks_to_shelf",hunger=.9,shelf="Base.Crisps",eat=true,own=true},
+    {name="parched_takes_water",thirst=.9,shelf="Base.WaterBottle",eat=true,own=true},
+    {name="starving_with_lost_storages",hunger=.9,shelf="Base.Crisps",lost=true,eat=true,own=true},
+    {name="hungry_on_duty",hunger=.76,shelf="Base.Crisps",eat=true,own=true},
+    {name="hungry_while_staying",hunger=.76,shelf="Base.Crisps",eat=true,own=true,order="stay"},
+    {name="lost_storage_other_shelf",hunger=.76,shelf="Base.Crisps",lost=true,eat=true},
     {name="lost_storage_carried_food",hunger=.76,carried="Base.Crisps",onlyLost=true,eat=true},
     {name="lost_storage_nothing_found",hunger=.82,onlyLost=true},
 }
@@ -15,7 +22,7 @@ local function clear(container,U)
         local item=items:get(index)
         local bag=select(1,U.call(item,"getInventory"))
         if bag then clear(bag,U) end
-        if U.instanceOf(item,"Food") then container:Remove(item) end
+        if U.instanceOf(item,"Food") or select(1,U.call(item,"getFluidContainer")) then container:Remove(item) end
     end
 end
 
@@ -33,6 +40,23 @@ local function selectStorage(SC,U,player)
             end
         end
     end
+end
+
+-- A free square of the camp a walk away from the shelf.
+local function walkStart(SC,U,fixture)
+    local x,y,z=U.position(fixture.stand)
+    for distance=7,4,-1 do
+        for dx=-distance,distance do
+            for dy=-distance,distance do
+                if math.max(math.abs(dx),math.abs(dy))==distance then
+                    local square=U.gridSquare(x+dx,y+dy,z)
+                    if square and U.isSquareFree(square) and SC.BaseLife.isInside(square)
+                        and square:getRoom()==fixture.stand:getRoom() then return square end
+                end
+            end
+        end
+    end
+    return fixture.stand
 end
 
 local function lostRow(row,name)
@@ -60,7 +84,7 @@ function Probe.step(H,current,check,result,setPhase)
         -- hunger, also of the values set here. The sandbox option turns that off.
         SC.Config.refreshSandbox({LivingFellows={CompanionNeedsRate=1}})
         for _,actor in ipairs(SC.Registry.living()) do SC.Actor.remove(actor) end
-        local ticket,why=SC.Actor.beginSpawn(fixture.stand,{recruited=true,
+        local ticket,why=SC.Actor.beginSpawn(walkStart(SC,U,fixture),{recruited=true,
             identity={forename="Robin",surname="Tester",gender="woman",outfit="Generic01"}})
         if not ticket then return fail("lost_storage_spawn",why) end
         fixture.ticket=ticket
@@ -108,14 +132,15 @@ function Probe.step(H,current,check,result,setPhase)
         clear(inv,U)
         clear(fixture.container,U)
         SC.BaseLife.active().storages=case.onlyLost and {fixture.lost[1],fixture.lost[2]}
-            or {fixture.lost[1],fixture.lost[2],fixture.row}
+            or case.lost and {fixture.lost[1],fixture.lost[2],fixture.row} or {fixture.row}
         fixture.food=nil
         if case.shelf then fixture.food=fixture.container:AddItem(case.shelf) end
         if case.carried then fixture.food=inv:AddItem(case.carried) end
         if case.eat and not fixture.food then return fail(case.name,"native fixture food unavailable") end
-        fixture.lastReason=nil
-        actor:getStats():set(CharacterStat.HUNGER,case.hunger)
-        actor:getStats():set(CharacterStat.THIRST,0)
+        fixture.lastReason,fixture.pickups,fixture.picking=nil,0,false
+        SC.Commands.issue(SC.Registry.idOf(actor),case.own and case.order~="stay" and "base_duty" or "stay",nil,H.player)
+        actor:getStats():set(CharacterStat.HUNGER,case.hunger or 0)
+        actor:getStats():set(CharacterStat.THIRST,case.thirst or 0)
         actor:getStats():set(CharacterStat.FATIGUE,.2)
         setPhase("lost_storage_observe",current)
         return
@@ -125,10 +150,21 @@ function Probe.step(H,current,check,result,setPhase)
     fixture.nextAt=current
     local stats=actor:getStats()
     local runtime=U.actorState(actor)
-    local _,why=SC.Needs.update(actor,H.player,runtime,{commands={recruited=true,order="base_duty",
-        commandSerial=SC.Commands.effective(actor).commandSerial}})
+    local _,why
+    if case.own then
+        local phase,owner,action=SC.NativeActions.activityStatus(actor)
+        why=tostring(owner)..":"..tostring(action)..":"..tostring(phase)
+            .." shelf_distance="..math.floor(U.distance(actor,fixture.stand))
+    else
+        _,why=SC.Needs.update(actor,H.player,runtime,{commands={recruited=true,order="base_duty",
+            commandSerial=SC.Commands.effective(actor).commandSerial}})
+    end
     local elapsed=current-H.phaseStartedAt
-    local hunger=stats:get(CharacterStat.HUNGER)
+    -- One pick-up is enough. More of them means somebody broke the first one off.
+    local picking=select(3,SC.NativeActions.activityStatus(actor))=="loot_container"
+    if picking and not fixture.picking then fixture.pickups=fixture.pickups+1 end
+    fixture.picking=picking
+    local hunger=stats:get(case.thirst and CharacterStat.THIRST or CharacterStat.HUNGER)
     if why~=fixture.lastReason then
         print("[LostStorage] "..case.name.." "..elapsed.."ms "..tostring(why)
             .." hunger="..string.format("%.3f",hunger).." at_camp="..tostring(SC.BaseLife.isInside(actor)))
@@ -138,12 +174,16 @@ function Probe.step(H,current,check,result,setPhase)
     local reported=diagnostic and diagnostic.lastMessage
     local active=SC.NativeActions.needsStatus(actor)
     if case.eat then
-        if hunger<case.hunger-.04 and not active then
-            result("PASS",case.name,"hunger="..string.format("%.3f",hunger).." after="..elapsed.."ms")
+        if hunger<(case.thirst or case.hunger)-.04 and not active then
+            if case.own and fixture.pickups~=1 then
+                return fail(case.name,"needed "..fixture.pickups.." pick-ups for one item")
+            end
+            result("PASS",case.name,(case.thirst and "thirst=" or "hunger=")..string.format("%.3f",hunger).." after="..elapsed.."ms"
+                .." pickups="..fixture.pickups)
             fixture.case=fixture.case+1
             setPhase("lost_storage_prepare",current)
-        elseif elapsed>45000 then
-            fail(case.name,"still hungry, last needs result="..tostring(fixture.lastReason))
+        elseif elapsed>(case.own and 90000 or 45000) then
+            fail(case.name,(case.thirst and "still thirsty," or "still hungry,").." level "..string.format("%.3f",hunger)..", last needs result="..tostring(fixture.lastReason))
         end
     elseif reported then
         result("PASS",case.name,reported)

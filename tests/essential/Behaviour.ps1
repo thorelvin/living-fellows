@@ -3920,6 +3920,19 @@ $decisionOrderFiles = @(foreach ($file in $decisionLoopFiles) {
     (Join-Path $Gameplay 'decision_loop_fixture.lua'),
     (Join-Path $Gameplay 'decision_loop_survival_handoff_harness.lua')) }
 
+@{ Name = 'decision-needs-withdrawal'; Files = $decisionLoopFiles + @(
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Client 'SCTopology.lua'),
+    (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Client 'SCNavTraversal.lua'),
+    (Join-Path $Client 'SCEncounter.lua'),
+    (Join-Path $Client 'SCNeeds.lua')) + @(
+    'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
+        'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
+    ForEach-Object { Join-Path $Client $_ }) + @(
+    (Join-Path $Gameplay 'decision_loop_fixture.lua'),
+    (Join-Path $Gameplay 'decision_needs_withdrawal_harness.lua')) }
+
 @{ Name = 'preservation-receipt'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
