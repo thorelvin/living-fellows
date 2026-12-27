@@ -8,7 +8,7 @@ Recruit up to 16 persistent companions in Project Zomboid. Build a camp, give pe
 
 [Field Guide][guide] · [Quick reference][quick] · [Steam Workshop][workshop] · [Changelog](CHANGELOG.md)
 
-[![Source 0.27.481](https://img.shields.io/badge/release-0.27.481-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
+[![Source 0.27.482](https://img.shields.io/badge/release-0.27.482-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
 
 ## Install
 
@@ -19,7 +19,7 @@ Living Fellows supports **Project Zomboid 42.23.0 Stable** in **single-player**.
 | **[Steam Workshop][workshop]** | Subscribe to Living Fellows and [ZombieBuddy][zombiebuddy] **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, enable both mods and approve the bridge if prompted. See [Workshop Change Notes][workshop-notes] for the packaged version. |
 | **[Windows standalone 0.27.185][standalone]** | Download and extract the full ZIP. Close Project Zomboid, run **Install.bat** from the extracted folder and enable Living Fellows. The installer includes the native bridge. See the [release notes][release]. |
 
-This branch documents the **[0.27.481 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
+This branch documents the **[0.27.482 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
 
 For an existing world, enable the required mods under **Load → More… → Choose Mods** for that save. Updating from before 0.27.102? Clear the old **SurvivorCompanion** entry if it remains listed and enable **Living Fellows**. The same world keeps its companions, gear and camp data.
 
@@ -47,7 +47,7 @@ Fellows have professions, personalities and trust that changes with how you trea
 - **Work the camp.** Assign jobs for meals, farming, repairs, cleaning, sorting, guarding or burial. Mark the supplies and work areas each job needs. The camp queue explains blocked work and gives you a way to retry.
 - **Raise livestock.** Farmers feed, water and care for chickens, cattle and sheep in vanilla animal zones within camp work reach. They collect eggs, milk and wool, and gather manure for composting. Put supplies in **Farming** storage and set up separate feed and water troughs.
 - **Trap and forage.** Camp Trappers choose sites, bait traps and bring back food. The survivor who collects the catch gets Trapping XP. Daylight foragers use the same search spots as the player. Herbalist knowledge lets them identify medicinal plants. [Camp Trapper setup][trapper]
-- **Look after each other.** Medics use stocked first aid kits and native treatments. Fighters can cover a retreat or hold a doorway or stair landing. Offer food, water and medical help to build trust.
+- **Look after each other.** Medics use stocked first aid kits and native treatments. Fighters can cover a retreat or hold a doorway or stair landing. Offer food, water and medical help to build trust. Hungry companions open their own tins, with a can opener they carry or borrow from marked storage.
 
 ### Base Watch
 
@@ -111,7 +111,7 @@ Living Fellows is an independent Project Zomboid mod. Project Zomboid belongs to
 [workshop]: https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339
 [workshop-notes]: https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339
 [zombiebuddy]: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853
-[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.481
+[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.482
 [standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
 [release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
 [trapper]: https://thorelvin.github.io/living-fellows/#ch15c

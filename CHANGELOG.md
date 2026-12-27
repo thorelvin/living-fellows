@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.482 - Companions open their own tins
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Companions open their own tins. When someone is hungry and there is no better food, they open one with the game's own action. Tins with a ring pull need no tool. For the others they use a can opener they carry, or borrow one from marked storage and put it back when they have eaten enough.
+- A starving companion without a can opener uses a knife at a table or counter, as you would.
+- Unlabelled tins come after all other food, and dog food comes last. They leave dented tins and ration cans alone.
+- Fix: giving someone an order no longer makes them forget they have borrowed a can opener.
+
 ## 0.27.481 - Companions find the food that's there
 
 Bridge protocol 42.22-isocompanion-41.
