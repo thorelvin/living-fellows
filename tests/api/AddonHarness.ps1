@@ -145,6 +145,8 @@ try {
                         (Join-Path $fixtures 'folk-status'))
                     Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'definition_status_checks.lua') @(
                         (Join-Path $fixtures 'definition-status'))
+                    Invoke-AddonBoot 'normal' (Join-Path $PSScriptRoot 'story_runtime_checks.lua') @(
+                        (Join-Path $fixtures 'definition-status'))
                     Invoke-AddonBoot 'kit' (Join-Path $PSScriptRoot 'bench_checks.lua') @(
                         (Join-Path $fixtures 'bench-perks'), (Join-Path $ProjectRoot 'tests/addons/api-test-bench'))
                     $groups = @(Get-AddonGoldenGroups)

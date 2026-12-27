@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 0.27.485 - Scenes, exact lines and memories for story add-ons
+
+Bridge protocol 42.22-isocompanion-41.
+
+For add-on authors, API 1.4:
+
+- `lf.people.playScene` lets one to four people speak in turn, with emotes, pauses and thoughts above the player. They stop what they're doing, turn towards the speaker and carry on when the scene ends. `lf.people.stopScene` ends a scene and `lf.people.sceneStatus` reads it.
+- A scene ends at once when danger comes near, someone becomes unavailable or moves away, or the player leaves, starts a conversation or gives one of them an order. The add-on gets the reason and the last beat played, in its callback and in `scene.finished`, and `from` carries on where it stopped.
+- `lf.people.say` makes one person say an exact line, also in danger.
+- `lf.companions.remember` gives a companion a memory in the add-on's own words. It shows in the journal, is told the next time the player asks what they remember, and stays when the add-on is removed. Trust, bond and mood don't change.
+- Companions start no small talk while a scene runs.
+
 ## 0.27.484 - Add-ons can check their own definitions
 
 Bridge protocol 42.22-isocompanion-41.

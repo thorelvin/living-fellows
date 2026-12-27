@@ -389,6 +389,7 @@ local publicCatalog = {
         ["quest.dropped"] = 4,
         ["relationship.changed"] = 4,
         ["scenario.started"] = 4,
+        ["scene.finished"] = 4,
         ["spawn.finished"] = true,
         ["standoff.finished"] = 4,
         ["trip.departed"] = true,
@@ -819,6 +820,10 @@ local function addEscorts(people, record)
     end
     people.stopEscort = function(handle) return escortCall(record, "stopEscort", false, handle) end
     people.escortStatus = function(handle) return escortCall(record, "escortStatus", nil, handle) end
+    people.say = function(id, text) return escortCall(record, "say", false, id, text) end
+    people.playScene = function(scene, onFinished) return escortCall(record, "playScene", nil, scene, onFinished) end
+    people.stopScene = function(handle) return escortCall(record, "stopScene", false, handle) end
+    people.sceneStatus = function(handle) return escortCall(record, "sceneStatus", nil, handle) end
     people.leave = function(id) return escortCall(record, "leave", nil, id) end
     people.standoff = function(ids, demand, onFinished)
         return escortCall(record, "standoff", nil, ids, demand, onFinished)
@@ -869,6 +874,7 @@ local function addCompanionControl(companions, record)
     companions.stopMove = function(handle) return controlCall(record, "stopMove", false, handle) end
     companions.order = function(id, name) return controlCall(record, "order", false, id, name) end
     companions.emote = function(id, name) return controlCall(record, "emote", false, id, name) end
+    companions.remember = function(id, text) return controlCall(record, "remember", false, id, text) end
 end
 
 -- lf.save.data: one save section whose root table never changes identity.

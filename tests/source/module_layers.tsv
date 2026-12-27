@@ -5,7 +5,8 @@ client/SCUIFolkFeedback.lua	feature	Strange Folk and household context feedback
 client/SCAddonTimedActions.lua	core	Exact supervised native timed-action scope
 client/SCApiCompanionControl.lua	api	Public companion moves, built-in orders and emotes
 client/SCApiDialogue.lua	api	Public add-on conversations
-client/SCApiPeopleEscort.lua	api	Public escorts for an add-on's strangers
+client/SCApiPeopleEscort.lua	api	Public escorts and authored speech and scenes
+client/SCAddonScenes.lua	feature	Session-only authored scenes and cast readiness
 client/SCApiPlayer.lua	api	Public thoughts and safe wounds for add-on encounters
 client/SCApiFolk.lua	api	Public read of an add-on's own Folk
 client/SCApiGroups.lua	api	Public read of an add-on's own groups

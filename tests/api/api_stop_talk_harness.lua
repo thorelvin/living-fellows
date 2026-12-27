@@ -82,7 +82,8 @@ SC.ActionSupervisor = { peekOwner = function() return nil end }
 SC.NativeActions = { activityStatus = function() return "none" end }
 SC.Places = { describe = function() return nil end }
 local arrived, held = {}, {}
-SC.Decision = { arrivedMoveSerial = function(actor) return arrived[actor], held[actor] end }
+SC.Decision = { arrivedMoveSerial = function(actor) return arrived[actor], held[actor] end,
+    peek = function() end }
 
 -- Commands: each accepted command bumps the serial; escorts flip recruited.
 local states = { [mate.actor] = { order = "follow", commandSerial = 1, recruited = true } }

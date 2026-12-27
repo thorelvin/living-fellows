@@ -391,6 +391,15 @@ and a task that fails.
   on every error, caught or not; the probe switches that off as the game's debug
   toolstrip does.
 
+`-StoryProbe stage` (0.27.485) plays API 1.4 scenes with real people. One companion
+walks to another, a stranger appears, and the three speak in turn: the lines, the
+thought, the emotes, the pace and who faces whom are measured, and nobody may move
+or lose their order. Four more scenes end early: stopped by the add-on, the player
+38 metres away, a zombie, and the player's own Talk. A companion gets two memories,
+keeps them through two orders and tells the newest when asked. The game is saved
+during a scene. `-StoryProbe resume -SeedSave <the stage clone's save>` must find
+the scene gone, both memories kept and the untold one told next.
+
 `-DefinitionProbe` (0.27.484) installs `tests/api/fixtures/definition-status`,
 which has one good and one bad definition of each of the 14 kinds. The rows read
 in its first `game.ready` must match, with the game's own translations behind

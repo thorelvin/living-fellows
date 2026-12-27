@@ -319,8 +319,17 @@ local function defaultState(source, recruited)
         "personality.profile", 3, 32, {})
     if copyReason then return nil, copyReason end
     local memories
+    local memoryEntries = 512
+    if type(personality.memories) == "table" then
+        for _, memory in pairs(personality.memories) do
+            if type(memory) == "table" and memory.kind == "addon_story" then
+                memoryEntries = SC.Config.get("storyMemoryEntryLimit")
+                break
+            end
+        end
+    end
     memories, copyReason = ownedCopy(personality.memories,
-        "personality.memories", 8, 512, {})
+        "personality.memories", 8, memoryEntries, {})
     if copyReason then return nil, copyReason end
     local background
     background, copyReason = ownedCopy(personality.background,

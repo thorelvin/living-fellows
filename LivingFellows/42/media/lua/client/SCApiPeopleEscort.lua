@@ -81,7 +81,42 @@ function Api.standoffStatus(record, handle)
     return standoff.status(record.id, handle)
 end
 
+function Api.say(record, id, text)
+    if not active(record) or not SC.AddonDialogue or not SC.AddonScenes then return false, "api_unavailable" end
+    local ok, reason, path, rule = SC.AddonDialogue.say(record.id, id, text)
+    if path then return Host.fieldFailure(record.id, false, reason, path, rule) end
+    return ok, reason
+end
+
+function Api.playScene(record, scene, onFinished)
+    local scenes = SC.AddonScenes
+    if not active(record) or not scenes then return nil, "api_unavailable" end
+    local callback
+    if onFinished ~= nil then
+        if type(onFinished) ~= "function" then
+            return Host.fieldFailure(record.id, nil, "scene_invalid", "onFinished", "must be a function")
+        end
+        callback = function(payload)
+            Host.guard(record, "people", "playScene", onFinished, payload)
+        end
+    end
+    local handle, reason, path, rule = scenes.start(record.id, scene, callback)
+    if path then return Host.fieldFailure(record.id, nil, reason, path, rule) end
+    return handle, reason
+end
+
+function Api.stopScene(record, handle)
+    if not active(record) or not SC.AddonScenes then return false, "api_unavailable" end
+    return SC.AddonScenes.stop(record.id, handle)
+end
+
+function Api.sceneStatus(record, handle)
+    if not active(record) or not SC.AddonScenes then return nil, "api_unavailable" end
+    return SC.AddonScenes.status(record.id, handle)
+end
+
 Host.onDisable("people", function(record)
+    if SC.AddonScenes then SC.AddonScenes.dropOwner(record.id) end
     if SC.PeopleEscort then SC.PeopleEscort.dropOwner(record.id) end
     if SC.AddonStandoff then SC.AddonStandoff.dropOwner(record.id) end
 end)

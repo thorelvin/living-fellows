@@ -2797,4 +2797,64 @@ do
     SC_TEST_REPORT = "ORDER_ORPHAN_PASS committed_notices=3 pending_notices=0 restored_event_count=0"
 end
 
+do
+    local id, source = "sc-story-save", "test.absent-story"
+    local line = "You came back for me at the bridge."
+    local actor = makeActor(square, makeInventory({ makeItem("Base.Bandage") }))
+    local memories = {}
+    local maximum = SC.Config.get("maxMemories")
+    for index = 1, maximum do memories[index] = { kind = "old", at = index, impact = 1 } end
+    local companion = assert(SC.Registry.register(actor, {
+        id = id, recruited = true, identity = { forename = "Robin", surname = "Shaw", gender = "female" },
+        state = { personality = { memories = memories } },
+    }))
+    assert(SC.Commands.restore(actor, companion))
+    assert(SC.Commands.rememberStory(actor, companion, source, line))
+    local row = SC.Commands.peek(actor).memories[maximum + 1]
+    row.told = true
+
+    local store = SC_TEST_SET_WORLD_STORE({})
+    local player = { getModData = function() return store end }
+    check(SC.Commands.issue(id, "stay", nil, player), "story memory survives the normal order handoff")
+    local saved, world = SC.Persistence.save(player)
+    local snapshot = saved and world.companions[id]
+    check(snapshot and #snapshot.personality.memories == maximum + 1
+        and snapshot.personality.memories[maximum + 1].told == true,
+        "story row and told flag save alongside all 64 ordinary memories")
+    assert(SC.Actor.remove(actor))
+    store.document.companions, store.document.factionActors = { [id] = snapshot }, {}
+    local imported, importReason = SC.Persistence.restore(player)
+    check(imported and (SC.Registry.byId(id) or SC.Persistence.isPending(id)),
+        "world import accepts a story memory from an absent add-on: " .. tostring(importReason))
+    local after = SC.Registry.byId(id)
+    if not after then
+        assert(SC.Persistence.reset())
+        assert(SC.Persistence.restoreAt(snapshot, square))
+        after = assert(SC.Registry.byId(id))
+    end
+    local function keepsStory()
+        for _, memory in ipairs(SC.Commands.peek(after.actor).memories) do
+            if memory.kind == "addon_story" and memory.source == source and memory.told == true
+                and SC.Relationship.memoryText(memory) == line then return true end
+        end
+    end
+    check(keepsStory(), "cold restore keeps the told flag and saved text without the author")
+    local move = SC.GameplayUtil.move
+    SC.GameplayUtil.move = function(candidate, movement, options)
+        if candidate == after.actor and movement == "walk" and options.action == "leave_group" then return true end
+        return move(candidate, movement, options)
+    end
+    local dismissed, dismissalReason = SC.Commands.issue(id, "dismiss", nil, player)
+    check(dismissed and not after.recruited and keepsStory(),
+        "ordinary dismissal preserves the memory: " .. tostring(dismissalReason))
+    local recruited, recruitReason = SC.Commands.issue(id, "recruit", nil, player)
+    check(recruited and after.recruited and keepsStory(),
+        "ordinary recruitment preserves the memory: " .. tostring(recruitReason))
+    SC.GameplayUtil.move = move
+    local savedAgain, nextWorld = SC.Persistence.save(player)
+    check(savedAgain and #nextWorld.companions[id].personality.memories == maximum + 1,
+        "the same world can save the retained story after the companion returns")
+    assert(SC.Actor.remove(after.actor))
+end
+
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

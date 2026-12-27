@@ -16054,6 +16054,9 @@ end
 Harness.probeAddonTools = function(...)
     return externalProbe("SCAddonToolsProbe", ...)
 end
+Harness.probeStory = function(...)
+    return externalProbe("SCStoryProbe", ...)
+end
 Harness.probeDefinition = function(...)
     return externalProbe("SCDefinitionProbe", ...)
 end
@@ -16632,6 +16635,8 @@ local function tick()
         Harness.probeExamples(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "tools_" then
         Harness.probeAddonTools(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 6) == "story_" then
+        Harness.probeStory(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 11) == "definition_" then
         Harness.probeDefinition(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "chore_" then
@@ -17730,6 +17735,8 @@ local function onGameStart()
         setPhase("examples_load", Harness.startedAt)
     elseif Harness.config.addon_tools_mode ~= nil and Harness.config.addon_tools_mode ~= "" then
         setPhase("tools_load", Harness.startedAt)
+    elseif Harness.config.story_mode == "stage" or Harness.config.story_mode == "resume" then
+        setPhase("story_load", Harness.startedAt)
     elseif Harness.config.definition_probe == "true" then
         setPhase("definition_load", Harness.startedAt)
     elseif Harness.config.order_chore_probe == "true" then

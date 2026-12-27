@@ -1406,6 +1406,14 @@ local function registerTasks()
                 SC.Diagnostics.guard("addon-dialogue", nil, SC.AddonDialogue.pulse)
                 return true
             end },
+        { name = "addon-scenes", intervalMs = SC.Config.get("addonScenePulseMs"),
+            priority = 21, lane = "background", fixedInterval = true, maxDelayMs = 1000, enabled = function()
+                return SC.AddonScenes ~= nil and SC.AddonScenes.isRunning()
+            end,
+            run = function()
+                SC.Diagnostics.guard("addon-scenes", nil, SC.AddonScenes.pulse)
+                return true
+            end },
         { name = "place-clearing", intervalMs = 100, priority = 21, lane = "background", fixedInterval = true,
             enabled = function()
                 return SC.PlaceClearing ~= nil and SC.PlaceClearing.activeCount() > 0
@@ -2389,6 +2397,8 @@ function runtime.reset(detach)
     resetModule("external-npcs", SC.ExternalNpcs, "reset")
     resetModule("place-clearing", SC.PlaceClearing, "reset")
     resetModule("addon-dialogue", SC.AddonDialogue, "reset")
+    resetModule("addon-scenes", SC.AddonScenes, "reset")
+    resetModule("addon-player", SC.AddonPlayer, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
     resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")

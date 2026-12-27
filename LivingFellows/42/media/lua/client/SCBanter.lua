@@ -1958,6 +1958,19 @@ local function releaseExchangePositions(exchange, reason)
     end
 end
 
+function Banter.releaseExchangeFor(actors)
+    local exchange = party.exchange
+    if not exchange then return end
+    for _, actor in ipairs(actors) do
+        if actor == exchange.first or actor == exchange.second then
+            party.exchange = nil
+            if exchange.ticket and SC.Scenes then SC.Scenes.cancel(exchange.ticket) end
+            releaseExchangePositions(exchange, "conversation_interrupted")
+            return
+        end
+    end
+end
+
 local sceneHost
 local function exchangePulse(records, current)
     local exchange = party.exchange
@@ -3263,6 +3276,7 @@ function Banter.update(player, records, current)
     end
     local exchanged, exchangeReason, exchangeBusy = exchangePulse(records, current)
     if exchanged or exchangeBusy then return exchanged, exchangeReason end
+    if SC.AddonScenes and SC.AddonScenes.isRunning() then return false, "banter_paused" end
     if SC.Scenes then
         local spoken, reason, waiting = sceneStartPulse(player, records, current, true)
         if spoken or waiting then return spoken, reason end

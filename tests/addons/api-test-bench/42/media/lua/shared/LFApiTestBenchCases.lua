@@ -1015,6 +1015,61 @@ row { id = "lf.people.standoff", since = "1.4", plan = "all", needs = "stranger"
     t.note("a standoff started with the bench stranger and stopped: interrupted (standoff_stopped)")
 end }
 
+row { id = "lf.people.say", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "empty text", "say_invalid", "text", lf.people.say(id, ""))
+    local ok, why = C.retry(t, 20000, { speech_cooldown = true }, function()
+        return lf.people.say(id, "Keep an eye on the gate.")
+    end)
+    t.check(ok == true, "say refused: " .. tostring(why))
+end }
+
+row { id = "lf.people.playScene", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "missing speaker", "scene_invalid", "beats[1].who",
+        lf.people.playScene({ people = { friend = id }, beats = { { say = "Ready?" } } }))
+    C.refused(t, "a beat that isn't there", "scene_invalid", "from",
+        lf.people.playScene({ people = { friend = id }, beats = { { wait = 1 } }, from = 3 }))
+    local result
+    local handle, why = lf.people.playScene({ people = { friend = id }, from = 2,
+        beats = { { think = "This one is skipped." }, { wait = 1 } } },
+        function(payload) result = payload end)
+    t.check(handle ~= nil, "playScene refused: " .. tostring(why))
+    t.check(lf.people.sceneStatus(handle) == "pending" and result == nil, "scene completed inside playScene")
+    t.waitFor(function() return result end, 8000, "scene callback")
+    t.check(result.outcome == "finished" and result.beat == 2, "scene callback: " .. B.describe(result))
+    local event = t.waitFor(function() return B.findEvent("scene.finished", { handle = handle }) end, 8000,
+        "scene.finished")
+    t.check(event.beat == result.beat and event.outcome == result.outcome, "scene event: " .. B.describe(event))
+    B.storyScene = handle
+end }
+
+row { id = "lf.people.sceneStatus", since = "1.4", plan = "all", run = function(t)
+    if not B.storyScene then t.skip("needs the playScene row first") end
+    local outcome, why, beat = lf.people.sceneStatus(B.storyScene)
+    t.check(outcome == "finished" and why == nil and beat == 2, "scene status was " .. tostring(outcome))
+    C.refused(t, "unknown scene", "scene_not_found", nil, lf.people.sceneStatus("missing"))
+end }
+
+row { id = "lf.people.stopScene", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local result
+    local handle, why = lf.people.playScene({
+        people = { friend = B.personId("hand") }, beats = { { wait = 60 } },
+    }, function(payload) result = payload end)
+    t.check(handle ~= nil, "playScene refused: " .. tostring(why))
+    t.check(lf.people.stopScene(handle) == true, "stopScene refused")
+    t.check(result and result.outcome == "interrupted" and result.reason == "scene_stopped" and result.beat == 0,
+        "stop callback: " .. B.describe(result))
+    C.refused(t, "already stopped", "scene_not_found", nil, lf.people.stopScene(handle))
+end }
+
+row { id = "lf.companions.remember", since = "1.4", plan = "all", needs = "hand", run = function(t)
+    local id = B.personId("hand")
+    C.refused(t, "empty memory", "memory_invalid", "text", lf.companions.remember(id, ""))
+    local ok, why = lf.companions.remember(id, "We checked the gate together.")
+    t.check(ok == true, "remember refused: " .. tostring(why))
+end }
+
 -- Opt-in rows --------------------------------------------------------------
 
 row { id = "lf.player.hurt", since = "1.4", plan = "all", needs = "player", risky = "hurt",

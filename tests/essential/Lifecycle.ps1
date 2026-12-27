@@ -1167,6 +1167,23 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiPeopleEscort.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_people_escort_harness.lua')) }
+@{ Name = 'api-story-scenes'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Shared 'SCAddonText.lua'),
+    (Join-Path $Client 'SCAddonDialogue.lua'),
+    (Join-Path $Client 'SCAddonPlayer.lua'),
+    (Join-Path $Client 'SCAddonScenes.lua'),
+    (Join-Path $Client 'SCCompanionControl.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
+    (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiPeopleEscort.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_story_scene_example.lua'),
+    (Join-Path $Client 'SCApiCompanionControl.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_story_memory_harness.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_story_scenes_harness.lua')) }
 @{ Name = 'api-people-standoff'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

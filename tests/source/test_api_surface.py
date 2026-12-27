@@ -515,6 +515,12 @@ def check_timing_examples(declarations, project=PROJECT):
     if len(blocks) != 3 or any(fixture.count(block) != 1 for block in blocks):
         raise ValueError("Timing and recovery examples differ from the tested fixture")
     check_recovery_table(guide, declarations)
+    people = (project / "docs/api/people.md").read_text(encoding="utf-8")
+    scene = people.split("## Play a scene", 1)[1].split("\n## ", 1)[0]
+    block, = re.findall(r"```lua\n(.*?)\n```", scene, re.S)
+    scene_fixture = (project / "tests/api/api_story_scene_example.lua").read_text(encoding="utf-8")
+    if scene_fixture.count(block) != 1:
+        raise ValueError("The people guide's scene example differs from the tested fixture")
 
 
 def main():

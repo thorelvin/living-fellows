@@ -603,6 +603,40 @@ Final when the call returns.
 
 Saved with the world. Uses the ordinary saved order.
 
+### `lf.companions.remember`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `id:string`
+- `text:Text`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `companion_not_found`
+- `companion_unavailable`
+- `memory_invalid`
+
+**Detail**
+
+`Keeps up to eight memories from this add-on per recruited companion. Repeating the same text moves it to the newest position. Text is limited to 189 bytes and resolved in the player's language when called. The journal shows the text and Talk gives untold story memories priority.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. The text survives removal of the add-on.
+
 ### `lf.companions.sendAway`
 
 Available since API 1.3.
@@ -1489,6 +1523,113 @@ Starts now. Reports on a later update. The stranger leaves when unseen. Read per
 
 Saved with the world. Departure is saved with the person.
 
+### `lf.people.playScene`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `scene:Scene`
+- `onFinished?:function(SceneFinished)`
+
+**Returns**
+
+- `handle:string|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `scene_invalid`
+- `person_not_found`
+- `person_unavailable`
+- `person_busy`
+- `danger_nearby`
+- `person_too_far`
+- `player_unavailable`
+- `player_too_far`
+- `scene_limit_reached`
+
+**Detail**
+
+`Runs copied beats for companions and your own strangers and Folk. They stop and stay until the scene ends, then carry on with the same order. A new order to one of them ends it. At most four scenes can run across add-ons. People must start within 12 metres of the first named person in alphabetical order, and the player within 20 metres of someone on the same floor.`
+
+**When it answers**
+
+Starts now. Reports on a later update. The first beat plays on a later update. Read the callback, scene.finished or sceneStatus.
+
+**How long it lasts**
+
+Session only. An active scene and its recent endings are gone after reload.
+
+### `lf.people.say`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `id:string`
+- `text:Text`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `person_not_found`
+- `person_unavailable`
+- `person_busy`
+- `speech_cooldown`
+- `say_invalid`
+
+**Detail**
+
+`Speaks exact text of up to 189 bytes for a companion or your own stranger or Folk. Danger is allowed. A displayed line or an active scene can refuse the request.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Session only. The line remains overhead for its display time.
+
+### `lf.people.sceneStatus`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `handle:string`
+
+**Returns**
+
+- `outcome:SceneOutcome|nil`
+- `reason?:string`
+- `beat?:number`
+
+**Reasons**
+
+- `api_unavailable`
+- `scene_not_found`
+
+**Detail**
+
+`Reads the caller's scene and the number of the last beat played. That is one less than from before the first one.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Reads active scenes and the last 32 endings per add-on in this session.
+
 ### `lf.people.setCanRecruit`
 
 Available since API 1.3.
@@ -1700,6 +1841,36 @@ The finish callback runs before the call returns. escort.finished is queued for 
 **How long it lasts**
 
 Session only. The last 32 endings are readable.
+
+### `lf.people.stopScene`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `handle:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `scene_not_found`
+
+**Detail**
+
+`Interrupts the caller's active scene with scene_stopped.`
+
+**When it answers**
+
+The finish callback runs before the call returns. scene.finished is queued for later delivery.
+
+**How long it lasts**
+
+Session only. The last 32 endings per add-on are readable.
 
 ### `lf.people.stopStandoff`
 
@@ -4294,6 +4465,61 @@ Available since API 1.4.
 - `none`
 - `not_offered`
 
+### `Scene`
+
+Available since API 1.4.
+
+**Fields**
+
+- `beats` — ordered SceneBeat[] with 1 to 32 beats
+- `from` — optional whole number, the first beat to play. 1 when left out. One past the last beat finishes the scene without a line
+- `people` — table mapping 1 to 4 local Names to distinct person IDs
+
+**Detail**
+
+`The scene is copied and validated before it starts. Beats keep their number in the list, also when the scene starts later in it.`
+
+### `SceneBeat`
+
+Available since API 1.4.
+
+**Fields**
+
+- `emote` — optional EmoteName
+- `say` — optional Text up to 189 bytes
+- `think` — optional Text up to 189 bytes
+- `wait` — optional number from 0.5 to 60 seconds
+- `who` — optional Name from people
+
+**Detail**
+
+`Use who with say or emote. A thought can have a wait, and a wait can stand alone. A busy actor may skip an emote.`
+
+### `SceneFinished`
+
+Available since API 1.4.
+
+**Fields**
+
+- `beat` — whole number from 0 to 32, last beat played
+- `handle` — string, owner-scoped handle
+- `outcome` — SceneOutcome other than pending
+- `reason` — optional interruption reason
+
+**Detail**
+
+`An interruption reports danger_nearby, person_unavailable, person_busy, order_changed, person_too_far, player_too_far, player_unavailable or scene_stopped.`
+
+### `SceneOutcome`
+
+Available since API 1.4.
+
+**Values**
+
+- `pending`
+- `finished`
+- `interrupted`
+
 ### `SpawnStatus`
 
 Available since API 1.3.
@@ -5888,6 +6114,36 @@ Available since API 1.4.
 **Detail**
 
 `Reports once after the chosen story's arrivals settle. If the owner is absent when they settle it is told when it returns.`
+
+### `scene.finished`
+
+Available since API 1.4.
+
+**Payload**
+
+- `handle`
+- `outcome`
+- `reason`
+- `beat`
+
+**Fields**
+
+- `beat` — whole number from 0 to 32, last beat played
+- `handle` — string, owner-scoped handle
+- `outcome` — SceneOutcome other than pending
+- `reason` — optional interruption reason
+
+**Optional**
+
+- `reason`
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+`Queued after the ending is readable and before the callback. A disabled add-on's scene ends quietly.`
 
 ### `spawn.finished`
 

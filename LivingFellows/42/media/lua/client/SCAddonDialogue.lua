@@ -67,10 +67,10 @@ local function current(id, actor)
     return record
 end
 
-local function away(record)
+local function away(record, allowVehicle)
     local actor = record.actor
     -- Asleep: not woken for an add-on's conversation.
-    if select(1, U().call(actor, "getVehicle")) ~= nil or U().isSleeping(actor) then return true end
+    if U().isSleeping(actor) or not allowVehicle and U().call(actor, "getVehicle") ~= nil then return true end
     if SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor) then return true end
     return SC.HomeTrip and type(SC.HomeTrip.isMemberId) == "function" and SC.HomeTrip.isMemberId(record.id) or false
 end
@@ -83,11 +83,64 @@ end
 local function danger(actor, record)
     -- A standoff (API 1.4) is danger: an open conversation closes with it.
     if SC.AddonStandoff and SC.AddonStandoff.holds(record) then return true end
+    -- So is an alarm they are answering, before they see anything themselves.
+    local decision = SC.Decision and SC.Decision.peek(actor)
+    if decision and (decision.current == "alert" or decision.current == "base_alert") then return true end
     local senses = SC.Senses
     local snapshot = senses and type(senses.cached) == "function" and senses.cached(actor, record.runtime) or nil
     if type(snapshot) ~= "table" then return false end
     return (tonumber(snapshot.threatCount) or 0) > 0 or (tonumber(snapshot.immediateCount) or 0) > 0
         or snapshot.humanThreat ~= nil
+end
+
+Dialogue.admits = admits
+Dialogue.away = away
+Dialogue.danger = danger
+
+function Dialogue.present(record, expectedActor)
+    local actor = record.actor
+    return actor ~= nil and (not expectedActor or actor == expectedActor)
+        and not (record.runtime and record.runtime.removalPending)
+        and SC.Registry.isActive(actor, record.id) and not U().isDead(actor) and U().squareOf(actor) ~= nil
+end
+
+function Dialogue.inPlayerConversation(id, actor)
+    if session and session.id == id then return true end
+    local position = SC.Positioning
+    local conversation = position and position.activeConversation(actor)
+    -- A one-person scene looks at the player without being a conversation.
+    return conversation ~= nil and not conversation.stay and conversation.partner == localPlayer()
+end
+
+function Dialogue.copyLine(line)
+    return SC.AddonText.copy(line, TEXT_BYTES)
+end
+
+function Dialogue.resolveLine(line)
+    return SC.AddonText.resolve(line, TEXT_BYTES)
+end
+
+-- The resolved line is returned for callers that pace their next beat by length.
+function Dialogue.emitLine(actor, topic, line)
+    local text, speech = Dialogue.resolveLine(line), SC.Dialogue
+    if text and speech and type(speech.emitResolved) == "function"
+        and speech.emitResolved(actor, topic, text) == true then return text end
+end
+
+function Dialogue.say(owner, id, line)
+    local copied, _, rule = Dialogue.copyLine(line)
+    if not copied then return false, "say_invalid", "text", rule end
+    local record = type(id) == "string" and SC.Registry.byId(id)
+    if not record or not admits(record, owner) then return false, "person_not_found" end
+    if not Dialogue.present(record) or away(record, true) then return false, "person_unavailable" end
+    if SC.AddonScenes.hasPerson(id) then return false, "person_busy" end
+    local now = U().nowMs()
+    if SC.Dialogue.lastDisplayUntil(record.actor) > now then return false, "speech_cooldown" end
+    if not Dialogue.emitLine(record.actor, "addon." .. owner .. ".say", copied) then
+        return false, "person_unavailable"
+    end
+    SC.Banter.spendBudget(now)
+    return true
 end
 
 local function ours(actor)
@@ -480,13 +533,8 @@ end
 function Dialogue.atStop(owner, id, line, name)
     if line ~= nil then
         local record = type(id) == "string" and current(id) or nil
-        local text = SC.AddonText.resolve(line, TEXT_BYTES)
-        local speech = SC.Dialogue
-        if not record or not text or not speech or type(speech.emitResolved) ~= "function"
-            or U().isDead(record.actor) then
-            return "skipped", "person_unavailable"
-        end
-        if speech.emitResolved(record.actor, "addon." .. owner .. ".stop", text) ~= true then
+        if not record or U().isDead(record.actor)
+            or not Dialogue.emitLine(record.actor, "addon." .. owner .. ".stop", line) then
             return "skipped", "person_unavailable"
         end
         return "said"

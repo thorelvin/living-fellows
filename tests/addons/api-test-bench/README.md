@@ -2,7 +2,7 @@
 
 A test add-on for Living Fellows modders. It calls every function and event of
 API 1.4 (which keeps every 1.0 to 1.3 call) and shows PASS, FAIL, SKIP or WAIT
-with the reason for each. Its 117 rows include inspection of queued and
+with the reason for each. Its 123 rows include inspection of queued and
 bound definitions and file-load refusals. It is never part of a release.
 
 ## Install

@@ -907,7 +907,8 @@ function Diary.noteConversation(actor, player, action, state)
             facts["talk.praised"] = true
             for index = #(state.memories or {}), 1, -1 do
                 local memory = state.memories[index]
-                if type(memory) == "table" and memory.praised == true and type(memory.kind) == "string" then
+                if type(memory) == "table" and memory.kind ~= "addon_story"
+                    and memory.praised == true and type(memory.kind) == "string" then
                     facts["talk.praised_for." .. memory.kind] = true
                     break
                 end

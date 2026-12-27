@@ -95,6 +95,9 @@ Lifecycle.contracts = {
     ["escort.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "id", "handle", "outcome", "reason", "talk", "talkReason" },
         senders = { "SCLifecycle.Lifecycle.publishEscortFinished" } },
+    ["scene.finished"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "handle", "outcome", "reason", "beat" },
+        senders = { "SCLifecycle.Lifecycle.publishSceneFinished" } },
     ["standoff.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "outcome", "reason", "people", "items" },
         senders = { "SCLifecycle.Lifecycle.publishStandoffFinished" } },
@@ -267,6 +270,13 @@ function Lifecycle.publishEscortFinished(owner, id, handle, outcome, reason, tal
     if Lifecycle.has("escort.finished") then
         Lifecycle.notify("escort.finished", { id = id, handle = handle, outcome = outcome, reason = reason,
             talk = talk, talkReason = talkReason }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishSceneFinished(owner, handle, outcome, reason, beat)
+    if Lifecycle.has("scene.finished") then
+        Lifecycle.notify("scene.finished", { handle = handle, outcome = outcome, reason = reason, beat = beat },
+            { owner = owner })
     end
 end
 

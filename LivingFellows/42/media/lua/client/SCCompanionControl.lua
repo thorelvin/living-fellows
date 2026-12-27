@@ -98,7 +98,7 @@ local function danger(actor, record)
     return type(snapshot) == "table" and (tonumber(snapshot.threatCount) or 0) > 0
 end
 
-local function busy(actor)
+function Control.busy(actor)
     if select(1, U().call(actor, "isMoving")) == true then return true end
     local supervisor, native = SC.ActionSupervisor, SC.NativeActions
     if supervisor and supervisor.peekOwner and supervisor.peekOwner(actor) ~= nil then return true end
@@ -106,6 +106,19 @@ local function busy(actor)
     if native.activityStatus and native.activityStatus(actor) ~= "none" then return true end
     -- The short pause between two actions refuses the next one, and is soon over.
     return native.pacingStatus ~= nil and native.pacingStatus(actor) == true
+end
+
+function Control.remember(owner, id, text)
+    local actor, entry = companion(id)
+    if not actor then return false, entry end
+    local dialogue = SC.AddonDialogue
+    if not dialogue.present(entry) then return false, "companion_unavailable" end
+    local copied, _, rule = dialogue.copyLine(text)
+    if not copied then return false, "memory_invalid", "text", rule end
+    local line = dialogue.resolveLine(copied)
+    if not line then return false, "memory_invalid", "text" end
+    if not SC.Commands.rememberStory(actor, entry, owner, line) then return false, "companion_unavailable" end
+    return true
 end
 
 function Control.order(id, name)
@@ -130,7 +143,7 @@ function Control.emote(id, name)
     local actor, record = person(id)
     if not actor then return false, record end
     if danger(actor, record) then return false, "danger_nearby" end
-    if busy(actor) then return false, "companion_busy" end
+    if Control.busy(actor) then return false, "companion_busy" end
     local called, accepted = pcall(relationship.playEmote, actor, name)
     if not called or accepted ~= true then return false, "emote_refused" end
     return true
@@ -383,7 +396,7 @@ local function hold(move, now, actor, record, state)
         if move.emotePending then move.holdUntil = math.max(move.holdUntil, now + EMOTE_TRY_MS) end
     end
     local emote = move.emotePending
-    if emote and not changed and not danger(actor, record) and not busy(actor) then
+    if emote and not changed and not danger(actor, record) and not Control.busy(actor) then
         local called, played = pcall(SC.Relationship.playEmote, actor, emote)
         if called and played == true then
             move.emotePending = nil

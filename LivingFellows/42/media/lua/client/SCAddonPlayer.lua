@@ -43,7 +43,7 @@ local function localPlayer()
     if okay then return player end
 end
 
-local function livePlayer()
+function Player.livePlayer()
     local player = localPlayer()
     if not player or U().isDead(player) or U().isSleeping(player) then return nil end
     return player
@@ -64,21 +64,31 @@ local function plain(text)
     return (string.gsub(string.gsub(text, "%[", "("), "%]", ")"))
 end
 
-function Player.think(owner, text)
-    local copied, rule = Player.checkThought(text)
-    if not copied then return nil, "think_invalid", "text", rule end
+local function showThought(owner, copied, inScene)
     local now = U().nowMs()
     if shownAt and now - shownAt < ON_SCREEN_MS then return nil, "think_cooldown" end
     local last = lastByOwner[owner]
-    if last and now - last < THOUGHT_GAP_MS then return nil, "think_cooldown" end
-    local player = livePlayer()
+    if not inScene and last and now - last < THOUGHT_GAP_MS then return nil, "think_cooldown" end
+    local player = Player.livePlayer()
     if not player then return nil, "player_unavailable" end
     local line = SC.AddonText.resolve(copied, THOUGHT_BYTES)
     local halo = type(_G) == "table" and rawget(_G, "HaloTextHelper") or nil
     if not line or not halo or type(halo.addText) ~= "function" then return nil, "api_unavailable" end
     if not pcall(halo.addText, player, plain(line), SEPARATOR, 255, 255, 255) then return nil, "api_unavailable" end
     shownAt, lastByOwner[owner] = now, now
-    return true
+    return true, line
+end
+
+function Player.think(owner, text)
+    local copied, rule = Player.checkThought(text)
+    if not copied then return nil, "think_invalid", "text", rule end
+    local accepted, result = showThought(owner, copied, false)
+    if accepted then return true end
+    return nil, result
+end
+
+function Player.sceneThought(owner, copied)
+    return showThought(owner, copied, true)
 end
 
 -- Returns a detached list of { part, wound } or nil, path, rule.

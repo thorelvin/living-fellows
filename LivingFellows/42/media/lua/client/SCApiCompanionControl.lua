@@ -53,6 +53,16 @@ function Api.emote(record, id, name)
     return control.emote(id, name)
 end
 
+function Api.remember(record, id, text)
+    local control = SC.CompanionControl
+    if not active(record) or not control or not SC.AddonDialogue or not SC.Commands then
+        return false, "api_unavailable"
+    end
+    local ok, reason, path, rule = control.remember(record.id, id, text)
+    if path then return Host.fieldFailure(record.id, false, reason, path, rule) end
+    return ok, reason
+end
+
 Host.onDisable("companions", function(record)
     if SC.CompanionControl then SC.CompanionControl.dropOwner(record.id) end
 end)

@@ -2379,6 +2379,33 @@ local recruitedConversationActions = {
     praise = true,
 }
 
+local function commitMemoryList(actor, entry, staged)
+    local storage = snapshotStorage(actor, entry)
+    local saved = pcall(writeStable, actor, entry, staged)
+    if not saved then
+        restoreStorage(actor, entry, storage)
+        return false
+    end
+    states[actor] = staged
+    return true
+end
+
+function Commands.rememberStory(actor, entry, source, line)
+    local current = states[actor] or stateFor(actor, entry)
+    local staged = copyCommandState(current)
+    if not staged then return false end
+    SC.Relationship.rememberStory(staged, source, line)
+    return commitMemoryList(actor, entry, staged)
+end
+
+local function noteStoryTold(actor, entry, receipt)
+    local current = states[actor]
+    local staged = current and copyCommandState(current)
+    if staged and SC.Relationship.markStoryTold(staged, receipt) then
+        commitMemoryList(actor, entry, staged)
+    end
+end
+
 local function commitConversation(actor, entry, state, id, action, player)
     if recruitedConversationActions[action] and not state.recruited then
         return false, "not_recruited"
@@ -2482,8 +2509,14 @@ local function showConversation(actor, entry, state, id, action, player)
                     packetProof = speechReceipt and speechReceipt.packetProof,
                 })
             if not emitted then accepted = false end
-            if emitted and speechReceipt and SC.Recall then SC.Recall.note(actor,speechReceipt) end
-            if emitted and speechReceipt and SC.DeepBackground then SC.DeepBackground.commit(actor,speechReceipt) end
+            if emitted and speechReceipt then
+                if speechReceipt.storySource then
+                    noteStoryTold(actor, entry, speechReceipt)
+                else
+                    if SC.Recall then SC.Recall.note(actor, speechReceipt) end
+                    if SC.DeepBackground then SC.DeepBackground.commit(actor, speechReceipt) end
+                end
+            end
         end
         if action == "status" and accepted then
             callUI("refreshTalk", id)

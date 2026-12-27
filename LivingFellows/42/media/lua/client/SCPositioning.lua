@@ -1606,7 +1606,9 @@ function Positioning.beginConversation(actor, partner, options)
         stress = type(options) == "table" and tonumber(options.stress) or 0,
         expires = current + (type(options) == "table" and tonumber(options.timeoutMs)
             or utility.config("conversationHoldMs")),
-        posed = false,
+        posed = type(options) == "table" and options.stay == true,
+        -- An add-on's scene: stand where they are and look at the partner.
+        stay = type(options) == "table" and options.stay == true or nil,
         allowInPlaceReply = type(options) == "table"
             and (options.allowInPlaceReply == true or options.allowSeatedReply == true),
         onReady = type(options) == "table" and options.onReady or nil,
@@ -1658,6 +1660,14 @@ function Positioning.holdConversation(actor, action)
     return true
 end
 
+-- Who someone in a held conversation looks at from now on.
+function Positioning.turnConversation(actor, action, partner)
+    local conversation = Positioning.activeConversation(actor)
+    if not conversation or conversation.action ~= action or not U().isValidActor(partner) then return false end
+    conversation.partner = partner
+    return true
+end
+
 function Positioning.cancelConversation(actor, reason)
     local state = actor and states[actor] or nil
     local conversation = state and state.conversation or nil
@@ -1702,7 +1712,7 @@ local function updateConversation(actor, snapshot, posture)
     -- The preferred personal-space ring is for approaching from afar. Someone
     -- already beside the player can answer even when there is no room to step
     -- back, which is common near shelves, vehicles and other companions.
-    if partnerDistance > maximum or accessBlocked then
+    if (partnerDistance > maximum or accessBlocked) and not conversation.stay then
         if inPlace then return false, "conversation_waiting" end
         if not SC.Navigation or type(SC.Navigation.request) ~= "function"
             or type(SC.Navigation.conversationStandAccessible) ~= "function" then
@@ -1772,7 +1782,7 @@ local function updateConversation(actor, snapshot, posture)
         stressPosture = conversation.stress >= 72 and "shaken"
             or conversation.stress >= 42 and "uneasy" or "calm",
     })
-    if accepted then conversation.posed = true end
+    if accepted then conversation.posed, conversation.settled = true, true end
     return accepted == true, reason or (accepted and "conversation_facing" or "conversation_pose_rejected")
 end
 

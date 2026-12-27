@@ -36,6 +36,10 @@ times per second. For a move, escort, standoff or clear finish, Living Fellows
 writes the status, queues the event and runs the supplied callback. The callback
 can already read the ending. Event listeners run later.
 
+A scene plays its first beat on a later update. When it ends, the status is
+readable before `scene.finished` is queued and the callback runs. A successful
+`stopScene` runs the callback before it returns.
+
 A successful `stopMove`, `stopEscort` or `stopStandoff` runs the finish callback
 inside the stop call. Set your own state before stopping. Here `startWalk`
 returns the handle and a stop function, or nil and a refusal reason.
@@ -84,6 +88,7 @@ state.
 | --- | --- |
 | Definition rows, listeners, watch handles and callback closures | Add-on save data and sections, Notebook entries, scenario choice and progress, and Folk and group story state |
 | Moves and their recent endings, clears and their recent endings, open conversations | Pending spawn requests, retained spawn results and named people |
+| Scenes and their recent endings | Companion story memories and which ones have been told |
 | Recent escort and standoff endings | Active escorts and standoffs, which resume without their callback closures |
 | Recent protection endings, speech cooldowns and recognition counters | Active protections and outstanding opening holds, retained exchange receipts and pending recovery |
 
@@ -95,6 +100,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | If you may have missed | Read |
 | --- | --- |
 | `move.finished`, `move.reached` | `companions.moveStatus(handle)` |
+| `scene.finished` | `people.sceneStatus(handle)` |
 | `escort.finished` | `people.escortStatus(handle)` |
 | `standoff.finished` | `people.standoffStatus(handle)` |
 | `clear.finished` | `places.clearStatus(handle)` |
@@ -108,7 +114,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |
 | `relationship.changed`, `order.changed` | `companions.get(id)` |
 
-The status calls for walks, escorts, standoffs and clearings keep the last 32
+The status calls for walks, escorts, standoffs, scenes and clearings keep the last 32
 endings, in this session only. After a reload, use your own saved stage.
 
 `dialogue.closed`, `place.entered`, `job.started`, `job.finished`,

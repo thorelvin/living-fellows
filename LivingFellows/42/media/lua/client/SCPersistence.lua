@@ -1912,8 +1912,21 @@ function persistence.captureRecord(record, vehicleState, options)
         "$.personality.profile")
     if copyReason ~= nil then return nil, copyReason end
     local memories
-    memories, copyReason = copyList(personality.memories,
-        SC.Config.get("maxMemories"), "$.personality.memories")
+    local maxMemories = SC.Config.get("maxMemories")
+    local memoryLimit, ordinary = maxMemories, 0
+    if type(personality.memories) == "table" then
+        for _, memory in pairs(personality.memories) do
+            if type(memory) == "table" and memory.kind == "addon_story" then
+                memoryLimit = SC.Config.get("storyMemoryEntryLimit")
+            else
+                ordinary = ordinary + 1
+            end
+        end
+    end
+    if memoryLimit > maxMemories and ordinary > maxMemories then
+        return nil, "$.personality.memories exceeds the configured maximum for ordinary memories"
+    end
+    memories, copyReason = copyList(personality.memories, memoryLimit, "$.personality.memories")
     if copyReason ~= nil then return nil, copyReason end
     local background
     background, copyReason = stableCopy(personality.background, 4, 128,

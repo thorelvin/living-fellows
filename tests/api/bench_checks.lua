@@ -37,8 +37,12 @@ end
 local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.api14, "the bench did not register for API 1.4")
-check(#B.rows == 117 and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
-    "expected 117 bench rows including both definition status checks")
+check(#B.rows == 123 and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
+    "expected 123 bench rows including both definition status checks")
+for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
+    "lf.people.stopScene", "lf.companions.remember", "event scene.finished" }) do
+    check(B.cases[id] ~= nil, "story bench row missing: " .. id)
+end
 check(B.lf.isActive() and B.lf2.isActive(), "a bench handle is not active")
 check(type(SC_ADDON_KIT_EVENTS) == "function", "the event scheduler is missing")
 SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)

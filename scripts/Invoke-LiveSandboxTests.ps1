@@ -359,6 +359,9 @@ param(
     # Definition status (0.27.484): installs tests\api\fixtures\definition-status, floods the event queue behind
     # game.ready, reads the status rows and records the order of callback, return and event.
     [switch]$DefinitionProbe,
+    # Scenes, lines and memories (0.27.485). stage: play and interrupt scenes with real people, then save during one.
+    # resume: load that clone (-SeedSave); the memories are kept and the scene is gone.
+    [ValidateSet('', 'stage', 'resume')][string]$StoryProbe = '',
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -2519,6 +2522,7 @@ $config = @(
     ('addon_tools_mode=' + $AddonToolsProbe),
     ('order_chore_probe=' + $OrderChoreProbe.IsPresent.ToString().ToLowerInvariant()),
     ('definition_probe=' + $DefinitionProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('story_mode=' + $StoryProbe),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
     ('api_compat_probe=' + $ApiCompatProbe.IsPresent.ToString().ToLowerInvariant()),
     ('api_compat_removed=' + $ApiCompatRemoved.IsPresent.ToString().ToLowerInvariant()),
@@ -2757,6 +2761,7 @@ $manifest = [ordered]@{
     addonToolsProbe = $AddonToolsProbe
     orderChoreProbe = $OrderChoreProbe.IsPresent
     definitionProbe = $DefinitionProbe.IsPresent
+    storyProbe = $StoryProbe
     apiCompatProbe = $ApiCompatProbe.IsPresent
     apiCompatRemoved = $ApiCompatRemoved.IsPresent
     withAddons = @($addonMods.Keys | Sort-Object)
@@ -3367,7 +3372,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
-    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or
+    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or $StoryProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

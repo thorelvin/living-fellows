@@ -143,7 +143,7 @@ B.eventOrder = {
     "spawn.finished", "person.left", "person.died", "trip.departed", "trip.returned",
     "job.started", "job.finished", "activity.started", "activity.finished", "folk.met", "folk.recruited",
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
-    "place.entered", "clear.finished", "dialogue.closed", "standoff.finished",
+    "place.entered", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
     "scenario.started", "quest.dropped",
 }
 B.eventSpec = {
@@ -196,6 +196,8 @@ B.eventSpec = {
         may = { reason = S }, hint = "Tick 'Clear zombies' before Run all." },
     ["dialogue.closed"] = { since = "1.4", need = { id = S, name = S, reason = S },
         hint = "After Run all, close the bench conversation." },
+    ["scene.finished"] = { since = "1.4", need = { handle = S, outcome = S, beat = N },
+        may = { reason = S }, hint = "Run all plays and stops scenes with the bench companion." },
     ["standoff.finished"] = { since = "1.4", need = { handle = S, outcome = S, people = T, items = T },
         may = { reason = S }, hint = "Run all starts a standoff with the bench stranger and stops it." },
     ["scenario.started"] = { since = "1.4", need = { name = S, people = T },

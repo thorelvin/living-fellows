@@ -99,13 +99,18 @@ local function backgroundRows(state, kit)
     return rows
 end
 
-local function timeline(state)
+local function timeline(state, forReasons)
     local result = {}
     local memories = type(state.memories) == "table" and state.memories or {}
     local maximum = U().config("maxJournalMemories")
-    for index = #memories, math.max(1, #memories - maximum + 1), -1 do
+    local remaining = maximum
+    for index = #memories, 1, -1 do
+        if remaining <= 0 then break end
         local memory = memories[index]
-        local textValue = type(memory) == "table" and (SC.Relationship
+        local story = type(memory) == "table" and memory.kind == "addon_story"
+        local include = not (forReasons and story)
+        if include then remaining = remaining - 1 end
+        local textValue = include and type(memory) == "table" and (SC.Relationship
             and type(SC.Relationship.memoryText) == "function"
             and SC.Relationship.memoryText(memory) or tostring(memory.kind or "memory"))
         -- Back-to-back memories that read the same are one line, newest kept.
@@ -123,6 +128,12 @@ end
 
 local function reasons(state, memories)
     local result = {}
+    for index = 1, math.min(3, #memories) do
+        if memories[index].kind == "addon_story" then
+            memories = timeline(state, true)
+            break
+        end
+    end
     for index = 1, math.min(3, #memories) do result[#result + 1] = memories[index].text end
     if #result == 0 and (tonumber(state.timeTogetherMs) or 0) > 0 then
         result[1] = U().text("UI_SC_Journal_Reason_Time", "You have survived together for a while.")

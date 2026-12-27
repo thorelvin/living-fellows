@@ -93,6 +93,10 @@ local hooks = {
         if fn then Lifecycle.on("escort.finished", "api", fn)
         else Lifecycle.off("escort.finished", "api") end
     end,
+    ["scene.finished"] = function(fn)
+        if fn then Lifecycle.on("scene.finished", "api", fn)
+        else Lifecycle.off("scene.finished", "api") end
+    end,
     ["standoff.finished"] = function(fn)
         if fn then Lifecycle.on("standoff.finished", "api", fn)
         else Lifecycle.off("standoff.finished", "api") end
@@ -294,6 +298,18 @@ local function copyEscort(source)
     return talkFields(source, { id = source.id, handle = handle, outcome = source.outcome, reason = reason })
 end
 
+local sceneReasons = { danger_nearby = true, person_unavailable = true, person_busy = true,
+    person_too_far = true, player_too_far = true, player_unavailable = true, order_changed = true, scene_stopped = true }
+
+local function copyScene(source)
+    local handle, outcome, reason, beat = source.handle, source.outcome, source.reason, source.beat
+    if type(handle) ~= "string" or #handle == 0 or #handle > 64
+        or type(beat) ~= "number" or beat % 1 ~= 0 or beat < 0 or beat > 32 then return end
+    if outcome == "finished" and reason == nil or outcome == "interrupted" and sceneReasons[reason] then
+        return { handle = handle, outcome = outcome, reason = reason, beat = beat }
+    end
+end
+
 local standoffOutcomes = { paid = true, refused = true, fought = true, fled = true, interrupted = true }
 
 -- standoff.finished: the robbers' ids and what was set down as { type, count }.
@@ -359,6 +375,7 @@ local function copyPayload(name, source)
     if name == "move.reached" then return copyReached(source) end
     if name == "place.entered" then return copyPlace(source) end
     if name == "escort.finished" then return copyEscort(source) end
+    if name == "scene.finished" then return copyScene(source) end
     if name == "standoff.finished" then return copyStandoff(source) end
     if name == "scenario.started" then return copyScenario(source) end
     if name == "quest.dropped" then

@@ -42,6 +42,66 @@ See [Timing and recovery](timing.md) for move completion, stop callbacks and ses
 
 API 1.4 adds `moveTo`, `moveStatus`, `stopMove`, `order` and `emote`. An emote answers `companion_busy` while someone walks, loots, dresses or pauses between two actions. Try again a second later. A route may wait, play an emote or speak at each stop. Its handle lasts for the session. Downtime activities can set `priority` to `low`, `normal` or `high`. Omit it for `normal`.
 
+## Say one line
+
+With API 1.4, `lf.people.say(id, text)` makes one person say exactly that line.
+It works in danger, so it suits a warning. It answers `speech_cooldown` while
+that person's last line is still showing, and `person_busy` during a scene.
+
+## Play a scene
+
+With API 1.4, `lf.people.playScene` plays lines, emotes, pauses and thoughts in
+order. The people can be companions and your own strangers and Folk. Name one to
+four of them and write up to 32 beats:
+
+- `who` with `say`, `emote` or both. The others turn towards the speaker.
+- `think` shows a thought above the player. The player never speaks.
+- `wait` adds seconds after the beat, or is a pause by itself.
+
+Everyone in the scene stops what they are doing and stays until it ends. Then
+they carry on with the same order. The first beat plays once they have stopped,
+after four seconds at most. Someone in a chair stays seated, and someone in the
+way may still step aside to let another person past. A scene walks nobody
+together, so bring companions close with `moveTo` first. If the speaker is still
+showing another line, the beat waits until it is gone. Living Fellows starts no
+small talk while a scene runs.
+
+The scene ends at once when someone becomes unavailable, sees danger or answers
+an alarm, when the player starts a conversation with one of them or gives one an
+order, or when people move apart. While it runs, everyone must stay within 16 metres of the first person
+in alphabetical order, and the player within 30 metres of someone on the same
+floor. `lf.people.stopScene` also ends it.
+
+Every result's `beat` is the number of the last beat played. To carry on after an
+interruption, save the next one and pass it as `from` when the conditions allow a
+new scene. One past the last beat is fine: that scene finishes without a line.
+Scenes and their recent endings disappear on reload.
+
+```lua
+local gateBeats = {
+    { who = "jack", say = "You left the gate open." },
+    { who = "maria", say = "Then we'd better close it." },
+}
+
+local function playGateScene(lf, jack, maria, from, report)
+    return lf.people.playScene({ people = { jack = jack, maria = maria }, beats = gateBeats, from = from },
+        function(result)
+            report(result.outcome, result.beat + 1, result.reason)
+        end)
+end
+```
+
+## Give a companion a memory
+
+With API 1.4, `lf.companions.remember(id, text)` keeps a line for a recruited
+companion. Write it in their own words: "You came back for me at the bridge."
+The journal shows it, and they tell it the next time the player asks what they
+remember. It changes no trust, bond or mood. Use `lf.companions.adjust` for that.
+
+The text is saved in the language it was written in and stays if your add-on is
+removed. Each add-on can give one companion eight memories. A ninth replaces your
+oldest, and the same text again counts as your newest.
+
 ## Influence which zombies companions engage
 
 Define `lf.targets.define { name = "inside_pen", modDataKey = "yourmod_inside_pen", rule = "ignore" }` during registration. A match requires the exact mod-data key to be true. Use one add-on-owned key per rule. An ignore rule yields to close self-defence, and a priority rule yields to an active grab. The rules affect Living Fellows companions' choices. Let the game handle zombie targeting and navigation.

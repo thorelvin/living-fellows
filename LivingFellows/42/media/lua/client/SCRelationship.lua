@@ -293,6 +293,35 @@ function Relationship.recentMemory(state)
     return Relationship.memoryText(latestMemory(state))
 end
 
+function Relationship.rememberStory(state, source, line)
+    local memories, oldest, count, memory = state.memories, nil, 0, nil
+    for index, candidate in ipairs(memories) do
+        if type(candidate) == "table" and candidate.kind == "addon_story" and candidate.source == source then
+            oldest, count = oldest or index, count + 1
+            if candidate.text == line then
+                memory = table.remove(memories, index)
+                break
+            end
+        end
+    end
+    if not memory then
+        if count >= 8 then table.remove(memories, oldest) end
+        memory = { kind = "addon_story", text = line, source = source, impact = 0, praised = false }
+    end
+    memory.at = math.max(0, math.floor(U().nowMs()))
+    memories[#memories + 1] = memory
+end
+
+function Relationship.markStoryTold(state, receipt)
+    local memory = latestMemory(state, function(candidate)
+        return candidate.kind == "addon_story" and candidate.source == receipt.storySource
+            and candidate.text == receipt.storyText
+    end)
+    if not memory or memory.told == true then return false end
+    memory.told = true
+    return true
+end
+
 local function recordEvent(state, kind, changes)
     if type(state) ~= "table" or type(kind) ~= "string" then return nil end
     Relationship.initialize(nil, state)
@@ -311,7 +340,24 @@ local function recordEvent(state, kind, changes)
     local trustBefore, bondBefore = state.trust, state.bond
     state.memories[#state.memories + 1] = memory
     local maximum = U().config("maxMemories")
-    while #state.memories > maximum do table.remove(state.memories, 1) end
+    if #state.memories > maximum then
+        local count, oldest = 0, nil
+        for index = #state.memories, 1, -1 do
+            local candidate = state.memories[index]
+            if type(candidate) ~= "table" or candidate.kind ~= "addon_story" then
+                count = count + 1
+                if count > maximum then oldest = index; break end
+            end
+        end
+        if oldest then
+            for index = oldest, 1, -1 do
+                local candidate = state.memories[index]
+                if type(candidate) ~= "table" or candidate.kind ~= "addon_story" then
+                    table.remove(state.memories, index)
+                end
+            end
+        end
+    end
     state.trust = clamp((state.trust or 0) + (tonumber(changes.trust) or 0), 0, 100)
     state.bond = clamp((state.bond or 0) + (tonumber(changes.bond) or 0), 0, 100)
     state.morale = clamp((state.morale or 55) + (tonumber(changes.morale) or 0), 0, 100)
@@ -1219,11 +1265,20 @@ function Relationship.respond(action, actor, player, state, description)
         return varied(actor, "status." .. tostring(need),
             voiced(state, text(response[1], response[2])), nil, state), response[3], false
     elseif action == "memory" then
+        local story = latestMemory(state, function(candidate)
+            return candidate.kind == "addon_story" and candidate.told ~= true
+                and type(candidate.text) == "string" and candidate.text ~= ""
+        end)
+        if story then
+            return story.text, "undecided", false, nil, { storySource = story.source, storyText = story.text }
+        end
         if SC.Recall then
             local line,receipt=SC.Recall.prepare(actor,{force=true,player=player,salt="player_request"})
             if line then return line,"undecided",false,nil,receipt end
         end
-        local memory = latestMemory(state)
+        -- A story already told comes up again only when there is nothing else to say.
+        local memory = latestMemory(state, function(candidate) return candidate.kind ~= "addon_story" end)
+            or latestMemory(state)
         if type(memory) == "table" and memory.kind == "companion_died" then
             local subject = type(memory.subjectName) == "string"
                 and memory.subjectName or "someone from our group"
