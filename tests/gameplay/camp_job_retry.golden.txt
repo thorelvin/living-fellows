@@ -1634,6 +1634,9 @@ barricade | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | 
 barricade | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 barricade | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 barricade | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+barricade | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+barricade | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+barricade | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 barricade | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 barricade | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 barricade | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -3765,6 +3768,9 @@ build | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | fals
 build | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 build | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 build | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+build | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+build | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+build | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 build | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 build | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 build | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -6440,6 +6446,10 @@ camp_craft | passenger_read_interrupted | after-park -> 0 | 60000 | false | true
 camp_craft | passenger_read_interrupted | field-unhandled -> false
 camp_craft | passenger_read_interrupted | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 camp_craft | passenger_read_interrupted | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
+camp_craft | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | true | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+camp_craft | path_blocked:blocked_dynamic | field-unhandled -> false
+camp_craft | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+camp_craft | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | true | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 camp_craft | path_blocked:door | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | path_blocked:door | - | -
 camp_craft | path_blocked:door | field-unhandled -> false
 camp_craft | path_blocked:door | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -8738,6 +8748,9 @@ clean | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | fals
 clean | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 clean | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 clean | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+clean | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+clean | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+clean | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 clean | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 clean | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 clean | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -10869,6 +10882,9 @@ cook | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | false
 cook | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 cook | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 cook | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+cook | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+cook | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+cook | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
 cook | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | path_blocked:door | - | -
 cook | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | path_blocked:door | - | -
 cook | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | path_blocked:door | - | -
@@ -12999,6 +13015,9 @@ craft_supply | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false
 craft_supply | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 craft_supply | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 craft_supply | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+craft_supply | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+craft_supply | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+craft_supply | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 craft_supply | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 craft_supply | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 craft_supply | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -15139,6 +15158,9 @@ farm | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | false
 farm | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 farm | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 farm | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+farm | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+farm | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+farm | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 farm | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 farm | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 farm | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -17269,6 +17291,9 @@ fetch | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | fals
 fetch | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 fetch | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 fetch | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+fetch | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+fetch | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+fetch | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 fetch | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 fetch | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 fetch | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -19399,6 +19424,9 @@ forage | panic_prevents_sleep | sixth -> 0 | 60000 | false | true | false | true
 forage | passenger_read_interrupted | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 forage | passenger_read_interrupted | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 forage | passenger_read_interrupted | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+forage | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | true | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+forage | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+forage | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | true | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
 forage | path_blocked:door | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | path_blocked:door | - | -
 forage | path_blocked:door | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | path_blocked:door | - | -
 forage | path_blocked:door | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | path_blocked:door | - | -
@@ -21530,6 +21558,9 @@ gather_materials | panic_prevents_sleep | sixth -> 6 | 320000 | false | false | 
 gather_materials | passenger_read_interrupted | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | passenger_read_interrupted | - | -
 gather_materials | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | passenger_read_interrupted | - | -
 gather_materials | passenger_read_interrupted | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | passenger_read_interrupted | - | -
+gather_materials | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:blocked_dynamic | - | -
+gather_materials | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:blocked_dynamic | - | -
+gather_materials | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:blocked_dynamic | - | -
 gather_materials | path_blocked:door | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:door | - | -
 gather_materials | path_blocked:door | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:door | - | -
 gather_materials | path_blocked:door | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:door | - | -
@@ -23660,6 +23691,9 @@ generator_service | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | 
 generator_service | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 generator_service | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 generator_service | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+generator_service | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+generator_service | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+generator_service | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 generator_service | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 generator_service | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 generator_service | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -25790,6 +25824,9 @@ inflate_tires | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | fals
 inflate_tires | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 inflate_tires | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 inflate_tires | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+inflate_tires | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+inflate_tires | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+inflate_tires | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 inflate_tires | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 inflate_tires | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 inflate_tires | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -27920,6 +27957,9 @@ preserve | panic_prevents_sleep | sixth -> 6 | 180000 | true | true | false | tr
 preserve | passenger_read_interrupted | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 preserve | passenger_read_interrupted | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 preserve | passenger_read_interrupted | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+preserve | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+preserve | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+preserve | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
 preserve | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | path_blocked:door | - | -
 preserve | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | path_blocked:door | - | -
 preserve | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | path_blocked:door | - | -
@@ -30054,6 +30094,9 @@ production | panic_prevents_sleep | sixth -> 6 | 320000 | false | false | false 
 production | passenger_read_interrupted | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | passenger_read_interrupted | - | -
 production | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | passenger_read_interrupted | - | -
 production | passenger_read_interrupted | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | passenger_read_interrupted | - | -
+production | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:blocked_dynamic | - | -
+production | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:blocked_dynamic | - | -
+production | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:blocked_dynamic | - | -
 production | path_blocked:door | after-park -> 7 | 600000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:door | - | -
 production | path_blocked:door | first -> 1 | 10000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:door | - | -
 production | path_blocked:door | sixth -> 6 | 320000 | false | false | false | true | false | - | - | true | running | false | true | 0 | path_blocked:door | - | -
@@ -32184,6 +32227,9 @@ radio_work | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false |
 radio_work | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 radio_work | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 radio_work | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+radio_work | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+radio_work | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+radio_work | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 radio_work | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 radio_work | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 radio_work | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -34317,6 +34363,9 @@ refuel_generator | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | f
 refuel_generator | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 refuel_generator | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 refuel_generator | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+refuel_generator | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+refuel_generator | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+refuel_generator | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 refuel_generator | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 refuel_generator | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 refuel_generator | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -36448,6 +36497,9 @@ refuel_vehicle | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | fal
 refuel_vehicle | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 refuel_vehicle | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 refuel_vehicle | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+refuel_vehicle | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+refuel_vehicle | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+refuel_vehicle | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 refuel_vehicle | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 refuel_vehicle | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 refuel_vehicle | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -38578,6 +38630,9 @@ repair | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | fal
 repair | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 repair | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 repair | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+repair | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+repair | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+repair | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 repair | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 repair | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 repair | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -40708,6 +40763,9 @@ replace_bandage | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | fa
 replace_bandage | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 replace_bandage | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 replace_bandage | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+replace_bandage | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+replace_bandage | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+replace_bandage | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 replace_bandage | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 replace_bandage | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 replace_bandage | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -42842,6 +42900,9 @@ sort | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false | false
 sort | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 sort | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 sort | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+sort | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+sort | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+sort | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 sort | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 sort | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 sort | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -44972,6 +45033,9 @@ sort_floor | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false |
 sort_floor | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 sort_floor | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 sort_floor | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+sort_floor | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+sort_floor | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+sort_floor | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 sort_floor | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 sort_floor | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 sort_floor | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -47102,6 +47166,9 @@ stack_logs | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false |
 stack_logs | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 stack_logs | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 stack_logs | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+stack_logs | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+stack_logs | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+stack_logs | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 stack_logs | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 stack_logs | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 stack_logs | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -49776,6 +49843,10 @@ trap | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | fa
 trap | passenger_read_interrupted | field-unhandled -> false
 trap | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 trap | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+trap | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+trap | path_blocked:blocked_dynamic | field-unhandled -> false
+trap | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+trap | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
 trap | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | false | 0 | path_blocked:door | - | -
 trap | path_blocked:door | field-unhandled -> false
 trap | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | false | 0 | path_blocked:door | - | -
@@ -52617,6 +52688,10 @@ trap_supply | passenger_read_interrupted | after-park -> 0 | 60000 | false | tru
 trap_supply | passenger_read_interrupted | field-unhandled -> false
 trap_supply | passenger_read_interrupted | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 trap_supply | passenger_read_interrupted | sixth -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+trap_supply | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | true | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+trap_supply | path_blocked:blocked_dynamic | field-unhandled -> false
+trap_supply | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
+trap_supply | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | true | true | false | true | 2000 | true | pending | false | false | 0 | path_blocked:blocked_dynamic | - | -
 trap_supply | path_blocked:door | after-park -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | path_blocked:door | - | -
 trap_supply | path_blocked:door | field-unhandled -> false
 trap_supply | path_blocked:door | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | path_blocked:door | - | -
@@ -54915,6 +54990,9 @@ unload_vehicle | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | fal
 unload_vehicle | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 unload_vehicle | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 unload_vehicle | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+unload_vehicle | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+unload_vehicle | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+unload_vehicle | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 unload_vehicle | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 unload_vehicle | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 unload_vehicle | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -57058,6 +57136,9 @@ wash_dressings | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | fal
 wash_dressings | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 wash_dressings | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 wash_dressings | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+wash_dressings | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+wash_dressings | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+wash_dressings | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 wash_dressings | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 wash_dressings | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 wash_dressings | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
@@ -59188,6 +59269,9 @@ wash_vehicle | panic_prevents_sleep | sixth -> 6 | 320000 | true | false | false
 wash_vehicle | passenger_read_interrupted | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
 wash_vehicle | passenger_read_interrupted | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | passenger_read_interrupted | - | -
 wash_vehicle | passenger_read_interrupted | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | passenger_read_interrupted | - | -
+wash_vehicle | path_blocked:blocked_dynamic | after-park -> 6 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+wash_vehicle | path_blocked:blocked_dynamic | first -> 0 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
+wash_vehicle | path_blocked:blocked_dynamic | sixth -> 5 | 2000 | false | true | false | true | false | true | 2000 | true | pending | false | true | 0 | path_blocked:blocked_dynamic | - | -
 wash_vehicle | path_blocked:door | after-park -> 7 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -
 wash_vehicle | path_blocked:door | first -> 1 | 10000 | false | true | false | true | false | true | 10000 | true | pending | false | true | 0 | path_blocked:door | - | -
 wash_vehicle | path_blocked:door | sixth -> 6 | 180000 | true | true | false | true | true | true | 180000 | true | pending | false | true | 0 | path_blocked:door | - | -

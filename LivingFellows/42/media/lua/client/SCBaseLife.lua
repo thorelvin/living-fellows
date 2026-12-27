@@ -547,6 +547,10 @@ function BaseLife.normalizeJobPreservationTarget(source)
     }
 end
 
+-- After three short pauses, use the ordinary long retry interval until the
+-- route clears. This budget travels with the job across claims and reloads.
+local DYNAMIC_BLOCK_LIMIT = 4
+
 local function normalizeJob(source)
     if type(source) ~= "table" or not validId(source.id, "job:") then return nil end
     local kind = SC.CampJobs.canonicalType(source.type)
@@ -578,6 +582,7 @@ local function normalizeJob(source)
     end
     local explicitHaul = source.type ~= kind and type(target) == "table"
         and (type(target.sourceCategory) == "string" or type(target.destinationCategory) == "string")
+    local dynamicBlocks = integer(source.dynamicBlocks, 0, 0, DYNAMIC_BLOCK_LIMIT)
     return {
         id = source.id, type = kind, priority = integer(source.priority, 3, 1, 5),
         state = state, target = savedTarget,
@@ -598,6 +603,7 @@ local function normalizeJob(source)
         reservedBy = nil, leaseUntil = 0, blocker = source.blocker ~= nil
             and cleanText(source.blocker, "blocked", 160) or nil,
         attempts = integer(source.attempts, 0, 0, 1000),
+        dynamicBlocks = dynamicBlocks > 0 and dynamicBlocks or nil,
         haulScanChanges = integer(source.haulScanChanges, 0, 0, 3),
         navigationRecovery = stableCopy(source.navigationRecovery, 3, { count = 32 }),
         fullAlertSpoken = source.fullAlertSpoken == true,
@@ -5987,34 +5993,42 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
         if not retryFloor then transientDelay = animalDelay end
     end
     -- Storage-full and missing-floor warnings above already said their piece.
-    if worker ~= nil and not storageFull and not transientDelay
+    local crowd = SC.CampJobs.matchRetryRule("crowd", job, blocker, policy)
+    if worker ~= nil and not storageFull and not transientDelay and not crowd
         and not (policy.floorStorage and (job.blocker == "floor_storage_missing"
             or job.blocker == "floor_trash_pile_missing"))
         and SC.WorkVoice and type(SC.WorkVoice.jobEvent) == "function" then
         pcall(SC.WorkVoice.jobEvent, "blocked", job, worker)
     end
-    job.attempts = transientDelay and 0 or (job.attempts or 0) + 1
-    -- Nothing a worker does can bring the object back, so stop pulling them off
-    -- other work to look. The player can still retry or cancel it.
-    local _, _, parkNow, _, _, rearmed = operations.retryVerdict(job, job.blocker, "forcePark")
-    if parkNow then
-        job.attempts = U().config("baseJobParkAfterFailures")
-    end
-    if rearmed then job.navigationRecovery.rearmed = nil end
-    if BaseLife.noteJobNavigationFailure then BaseLife.noteJobNavigationFailure(job, worker) end
     job.updatedAt = now()
-    -- Safe ordinary work gets one attempt per longer pause after exhausting
-    -- its initial failure budget. Keep the attempt count: neither this retry
-    -- nor a reload starts another burst of six attempts.
-    local delay = math.max(1000, integer(retryMs, U().config("baseJobRetryMs")))
-    if transientDelay then
-        job.retryAt = now() + math.max(delay, transientDelay)
-    elseif operations.parkedJobAutoRetries(job) then
-        job.retryAt = now() + math.max(delay, U().config("baseJobBlockedRetryMs"))
+    if crowd then
+        job.dynamicBlocks = math.min(DYNAMIC_BLOCK_LIMIT, (job.dynamicBlocks or 0) + 1)
+        local delay = job.dynamicBlocks < DYNAMIC_BLOCK_LIMIT and crowd.delayMs
+            or U().config("baseJobBlockedRetryMs")
+        job.retryAt = job.updatedAt + delay
     else
-        local cap = math.max(delay, U().config("baseJobRetryMaxMs"))
-        local backoff = math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
-        job.retryAt = now() + math.max(retryFloor or 0, backoff)
+        job.dynamicBlocks = nil
+        job.attempts = transientDelay and 0 or (job.attempts or 0) + 1
+        -- Nothing a worker does can bring the object back, so stop pulling them off
+        -- other work to look. The player can still retry or cancel it.
+        local _, _, parkNow, _, _, rearmed = operations.retryVerdict(job, job.blocker, "forcePark")
+        if parkNow then
+            job.attempts = U().config("baseJobParkAfterFailures")
+        end
+        if rearmed then job.navigationRecovery.rearmed = nil end
+        if BaseLife.noteJobNavigationFailure then BaseLife.noteJobNavigationFailure(job, worker) end
+        -- Safe ordinary work gets one attempt per longer pause after exhausting
+        -- its initial failure budget. Keep the attempt count across reloads.
+        local delay = math.max(1000, integer(retryMs, U().config("baseJobRetryMs")))
+        if transientDelay then
+            job.retryAt = now() + math.max(delay, transientDelay)
+        elseif operations.parkedJobAutoRetries(job) then
+            job.retryAt = now() + math.max(delay, U().config("baseJobBlockedRetryMs"))
+        else
+            local cap = math.max(delay, U().config("baseJobRetryMaxMs"))
+            local backoff = math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
+            job.retryAt = now() + math.max(retryFloor or 0, backoff)
+        end
     end
     if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
         SC.Diagnostics.report("base-job", job.id,
@@ -6032,6 +6046,7 @@ function BaseLife.noteJobStorageProgress(id, actorId)
     if not job or job.reservedBy ~= actorId then return false, "job_not_owned" end
     job.fullAlertSpoken = false
     job.haulScanChanges = 0
+    job.dynamicBlocks = nil
     return true
 end
 
@@ -6317,6 +6332,7 @@ function BaseLife.retryJob(id)
     end
     job.state, job.retryAt, job.blocker = "pending", 0, nil
     job.attempts, job.haulScanChanges, job.updatedAt = 0, 0, now()
+    job.dynamicBlocks = nil
     if type(job.navigationRecovery) == "table" then
         job.navigationRecovery.generation, job.navigationRecovery.changed = 1, false
         job.navigationRecovery.rearmed = nil

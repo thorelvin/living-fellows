@@ -545,6 +545,7 @@ owner_unknown
 pain_prevents_sleep
 panic_prevents_sleep
 passenger_read_interrupted
+path_blocked:blocked_dynamic
 path_blocked:door
 patient_already_treated
 patient_no_longer_alive

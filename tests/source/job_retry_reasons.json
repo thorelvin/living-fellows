@@ -1721,6 +1721,9 @@
     "passenger_read_interrupted": [
       "client/SCDowntime.lua"
     ],
+    "path_blocked:blocked_dynamic": [
+      "shared/SCCampJobs.lua"
+    ],
     "path_blocked:door": [
       "shared/SCCampJobs.lua"
     ],

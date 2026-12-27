@@ -2,9 +2,11 @@
 -- Disposable camp clone. API 1.4 scenes, lines and memories (0.27.485) in the
 -- real game, used as a story add-on would. stage: brings two companions
 -- together, adds a stranger, plays a scene and measures who faces whom, ends
--- four more scenes (stopped, player away, a zombie, the player's own Talk),
--- gives a companion memories and saves during a scene. resume loads that clone:
--- the scene is gone, the memories are not.
+-- six more scenes (stopped, player away, an order, a group order, a zombie, the
+-- player's own Talk), asks for one in the middle of a walk, tries add-on orders
+-- in the middle of one, plays one with an escorted stranger and one alone 18 m
+-- away through a pause, gives a companion memories and saves during a scene.
+-- resume loads that clone: the scene is gone, the memories are not.
 local Probe = {}
 local CONFIG_FILE = "LivingFellowsHarness/config.ini"
 local FIRST, SECOND = "You came back for me at the bridge.", "You gave me your last tin of beans."
@@ -26,12 +28,13 @@ local function configured(key)
 end
 
 local mode = configured("story_mode")
-local lf, saved, why
+local lf, saved, why, rival
 local spoken, thoughts, emotes, order = {}, {}, {}, {}
 if mode == "stage" or mode == "resume" then
     local SC = LivingFellows
     lf, why = SC.API.addon({ id = "live.story", name = "Story probe", version = "1", api = "1.4" })
     if lf then
+        rival = SC.API.addon({ id = "live.rival", name = "Story probe rival", version = "1", api = "1.4" })
         saved, why = lf.save.data({ first = "", second = "", handle = "" })
         lf.events.on("scene.finished", function(data) order[#order + 1] = "event " .. data.outcome end)
         -- Pass-through observers: what was really said, thought and played.
@@ -89,6 +92,22 @@ local function clearSquares(U, actor, nearest, farthest)
     end
     table.sort(found, function(a, b) return a.distance < b.distance end)
     return found
+end
+
+-- A free square this far off that they can walk to, also round a corner.
+local function walkableSquare(SC, actor, nearest, farthest)
+    local U, from = SC.GameplayUtil, SC.GameplayUtil.squareOf(actor)
+    for distance = farthest, nearest, -1 do
+        for turn = 0, 15 do
+            local angle = turn * math.pi / 8
+            local square = getCell():getGridSquare(from:getX() + math.floor(distance * math.cos(angle) + 0.5),
+                from:getY() + math.floor(distance * math.sin(angle) + 0.5), from:getZ())
+            if square and U.isSquareFree(square) then
+                local path = SC.Navigation.findPath(from, square, { nodeBudget = 256, reachabilityOnly = true })
+                if type(path) == "table" and #path > 1 then return square end
+            end
+        end
+    end
 end
 
 -- 1 looks straight at the target, -1 straight away.
@@ -316,7 +335,8 @@ function Probe.step(H, current, check, result, setPhase)
             local decision = SC.Decision.peek(actorOf(id)) or {}
             local doing = decision.currentKey == "crowd_yield" and "crowd_yield" or tostring(decision.current)
             if doing == "crowd_yield" then aside, s.asideAt = true, current end
-            if beat and beat > 0 and not s.ending then s.doing[doing] = (s.doing[doing] or 0) + 1 end
+            -- What someone last decided stands until their next turn, so the first second still shows the old work.
+            if s.beats[1] and current - s.beats[1] >= 1000 and not s.ending then s.doing[doing] = (s.doing[doing] or 0) + 1 end
         end
         aside = aside or current - (s.asideAt or 0) < 1000
         local turns = { [1] = { s.a, s.b }, [2] = { s.b, s.a }, [5] = { s.c, s.b } }
@@ -478,6 +498,222 @@ function Probe.step(H, current, check, result, setPhase)
             and #spoken == s.linesBefore + 1 and spoken[#spoken].line == "It's only the wind.",
             describe(s.resumed) .. ", " .. (#spoken - s.linesBefore) .. " line(s)")
         lf.companions.order(s.a, "stay")
+        return go("squad")
+    end
+
+    -- One order to the whole group ends a scene as an order to one of them does.
+    if H.phase == "story_squad" then
+        if not s.squadSent then
+            if age() < 3000 then return end
+            if not s.grouped then
+                s.grouped = SC.Commands.issue(s.a, "set_group", { group = "Story" }, player)
+                    and SC.Commands.issue(s.b, "set_group", { group = "Story" }, player)
+                if not s.grouped then return fail("squad", "the group was refused") end
+            end
+            if not started("squad") then return end
+            if not beatPlayed() then
+                if s.ending or age() > 60000 then fail("squad", describe(s.ending)) end
+                return
+            end
+            s.squadSent = current
+            s.obeyed = { SC.Commands.issueGroup("Story", "follow", nil, player) }
+            return
+        end
+        if not s.ending and current - s.squadSent < 8000 then return end
+        local first, second = SC.Commands.peek(actorOf(s.a)).order, SC.Commands.peek(actorOf(s.b)).order
+        check("story_group_order_ends_scene", s.ending and s.ending.reason == "order_changed" and s.ending.beat == 1
+            and neverSaid() and s.obeyed[1] == true and first == "follow" and second == "follow",
+            describe(s.ending) .. ", accepted " .. tostring(s.obeyed[1]) .. "/" .. tostring(s.obeyed[2])
+            .. ", orders " .. tostring(first) .. ", " .. tostring(second))
+        if s.ending == nil then lf.people.stopScene(s.handle) end
+        lf.companions.order(s.a, "stay")
+        lf.companions.order(s.b, "stay")
+        return go("walk")
+    end
+
+    -- Someone on the way somewhere is left alone. In a scene, only the player's order counts, and is told once.
+    if H.phase == "story_walk" then
+        local actor = actorOf(s.b)
+        local scene = { people = { ben = s.b }, beats = { { wait = 55 } } }
+        if not s.walk then
+            if age() < 3000 then return end
+            local spots = clearSquares(U, actor, 5, 9)
+            local goal = spots[#spots] and spots[#spots].square
+            if not goal then
+                -- People in the camp move about, so the way can open again.
+                if age() > 45000 then fail("walk", "no free line of five squares") end
+                return
+            end
+            s.goal = { x = goal:getX(), y = goal:getY(), z = goal:getZ() }
+            s.walkFrom, s.walkEnding, s.ending = { actor:getX(), actor:getY() }, nil, nil
+            s.walk, s.walkWhy = lf.companions.moveTo(s.b, s.goal, function(data) s.walkEnding = data end)
+            if not s.walk and age() > 60000 then fail("walk", "moveTo refused: " .. tostring(s.walkWhy)) end
+            return
+        end
+        if not s.asked then
+            local gone = math.sqrt((actor:getX() - s.walkFrom[1]) ^ 2 + (actor:getY() - s.walkFrom[2]) ^ 2)
+            if gone < 1 and not s.walkEnding and age() < 30000 then return end
+            s.asked = { lf.people.playScene(scene) }
+            s.askedRival = { rival.companions.moveTo(s.b, s.goal) }
+            s.onTheWay = s.walkEnding == nil and SC.Commands.peek(actor).order == "move_to"
+            return
+        end
+        if not s.walkEnding and age() < 60000 then return end
+        if not s.handle then
+            check("story_walk_refuses_scene", s.onTheWay and s.asked[1] == nil and s.asked[2] == "person_busy"
+                and s.askedRival[2] == "companion_busy" and s.walkEnding and s.walkEnding.outcome == "arrived",
+                "asked on the way: " .. tostring(s.asked[1] or s.asked[2]) .. ", the walk ended "
+                .. tostring(s.walkEnding and s.walkEnding.outcome) .. "/" .. tostring(s.walkEnding and s.walkEnding.reason))
+            s.endings = 0
+            local reason
+            s.handle, reason = lf.people.playScene(scene, function(data) s.ending, s.endings = data, s.endings + 1 end)
+            if not s.handle then return fail("walk", "playScene after the walk refused: " .. tostring(reason)) end
+            s.begunAt = current
+            return
+        end
+        if not s.addonsAsked then
+            if current - s.begunAt < 5000 then return end
+            local serial = SC.Commands.peek(actor).commandSerial
+            s.addonsAsked = {}
+            for _, addon in ipairs({ lf, rival }) do
+                s.addonsAsked[#s.addonsAsked + 1] = tostring(select(2, addon.companions.moveTo(s.b, s.goal)))
+                s.addonsAsked[#s.addonsAsked + 1] = tostring(select(2, addon.companions.order(s.b, "guard")))
+                s.addonsAsked[#s.addonsAsked + 1] = tostring(select(2, addon.companions.emote(s.b, "wavehi")))
+            end
+            s.leftAlone = s.ending == nil and SC.Commands.peek(actor).commandSerial == serial
+            return
+        end
+        if not s.playerOrder then
+            if current - s.begunAt < 9000 then return end
+            s.leftAlone = s.leftAlone and s.ending == nil
+            s.playerOrder = { SC.Commands.issue(s.b, "follow", nil, player) }
+            s.orderAt = current
+            return
+        end
+        if current - s.orderAt < 5000 then return end
+        local answers = table.concat(s.addonsAsked, " ")
+        check("story_only_player_orders", s.leftAlone and answers == string.rep("companion_busy ", 5) .. "companion_busy"
+            and s.playerOrder[1] == true and s.endings == 1 and s.ending.reason == "order_changed"
+            and SC.Commands.peek(actor).order == "follow", "add-ons: " .. answers .. "; left alone "
+            .. tostring(s.leftAlone) .. "; the player's Follow: " .. describe(s.ending) .. ", told " .. s.endings .. " time(s)")
+        if not s.ending then lf.people.stopScene(s.handle) end
+        lf.companions.order(s.b, "stay")
+        return go("escorted")
+    end
+
+    -- Under escort the stranger is marked recruited, but is still this add-on's alone. They stand still for its
+    -- scene while the player walks on, and follow again afterwards.
+    if H.phase == "story_escorted" then
+        if age() < 3000 then return end
+        local from, actor = U.squareOf(player), actorOf(s.c)
+        if not s.escort then
+            s.escort, s.escortWhy = lf.people.escort(s.c, { at = { x = from:getX() + 60, y = from:getY(), z = 0 }, radius = 4, hours = 4 })
+            if not s.escort and age() > 60000 then fail("escorted", "escort refused: " .. tostring(s.escortWhy)) end
+            return
+        end
+        if not s.handle then
+            if U.distance(actor, player) > 12 and age() < 60000 then return end
+            local marked = SC.Registry.byId(s.c).recruited == true
+            local taken, takenWhy = rival.people.playScene({ people = { carl = s.c }, beats = { { wait = 1 } } })
+            local heard, heardWhy = rival.people.say(s.c, "I do what anybody says.")
+            check("story_escorted_is_ours", marked and not taken and takenWhy == "person_not_found" and not heard
+                and heardWhy == "person_not_found", "marked recruited " .. tostring(marked)
+                .. "; another add-on: " .. tostring(taken or takenWhy) .. ", " .. tostring(heard or heardWhy))
+            if taken then rival.people.stopScene(taken) end
+            s.ending, s.endedAt = nil, nil
+            local reason
+            s.handle, reason = lf.people.playScene({ people = { carl = s.c }, beats = { { wait = 12 } } },
+                function(data) s.ending = data end)
+            if not s.handle then return fail("escorted", "its own scene refused: " .. tostring(reason)) end
+            s.begunAt = current
+            return
+        end
+        if not s.walkedOn then
+            if current - s.begunAt < 4500 then return end
+            local spot = walkableSquare(SC, actor, 9, 14)
+            if not spot then return fail("escorted", "nowhere to walk to 9 to 14 m off") end
+            s.stoodAt = { actor:getX(), actor:getY() }
+            place(player, spot)
+            s.walkedOn = current
+            return
+        end
+        local strayed = math.sqrt((actor:getX() - s.stoodAt[1]) ^ 2 + (actor:getY() - s.stoodAt[2]) ^ 2)
+        if not s.ending then
+            s.strayed, s.gap = strayed, U.distance(actor, player)
+            if current - s.begunAt < 60000 then return end
+        end
+        local gap = U.distance(actor, player)
+        if s.ending and not s.endedAt then s.endedAt = current end
+        if s.ending and gap > 5 and current - s.endedAt < 40000 then return end
+        check("story_escorted_scene", s.ending and s.ending.outcome == "finished" and s.strayed < 1 and s.gap > 7
+            and gap <= 5 and lf.people.escortStatus(s.escort) == "pending", describe(s.ending)
+            .. string.format(", moved %.1f m in the scene with the player %.1f m off, then came to %.1f m; escort ", s.strayed or -1,
+                s.gap or -1, gap) .. tostring(lf.people.escortStatus(s.escort)))
+        lf.people.stopEscort(s.escort)
+        return go("far")
+    end
+
+    -- Alone and eighteen metres from the player, with a pause in the middle of the wait.
+    if H.phase == "story_far" then
+        local actor = actorOf(s.a)
+        if not s.farFrom then
+            if age() < 3000 then return end
+            local from, best = U.squareOf(actor), nil
+            for dx = -19, 19 do
+                for dy = -19, 19 do
+                    local square = getCell():getGridSquare(from:getX() + dx, from:getY() + dy, from:getZ())
+                    local distance = math.sqrt(dx * dx + dy * dy)
+                    if square and distance > 17.3 and distance < 19 and U.isSquareFree(square) then best = best or square end
+                end
+            end
+            if not best then return fail("far", "no free square 18 m away") end
+            s.farFrom = U.squareOf(player)
+            place(player, best)
+            s.held, s.beginHeld = 0, SC.Positioning.beginConversation
+            SC.Positioning.beginConversation = function(who, partner, options)
+                if who == actor and options and options.action == "addon_scene" then s.held = s.held + 1 end
+                return s.beginHeld(who, partner, options)
+            end
+            return
+        end
+        if not s.handle then
+            s.ending, s.endedAt, s.held = nil, nil, 0
+            local reason
+            s.handle, reason = lf.people.playScene({ people = { anna = s.a }, beats = { { wait = 12 } } },
+                function(data) s.ending = data end)
+            if not s.handle and age() > 60000 then fail("far", "playScene refused: " .. tostring(reason)) end
+            s.stood = { x = actor:getX(), y = actor:getY() }
+            return
+        end
+        if s.ending and not s.endedAt then s.endedAt = current end
+        if not s.waitFrom then
+            if beatPlayed() then s.waitFrom = current
+            elseif s.ending or age() > 60000 then fail("far", describe(s.ending)) end
+            return
+        end
+        if not s.pausedAt then
+            if current - s.waitFrom < 5000 then return end
+            s.pausedAt = current
+            setGameSpeed(0)
+            return
+        end
+        if not s.resumedAt then
+            if current - s.pausedAt < 20000 then return end
+            s.wasPaused, s.endedInPause = isGamePaused(), s.ending ~= nil
+            setGameSpeed(1)
+            s.resumedAt = current
+            return
+        end
+        if not s.ending and current - s.resumedAt < 30000 then return end
+        local played = (s.endedAt or current) - s.waitFrom - (s.resumedAt - s.pausedAt)
+        local moved = math.sqrt((actor:getX() - s.stood.x) ^ 2 + (actor:getY() - s.stood.y) ^ 2)
+        SC.Positioning.beginConversation = s.beginHeld
+        check("story_far_stays", s.held == 1 and moved < 0.6, string.format("%.1f m from the player, held %d time(s), moved %.1f m",
+            U.distance(actor, player) or -1, s.held, moved))
+        check("story_pause", s.wasPaused == true and not s.endedInPause and s.ending and s.ending.outcome == "finished"
+            and played > 13800 and played < 17000, string.format("twelve seconds of waiting and the pace took %.1f s of play over a %.1f s pause, %s",
+            played / 1000, (s.resumedAt - s.pausedAt) / 1000, describe(s.ending)))
+        place(player, s.farFrom)
         return go("danger")
     end
 

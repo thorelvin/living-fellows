@@ -185,7 +185,7 @@ local function arrive(actor)
     held[actor] = states[actor].commandSerial
 end
 local function step()
-    Control.pulse(clock)
+    Control.pulse()
     drain()
 end
 local function lastIssued(x, y)

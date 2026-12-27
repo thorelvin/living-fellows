@@ -314,7 +314,7 @@ local function checkPerson(owner, id, seen)
     end
     local actor = record.actor
     if not actor or U().isDead(actor) then return nil, "person_not_found" end
-    if byPerson[id] or record.personLeaving == true
+    if byPerson[id] or record.personLeaving == true or SC.AddonScenes and SC.AddonScenes.hasPerson(id)
         or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
         return nil, "person_busy"
     end

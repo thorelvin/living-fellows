@@ -180,6 +180,11 @@ function U.activeNowMs()
     return activeClockAt
 end
 
+-- For time the player should get in full: it stands still while the game is paused.
+function U.playMs()
+    return activeClockAt or U.nowMs()
+end
+
 function U.config(key)
     return SC.Config.get(key)
 end

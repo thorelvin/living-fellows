@@ -83,6 +83,13 @@ function SC_TEST_RETRY_FIXTURE()
     assert(created, tostring(base))
     assert(Life.assign(F.worker, "generalist", true))
     local animalDocument = assert(Life.animalDocument())
+    local cleanDocument = assert(Life.export())
+
+    function F.resetDocument()
+        assert(Life.restore(cleanDocument))
+        base, animalDocument = assert(Life.active()), assert(Life.animalDocument())
+        F.clock = 100000
+    end
 
     function F.prepare(kind, reason, attempts, options)
         SC_TEST_CLOCK = F.clock
@@ -150,6 +157,11 @@ function SC_TEST_RETRY_FIXTURE()
     function F.priorityAt(clock)
         SC_TEST_CLOCK = clock
         return Life.priorityWorkFor(F.worker) == F.job
+    end
+
+    function F.reclaim(clock)
+        SC_TEST_CLOCK = clock
+        return Life.claimJob(F.worker, function(candidate) return candidate == F.job end)
     end
 
     return F

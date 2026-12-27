@@ -138,6 +138,13 @@ robbing["sc-stranger"] = nil
 local walkIn = menuFor(stranger)
 assert(#walkIn.options == 3 and walkIn.options[3].name == "Alpha" and #child(walkIn, 3).options == 1,
     "a stranger saw another add-on's interaction")
+-- During an escort the stranger is marked recruited, but only its own add-on's actions apply.
+SC.PeopleEscort = { isEscorted = function(record) return record.id == "sc-stranger" end }
+entries["sc-stranger"].recruited = true
+local withEscort = menuFor(stranger)
+assert(#withEscort.options == 3 and withEscort.options[3].name == "Alpha",
+    "an escorted stranger took another add-on's interactions")
+entries["sc-stranger"].recruited, SC.PeopleEscort = false, nil
 local target = child(walkIn, 3).options[1]
 local localFolk = menuFor(folk)
 assert(#localFolk.options == 3 and localFolk.options[3].name == "Zeta"

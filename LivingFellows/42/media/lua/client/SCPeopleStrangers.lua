@@ -355,7 +355,7 @@ function Strangers.leave(owner, id)
     if terminal[record.id] or record.runtime and record.runtime.removalPending then
         return nil, "person_unavailable"
     end
-    if talking(record) then return nil, "person_busy" end
+    if talking(record) or SC.AddonScenes and SC.AddonScenes.hasPerson(id) then return nil, "person_busy" end
     -- A standoff's robbers may be sent off only once it has ended.
     if SC.AddonStandoff and SC.AddonStandoff.blocksLeave(record) then return nil, "person_busy" end
     record.personLeaving = true

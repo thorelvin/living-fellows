@@ -556,6 +556,16 @@ view = opened("sc-walker")
 walker.recruited = true
 Dialogue.pulse()
 check(Dialogue.isOpen(), "a stranger who is recruited mid-conversation stays in it")
+-- An escort sets the same mark: another add-on's stranger is still not this one's to talk to.
+local escort = SC.PeopleEscort
+SC.PeopleEscort = { isEscorted = function(record) return record == walker end }
+Dialogue.pulse()
+check(Dialogue.isOpen(), "the add-on that escorts a stranger keeps talking to them")
+walker.source = "dg.a2"
+Dialogue.pulse()
+check(closedWith("departed", "sc-walker"), "an escorted stranger of another add-on is not available")
+SC.PeopleEscort, walker.source = escort, "dg.a1"
+view = opened("sc-walker")
 walker.recruited, walker.source = false, "dg.a2"
 Dialogue.pulse()
 check(closedWith("departed", "sc-walker"), "a stranger who stops being this add-on's closes it")

@@ -559,7 +559,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it. Arrival leaves the companion on Stay.`
+`Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it. Arrival leaves the companion on Stay. During a scene the answer is companion_busy.`
 
 **When it answers**
 
@@ -588,12 +588,13 @@ Available since API 1.4.
 - `api_unavailable`
 - `companion_not_found`
 - `companion_unavailable`
+- `companion_busy`
 - `order_invalid`
 - `order_refused`
 
 **Detail**
 
-`Issues Follow, Stay, Guard or Regroup through ordinary companion commands.`
+`Issues Follow, Stay, Guard or Regroup through ordinary companion commands. During a scene the answer is companion_busy.`
 
 **When it answers**
 
@@ -1402,7 +1403,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle. A missing owner ends it quietly.`
+`Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle, and waits for a scene with that person to end. A missing owner ends it quietly.`
 
 **When it answers**
 
@@ -1553,7 +1554,7 @@ Available since API 1.4.
 
 **Detail**
 
-`Runs copied beats for companions and your own strangers and Folk. They stop and stay until the scene ends, then carry on with the same order. A new order to one of them ends it. At most four scenes can run across add-ons. People must start within 12 metres of the first named person in alphabetical order, and the player within 20 metres of someone on the same floor.`
+`Runs copied beats for companions and your own strangers and Folk. They stop and stay until the scene ends, then carry on with the same order. The player's order to one of them or their group ends it. Someone on the way somewhere gives person_busy: on a moveTo route, also at its stops, or on the player's Move here. At most four scenes can run across add-ons. People must start within 12 metres of the first named person in alphabetical order, and the player within 20 metres of someone on the same floor.`
 
 **When it answers**
 

@@ -52,6 +52,26 @@ function LFTestRememberStory(owner, other, record, unavailable, player, said, ch
     relationship.noteSharedEvent(state(), "recent_stock", SC_TEST_CLOCK, "known_event")
     check(#state().memories == #memories and state().memories[1].text == "Old 2",
         "stock memory evicts only an old stock memory")
+    local beforeStories = {}
+    for index, memory in ipairs(state().memories) do beforeStories[index] = SC.GameplayUtil.copyShallow(memory) end
+    -- An add-on's story between two of the same event starts no second row.
+    assert(owner.companions.remember(id, "Line 2"))
+    local rows, runAt = #state().memories, SC_TEST_CLOCK + 1000
+    relationship.noteSharedEvent(state(), "recent_stock", runAt, "second_event")
+    local known = 0
+    for _, memory in ipairs(state().memories) do
+        if memory.kind == "recent_stock" then known = known + 1 end
+    end
+    check(#state().memories == rows and known == 1 and newest().kind == "recent_stock" and newest().at == runAt
+        and newest().eventId == "second_event" and state().memories[rows - 1].text == "Line 2",
+        "the same event after a story refreshes its row and becomes the latest")
+    relationship.noteSharedEvent(state(), "other_stock", runAt, "third_event")
+    assert(owner.companions.remember(id, "Line 2"))
+    relationship.noteSharedEvent(state(), "recent_stock", runAt, "fourth_event")
+    check(newest().eventId == "fourth_event" and state().memories[#state().memories - 1].text == "Line 2",
+        "another event in between still starts a new row")
+    -- Back to the list the checks below count on.
+    state().memories = beforeStories
     local recentBefore = newest()
     -- Refuse after writeStable has updated actor mod-data and the registry's state.
     local stableBefore, liveBefore, dataBefore = record.state, state(), actor.modData.SC_Memories

@@ -1378,7 +1378,7 @@ local function registerTasks()
                 if SC.Scenarios then guard("scenarios", nil, SC.Scenarios.pulse) end
                 if SC.Quests then guard("quests", nil, SC.Quests.pulse) end
                 if SC.ScenarioUI then guard("scenario-window", nil, SC.ScenarioUI.update) end
-                if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse, current) end
+                if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
                 if SC.PlaceProtection then guard("door-protection", nil, SC.PlaceProtection.pulse) end
                 if SC.PeopleEscort then guard("people-escort", nil, SC.PeopleEscort.pulse, current) end

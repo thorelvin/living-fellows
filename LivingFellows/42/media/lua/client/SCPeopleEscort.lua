@@ -245,7 +245,8 @@ function Escort.start(owner, id, target, onFinished)
     end
     local record = type(id) == "string" and SC.Registry and SC.Registry.byId(id) or nil
     if not record or record.source ~= owner then return nil, "person_not_found" end
-    if Escort.isEscorted(record) or SC.AddonStandoff and SC.AddonStandoff.holds(record) then
+    if Escort.isEscorted(record) or SC.AddonStandoff and SC.AddonStandoff.holds(record)
+        or SC.AddonScenes and SC.AddonScenes.hasPerson(id) then
         return nil, "person_busy"
     end
     local strangers = SC.PeopleStrangers
@@ -280,7 +281,7 @@ end
 function Escort.stop(owner, handle)
     local row = type(handle) == "string" and byHandle[handle] or nil
     if not row or row.source ~= owner or row.phase ~= "escort" then return false, "escort_not_found" end
-    finish(row, "interrupted", "escort_stopped", U().nowMs())
+    finish(row, "interrupted", "escort_stopped", U().playMs())
     return true
 end
 
@@ -310,6 +311,8 @@ local function judge(row, player, now)
         return finish(row, "timed_out", "time_limit", now)
     end
     if inside(row, actor) and inside(row, player) and not inVehicle(actor) and not inVehicle(player) then
+        -- A scene at the spot plays out first: the arrival brings its own line or conversation.
+        if SC.AddonScenes and SC.AddonScenes.hasPerson(row.id) then return end
         return finish(row, "arrived", nil, now)
     end
     if U().distance(actor, player) > FAR_M then
@@ -321,7 +324,7 @@ local function judge(row, player, now)
 end
 
 function Escort.pulse()
-    local now = U().nowMs()
+    local now = U().playMs()
     local player = localPlayer()
     local list = {}
     for _, row in pairs(rows) do list[#list + 1] = row end
@@ -336,7 +339,7 @@ end
 
 -- A disabled add-on's escorts end quietly; the people are released.
 function Escort.dropOwner(owner)
-    local now = U().nowMs()
+    local now = U().playMs()
     for _, row in pairs(rows) do
         if row.source == owner then finish(row, "interrupted", "addon_disabled", now, true) end
     end

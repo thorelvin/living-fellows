@@ -401,8 +401,15 @@ function Relationship.noteSharedEvent(state, kind, at, eventId)
     if type(state) ~= "table" or type(kind) ~= "string"
         or memoryText[kind] or kind == "companion_died" then return nil end
     Relationship.initialize(nil, state)
-    local last = state.memories[#state.memories]
+    -- An add-on's story in between does not end the run.
+    local memories, index = state.memories, #state.memories
+    while index > 0 and type(memories[index]) == "table" and memories[index].kind == "addon_story" do
+        index = index - 1
+    end
+    local last = memories[index]
     if type(last) == "table" and last.kind == kind and type(last.eventId) == "string" then
+        table.remove(memories, index)
+        memories[#memories + 1] = last
         last.at = math.max(0, math.floor(tonumber(at) or U().nowMs()))
         if type(eventId) == "string" then last.eventId = eventId:sub(1, 100) end
         return last, false

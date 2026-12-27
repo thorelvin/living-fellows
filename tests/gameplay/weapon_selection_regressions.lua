@@ -258,6 +258,11 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
         end
         local oldLiving = SC.GameplayUtil.registryLiving
         SC.GameplayUtil.registryLiving = function() return members end
+        local ended = {}
+        for index = 1, 2 do
+            check(SC.Positioning.beginConversation(members[index], members[3 - index], { stay = true,
+                onCancel = function(why) ended[index] = why end }), "group member is held in a scene")
+        end
         members[2].modDataProxy = setmetatable({}, {
             __index = function(_, key) return members[2].modData[key] end,
             __newindex = function() error("injected group weapon commit failure") end,
@@ -269,9 +274,13 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
             and pins[1]:getModData().SC_ManualEquipFor == members[1].id
             and pins[2]:getModData().SC_ManualEquipFor == members[2].id,
             "a failed group commit changes no weapons or manual pins")
+        check(not ended[1] and not ended[2], "a failed group order leaves their conversation alone")
         SC.GameplayUtil.registryLiving = function() return members end
         accepted = SC.Commands.issueGroup("weapon-tests", "set_weapon_priority", { priority = "melee" }, f.player)
         SC.GameplayUtil.registryLiving = oldLiving
+        check(ended[1] == "conversation_interrupted_by_order" and ended[2] == ended[1]
+            and not SC.Positioning.activeConversation(members[1]) and not SC.Positioning.activeConversation(members[2]),
+            "a group order ends every member's conversation, as an order to one of them does")
         check(accepted and draws[members[1]] and draws[members[2]]
             and members[1].primary == pins[1] and members[2].primary == pins[2],
             "a successful group priority queues both upgrades without equipping early")

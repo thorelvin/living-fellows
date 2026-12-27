@@ -1740,6 +1740,9 @@ local function fastOpenRouteWithinBatch(startSquare, goalSquare, options)
     local path, current = { startSquare }, startSquare
     local previousX, previousY = sx, sy
     for step = 1, steps do
+        if options.shortRouteSlice and P().sliceExpired(options.shortRouteSlice) then
+            return nil, "fast_route_budget"
+        end
         local nextX = nearestGridCoordinate(sx + dx * step / steps)
         local nextY = nearestGridCoordinate(sy + dy * step / steps)
         local deltaX, deltaY = math.abs(nextX - previousX), math.abs(nextY - previousY)
@@ -3019,19 +3022,20 @@ function Navigation._routeSearchSliceBudget(job)
     return budget(math.max(normal, quiet), "quiet_base")
 end
 
-local function resumeRouteSearchSlice(job, expansionQuota)
+local function resumeRouteSearchSlice(job, expansionQuota, currentSlice)
     if type(job) ~= "table" then return "failed", nil, "invalid_job", 0, nil, 0 end
     if job.complete then
         return job.path and "complete" or "failed", job.path, job.reason,
             job.totalExpanded or 0, job.report, 0
     end
     local sliceBudget, sliceReason = Navigation._routeSearchSliceBudget(job)
-    job.lastSliceBudgetMs, job.lastSliceBudgetReason = sliceBudget, sliceReason
+    job.lastSliceBudgetMs = currentSlice and currentSlice.budgetMs or sliceBudget
+    job.lastSliceBudgetReason = currentSlice and "short_order" or sliceReason
     -- Millisecond wall-clock ticks can jump over a 3 ms slice before its first
     -- node. Use the bridge's monotonic duration clock; saved ages keep wall time.
     local sliceClock = job.pathOptions.clock
         or (SC.Performance and SC.Performance.preciseNowMs)
-    local slice = P().newSlice({ clock = sliceClock,
+    local slice = currentSlice or P().newSlice({ clock = sliceClock,
         sliceBudgetMs = sliceBudget }, sliceBudget)
     job.lastYieldReason = nil
     -- Refresh the stealth danger overlay before this slice so later-expanded nodes
@@ -3077,7 +3081,12 @@ local function resumeRouteSearchSlice(job, expansionQuota)
         job.totalExpanded = job.totalExpanded + (tonumber(expanded) or 0)
         if job.phase == "primary" then
             if status ~= "complete" or not path then
-                if reason == "budget" and Navigation._startBudgetRetrySearch(job) then
+                if job.search.shutOut then
+                    -- A partial route or a door to break wouldn't help either.
+                    job.failure = { failureClass = "blocked_dynamic", nativeFallbackAllowed = false,
+                        rejections = job.search.rejections }
+                    finalizeRouteSearch(job, "unreachable")
+                elseif reason == "budget" and Navigation._startBudgetRetrySearch(job) then
                     -- The retry owns job.search now; let the loop resume it.
                 elseif Navigation._startDoorBashFallbackSearch(job, reason) then
                     -- Ordinary routes were proved unreachable; a second bounded
@@ -3136,15 +3145,15 @@ local function resumeRouteSearchSlice(job, expansionQuota)
     return "pending", nil, "searching", job.totalExpanded, nil, totalUsed
 end
 
-function Navigation._resumeRouteSearchTracked(job, expansionQuota)
-    if type(job) ~= "table" then return resumeRouteSearchSlice(job, expansionQuota) end
+function Navigation._resumeRouteSearchTracked(job, expansionQuota, currentSlice)
+    if type(job) ~= "table" then return resumeRouteSearchSlice(job, expansionQuota, currentSlice) end
     local search, context, evaluation = job.search, job.evaluationContext, job.pendingEvaluation
     local work = search and tonumber(search.workSerial) or 0
     local contextStage, contextIndex, contextReady = context and context.stage,
         context and context.index, context and context.ready
     local evaluationIndex = evaluation and evaluation.index
     local phase, complete = job.phase, job.complete
-    local status, path, reason, expanded, report, used = resumeRouteSearchSlice(job, expansionQuota)
+    local status, path, reason, expanded, report, used = resumeRouteSearchSlice(job, expansionQuota, currentSlice)
     if job.search ~= search or (search and (tonumber(search.workSerial) or 0) > (work or 0))
         or job.evaluationContext ~= context
         or (context and (context.stage ~= contextStage or context.index ~= contextIndex
@@ -3157,11 +3166,11 @@ function Navigation._resumeRouteSearchTracked(job, expansionQuota)
     return status, path, reason, expanded, report, used
 end
 
-local function resumeRouteSearch(job, expansionQuota)
+local function resumeRouteSearch(job, expansionQuota, currentSlice)
     if SC.Topology and type(SC.Topology.withReadBatch) == "function" then
-        return SC.Topology.withReadBatch(Navigation._resumeRouteSearchTracked, job, expansionQuota)
+        return SC.Topology.withReadBatch(Navigation._resumeRouteSearchTracked, job, expansionQuota, currentSlice)
     end
-    return Navigation._resumeRouteSearchTracked(job, expansionQuota)
+    return Navigation._resumeRouteSearchTracked(job, expansionQuota, currentSlice)
 end
 
 function Navigation._noteSearchSliceProgress(pending, expanded, usedNodes, now)
@@ -4414,7 +4423,9 @@ local function pathSearchBounds(pending)
         -- A stalled search still uses the ordinary no-progress lease.
         hardMs = math.max(hardMs, 150000)
     end
-    if type(pending) == "table" and pending.followRouting == true then
+    -- Someone told to come must not stand still for the ordinary half minute in a crowded camp
+    -- either. The engine's own pathfinder takes over, as it does when the longer limit runs out.
+    if type(pending) == "table" and (pending.followRouting == true or pending.calmOrder == true) then
         leaseMs = math.min(leaseMs,
             U().config("navigationFollowPathSearchLeaseMs"))
         hardMs = math.min(hardMs,

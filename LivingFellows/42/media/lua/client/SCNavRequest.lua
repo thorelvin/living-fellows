@@ -4,12 +4,28 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.NavRequest = SC.NavRequest or {}
 local Request = SC.NavRequest
+local SHORT_ORDER_METRES = 12
+
+-- The player's Move here or an add-on's moveTo, on this floor, with nothing dangerous about.
+local function calmOrder(utility, intent, source, goal, options)
+    if intent.action ~= "ordered_move" or intent.ladderOrder ~= true
+        or intent.mode == "sneak" or intent.stealthAvoidance
+        or intent.urgent or intent.emergency or intent.survivalCritical
+        or intent.workCampOnly or intent.draggingBody or intent.multiGoalFallback
+        or intent.recoveryWaypoint or intent.goalAdjustedForObstacle
+        or intent.expeditionHomeApproach or intent.stalledReturnReceipt
+        or not utility.sameFloor(source, goal) then return false end
+    local senses = SC.Senses
+    local snapshot = intent.snapshot or (senses and senses.cached and senses.cached(options.actor))
+    return type(snapshot) ~= "table" or not ((tonumber(snapshot.threatCount) or 0) > 0
+        or (tonumber(snapshot.immediateCount) or 0) > 0 or snapshot.lastKnownDanger)
+end
 
 -- Run one bounded planning slice. The actor state owns the route and its
 -- admission callbacks between requests.
 local function searchAndPublish(operations, utility, trace, actor, state,
         sourceSquare, goalSquare, requestIntent, now, service, token,
-        requestedGoalSquare, multipleGoals, pathOptions, followRouting, evaluateAlternatives)
+        requestedGoalSquare, multipleGoals, pathOptions, followRouting, evaluateAlternatives, shortRouteSlice)
     if trace then trace:mark("nav.plan_prepare_search") end
     local planningGoal = goalSquare
     if state.pathSearch and state.pathSearch.route
@@ -51,6 +67,7 @@ local function searchAndPublish(operations, utility, trace, actor, state,
             lastExpanded = 0,
             stealthAvoidance = requestIntent.stealthAvoidance == true,
             followRouting = followRouting == true,
+            calmOrder = calmOrder(utility, requestIntent, sourceSquare, goalSquare, pathOptions),
             alternatives = evaluateAlternatives == true,
         }
         state.routeReplanCount = (state.routeReplanCount or 0) + 1
@@ -144,7 +161,7 @@ local function searchAndPublish(operations, utility, trace, actor, state,
         expanded, usedNodes = tonumber(state.pathSearch.lastExpanded) or 0, 0
     else
         searchStatus, path, reason, expanded, routeReport, usedNodes =
-            operations.resumeRouteSearch(state.pathSearch.route, grantedNodes)
+            operations.resumeRouteSearch(state.pathSearch.route, grantedNodes, shortRouteSlice)
     end
     if trace then trace:mark("nav.plan_publish_search") end
     local search = state.pathSearch
@@ -260,6 +277,20 @@ local function searchAndPublish(operations, utility, trace, actor, state,
     return nil, goalSquare
 end
 
+local function shortOrderRoute(utility, intent, source, goal, options)
+    if utility.distance(source, goal) > SHORT_ORDER_METRES
+        or not calmOrder(utility, intent, source, goal, options) then return nil end
+    local performance = SC.Performance
+    local remaining = performance and performance.remainingBudgetMs and performance.remainingBudgetMs()
+    local budget = math.min(remaining or math.huge, utility.config("navigationSliceBudgetMs"))
+    if budget <= 0 then return nil end
+    local slice = SC.PathSearch.newSlice({ clock = performance and performance.preciseNowMs }, budget)
+    options.shortRouteSlice, options.allowOccupiedFinal = slice, false
+    local path = SC.Navigation._fastOpenRouteForRequest(source, goal, options)
+    options.shortRouteSlice, options.allowOccupiedFinal = nil, nil
+    return path, slice
+end
+
 -- Try immediate routes before opening or resuming a bounded search. A non-nil
 -- first result finishes the request. Otherwise movement uses the returned goal.
 function Request.planRoute(operations, utility, trace, actor, state, sourceSquare,
@@ -322,6 +353,8 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
     -- grapple: no climbing, windows, stairs or slopes, doors only.
     if requestIntent.draggingBody == true then pathOptions.draggingBody = true end
     if requestIntent.workCampOnly == true then
+        -- A job can wait for the person who stands in its only way in.
+        pathOptions.tellWhenShutOut = true
         pathOptions.squareAdmission = function(square)
             return SC.Navigation._workSquareAdmitted(square, requestIntent)
         end
@@ -346,17 +379,24 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
     end
     if trace then trace:mark("nav.plan_route_choice") end
     local stationaryRouting = SC.WorkRoutes.stationaryFastRouteRequested(requestIntent)
-    if (followRouting or stationaryRouting or requestedWorkRouteKey ~= nil)
-        and state.pathSearch == nil then
+    local shortRouteSlice
+    if state.pathSearch == nil then
         local immediatePath, immediateReason, cachedEntry
-        if requestIntent.formationMode == "trail"
+        if not knownLockedRoom and not requestIntent.engineRoute
+            and not followRouting and not stationaryRouting and requestedWorkRouteKey == nil then
+            immediatePath, shortRouteSlice = shortOrderRoute(
+                utility, requestIntent, sourceSquare, goalSquare, pathOptions)
+            if immediatePath ~= nil then immediateReason = "fast_ordered_route" end
+        end
+        if (followRouting or stationaryRouting or requestedWorkRouteKey ~= nil)
+            and requestIntent.formationMode == "trail"
             and type(requestIntent.followTrack) == "table" then
             if trace then trace:mark("nav.plan_follow_track") end
             immediatePath = SC.Navigation._followTrackRouteForRequest(
                 sourceSquare, goalSquare, requestIntent.followTrack, pathOptions)
             if immediatePath ~= nil then immediateReason = "player_track_route" end
         end
-        if immediatePath == nil then
+        if immediatePath == nil and (followRouting or stationaryRouting or requestedWorkRouteKey ~= nil) then
             if trace then trace:mark("nav.plan_fast_open_route") end
             if stationaryRouting then
                 pathOptions.maximumSteps = utility.config(
@@ -450,7 +490,7 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
     if not state.path and not longRangeEngine then
         return searchAndPublish(operations, utility, trace, actor, state, sourceSquare,
             goalSquare, requestIntent, now, service, token, requestedGoalSquare,
-            multipleGoals, pathOptions, followRouting, evaluateAlternatives)
+            multipleGoals, pathOptions, followRouting, evaluateAlternatives, shortRouteSlice)
     end
     return nil, goalSquare
 end

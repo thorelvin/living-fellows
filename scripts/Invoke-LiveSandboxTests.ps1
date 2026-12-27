@@ -355,7 +355,13 @@ param(
     [string]$AddonToolsProbe = '',
     # A direct order comes before chores (0.27.477): a resident on the way to the literature shelf is told to
     # move here, and must come at once.
+    # The world's frame rate. 30 keeps the PC cool; use 60 when a result depends on speed.
+    [ValidateRange(15, 240)][int]$GameFrameRate = 30,
     [switch]$OrderChoreProbe,
+    # With -OrderChoreProbe, observe a job with someone in the way instead. 'auto' stages it: things to sort
+    # in a dead end, and the player in the only opening until the worker gives up.
+    [ValidatePattern('^(?:auto|job:[A-Za-z0-9_.:-]+)?$')]
+    [string]$OrderChoreBlockedJobId = '',
     # Definition status (0.27.484): installs tests\api\fixtures\definition-status, floods the event queue behind
     # game.ready, reads the status rows and records the order of callback, return and event.
     [switch]$DefinitionProbe,
@@ -1870,7 +1876,7 @@ if ($EngineSound) {
 if ($LowImpact) {
     $copiedOptions = Join-Path $CacheRoot 'options.ini'
     $optionsLines = if (Test-Path -LiteralPath $copiedOptions) { @(Get-Content -LiteralPath $copiedOptions) } else { @() }
-    $limits = [ordered]@{width=1280;height=720;frameRate=30;uiRenderFPS=15;uncappedFPS='false';fullScreen='false';borderless='false'}
+    $limits = [ordered]@{width=1280;height=720;frameRate=$GameFrameRate;uiRenderFPS=15;uncappedFPS='false';fullScreen='false';borderless='false'}
     foreach ($key in $limits.Keys) {
         $optionsLines = @($optionsLines | Where-Object { $_ -notmatch ('^' + [regex]::Escape($key) + '=') })
         $optionsLines += ($key + '=' + $limits[$key])
@@ -2522,6 +2528,7 @@ $config = @(
     ('examples_mode=' + $ExamplesProbe),
     ('addon_tools_mode=' + $AddonToolsProbe),
     ('order_chore_probe=' + $OrderChoreProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('order_chore_blocked_job=' + $OrderChoreBlockedJobId),
     ('definition_probe=' + $DefinitionProbe.IsPresent.ToString().ToLowerInvariant()),
     ('story_mode=' + $StoryProbe),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
@@ -2761,6 +2768,7 @@ $manifest = [ordered]@{
     examplesProbe = $ExamplesProbe
     addonToolsProbe = $AddonToolsProbe
     orderChoreProbe = $OrderChoreProbe.IsPresent
+    orderChoreBlockedJob = $OrderChoreBlockedJobId
     definitionProbe = $DefinitionProbe.IsPresent
     storyProbe = $StoryProbe
     apiCompatProbe = $ApiCompatProbe.IsPresent

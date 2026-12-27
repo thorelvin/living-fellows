@@ -266,6 +266,13 @@ def retry_value(lua, ends, span):
         if fields and all(lua.words[index + 1] == "=" for index, _ in fields):
             return {key: retry_value(lua, ends, value)
                     for key, value in named_fields(lua.tokens, ends, first).items()}
+        if fields and all(lua.words[index] == "["
+                          and lua.words[index + 2:index + 4] == ["]", "="]
+                          for index, _ in fields):
+            return {
+                field_literal(lua, (index + 1, index + 2)): retry_value(lua, ends, (index + 4, end))
+                for index, end in fields
+            }
         return [retry_value(lua, ends, member) for member in fields]
     if stop != first + 1:
         raise ValueError(f"expected declarative retry value on line {lua.location(first)}")
@@ -417,9 +424,12 @@ class RuleWitnesses:
         if transient and transient.get("transient") is False:
             floor, transient_ms = transient_ms, None
 
+        crowd = self.first_match("crowd", kind, reason, state)
         attempts = 0 if transient_ms is not None else previous_attempts + 1
         park_limit = limits["baseJobParkAfterFailures"]
-        if self.first_match("forcePark", kind, reason, state):
+        if crowd:
+            attempts = previous_attempts
+        elif self.first_match("forcePark", kind, reason, state):
             attempts = park_limit
         if attempts >= park_limit:
             state = state | {"attempt limit"}
@@ -441,7 +451,10 @@ class RuleWitnesses:
 
         requested = self.first_match("requested", kind, reason, state)
         delay = max(1000, self.rule_delay(requested, kind, reason) or limits["baseJobRetryMs"])
-        if transient_ms is not None:
+        if crowd:
+            # The ordinary rows start without any previous crowd blocks.
+            delay = self.rule_delay(crowd, kind, reason)
+        elif transient_ms is not None:
             delay = max(delay, transient_ms)
         elif parked and automatic:
             delay = max(delay, floor, limits["baseJobBlockedRetryMs"])

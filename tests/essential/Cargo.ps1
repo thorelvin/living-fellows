@@ -1075,6 +1075,8 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCObjectives.lua'),
     (Join-Path $Client 'SCJournal.lua'),
     (Join-Path $Client 'SCGuardPost.lua'),
+    (Join-Path $Shared 'SCOrderContract.lua'),
+    (Join-Path $Shared 'SCOrderRegistry.lua'),
     (Join-Path $Client 'SCCommands.lua'),
     (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
@@ -1092,6 +1094,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCStairTransition.lua'),
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
+    (Join-Path $Client 'SCCompanionControl.lua'),
     (Join-Path $Core 'navigation_liveness_harness.lua')) }
 @{ Name = 'expedition-wood'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

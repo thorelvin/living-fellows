@@ -71,6 +71,56 @@ for kind in pairs(Jobs.types) do
 end
 assert(#reasons > 0 and #types > 0)
 table.sort(types)
+local dynamic = "path_blocked:blocked_dynamic"
+for _, kind in ipairs(types) do
+    local job = fixture.prepare(kind, dynamic, 5)
+    assert(fixture.block(), "dynamic block dispatch for " .. kind)
+    local delay = job.retryAt - fixture.clock
+    assert(delay == 2000 and job.attempts == 5,
+        "dynamic block must wait 2 s and preserve prior failures for " .. kind
+            .. ": delay=" .. delay .. ", attempts=" .. job.attempts)
+    assert(not Life.jobRetryDue(job, job.retryAt - 1) and Life.jobRetryDue(job, job.retryAt),
+        "dynamic block must become due after its fixed pause for " .. kind)
+end
+
+local crowdJob = fixture.prepare("sort", dynamic, 0)
+crowdJob.id = "job:retry"
+for hit = 1, 5 do
+    assert(fixture.block())
+    local delay = hit <= 3 and 2000 or 180000
+    assert(crowdJob.attempts == 0 and crowdJob.retryAt - fixture.clock == delay,
+        "persistent crowd must slow after three quick retries without counting failures")
+    assert(not fixture.claimAt(crowdJob.retryAt - 1) and fixture.claimAt(crowdJob.retryAt),
+        "sort must offer the same job again when its crowd pause expires")
+    fixture.clock = crowdJob.retryAt
+    assert(fixture.reclaim(fixture.clock) == crowdJob, "worker must reclaim the same sort job")
+end
+assert(Life.noteJobStorageProgress(crowdJob.id, fixture.worker))
+assert(fixture.block() and crowdJob.retryAt - fixture.clock == 2000,
+    "verified storage progress must restore the short crowd pause")
+for _ = 1, 3 do
+    fixture.clock = crowdJob.retryAt
+    assert(fixture.reclaim(fixture.clock) == crowdJob)
+    assert(fixture.block())
+end
+local savedCrowd = assert(Life.export())
+assert(Life.restore(savedCrowd))
+local restoredCrowd = assert(Life.job(crowdJob.id))
+assert(not Life.jobRetryDue(restoredCrowd, restoredCrowd.retryAt - 1)
+    and Life.jobRetryDue(restoredCrowd, restoredCrowd.retryAt)
+    and restoredCrowd.dynamicBlocks == crowdJob.dynamicBlocks, "load must keep the crowd pause and budget")
+assert(Life.retryJob(restoredCrowd.id) and restoredCrowd.dynamicBlocks == nil,
+    "manual Retry must reset the crowd budget")
+fixture.resetDocument()
+
+for _, reason in ipairs({ "path_blocked:blocked_static", "path_blocked:door_locked", "no_path" }) do
+    for attempts = 0, 2 do
+        local job = fixture.prepare("sort", reason, attempts)
+        assert(fixture.block() and job.attempts == attempts + 1
+            and job.retryAt - fixture.clock == 10000 * 2 ^ attempts, "ordinary backoff for " .. reason)
+    end
+end
+
 for _, kind in ipairs(types) do
     for _, reason in ipairs(reasons) do
         for _, attempt in ipairs(history) do observe(kind, reason, attempt[1], attempt[2]) end

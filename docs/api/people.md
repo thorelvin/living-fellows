@@ -51,8 +51,8 @@ that person's last line is still showing, and `person_busy` during a scene.
 ## Play a scene
 
 With API 1.4, `lf.people.playScene` plays lines, emotes, pauses and thoughts in
-order. The people can be companions and your own strangers and Folk. Name one to
-four of them and write up to 32 beats:
+order. The people can be companions and your own strangers and Folk. A stranger you
+escort is still yours alone. Name one to four people and write up to 32 beats:
 
 - `who` with `say`, `emote` or both. The others turn towards the speaker.
 - `think` shows a thought above the player. The player never speaks.
@@ -64,11 +64,20 @@ after four seconds at most. Someone in a chair stays seated, and someone in the
 way may still step aside to let another person past. A scene walks nobody
 together, so bring companions close with `moveTo` first. If the speaker is still
 showing another line, the beat waits until it is gone. Living Fellows starts no
-small talk while a scene runs.
+small talk while a scene runs. Waits don't run while the game is paused.
+
+Someone on the way somewhere is left alone, and the scene is refused with
+`person_busy`. That holds for a `moveTo` route, also at its stops, and for the
+player's Move here. Wait for `move.finished`, or stop your own walk, and ask again.
+The other way round, `moveTo`, `order` and `emote` answer `companion_busy` for someone
+in a scene, and `escort`, `standoff` and `leave` answer `person_busy`. Only the
+player's own orders end it. You can play a scene with a stranger you escort: they
+stand still for it and follow again afterwards. The escort's `hours` run on, and an
+arrival waits until the scene is over.
 
 The scene ends at once when someone becomes unavailable, sees danger or answers
-an alarm, when the player starts a conversation with one of them or gives one an
-order, or when people move apart. While it runs, everyone must stay within 16 metres of the first person
+an alarm, when the player starts a conversation with one of them or gives one of them or
+their group an order, or when people move apart. While it runs, everyone must stay within 16 metres of the first person
 in alphabetical order, and the player within 30 metres of someone on the same
 floor. `lf.people.stopScene` also ends it.
 

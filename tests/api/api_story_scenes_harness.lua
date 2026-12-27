@@ -51,6 +51,14 @@ local function wait(ms)
     pulse(ms)
 end
 
+-- The PC's clock runs on through a pause; LF's play clock stands still.
+local pausedMs = 0
+U.playMs = function() return SC_TEST_CLOCK - pausedMs end
+local function pause(ms)
+    pausedMs = pausedMs + ms
+    pulse(ms)
+end
+
 F.makeSquare(10, 10, 0)
 local player = F.actor("player", 10, 10)
 function getSpecificPlayer() return player end
@@ -158,6 +166,19 @@ rejects(invalidLate, "scene_invalid", "beats[2].wait")
 check(not Scenes.isRunning() and #said == 3, "invalid late beat starts no part of the scene")
 
 rejects(scene(nil, stranger.id), "person_not_found")
+-- An escort marks its stranger recruited; they still belong to the add-on that brought them.
+local peopleEscort = SC.PeopleEscort
+SC.PeopleEscort = { isEscorted = function(record) return record == stranger end }
+stranger.recruited = true
+rejects(scene(nil, stranger.id), "person_not_found")
+sayRefused(stranger.id, "Wait.", "person_not_found")
+local escorted = assert(other.people.playScene(scene(nil, stranger.id)))
+check(other.people.sceneStatus(escorted) == "pending", "the escorting add-on may still use its own stranger")
+assert(other.people.stopScene(escorted))
+drain()
+check(leaked == 1 and #seen == 0, "only the escorting add-on hears of it")
+leaked = 0
+SC.PeopleEscort, stranger.recruited = peopleEscort, false
 j.vehicle = {}
 rejects(scene(), "person_unavailable")
 j.vehicle = nil
@@ -378,6 +399,116 @@ pulse(15000)
 check(held(j, player) and said[#said].line == "Just you and me.", "one person alone looks at the player")
 pulse(8000)
 check(owner.people.sceneStatus(alone) == "finished" and not talk(j), "a finished scene lets everyone go")
+-- Eighteen metres from the player: inside the scene's own limits, wider than a talk's.
+px = 28
+local begun, beginHeld = 0, positioning.beginConversation
+positioning.beginConversation = function(...) begun = begun + 1; return beginHeld(...) end
+local far = assert(owner.people.playScene(scene({ wait = 30 })))
+local first = talk(j)
+for _ = 1, 40 do
+    positioning.updateConversation(j, { threatCount = 0 })
+    pulse(250)
+end
+check(first ~= nil and talk(j) == first and begun == 1 and owner.people.sceneStatus(far) == "pending",
+    "someone alone eighteen metres from the player stays put: held " .. begun .. " times")
+assert(owner.people.stopScene(far))
+assert(positioning.beginConversation(j, player, { action = "opinion", timeoutMs = 30000 }))
+px = 40
+positioning.updateConversation(j, { threatCount = 0 })
+check(not talk(j), "a talk still ends beyond sixteen metres")
+px, positioning.beginConversation = 10, beginHeld
+-- A pause halfway through a wait takes nothing from it, and no hold or talk runs out.
+local halfway = assert(owner.people.playScene(scene({ wait = 30 })))
+pulse()
+wait(15000)
+first = talk(j)
+pause(60000)
+check(select(3, owner.people.sceneStatus(halfway)) == 1 and owner.people.sceneStatus(halfway) == "pending"
+    and talk(j) == first, "a minute's pause plays nothing and lets nobody go")
+wait(17499)
+check(owner.people.sceneStatus(halfway) == "pending", "the rest of the wait is still to come")
+pulse(1)
+check(owner.people.sceneStatus(halfway) == "finished", "the wait ends after its thirty seconds of play")
+assert(positioning.beginConversation(j, player, { action = "opinion", timeoutMs = 30000 }))
+pause(60000)
+check(talk(j), "someone on the way over for a talk still comes after a pause")
+pulse(30000)
+check(not talk(j), "and gives up after thirty seconds of play")
+-- Someone on the way somewhere keeps walking: the scene is refused, also while they wait at a stop.
+F.makeSquare(14, 10, 0)
+local playRoute = { points = { { x = 14, y = 10, z = 0, wait = 30 } } }
+local moveEnding
+local move = assert(owner.companions.moveTo(jack.id, playRoute, function(data) moveEnding = data end))
+local function play(ms)
+    for _ = 1, ms / 1000 do wait(1000); SC.CompanionControl.pulse() end
+end
+local function errand(what)
+    local serialBefore, lines = SC.Commands.peek(j).commandSerial, #said
+    rejects(scene({ who = "jack", say = "Now?" }), "person_busy")
+    play(2000)
+    check(SC.Commands.peek(j).commandSerial == serialBefore and #said == lines and not talk(j),
+        "nothing holds someone " .. what)
+end
+play(5000)
+errand("on an add-on's walk")
+check(owner.companions.moveStatus(move) == "pending" and SC.Commands.peek(j).order == "move_to", "the walk goes on")
+-- Arrived: Stay takes over, and the route holds them at its stop.
+local arrivedSerial, walkSerial = SC.Decision.arrivedMoveSerial, SC.Commands.peek(j).commandSerial
+assert(SC.Commands.issue(jack.id, "stay", nil, player))
+SC.Decision.arrivedMoveSerial = function() return walkSerial, SC.Commands.peek(j).commandSerial end
+play(1000)
+check(SC.Commands.peek(j).order == "stay" and owner.companions.moveStatus(move) == "pending", "waiting at the stop")
+errand("waiting at a stop")
+play(30000)
+SC.Decision.arrivedMoveSerial = arrivedSerial
+check(moveEnding and moveEnding.outcome == "arrived", "the walk still arrives")
+-- The player's own Move here is an errand too. Once it is over, the scene can start.
+assert(SC.Commands.issue(jack.id, "move_to", { x = 14, y = 10, z = 0 }, player))
+errand("sent somewhere by the player")
+assert(SC.Commands.issue(jack.id, "follow", nil, player))
+
+-- During a scene an add-on's orders wait. The scene goes on, whoever asks.
+local calls = 0
+local taken = assert(owner.people.playScene(scene({ wait = 30 }), function() calls = calls + 1 end))
+pulse()
+local serialInScene = SC.Commands.peek(j).commandSerial
+local function waits(value, reason, what)
+    check(not value and reason == "companion_busy", what .. " waits for the scene, got " .. tostring(reason))
+end
+for _, addon in ipairs({ owner, other }) do
+    local value, reason = addon.companions.moveTo(jack.id, playRoute)
+    waits(value, reason, "a walk")
+    value, reason = addon.companions.order(jack.id, "stay")
+    waits(value, reason, "an order")
+    value, reason = addon.companions.emote(jack.id, "salute")
+    waits(value, reason, "a gesture")
+end
+check(SC.Commands.peek(j).commandSerial == serialInScene and calls == 0
+    and owner.people.sceneStatus(taken) == "pending", "the scene goes on")
+-- The player's order wins at once, and is told exactly once.
+drain()
+local eventsBefore = #seen
+assert(SC.Commands.issue(jack.id, "guard", nil, player))
+for _ = 1, 8 do pulse(250) end
+drain()
+check(calls == 1 and #seen == eventsBefore + 1 and seen[#seen].handle == taken
+    and seen[#seen].reason == "order_changed" and not talk(j) and SC.Commands.peek(j).order == "guard",
+    "the player's order ends the scene once: " .. calls .. " calls, " .. #seen - eventsBefore .. " events")
+-- One order to the group reaches two people in the same scene, and still ends it once.
+local mate = person("sc-mate")
+for _, id in ipairs({ jack.id, mate.id }) do assert(SC.Commands.issue(id, "set_group", "story", player)) end
+calls, eventsBefore = 0, #seen
+local together = assert(owner.people.playScene({ people = { jack = jack.id, mate = mate.id },
+    beats = { { wait = 30 } } }, function() calls = calls + 1 end))
+pulse()
+assert(SC.Commands.issueGroup("story", "follow", nil, player))
+check(not talk(j) and not talk(mate.actor), "a group order lets everyone go at once")
+for _ = 1, 8 do pulse(250) end
+drain()
+check(calls == 1 and #seen == eventsBefore + 1 and seen[#seen].handle == together
+    and seen[#seen].reason == "order_changed" and SC.Commands.peek(j).order == "follow"
+    and SC.Commands.peek(mate.actor).order == "follow", "a group order ends a shared scene once")
+F.registry[mate.id] = nil
 -- With three people, everyone turns to whoever speaks.
 local third, t = person("sc-third", "story.one", true)
 local trio = assert(owner.people.playScene({ people = { jack = jack.id, maria = maria.id, third = third.id }, beats = {
@@ -455,9 +586,9 @@ j.refuseSpeech = true
 local blocked = assert(owner.people.playScene(scene({ who = "jack", say = "Please listen." })))
 pulse()
 wait(15000)
-pulse(600000)
+pause(600000)
 check(owner.people.sceneStatus(blocked) == "pending", "a paused game is not waiting")
-wait(3999)
+wait(4999)
 check(owner.people.sceneStatus(blocked) == "pending", "a refused beat keeps trying")
 pulse(1)
 check(select(2, owner.people.sceneStatus(blocked)) == "person_unavailable"
@@ -489,6 +620,28 @@ check(select(3, owner.people.sceneStatus(emoteScene)) == 1 and #emotes == emoteC
     "busy emote-only beat skips after three seconds")
 assert(owner.people.stopScene(emoteScene))
 j.moving = false
+-- The game may refuse a gesture although someone looks free: the same three seconds.
+local playEmote, refusals = SC.Relationship.playEmote, 0
+SC.Relationship.playEmote = function(...)
+    if refusals < 4 then refusals = refusals + 1; return false, "emote_rejected" end
+    return playEmote(...)
+end
+local refused = assert(owner.people.playScene(scene({ who = "jack", emote = "no" })))
+pulse()
+check(select(3, owner.people.sceneStatus(refused)) == 0 and #emotes == emoteCount, "a refused gesture is not a played beat")
+wait(1000)
+check(refusals == 4 and select(3, owner.people.sceneStatus(refused)) == 1 and #emotes == emoteCount + 1,
+    "it is tried again and then plays")
+assert(owner.people.stopScene(refused))
+refusals = -1000
+refused = assert(owner.people.playScene(scene({ who = "jack", emote = "no" })))
+pulse()
+wait(2999)
+check(select(3, owner.people.sceneStatus(refused)) == 0, "a gesture the game keeps refusing waits")
+pulse(1)
+check(select(3, owner.people.sceneStatus(refused)) == 1 and #emotes == emoteCount + 1, "and is skipped after three seconds")
+assert(owner.people.stopScene(refused))
+SC.Relationship.playEmote = playEmote
 
 -- Both the long-line clamp and one speaker's consecutive scene lines are intentional.
 local longPace = assert(owner.people.playScene({ people = pair.people, beats = {

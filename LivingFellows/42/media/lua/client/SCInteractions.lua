@@ -70,6 +70,8 @@ end
 -- An add-on's own bandits take none of its actions (user, 2026-12-25), nor
 -- do robbers held by its standoff (API 1.4).
 local function admits(record, owner)
+    -- Someone being escorted is marked recruited, but stays the stranger of the add-on that brought them.
+    if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then return record.source == owner end
     if record.recruited == true then return true end
     local strangers = SC.PeopleStrangers
     return strangers and strangers.source(record) == owner and not strangers.isCampMember(record)

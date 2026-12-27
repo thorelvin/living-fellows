@@ -184,6 +184,11 @@ check(#begun == 0, "no refusal starts a trial")
 -- Start and arrive.
 local finishedAnn = {}
 local ann = people["sc-ann"]
+local staged = { ["sc-ann"] = true }
+SC.AddonScenes = { hasPerson = function(id) return staged[id] == true end }
+check(select(2, one.people.escort("sc-ann", here)) == "person_busy" and #begun == 0,
+    "nobody is led out of a scene")
+staged["sc-ann"] = nil
 local handleAnn = one.people.escort("sc-ann", here, function(data) finishedAnn[#finishedAnn + 1] = data end)
 check(type(handleAnn) == "string" and string.match(handleAnn, "^lf%-escort:%d+:%d+$") ~= nil,
     "an escort returns a session handle")
@@ -214,6 +219,11 @@ pulse()
 check(#heardOne == 0 and one.people.escortStatus(handleAnn) == "pending", "a seated player has not arrived")
 player.vehicle = nil
 hour = 510
+staged["sc-ann"] = true
+pulse()
+check(#heardOne == 0 and #ended == 0 and one.people.escortStatus(handleAnn) == "pending",
+    "a scene at the spot plays out before the arrival")
+SC.AddonScenes = nil
 pulse()
 check(#heardOne == 1 and heardOne[1].id == "sc-ann" and heardOne[1].handle == handleAnn
     and heardOne[1].outcome == "arrived" and heardOne[1].reason == nil, "both on foot inside: arrived")
@@ -302,6 +312,12 @@ pulse()
 clock = clock + 119999
 pulse()
 check(one.people.escortStatus(handleJo) == "pending", "coming back within 100 m starts the two minutes again")
+local playMs = U.playMs
+clock = clock + 600000
+U.playMs = function() return clock - 600000 end
+pulse()
+check(one.people.escortStatus(handleJo) == "pending", "a paused game is not two minutes away")
+clock, U.playMs = clock - 600000, playMs
 clock = clock + 1
 pulse()
 check(heardOne[#heardOne].handle == handleJo and heardOne[#heardOne].outcome == "abandoned"

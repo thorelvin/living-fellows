@@ -623,6 +623,220 @@ do
     SC.HomeTrip, SC.Topology.classifyEdge, SC.BaseLife = priorHome, priorTopology, savedBase
 end
 
+-- A player's Move here and an add-on's moveTo use this same ordered request.
+-- Under load, a nearby open route needs just the checked edges it will use.
+do
+    local priorTopology = SC.Topology.classifyEdge
+    local function ordered(id, y, distance, mode, intent, blocked, edgeMs)
+        local walker = actor(id, 0, y)
+        SC.Topology.classifyEdge = function(_, _, to)
+            current = current + (edgeMs or 0.25)
+            if to.x == 4 and blocked then
+                return { traversable = false, affordance = blocked, reason = blocked }
+            end
+            return { traversable = true, cost = 1, affordance = "open" }
+        end
+        current = current + 100
+        Perf.beginFrame(3, current)
+        local accepted, reason = N.request(walker, square(distance, y), mode, intent)
+        Perf.endFrame(3)
+        return walker, accepted, reason
+    end
+    local intent = { action = "ordered_move", ladderOrder = true }
+    local walker, accepted, reason = ordered("sc-short-order", 3, 10, "walk", intent)
+    local state = N.peek(walker)
+    check(accepted and reason == "moving" and state.pathReason == "fast_ordered_route"
+            and state.pathSearch == nil and walker.lastIntent and walker.lastIntent.enginePath ~= true,
+        "a 10 m ordered move dispatches a checked step on its first request")
+    local oldTarget = walker.lastIntent.targetSquare
+    local movingBlocker = U.movingBlocker
+    local playerInWay = actor("sc-short-order-blocker", 1, 3)
+    U.movingBlocker = function(target, ...)
+        if target == playerInWay.square then return playerInWay, "player_crowd" end
+        return movingBlocker(target, ...)
+    end
+    walker.lastIntent = nil
+    current = current + 100
+    Perf.beginFrame(3, current)
+    accepted, reason = N.request(walker, square(10, 3), "walk", intent)
+    Perf.endFrame(3)
+    check(accepted and reason == "holding_personal_space" and walker.lastIntent == nil,
+        "someone stepping onto a proved route still stops the next movement")
+    U.movingBlocker = movingBlocker
+    N.cancel(walker, "new_command")
+    check(N.peek(walker) == nil and oldTarget ~= nil,
+        "cancelling the short move releases the route")
+
+    for _, sample in ipairs({
+        -- 13 steps fit in the 3 ms slice here, so only the 12 m rule holds this one back.
+        { "long", 13, "walk", intent, nil, 0.2 },
+        { "sneak", 10, "sneak", intent },
+        { "danger", 10, "walk", { action = "ordered_move", ladderOrder = true, snapshot = { threatCount = 1 } } },
+        { "close danger", 10, "walk", { action = "ordered_move", ladderOrder = true, snapshot = { immediateCount = 1 } } },
+        { "remembered danger", 10, "walk", { action = "ordered_move", ladderOrder = true,
+            snapshot = { lastKnownDanger = { x = 6, y = 4, z = 0 } } } },
+        { "taken spot", 10, "walk", intent, nil, nil, true },
+        { "expedition", 10, "walk", { action = "ordered_move", ladderExpedition = true } },
+        { "wall", 10, "walk", intent, "wall" },
+        { "locked door", 10, "walk", intent, "door_locked" },
+        { "fence", 10, "walk", intent, "fence" },
+        { "fire", 10, "walk", intent, "fire" },
+        { "vehicle", 10, "walk", intent, "vehicle" },
+    }) do
+        local taken = sample[7] and actor("sc-short-order-taken", sample[2], 4)
+        U.movingBlocker = taken and function(target, ...)
+            if target == taken.square then return taken, "player_crowd" end
+            return movingBlocker(target, ...)
+        end or movingBlocker
+        walker, accepted, reason = ordered("sc-short-order-" .. sample[1], 4,
+            sample[2], sample[3], sample[4], sample[5], sample[6])
+        U.movingBlocker = movingBlocker
+        state = N.peek(walker)
+        check(accepted and reason == "path_searching" and state.pathSearch ~= nil
+                and state.nativeLease == nil and walker.lastIntent == nil,
+            "the ordinary planner owns the " .. sample[1] .. " case")
+        N.cancel(walker, "short_order_fixture_complete")
+    end
+
+    walker, accepted, reason = ordered("sc-short-order-deadline", 4, 10, "walk", intent, nil, 1)
+    state = N.peek(walker)
+    check(accepted and reason == "path_searching" and walker.lastIntent == nil
+            and state.pathSearch.route.search.expanded == 0,
+        "a short proof that spends the slice leaves planning for the next request")
+    N.cancel(walker, "short_order_fixture_complete")
+
+    -- In a crowded camp the planner gets through some ten squares a second. The order goes to the
+    -- engine's pathfinder after five seconds, near or far, but not past danger.
+    for _, sample in ipairs({
+        { "near", 10, intent, true }, { "far", 15, intent, true },
+        { "danger", 10, { action = "ordered_move", ladderOrder = true, snapshot = { threatCount = 1 } }, false },
+        { "expedition", 10, { action = "ordered_move", ladderExpedition = true }, false },
+    }) do
+        walker = actor("sc-slow-order-" .. sample[1], 0, 6)
+        SC.Topology.classifyEdge = function(_, _, to)
+            current = current + 3
+            if to.x == 4 then return { traversable = false, affordance = "wall", reason = "wall" } end
+            return { traversable = true, cost = 1, affordance = "open" }
+        end
+        local began, tookOver = current, nil
+        while current - began < 9000 and not tookOver do
+            current = current + 250
+            Perf.beginFrame(3, current)
+            accepted, reason = N.request(walker, square(sample[2], 6), "walk", sample[3])
+            Perf.endFrame(3)
+            state = N.peek(walker) or {}
+            if state.nativeLease or walker.lastIntent and walker.lastIntent.enginePath then tookOver = current - began end
+        end
+        check(sample[4] and tookOver and tookOver >= 4500 and tookOver <= 6500 or not sample[4] and not tookOver,
+            "a slow search for the " .. sample[1] .. " order: engine took over after " .. tostring(tookOver) .. " ms, last "
+                .. tostring(reason) .. ", " .. tostring(state.pathReason))
+        N.cancel(walker, "short_order_fixture_complete")
+    end
+
+    -- Someone stands in the only way in to a job. The worker hears so and the job waits, where the
+    -- search used to look over the whole camp for another way. A room with a second way in is still found.
+    local priorAdmitted = N._workSquareAdmitted
+    N._workSquareAdmitted = function() return true end
+    local work = { action = "move_to_floor_item", workCampOnly = true, workReach = true, requireSameSquare = true }
+    -- A closet of 3 by 3 squares with a doorway at 9,6, and a second one at 9,8 when it is open at the back.
+    local function closetWall(x, y, second)
+        local inside = x >= 10 and x <= 12 and y >= 5 and y <= 7
+        local edge = x >= 9 and x <= 13 and y >= 4 and y <= 8
+        return edge and not inside and not (x == 9 and y == 6) and not (second and x == 13 and y == 6)
+    end
+    for _, sample in ipairs({
+        { name = "goal", person = { 9, 6 }, goals = { { 9, 6 } }, told = true },
+        { name = "goal and what lies behind", person = { 9, 6 }, goals = { { 9, 6 }, { 11, 6 } }, told = true },
+        { name = "doorway", person = { 9, 6 }, goals = { { 11, 6 } }, told = true },
+        { name = "doorway of a closet with a window", person = { 9, 6 }, goals = { { 11, 6 } }, second = true,
+            window = true, told = true },
+        { name = "one of two doorways", person = { 9, 6 }, goals = { { 11, 6 } }, second = true, arrives = true },
+        { name = "way over open ground", person = { 5, 6 }, goals = { { 8, 6 } }, arrives = true },
+        { name = "doorway on an expedition", person = { 9, 6 }, goals = { { 11, 6 } },
+            intent = { action = "ordered_move", ladderExpedition = true } },
+        { name = "way to a walled-in goal", person = { 5, 6 }, goals = { { 11, 6 } }, walled = true },
+    }) do
+        walker = actor("sc-shut-out-" .. sample.name, 2, 6)
+        local inWay = actor("sc-shut-out-person-" .. sample.name, sample.person[1], sample.person[2])
+        SC.Topology.classifyEdge = function(_, from, to)
+            current = current + 0.1
+            local wall = closetWall(to.x, to.y, sample.second) or closetWall(from.x, from.y, sample.second)
+                or sample.window and to.y ~= from.y and math.max(to.x, from.x) == 13 and math.min(to.x, from.x) == 12
+                or sample.walled and (to.x == 9 and to.y == 6 or from.x == 9 and from.y == 6)
+            if wall then return { traversable = false, affordance = "wall", reason = "wall" } end
+            local window = sample.window and (to.x == 13 or from.x == 13) and to.y == 6 and from.y == 6
+                and (to.x == 12 or from.x == 12)
+            return { traversable = true, cost = window and 35 or 1, affordance = window and "window" or "open" }
+        end
+        local goals = {}
+        for index, at in ipairs(sample.goals) do goals[index] = square(at[1], at[2]) end
+        local taken = { [sample.person[1] .. ":" .. sample.person[2] .. ":0"] = { type = "player_crowd", object = inWay,
+            evidenceClass = "dynamic_square", confidence = "high", expires = current + 60000 } }
+        local began, told, found = current, nil, nil
+        while current - began < 20000 and not told and not found do
+            current = current + 200
+            local held = N.peek(walker)
+            if held and held.blockedSquares ~= taken then
+                -- The worker has bumped into the person: a new search knows it.
+                held.blockedSquares, held.blockedSquareCount, held.pathSearch, held.path = taken, 1, nil, nil
+            end
+            Perf.beginFrame(3, current)
+            local intentNow = SC.GameplayUtil.copyShallow(sample.intent or work)
+            if #goals > 1 then accepted, reason = N.requestAny(walker, goals, "walk", intentNow)
+            else accepted, reason = N.request(walker, goals[1], "walk", intentNow) end
+            Perf.endFrame(3)
+            held = N.peek(walker)
+            if accepted == false and reason == "path_blocked:blocked_dynamic" then told = current - began end
+            if held and held.blockedSquares == taken and held.path and #held.path > 1 then found = current - began end
+        end
+        check(sample.told == (told ~= nil or nil) and (sample.arrives == nil or found ~= nil),
+            "a person on the " .. sample.name .. ": told after " .. tostring(told) .. " ms, a way after " .. tostring(found)
+                .. " ms, last " .. tostring(accepted) .. " " .. tostring(reason))
+        N.cancel(walker, "short_order_fixture_complete")
+    end
+    N._workSquareAdmitted = priorAdmitted
+
+    local player = actor("sc-order-viewer", 0, 8)
+    local priorPlayer = getSpecificPlayer
+    function getSpecificPlayer(index) if index == 0 then return player end end
+    local nativeActors = {}
+    assert(SC.Actor._setProviderForTests({
+        testOnly = true, isActor = function(_, candidate) return nativeActors[candidate] == true end,
+    }))
+    SC.Topology.classifyEdge = function()
+        current = current + 0.25
+        return { traversable = true, cost = 1, affordance = "open" }
+    end
+    for _, fromAddon in ipairs({ false, true }) do
+        local id = fromAddon and "sc-short-addon" or "sc-short-player"
+        local orderedActor = actor(id, 0, 8)
+        nativeActors[orderedActor] = true
+        orderedActor.data.SC_Recruited = true
+        orderedActor.data.SC_Order = "stay"
+        local record, why = SC.Registry.register(orderedActor, { id = id, recruited = true })
+        check(record, "register " .. id .. ": " .. tostring(why))
+        local target = { x = 10, y = 8, z = 0 }
+        current = current + 100
+        Perf.beginFrame(3, current)
+        if fromAddon then
+            accepted, reason = SC.CompanionControl.moveTo("test", id, target)
+        else
+            accepted, reason = SC.Commands.issue(id, "move_to", target, player)
+        end
+        Perf.endFrame(3)
+        state = N.peek(orderedActor)
+        check(accepted and state and state.pathReason == "fast_ordered_route"
+                and orderedActor.lastIntent and SC.Commands.peek(orderedActor).order == "move_to",
+            id .. " dispatches a checked step through the real order entry: " .. tostring(reason))
+        N.cancel(orderedActor, "short_order_fixture_complete")
+        SC.Registry.unregister(orderedActor)
+    end
+    SC.CompanionControl.reset()
+    assert(SC.Actor.reset())
+    getSpecificPlayer = priorPlayer
+    SC.Topology.classifyEdge = priorTopology
+end
+
 -- A scripted walk that asks for the engine gets it on the first request,
 -- through the same native lease; without the flag the sliced search runs.
 -- Live, a hitchhiker stood thirty seconds beside the car she had just left.

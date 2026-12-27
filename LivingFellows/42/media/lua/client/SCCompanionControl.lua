@@ -108,6 +108,22 @@ function Control.busy(actor)
     return native.pacingStatus ~= nil and native.pacingStatus(actor) == true
 end
 
+-- Orders that walk someone somewhere. Each turns into Stay when it is done.
+local ERRANDS = { move_to = true, check_room = true, interact = true }
+
+-- On the way for somebody: on an add-on's route, also at its stops, or
+-- carrying out an order such as Move here. Nothing else may hold them then.
+function Control.onErrand(actor)
+    if byActor[actor] then return true end
+    local state = SC.Commands.peekExisting(actor)
+    return state ~= nil and ERRANDS[state.order] == true
+end
+
+-- Only the player's own orders end a scene. An add-on is told to wait.
+local function inScene(id)
+    return SC.AddonScenes ~= nil and SC.AddonScenes.hasPerson(id)
+end
+
 function Control.remember(owner, id, text)
     local actor, entry = companion(id)
     if not actor then return false, entry end
@@ -127,6 +143,7 @@ function Control.order(id, name)
     if not actor then return false, why end
     local player, commands = localPlayer(), SC.Commands
     if not player or not commands then return false, "api_unavailable" end
+    if inScene(id) then return false, "companion_busy" end
     local called, accepted, reason = pcall(commands.issue, id, name, nil, player)
     if not called or accepted ~= true then return false, "order_refused" end
     if reason == "base_order_pending" then
@@ -143,7 +160,7 @@ function Control.emote(id, name)
     local actor, record = person(id)
     if not actor then return false, record end
     if danger(actor, record) then return false, "danger_nearby" end
-    if Control.busy(actor) then return false, "companion_busy" end
+    if inScene(id) or Control.busy(actor) then return false, "companion_busy" end
     local called, accepted = pcall(relationship.playEmote, actor, name)
     if not called or accepted ~= true then return false, "emote_refused" end
     return true
@@ -236,7 +253,7 @@ function Control.moveTo(owner, id, target, onFinished)
     local commands = SC.Commands
     local state = commands and commands.peek(actor)
     if type(state) ~= "table" then return nil, "companion_unavailable" end
-    if byActor[actor] or #active >= ACTIVE_LIMIT or not REPLACEABLE[state.order] then
+    if byActor[actor] or inScene(id) or #active >= ACTIVE_LIMIT or not REPLACEABLE[state.order] then
         return nil, "companion_busy"
     end
     if danger(actor, record) then return nil, "danger_nearby" end
@@ -272,14 +289,14 @@ function Control.moveTo(owner, id, target, onFinished)
     end
     state = commands.peek(actor)
     if type(state) ~= "table" or state.order ~= "move_to" then return nil, "move_refused" end
-    local now = utility.nowMs()
-    if not prefix then prefix = "lf-move:" .. tostring(math.floor(now)) .. ":" end
+    local now = utility.playMs()
+    if not prefix then prefix = "lf-move:" .. tostring(math.floor(utility.nowMs())) .. ":" end
     serial = serial + 1
     local handle = prefix .. tostring(serial)
     local move = {
         handle = handle, owner = owner, id = id, actor = actor, points = route.points, loop = route.loop,
         index = 1, round = 1, phase = "walking", serial = state.commandSerial,
-        key = utility.squareKey(square), deadline = now + legLimit(actor, first), onFinished = onFinished,
+        key = utility.squareKey(square), deadline = now + legLimit(actor, first), judgedAt = now, onFinished = onFinished,
     }
     active[#active + 1] = move
     byActor[actor], byHandle[handle] = move, move
@@ -438,6 +455,12 @@ local function judge(move, now)
     end
     local state = SC.Commands.peek(actor)
     if type(state) ~= "table" then return "interrupted", "companion_lost" end
+    local passed = now - move.judgedAt
+    move.judgedAt = now
+    -- A talk on the way stops the leg's clock.
+    if move.phase == "walking" and SC.Positioning and SC.Positioning.activeConversation(actor) then
+        move.deadline = move.deadline + passed
+    end
     -- A stop with no wait goes straight on to the next leg in the same pulse.
     for _ = 1, 3 do
         local outcome, reason, stop, waiting
@@ -469,9 +492,9 @@ local function finish(move, outcome, reason, stop)
 end
 
 -- Runs on the existing one-second services slice and reads only active moves.
-function Control.pulse(current)
+function Control.pulse()
     if #active == 0 then return true end
-    local now = tonumber(current) or U().nowMs()
+    local now = U().playMs()
     -- Callbacks can stop entries in this batch or append moves for the next pulse.
     local batch = {}
     for index, move in ipairs(active) do batch[index] = move end

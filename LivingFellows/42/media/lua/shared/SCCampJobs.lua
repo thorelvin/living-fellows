@@ -1068,6 +1068,8 @@ Jobs.RETRY_RULES = {
     { id = "radio_owner_wait", phases = { "parked", "automatic", "radio" },
         policy = "cancelWork", policyValue = "radio", exact = { radio_work_unavailable = true },
         park = "now", autoRetryCheck = "radioUpdateAvailable" },
+    { id = "crowd_pause", phases = { "crowd", "parked" },
+        exact = { ["path_blocked:blocked_dynamic"] = true }, park = "never", delayMs = 2000 },
     { id = "attempts_exhausted", phases = { "parked" }, when = "attemptsExhausted", park = "now" },
     { id = "removed_barricade", phases = { "forcePark" }, exact = { barricade_target_gone = true },
         park = "now" },

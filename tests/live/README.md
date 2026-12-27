@@ -394,8 +394,11 @@ and a task that fails.
 `-StoryProbe stage` (0.27.485) plays API 1.4 scenes with real people. One companion
 walks to another, a stranger appears, and the three speak in turn: the lines, the
 thought, the emotes, the pace and who faces whom are measured, and nobody may move
-or lose their order. Four more scenes end early: stopped by the add-on, the player
-38 metres away, a zombie, and the player's own Talk. A companion gets two memories,
+or lose their order. Six more scenes end early: stopped by the add-on, the player
+38 metres away, an order, a group order, a zombie, and the player's own Talk. A scene
+asked for during a walk is refused while the walk goes on, and add-on orders are
+refused during a scene (0.27.487). Only the add-on that escorts a stranger may play one
+with them, and they follow again afterwards. A companion gets two memories,
 keeps them through two orders and tells the newest when asked. The game is saved
 during a scene. `-StoryProbe resume -SeedSave <the stage clone's save>` must find
 the scene gone, both memories kept and the untold one told next.
@@ -413,7 +416,21 @@ camp resident gets four magazines and is told to move here while on the way to
 the literature shelf (a general one is relabelled when the camp has none). They
 must take the order at once, arrive without shelving anything on the way, and
 put magazines away afterwards. The `chore_walk` and `chore_idle_walk` notes give
-the time each walk took and how much of it went to planning the way.
+the time to the first 0.25 m of movement and to arrival, plus time by navigation
+phase. For a comparison, run each build from the same disposable camp save
+and match the starting and destination squares in the `chore_route` notes.
+
+`-OrderChoreProbe -OrderChoreBlockedJobId auto` stages someone in the way: things
+to sort lie in a dead end and the player stands in its only opening until the
+worker gives up, then steps aside. The job must wait two seconds, be taken up
+again within ten and finish. To watch a job of your own instead:
+
+Use `-OrderChoreProbe -OrderChoreBlockedJobId job:<id>` with a disposable save
+that has an assigned sort job and a one-square doorway on its route. Start
+with a person in the doorway. Keep them there until `chore_clear_doorway`
+reports a dynamic block, then have them step aside. Leave the worker alone so
+the probe can time reuse and completion of the same job through the camp's
+ordinary scheduler.
 
 `-DialogueProbe` checks API 1.4 conversations on a real companion. A test
 add-on registers on the 1.4 preview while the game loads and defines a

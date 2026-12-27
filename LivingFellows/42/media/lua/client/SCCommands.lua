@@ -3083,6 +3083,12 @@ local function issueMemberSetAtomic(members, command, payload, player)
             SC.Call.checked("commands", "squad-command-downtime", SC.Downtime.cancel, plan.actor, "command")
         end
     end
+    if SC.Positioning and type(SC.Positioning.cancelConversation) == "function" then
+        for _, plan in ipairs(plans) do
+            SC.Call.checked("commands", "squad-command-conversation", SC.Positioning.cancelConversation,
+                plan.actor, "conversation_interrupted_by_order")
+        end
+    end
     if SC.Decision and type(SC.Decision.cancelWork) == "function" then
         for _, plan in ipairs(plans) do
             SC.Call.checked("commands", "squad-command-work",

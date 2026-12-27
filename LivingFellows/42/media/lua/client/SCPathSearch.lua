@@ -212,6 +212,67 @@ function PathSearch.sliceExpired(slice)
     return now ~= nil and now == now and (now >= slice.deadline or now < slice.startedAt)
 end
 
+-- A person in the only way in would send the search all over the camp for a way round that isn't
+-- there. So once it meets a person, it also looks outward from the goals, square for square. When that
+-- side runs out of squares and the person is at its edge, nobody gets there until they move.
+local GOAL_SIDE_SQUARES = 120
+-- A closed window, a door to break down or a tall fence. For a camp job it's better to wait for
+-- the person than to force a way, and the search would try the whole camp before it did.
+local FORCED_STEP_COST = 16
+
+local function notePerson(job, key)
+    job.people = job.people or {}
+    if job.people[key] or job.goalSideSquares == GOAL_SIDE_SQUARES then return end
+    job.people[key] = true
+    -- What was reached through this person's square no longer counts, so begin again.
+    local side = { open = {}, seen = {}, meetsPerson = false }
+    for _, goal in ipairs(job.goalSquares) do
+        local goalKey = job.adapter.key(goal)
+        side.seen[goalKey] = true
+        if job.people[goalKey] then side.meetsPerson = true else side.open[#side.open + 1] = goal end
+    end
+    job.goalSide, job.goalSideTurn = side, true
+end
+
+-- Look at one edge, or open the next square. True when the goals are shut in by a person.
+local function stepGoalSide(job)
+    local side, adapter = job.goalSide, job.adapter
+    local pending = side.pending
+    if not pending then
+        local square = table.remove(side.open)
+        if square == nil then
+            job.goalSide = nil
+            return side.meetsPerson
+        end
+        job.goalSideSquares = (job.goalSideSquares or 0) + 1
+        if job.goalSideSquares >= GOAL_SIDE_SQUARES then job.goalSide = nil return false end
+        local neighbors, neighborKeys = adapter.neighbors(square, job.startSquare, job.options)
+        side.pending = { square = square, isGoal = job.goalKeys[adapter.key(square)] == true,
+            neighbors = neighbors or {}, neighborKeys = neighborKeys, index = 1 }
+        return false
+    end
+    local other = pending.neighbors[pending.index]
+    if other == nil then
+        side.pending, job.goalSideTurn = nil, false
+        return false
+    end
+    local key = pending.neighborKeys and pending.neighborKeys[pending.index] or adapter.key(other)
+    pending.index = pending.index + 1
+    job.workSerial = (tonumber(job.workSerial) or 0) + 1
+    if key == nil or side.seen[key] then return false end
+    if job.people[key] then
+        side.meetsPerson = true
+        return false
+    end
+    local passable, cost = adapter.edge(other, pending.square, job.options, pending.isGoal)
+    if passable and (tonumber(cost) or 1) < FORCED_STEP_COST then
+        -- The search from the start has been here, so there is a way round.
+        if job.nodes[key] then job.goalSide = nil return false end
+        side.seen[key], side.open[#side.open + 1] = true, other
+    end
+    return false
+end
+
 function PathSearch.resume(job, expansionQuota, slice)
     if type(job) ~= "table" then return "failed", nil, "invalid_job", 0, 0 end
     if job.complete then
@@ -234,7 +295,14 @@ function PathSearch.resume(job, expansionQuota, slice)
             job.lastYieldReason = "deadline"
             return "pending", nil, "searching", job.expanded, used
         end
-        if not job.pendingExpansion then
+        if job.goalSide and job.goalSideTurn and not job.pendingExpansion then
+            if stepGoalSide(job) then
+                job.complete, job.shutOut, job.reason = true, true, "unreachable"
+                job.failureClass, job.nativeFallbackAllowed = "blocked_dynamic", false
+                return "failed", nil, job.reason, job.expanded, used
+            end
+        elseif not job.pendingExpansion then
+            job.goalSideTurn = true
             local entry = heapPop(job.open)
             if entry == nil then break end
             local bestKey = entry.key
@@ -331,6 +399,8 @@ function PathSearch.resume(job, expansionQuota, slice)
                         job.rejections[rejection] = (job.rejections[rejection] or 0) + 1
                         if rejection == "native_directional_edge" then
                             job.requiresNative = true
+                        elseif rejection == "blacklisted_dynamic_square" and job.options.tellWhenShutOut == true then
+                            notePerson(job, otherKey)
                         end
                     end
                 end

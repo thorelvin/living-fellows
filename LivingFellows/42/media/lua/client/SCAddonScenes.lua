@@ -8,7 +8,7 @@ SC.AddonScenes = Scenes
 local SCENE_FIELDS = { people = true, beats = true, from = true }
 local BEAT_FIELDS = { who = true, say = true, emote = true, think = true, wait = true }
 local PEOPLE_MAX, BEATS_MAX, ACTIVE_MAX, HISTORY_MAX = 4, 32, 4, 32
-local ACTION, STOP_MS, WAIT_STEP_MS = "addon_scene", 1000, 1000
+local ACTION, STOP_MS = "addon_scene", 1000
 local active, byHandle, byPerson, endings = {}, {}, {}, {}
 local serial, prefix = 0, nil
 
@@ -135,9 +135,8 @@ local function ready(scene, starting)
     end
     for index, actor in ipairs(actors) do
         local id = scene.people[index]
-        if (starting and byPerson[id]) or dialogue.inPlayerConversation(id, actor) then
-            return nil, "person_busy"
-        end
+        if starting and (byPerson[id] or SC.CompanionControl.onErrand(actor))
+            or dialogue.inPlayerConversation(id, actor) then return nil, "person_busy" end
     end
     for index, actor in ipairs(actors) do
         if dialogue.danger(actor, records[index]) then return nil, "danger_nearby" end
@@ -191,8 +190,8 @@ local function hold(scene, now)
 end
 
 -- The first beat waits a moment for work in hand to wind down.
-local function settled(scene, now)
-    if now - scene.startedAt >= U().config("addonSceneSettleMs") then return true end
+local function settled(scene, clock)
+    if clock - scene.startedAt >= U().config("addonSceneSettleMs") then return true end
     for _, actor in ipairs(scene.actors) do
         local conversation = SC.Positioning.activeConversation(actor)
         if not (conversation and conversation.settled) and not seated(actor) then return false end
@@ -244,8 +243,8 @@ function Scenes.start(owner, rawScene, callback)
     byHandle[scene.handle] = scene
     for _, id in ipairs(scene.people) do byPerson[id] = scene end
     active[#active + 1] = scene
-    scene.startedAt = U().nowMs()
-    hold(scene, scene.startedAt)
+    scene.startedAt = U().playMs()
+    hold(scene, U().nowMs())
     if #active == 1 then wake(true) end
     return scene.handle
 end
@@ -311,7 +310,7 @@ local function turn(scene, who)
     end
 end
 
-local function playBeat(scene, beat, now)
+local function playBeat(scene, beat, now, waited)
     if beat.think then return SC.AddonPlayer.sceneThought(scene.owner, beat.think) end
     if not beat.who then return true end
     local actor = scene.actors[beat.who]
@@ -328,13 +327,11 @@ local function playBeat(scene, beat, now)
         SC.Banter.spendBudget(now)
     end
     if beat.emote then
-        local expired = not beat.say and scene.waited >= U().config("addonSceneEmoteWaitMs")
+        local expired = not beat.say and waited >= U().config("addonSceneEmoteWaitMs")
         if not expired then
-            if free(actor) then
-                SC.Relationship.playEmote(actor, beat.emote)
-            elseif not beat.say then
-                return false
-            end
+            local played = free(actor) and SC.Relationship.playEmote(actor, beat.emote)
+            -- After a line the gesture is a bonus. Alone it is the beat: try again.
+            if not played and not beat.say then return false end
         end
     end
     return true, spoken
@@ -347,22 +344,23 @@ local function advance(scene, now)
         reason = taken
     end
     if reason then finish(scene, "interrupted", reason); return end
-    if scene.nextAt and now < scene.nextAt or not scene.nextAt and not settled(scene, now) then return end
+    -- Lines and waits keep time with play: a pause is not waiting.
+    local clock = U().playMs()
+    if scene.nextAt and clock < scene.nextAt or not scene.nextAt and not settled(scene, clock) then return end
     local beat = scene.beats[scene.beat + 1]
     if not beat then finish(scene, "finished"); return end
-    -- The clock runs on while the game is paused; a pause is not waiting.
-    scene.waited = (scene.waited or 0) + math.min(now - (scene.waitingAt or now), WAIT_STEP_MS)
-    scene.waitingAt = now
-    if (beat.say or beat.think) and scene.waited >= U().config("addonSceneBeatWaitMs") then
+    scene.waitingAt = scene.waitingAt or clock
+    local waited = clock - scene.waitingAt
+    if (beat.say or beat.think) and waited >= U().config("addonSceneBeatWaitMs") then
         finish(scene, "interrupted", "person_unavailable")
         return
     end
-    local played, line = playBeat(scene, beat, now)
+    local played, line = playBeat(scene, beat, now, waited)
     if not played then return end
     local pace = U().config("addonScenePaceBaseMs") + U().config("addonScenePaceByteMs") * (line and #line or 0)
     pace = math.max(U().config("addonScenePaceMinMs"), math.min(U().config("addonScenePaceMaxMs"), pace))
     scene.beat = scene.beat + 1
-    scene.waitingAt, scene.waited, scene.nextAt = nil, nil, now + pace + beat.wait * 1000
+    scene.waitingAt, scene.nextAt = nil, clock + pace + beat.wait * 1000
 end
 
 function Scenes.pulse()

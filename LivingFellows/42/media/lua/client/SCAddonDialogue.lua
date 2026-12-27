@@ -53,6 +53,8 @@ end
 
 -- Companions, and the add-on's own strangers and Folk, as for interactions.
 local function admits(record, owner)
+    -- Someone being escorted is marked recruited, but stays the stranger of the add-on that brought them.
+    if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then return record.source == owner end
     if record.recruited == true then return true end
     local strangers = SC.PeopleStrangers
     return strangers ~= nil and strangers.source(record) == owner

@@ -312,6 +312,10 @@ check(select(2, one.people.leave(going.id)) == "person_unavailable", "a person a
 conversations[talker.actor] = { partner = player, action = "addon_dialogue" }
 check(select(2, one.people.leave(talker.id)) == "person_busy", "someone talking with the player is busy")
 conversations[talker.actor] = { partner = stranger.actor, action = "meeting" }
+SC.AddonScenes = { hasPerson = function(id) return id == talker.id end }
+check(select(2, one.people.leave(talker.id)) == "person_busy" and talker.personLeaving == nil,
+    "someone in a scene is busy")
+SC.AddonScenes = nil
 check(one.people.leave(talker.id) == true, "LF's chatter with another person does not stop them leaving")
 check(theirs.personLeaving == nil and mate.personLeaving == nil and walked.personLeaving == nil
     and going.personLeaving == nil, "a refusal changes nothing")

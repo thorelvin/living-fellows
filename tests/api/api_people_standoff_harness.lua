@@ -126,6 +126,10 @@ people["sc-ann"].actor.x, people["sc-bob"].actor.x = 4.5, 30
 
 -- A standoff, its status and the stop, with the callback and the event.
 local finished = {}
+SC.AddonScenes = { hasPerson = function(id) return id == "sc-bob" end }
+check(select(2, one.people.standoff({ "sc-ann", "sc-bob" }, toll)) == "person_busy",
+    "nobody turns on the player out of a scene")
+SC.AddonScenes = nil
 local handle = one.people.standoff({ "sc-ann", "sc-bob" },
     { take = { { type = "Base.Bandage", count = 2 } }, seconds = 15, after = "stay" },
     function(data) finished[#finished + 1] = data end)
@@ -187,4 +191,4 @@ drain()
 check(#heardOne == 3 and select(2, one.people.standoffStatus(third)) == "addon_disabled",
     "a disabled add-on's standoff ends interrupted addon_disabled without an event")
 
-assert(checks == 47, "api standoff checks ran: " .. checks)
+assert(checks == 48, "api standoff checks ran: " .. checks)

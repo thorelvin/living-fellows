@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 0.27.487 - Blocked doorways and short walks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Someone standing in a doorway no longer makes a camp job wait for minutes. The worker tries again after two seconds, three times, and only then takes the usual longer pause. The worker notices when a person shuts off the only way in, and still takes another way if there is one. It no longer counts as a failed attempt.
+- **Move here** gets people walking at once when the spot is within 12 metres and the way is clear. Near danger, when sneaking, and when something is in the way, they plan the route as before. In a crowded camp that planning could take half a minute. With no danger about, Zomboid's own pathfinding now takes over after five seconds. The same goes for an add-on's `moveTo`.
+- For add-on authors: `lf.companions.moveTo` starts just as quickly.
+- For add-on authors: an order to a whole group ends a scene just as an order to one person does. Before, someone could stay in the scene after a group Follow.
+- For add-on authors: someone alone in a scene stays put when the player is more than 16 metres away. Before, LF let go of them and took hold again several times a second.
+- For add-on authors: a stranger under escort can be used in scenes, lines, conversations and menu actions only by the add-on that escorts them. Another add-on gets `person_not_found`.
+- For add-on authors: a scene is refused with `person_busy` while someone is on the way somewhere, on a `moveTo` route or the player's Move here. Before, a long scene could run the walk out of time, and that ended the scene. A talk on the way now stops the walk's time limit.
+- For add-on authors: only the player's own orders end a scene. During it, `lf.companions.moveTo`, `order` and `emote` answer `companion_busy`, and `lf.people.escort`, `standoff` and `leave` answer `person_busy`.
+- For add-on authors: a stranger under escort can take part in a scene of the add-on that escorts them. They follow again afterwards, and an arrival waits until the scene is over.
+- For add-on authors: a gesture the game refuses is tried again for three seconds, as when the person is busy. Before, a beat with only a gesture counted as played.
+- A story memory from an add-on no longer makes a companion remember the same kind of event twice.
+- Pausing the game no longer uses up a scene's waits, the two minutes an escorted person waits for a player who is far away, a companion's time to walk somewhere, or the time someone has to come over for a talk.
+
 ## 0.27.486 - Fixes from a bug hunt
 
 Bridge protocol 42.22-isocompanion-41.

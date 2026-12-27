@@ -1595,7 +1595,7 @@ function Positioning.beginConversation(actor, partner, options)
         return false, "invalid_conversation_actor"
     end
     local state = stateFor(actor)
-    local current = utility.nowMs()
+    local current = utility.playMs()
     if state.conversation and type(state.conversation.onCancel) == "function" then
         pcall(state.conversation.onCancel, "conversation_replaced")
     end
@@ -1640,7 +1640,7 @@ function Positioning.activeConversation(actor)
     local conversation = state and state.conversation or nil
     if not conversation then return nil end
     local partnerAvailable = U().isValidActor(conversation.partner)
-    if U().nowMs() >= (conversation.expires or 0) or not partnerAvailable then
+    if U().playMs() >= (conversation.expires or 0) or not partnerAvailable then
         state.conversation = nil
         if type(conversation.onCancel) == "function" then
             pcall(conversation.onCancel, partnerAvailable
@@ -1656,7 +1656,7 @@ end
 function Positioning.holdConversation(actor, action)
     local conversation = Positioning.activeConversation(actor)
     if not conversation or conversation.action ~= action then return false end
-    conversation.expires = U().nowMs() + U().config("conversationHoldMs")
+    conversation.expires = U().playMs() + U().config("conversationHoldMs")
     return true
 end
 
@@ -1702,7 +1702,8 @@ local function updateConversation(actor, snapshot, posture)
         Positioning.cancelConversation(actor, "conversation_partner_unavailable")
         return false, "conversation_partner_unavailable"
     end
-    if partnerDistance > 16 then
+    -- A scene has its own limits, wider than a talk.
+    if partnerDistance > 16 and not conversation.stay then
         Positioning.cancelConversation(actor, "conversation_partner_too_far")
         return false, "conversation_partner_too_far"
     end
@@ -1756,7 +1757,7 @@ local function updateConversation(actor, snapshot, posture)
             Positioning.cancelConversation(actor, "conversation_rejected")
             return false, "conversation_rejected"
         end
-        conversation.expires = utility.nowMs()
+        conversation.expires = utility.playMs()
             + (utility.config("conversationHoldMs"))
         -- A held conversation (holdConversation) still hears how it ends.
         if not conversation.keepOnCancel then conversation.onCancel = nil end
