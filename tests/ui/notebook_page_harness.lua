@@ -130,6 +130,13 @@ SC.ExpeditionMap.session = nil
 detail:refreshValues()
 assert(button("map").enable, "map enables again when picker closes")
 
+first.canDrop, first.at, rev = false, nil, rev + 1
+detail:rebuild(true)
+assert(not find("scNotebookAction", "drop") and not find("scNotebookAction", "map"),
+    "no button for what the add-on doesn't allow or place")
+first.canDrop, first.at, rev = true, { x = 42, y = 61 }, rev + 1
+detail:rebuild(true)
+
 click(button("drop"))
 assert(drops == 0 and button("drop").title == "Yes, let it go", "first press only arms")
 now = now + 8000

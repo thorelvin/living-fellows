@@ -144,6 +144,13 @@ local dropped
 SC.Lifecycle.on("quest.dropped", "fixture", function(event, route)
     dropped = { name = event.name, owner = route.owner, state = one.get("q").state, writes = writes }
 end)
+assert(one.set("kept", { title = "Not for the player to drop", quiet = true }))
+local kept = Q.visible()[1]
+assert(kept.name == "kept" and not Q.drop(kept.owner, kept.name, kept.created) and one.get("kept").state == "open",
+    "the player can only let go of what the add-on allows")
+assert(one.remove("kept"))
+assert(not Q.drop(open[1].owner, open[1].name, open[1].created - 1) and one.get("q").state == "open",
+    "a button from an older page cannot drop a new entry of the same name")
 SC_TEST_REFUSE = true
 assert(not Q.drop(open[1].owner, open[1].name, open[1].created) and one.get("q").state == "open" and not dropped,
     "failed write is atomic")
@@ -167,6 +174,17 @@ SC.Lifecycle.off("quest.dropped", "fixture")
 assert(first.events.off("quest.dropped") and other.events.off("quest.dropped")
     and not SC.Lifecycle.has("quest.dropped") and not eventTask, "last public unsubscribe detaches its lifecycle listener")
 assert(one.remove("q") and one.remove("r"))
+
+-- The highest number belongs to an ending here. A new entry that reused it
+-- after a load would be thrown away as damaged on the load after that.
+assert(one.set("before", rich()) and one.finish("before"))
+Q.reset()
+Q.start()
+assert(one.set("after", rich()))
+Q.reset()
+Q.start()
+assert(one.get("before").state == "done" and one.get("after").state == "open", "numbers stay unique across loads")
+assert(one.remove("before") and one.remove("after"))
 
 for i = 1, 10 do assert(one.set("open" .. i, rich())) end
 denied("quest_limit_reached", nil, one.set("overflow", rich()))
@@ -213,7 +231,9 @@ assert(#handles[1].list() == 8 and #handles[2].list() == 10, "an uncopyable row 
 store.LF_AddonsV1.scenario = { broken = function() end }
 local story, why = H.save.field("scenario", { depth = 4, entries = 64 }).read()
 assert(story == nil and why == "api_data_invalid", "ordinary save fields still reject uncopyable values")
+rev = Q.revision()
 H.disable(absent, "all", "test")
+assert(Q.revision() ~= rev, "an open page notices that an add-on was turned off")
 denied("api_unavailable", nil, handles[2].list())
 assert(#Q.visible() == 108 and #store.LF_AddonsV1.quests == 120, "disabled owner kept, hidden")
 Q.reset()
