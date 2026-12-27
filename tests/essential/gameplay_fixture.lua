@@ -955,6 +955,9 @@ LivingFellows.Registry = {
         end
         return result
     end,
+    copyTinLoan = function(loan)
+        return loan and { itemId = loan.itemId, sourceId = loan.sourceId } or nil
+    end,
 }
 
 local configValues = {
