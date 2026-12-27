@@ -134,6 +134,30 @@ row { id = "API.version", since = "1.0", plan = "all", loadRow = true, run = fun
     t.note("API " .. API.version .. "; API.deprecated is a table")
 end }
 
+row { id = "lf.definitions.list", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local queued = B.definitionsAtLoad
+    t.check(queued and queued[1] and queued[1].state == "queued" and queued[1].reason == nil,
+        "the greeting must be queued during file load")
+    local rows = lf.definitions.list()
+    t.check(rows[1] and rows[1].kind == "voice" and rows[1].name == "hello" and rows[1].state == "ready",
+        "the first definition must be the ready greeting")
+    t.check(rows[2] and rows[2].kind == "voice" and rows[2].name == nil and rows[2].state == "refused"
+        and rows[2].reason == "voice_name_invalid" and rows[2].fieldPath == "name",
+        "the bad voice name must appear as an immediate refusal")
+    rows[1].state = "refused"
+    t.check(lf.definitions.list()[1].state == "ready", "definition rows must be copies")
+end }
+
+row { id = "lf.definitions.get", since = "1.4", plan = "all", loadRow = true, run = function(t)
+    local queued = B.jobAtLoad
+    t.check(queued and queued.state == "queued" and queued.name == "look_around",
+        "the bench job must be readable before binding")
+    local job = lf.definitions.get("jobs", "look_around")
+    t.check(job and job.kind == "jobs" and job.name == "look_around" and job.state == "ready"
+        and job.reason == nil, "the bench job must be ready")
+    C.refused(t, "unknown definition", "definition_not_found", nil, lf.definitions.get("jobs", "missing"))
+end }
+
 row { id = "API.supports", since = "1.0", plan = "all", loadRow = true, run = function(t)
     for _, version in ipairs({ "1.0", "1.1", "1.2", "1.3", "1.4" }) do
         t.check(API.supports(version) == true, version .. " must be supported")

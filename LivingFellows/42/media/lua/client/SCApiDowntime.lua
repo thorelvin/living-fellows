@@ -45,7 +45,10 @@ Host.bindAtSeal("downtime", function(record, summary)
     if not definitions then return true end
     if type(defineAddon) ~= "function" then return false end
     for _, entry in ipairs(definitions) do
-        if bindTemplate(record, entry) ~= true then return false end
+        local accepted, reason, path = bindTemplate(record, entry)
+        Host.reportDefinition(record, entry, accepted == true, accepted ~= true and
+            (reason or "bind_failed") or nil, path)
+        if accepted ~= true then return false end
     end
     summary.activities = #definitions
     return true

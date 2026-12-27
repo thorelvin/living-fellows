@@ -68,19 +68,15 @@ local function bind(record)
     if not definitions then return true end
     local npcs = SC.ExternalNpcs
     if not npcs then return false end
-    local bound, refused = 0, {}
     for _, entry in ipairs(definitions) do
         local accepted, reason, path = npcs.define({ owner = entry.owner, name = entry.name,
             modDataKey = entry.modDataKey, hostileKey = entry.hostileKey })
-        if accepted then
-            bound = bound + 1
-        else
+        SC.ApiHost.reportDefinition(record, entry, accepted, reason, not accepted and (path or "definition") or nil)
+        if not accepted then
             SC.ApiHost.fieldFailure(record.id .. ":" .. entry.name, false, reason, path or "definition",
                 (refusals[reason] or "could not bind as an NPC definition") .. " (" .. reason .. ")")
-            refused[#refused + 1] = record.id .. ":" .. entry.name .. " (" .. reason .. ")"
         end
     end
-    record.boundNpcs, record.npcRefusals = bound, refused
     return true
 end
 

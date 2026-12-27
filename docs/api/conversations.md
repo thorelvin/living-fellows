@@ -36,6 +36,8 @@ Attach a `topic` to offer the conversation in a companion's Talk tab or in the m
 
 A conversation ends when a choice closes it, the player closes it, danger arrives, someone moves out of range, leaves or dies, or the add-on is disabled. A failed choice callback closes it too. Listen for `dialogue.closed` if you need to react. Save story progress independently of the current node.
 
+See [Timing and recovery](timing.md) for route and escort timing.
+
 Use either `say` or `dialogue` at a companion route stop or an escort arrival. A line is spoken once. An open conversation holds a route until it closes. A placed Folk route can say a line at a stop. A Folk menu choice can open a named conversation instead of running a choice callback.
 
 `lf.player.think(text)` shows a short thought over the player. `lf.player.hurt(wounds)` can apply a bounded scratch, laceration or pain for an encounter. Use them after `game.ready`. See the reference for health, bleeding and cooldown limits.

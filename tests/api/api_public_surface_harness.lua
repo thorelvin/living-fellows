@@ -52,3 +52,14 @@ for minor = 0, 4 do
     end
     assert(not handle.events.on("fixture.unknown", function() end))
 end
+
+local multiplayer = assert(api.addon { id = "surface.multiplayer", name = "Multiplayer",
+    version = "1", api = "1.4" })
+assert(multiplayer.voice.define("greeting", { common = { "Good morning." } }))
+assert(multiplayer.definitions.get("voice", "greeting").state == "queued")
+isClient = function() return true end
+assert(SC.ApiHost.seal())
+local row = multiplayer.definitions.get("voice", "greeting")
+assert(not multiplayer.isActive() and row.state == "refused" and row.reason == "multiplayer_unsupported"
+    and row.fieldPath == nil and multiplayer.definitions.list()[1].state == "refused",
+    "multiplayer reports the queued definition as refused without binding")

@@ -215,6 +215,13 @@ check(receipt == "aid" and holds(M, bandage) and holds(P, saw) and bandage.modDa
     and saw.modData.payload == "saw" and saw.condition == 6 and total() == count,
     "a committed exchange moves the exact objects with their data")
 check(one.inventory.status("aid") == "committed", "status reads committed")
+local guideSaved = Exchange.export()
+check(Exchange.restore(nil) and Exchange.restore(guideSaved), "timing example reloads the receipt book")
+local beforeReplay = mutations()
+local _, replayed = LFDefinitionTimingExamples.recover(one, mate.id, nil, {
+    receipt = "aid", toPerson = { "Base.Bandage" }, toPlayer = { "Base.Saw" },
+})
+check(replayed == "aid" and mutations() == beforeReplay, "timing guide repeats the original receipt after reload")
 drain()
 check(#heardOne == 1 and #heardTwo == 0, "inventory.transferred reaches only the add-on that asked")
 local event = heardOne[1]

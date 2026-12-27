@@ -38,6 +38,8 @@ Removing an add-on keeps its recruited companions and their source IDs. Its unpl
 
 A command to a companion ends what they are doing. This includes changing a setting such as scavenging. Protected treatment, driving and survival actions can refuse an order or delay it. A timed action or behavior ended before it begins receives no `stop`, `complete` or `perform` callback. Offer it again if the work is still needed.
 
+See [Timing and recovery](timing.md) for move completion, stop callbacks and session handles.
+
 API 1.4 adds `moveTo`, `moveStatus`, `stopMove`, `order` and `emote`. An emote answers `companion_busy` while someone walks, loots, dresses or pauses between two actions. Try again a second later. A route may wait, play an emote or speak at each stop. Its handle lasts for the session. Downtime activities can set `priority` to `low`, `normal` or `high`. Omit it for `normal`.
 
 ## Influence which zombies companions engage

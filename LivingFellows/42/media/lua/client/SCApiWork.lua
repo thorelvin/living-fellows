@@ -341,19 +341,20 @@ end
 
 local function bind(surface, spec)
     if counts[surface] >= maxDefinitions then
-        Host.fieldFailure(spec.id, false, "definition_limit_reached", "name",
+        return Host.fieldFailure(spec.id, false, "definition_limit_reached", "name",
             "allows sixteen definitions across enabled add-ons")
-        return
     end
-    if spec.textChecks and not Host.checkQueuedText(spec.id, spec.textChecks) then return end
+    if spec.textChecks then
+        local accepted, reason, path = Host.checkQueuedText(spec.id, spec.textChecks)
+        if not accepted then return false, reason, path end
+    end
     if surface == "behaviors" then
         local tier = spec.tier == "idle" and "IDLE" or "ROUTINE"
         local accepted, reason = SC.Decision.define(spec.id, {
             tier = tier, interval = { default = 125 }, run = run, leave = { slot = "early", run = leave },
         })
         if not accepted then
-            Host.fieldFailure(spec.id, false, reason, "name", "could not register the decision")
-            return
+            return Host.fieldFailure(spec.id, false, reason, "name", "could not register the decision")
         end
         sortedInsert(orderedBehaviors, spec)
         SC.Decision.bindAddonOffers(offer)
@@ -362,12 +363,15 @@ local function bind(surface, spec)
     end
     definitions[surface][spec.id] = spec
     counts[surface] = counts[surface] + 1
+    return true
 end
 
 Host.bindAtSeal("workDefinitions", function(record)
     if not record.workDefinitions then return true end
     for _, kind in ipairs({ "timedActions", "behaviors", "orders" }) do
-        for _, spec in ipairs(SC.ApiWorkDefinitions.entries(record, kind) or {}) do bind(kind, spec) end
+        for _, spec in ipairs(SC.ApiWorkDefinitions.entries(record, kind) or {}) do
+            Host.reportDefinition(record, spec, bind(kind, spec))
+        end
     end
     return true
 end)

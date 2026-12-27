@@ -28,6 +28,8 @@ assert(lf.interactions.define {
 })
 ```
 
+See [Timing and recovery](timing.md) for callback order, saved encounters and exchange retries.
+
 An escort temporarily lets one of your strangers follow. Supply a destination circle and an optional time limit. Talk and first aid stay available. The escort saves with the person. On arrival your add-on can ask for a line or conversation after release.
 
 A standoff uses one to four of your own strangers. Supply a toll or exact item counts. Living Fellows warns the player and opens a demand. Give the player space to pay, refuse, flee or fight. Make the threat and the stakes clear before anyone attacks. `lf.people.leave` asks an available stranger to walk off and retire once unseen.

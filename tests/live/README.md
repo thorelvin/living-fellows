@@ -391,6 +391,14 @@ and a task that fails.
   on every error, caught or not; the probe switches that off as the game's debug
   toolstrip does.
 
+`-DefinitionProbe` (0.27.484) installs `tests/api/fixtures/definition-status`,
+which has one good and one bad definition of each of the 14 kinds. The rows read
+in its first `game.ready` must match, with the game's own translations behind
+them, and the good job and voice topic must be bound. The probe queues 300 events
+right behind `game.ready`, which must still arrive. A companion then walks twice.
+Stopped at once, the order must be callback, return, event. Left to arrive, it
+must be return, callback, event.
+
 `-OrderChoreProbe` (0.27.477) checks that a direct order comes before chores. A
 camp resident gets four magazines and is told to move here while on the way to
 the literature shelf (a general one is relabelled when the camp has none). They

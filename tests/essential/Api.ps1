@@ -271,6 +271,20 @@ try {
         }
     }
     Write-Output 'API_1_4_KIT_FIELD_REFUSALS_PASS fields=7'
+
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $kit),
+        '-AddonRoot', ('"{0}"' -f (Join-Path $fixtures14 'definition-seal-refusal')), '-GameRoot', ('"{0}"' -f $GameRoot))
+    $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru `
+        -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath
+    $errors = Get-Content -LiteralPath $errorPath -Raw -Encoding utf8
+    $output = Get-Content -LiteralPath $outputPath -Encoding utf8
+    $expectedFailure = 'add-on definition refused: fixture.seal-refusal targets over_limit'
+    $expectedReason = 'targets over_limit (target_rule_limit_reached at name)'
+    if ($process.ExitCode -ne 1 -or -not $errors.Contains($expectedFailure) -or
+            -not ($output -like "*$expectedReason*")) {
+        throw "Expected the author kit to name the world-start definition refusal (exit $($process.ExitCode)): $errors"
+    }
+    Write-Output 'API_1_4_KIT_DEFINITION_REFUSAL_PASS'
 } finally {
     Remove-Item -LiteralPath $outputPath, $errorPath -Force
 }

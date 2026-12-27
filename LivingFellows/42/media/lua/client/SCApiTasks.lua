@@ -86,6 +86,14 @@ local function reportState(record)
     return "bound, " .. table.concat(disabled, ", ")
 end
 
+local function appendDefinitions(lines, record)
+    local count, issues = Host.definitionSummary(record)
+    lines[#lines + 1] = "API definitions " .. record.id .. ": " .. count
+    for _, issue in ipairs(issues) do
+        lines[#lines + 1] = "API definition " .. issue.state .. ": " .. issue.text
+    end
+end
+
 function Host.appendSupportSummary(lines)
     lines[#lines + 1] = "Living Fellows API " .. SC.API.version
     local known = {}
@@ -97,41 +105,7 @@ function Host.appendSupportSummary(lines)
         lines[#lines + 1] = string.format("API work %s: %d jobs, %d activities, plan %.3f ms/game minute",
             record.id, record.boundJobs or 0, record.boundActivities or 0, planRate)
         if SC.ApiHealth then lines[#lines + 1] = SC.ApiHealth.line(record) end
-        if record.tripSearches then
-            lines[#lines + 1] = string.format("API Search %s: %d bound of %d",
-                record.id, record.boundSearches or 0, #record.tripSearches)
-            for _, refusal in ipairs(record.tripSearchRefusals or {}) do
-                lines[#lines + 1] = "API Search refused: " .. refusal
-            end
-        end
-        if record.folkDefinitions then
-            lines[#lines + 1] = string.format("API Folk %s: %d bound of %d",
-                record.id, record.boundFolk or 0, #record.folkDefinitions)
-            for _, refusal in ipairs(record.folkRefusals or {}) do
-                lines[#lines + 1] = "API Folk refused: " .. refusal
-            end
-        end
-        if record.groupDefinitions then
-            lines[#lines + 1] = string.format("API groups %s: %d bound of %d",
-                record.id, record.boundGroups or 0, #record.groupDefinitions)
-            for _, refusal in ipairs(record.groupRefusals or {}) do
-                lines[#lines + 1] = "API group refused: " .. refusal
-            end
-        end
-        if record.npcDefinitions then
-            lines[#lines + 1] = string.format("API NPC kinds %s: %d bound of %d",
-                record.id, record.boundNpcs or 0, #record.npcDefinitions)
-            for _, refusal in ipairs(record.npcRefusals or {}) do
-                lines[#lines + 1] = "API NPC kind refused: " .. refusal
-            end
-        end
-        if record.scenarioDefinitions then
-            lines[#lines + 1] = string.format("API scenarios %s: %d bound of %d",
-                record.id, record.boundScenarios or 0, #record.scenarioDefinitions)
-            for _, refusal in ipairs(record.scenarioRefusals or {}) do
-                lines[#lines + 1] = "API scenario refused: " .. refusal
-            end
-        end
+        appendDefinitions(lines, record)
         for _, task in ipairs(record.tasks or {}) do
             local metric = "scheduler." .. task.schedulerName
             local rate = reportPerformance and reportPerformance.systemMinuteRate(metric) or 0
@@ -139,6 +113,12 @@ function Host.appendSupportSummary(lines)
                 task.schedulerName, rate, task.bindFailed and " (bind failed)" or "")
         end
     end
+    local refused = {}
+    for id, record in pairs(Host.refusedAddons) do
+        if record.definitionLedger then refused[#refused + 1] = id end
+    end
+    table.sort(refused)
+    for _, id in ipairs(refused) do appendDefinitions(lines, Host.refusedAddons[id]) end
     local dropped = Host.events and Host.events.dropped() or 0
     lines[#lines + 1] = "API events.dropped: " .. tostring(dropped)
     if not Host.save then return end

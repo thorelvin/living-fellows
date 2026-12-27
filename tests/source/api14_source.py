@@ -194,5 +194,13 @@ def check_api14_source(project: Path, declarations):
 
     additions = {name[3:] for (kind, name), entry in declarations.items()
                  if kind == "functions" and entry["added"] == "1.4"}
+    definition_handle = source("LivingFellowsAPI").split("handle.definitions = {", 1)[1].split("\n        }", 1)[0]
+    for method in ("list", "get"):
+        body = definition_handle.split(f"{method} = function(", 1)[1].split("\n            end,", 1)[0]
+        found = set(re.findall(r"\breturn\s+nil\s*,\s*" + CODE, body))
+        declared = declarations["functions", f"lf.definitions.{method}"].get("reasons", [])
+        if found != set(declared):
+            raise ValueError(f"lf.definitions.{method}: refusal codes differ from the handle")
+        additions.remove(f"definitions.{method}")
     if additions - CALLS.keys():
         raise ValueError(f"new calls have no refusal source: {sorted(additions - CALLS.keys())}")

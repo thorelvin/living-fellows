@@ -56,13 +56,149 @@ local function checkQueuedText(owner, checks)
         end
         local copy, reason, rule = SC.AddonText.copy(check.value, check.maximumBytes)
         if not copy then
-            fieldFailure(owner, false, reason, check.path,
+            return fieldFailure(owner, false, reason, check.path,
                 rule .. (reason and " (" .. reason .. ")" or ""))
-            return false
         end
     end
     return true
 end
+
+-- The ledger records each registration attempt in call order. Binders report
+-- against the exact queued entry, including repeated extensions of one topic.
+local Definitions = {}
+do
+    local queues = {
+        dialogue = "dialogueDefinitions", downtime = "downtimeDefinitions", folk = "folkDefinitions",
+        groups = "groupDefinitions", interactions = "interactionDefinitions", jobs = "jobDefinitions",
+        npcs = "npcDefinitions", scenarios = "scenarioDefinitions", supplies = "tripSearches",
+        targets = "targetDefinitions",
+    }
+    local work = { behaviors = true, orders = true, timedActions = true }
+
+    function Definitions.workKind(kind)
+        return work[kind]
+    end
+
+    local function queue(record, kind)
+        if kind == "voice" then return record.voicePending.requests end
+        if work[kind] then return record.workDefinitions[kind] end
+        return record[queues[kind]]
+    end
+
+    local function track(record, kind, method, first, ...)
+        local accepted, reason, path = ...
+        local ledger = record.definitionLedger
+        ledger.attempts = ledger.attempts + 1
+        local queued = accepted ~= nil and accepted ~= false
+        if not queued then
+            if ledger.immediateRefusals >= 64 then return ... end
+            ledger.immediateRefusals = ledger.immediateRefusals + 1
+        end
+        local name
+        if kind == "voice" then
+            name = first
+        elseif type(first) == "table" then
+            name = rawget(first, "name")
+        end
+        local usable = SC.StableValue.isAddonName(name)
+        if method == "extend" then
+            usable = type(name) == "string" and #name <= 96 and string.match(name, "^[a-z][a-z0-9_.]*$")
+        end
+        local row = { kind = kind, name = usable and name or nil, holdsName = queued,
+            state = queued and "queued" or "refused", reason = reason, fieldPath = path }
+        ledger.rows[#ledger.rows + 1] = row
+        if queued then
+            local entries = queue(record, kind)
+            ledger.pending[entries[#entries]] = row
+        end
+        return ...
+    end
+
+    local function wrap(record, kind, method, register)
+        return function(first, ...)
+            return track(record, kind, method, first, register(first, ...))
+        end
+    end
+
+    local function copy(record, row)
+        local state, reason, path = row.state, row.reason, row.fieldPath
+        if state ~= "refused" then
+            local kind = row.kind == "supplies" and "trips" or row.kind
+            local disabled = record.definitionUnavailable or Host.disabledReason(record, kind)
+            if disabled then
+                state = disabled == "multiplayer_unsupported" and "refused" or "disabled"
+                reason, path = disabled, nil
+            elseif state == "queued" and record.bound then
+                state, reason = "disabled", "bind_failed"
+            end
+        end
+        return { kind = row.kind, name = row.name, state = state, reason = reason, fieldPath = path }
+    end
+
+    function Definitions.install(record, handle)
+        local ledger = { rows = {}, pending = {}, attempts = 0, immediateRefusals = 0 }
+        record.definitionLedger = ledger
+        for kind, surface in pairs(handle) do
+            if type(surface) == "table" then
+                for _, method in ipairs({ "define", "extend" }) do
+                    if type(surface[method]) == "function" then
+                        assert(queues[kind] or work[kind] or kind == "voice", "untracked API definition kind")
+                        surface[method] = wrap(record, kind, method, surface[method])
+                    end
+                end
+            end
+        end
+        if not Host.isPublic14(record) then return end
+        handle.definitions = {
+            list = function()
+                local rows = {}
+                for index, row in ipairs(ledger.rows) do rows[index] = copy(record, row) end
+                return rows
+            end,
+            get = function(kind, name)
+                local first
+                if type(kind) == "string" and type(name) == "string" then
+                    for _, row in ipairs(ledger.rows) do
+                        if row.kind == kind and row.name == name then
+                            if row.holdsName then return copy(record, row) end
+                            first = first or row
+                        end
+                    end
+                end
+                if first then return copy(record, first) end
+                return nil, "definition_not_found"
+            end,
+        }
+    end
+
+    function Definitions.report(record, entry, accepted, reason, path)
+        local ledger = record.definitionLedger
+        local row = ledger and ledger.pending and ledger.pending[entry]
+        if not row then return end
+        row.state = accepted and "ready" or "refused"
+        row.reason, row.fieldPath = reason, path and publicFieldPath(path)
+    end
+
+    function Definitions.summary(record)
+        local ready, issues = 0, {}
+        local ledger = record.definitionLedger
+        for _, row in ipairs(ledger and ledger.rows or {}) do
+            local status = copy(record, row)
+            if status.state == "ready" then
+                ready = ready + 1
+            else
+                local detail = status.reason and " (" .. status.reason
+                    .. (status.fieldPath and " at " .. status.fieldPath or "") .. ")" or ""
+                issues[#issues + 1] = { state = status.state,
+                    text = status.kind .. (status.name and " " .. status.name or "") .. detail }
+            end
+        end
+        return ready .. " of " .. (ledger and ledger.attempts or 0) .. " definitions ready", issues
+    end
+end
+
+Host.reportDefinition = Definitions.report
+Host.definitionSummary = Definitions.summary
 
 local function unexpectedField(value, fields)
     local first
@@ -142,7 +278,8 @@ Host.refusedAddons = {}
 
 local function refuseAddon(record, newer)
     Host.refusedAddons[record.id] = { id = record.id, name = record.name, version = record.version,
-        api = record.api, newer = newer }
+        api = record.api, newer = newer, definitionLedger = record.definitionLedger,
+        definitionUnavailable = record.definitionUnavailable, disabled = {} }
 end
 
 function API.addons()
@@ -1190,6 +1327,7 @@ function API.addon(definition)
         SC.ApiWorkDefinitions.install(handle, record)
     end
     if Host.isPublic14(record) and handle.people then addEscorts(handle.people, record) end
+    Definitions.install(record, handle)
     return handle
 end
 
@@ -1223,6 +1361,8 @@ end
 
 function Host.disabledReason(record, surface)
     return record.disabled.all or record.disabled[surface]
+        or (record.disabled.workDefinitions and Definitions.workKind(surface)
+            and Host.isPublic14(record) and record.disabled.workDefinitions) or nil
 end
 
 function Host.disable(record, surface, reason)
@@ -1283,20 +1423,15 @@ function Host.bindSearch(add)
     addSearchCategory = add
 end
 
-Host.bindAtSeal("trips", function(record, summary)
+Host.bindAtSeal("trips", function(record)
     local definitions = record.tripSearches
     if not definitions then return true end
     if type(addSearchCategory) ~= "function" then return false end
-    local bound, refusals = 0, {}
     for _, entry in ipairs(definitions) do
-        local accepted, reason = addSearchCategory(entry)
-        if accepted == true then
-            bound = bound + 1
-        else
-            refusals[#refusals + 1] = entry.id .. " (" .. (reason or "supply_definition_invalid") .. ")"
-        end
+        local accepted, reason, path = addSearchCategory(entry)
+        Definitions.report(record, entry, accepted == true, accepted ~= true and
+            (reason or "supply_definition_invalid") or nil, path)
     end
-    summary.searches, record.tripSearchRefusals = bound, refusals
     return true
 end)
 
@@ -1306,24 +1441,20 @@ function Host.bindFolk(add)
     addFolk = add
 end
 
-Host.bindAtSeal("folk", function(record, summary)
+Host.bindAtSeal("folk", function(record)
     local definitions = record.folkDefinitions
     if not definitions then return true end
     if type(addFolk) ~= "function" then return false end
-    local bound, refusals = 0, {}
     for _, entry in ipairs(definitions) do
         local accepted, reason, path, rule = addFolk(record, entry)
-        if accepted == true then
-            bound = bound + 1
-        else
+        if accepted ~= true then
             reason = reason or "folk_definition_invalid"
             -- A field only Living Fellows' loaded game data can check, such
             -- as identity.background, names its path.
             if path then fieldFailure(entry.id, false, reason, path, rule or "is not supported") end
-            refusals[#refusals + 1] = entry.id .. " (" .. reason .. (path and (" at " .. path) or "") .. ")"
         end
+        Definitions.report(record, entry, accepted == true, reason, path)
     end
-    summary.folk, record.folkRefusals = bound, refusals
     return true
 end)
 
@@ -1335,22 +1466,18 @@ end
 
 -- A group's checks that need the game's loaded data (item scripts,
 -- backgrounds, appearance values) run here, as for Folk.
-Host.bindAtSeal("groups", function(record, summary)
+Host.bindAtSeal("groups", function(record)
     local definitions = record.groupDefinitions
     if not definitions then return true end
     if type(addGroup) ~= "function" then return false end
-    local bound, refusals = 0, {}
     for _, entry in ipairs(definitions) do
         local accepted, reason, path, rule = addGroup(record, entry)
-        if accepted == true then
-            bound = bound + 1
-        else
+        if accepted ~= true then
             reason = reason or "group_definition_invalid"
             if path then fieldFailure(entry.id, false, reason, path, rule or "is not supported") end
-            refusals[#refusals + 1] = entry.id .. " (" .. reason .. (path and (" at " .. path) or "") .. ")"
         end
+        Definitions.report(record, entry, accepted == true, reason, path)
     end
-    summary.groups, record.groupRefusals = bound, refusals
     return true
 end)
 
@@ -1364,7 +1491,8 @@ end
 
 local function validateQueuedVoice(record, request)
     if not request.translationChecks then return true end
-    if not validateQueuedDefinition(record, request) then return false end
+    local checked, reason, path = validateQueuedDefinition(record, request)
+    if not checked then return false, reason, path end
     local contract = request.kind == "extend" and publicCatalog.topics[request.topic] or nil
     local count, reason, path, rule = inspectVoiceSpecification(request.lines, contract)
     if not count then return fieldFailure(record.id, false, reason, path, rule .. " (" .. reason .. ")") end
@@ -1377,9 +1505,12 @@ local function filterQueued(definitions, record, validate)
     local kept = 0
     for index = 1, #definitions do
         local definition = definitions[index]
-        if validate(record, definition) then
+        local accepted, reason, path = validate(record, definition)
+        if accepted then
             kept = kept + 1
             definitions[kept] = definition
+        else
+            Definitions.report(record, definition, false, reason, path)
         end
     end
     for index = #definitions, kept + 1, -1 do definitions[index] = nil end
@@ -1403,8 +1534,6 @@ local function bindRecord(record)
         if not okay or accepted == false then Host.disable(record, binder.surface, "bind_failed") end
     end
     record.boundJobs, record.boundActivities = summary.jobs, summary.activities
-    record.boundSearches, record.boundFolk = summary.searches, summary.folk
-    record.boundGroups = summary.groups
     return summary.lines, summary.listeners
 end
 
@@ -1420,45 +1549,29 @@ function Host.seal()
         record.translationChecks = nil
         if not multiplayer and checks and not checkQueuedText(id, checks) then
             records[id] = nil
+            record.definitionUnavailable = "addon_disabled"
             refuseAddon(record)
         else
             ordered[#ordered + 1] = record
         end
         local lines, listeners = 0, 0
-        if not multiplayer and records[id] then lines, listeners = bindRecord(record) end
+        if multiplayer then
+            record.definitionUnavailable = "multiplayer_unsupported"
+        elseif records[id] then
+            lines, listeners = bindRecord(record)
+        end
+        record.definitionLedger.pending = nil
         local summary = id .. " " .. record.version .. ": " .. lines .. (lines == 1 and " line, " or " lines, ")
             .. listeners .. (listeners == 1 and " listener" or " listeners")
-        if record.tripSearches then
-            summary = summary .. ", " .. (record.boundSearches or 0) .. "/" .. #record.tripSearches .. " Searches bound"
-            if record.tripSearchRefusals and #record.tripSearchRefusals > 0 then
-                summary = summary .. ", refused: " .. table.concat(record.tripSearchRefusals, ", ")
-            end
+        local definitions, issues = Definitions.summary(record)
+        summary = summary .. ", " .. definitions
+        local refused, disabled = {}, {}
+        for _, issue in ipairs(issues) do
+            local list = issue.state == "refused" and refused or disabled
+            list[#list + 1] = issue.text
         end
-        if record.folkDefinitions then
-            summary = summary .. ", " .. (record.boundFolk or 0) .. "/" .. #record.folkDefinitions .. " Folk bound"
-            if record.folkRefusals and #record.folkRefusals > 0 then
-                summary = summary .. ", refused: " .. table.concat(record.folkRefusals, ", ")
-            end
-        end
-        if record.groupDefinitions then
-            summary = summary .. ", " .. (record.boundGroups or 0) .. "/" .. #record.groupDefinitions .. " groups bound"
-            if record.groupRefusals and #record.groupRefusals > 0 then
-                summary = summary .. ", refused: " .. table.concat(record.groupRefusals, ", ")
-            end
-        end
-        if record.npcDefinitions then
-            summary = summary .. ", " .. (record.boundNpcs or 0) .. "/" .. #record.npcDefinitions .. " NPC kinds bound"
-            if record.npcRefusals and #record.npcRefusals > 0 then
-                summary = summary .. ", refused: " .. table.concat(record.npcRefusals, ", ")
-            end
-        end
-        if record.scenarioDefinitions then
-            summary = summary .. ", " .. (record.boundScenarios or 0) .. "/" .. #record.scenarioDefinitions
-                .. " scenarios bound"
-            if record.scenarioRefusals and #record.scenarioRefusals > 0 then
-                summary = summary .. ", refused: " .. table.concat(record.scenarioRefusals, ", ")
-            end
-        end
+        if #refused > 0 then summary = summary .. ", refused: " .. table.concat(refused, ", ") end
+        if #disabled > 0 then summary = summary .. ", disabled: " .. table.concat(disabled, ", ") end
         log(summary)
     end
     return true

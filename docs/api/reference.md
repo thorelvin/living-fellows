@@ -2,6 +2,8 @@
 
 Generated from SCApiDescriptor.lua.
 
+See [Timing and recovery](timing.md) for call order and saved state.
+
 ## Properties
 
 ### `API.deprecated`
@@ -51,6 +53,14 @@ Available since API 1.0.
 **Type**
 
 `CompanionHandle`
+
+### `lf.definitions`
+
+Available since API 1.4.
+
+**Type**
+
+`DefinitionHandle`
 
 ### `lf.dialogue`
 
@@ -264,6 +274,14 @@ Available since API 1.0.
 - `api_version_unsupported`
 - `text_key_not_found`
 
+**When it answers**
+
+Final when the call returns. The handle collects registrations before the world starts.
+
+**How long it lasts**
+
+Session only. Register the add-on at file load.
+
 ### `API.addons`
 
 Available since API 1.0.
@@ -271,6 +289,14 @@ Available since API 1.0.
 **Returns**
 
 - `addons:AddonSummary[]`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again for the current registrations.
 
 ### `API.supports`
 
@@ -283,6 +309,14 @@ Available since API 1.0.
 **Returns**
 
 - `supported:boolean`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Support describes the loaded Living Fellows version.
 
 ### `lf.behaviors.define`
 
@@ -307,7 +341,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Queues a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.`
+`Defines a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.camp.get`
 
@@ -324,6 +366,14 @@ Available since API 1.1.
 **Detail**
 
 `Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again for current camp state.
 
 ### `lf.companions.adjust`
 
@@ -360,6 +410,14 @@ Available since API 1.3.
 
 `Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day.`
 
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. Verified changes are saved with the person.
+
 ### `lf.companions.emote`
 
 Available since API 1.4.
@@ -386,7 +444,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Plays a stock emote when the person is still and safe. Nothing is saved.`
+`Plays a stock emote when the person is still and safe.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Session only. The emote is transient.
 
 ### `lf.companions.get`
 
@@ -404,6 +470,14 @@ Available since API 1.0.
 
 `Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval.`
 
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again for current companion state.
+
 ### `lf.companions.list`
 
 Available since API 1.0.
@@ -415,6 +489,14 @@ Available since API 1.0.
 **Detail**
 
 `Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again for the current roster.
 
 ### `lf.companions.moveStatus`
 
@@ -438,7 +520,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the owner's pending move or one of its last 32 endings. Point and round are one-based. An ended move can report order_changed, companion_lost, addon_disabled, move_stopped, no_path or move_timed_out.`
+`Point and round are one-based. An ended move can report order_changed, companion_lost, addon_disabled, move_stopped, no_path or move_timed_out.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Pending move or one of the last 32 session endings.
 
 ### `lf.companions.moveTo`
 
@@ -469,7 +559,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Starts a move or route for a loaded companion with a standing order. A newer command ends it. Arrival leaves the companion on Stay. Handles, callbacks and route progress last for the session. Disabling the owner ends the move.`
+`Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it. Arrival leaves the companion on Stay.`
+
+**When it answers**
+
+Starts now. Reports on a later update. About once per second. Read the callback, move.finished or moveStatus.
+
+**How long it lasts**
+
+Session only. Active moves and the last 32 endings.
 
 ### `lf.companions.order`
 
@@ -495,7 +593,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Issues Follow, Stay, Guard or Regroup through ordinary companion commands. The game saves the resulting order as usual.`
+`Issues Follow, Stay, Guard or Regroup through ordinary companion commands.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. Uses the ordinary saved order.
 
 ### `lf.companions.sendAway`
 
@@ -521,7 +627,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Starts ordinary dismissal and departure. The optional reason is private printable text up to 120 UTF-8 bytes. The departure event uses sent_away when the actor has been removed.`
+`The optional reason is private printable text up to 120 UTF-8 bytes. The event reason is sent_away.`
+
+**When it answers**
+
+Starts now. Reports on a later update. Dismissal finishes through companion.left after departure.
+
+**How long it lasts**
+
+Saved with the world. A departure in progress is saved with the person.
 
 ### `lf.companions.stopMove`
 
@@ -543,7 +657,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Ends the owner's active move. If the move still owns the order it gives Stay. The finish callback runs before this call returns.`
+`Ends the owner's active move. If the move still owns the order it gives Stay.`
+
+**When it answers**
+
+The finish callback runs before the call returns. move.finished is queued for later delivery.
+
+**How long it lasts**
+
+Session only. The last 32 endings are readable.
 
 ### `lf.companions.zombify`
 
@@ -565,7 +687,65 @@ Available since API 1.3.
 
 **Detail**
 
-`Starts the ordinary body-damage and death flow for a loaded companion when the sandbox allows reanimation. One transformation may start per in-game hour.`
+`The sandbox must allow reanimation. One transformation may start per in-game hour.`
+
+**When it answers**
+
+Starts now. Reports on a later update. The native injury is accepted before return. Death follows through the normal update and companion.died.
+
+**How long it lasts**
+
+Saved with the world. An accepted injury can be resumed after reload.
+
+### `lf.definitions.get`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `kind:DefinitionKind`
+- `name:Name|string`
+
+**Returns**
+
+- `row:DefinitionStatus|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `definition_not_found`
+
+**Detail**
+
+`Returns a copy. If several attempts use the same name, prefers the one that holds it. For voice.extend use the topic. Available at file load and when the add-on is inactive or disabled.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again after seal or disablement. The ledger is rebuilt at file load.
+
+### `lf.definitions.list`
+
+Available since API 1.4.
+
+**Returns**
+
+- `rows:DefinitionStatus[]`
+
+**Detail**
+
+`One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on. Available at file load and when the add-on is inactive or disabled.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again after seal or disablement. The ledger is rebuilt at file load.
 
 ### `lf.dialogue.define`
 
@@ -591,7 +771,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Queues a copied conversation. Define up to 16 conversations and four Talk topics per add-on. Up to 16 topics bind across all add-ons. A refused topic can leave its conversation available.`
+`Define up to 16 conversations and four Talk topics per add-on. Up to 16 topics bind across all add-ons. A refused topic leaves its conversation ready with the topic reason and fieldPath.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.dialogue.open`
 
@@ -619,7 +807,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Starts a conversation with a companion or the add-on's own eligible stranger or Folk. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once. The current node and choice state last for the session.`
+`Available for a companion or the add-on's own eligible stranger or Folk. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once.`
+
+**When it answers**
+
+Final when the call returns. Opens the conversation before return. Its later close queues dialogue.closed.
+
+**How long it lasts**
+
+Session only. The open conversation and current node.
 
 ### `lf.downtime.define`
 
@@ -652,7 +848,15 @@ Available since API 1.1.
 
 **Detail**
 
-`Queues a downtime activity under the add-on's namespace. Accepted means queued. Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Check the console or support report for seal refusals.`
+`Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Use definitions.get to check it at game.ready.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.events.off`
 
@@ -670,6 +874,14 @@ Available since API 1.0.
 **Reasons**
 
 - `event_not_public`
+
+**When it answers**
+
+Final when the call returns. The subscription is removed before return.
+
+**How long it lasts**
+
+Session only. Until subscribed again.
 
 ### `lf.events.on`
 
@@ -693,7 +905,15 @@ Available since API 1.0.
 
 **Detail**
 
-`Receives only future events on a background scheduler slice. Registering again replaces this add-on's listener for the event.`
+`Registering again replaces this add-on's listener for the event.`
+
+**When it answers**
+
+Final when the call returns. The listener attaches at seal or immediately after seal. Future events arrive on a later scheduler slice.
+
+**How long it lasts**
+
+Session only. Until replaced, removed, disabled or reloaded.
 
 ### `lf.folk.define`
 
@@ -727,7 +947,15 @@ Available since API 1.2.
 
 **Detail**
 
-`Queues a copied Strange Folk definition. Accepted means queued. Up to 32 bind in add-on ID order and share the stock spawn pool. The console and support report list seal refusals.`
+`Defines a Strange Folk. Up to 32 bind in add-on ID order and share the stock spawn pool. Use definitions.get to check it at game.ready.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session. The Folk story state is saved separately.
 
 ### `lf.folk.get`
 
@@ -749,7 +977,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads a detached copy of the caller's own Folk state by local name. The saved story stage and terminal state are available after reload when the definition is present.`
+`Reads a detached copy of the caller's own Folk state by local name.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. The saved story stage and terminal state are readable when the definition is present.
 
 ### `lf.groups.define`
 
@@ -775,7 +1011,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Queues a household or bandit camp with one to four members. Each add-on can define four and all add-ons together can define sixteen. Each group forms at most once in a world. Unrecruited group members retire when unseen after removal.`
+`Defines a household or bandit camp with one to four members. Each add-on can define four and all add-ons together can define sixteen. Each group forms at most once in a world. Unrecruited group members retire when unseen after removal.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session. The group's world history is saved.
 
 ### `lf.groups.get`
 
@@ -797,7 +1041,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads a detached copy of the caller's group, including the saved state of its members. An unspawned group past its last day reads retired.`
+`Reads a detached copy of the caller's group. An unspawned group past its last day reads retired.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. The saved state of the group and its members can be read again.
 
 ### `lf.interactions.define`
 
@@ -823,7 +1075,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Queues up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name.`
+`Allows up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.inventory.exchange`
 
@@ -858,7 +1118,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Moves the whole request or puts the items back. Repeat a committed receipt with the same person and item lists to read it without moving items again. A pending receipt is recovering items. Receipts survive reload and removal.`
+`Moves the whole request or puts the items back. Repeat a committed receipt with the same person and item lists to read it without moving items again.`
+
+**When it answers**
+
+Final when the call returns unless recovery is pending. A successful transfer queues inventory.transferred. If it returns pending, check inventory.status for recovery.
+
+**How long it lasts**
+
+Saved with the world. Receipts survive reload and removal, subject to retention limits.
 
 ### `lf.inventory.list`
 
@@ -883,6 +1151,14 @@ Available since API 1.4.
 
 `Lists exact script item types and counts from the companion's exchangeable inventory. Equipped or protected items and containers with contents can be excluded.`
 
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Inventory contents can change after the read.
+
 ### `lf.inventory.status`
 
 Available since API 1.4.
@@ -902,7 +1178,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the owner's receipt. Returns unknown when no receipt is available. A pending receipt can become rolled_back after recovery.`
+`Returns unknown when no receipt is available. A pending receipt can become rolled_back.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again while recovery is pending. The receipt is saved.
 
 ### `lf.isActive`
 
@@ -911,6 +1195,14 @@ Available since API 1.0.
 **Returns**
 
 - `active:boolean`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. The handle can become inactive as world or add-on state changes.
 
 ### `lf.jobs.define`
 
@@ -942,7 +1234,15 @@ Available since API 1.1.
 
 **Detail**
 
-`Queues a camp job under the add-on's namespace. Accepted means queued. Check the console or support report for refusals during the seal.`
+`Defines a camp job under the add-on's namespace. Use definitions.get to check it at game.ready.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.npcs.define`
 
@@ -967,7 +1267,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Queues recognition of a zombie-bodied kind by mod data. Allows two definitions per add-on and eight overall. The definition is loaded each session. Recognition and retaliation counters are session state.`
+`Recognizes a zombie-bodied kind by mod data. Allows two definitions per add-on and eight overall.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.npcs.status`
 
@@ -990,6 +1298,14 @@ Available since API 1.4.
 **Detail**
 
 `Reads the counts of observed neutral and hostile bodies for the caller's definition.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Recognition and retaliation counts are session state.
 
 ### `lf.orders.define`
 
@@ -1015,7 +1331,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Queues an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.`
+`Defines an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.people.escort`
 
@@ -1044,7 +1368,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle. The escort survives reload with no callback closure. A missing owner ends it quietly.`
+`Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle. A missing owner ends it quietly.`
+
+**When it answers**
+
+Starts now. Reports on a later update. About once per second. Read the callback, escort.finished or escortStatus.
+
+**How long it lasts**
+
+Saved with the world. An active escort survives reload without its callback. Recent endings last for the session.
 
 ### `lf.people.escortStatus`
 
@@ -1066,7 +1398,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the owner's pending escort or one of its last 32 endings. The active escort is saved with the person.`
+`Reads status for the caller's own escort.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. A pending escort can be restored. The last 32 endings are session state.
 
 ### `lf.people.find`
 
@@ -1085,6 +1425,14 @@ Available since API 1.3.
 
 `Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died.`
 
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. A saved named person's arrival or last known fate can be read again.
+
 ### `lf.people.get`
 
 Available since API 1.3.
@@ -1100,6 +1448,14 @@ Available since API 1.3.
 **Detail**
 
 `Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again for current person state.
 
 ### `lf.people.leave`
 
@@ -1123,7 +1479,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Tells the caller's stranger to leave. The departure is saved and recruitment closes while they leave. The person is removed once unseen, then person.left reports addon_leave.`
+`Recruitment closes while the stranger leaves. The event reason is addon_leave.`
+
+**When it answers**
+
+Starts now. Reports on a later update. The stranger leaves when unseen. Read person.left or find by their saved key.
+
+**How long it lasts**
+
+Saved with the world. Departure is saved with the person.
 
 ### `lf.people.setCanRecruit`
 
@@ -1150,7 +1514,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Sets the recruitment check for the calling add-on's named guarded stranger. At file load it restores the check for a saved stranger, matched to the restored identity when Talk evaluates it. During play it replaces the check of an exact guarded stranger or pending request. Up to 64 named checks per add-on.`
+`Sets the check for an exact guarded stranger or pending request. Talk matches the check to the restored identity. Up to 64 named checks per add-on.`
+
+**When it answers**
+
+Final when the call returns. Runtime replacement is immediate. A file-load check binds at world start.
+
+**How long it lasts**
+
+Session only. Re-register callbacks at file load for saved people.
 
 ### `lf.people.spawn`
 
@@ -1186,7 +1558,15 @@ Available since API 1.3.
 
 **Detail**
 
-`A durable accepted request returns its handle. A later refusal appears in its status and spawn.finished event. Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap.`
+`Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap.`
+
+**When it answers**
+
+Starts now. Reports on a later update. Arrival is reported by spawn.finished and spawnStatus.
+
+**How long it lasts**
+
+Saved with the world. Pending requests and the last 64 finished requests persist. Callback closures are not saved.
 
 ### `lf.people.spawnStatus`
 
@@ -1213,7 +1593,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Checks a retained request from the calling add-on. Pending has no second value. Spawned returns the exact person ID and failed returns a reason. The journal retains 64 finished requests across all add-ons.`
+`Checks a retained request from the calling add-on. Pending has no second value. Spawned returns the exact person ID and failed returns a reason.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Pending requests and the last 64 finished requests are saved.
 
 ### `lf.people.standoff`
 
@@ -1243,7 +1631,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Starts one challenge with one to four distinct strangers the add-on brought in. At least one must be within 30 metres on the player's floor. The player can pay, refuse, flee or fight. The scene is saved with its people and resumes after reload without the callback. Missing owners' strangers retire.`
+`Challenges the player with one to four distinct strangers the add-on brought in. At least one must be within 30 metres on the player's floor. The player can pay, refuse, flee or fight. Missing owners' strangers retire.`
+
+**When it answers**
+
+Starts now. Reports on a later update. About once per second for ongoing checks. Read the callback, standoff.finished or standoffStatus.
+
+**How long it lasts**
+
+Saved with the world. An active standoff survives reload without its callback. Recent endings last for the session.
 
 ### `lf.people.standoffStatus`
 
@@ -1265,7 +1661,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the owner's pending scene or one of its last 32 endings.`
+`Reads status for the caller's own scene.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. A pending standoff can be restored. The last 32 endings are session state.
 
 ### `lf.people.stopEscort`
 
@@ -1289,6 +1693,14 @@ Available since API 1.4.
 
 `Ends the owner's active escort as interrupted. A seated person is released when on foot.`
 
+**When it answers**
+
+The finish callback runs before the call returns. escort.finished is queued for later delivery.
+
+**How long it lasts**
+
+Session only. The last 32 endings are readable.
+
 ### `lf.people.stopStandoff`
 
 Available since API 1.4.
@@ -1310,6 +1722,14 @@ Available since API 1.4.
 **Detail**
 
 `Interrupts an owned scene and releases its people.`
+
+**When it answers**
+
+The finish callback runs before the call returns. standoff.finished is queued for later delivery.
+
+**How long it lasts**
+
+Session only. The last 32 endings are readable.
 
 ### `lf.places.clear`
 
@@ -1336,7 +1756,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Starts a bounded sweep of loaded squares. Visible or chasing zombies are left alone. One clear per add-on can run at a time, with ten starts per game day. The job, budget and results last for the session. Reports counts in clear.finished.`
+`Makes a bounded sweep of loaded squares. Visible or chasing zombies are left alone. One clear per add-on can run at a time, with ten starts per game day.`
+
+**When it answers**
+
+Starts now. Reports on a later update. The clear steps about ten times per second. Read the callback, clear.finished or clearStatus.
+
+**How long it lasts**
+
+Session only. The clear, limit and last 32 endings.
 
 ### `lf.places.clearStatus`
 
@@ -1358,7 +1786,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the owner's current clear or one of its last 32 endings. Counts are reported by clear.finished and the finish callback.`
+`Returns the counts of zombies removed and left.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Active clear or one of the last 32 session endings.
 
 ### `lf.places.describe`
 
@@ -1381,7 +1817,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Returns building and street words for a square. Street details are absent when unavailable. The last 128 squares are cached for the session.`
+`Returns building and street words for a square. Street details are absent when unavailable.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. The last 128 squares are cached for the session.
 
 ### `lf.places.protect`
 
@@ -1416,7 +1860,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Locks and strengthens eligible doors and windows of a loaded house. Allows four active protections per add-on and sixteen overall. Caps the house at 96 exterior openings and 128 objects. Ends on release, removal, a player within 12 metres, or after 168 game hours. Active protection survives a reload.`
+`Locks and strengthens eligible doors and windows of a loaded house. Allows four active protections per add-on and sixteen overall. Caps the house at 96 exterior openings and 128 objects. Ends on release, removal, a player within 12 metres, or after 168 game hours.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. Active protection survives reload. Check protectStatus for its end.
 
 ### `lf.places.protectStatus`
 
@@ -1438,7 +1890,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Reads the caller's active protection or a recent ending. Active records and room holds can survive reload.`
+`Returns state, reason, scope, counts and bounds.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Active records and outstanding holds can survive reload. Recent endings are session state.
 
 ### `lf.places.release`
 
@@ -1460,7 +1920,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Ends the caller's protection and opens room locks still held by it. Unloaded openings are restored when their squares load.`
+`Opens room locks still held by the caller's protection.`
+
+**When it answers**
+
+Final when the call returns. The protection ends before return. Unloaded openings are restored when their squares load.
+
+**How long it lasts**
+
+Saved with the world. Outstanding opening and room holds can survive reload.
 
 ### `lf.places.unwatch`
 
@@ -1483,6 +1951,14 @@ Available since API 1.4.
 **Detail**
 
 `Removes a watch belonging to the caller.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Session only. Removes the watch for the rest of the session.
 
 ### `lf.places.watch`
 
@@ -1507,7 +1983,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Watches the local player enter from outside. Starting inside waits for the next entry. Each add-on can watch 64 places. Watches last for the session and end if the add-on is disabled.`
+`Watches the local player enter from outside. Starting inside waits for the next entry. Each add-on can watch 64 places.`
+
+**When it answers**
+
+Starts now. Reports on a later update. Enters on a check about once a second via the callback and place.entered.
+
+**How long it lasts**
+
+Session only. Until unwatched, disabled or reloaded.
 
 ### `lf.player.hurt`
 
@@ -1532,7 +2016,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Applies one or two wounds to different parts. Refuses below 50 health or if the result would leave more than two parts bleeding. Scratches and lacerations carry no zombie infection. The game saves the injuries normally.`
+`Applies one or two wounds to different parts. Refuses below 50 health or if the result would leave more than two parts bleeding. Scratches and lacerations carry no zombie infection.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. The game saves the wounds normally.
 
 ### `lf.player.think`
 
@@ -1557,7 +2049,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Shows a thought over the living, awake local player. Wait five real seconds across add-ons and ten per add-on. Nothing is saved by the call.`
+`Shows a thought over the living, awake local player. Wait five real seconds across add-ons and ten per add-on.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Session only. The thought is transient.
 
 ### `lf.quests.finish`
 
@@ -1583,7 +2083,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Ends an open entry as done or failed. Keeps the latest twenty ended entries per add-on. Ended entries remain readable. Leaving the outcome out means done.`
+`Ends an open entry as done or failed. Leaving the outcome out means done.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. Keeps the latest twenty ended entries per add-on.
 
 ### `lf.quests.get`
 
@@ -1609,6 +2117,14 @@ Available since API 1.4.
 
 `Returns a detached copy of one owned Notebook entry.`
 
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. The entry is saved and can be read again.
+
 ### `lf.quests.list`
 
 Available since API 1.4.
@@ -1625,6 +2141,14 @@ Available since API 1.4.
 **Detail**
 
 `Returns an array of the caller's entry names. Read each entry with get.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again for the current list of saved entries.
 
 ### `lf.quests.remove`
 
@@ -1648,7 +2172,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Deletes an owned open or ended entry from the save.`
+`Deletes an owned open or ended entry.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. The deletion is stored with the world.
 
 ### `lf.quests.set`
 
@@ -1674,7 +2206,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Creates or updates the caller's open Notebook entry. Repeating the same entry has no effect. Allows ten open entries per add-on and 120 rows overall. Entries save immediately. A missing owner hides its entries.`
+`Creates or updates the caller's open Notebook entry. Repeating the same entry has no effect. Allows ten open entries per add-on and 120 rows overall.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. The open entry stays until changed or removed. Removal of its owner hides it.
 
 ### `lf.save.data`
 
@@ -1698,7 +2238,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Registers the add-on's single save section with a stable root table. Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 bytes per string. A rejected capture leaves the previous section intact. Removal keeps it.`
+`Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 bytes per string. A rejected capture leaves the previous section intact.`
+
+**When it answers**
+
+Final when the call returns. Returns the stable root at file load. Restore refills it before game.ready.
+
+**How long it lasts**
+
+Saved with the world. Bounded plain values persist in the world even if the owner is removed.
 
 ### `lf.save.section`
 
@@ -1722,7 +2270,15 @@ Available since API 1.0.
 
 **Detail**
 
-`Registers one section at file load. It uses the LF_AddonsV1 global ModData key. Missing add-ons keep their sections.`
+`Uses the LF_AddonsV1 global ModData key.`
+
+**When it answers**
+
+Final when the call returns. Registers callbacks at file load. Restore runs before game.ready and capture runs on save.
+
+**How long it lasts**
+
+Saved with the world. Section data survives removal. Register the callbacks again at file load.
 
 ### `lf.scenarios.current`
 
@@ -1740,6 +2296,14 @@ Available since API 1.4.
 **Detail**
 
 `Reads the saved answer or waiting state. The owner gets its local name and others get the qualified ID. An unavailable handle returns nil and api_unavailable as its second result.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. The world's answer is saved.
 
 ### `lf.scenarios.define`
 
@@ -1765,7 +2329,15 @@ Available since API 1.4.
 
 **Detail**
 
-`Queues a story start. Allows two per add-on and eight overall. A new world with a choice waits for an answer, which is saved before the optional callback runs. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.`
+`Allows two story starts per add-on and eight overall. A new world with a choice waits for an answer, which is saved before the optional callback runs. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session. The world's choice and pending arrivals are saved.
 
 ### `lf.supplies.define`
 
@@ -1796,7 +2368,15 @@ Available since API 1.2.
 
 **Detail**
 
-`Queues a copied category for Search for supplies under Supplies to find. Accepted means queued. Up to 16 bind globally in add-on ID order. The console and support report list seal refusals.`
+`Adds a copied category for Search for supplies under Supplies to find. Up to 16 bind globally in add-on ID order. Use definitions.get to check it at game.ready.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.targets.define`
 
@@ -1821,7 +2401,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Queues up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities.`
+`Allows up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.tasks.every`
 
@@ -1847,9 +2435,13 @@ Available since API 1.0.
 - `task_callback_invalid`
 - `task_name_taken`
 
-**Detail**
+**When it answers**
 
-`Queues a task for later scheduler binding.`
+Queued until the world starts. Task callbacks run on later scheduler slices.
+
+**How long it lasts**
+
+Session only. Register the task again at file load.
 
 ### `lf.timedActions.define`
 
@@ -1874,7 +2466,15 @@ Available since API 1.3.
 
 **Detail**
 
-`Queues a native start definition. The exact actor and work kit are available for the duration of its supervised start callback.`
+`The exact actor and work kit are available for the duration of the supervised start callback.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.voice.define`
 
@@ -1906,7 +2506,15 @@ Available since API 1.0.
 
 **Detail**
 
-`Returns the qualified topic when it is queued. The console and support report list seal refusals.`
+`Returns the qualified topic. Use definitions.get with the local name to check it at game.ready.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.voice.extend`
 
@@ -1938,7 +2546,15 @@ Available since API 1.0.
 
 **Detail**
 
-`Queues a defensive copy. A seal conflict disables this add-on's voice and appears in the console and support report.`
+`Copies the lines. A seal conflict disables this add-on's voice. Use definitions.list to check the extension at game.ready.`
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session.
 
 ### `lf.voice.say`
 
@@ -1970,6 +2586,14 @@ Available since API 1.0.
 **Detail**
 
 `One successful line per add-on per 30 seconds, subject to the existing party speech budget.`
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Session only. The displayed line and API cooldown are transient.
 
 ## Records
 
@@ -2250,6 +2874,67 @@ Available since API 1.4.
 **Detail**
 
 `Set say or dialogue for stop talk. A conversation holds the route until it closes. Wait and emote start afterward.`
+
+### `DefinitionHandle`
+
+Available since API 1.4.
+
+**Fields**
+
+- `get` — function
+- `list` — function
+
+### `DefinitionKind`
+
+Available since API 1.4.
+
+**Values**
+
+- `behaviors`
+- `dialogue`
+- `downtime`
+- `folk`
+- `groups`
+- `interactions`
+- `jobs`
+- `npcs`
+- `orders`
+- `scenarios`
+- `supplies`
+- `targets`
+- `timedActions`
+- `voice`
+
+### `DefinitionState`
+
+Available since API 1.4.
+
+**Values**
+
+- `queued`
+- `ready`
+- `refused`
+- `disabled`
+
+**Detail**
+
+`queued means accepted before world start. ready means bound and working. refused means Living Fellows rejected the call or could not bind the definition. disabled means its kind or add-on is off.`
+
+### `DefinitionStatus`
+
+Available since API 1.4.
+
+**Fields**
+
+- `fieldPath` — optional string
+- `kind` — DefinitionKind
+- `name` — optional string
+- `reason` — optional string
+- `state` — DefinitionState
+
+**Detail**
+
+`An unusable local name is omitted. queued and ready have no reason except when a ready conversation's Talk topic was refused. In that case the row carries the topic reason and path.`
 
 ### `DescribePoint`
 

@@ -251,7 +251,7 @@ check(console:find("new.home:offmap: where.at must be inside the map", 1, true),
 local support = {}
 Host.appendSupportSummary(support)
 local report = table.concat(support, "\n")
-check(report:find("new.home:offmap (folk_definition_invalid at where.at)", 1, true),
+check(report:find("folk offmap (folk_definition_invalid at where.at)", 1, true),
     "the support summary lists the refused Folk and its field: " .. report)
 
 -- The movement style: a placed Folk's post is its home square, and pace

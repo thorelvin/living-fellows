@@ -356,6 +356,9 @@ param(
     # A direct order comes before chores (0.27.477): a resident on the way to the literature shelf is told to
     # move here, and must come at once.
     [switch]$OrderChoreProbe,
+    # Definition status (0.27.484): installs tests\api\fixtures\definition-status, floods the event queue behind
+    # game.ready, reads the status rows and records the order of callback, return and event.
+    [switch]$DefinitionProbe,
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -605,6 +608,7 @@ if ($ApiCompatProbe) {
     )
 }
 if ($ApiBenchProbe) { $WithAddons += 'tests/addons/api-test-bench' }
+if ($DefinitionProbe) { $WithAddons += 'tests/api/fixtures/definition-status' }
 if ($ExamplesProbe) {
     $WithAddons = @($WithAddons + @(
         'addons/examples/the-courier',
@@ -2514,6 +2518,7 @@ $config = @(
     ('examples_mode=' + $ExamplesProbe),
     ('addon_tools_mode=' + $AddonToolsProbe),
     ('order_chore_probe=' + $OrderChoreProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('definition_probe=' + $DefinitionProbe.IsPresent.ToString().ToLowerInvariant()),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
     ('api_compat_probe=' + $ApiCompatProbe.IsPresent.ToString().ToLowerInvariant()),
     ('api_compat_removed=' + $ApiCompatRemoved.IsPresent.ToString().ToLowerInvariant()),
@@ -2751,6 +2756,7 @@ $manifest = [ordered]@{
     examplesProbe = $ExamplesProbe
     addonToolsProbe = $AddonToolsProbe
     orderChoreProbe = $OrderChoreProbe.IsPresent
+    definitionProbe = $DefinitionProbe.IsPresent
     apiCompatProbe = $ApiCompatProbe.IsPresent
     apiCompatRemoved = $ApiCompatRemoved.IsPresent
     withAddons = @($addonMods.Keys | Sort-Object)
@@ -3361,7 +3367,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
-    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or
+    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

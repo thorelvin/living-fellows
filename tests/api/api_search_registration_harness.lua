@@ -146,11 +146,11 @@ expectRefusal(alpha, spec("late"), "api_sealed")
 local support = {}
 Host.appendSupportSummary(support)
 local report, console = table.concat(support, "\n"), table.concat(logs, "\n")
-assert(report:find("API Search alpha.example: 2 bound of 2", 1, true)
-    and report:find("API Search zeta.example: 13 bound of 16", 1, true)
-    and report:find("zeta.example:supply-14 (supply_limit_reached)", 1, true))
+assert(report:find("API definitions alpha.example: 2 of 27 definitions ready", 1, true)
+    and report:find("API definitions zeta.example: 13 of 17 definitions ready", 1, true)
+    and report:find("supplies supply-14 (supply_limit_reached)", 1, true), report)
 assert(console:find("zeta.example", 1, true)
-    and console:find("zeta.example:supply-16 (supply_limit_reached)", 1, true)
+    and console:find("supplies supply-16 (supply_limit_reached)", 1, true)
     and console:find("alpha.example: items[2] must be an exact item type or tag reference", 1, true))
 
 SC_TEST_REPORT = "API_SEARCH_REGISTRATION_PASS"

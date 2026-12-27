@@ -255,7 +255,7 @@ Host.bindAtSeal("jobs", function(record, summary)
     end
     for _, entry in ipairs(definitions) do
         local cancelled = { arg = "jobWorker", method = settle, unavailable = "base_work_cancel_unavailable" }
-        local accepted = catalog.defineAddon(entry.kind, {
+        local accepted, reason, path = catalog.defineAddon(entry.kind, {
             owner = "ApiJobs",
             affinity = entry.affinity,
             outdoorRule = entry.outdoor and "always" or nil,
@@ -269,6 +269,7 @@ Host.bindAtSeal("jobs", function(record, summary)
             cancel = cancelled, retire = cancelled,
             retireManaged = true, forgetGone = true,
         }, entry.label)
+        Host.reportDefinition(record, entry, accepted, not accepted and (reason or "bind_failed") or nil, path)
         if not accepted then return false end
         entry.record, entry.metric = record, "api.jobs." .. record.id
         registered[entry.kind] = entry

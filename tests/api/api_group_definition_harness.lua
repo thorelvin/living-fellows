@@ -281,7 +281,7 @@ check(kirbys.setups[2].weapon.type == "Base.Pistol" and kirbys.setups[2].weapon.
 check(kirbys.setups[3].appearance.clothes[1].type == "Base.Tshirt_DefaultTEXTURE", "worn clothes")
 check(kirbys.setups[4].kit and #kirbys.setups[4].kit == 0 and kirbys.setups[4].weapon == nil,
     "an empty kit reaches the setup")
-check(console:find("new.camp 1: ", 1, true) and console:find("4/4 groups bound", 1, true),
+check(console:find("new.camp 1: ", 1, true) and console:find("4 of 4 definitions ready", 1, true),
     "the seal summary counts the bound groups: " .. console)
 check(kirbys.kind == "household" and kirbys.archetype == "barricaded_household" and kirbys.arms == nil,
     "a household template: LF's household, no camp arms")
@@ -299,7 +299,7 @@ local shotgun = SC.AddonGroups.arms({ { kit = { "Base.Hammer", "Base.Shotgun" } 
 check(shotgun.tier == "armed" and shotgun.firearmKind == "shotgun", "a shotgun in a kit: shells")
 check(SC.AddonGroups.arms({ {}, {} }) == nil and SC.AddonGroups.arms({ { kit = {} } }).tier == "melee",
     "nobody brings gear: LF's day rule; an empty kit is gear (melee)")
-check(console:find("camp.one 1: ", 1, true) and console:find("2/2 groups bound", 1, true),
+check(console:find("camp.one 1: ", 1, true) and console:find("2 of 2 definitions ready", 1, true),
     "the camps bind: " .. console)
 local translated = SC.AddonGroups.template("new.camp:translated")
 check(translated.label.translate == "UI_Camp_Label" and translated.setups[1].identity.forename.translate == "UI_First",
@@ -315,13 +315,13 @@ check(console:find("check.camp:badweapon: members[1].weapon.type must be an exac
     "the weapon refusal names the field")
 check(console:find("check.camp:badbackground: members[1].identity.background must be a Living Fellows background ID", 1, true),
     "the background refusal names the field")
-check(console:find("0/3 groups bound, refused: check.camp:badkit (group_definition_invalid at members[2].kit[1])", 1, true),
+check(console:find("0 of 3 definitions ready, refused: groups badkit (group_definition_invalid at members[2].kit[1])", 1, true),
     "the seal summary lists the refusals")
 local support = {}
 Host.appendSupportSummary(support)
 local report = table.concat(support, "\n")
-check(report:find("API groups new.camp: 4 bound of 4", 1, true), "the support summary counts them: " .. report)
-check(report:find("API group refused: check.camp:badweapon (group_definition_invalid at members[1].weapon.type)", 1, true),
+check(report:find("API definitions new.camp: 4 of 66 definitions ready", 1, true), "the support summary counts them: " .. report)
+check(report:find("API definition refused: groups badweapon (group_definition_invalid at members[1].weapon.type)", 1, true),
     "and lists each refused group")
 
 -- lf.groups.get reads the add-on's own groups by local name only (once the

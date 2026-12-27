@@ -2,6 +2,8 @@
 
 # Compatibility and saves
 
+See [Timing and recovery](timing.md) for what survives reload.
+
 ## API versions
 
 Living Fellows versions and API versions advance independently. An add-on declares the lowest API version it needs in `API.addon`. From the first Workshop release that includes the API, 1.x keeps published names, argument order, payload fields, return shapes and validation rules compatible. New releases can add names, fields and optional arguments. For an unsupported required version, API.addon returns api_version_unsupported and the api field. The console records both the requested and available versions.

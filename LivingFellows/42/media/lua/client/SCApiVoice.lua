@@ -72,9 +72,12 @@ Host.bindAtSeal("voice", function(record, summary)
         local operation = request.kind == "define" and dialogue.define or dialogue.extend
         local accepted, reason = operation(request.topic, request.lines, record.id)
         if not accepted then
-            Host.disable(record, "voice", Host.voiceRegistrationReason(reason) or "voice_unavailable")
+            local refusal = Host.voiceRegistrationReason(reason) or "voice_unavailable"
+            Host.reportDefinition(record, request, false, refusal, "lines")
+            Host.disable(record, "voice", refusal)
             return false
         end
+        Host.reportDefinition(record, request, true)
         if request.kind == "define" then owned[request.topic] = true end
         count = count + request.count
     end

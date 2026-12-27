@@ -30,6 +30,19 @@ REFUSAL = re.compile(
 )
 VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 PERSONALITY_MOOD = "personalityMoods.brave.steady"
+ANSWERS = (
+    "Final when the call returns.",
+    "Final when the call returns unless recovery is pending.",
+    "Starts now. Reports on a later update.",
+    "The finish callback runs before the call returns.",
+    "Queued until the world starts.",
+)
+LIFETIMES = (
+    "Session only.",
+    "Saved with the world.",
+    "Snapshot at the time of the call.",
+    "Registered for the session.",
+)
 
 
 class Literal:
@@ -151,10 +164,18 @@ def check_naming(declarations):
         if ("records", record) not in declarations:
             raise ValueError(f"{record}: missing shared API type")
 
+    definition_kinds = sorted({
+        name.split(".")[1] for kind, name in declarations
+        if kind == "functions" and (name.endswith(".define") or name == "lf.voice.extend")
+    })
+    if declarations.get(("records", "DefinitionKind"), {}).get("values") != definition_kinds:
+        raise ValueError("DefinitionKind must enumerate every definition handle")
+
     for (kind, name), entry in declarations.items():
         values = entry.get("values")
         if values is not None and (not isinstance(values, list) or not values
-                or any(not isinstance(value, str) or not value or value != value.lower() for value in values)
+                or any(not isinstance(value, str) or not value
+                       or (name != "DefinitionKind" and value != value.lower()) for value in values)
                 or len(set(values)) != len(values)):
             raise ValueError(f"{name}: enum values must be lowercase and unique")
         reasons = entry.get("reasons")
@@ -170,6 +191,11 @@ def check_naming(declarations):
                 raise ValueError(f"{name}: unknown or non-lowercase voice key")
         if kind != "functions":
             continue
+        for field, phrases in (("when", ANSWERS), ("lifetime", LIFETIMES)):
+            fact = entry.get(field)
+            if not isinstance(fact, str) or not any(fact == phrase or fact.startswith(phrase + " ")
+                                                    for phrase in phrases):
+                raise ValueError(f"{name}: missing or unrecognized {field} fact")
         arguments, returns = entry.get("arguments", []), entry.get("returns", [])
         definition = next((field.rsplit(":", 1)[-1] for field in arguments
                            if field.startswith("definition:")), None)
@@ -411,7 +437,8 @@ def published_surface(golden=GOLDEN):
 
 def markdown(records):
     lines = ["# Living Fellows add-on API reference", "",
-             "Generated from SCApiDescriptor.lua.", ""]
+             "Generated from SCApiDescriptor.lua.", "",
+             "See [Timing and recovery](timing.md) for call order and saved state.", ""]
     for section in SECTIONS:
         selected = [(name, entry) for (kind, name), entry in sorted(records.items()) if kind == section]
         if not selected:
@@ -428,6 +455,8 @@ def markdown(records):
                     "reasons14": "Reasons added in 1.4",
                     "detail14": "API 1.4 behavior",
                     "presentSince": "Present on handles declaring",
+                    "when": "When it answers",
+                    "lifetime": "How long it lasts",
                 }.get(field, field.title())
                 lines.append(f"**{heading}**")
                 lines.append("")
@@ -438,6 +467,8 @@ def markdown(records):
                         lines.append(f"- `{key}` — {detail}")
                 elif isinstance(value, list):
                     lines.extend(f"- `{detail}`" for detail in value)
+                elif field in {"when", "lifetime"}:
+                    lines.append(value)
                 else:
                     lines.append(f"`{value}`")
                 lines.append("")
@@ -465,6 +496,27 @@ def check_preview_hook(project=PROJECT):
                 raise ValueError(f"{path.relative_to(project).as_posix()}: only test harnesses may call Host.preview")
 
 
+def check_recovery_table(guide, declarations):
+    section = guide.split("## Recover after a missed event or reload", 1)[1].split("\n## ", 1)[0]
+    named = set(re.findall(r"`([a-z]+\.[a-z]+)`", section))
+    events = {name for kind, name in declarations if kind == "events"}
+    if missing := sorted(events - named):
+        raise ValueError(f"Timing and recovery does not cover the events {missing}")
+    calls = {f"lf.{name}" for name in re.findall(r"`([a-z]+\.[A-Za-z]+)\(", section)}
+    if unknown := sorted(name for name in calls if ("functions", name) not in declarations):
+        raise ValueError(f"Timing and recovery names unknown calls {unknown}")
+
+
+def check_timing_examples(declarations, project=PROJECT):
+    guide = (project / "docs/api/timing.md").read_text(encoding="utf-8")
+    fixture = (project / "tests/api/fixtures/definition-status/42/media/lua/shared"
+               / "LFDefinitionTimingExamples.lua").read_text(encoding="utf-8")
+    blocks = re.findall(r"```lua\n(.*?)\n```", guide, re.S)
+    if len(blocks) != 3 or any(fixture.count(block) != 1 for block in blocks):
+        raise ValueError("Timing and recovery examples differ from the tested fixture")
+    check_recovery_table(guide, declarations)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--descriptor", type=Path, default=DESCRIPTOR)
@@ -479,6 +531,7 @@ def main():
         declarations = load_descriptor(args.descriptor)
         check_naming(declarations)
         check_preview_hook()
+        check_timing_examples(declarations)
         check_api14_source(PROJECT, declarations)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)

@@ -122,6 +122,44 @@ for _ = 2, 16 do installed(0, 3) end
 assert(#serials == 256 and serials[1] == 2 and serials[256] == 257,
     "queue overflow must drop the oldest rather than the newest event")
 
+-- game.ready is delivered however many events follow it, in its own place.
+-- 700 of them take the queue's start all the way round the ring.
+local started = {}
+first.events.on("game.ready", function() started[#started + 1] = "first" end)
+second.events.on("game.ready", function() started[#started + 1] = "second" end)
+serials = {}
+local priorReady = events.dropped()
+bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = 1 })
+bus.notify("game.ready", {})
+for serial = 2, 700 do
+    bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = serial })
+end
+assert(events.dropped() == priorReady + 445, "the queue still holds 256 entries")
+installed(0, 3)
+assert(table.concat(started, ",") == "first,second", "a full queue never drops game.ready")
+for _ = 1, 20 do installed(0, 3) end
+assert(#started == 2 and #serials == 255 and serials[1] == 446 and serials[255] == 700,
+    "the oldest other events are dropped and the rest keep their order")
+-- One listener has run when the queue fills: the other still gets its turn.
+started, serials = {}, {}
+local slow = current
+first.events.on("game.ready", function()
+    started[#started + 1] = "first"
+    current = current + 3
+end)
+bus.notify("game.ready", {})
+installed(0, 3)
+assert(table.concat(started, ",") == "first", "the frame ends after one listener")
+for serial = 1, 300 do
+    bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = serial })
+end
+current = slow
+installed(0, 3)
+assert(table.concat(started, ",") == "first,second", "a half-delivered game.ready is kept")
+for _ = 1, 20 do installed(0, 3) end
+assert(#serials == 255 and serials[255] == 300)
+assert(first.events.off("game.ready") and second.events.off("game.ready"))
+
 local deliveries, previous = 0, installed
 first.events.on("order.changed", function()
     deliveries = deliveries + 1

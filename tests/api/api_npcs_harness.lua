@@ -103,18 +103,18 @@ check(type(fourth) == "table", "the eighth definition (add-on 4) bound")
 missing, why = others[5].npcs.status("one")
 check(missing == nil and why == "npc_not_found", "the ninth (add-on 5) was refused at the seal")
 local console = table.concat(logs, "\n")
-check(console:find("np.x4 1: 0 lines, 0 listeners, 2/2 NPC kinds bound", 1, true),
+check(console:find("np.x4 1: 0 lines, 0 listeners, 2 of 2 definitions ready", 1, true),
     "the seal summary counts an add-on's bound NPC kinds")
-check(console:find("np.x5 1: 0 lines, 0 listeners, 0/2 NPC kinds bound, refused: np.x5:one (npc_limit_reached), "
-    .. "np.x5:two (npc_limit_reached)", 1, true), "and lists the refused ones")
+check(console:find("np.x5 1: 0 lines, 0 listeners, 0 of 2 definitions ready, refused: npcs one (npc_limit_reached at name), "
+    .. "npcs two (npc_limit_reached at name)", 1, true), "and lists the refused ones")
 check(console:find("np.x5:one: name allows up to eight NPC definitions across add-ons (npc_limit_reached)", 1, true),
     "each refusal at the seal is logged with its rule")
 local support = {}
 Host.appendSupportSummary(support)
 local report = table.concat(support, "\n")
-check(report:find("API NPC kinds np.one: 2 bound of 2", 1, true) and report:find("API NPC kinds np.x5: 0 bound of 2", 1, true),
+check(report:find("API definitions np.one: 2 of 11 definitions ready", 1, true) and report:find("API definitions np.x5: 0 of 2 definitions ready", 1, true),
     "the support summary counts them: " .. report)
-check(report:find("API NPC kind refused: np.x5:two (npc_limit_reached)", 1, true), "and lists each refused kind")
+check(report:find("API definition refused: npcs two (npc_limit_reached at name)", 1, true), "and lists each refused kind")
 local late = body()
 late.modData.A5a = true
 check(U.isZombie(late) and not U.isAddonNpc(late), "so its bodies stay ordinary zombies")

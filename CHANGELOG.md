@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.484 - Add-ons can check their own definitions
+
+Bridge protocol 42.22-isocompanion-41.
+
+For add-on authors, API 1.4:
+
+- `lf.definitions.list()` and `lf.definitions.get(kind, name)` say what became of everything an add-on defined: `queued`, `ready`, `refused` or `disabled`, with the reason and the field at fault. Read them in `game.ready`. The console and the Support report use the same list.
+- A missing translation in one job, downtime activity or voice topic only refuses that one. The rest of the add-on's jobs, activities and lines keep working.
+- `game.ready` always arrives. When very many events are waiting, the oldest of the others is dropped instead.
+- The reference says for every call when it answers and how long it lasts. The new page Timing and recovery shows the order of return, callback and event, and what to read when an event may have been missed.
+
 ## 0.27.483 - Player feedback: fixes and clear answers
 
 Bridge protocol 42.22-isocompanion-41.

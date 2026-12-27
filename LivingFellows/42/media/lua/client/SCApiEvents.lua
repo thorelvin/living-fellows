@@ -410,11 +410,21 @@ local function pop()
     return entry
 end
 
-local function push(entry)
-    if count == capacity then
-        pop()
-        dropped = dropped + 1
+-- Every add-on starts from game.ready, and its firstLoad fact is given once
+-- per world. A full queue drops the oldest other entry instead.
+local function dropOldest()
+    local kept = {}
+    while ring[head].name == "game.ready" and #kept < capacity - 1 do kept[#kept + 1] = pop() end
+    pop()
+    dropped = dropped + 1
+    for index = #kept, 1, -1 do
+        head = head == 1 and capacity or head - 1
+        ring[head], count = kept[index], count + 1
     end
+end
+
+local function push(entry)
+    if count == capacity then dropOldest() end
     sequence = sequence + 1
     local index = (head + count - 1) % capacity + 1
     entry.sequence = sequence

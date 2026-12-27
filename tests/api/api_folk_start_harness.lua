@@ -138,9 +138,9 @@ check(console:find("new.folk:badbg: identity.background must be a Living Fellows
 local support = {}
 Host.appendSupportSummary(support)
 local report = table.concat(support, "\n")
-check(report:find("new.folk:badbg (folk_definition_invalid at identity.background)", 1, true),
+check(report:find("folk badbg (folk_definition_invalid at identity.background)", 1, true),
     "the support summary lists the refused Folk and its field: " .. report)
-check(report:find("API Folk new.folk: 4 bound of 5", 1, true), "four of the five 1.4 Folk bound: " .. report)
+check(report:find("API definitions new.folk: 4 of 25 definitions ready", 1, true), "four Folk bound across 25 definition attempts: " .. report)
 
 -- Spawn shares the two checks.
 local copy, path = SC.FolkDefinition.copySkills({ Doctor = 2 })

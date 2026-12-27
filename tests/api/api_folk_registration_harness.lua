@@ -195,12 +195,12 @@ refuse(alpha, false, "api_sealed")
 local support = {}
 Host.appendSupportSummary(support)
 local report, console = table.concat(support, "\n"), table.concat(logs, "\n")
-assert(report:find("API Folk alpha.folk: 4 bound of 4", 1, true)
-    and report:find("API Folk zeta.folk: 28 bound of 32", 1, true)
-    and report:find("zeta.folk:folk-32 (folk_limit_reached)", 1, true)
-    and console:find("Folk bound", 1, true)
+assert(report:find("API definitions alpha.folk: 4 of 63 definitions ready", 1, true)
+    and report:find("API definitions zeta.folk: 44 of 50 definitions ready", 1, true)
+    and report:find("folk folk-32 (folk_limit_reached)", 1, true)
+    and console:find("44 of 50 definitions ready", 1, true)
     and console:find("alpha.folk: where.roomContains[2] must be nonblank room text", 1, true),
-    "bind outcomes and exact refused fields appear in diagnostics")
+    "bind outcomes and exact refused fields appear in diagnostics: " .. report .. "\n" .. console)
 
 local stage = string.rep("x", 62) .. accent
 assert(SC.FolkDefinition.choiceResult({ stage = stage }).stage == stage)

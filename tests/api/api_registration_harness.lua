@@ -75,8 +75,8 @@ Host.bindAtSeal("fixture", function(record, summary)
 end)
 assert(Host.seal() and #bound == 2 and bound[1] == "alpha-addon" and bound[2] == "zeta.addon",
     "seal binds registered add-ons in id order")
-assert(logs[2] == "[LivingFellows/api] alpha-addon 0.3.1: 12 lines, 1 listener"
-    and logs[3] == "[LivingFellows/api] zeta.addon 0.3.1: 12 lines, 1 listener")
+assert(logs[2] == "[LivingFellows/api] alpha-addon 0.3.1: 12 lines, 1 listener, 0 of 0 definitions ready"
+    and logs[3] == "[LivingFellows/api] zeta.addon 0.3.1: 12 lines, 1 listener, 0 of 0 definitions ready")
 assert(not alpha.isActive(), "an add-on stays inactive while the runtime starts")
 SC.State = { active = true }
 assert(alpha.isActive() and zeta.isActive(), "a bound handle follows the running mod")

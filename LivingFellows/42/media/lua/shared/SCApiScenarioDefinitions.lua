@@ -111,7 +111,6 @@ local function bind(record)
     local host, scenarios = SC.ApiHost, SC.Scenarios
     if not scenarios then return false end
     local spawnRule = SC.ApiPeople13 and SC.ApiPeople13.spawnRule
-    local bound, refused = 0, {}
     for _, entry in ipairs(definitions) do
         local run = entry.run
         local accepted, reason, path = scenarios.define({
@@ -120,16 +119,13 @@ local function bind(record)
             enabled = function() return not host.disabledReason(record, "scenarios") end,
             run = run and function(context) return host.guard(record, "scenarios", "scenario.run", run, context) end,
         })
-        if accepted then
-            bound = bound + 1
-        else
+        host.reportDefinition(record, entry, accepted, reason, not accepted and (path or "definition") or nil)
+        if not accepted then
             local field = path and string.match(path, "^people%[%d+%]%.(.+)$")
             local rule = refusals[reason] or field and spawnRule and spawnRule(field) or "is not supported"
             host.fieldFailure(entry.id, false, reason, path or "definition", rule)
-            refused[#refused + 1] = entry.id .. " (" .. reason .. (path and " at " .. path or "") .. ")"
         end
     end
-    record.boundScenarios, record.scenarioRefusals = bound, refused
     return true
 end
 

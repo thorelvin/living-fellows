@@ -257,15 +257,15 @@ local none, why = one.scenarios.current()
 check(none == nil and why == "api_unavailable", "current waits for the world")
 SC.State.active = true
 refused(story("late"), nil, "api_sealed")
-check(logged("2/2 scenarios bound") and logged("1/2 scenarios bound, refused: sc.two:hurt"
+check(logged("2 of 2 definitions ready") and logged("1 of 2 definitions ready, refused: scenarios hurt"
     .. " (scenario_invalid at people[1].health)"), "the seal summary counts bound and refused stories")
 check(logged("sc.two:hurt: people[1].health must"), "a refused story names the field at fault and its rule")
 check(logged("sc.x6:second: name allows up to eight scenarios across add-ons"), "stories past the eighth are refused at the seal")
 local support = {}
 Host.appendSupportSummary(support)
 support = table.concat(support, "\n")
-check(support:find("API scenarios sc.two: 1 bound of 2", 1, true)
-    and support:find("API scenario refused: sc.two:hurt", 1, true), "the support summary counts them")
+check(support:find("API definitions sc.two: 1 of 2 definitions ready", 1, true)
+    and support:find("API definition refused: scenarios hurt", 1, true), "the support summary counts them")
 
 -- One world after another. world(): a fresh one; reload(): the same world,
 -- read back from what was saved.

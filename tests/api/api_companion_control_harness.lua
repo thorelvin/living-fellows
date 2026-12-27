@@ -650,6 +650,16 @@ check(select(2, one.companions.stopMove(loop)) == "move_not_found"
     and select(2, one.companions.stopMove("lf-move:0:0")) == "move_not_found"
     and select(2, one.companions.stopMove(7)) == "move_not_found", "stopMove refuses a finished or unknown move")
 states[mate].order = "follow"
+local story, observed = { stage = "waiting" }, {}
+local guideHandle, stop = LFDefinitionTimingExamples.startWalk(one, mate.id, { x = 20, y = 45, z = 0 },
+    story, function(outcome, stage) observed = { outcome, stage, #heardOne } end)
+check(guideHandle and story.stage == "walking" and not observed[1], "the timing guide starts without calling back")
+check(stop() and observed[1] == "interrupted" and observed[2] == "waiting" and observed[3] == 1,
+    "the timing guide commits its state and reads the ending before event delivery")
+check(LFDefinitionTimingExamples.recover(one, mate.id, guideHandle) == "interrupted",
+    "the timing guide recovers its status before receiving the event")
+drain()
+states[mate].order = "follow"
 local theirs = one.companions.moveTo(mate.id, { x = 20, y = 45, z = 0 })
 check(select(2, two.companions.stopMove(theirs)) == "move_not_found"
     and one.companions.moveStatus(theirs) == "pending", "stopMove never ends another add-on's move")

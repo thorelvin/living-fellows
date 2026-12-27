@@ -32,6 +32,7 @@ record("voice.extend", lf.voice.extend("ambient.fog", { common = {
     "Fog's thick enough to lose a hand in.",
 } }))
 record("voice.extend:bad", lf.voice.extend("no.such.topic", { common = { "Never queued." } }))
+B.definitionsAtLoad = lf.definitions.list()
 
 -- Events ----------------------------------------------------------------
 for _, name in ipairs(B.eventOrder) do
@@ -99,6 +100,7 @@ record("jobs.define:bad", lf.jobs.define {
     name = "bad_job", label = "Bad", affinity = {}, intervalMs = 30000, limit = 1, retryMs = 30000,
     plan = function() end,
 })
+B.jobAtLoad = lf.definitions.get("jobs", "look_around")
 -- A standing spot where the resident already is: no free chair needed. High
 -- priority: a resident takes it over television and ordinary reading.
 record("downtime.define", lf.downtime.define {

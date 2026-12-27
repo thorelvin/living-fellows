@@ -79,7 +79,8 @@ function Definitions.collect()
                 count.npcs = count.npcs + 1
             end
             for _, entry in ipairs(owner.scenarioDefinitions or {}) do
-                assert(owner.boundScenarios == #owner.scenarioDefinitions, "scenario failed to bind: " .. entry.id)
+                local status = record.handle.definitions.get("scenarios", entry.name)
+                assert(status and status.state == "ready", "scenario failed to bind: " .. entry.id)
                 add(owner.id, entry.id, "scenario-label", entry.label, 48)
                 add(owner.id, entry.id, "scenario-description", entry.description, 400)
                 for index, value in ipairs(entry.people) do person(owner.id, entry.name, index, value) end

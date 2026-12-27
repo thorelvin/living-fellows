@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 assert(SC_ADDON_HARNESS_WORLD_INITIALIZED, "start must follow global mod-data init")
-if SC_ADDON_KIT_PHASE then
+if SC_ADDON_KIT_PHASE or SC_ADDON_HARNESS_ACTIVE then
     -- The stock-Kahlua kit has no rendered native actor provider. Exercise the
     -- real active runtime with the bridge's availability supplied by this host.
     LivingFellows.Actor.checkBridge = function() return true end

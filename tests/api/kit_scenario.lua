@@ -29,6 +29,16 @@ local function save()
 end
 
 local function checkRefusals()
+    local function checkDefinitions(record)
+        local _, issues = SC.ApiHost.definitionSummary(record)
+        local issue = issues[1]
+        if issue then
+            local prefix = #kit.refused > 0 and "add-on refused registration or callback: " or ""
+            error(prefix .. "add-on definition " .. issue.state .. ": " .. record.id .. " " .. issue.text)
+        end
+    end
+    for _, record in ipairs(SC.ApiHost.ordered()) do checkDefinitions(record) end
+    for _, record in pairs(SC.ApiHost.refusedAddons) do checkDefinitions(record) end
     assert(#kit.refused == 0, "add-on refused registration or callback: " .. table.concat(kit.refused, "; "))
 end
 

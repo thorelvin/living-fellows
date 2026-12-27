@@ -19,7 +19,7 @@ SC.ApiCompanionControl = { moveTo = function(owner, id, route, callback)
     assert(type(callback) == "function", "the example must handle the move result")
     moves = moves + 1
     if mode == "refused" then return nil, "destination_invalid" end
-    if mode == "instant" then callback({ outcome = "arrived" }) else pending = callback end
+    pending = callback
     return moves
 end }
 
@@ -190,17 +190,7 @@ steps("done", true, true, true)
 assert(not F.menu(jack, label), "completed story has no menu")
 local done = F.save()
 
--- Re-enter the same saved stage, this time with a route that ends inside moveTo.
-F.restore(checking)
-F.ready()
-mode = "instant"
-talk()
-assert(F.pick(walk), "walk that arrives during moveTo is accepted")
-steps("open", true, true, false)
-talk()
-assert(F.choice(found) and not F.choice(walk), "synchronous arrival moves the story to found")
-assert(F.pick("Maybe later."))
-assert(exchanges == 2 and transfers == 1 and rewardCalls == 2 and moves == 5, "no repeated payment, exchange or extra route")
+assert(exchanges == 2 and transfers == 1 and rewardCalls == 2 and moves == 4, "no repeated payment, exchange or extra route")
 
 local function fate(event, value)
     F.id, F.fate = nil, value

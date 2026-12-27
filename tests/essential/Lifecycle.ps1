@@ -1099,6 +1099,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiInventory.lua'),
+    (Join-Path $ProjectRoot 'tests/api/fixtures/definition-status/42/media/lua/shared/LFDefinitionTimingExamples.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_inventory_harness.lua')) }
 @{ Name = 'api-companion-control'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
@@ -1121,6 +1122,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiCompanionControl.lua'),
+    (Join-Path $ProjectRoot 'tests/api/fixtures/definition-status/42/media/lua/shared/LFDefinitionTimingExamples.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_companion_control_harness.lua')) }
 @{ Name = 'api-places'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

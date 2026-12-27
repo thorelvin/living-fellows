@@ -33,13 +33,16 @@ Host.bindAtSeal("dialogue", function(record)
         end
         -- A topic that cannot bind (one too many, an untranslated label)
         -- leaves the conversation itself bound.
+        local conversationBound = bound
         if bound and definition.topic then
             bound, reason, path, rule = dialogue.bindTopic(record.id, definition.name, record.name)
         end
         if not bound then
+            path = path or "definition"
             Host.fieldFailure(record.id .. ":" .. definition.name, false, reason,
-                path or "definition", (rule or "could not bind") .. " (" .. reason .. ")")
+                path, (rule or "could not bind") .. " (" .. reason .. ")")
         end
+        Host.reportDefinition(record, definition, conversationBound, reason, path)
     end
     return true
 end)

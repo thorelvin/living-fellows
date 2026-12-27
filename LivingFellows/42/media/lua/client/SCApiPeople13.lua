@@ -175,6 +175,7 @@ end
 Host.bindAtSeal("interactions", function(record)
     for _, definition in ipairs(record.interactionDefinitions or {}) do
         local id, reason, path, rule = SC.Interactions.register(record.id, record.name, definition)
+        Host.reportDefinition(record, definition, id ~= nil, reason, not id and (path or "definition") or nil)
         if not id then
             Host.fieldFailure(record.id .. ":" .. definition.name, false, reason,
                 path or "definition", (rule or "could not bind") .. " (" .. reason .. ")")
@@ -197,6 +198,9 @@ Host.bindAtSeal("targets", function(record)
             local rule = refusal and refusal[2] or "could not bind as a target rule"
             Host.fieldFailure(record.id .. ":" .. definition.name, false, code,
                 path or "definition", rule .. " (" .. code .. ")")
+            Host.reportDefinition(record, definition, false, code, path or "definition")
+        else
+            Host.reportDefinition(record, definition, true)
         end
     end
     return true

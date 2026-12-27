@@ -102,8 +102,10 @@ SC.Trade = {
 Host.bindFolk(SC.AddonFolk.binder(Host.guard, Host.isPublic13, SC.ApiDialogue))
 F.boot()
 F.restore(nil)
-assert(Host.ordered()[1].boundFolk == 3, "three definitions bound through SCFolkDefinition")
-for _, definition in ipairs(Host.ordered()[1].folkDefinitions) do
+local definitions = Host.ordered()[1].folkDefinitions
+assert(#definitions == 3, "three definitions queued through SCFolkDefinition")
+for _, definition in ipairs(definitions) do
+    assert(groups[nameOf(definition.id)], "the Folk definition bound: " .. definition.id)
     local home = homes[nameOf(definition.id)]
     assert(definition.identity.outfit == home[5], "Folk outfit")
 end
