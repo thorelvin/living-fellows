@@ -378,6 +378,8 @@ param(
     [switch]$NeedsPriorityProbe,
     [switch]$LostStorageProbe,
     [switch]$MealTinsProbe,
+    # stage: save while an opener is borrowed. resume: load that clone (-SeedSave) and see it returned.
+    [ValidateSet('', 'stage', 'resume')][string]$MealTinsLoan = '',
     [switch]$SquadCombatFrontOnly,
     [switch]$SquadCombatSingleCase,
     [ValidateRange(1, 6)][int]$SquadCombatCaseIndex = 1,
@@ -2529,6 +2531,7 @@ $config = @(
     ('needs_priority_probe=' + $NeedsPriorityProbe.IsPresent.ToString().ToLowerInvariant()),
     ('lost_storage_probe=' + $LostStorageProbe.IsPresent.ToString().ToLowerInvariant()),
     ('meal_tins_probe=' + $MealTinsProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('meal_tins_loan=' + $MealTinsLoan),
     ('squad_combat_front_only=' + $SquadCombatFrontOnly.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_single_case=' + $SquadCombatSingleCase.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_case_index=' + $SquadCombatCaseIndex),
@@ -2762,6 +2765,7 @@ $manifest = [ordered]@{
     needsPriorityProbe = $NeedsPriorityProbe.IsPresent
     lostStorageProbe = $LostStorageProbe.IsPresent
     mealTinsProbe = $MealTinsProbe.IsPresent
+    mealTinsLoan = $MealTinsLoan
     squadCombatFrontOnly = $SquadCombatFrontOnly.IsPresent
     squadCombatSingleCase = $SquadCombatSingleCase.IsPresent
     squadCombatCaseIndex = $SquadCombatCaseIndex

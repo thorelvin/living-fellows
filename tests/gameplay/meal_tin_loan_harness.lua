@@ -44,6 +44,11 @@ SC.NativeActions = {
         actor.opening, actor.openingTool, actor.needsKind = meal, tool, "open_tin"
         return true
     end,
+    cancelNeeds = function(actor)
+        if actor.opening then actor.opening.finished, actor.opening = false, nil end
+        actor.needsKind, actor.needsFinished = nil, nil
+        return true
+    end,
     visualToken = function(actor) return actor.visual end,
     visualStatus = function(actor)
         return actor.visual and (actor.visual.complete and "completed" or "active") or "none"
@@ -225,6 +230,29 @@ do
     end
 end
 
+for _, danger in ipairs({ { immediateCount = 1, pressure = 0, threatCount = 1 },
+    { immediateCount = 0, pressure = 1.5, threatCount = 2 } }) do
+    local actor, saved, _, sealed, tool = borrow()
+    untilReady(actor, function() return actor.opening ~= nil end)
+    check(not Needs.tinInterrupted(actor, SC.Commands.peek(actor), quiet), "a calm camp lets the opening go on")
+    runtime(actor).snapshot = danger
+    local _, reason = advance(actor)
+    check(reason == "needs_unsafe" and actor.opening == nil and actor.needsKind == nil,
+        "danger stops the opening")
+    check(sealed:getContainer() == actor.inventory and tool:getContainer() == actor.inventory and saved.tinLoan,
+        "a stopped opening keeps the tin sealed and the opener on loan")
+end
+
+do
+    local actor, _, _, _, tool, x, y = borrow()
+    local other = F.actor("sc-heir", x, y + 1)
+    assert(SC.Registry.register(other, { recruited = true }))
+    check(SC.WorkTransport.isCargoProtected(tool, other, "work_gather"), "a living borrower keeps the opener")
+    actor.dead = true
+    check(not SC.WorkTransport.isCargoProtected(tool, other, "work_gather"),
+        "a dead borrower's opener is free for the others")
+end
+
 do
     -- Storing orders or trust rebuilds the companion's saved state.
     local actor, saved, shelf, _, tool = borrow()
@@ -303,7 +331,12 @@ local function assertBackoff(actor, saved, tool, problem)
     end
     check(jobContinues, problem .. " leaves camp work selected for the full backoff")
     F.clock = F.clock + 1
-    check(assess(actor).tinReturnDue, problem .. " can be retried at three minutes")
+    local due = assess(actor)
+    check(due.tinReturnDue, problem .. " can be retried at three minutes")
+    local candidates = SC.Decision._evaluateForTests(actor, F.player, quiet, duty, {}, due, {}, F.clock)
+    local nextWork = SC.Decision._selectWithHysteresisForTests({}, candidates, F.clock)
+    check(nextWork and nextWork.kind == "needs", problem .. " puts the return ahead of camp work when it is due")
+    check(nextWork and nextWork.score >= 77, problem .. " weighs the return like a camp job given to them by name")
 end
 
 for _, problem in ipairs({ "full", "closed", "unloaded", "unmarked", "unreachable", "walk timeout" }) do

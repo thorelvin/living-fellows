@@ -290,4 +290,81 @@ assert(native.habitDrinkStatus(actor).active)
 cancelled, _, receipt = native.cancelHabitDrink(actor, "fixture_opening_complete")
 assert(cancelled and wine.fluid.open and bag:contains(wine) and bag:contains(tool) and not receipt.consumed,
     "interruption after opening leaves the native seal removed and restores the exact reusable tool")
+
+-- Meal tins: the stock recipe opens exactly the chosen tin, and only while
+-- the companion's own check still agrees.
+local function tinInput(keep, accepts)
+    return { isKeep = function() return keep end, canUseItem = function(_, value) return accepts(value) end }
+end
+local canOpener = item("P38", bag)
+local toolInput = tinInput(true, function(value) return value == canOpener end)
+local foodInput = tinInput(false, function(value) return value.kind == "Base.TinnedBeans" end)
+local tinRecipe = { getInputs = function() return { toolInput, foodInput } end,
+    getIndexForIO = function(_, input) return input == toolInput and 0 or 1 end,
+    getIOForIndex = function(_, index) return index == 0 and toolInput or foodInput end }
+function getScriptManager()
+    return { getCraftRecipe = function(_, name) if name == "OpenCannedFood" then return tinRecipe end end }
+end
+HandcraftLogic = { new = function()
+    local function noop() end
+    return { setContainers = noop, setRecipe = noop, setTargetVariableInputRatio = noop,
+        setManualSelectInputs = noop, clearManualInputs = noop,
+        setManualInputsFor = function(_, input, values)
+            return input == toolInput and values[1] == canOpener or input == foodInput and values[1] ~= canOpener
+        end,
+        canPerformCurrentRecipe = function() return true end }
+end }
+local tinEffects = 0
+ISHandcraftAction = { new = function(_, character, stockRecipe, _, _, _, manual)
+    assert(character == actor and stockRecipe == tinRecipe and manual[0][1] == canOpener)
+    local created = {}
+    return { character = actor, craftRecipe = stockRecipe, manualInputs = manual,
+        logic = { getCreatedOutputItems = function(_, output) output:add(created[1]) end },
+        isValid = function() return true end, forceStop = function() end,
+        performRecipe = function()
+            tinEffects = tinEffects + 1
+            inventory:Remove(manual[1][1])
+            created[1] = item("OpenBeans")
+        end,
+    }
+end }
+local actions = SC.NativeActions
+local allowed = true
+local function openTin(value)
+    local meal = { item = value }
+    local started, reason = actions.openMealTin(actor, meal, "OpenCannedFood", canOpener, nil,
+        function() return allowed and not meal.cancelled end)
+    return started, reason, meal
+end
+local beans, spare = item("TinnedBeans", bag), item("TinnedBeans")
+local started, reason, meal = openTin(beans)
+assert(started, reason)
+assert(inventory:contains(beans) and inventory:contains(canOpener) and select(2, actions.needsStatus(actor)) == "open_tin",
+    "the tin and the opener are in hand while the tin is opened")
+action = queue.current
+allowed = false
+assert(action:performRecipe() == false and tinEffects == 0 and inventory:contains(beans),
+    "a tin stays sealed when the companion's check says no at the last moment")
+allowed = true
+action.manualInputs[1][1] = spare
+assert(action:performRecipe() == false and tinEffects == 0 and inventory:contains(spare),
+    "another tin put into the action is never opened")
+action.manualInputs[1][1] = beans
+assert(actions.cancelNeeds(actor, "fixture_order") and meal.cancelled and meal.finished == false,
+    "a cancelled opening is marked cancelled and unfinished")
+assert(bag:contains(beans) and bag:contains(canOpener) and #queue.queue == 0,
+    "a cancelled opening puts the tin and the opener back in the bag")
+inventory:AddItem(bag:Remove(beans) and beans)
+inventory:AddItem(bag:Remove(canOpener) and canOpener)
+assert(action:performRecipe() == false and tinEffects == 0,
+    "a late stock callback can't open the tin after the opening was cancelled")
+started, reason, meal = openTin(beans)
+assert(started, reason)
+action = queue.current
+assert(action:performRecipe() == true and action:performRecipe() == false and tinEffects == 1,
+    "the stock recipe opens the tin once")
+queue:onCompleted(action)
+assert(actions.finishNeeds(actor) and meal.finished == true and meal.openedFood
+    and meal.openedFood.kind == "Base.OpenBeans" and inventory:contains(canOpener),
+    "the finished opening names the opened food and keeps the opener")
 print("native drink habit action checks passed")

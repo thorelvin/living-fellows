@@ -1893,6 +1893,7 @@ local downtimeRecord = SC.Registry.register(downtimeActor, {
         lastCompleted = { kind = "read", label = "Read a book", at = 1234 },
         mediaLines = { "vhs-carpentry-line-1", "tv-cooking-line-2" },
         nextPeeHour = 250.5, lastShowerHour = 244.25,
+        tinLoan = { itemId = "opener-1", sourceId = "shelf-1", stray = true },
     } },
 })
 check(downtimeRecord ~= nil and type(downtimeRecord.state.downtime.lastCompleted) == "table"
@@ -1911,6 +1912,10 @@ check(capturedDowntime.downtime.mediaLines[1] == "vhs-carpentry-line-1"
 check(capturedDowntime.downtime.nextPeeHour == 250.5
         and capturedDowntime.downtime.lastShowerHour == 244.25,
     "save capture keeps the companion's next break and last shower times")
+local capturedLoan = capturedDowntime.downtime.tinLoan
+check(capturedLoan ~= nil and capturedLoan.itemId == "opener-1" and capturedLoan.sourceId == "shelf-1"
+        and capturedLoan.stray == nil,
+    "save capture keeps which opener was borrowed and from which storage, and nothing else")
 SC.Registry.unregister(downtimeActor)
 
 local restoredActor = makeActor(square)
@@ -1921,7 +1926,22 @@ local restoredRecord = SC.Registry.register(restoredActor, {
 check(restoredRecord.state.downtime.nextPeeHour == 250.5
         and restoredRecord.state.downtime.lastShowerHour == 244.25,
     "the registry restores both hygiene times after save/load")
+check(restoredRecord.state.downtime.tinLoan ~= nil
+        and restoredRecord.state.downtime.tinLoan.itemId == "opener-1"
+        and restoredRecord.state.downtime.tinLoan.sourceId == "shelf-1",
+    "the registry restores a borrowed opener after save/load")
 SC.Registry.unregister(restoredActor)
+for _, damaged in ipairs({ true, { itemId = "opener-1" }, { sourceId = "shelf-1" },
+    { itemId = "", sourceId = "shelf-1" }, { itemId = 7, sourceId = "shelf-1" },
+    { itemId = string.rep("x", 129), sourceId = "shelf-1" } }) do
+    local damagedActor = makeActor(square)
+    local damagedRecord = SC.Registry.register(damagedActor, {
+        id = "sc-downtime-damaged-loan", recruited = true, state = { downtime = { tinLoan = damaged } },
+    })
+    check(damagedRecord ~= nil and damagedRecord.state.downtime.tinLoan == nil,
+        "a damaged loan is dropped and the companion still loads")
+    SC.Registry.unregister(damagedActor)
+end
 
 local legacyActor = makeActor(square)
 local legacyRecord = SC.Registry.register(legacyActor, {

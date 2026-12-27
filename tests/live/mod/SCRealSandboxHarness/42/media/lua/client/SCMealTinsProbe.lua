@@ -3,6 +3,7 @@
 local Probe={}
 local phases={
     {name="borrow_and_return",tin="Base.TinnedBeans",hunger=.76,opener="storage",eat=true},
+    {name="two_tins",tin="Base.TinnedBeans",hunger=.95,opener="storage",eat=true,two=true,own=true},
     {name="no_opener",tin="Base.TinnedBeans",hunger=.76,knife=true},
     {name="emergency_knife",tin="Base.TinnedBeans",hunger=.82,knife=true,eat=true},
     {name="dented_tin",tin="Base.DentedCan",hunger=.82,opener="carried"},
@@ -79,8 +80,58 @@ local function craftFacts(SC,U,fixture)
     return table.concat(out," ")
 end
 
+local PROOF="LF_MealTinsLoanProbe"
+
+local function openerIn(container,U)
+    local items=container:getItems()
+    for index=0,items:size()-1 do
+        if U.itemType(items:get(index))=="Base.P38" then return items:get(index) end
+    end
+end
+
+-- The clone a stage run saved while the opener was borrowed. Living Fellows'
+-- own loop does the rest here: the probe only gives the order and watches.
+local function resumeLoan(H,current,result,setPhase,SC,U)
+    local proof=ModData.get(PROOF)
+    local function finish(kind,name,why)
+        result(kind,name,tostring(why))
+        if kind=="FAIL" then setPhase("finish",current) end
+    end
+    if not proof then return finish("FAIL","loan_seed","this save has no borrowed opener") end
+    local record=SC.Registry.byId(proof.id)
+    local actor=record and record.actor
+    if not actor then
+        if current-H.phaseStartedAt>60000 then finish("FAIL","loan_borrower_loaded",proof.id) end
+        return
+    end
+    local loan=record.state and record.state.downtime and record.state.downtime.tinLoan
+    if not H.tinLoanSeen then
+        local tool=openerIn(actor:getInventory(),U)
+        if not loan or not tool or not tool:getModData().LF_MealTinLoan then
+            return finish("FAIL","loan_survives_load","loan="..tostring(loan~=nil).." carried="..tostring(tool~=nil)
+                .." marked="..tostring(tool and tool:getModData().LF_MealTinLoan))
+        end
+        H.tinLoanSeen=true
+        finish("PASS","loan_survives_load","the opener is carried, marked and on the saved loan")
+        actor:getStats():set(CharacterStat.HUNGER,0)
+        SC.Commands.issue(proof.id,"base_duty",nil,H.player)
+        setPhase("meal_tin_loan_return",current)
+        return
+    end
+    local shelf=SC.BaseLife.resolveContainer(SC.BaseLife.storage(proof.row))
+    local tool=shelf and openerIn(shelf,U)
+    if tool and not loan and not openerIn(actor:getInventory(),U) then
+        finish(tool:getModData().LF_MealTinLoan==nil and "PASS" or "FAIL","loan_returned_after_load",
+            "back on the shelf after "..(current-H.phaseStartedAt).."ms mark="..tostring(tool:getModData().LF_MealTinLoan))
+        setPhase("finish",current)
+    elseif current-H.phaseStartedAt>150000 then
+        finish("FAIL","loan_returned_after_load","still out: "..tostring((U.actorState(actor).needs or {}).tinReturnReason))
+    end
+end
+
 function Probe.step(H,current,check,result,setPhase)
     local SC,U=LivingFellows,LivingFellows.GameplayUtil
+    if H.config.meal_tins_loan=="resume" then return resumeLoan(H,current,result,setPhase,SC,U) end
     local function fail(name,why)
         result("FAIL",name,tostring(why))
         setPhase("finish",current)
@@ -142,6 +193,8 @@ function Probe.step(H,current,check,result,setPhase)
         end
         local source=(case.opener=="storage" or not case.eat and not case.knife) and fixture.container or inv
         fixture.tin=source:AddItem(case.tin)
+        fixture.second=case.two and source:AddItem(case.tin) or nil
+        fixture.openings,fixture.loans,fixture.wasOpening,fixture.wasOut=0,0,false,false
         fixture.tool=nil
         if case.opener then
             local destination=case.opener=="storage" and fixture.container or inv
@@ -152,6 +205,7 @@ function Probe.step(H,current,check,result,setPhase)
         if not fixture.tin or not fixture.tool then return fail(case.name,"native fixture items unavailable") end
         fixture.source=fixture.tin:getContainer()
         fixture.opening,fixture.borrowed,fixture.lastReason=nil,nil,nil
+        SC.Commands.issue(SC.Registry.idOf(actor),case.own and "base_duty" or "stay",nil,H.player)
         actor:getStats():set(CharacterStat.HUNGER,case.hunger)
         actor:getStats():set(CharacterStat.THIRST,0)
         actor:getStats():set(CharacterStat.FATIGUE,.2)
@@ -163,8 +217,17 @@ function Probe.step(H,current,check,result,setPhase)
     fixture.nextAt=current
     local stats=actor:getStats()
     local runtime=U.actorState(actor)
-    local _,why=SC.Needs.update(actor,H.player,runtime,{commands={recruited=true,order="base_duty",
-        commandSerial=SC.Commands.effective(actor).commandSerial}})
+    local why,_
+    if case.own then
+        -- Nobody drives here but Living Fellows: the companion is on camp duty
+        -- and the probe only watches. The loop's own choice is in the trace.
+        local n=runtime.needs or {}
+        why=tostring(select(2,SC.NativeActions.needsStatus(actor))).."/"..tostring(n.foodTier)
+            .."/"..tostring(n.tinCandidate~=nil).."/"..tostring(n.tinMeal~=nil)
+    else
+        _,why=SC.Needs.update(actor,H.player,runtime,{commands={recruited=true,order="base_duty",
+            commandSerial=SC.Commands.effective(actor).commandSerial}})
+    end
     if why~=fixture.lastReason then
         -- The result line is cut short, so the whole trace goes to console.txt.
         print("[MealTins] "..case.name.." "..(current-H.phaseStartedAt).."ms "..tostring(why)
@@ -190,19 +253,36 @@ function Probe.step(H,current,check,result,setPhase)
     local active,kind=SC.NativeActions.needsStatus(actor)
     fixture.opening=fixture.opening or active and kind=="open_tin"
     fixture.borrowed=fixture.borrowed or inv:contains(fixture.tool)
+    local opening,out=active==true and kind=="open_tin",inv:contains(fixture.tool)
+    if opening and not fixture.wasOpening then fixture.openings=fixture.openings+1 end
+    if out and not fixture.wasOut then fixture.loans=fixture.loans+1 end
+    fixture.wasOpening,fixture.wasOut=opening,out
+    if H.config.meal_tins_loan=="stage" and case.opener=="storage" and inv:contains(fixture.tool) then
+        local record=SC.Registry.byId(U.idOf(actor))
+        if not (record.state.downtime and record.state.downtime.tinLoan) then return end
+        ModData.add(PROOF,{id=record.id,row=fixture.row.id})
+        local saved,why=SC.Runtime.save()
+        result(saved==true and "PASS" or "FAIL","loan_saved",saved==true and "saved while the opener was borrowed" or tostring(why))
+        setPhase("finish",current)
+        return
+    end
     local present=fixture.source:contains(fixture.tin)
     local elapsed=current-H.phaseStartedAt
     if not case.eat and (not present or fixture.opening) then return fail(case.name,"sealed tin was disturbed") end
     local returned=case.opener~="storage" or fixture.borrowed and fixture.container:contains(fixture.tool)
     local eaten=fixture.opening and not inv:contains(fixture.tin) and not present
         and stats:get(CharacterStat.HUNGER)<case.hunger-.04
+        and (not fixture.second or not inv:contains(fixture.second) and not fixture.source:contains(fixture.second))
     if case.eat and eaten and returned and not active or not case.eat and elapsed>=10000 then
+        if case.two and (fixture.openings~=2 or fixture.loans~=1) then
+            return fail(case.name,"openings="..fixture.openings.." loans="..fixture.loans.." instead of 2 and 1")
+        end
         result("PASS",case.name,"hunger="..stats:get(CharacterStat.HUNGER)
             .." opening="..tostring(fixture.opening).." borrowed="..tostring(fixture.borrowed)
-            .." returned="..tostring(returned))
+            .." returned="..tostring(returned).." openings="..fixture.openings.." loans="..fixture.loans)
         fixture.case=fixture.case+1
         setPhase("meal_tin_prepare",current)
-    elseif elapsed>45000 then
+    elseif elapsed>(case.two and 90000 or 45000) then
         fail(case.name,"timed out, last needs result="..tostring(fixture.lastReason)
             .." opening="..tostring(fixture.opening).." returned="..tostring(returned)
             .." facts: "..craftFacts(SC,U,fixture))

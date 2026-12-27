@@ -1002,8 +1002,7 @@ function Offers.needs(context)
     if type(needs) == "table" and (needs.active or needs.hungry or needs.thirsty
         or needs.peeDue or needs.tinReturnDue)
         and threatCount == 0
-        and (routineNeeds or needs.active or needs.emergency or needs.peeDue
-            or needs.tinReturnDue and commands.order=="base_duty" and not commands.expeditionMember)
+        and (routineNeeds or needs.active or needs.emergency or needs.peeDue)
         and not raidDefersRoutineNeeds(actor, commands, needs) then
         addCandidate(context, "needs", needsDecisionScore(needs), needs.emergency)
     end

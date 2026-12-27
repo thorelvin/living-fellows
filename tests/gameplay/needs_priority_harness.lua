@@ -892,7 +892,7 @@ do
     expect(opened and opened.meal.item==ring and opened.recipe=="OpenCannedFood2" and not opened.tool,
         "an away companion opens a carried ring pull without a tool")
 
-    start();a.values.HUNGER=.82;sealed=fixture("dented","Base.DentedCan");tool=opener()
+    start();a.values.HUNGER=.82;sealed=fixture("dented","Base.DentedCan","OpenCannedFood");tool=opener()
     shelf=stock({sealed});a.inventory=inventory({tool});tick(16)
     expect(not opened and sealed.container==shelf.container,"even in an emergency dented tins stay on the shelf")
 
