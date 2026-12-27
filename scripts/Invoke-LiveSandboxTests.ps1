@@ -376,6 +376,7 @@ param(
     [ValidateRange(1, 12)][int]$StairCombatZombies = 3,
     [switch]$FollowerBoardingProbe,
     [switch]$NeedsPriorityProbe,
+    [switch]$LostStorageProbe,
     [switch]$SquadCombatFrontOnly,
     [switch]$SquadCombatSingleCase,
     [ValidateRange(1, 6)][int]$SquadCombatCaseIndex = 1,
@@ -2525,6 +2526,7 @@ $config = @(
     ('stair_combat_site=' + $StairCombatSite),
     ('follower_boarding_probe=' + $FollowerBoardingProbe.IsPresent.ToString().ToLowerInvariant()),
     ('needs_priority_probe=' + $NeedsPriorityProbe.IsPresent.ToString().ToLowerInvariant()),
+    ('lost_storage_probe=' + $LostStorageProbe.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_front_only=' + $SquadCombatFrontOnly.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_single_case=' + $SquadCombatSingleCase.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_case_index=' + $SquadCombatCaseIndex),
@@ -2756,6 +2758,7 @@ $manifest = [ordered]@{
     stairCombatZombies = $StairCombatZombies
     followerBoardingProbe = $FollowerBoardingProbe.IsPresent
     needsPriorityProbe = $NeedsPriorityProbe.IsPresent
+    lostStorageProbe = $LostStorageProbe.IsPresent
     squadCombatFrontOnly = $SquadCombatFrontOnly.IsPresent
     squadCombatSingleCase = $SquadCombatSingleCase.IsPresent
     squadCombatCaseIndex = $SquadCombatCaseIndex

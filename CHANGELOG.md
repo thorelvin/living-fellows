@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.481 - Companions find the food that's there
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Fix: companions could starve beside full shelves. When one marked storage had been moved, destroyed or wasn't loaded, their search for food waited for it and never went on. They now go past it to the storages that are there. Camp jobs still wait for it, so a shelf that isn't loaded never counts as a shortage.
+- Someone who carries food waits at most 20 seconds for something better, then eats what they have. Food they can't eat right now no longer holds up the rest, and a water shelf they can't reach gives way to the next one.
+- When someone is starving and finds no food, console.txt says why, at most once every ten minutes for each companion. The same line is in the copied Support report.
+
 ## 0.27.480 - Three add-on examples
 
 Bridge protocol 42.22-isocompanion-41. Three playable API 1.4 stories come with the source.

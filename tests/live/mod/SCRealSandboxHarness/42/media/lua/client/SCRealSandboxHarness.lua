@@ -16097,6 +16097,9 @@ end
 Harness.probeNeedsPriority = function(...)
     return externalProbe("SCNeedsPriorityProbe", ...)
 end
+Harness.probeLostStorage = function(...)
+    return externalProbe("SCLostStorageProbe", ...)
+end
 
 Harness.probeHygiene = function(...)
     return externalProbe("SCHygieneProbe", ...)
@@ -16586,6 +16589,8 @@ local function tick()
         Harness.probeFollowerBoarding(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase),1,11)=="needs_food_" then
         Harness.probeNeedsPriority(Harness,current,check,result,setPhase)
+    elseif string.sub(tostring(Harness.phase),1,13)=="lost_storage_" then
+        Harness.probeLostStorage(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "tool_storage_" then
         Harness.probeToolStorage(Harness,current,check,result,setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 14) == "solo_firearms_" then
@@ -17674,6 +17679,8 @@ local function onGameStart()
         setPhase("follower_car_ai_setup",Harness.startedAt)
     elseif Harness.config.needs_priority_probe == "true" then
         setPhase("needs_food_setup",Harness.startedAt)
+    elseif Harness.config.lost_storage_probe == "true" then
+        setPhase("lost_storage_setup",Harness.startedAt)
     elseif Harness.config.tool_storage_probe == "true" then
         setPhase("tool_storage_load",Harness.startedAt)
     elseif Harness.config.solo_firearms_probe == "true" then
