@@ -29,6 +29,8 @@ assert(lf.groups.define {
 
 Supply `where = { at = { x, y, z }, radius = number }` to place a group at a loaded building. Placed groups use that home and its chase radius. The defaults are 20 metres for a household and 24 for bandits. A placed camp takes no random camp slot.
 
+Use `spawn = "manual"` to choose a home at runtime with `lf.groups.place(name, id)`. The assignment is saved. Before the group is created, the add-on can use the same group name to replace a home that becomes blocked for it or whose building ID no longer resolves.
+
 Each definition has one to four members. Each member can bring skills by their exact game ID (carpentry is `Woodwork`), starting trust and bond, clothes, up to 20 items and a weapon. A supplied kit or weapon replaces the default gear for that member. A camp's arms affect how its members confront the player. Add up to four groups per add-on and sixteen overall.
 
 `firstDay` and `lastDay` control when a group may first appear. Living Fellows still checks the sandbox and the site. `lf.groups.get(name)` reads the saved group and member states. Permanent recruits stay if the add-on is removed. See [Compatibility and saves](compatibility.md).

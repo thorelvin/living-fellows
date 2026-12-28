@@ -225,6 +225,8 @@ livingfellows/42/media/lua/client/scoddballbigchris.lua
 livingfellows/42/media/lua/client/scoddballtommy.lua
 livingfellows/42/media/lua/client/scoddballexchange.lua
 livingfellows/42/media/lua/client/scfolkexchange.lua
+livingfellows/42/media/lua/client/scplacebuildings.lua
+livingfellows/42/media/lua/client/scpreparedplaces.lua
 livingfellows/42/media/lua/client/scscenarios.lua
 livingfellows/42/media/lua/client/scquests.lua
 livingfellows/42/media/lua/client/scnotes.lua

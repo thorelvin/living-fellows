@@ -196,6 +196,31 @@ local Descriptor = {
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. The last 128 squares are cached for the session.",
         },
+        ["lf.places.find"] = {
+            added = "1.4", arguments = { "options:PlaceSearch" },
+            returns = { "place:FoundBuilding|nil", "reason?:string", "fieldPath?:string" },
+            reasons = { "api_unavailable", "place_invalid", "place_not_found" },
+            detail = "Chooses a matching available building from map data. Distance is to the nearest wall. Room names are compared without case.",
+            when = "Final when the call returns.",
+            lifetime = "Snapshot at the time of the call. Building descriptions are cached for the session.",
+        },
+        ["lf.places.prepare"] = {
+            added = "1.4", arguments = { "request:PlacePreparation" },
+            returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
+            reasons = { "api_unavailable", "place_invalid", "place_taken", "prepare_limit_reached" },
+            detail = "Records an order for up to sixteen things including up to three bodies. Room placements accept large connected areas or a way to another room or outdoors through open ways, doors or stairs. A window alone does not qualify as an exit. The search tries other parts of the requested room name, then the nearest suitable room. If no square qualifies, the order fails with home_no_clear_square. Exact x, y and z coordinates skip the room access check. A repeated order with the same name and content is accepted. Allows 32 names per add-on and 128 per world, found ones included, and then returns prepare_limit_reached. An order reserves its building until found or failed.",
+            when = "Starts now. Reports on a later update. Sets things out when the player is near, the site is loaded and the squares are out of sight. When only sight blocks placement, it rechecks the chosen squares and searches again if one becomes unusable.",
+            lifetime = "Saved with the world. Pending orders resume and each thing is attempted once.",
+        },
+        ["lf.places.prepareStatus"] = {
+            added = "1.4", arguments = { "name:Name" },
+            returns = { "status:PreparationStatus|nil", "reason?:string" },
+            reasons = { "api_unavailable", "place_invalid", "place_not_found", "home_burned", "home_in_camp",
+                "home_safehouse", "home_claimed", "home_protected", "home_no_clear_square", "note_not_found" },
+            detail = "Reads the calling add-on's order. A failed order includes a reason. A found order stays found after reload.",
+            when = "Final when the call returns.",
+            lifetime = "Snapshot at the time of the call. Orders and their status are saved with the world.",
+        },
         ["lf.places.clear"] = {
             added = "1.4",
             arguments = { "area:ClearArea", "onFinished?:function(ClearFinished)" },
@@ -337,6 +362,14 @@ local Descriptor = {
             detail = "Reads a detached copy of the caller's group. An unspawned group past its last day reads retired.",
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. The saved state of the group and its members can be read again.",
+        },
+        ["lf.groups.place"] = {
+            added = "1.4", arguments = { "name:Name", "id:string" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_unavailable", "group_not_found", "place_invalid", "place_taken", "group_already_created", "group_limit_reached" },
+            detail = "Chooses a building for the calling add-on's manual group. Before the group is created, a different building can replace a home that is blocked for its owner or can no longer be found. Its people appear when the player is near the loaded building and their squares are reachable and out of sight.",
+            when = "Starts now. Reports on a later update. Read groups.get for the group's status and home.",
+            lifetime = "Saved with the world. The assigned home and the group's once-per-world history persist.",
         },
         ["lf.npcs.define"] = {
             added = "1.4",
@@ -611,7 +644,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.people.spawn"] = {
-            detail14 = "An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons.",
+            detail14 = "An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe.",
             added = "1.3", arguments = { "request:PersonSpawnRequest" },
             returns = { "handle:number|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "spawn_invalid", "spawn_limit_reached", "companion_limit_reached",
@@ -975,6 +1008,28 @@ local Descriptor = {
                 z = "optional map level, omit for all floors",
             },
         },
+        PlaceSearch = { added = "1.4", fields = {
+            kind = "optional PlaceKind, excluding outdoors", rooms = "optional list of game room names",
+            near = "optional table with x and y, defaults to the player",
+            minDistance = "optional metres, default 0", maxDistance = "optional metres, default and maximum 500",
+            allowVisited = "optional boolean, default false",
+        } },
+        FoundBuilding = { added = "1.4", fields = {
+            id = "string, building ID", kind = "PlaceKind", rooms = "list of game room names",
+            x = "whole map x coordinate", y = "whole map y coordinate", z = "whole map level", text = "string",
+        } },
+        PlacePreparation = { added = "1.4", fields = {
+            name = "Name", place = "optional building ID, required when using a room", things = "list of 1 to 16 PreparedThing entries",
+        } },
+        PreparedThing = { added = "1.4", fields = {
+            note = "Name of a defined note", item = "exact item type", body = "PreparedBody",
+            blood = "whole count from 1 to 30", room = "game room name", at = "ExactMapPoint",
+            inside = "optional boolean for note or item",
+        }, detail = "Give one of note, item, body or blood, and one of room or at." },
+        PreparedBody = { added = "1.4", fields = {
+            gender = "male or female", outfit = "optional outfit name", items = "optional list of up to eight exact item types",
+        }, detail = "The game chooses which way the body lies." },
+        PreparationStatus = { added = "1.4", values = { "pending", "placed", "found", "failed" } },
         PlaceDescription = {
             added = "1.4",
             fields = {
@@ -1111,8 +1166,9 @@ local Descriptor = {
                 label = "optional Label",
                 members = "GroupMember[], 1 to 4",
                 where = "optional GroupPlacement",
-                protect = "optional ProtectionScope, requires where",
-                clear = "optional radius in metres from 1 to 30, requires where",
+                spawn = "optional manual, exclusive with where",
+                protect = "optional ProtectionScope, requires where or manual spawning",
+                clear = "optional radius in metres from 1 to 30, requires where or manual spawning",
                 firstDay = "optional whole day from 0 to 1000000, default 0",
                 lastDay = "optional whole day from firstDay to 1000000",
             },
@@ -1992,6 +2048,13 @@ local Descriptor = {
             },
             audience = "owner",
             detail = "Reports entry to a watched area.",
+        },
+        ["place.found"] = {
+            added = "1.4", payload = { "name", "x", "y", "z", "gameHour" },
+            fields = { name = "Name", x = "whole map x coordinate", y = "whole map y coordinate",
+                z = "whole map level", gameHour = "number, world age in hours" },
+            audience = "owner",
+            detail = "Reports the first sighting within six metres of a prepared note, item or body square, including the saved square of a body omitted in a world without zombies. Blood squares count when there are no note, item or body squares to find. It is checked about once a second. Read places.prepareStatus after a missed event or reload.",
         },
         ["escort.finished"] = {
             added = "1.4",

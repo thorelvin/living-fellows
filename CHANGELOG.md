@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.491 - Find a house, set out a place
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-ons can [find a building](docs/api/places.md) by its rooms and distance, then set out notes, items, bodies and blood while the player is out of sight. They can check the saved result after a reload.
+- A story can place a household in the chosen building and let a stranger appear in a room. Companions leave the clues alone until the player discovers the place.
+- The Courier now leaves Sam's note beside Jack when he arrives.
+
 ## 0.27.490 - Notes and letters
 
 Bridge protocol 42.22-isocompanion-41.

@@ -91,6 +91,7 @@ state.
 | Scenes and their recent endings | Companion story memories, which ones have been told and the first reading time of each note |
 | Escort and standoff callbacks | Active escorts and standoffs and their recent endings |
 | Recent protection endings, speech cooldowns and recognition counters | Active protections and outstanding opening holds, retained exchange receipts and pending recovery |
+| Building search cache and in-progress or visibility-blocked placement surveys | Prepared place orders, placement receipts and discovery status, and manual group homes |
 
 ## Recover after a missed event or reload
 
@@ -110,6 +111,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `companion.died`, `companion.left` | `people.find(key)` for a person you brought in, `companions.get(id)` for others, nil once they are gone |
 | `inventory.transferred` | `inventory.status(receipt)` |
 | `note.read` | `notes.readAt(name)`, the saved world hour of the first observed reading |
+| `place.found` | `places.prepareStatus(name)`, whose saved state is `found` |
 | `folk.met`, `folk.recruited` | `folk.get(name)` |
 | `scenario.started` | `scenarios.current()`, then `people.find(key)` for each person |
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |

@@ -134,6 +134,8 @@ require "SCOddballExchange"
 require "SCFolkExchange"
 require "SCAddonFolk"
 require "SCAddonGroups"
+require "SCPlaceBuildings"
+require "SCPreparedPlaces"
 require "SCScenarios"
 require "SCQuests"
 require "SCNotes"
@@ -754,6 +756,13 @@ local function onInitGlobalModData(isNewGame)
                 SC.ApiHost.peopleOwnerPresent)
         end
         if SC.ApiNotes and SC.ApiHost.save then SC.ApiNotes.bindHost() end
+        if SC.ApiHost.save and SC.PreparedPlaces then
+            SC.PreparedPlaces.bindHost(SC.ApiHost.save.field("preparedPlaces", SC.PreparedPlaces.limits),
+                SC.ApiHost.placeOwnerPresent)
+        end
+        if SC.ApiHost.save and SC.AddonGroups and SC.AddonGroups.bindManualHost then
+            SC.AddonGroups.bindManualHost(SC.ApiHost.save.field("manualGroups", SC.AddonGroups.manualLimits))
+        end
         if SC.ApiQuests and SC.ApiHost.save and SC.ApiHost.hasAddons() then
             SC.ApiQuests.bindHost()
         end

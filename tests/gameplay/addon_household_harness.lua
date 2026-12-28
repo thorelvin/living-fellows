@@ -365,6 +365,20 @@ check(G.status(P1).state == "active" and G.status(P1).members[1].state == "waiti
 check(select(2, G.ready(G.template(P1))) == "group_already_created" and G.export().created[P1].group == group.id,
     "once per world: the ledger holds the household")
 check(P.reserves({ x1 = 200, y1 = 200, x2 = 206, y2 = 205 }) == false, "its building is no longer waiting")
+check(F.authoredHouseBlocked(group.house, "kin.b") == "home_claimed", "another add-on's group holds the house")
+check(F.authoredHouseBlocked(group.house, "kin.a") == nil, "the same add-on can also prepare its group's house")
+do
+    local previousBase, previousSafehouse = SC.BaseLife, SafeHouse
+    SC.BaseLife = { active = function() return { core = { x = 207, y = 207 }, radius = 2 } end }
+    check(F.authoredHouseBlocked(group.house, "kin.a") == "home_in_camp", "a camp overlapping the corner holds the house")
+    SC.BaseLife = previousBase
+    local safe = { getX = function() return 205 end, getY = function() return 204 end,
+        getX2 = function() return 207 end, getY2 = function() return 207 end,
+        containsLocation = function() return false end }
+    SafeHouse = { getSafehouseList = function() return { safe } end }
+    check(F.authoredHouseBlocked(group.house, "kin.a") == "home_safehouse", "a safehouse need only overlap the corner")
+    SafeHouse = previousSafehouse
+end
 
 -- The bodies: kit or weapon replaces LF's role gear; nothing gets it.
 for _ = 1, 6 do pollSpawn(player) end

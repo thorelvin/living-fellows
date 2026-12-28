@@ -500,4 +500,66 @@ assert(lf.events.on("game.ready", function()
 end))
 end
 
+function examples.prepare_place()
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf = assert(API.addon {
+    id = "yourname.kitchen-letter", name = "The Kitchen Letter", version = "1.0", api = "1.4",
+})
+
+assert(lf.notes.define {
+    name = "letter",
+    title = "For Jo",
+    text = "Jo,\n\nI left before dawn. Try the bridge.\n\nLee",
+})
+
+local saved = assert(lf.save.data({ found = false }))
+local function recordDiscovery()
+    saved.found = true
+end
+
+assert(lf.events.on("place.found", function(event)
+    if event.name == "kitchen_letter" then recordDiscovery() end
+end))
+
+assert(lf.events.on("game.ready", function()
+    local status = lf.places.prepareStatus("kitchen_letter")
+    if status == "found" then recordDiscovery() end
+    if status and status ~= "failed" then return end
+
+    local house, reason = lf.places.find {
+        kind = "house", rooms = { "kitchen" }, minDistance = 30, maxDistance = 150,
+    }
+    if not house then return print("[Kitchen Letter] " .. reason) end
+    local ok, refused = lf.places.prepare {
+        name = "kitchen_letter", place = house.id, things = { { note = "letter", room = "kitchen" } },
+    }
+    if not ok then print("[Kitchen Letter] " .. refused) end
+end))
+end
+
+function examples.manual_family()
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf = assert(API.addon {
+    id = "yourname.manual-family", name = "A Home for the Prices", version = "1.0", api = "1.4",
+})
+
+assert(lf.groups.define {
+    name = "family", kind = "household", spawn = "manual",
+    members = { { identity = { forename = "June", surname = "Price", gender = "female" } } },
+})
+
+assert(lf.events.on("game.ready", function()
+    local group = lf.groups.get("family")
+    if not group or group.state ~= "waiting" or group.home then return end
+    local house, reason = lf.places.find {
+        kind = "house", rooms = { "bedroom" }, minDistance = 30, maxDistance = 150,
+    }
+    if not house then return print("[Prices] " .. reason) end
+    local ok, refused = lf.groups.place("family", house.id)
+    if not ok then print("[Prices] " .. refused) end
+end))
+end
+
 LFGuideExamples = examples

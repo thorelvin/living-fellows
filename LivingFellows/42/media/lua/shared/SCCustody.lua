@@ -229,15 +229,33 @@ function Custody.check(view, item, actor, operation, exceptWashJobId, chefFireJo
     return held
 end
 
+local PREPARED = "LF_PreparedPlace"
+local preparedPlaceHolds
+
+local function preparedLive(_, data)
+    return preparedPlaceHolds and preparedPlaceHolds(data[PREPARED]) == true
+end
+
+function Custody.bindPreparedPlaces(check) preparedPlaceHolds = check end
+
+Custody.claim {
+    name = "prepared-place", owner = "SCCustody", marks = { "LF_PreparedPlace" },
+    live = preparedLive, check = preparedLive,
+}
+
 Custody.define("authored-note", {
-    { steps = { "authored-note" } },
+    { steps = { "prepared-place", "authored-note" } },
 })
+
+function Custody.preparedProtected(value)
+    return preparedPlaceHolds ~= nil and Custody.live(value, PREPARED)
+end
 
 function Custody.noteProtected(item, operation, noteKey)
     local claim = claims["authored-note"]
-    if not claim then return false end
+    if not claim and not preparedPlaceHolds then return false end
     local data = markData(item)
-    if not data or data[claim.marks[1]] == nil then return false end
+    if not data or data[PREPARED] == nil and (not claim or data[claim.marks[1]] == nil) then return false end
     return Custody.check("authored-note", item, nil, operation, nil, nil, nil, nil, noteKey, data)
 end
 

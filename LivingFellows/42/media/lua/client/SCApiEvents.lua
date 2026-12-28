@@ -93,6 +93,10 @@ local hooks = {
         if fn then Lifecycle.on("place.entered", "api", fn)
         else Lifecycle.off("place.entered", "api") end
     end,
+    ["place.found"] = function(fn)
+        if fn then Lifecycle.on("place.found", "api", fn)
+        else Lifecycle.off("place.found", "api") end
+    end,
     ["escort.finished"] = function(fn)
         if fn then Lifecycle.on("escort.finished", "api", fn)
         else Lifecycle.off("escort.finished", "api") end
@@ -357,13 +361,17 @@ local function copyScenario(source)
     return copy
 end
 
-local function copyPlace(source)
-    local handle, x, y, z = source.handle, source.x, source.y, source.z
-    if type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
-    for _, value in ipairs({ x, y }) do
-        if type(value) ~= "number" or value % 1 ~= 0 or value < -1000000 or value > 1000000 then return end
-    end
+local function copyPlace(source, found)
+    local x, y, z = source.x, source.y, source.z
+    if not SC.StableValue.isFinite(x) or x % 1 ~= 0 or math.abs(x) > 1000000 then return end
+    if not SC.StableValue.isFinite(y) or y % 1 ~= 0 or math.abs(y) > 1000000 then return end
     if type(z) ~= "number" or z % 1 ~= 0 or z < -32 or z > 31 then return end
+    if found then
+        if not SC.StableValue.isAddonName(source.name) or not SC.StableValue.isFinite(source.gameHour) or source.gameHour < 0 then return end
+        return { name = source.name, x = x, y = y, z = z, gameHour = source.gameHour }
+    end
+    local handle = source.handle
+    if type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
     return { handle = handle, x = x, y = y, z = z }
 end
 
@@ -388,6 +396,7 @@ local function copyPayload(name, source)
     if name == "move.finished" then return copyMove(source) end
     if name == "move.reached" then return copyReached(source) end
     if name == "place.entered" then return copyPlace(source) end
+    if name == "place.found" then return copyPlace(source, true) end
     if name == "escort.finished" then return copyEscort(source) end
     if name == "scene.finished" then return copyScene(source) end
     if name == "standoff.finished" then return copyStandoff(source) end

@@ -1895,7 +1895,7 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
             end
             if allowCorpses then
                 local function inspectCorpse(object)
-                    if isZombieCorpse(object) then
+                    if isZombieCorpse(object) and not (Custody and Custody.preparedProtected(object)) then
                         job.emptyProof = nil
                         local container = Loot.primary(object)
                         if container and not job.seenContainers[container]
@@ -2847,6 +2847,9 @@ end
 function Encounter._transferLoot(actor, row, choice, pendingVisuals)
     if Custody and Custody.noteProtected(row.item) then return false, "item_owner_unavailable" end
     local utility, drop = U(), choice.drop
+    if Custody and Custody.preparedProtected(utility.call(row.root or row.source, "getParent")) then
+        return false, "item_owner_unavailable"
+    end
     if utility.canRemoveFromContainer then
         local allowed, reason = utility.canRemoveFromContainer(row.source, actor, row.item, row.root)
         if not allowed then return false, reason end

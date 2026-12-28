@@ -1094,6 +1094,41 @@ Final when the call returns.
 
 Snapshot at the time of the call. The saved state of the group and its members can be read again.
 
+### `lf.groups.place`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `name:Name`
+- `id:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `group_not_found`
+- `place_invalid`
+- `place_taken`
+- `group_already_created`
+- `group_limit_reached`
+
+**Detail**
+
+Chooses a building for the calling add-on's manual group. Before the group is created, a different building can replace a home that is blocked for its owner or can no longer be found. Its people appear when the player is near the loaded building and their squares are reachable and out of sight.
+
+**When it answers**
+
+Starts now. Reports on a later update. Read groups.get for the group's status and home.
+
+**How long it lasts**
+
+Saved with the world. The assigned home and the group's once-per-world history persist.
+
 ### `lf.interactions.define`
 
 Available since API 1.3.
@@ -1776,7 +1811,7 @@ Available since API 1.3.
 
 **API 1.4 behavior**
 
-An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons.
+An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe.
 
 **Arguments**
 
@@ -2102,6 +2137,109 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. The last 128 squares are cached for the session.
+
+### `lf.places.find`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `options:PlaceSearch`
+
+**Returns**
+
+- `place:FoundBuilding|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `place_invalid`
+- `place_not_found`
+
+**Detail**
+
+Chooses a matching available building from map data. Distance is to the nearest wall. Room names are compared without case.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Building descriptions are cached for the session.
+
+### `lf.places.prepare`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `request:PlacePreparation`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `place_invalid`
+- `place_taken`
+- `prepare_limit_reached`
+
+**Detail**
+
+Records an order for up to sixteen things including up to three bodies. Room placements accept large connected areas or a way to another room or outdoors through open ways, doors or stairs. A window alone does not qualify as an exit. The search tries other parts of the requested room name, then the nearest suitable room. If no square qualifies, the order fails with home_no_clear_square. Exact x, y and z coordinates skip the room access check. A repeated order with the same name and content is accepted. Allows 32 names per add-on and 128 per world, found ones included, and then returns prepare_limit_reached. An order reserves its building until found or failed.
+
+**When it answers**
+
+Starts now. Reports on a later update. Sets things out when the player is near, the site is loaded and the squares are out of sight. When only sight blocks placement, it rechecks the chosen squares and searches again if one becomes unusable.
+
+**How long it lasts**
+
+Saved with the world. Pending orders resume and each thing is attempted once.
+
+### `lf.places.prepareStatus`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `status:PreparationStatus|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `place_invalid`
+- `place_not_found`
+- `home_burned`
+- `home_in_camp`
+- `home_safehouse`
+- `home_claimed`
+- `home_protected`
+- `home_no_clear_square`
+- `note_not_found`
+
+**Detail**
+
+Reads the calling add-on's order. A failed order includes a reason. A found order stays found after reload.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Orders and their status are saved with the world.
 
 ### `lf.places.protect`
 
@@ -3689,20 +3827,35 @@ Available since API 1.2.
 
 A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.
 
+### `FoundBuilding`
+
+Available since API 1.4.
+
+**Fields**
+
+- `id` — string, building ID
+- `kind` — PlaceKind
+- `rooms` — list of game room names
+- `text` — string
+- `x` — whole map x coordinate
+- `y` — whole map y coordinate
+- `z` — whole map level
+
 ### `GroupDefinition`
 
 Available since API 1.4.
 
 **Fields**
 
-- `clear` — optional radius in metres from 1 to 30, requires where
+- `clear` — optional radius in metres from 1 to 30, requires where or manual spawning
 - `firstDay` — optional whole day from 0 to 1000000, default 0
 - `kind` — GroupKind
 - `label` — optional Label
 - `lastDay` — optional whole day from firstDay to 1000000
 - `members` — GroupMember[], 1 to 4
 - `name` — Name
-- `protect` — optional ProtectionScope, requires where
+- `protect` — optional ProtectionScope, requires where or manual spawning
+- `spawn` — optional manual, exclusive with where
 - `where` — optional GroupPlacement
 
 ### `GroupHandle`
@@ -4316,6 +4469,29 @@ Available since API 1.4.
 - `building`
 - `outdoors`
 
+### `PlacePreparation`
+
+Available since API 1.4.
+
+**Fields**
+
+- `name` — Name
+- `place` — optional building ID, required when using a room
+- `things` — list of 1 to 16 PreparedThing entries
+
+### `PlaceSearch`
+
+Available since API 1.4.
+
+**Fields**
+
+- `allowVisited` — optional boolean, default false
+- `kind` — optional PlaceKind, excluding outdoors
+- `maxDistance` — optional metres, default and maximum 500
+- `minDistance` — optional metres, default 0
+- `near` — optional table with x and y, defaults to the player
+- `rooms` — optional list of game room names
+
 ### `PlayerHandle`
 
 Available since API 1.4.
@@ -4347,6 +4523,49 @@ Available since API 1.4.
 - `scratch`
 - `laceration`
 - `pain`
+
+### `PreparationStatus`
+
+Available since API 1.4.
+
+**Values**
+
+- `pending`
+- `placed`
+- `found`
+- `failed`
+
+### `PreparedBody`
+
+Available since API 1.4.
+
+**Fields**
+
+- `gender` — male or female
+- `items` — optional list of up to eight exact item types
+- `outfit` — optional outfit name
+
+**Detail**
+
+The game chooses which way the body lies.
+
+### `PreparedThing`
+
+Available since API 1.4.
+
+**Fields**
+
+- `at` — ExactMapPoint
+- `blood` — whole count from 1 to 30
+- `body` — PreparedBody
+- `inside` — optional boolean for note or item
+- `item` — exact item type
+- `note` — Name of a defined note
+- `room` — game room name
+
+**Detail**
+
+Give one of note, item, body or blood, and one of room or at.
 
 ### `ProtectionBounds`
 
@@ -6213,6 +6432,34 @@ Available since API 1.4.
 **Detail**
 
 Reports entry to a watched area.
+
+### `place.found`
+
+Available since API 1.4.
+
+**Payload**
+
+- `name`
+- `x`
+- `y`
+- `z`
+- `gameHour`
+
+**Fields**
+
+- `gameHour` — number, world age in hours
+- `name` — Name
+- `x` — whole map x coordinate
+- `y` — whole map y coordinate
+- `z` — whole map level
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Reports the first sighting within six metres of a prepared note, item or body square, including the saved square of a body omitted in a world without zombies. Blood squares count when there are no note, item or body squares to find. It is checked about once a second. Read places.prepareStatus after a missed event or reload.
 
 ### `quest.dropped`
 

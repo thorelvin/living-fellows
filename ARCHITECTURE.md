@@ -227,6 +227,13 @@ request with `clear` stages its ledger row, waits for its own clear (at most
 40 s), then picks and checks its square as usual, so a zombie left near the
 spot fails the arrival through the ordinary check.
 
+`SCPreparedPlaces` saves each placement square before attempting its native
+effect. A completed survey stays in memory while sight alone prevents
+placement. Retries check the chosen squares, and a square that becomes
+unusable invalidates the survey. Discovery uses saved note, item and body
+squares, including a body square in a world with zombies disabled. Blood
+squares count when those other squares are absent.
+
 Since 0.27.466, `SCDoorProtection` holds doors and windows shut for two
 owners: the Evacuation's shelter and API 1.4 add-on protections
 (`SCPlaceProtection`, `lf.places.protect`). A protected object is an `IsoDoor`
@@ -368,6 +375,11 @@ missing skips the household work in the faction pulse and leaves once unseen
 (`retireMissingGroup` since 0.27.470: bodies removed, members departed, `person.left`
 with `addon_missing`, lifecycle `destroyed`); a recruitment trial holds it
 back. Restore takes an add-on household's mark and four members.
+
+A manual group stores its building ID when `lf.groups.place` accepts it. If
+the building is blocked for its owner or cannot be resolved, the owner can
+replace the assignment before the group is created. The save must succeed
+before the reservation moves and the old home's spawn attempt is cleared.
 
 Since 0.27.470 the same call takes `kind = "bandits"`: an add-on camp is LF's
 own `bandit_camp` marked `addon`, defaulting to a 24 m radius (households 20).
@@ -783,6 +795,7 @@ A recognized marked claim stays held when its deciding owner or required service
 | `LF_LogYardSplit` | SCLogYard | `SCLogYard.lua:markSplit` | Verified split settlement or stale, resolved split clears the mark. | **Settle** (verified split cancellation or expiration). Known lost/dead worker can release affinity after source square is loaded. Exact reachable world/actor marks may clear. Stale elsewhere is lazy. Do not replay work or reassign corpse items. | Cargo, Personal, Logistics, Habit stock, Foreign, log yard | Held when the log-yard reservation query is absent. |
 | `LF_MealTinLoan` | SCNeeds | `SCNeeds.lua:Tins.tryMeal` | A verified deposit on a marked shelf clears the mark and the saved loan. | **Retain** (borrower is dead, no longer carries the tool, or has no saved loan for it). The mark stays on the tool but no longer protects it. The tool can be looted or stored like any other. | Cargo, Personal, Foreign via Personal, Logistics, Habit stock | The borrower may use the tool for their own meal (needs_consume). Nobody may haul it. |
 | `LF_MedicKitLoan` | SCMedicKit | `SCMedicKit.lua:K.step` | Verified return or settled kit custody clears the mark. | **Retain** (ordinary exact return). Runtime reset cancels the active operation and in-memory claims; it does not erase the loan receipt. Verified ordinary return remains the mark-clearing condition. | Logistics, medical medicines/procedures, medic kit | Authorized medic can use contents of their own live loan. |
+| `LF_PreparedPlace` | SCCustody | `SCPreparedPlaces.lua:placeThing`, `SCPreparedPlaces.lua:placeThing`, `SCPreparedPlaces.lua:placeThing` | Found and failed records end the custody claim. | **Retain** (item remains with the body). The marker still points to the preparation until its saved state ends the claim. | Authored note, work-foreign, corpse loot and corpse disposal. | The player can move and read prepared things. A missing, found or failed record releases the claim. |
 | `LF_ProductionOrderId` | SCProduction | `SCProduction.lua:markCargo`, `SCProduction.lua:Disposal.saveToolLoan` | Delivery or explicit release clears cargo. Cargo clears a known dead order during a check. | **Retain** (order and exact cargo disposition). Worker loss releases quota/runtime claims, while order cargo can outlive the worker. Visible settlement or proven ended order can clear the mark. | Cargo, Personal, Logistics, Habit stock, Foreign, Production | Cargo permits production_deposit and production_release for this claim. A definite stale order is cleared. Later active claims can still hold the item. |
 | `LF_ProductionToolKey` | SCProduction | `SCProduction.lua:Disposal.saveToolLoan` | Verified tool return or stale tool check clears both tool and order marks. | **Settle** (owner/job affinity release, then tool probe). An exact production tool receipt survives if still live. With sufficient job/order proof the next probe can clear stale tool and order marks. Unknown order state retains both. | Cargo, Personal, Logistics, Habit stock, Foreign, Production | Cargo allows production_deposit and production_release. Missing owner query holds it. |
 | `LF_ProductionToolLoan` | Legacy reader only | No payload writer | Read-only legacy key. No payload writer or settlement. | **Retain** (legacy read only). Historical guard has no writer or known clear path. Leave payload untouched. | Wood expedition gear, medical medicines/procedures | None |

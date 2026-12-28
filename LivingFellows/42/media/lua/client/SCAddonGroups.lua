@@ -28,6 +28,9 @@ local templates, byId = {}, {}
 local placedList
 local state = { version = VERSION, created = {} }
 local ownerPresent
+local manualStorage, manualReady
+local manualHomes = {}
+Groups.manualLimits = { depth = 3, entries = 2048, stringBytes = 128, arrayLength = LEDGER_LIMIT, rowEntries = 5 }
 -- Missing add-ons: when the household was last seen (weak keys).
 local unseenSince = setmetatable({}, { __mode = "k" })
 local labelsShown = setmetatable({}, { __mode = "k" })
@@ -125,6 +128,7 @@ function Groups.binder(spawnRule)
         local template = {
             id = entry.id, owner = record.id, kind = kind, archetype = KINDS[kind].archetype,
             label = entry.label, setups = setups, placed = home,
+            manual = entry.manual, protect = entry.protect, clear = entry.clear,
             firstDay = entry.firstDay, lastDay = entry.lastDay,
             arms = kind == "bandits" and Groups.arms(setups) or nil,
         }
@@ -168,7 +172,7 @@ end
 function Groups.nextRandom(day, kind)
     kind = kind or "household"
     for _, template in ipairs(templates) do
-        if template.kind == kind and not template.placed and Groups.ready(template, day) then return template end
+        if template.kind == kind and not template.placed and not template.manual and Groups.ready(template, day) then return template end
     end
 end
 
@@ -187,6 +191,88 @@ end
 function Groups.placedWaiting(template)
     if state.created[template.id] then return false end
     return not (template.lastDay and worldDay() > template.lastDay)
+end
+
+local function manualHome(template, house)
+    local anchor = house and SC.PlaceBuildings.home(house)
+    if not anchor then return end
+    anchor.radius = SC.GroupDefinition.defaultRadius(template.kind)
+    anchor.protect, anchor.clear, anchor.place = template.protect, template.clear, house.id
+    return anchor
+end
+
+function Groups.bindManualHost(field) manualStorage = field end
+
+function Groups.startManual()
+    if not manualStorage or manualReady then return end
+    local rows, reason = manualStorage.read()
+    if reason then return end
+    for index, row in ipairs(rows or {}) do
+        if type(row) == "table" and row.version == VERSION and SC.StableValue.isAddonKind(row.id)
+            and SC.PlaceBuildings.bounds(row.place) and not manualHomes[row.id] then
+            manualHomes[row.id] = row
+            local template = byId[row.id]
+            if template and template.manual then
+                template.placed = manualHome(template, SC.PlaceBuildings.resolve(row.place))
+            end
+        else
+            print("[LivingFellows] manual groups: skipped damaged entry " .. index)
+        end
+    end
+    placedList, manualReady = nil, true
+end
+
+function Groups.resetManual()
+    for id in pairs(manualHomes) do
+        local template = byId[id]
+        if template and template.manual then template.placed = nil end
+    end
+    placedList, manualHomes, manualReady = nil, {}, false
+end
+
+function Groups.manualReserves(bounds, owner)
+    if not manualReady or type(bounds) ~= "table" then return false end
+    local id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":")
+    for group, row in pairs(manualHomes) do
+        if row.place == id and not state.created[group] and group:match("^([^:]+):") ~= owner then
+            local template = byId[group]
+            if not template or Groups.placedWaiting(template) then return true end
+        end
+    end
+    return false
+end
+
+function Groups.place(owner, name, place)
+    local template = SC.StableValue.isAddonName(name) and byId[owner .. ":" .. name]
+    if not template then return false, "group_not_found" end
+    if state.created[template.id] then return false, "group_already_created" end
+    if not template.manual then return false, "place_invalid" end
+    if not manualReady then return false, "api_unavailable" end
+    local buildings, placed = SC.PlaceBuildings, SC.PlacedSites
+    local prior = manualHomes[template.id]
+    if prior then
+        if prior.place == place then return true end
+        local previous = buildings.resolve(prior.place, true)
+        if previous and not buildings.blocked(previous, owner)
+            and not (placed and placed.waitingReason(template.id) == "home_burned")
+            and not buildings.hasBurnedSquare(previous) then return false, "place_taken" end
+    end
+    local house = buildings.resolve(place)
+    if not house then return false, "place_invalid" end
+    if buildings.blocked(house, owner) then return false, "place_taken" end
+    local row = { version = VERSION, id = template.id, place = place }
+    local home = manualHome(template, house)
+    if not home then return false, "place_invalid" end
+    local rows = {}
+    for id, other in pairs(manualHomes) do
+        if id ~= template.id then rows[#rows + 1] = other end
+    end
+    if #rows >= LEDGER_LIMIT then return false, "group_limit_reached" end
+    rows[#rows + 1] = row
+    if not manualStorage.write(rows) then return false, "api_unavailable" end
+    template.placed, manualHomes[template.id], placedList = home, row, nil
+    if prior and placed then placed.resetGroupHome(template.id) end
+    return true
 end
 
 -- A member's setup for their first creation (SCFactions profileFor).

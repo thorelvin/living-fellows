@@ -15,6 +15,8 @@ client/SCApiPlaces.lua	api	Public watched spots and place words
 client/SCApiQuests.lua	api	Public world notebook runtime and save binding
 client/SCQuests.lua	feature	World notebook entries and notifications
 client/SCNotes.lua	feature	Authored paper, world readings and companion custody
+client/SCPlaceBuildings.lua	feature	Building metadata, room geometry and add-on search
+client/SCPreparedPlaces.lua	feature	Saved add-on preparation orders and discoveries
 shared/SCApiNotes.lua	api	Public note definitions and world save binding
 client/SCUINotebook.lua	feature	Notebook page under More
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor

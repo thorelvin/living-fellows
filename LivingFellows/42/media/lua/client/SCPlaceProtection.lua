@@ -370,9 +370,9 @@ function Protect.bindOwnerCheck(check) ownerPresent = check end
 
 -- An add-on's building held by a protection is never picked for LF's own
 -- households or Folk.
-function Protect.protects(houseId)
+function Protect.protects(houseId, exceptOwner)
     for _, record in pairs(active) do
-        if record.state == "protected" and record.houseId == houseId then return true end
+        if record.state == "protected" and record.houseId == houseId and (not exceptOwner or record.owner ~= exceptOwner) then return true end
     end
     return false
 end

@@ -1381,6 +1381,9 @@ local function registerTasks()
                 if SC.ScenarioUI then guard("scenario-window", nil, SC.ScenarioUI.update) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
+                if SC.PreparedPlaces and SC.PreparedPlaces.hasOrders() then
+                    guard("prepared-places", nil, SC.PreparedPlaces.pulse, current)
+                end
                 if SC.PlaceProtection then guard("door-protection", nil, SC.PlaceProtection.pulse) end
                 if SC.PeopleEscort then guard("people-escort", nil, SC.PeopleEscort.pulse, current) end
                 if SC.AddonStandoff then guard("people-standoff", nil, SC.AddonStandoff.pulse, current) end
@@ -2150,6 +2153,10 @@ function runtime.start()
     end
     if ready and SC.Quests then SC.Diagnostics.guard("quests", nil, SC.Quests.start) end
     if ready and SC.AddonEndings then SC.Diagnostics.guard("addon-endings", nil, SC.AddonEndings.start) end
+    if ready and SC.PreparedPlaces then SC.Diagnostics.guard("prepared-places", nil, SC.PreparedPlaces.start) end
+    if ready and SC.AddonGroups and SC.AddonGroups.startManual then
+        SC.Diagnostics.guard("manual-groups", nil, SC.AddonGroups.startManual)
+    end
     if ready and SC.ApiHost and SC.ApiHost.hasAddons() then
         SC.ApiHost.startRuntime(SC.Scheduler, SC.Performance)
     end
@@ -2407,6 +2414,9 @@ function runtime.reset(detach)
     resetModule("people-escort", SC.PeopleEscort, "reset")
     resetModule("people-standoff", SC.AddonStandoff, "reset")
     resetModule("addon-endings", SC.AddonEndings, "reset")
+    resetModule("prepared-places", SC.PreparedPlaces, "reset")
+    resetModule("place-buildings", SC.PlaceBuildings, "reset")
+    resetModule("manual-groups", SC.AddonGroups, "resetManual")
     resetModule("external-npcs", SC.ExternalNpcs, "reset")
     resetModule("place-clearing", SC.PlaceClearing, "reset")
     resetModule("addon-dialogue", SC.AddonDialogue, "reset")

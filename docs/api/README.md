@@ -10,6 +10,7 @@ Start with the [Event Logger](../../addons/examples/event-logger) for a complete
 
 - [Conversations](conversations.md) and [encounters](encounters.md)
 - [Placed Folk](placed-people.md), [groups](groups.md) and [NPCs from other mods](other-npcs.md)
+- [Building searches and prepared places](places.md)
 - [Story starts](story-starts.md) and [the Notebook](quests.md)
 - [Author tools](author-tools.md) and [compatibility and saves](compatibility.md)
 

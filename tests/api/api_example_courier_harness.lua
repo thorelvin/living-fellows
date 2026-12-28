@@ -10,6 +10,30 @@ local function atMeeting(at)
     return at.x == 11 and at.y == 9 and at.z == 1
 end
 
+local delivered, savedDuringDrop = {}, nil
+function getCell()
+    return { getGridSquare = function(_, x, y, z)
+        assert(atMeeting({ x = x, y = y, z = z }), "set the note beside Jack")
+        return { AddWorldInventoryItem = function(_, item)
+            delivered[#delivered + 1] = item
+            savedDuringDrop = F.save()
+            return item
+        end }
+    end }
+end
+function instanceItem(kind)
+    assert(kind == "Base.Note")
+    local data = {}
+    return { getFullType = function() return kind end, getCategory = function() return "Literature" end,
+        getContainer = function() return nil end, canBeWrite = function() return false end,
+        getModData = function() return data end, setCustomName = function() end,
+        setName = function(item, title) item.title = title end }
+end
+UIFont = { FromString = function(value) return value end }
+function getTextManager()
+    return { MeasureStringX = function(_, _, value) return #value * 10 end, getFontHeight = function() return 40 end }
+end
+
 local moves, pending, mode = 0, nil, nil
 SC.ApiCompanionControl = { moveTo = function(owner, id, route, callback)
     assert(owner.id == F.owner and id == JACK and jack.recruited, "move the recruited Jack")
@@ -72,7 +96,9 @@ local function readyStage(expected)
     assert(value == expected, "saved stage: expected " .. expected .. ", got " .. tostring(value))
 end
 
+SC.ApiNotes.bindHost()
 F.boot()
+SC.Notes.start()
 F.restore(nil)
 F.noPlayer = true
 F.ready()
@@ -177,11 +203,21 @@ F.restore(nil)
 F.restore(checking)
 F.ready()
 previousWalk({ outcome = "arrived" })
+assert(#delivered == 0, "no note after the stale arrival")
 steps("open", true, false, false)
 talk()
 assert(F.choice(walk) and not F.choice(found), "reload retries the walk and ignores a stale arrival")
 assert(F.pick(walk) and not F.menu(jack, label))
 pending({ outcome = "arrived" })
+local paper = assert(delivered[1], "Jack's arrival sets out the authored note")
+assert(#delivered == 1 and paper.title == "Note for Jack" and SC.Notes.itemKey(paper) == "example.courier:brother")
+assert(paper:getModData().printMedia.text == [[Jack,
+
+I waited two days. Too many of them on the road south, so I'm going north. I'll keep to the river.
+
+If you get this, come after me. Don't go home first.
+
+Sam]])
 steps("open", true, true, false)
 talk()
 assert(not F.choice(walk) and F.pick(found) and SC.AddonDialogue.current().node == "letter")
@@ -191,6 +227,14 @@ assert(not F.menu(jack, label), "completed story has no menu")
 local done = F.save()
 
 assert(exchanges == 2 and transfers == 1 and rewardCalls == 2 and moves == 4, "no repeated payment, exchange or extra route")
+
+assert(savedDuringDrop.addons[F.owner].data.brotherNotePlaced == true)
+F.restore(savedDuringDrop)
+F.ready()
+talk()
+assert(F.pick(walk))
+pending({ outcome = "arrived" })
+assert(#delivered == 1, "reloading while the note is dropped must not set out a second copy")
 
 local function fate(event, value)
     F.id, F.fate = nil, value

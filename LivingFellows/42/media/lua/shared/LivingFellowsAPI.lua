@@ -387,6 +387,7 @@ local publicCatalog = {
         ["person.died"] = true,
         ["person.left"] = true,
         ["place.entered"] = 4,
+        ["place.found"] = 4,
         ["quest.dropped"] = 4,
         ["relationship.changed"] = 4,
         ["scenario.started"] = 4,
@@ -769,6 +770,9 @@ local function placesHandle(record)
         watch = function(area, onEnter) return placesCall(record, "watch", nil, area, onEnter) end,
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
+        find = function(options) return placesCall(record, "find", nil, options) end,
+        prepare = function(request) return placesCall(record, "prepare", false, request) end,
+        prepareStatus = function(name) return placesCall(record, "prepareStatus", nil, name) end,
         clear = function(area, onFinished) return placesCall(record, "clear", nil, area, onFinished) end,
         clearStatus = function(handle) return placesCall(record, "clearStatus", nil, handle) end,
         protect = function(point, options) return placesCall(record, "protect", nil, point, options) end,
@@ -953,6 +957,13 @@ local function saveHandle(record)
 end
 
 function Host.startRuntime(scheduler, performance)
+    -- Street files load synchronously. Share one lookup during world startup
+    -- so an add-on's first search doesn't load the map during play.
+    if SC.ApiPlaces and SC.ApiPlaces.warmStreets then
+        for owner in pairs(records) do
+            if Host.placeOwnerPresent(owner) then pcall(SC.ApiPlaces.warmStreets) break end
+        end
+    end
     -- Runtime publishes game.ready right after this; every active add-on has
     -- now reached it.
     if Host.save and Host.save.reachReady then
@@ -1334,6 +1345,10 @@ function API.addon(definition)
         handle.groups = {
             define = function(specification) return registerGroup(record, specification) end,
             get = function(name) return groupGet(record, name) end,
+            place = function(name, id)
+                if SC.ApiGroups then return SC.ApiGroups.place(record, name, id) end
+                return false, "api_unavailable"
+            end,
         }
         addCompanionControl(handle.companions, record)
         require "SCApiNpcDefinitions"
@@ -1365,6 +1380,12 @@ function Host.peopleOwnerPresent(owner)
     if not sealed then return nil end
     local record = records[owner]
     return record ~= nil and not record.disabled.all
+end
+
+function Host.placeOwnerPresent(owner)
+    local record = records[owner]
+    return record ~= nil and Host.isPublic14(record) and Host.isActive(record)
+        and not Host.disabledReason(record, "places")
 end
 
 -- Only the API's binders use these private records.

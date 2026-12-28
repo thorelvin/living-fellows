@@ -47,3 +47,31 @@ end))
 ```
 
 Set the coordinates inside a building first, then change the two names. Visit during the stated days with households enabled. If the home passes the game's site checks, you can meet both residents there.
+
+## Give a family a home at runtime
+
+```lua
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf = assert(API.addon {
+    id = "yourname.manual-family", name = "A Home for the Prices", version = "1.0", api = "1.4",
+})
+
+assert(lf.groups.define {
+    name = "family", kind = "household", spawn = "manual",
+    members = { { identity = { forename = "June", surname = "Price", gender = "female" } } },
+})
+
+assert(lf.events.on("game.ready", function()
+    local group = lf.groups.get("family")
+    if not group or group.state ~= "waiting" or group.home then return end
+    local house, reason = lf.places.find {
+        kind = "house", rooms = { "bedroom" }, minDistance = 30, maxDistance = 150,
+    }
+    if not house then return print("[Prices] " .. reason) end
+    local ok, refused = lf.groups.place("family", house.id)
+    if not ok then print("[Prices] " .. refused) end
+end))
+```
+
+With households enabled, the family waits for you to approach its loaded home. The home is saved as soon as the call succeeds. If the story later needs to recover a home that has become blocked or has disappeared from the map, call `lf.groups.place` with the same group name and a different building ID while the group is still waiting.

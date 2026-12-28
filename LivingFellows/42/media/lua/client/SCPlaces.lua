@@ -192,12 +192,14 @@ local function phrase(kind, street, meters, direction)
     return word and ("the " .. word) or nil
 end
 
-local function build(x, y, z)
-    local kind, anchor = buildingKind(x, y)
-    kind = kind or "outdoors"
+function Places.publicKind(kind) return KINDS[kind] or "building" end
+
+function Places.isBuildingKind(kind) return WORDS[kind] ~= nil end
+
+local function wordsAt(kind, anchor)
     local factions = SC.Factions
     local location = factions and type(factions.describeLocation) == "function"
-        and factions.describeLocation(anchor or { x = x, y = y, z = 0 }) or nil
+        and factions.describeLocation(anchor) or nil
     local nearest = type(location) == "table" and location.nearestStreet or nil
     local street = type(nearest) == "table" and type(nearest.name) == "string" and nearest.name ~= ""
         and nearest.name or nil
@@ -206,6 +208,19 @@ local function build(x, y, z)
     if not meters or not direction then street, meters, direction = nil, nil, nil end
     return { kind = kind, street = street, meters = meters, direction = direction,
         text = phrase(kind, street, meters, direction) }
+end
+
+function Places.warmStreets()
+    if SC.Factions and SC.Factions.streetDataApi then SC.Factions.streetDataApi(true) end
+end
+
+function Places.describeBuildingText(place)
+    return wordsAt(Places.publicKind(place.kind), place.anchor).text
+end
+
+local function build(x, y, z)
+    local kind, anchor = buildingKind(x, y)
+    return wordsAt(kind or "outdoors", anchor or { x = x, y = y, z = 0 })
 end
 
 local function copy(result)

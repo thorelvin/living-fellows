@@ -329,11 +329,12 @@ local function ensureFactionIdentity(group, occupied)
     return true
 end
 
-local function streetDataApi()
+local function streetDataApi(warming)
     local current = nowMs()
     if streetLookup.api ~= nil then return streetLookup.api end
     if current < (tonumber(streetLookup.retryAt) or 0) then return nil end
-    streetLookup.retryAt = current + 10000
+    -- An optional early lookup must not delay the first real request.
+    if not warming then streetLookup.retryAt = current + 10000 end
 
     local mapApi, mapUI
     local existing = type(_G) == "table" and rawget(_G, "ISWorldMap_instance") or nil
@@ -387,8 +388,8 @@ end
 
 -- The road planner shares the same active, lazily initialized map-street source.
 -- It never requires the player to open the world-map panel.
-function Factions.streetDataApi()
-    return streetDataApi()
+function Factions.streetDataApi(warming)
+    return streetDataApi(warming)
 end
 
 local function closestPointOnSegment(px, py, x1, y1, x2, y2)
@@ -862,7 +863,7 @@ end
 
 -- Debug spawns use a shorter distance. Authored stories and contracts can
 -- request zero radius while still respecting another faction's house claim.
-local function conflictsWithExisting(house, spacing, archetype)
+local function conflictsWithExisting(house, spacing, archetype, owner)
     local ownBandit = archetype == "bandit_camp"
     local householdSpacing = U().config("factionHouseSpacing")
     local mixedSpacing = U().config("banditHouseSpacing")
@@ -870,7 +871,12 @@ local function conflictsWithExisting(house, spacing, archetype)
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
         if Factions.isActiveGroup(group) and group.house then
-            if house.id ~= nil and group.house.id == house.id then return true, "house_claimed_by_faction" end
+            if house.id ~= nil and group.house.id == house.id then
+                local addonId = group.addon and group.addon.id or group.oddball and group.oddball.id
+                if not owner or not addonId or addonId:match("^([^:]+):") ~= owner then
+                    return true, "house_claimed_by_faction"
+                end
+            end
             local minimum = spacing
             if minimum == nil and not group.oddball then
                 local otherBandit = group.archetype == "bandit_camp"
@@ -920,7 +926,7 @@ local function overlapsPlayerBase(bounds)
         and core.y + radius >= bounds.y1 and core.y - radius <= bounds.y2
 end
 
-local function safehouseAt(anchor)
+local function safehouseAt(anchor, bounds)
     local safeHouse = type(_G) == "table" and rawget(_G, "SafeHouse") or nil
     if safeHouse == nil then return false end
     local method = safeHouse.getSafehouseList
@@ -931,6 +937,12 @@ local function safehouseAt(anchor)
         local house = listGet(list, index)
         local containsOk, contains = invoke(house, "containsLocation", anchor.x, anchor.y)
         if containsOk and contains == true then return true end
+        if bounds then
+            local x, y = U().call(house, "getX"), U().call(house, "getY")
+            local x2, y2 = U().call(house, "getX2"), U().call(house, "getY2")
+            if x and y and x2 and y2 and x <= bounds.x2 and y <= bounds.y2
+                and x2 > bounds.x1 and y2 > bounds.y1 then return true end
+        end
     end
     return false
 end
@@ -1045,7 +1057,14 @@ end
 -- Whether a placed home's house can take its Folk now. It needs only the
 -- bounds, id and anchor, so every refusal comes before the house scan (about
 -- 8 ms for a two-storey house): a home that waits never reads its house.
-function Factions.placedHouseReady(descriptor)
+function Factions.authoredHouseBlocked(descriptor, owner)
+    if overlapsPlayerBase(descriptor.bounds) then return "home_in_camp" end
+    if safehouseAt(descriptor.anchor, descriptor.bounds) then return "home_safehouse" end
+    if conflictsWithExisting(descriptor, 0, "oddball_resident", owner) then return "home_claimed" end
+    if SC.PlaceProtection and SC.PlaceProtection.protects(descriptor.id, owner) then return "home_protected" end
+end
+
+function Factions.placedHouseReady(descriptor, owner, manual)
     local bounds = descriptor.bounds
     -- The whole house must be loaded, or its far doors would be missed. The
     -- loaded area is a rectangle of chunks, so four corners settle it.
@@ -1053,19 +1072,25 @@ function Factions.placedHouseReady(descriptor)
         { bounds.x1, bounds.y2 + 1 }, { bounds.x2 + 1, bounds.y2 + 1 } }) do
         if U().gridSquare(corner[1], corner[2], 0) == nil then return "home_unloaded" end
     end
+    local prepared = SC.PreparedPlaces
+    if prepared and prepared.reserves(descriptor.id) then
+        if prepared.reserves(descriptor.id, owner) then return "home_claimed" end
+        return Factions.authoredHouseBlocked(descriptor, owner)
+    end
+    if manual then return Factions.authoredHouseBlocked(descriptor, owner) end
     if overlapsPlayerBase(bounds) then return "home_in_camp" end
     if safehouseAt(descriptor.anchor) then return "home_safehouse" end
     if conflictsWithExisting(descriptor, 0, "oddball_resident") then return "home_claimed" end
     if SC.PlaceProtection and SC.PlaceProtection.protects(descriptor.id) then return "home_protected" end
 end
 
-function Factions.placedHouseAt(square, home)
+function Factions.placedHouseAt(square, home, owner)
     local building = buildingAt(square)
     local bounds = building and boundsFor(building)
     if bounds == nil then return nil end
     local anchor = { x = home.x, y = home.y, z = home.z }
     local refused = Factions.placedHouseReady({ bounds = bounds, anchor = anchor,
-        id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") })
+        id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") }, owner)
     if refused then return nil, refused end
     local descriptor, reason = descriptorFor(building, bounds, true, false, false, anchor)
     if descriptor == nil then return nil, reason == "house_burned" and "home_burned" or tostring(reason) end
@@ -1076,13 +1101,13 @@ end
 -- home square, with the same refusals as a placed Folk's, read as LF reads a
 -- household's house (ground-floor squares for its people, openings for its
 -- barricades, a shelf for its stash). nil, why: no house yet.
-function Factions.placedHouseholdAt(square, home)
+function Factions.placedHouseholdAt(square, home, owner, manual)
     local building = buildingAt(square)
     local bounds = building and boundsFor(building)
     if bounds == nil then return nil, "home_not_a_house" end
     local anchor = { x = home.x, y = home.y, z = home.z }
     local refused = Factions.placedHouseReady({ bounds = bounds, anchor = anchor,
-        id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") })
+        id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") }, owner, manual)
     if refused then return nil, refused end
     local descriptor, reason = descriptorFor(building, bounds, true, true, true, anchor)
     if descriptor == nil then return nil, reason == "house_burned" and "home_burned" or tostring(reason) end
@@ -1763,9 +1788,16 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     -- faction claimed it. Recheck using the same reservations at creation.
     -- A placed household keeps only the claim rule (no spacing).
     if not isOddball and not debugCreated then
+        local placedOwner = template and addonSpec.spawns and template.owner or nil
         local blocked, claimReason = conflictsWithExisting(house,
-            template and addonSpec.spawns and 0 or nil, archetype)
+            template and addonSpec.spawns and 0 or nil, archetype, template and template.manual and template.owner)
         if blocked then return nil, claimReason end
+        if SC.PreparedPlaces and SC.PreparedPlaces.reserves(house.id, placedOwner) then
+            return nil, "house_reserved"
+        end
+        if SC.AddonGroups and SC.AddonGroups.manualReserves and SC.AddonGroups.manualReserves(house.bounds, placedOwner) then
+            return nil, "house_reserved"
+        end
     end
     local expiredIndex, expiredId
     if #groupOrder >= MAX_SAVED_GROUPS then

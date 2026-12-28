@@ -152,6 +152,10 @@ function Clearing.finished(job)
     return true
 end
 
+function Clearing.cancel(job)
+    settle(job, "failed", "cancelled", true)
+end
+
 function Clearing.start(owner, area, onFinished)
     local checked, path, rule = checkArea(area)
     if not checked then return nil, "clear_invalid", path, rule end

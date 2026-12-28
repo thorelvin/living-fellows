@@ -11,6 +11,32 @@ local function active(record)
     return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "places")
 end
 
+function Api.warmStreets()
+    if SC.Places then SC.Places.warmStreets() end
+end
+
+function Api.find(record, options)
+    local buildings = SC.PlaceBuildings
+    if not active(record) or not buildings then return nil, "api_unavailable" end
+    local result, reason, path, rule = buildings.find(options)
+    if path then return Host.fieldFailure(record.id, nil, reason, path, rule) end
+    return result, reason
+end
+
+function Api.prepare(record, request)
+    local prepared = SC.PreparedPlaces
+    if not active(record) or not prepared then return false, "api_unavailable" end
+    local accepted, reason, path, rule = prepared.prepare(record.id, request)
+    if path then return Host.fieldFailure(record.id, false, reason, path, rule) end
+    return accepted, reason
+end
+
+function Api.prepareStatus(record, name)
+    local prepared = SC.PreparedPlaces
+    if not active(record) or not prepared then return nil, "api_unavailable" end
+    return prepared.status(record.id, name)
+end
+
 function Api.watch(record, area, onEnter)
     local places = SC.Places
     if not active(record) or not places then return nil, "api_unavailable" end

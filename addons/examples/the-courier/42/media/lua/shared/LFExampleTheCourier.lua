@@ -18,6 +18,18 @@ end
 
 local JACK = "jack"
 
+assert(lf.notes.define {
+    name = "brother",
+    title = "Note for Jack",
+    text = [[Jack,
+
+I waited two days. Too many of them on the road south, so I'm going north. I'll keep to the river.
+
+If you get this, come after me. Don't go home first.
+
+Sam]],
+})
+
 -- Saved with the world. The stage says where the story is:
 -- new, met, promised, ready, checking, found, done or lost.
 local story = assert(lf.save.data { stage = "new" })
@@ -138,6 +150,16 @@ local function checkPlace(id)
     }, function(result)
         if story.stage ~= "checking" then return end
         if result.outcome == "arrived" then
+            if not story.brotherNotePlaced then
+                local jack = lf.people.get(id)
+                local square = jack and jack.x and getCell():getGridSquare(
+                    math.floor(jack.x), math.floor(jack.y), math.floor(jack.z))
+                local letter = square and lf.notes.create("brother")
+                if letter then
+                    story.brotherNotePlaced = true
+                    square:AddWorldInventoryItem(letter, 0.5, 0.5, 0)
+                end
+            end
             story.stage, story.checked = "found", true
             note()
         else

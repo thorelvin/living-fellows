@@ -548,8 +548,8 @@ def check_modding_guide_examples(project=PROJECT):
                 raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
         count += len(blocks)
         published.extend(blocks)
-    if count != 23 or len(standalone) != 13 or any(published.count(code) != 1 for code in standalone):
-        raise ValueError("Expected 23 tested modding guide examples, including all 13 standalone files")
+    if count != 25 or len(standalone) != 15 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 25 tested modding guide examples, including all 15 standalone files")
 
 
 def main():

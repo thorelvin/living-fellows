@@ -2816,10 +2816,12 @@ end
 -- the scan reports "pending" and the body waits for a later pass.
 -- Returns "clear", a blocking reason, or "pending".
 local function bodyContentsStatus(body, actor)
+    local blocked, count = nil, 0
+    if SC.Custody and SC.Custody.preparedProtected(body) then blocked = "protected_items" end
+    if blocked then return blocked, count end
     local container = invoke(body, "getContainer")
     if container == nil then return "clear", 0 end
     local budget = math.max(16, math.floor(U().config("productionDisposalScanBudget")))
-    local blocked, count = nil, 0
     local complete = true
     local function inspect(item)
         count = count + 1

@@ -482,6 +482,64 @@ do
     SC.BaseLife.active, SC.BaseWork.floorDestinations = active, destinations
 end
 
+local function preparedCustody()
+    local U = SC.GameplayUtil
+    local spot = F.makeSquare(10621, 9800, 0)
+    local sight, clear = U.canSee, U.isClearActorSpawnSquare
+    local visible = false
+    U.canSee = function(_, checked) return visible and checked == spot end
+    U.isClearActorSpawnSquare = function(checked) return checked == spot end
+    local stockBody = { __class = "IsoDeadBody", modData = {}, items = F.inventory({}) }
+    function stockBody:getContainer() return self.items end
+    function stockBody:getModData() return self.modData end
+    function stockBody:setReanimateTime(value) self.reanimate = value end
+    RandomizedWorldBase = { createRandomDeadBody = function() return stockBody end }
+    SC.PreparedPlaces.bindHost(H.save.field("preparedPlaces", SC.PreparedPlaces.limits), H.placeOwnerPresent)
+    SC.PreparedPlaces.start()
+    local at = { x = 10621, y = 9800, z = 0 }
+    assert(owner.places.prepare { name = "custody", things = {
+        { item = "Base.Magazine", at = at }, { note = "letter", at = at }, { body = { gender = "male" }, at = at },
+    } })
+    SC.PreparedPlaces.pulse(100000)
+    assert(owner.places.prepareStatus("custody") == "placed")
+    local magazine, paper = spot.worldItems[1]:getItem(), spot.worldItems[2]:getItem()
+    assert(select(2, SC.Encounter._transferLoot(mate, { item = magazine }, {})) == "item_owner_unavailable")
+    local corpseRoot = { getParent = function() return stockBody end }
+    assert(select(2, SC.Encounter._transferLoot(mate, { item = plain, root = corpseRoot }, {})) == "item_owner_unavailable")
+    assert(select(2, SC.Logistics.canTake(mate, magazine)) == "item_owner_unavailable")
+    assert(SC.PersonalItems.isProtected(magazine, mate, "base_haul"))
+    assert(not SC.ChefHeat.supplyKind(magazine, "tinder") and SC.ChefHeat.duration(magazine) == 0)
+    assert(not SC.TrapCraftWork._usableForTests(mate, magazine))
+    assert(not readActivity(mate, { magazine }))
+    local held, holdReason = SC.WorkTransport.foreignProtected(paper, mate, nil, nil, "authored_note_sort")
+    assert(held and holdReason == "item_owner_unavailable", "work sorting honors the prepared-place claim")
+    assert(select(2, corpse.candidate(stockBody, order, mate, false, true)) == "protected_items")
+    assert(select(2, corpse.candidate(stockBody, order, mate, true, true)) == "protected_items")
+    local placeZone = { kind = "sorting_floor", id = "prepared-floor", x1 = at.x, x2 = at.x, y1 = at.y, y2 = at.y, z = 0 }
+    SC.BaseLife.dutyResidentIds = function() return { "sc-note-mate" } end
+    SC.BaseLife.enqueueJob = function(spec) return spec.type == "sort_floor" end
+    assert(select(2, SC.FloorSort.audit({ jobs = {}, zones = { placeZone } })) == "no_floor_items")
+    local dropSource = F.inventory({ magazine })
+    assert(not U.dropItem(dropSource, spot, magazine))
+    local savedPersonal = SC.PersonalItems
+    SC.PersonalItems = nil
+    assert(SC.Trade._protected(mate, magazine))
+    SC.PersonalItems = savedPersonal
+    visible = true
+    SC.PreparedPlaces.pulse(103000)
+    assert(owner.places.prepareStatus("custody") == "found")
+    assert(SC.FloorSort.audit({ jobs = {}, zones = { placeZone } }))
+    assert(SC.ChefHeat.supplyKind(magazine, "tinder") and SC.ChefHeat.duration(magazine) == 12)
+    assert(SC.TrapCraftWork._usableForTests(mate, magazine) and readActivity(mate, { magazine }))
+    assert(corpse.candidate(stockBody, order, mate, true, true) == "ordinary")
+    assert(not SC.WorkTransport.foreignProtected(paper, mate, nil, nil, "authored_note_sort"))
+    assert(SC.Custody.noteProtected(paper) and not SC.Custody.noteProtected(magazine))
+    assert(U.dropItem(dropSource, spot, magazine))
+    SC.BaseLife.dutyResidentIds, SC.BaseLife.enqueueJob = dutyIds, enqueue
+    U.canSee, U.isClearActorSpawnSquare = sight, clear
+end
+preparedCustody()
+
 -- A receipt transfers the exact carried instance, even with another owner's
 -- same-named note and a plain stock letter in the same inventory.
 local original = M.items[2]

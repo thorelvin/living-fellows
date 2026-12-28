@@ -398,6 +398,7 @@ do
             { name = "farm-reserved", reason = "farm_item_owned", fallback = WorkChecks.farmReserved },
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
+            { name = "prepared-place", reason = "item_owner_unavailable" },
             { name = "authored-note", reason = "item_owner_unavailable" },
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "preservation", reason = "preserve_item_owned", fallback = WorkChecks.preservation },

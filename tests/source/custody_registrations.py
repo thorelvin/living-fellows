@@ -351,8 +351,6 @@ def verify(marks, sources):
     wanted = {name: row for name, row in marks.items() if row["kind"] == "custody"}
     errors, claims = [], []
     for file, source in sources.items():
-        if file == REGISTRY_FILE:
-            continue
         registrations, issues = source_claims(file, source)
         claims.extend(registrations)
         errors.extend(issues)
@@ -360,7 +358,7 @@ def verify(marks, sources):
     by_name, by_mark = defaultdict(list), defaultdict(list)
     for claim in claims:
         by_name[claim.name].append(claim.location)
-        expected_file = f"client/{claim.owner}.lua"
+        expected_file = REGISTRY_FILE if claim.owner == "SCCustody" else f"client/{claim.owner}.lua"
         if claim.file != expected_file:
             errors.append(f"{claim.name}: claim in {claim.location}; expected {expected_file} for {claim.owner}")
         for mark in claim.marks:

@@ -284,7 +284,7 @@ end
 local function within(at, player)
     if not player then return false, "square_unavailable" end
     local x, y, z = U().position(player)
-    if x == nil or y == nil or z ~= at.z or (x - at.x)^2 + (y - at.y)^2 > 900 then
+    if x == nil or y == nil or not at.inRoom and z ~= at.z or (x - at.x)^2 + (y - at.y)^2 > 900 then
         return false, "square_unavailable"
     end
     return true
@@ -305,8 +305,9 @@ local function locate(how, at, player)
     local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
     if not target then return nil, "square_unavailable" end
     if how == "appear" then
-        if arrivalOrigin(target) and not awaited(target) and SC.SpawnSafety.checkArrival(target) then
-            return target, nil, at
+        if arrivalOrigin(target) and not awaited(target) and SC.SpawnSafety.checkArrival(target)
+            and (not at.inRoom or SC.PlaceBuildings.hidden(player, target)) then
+            return target, nil, { x = at.x, y = at.y, z = at.z }
         end
         return nil, "square_unsafe"
     end
@@ -385,7 +386,8 @@ local function launch(handle, id, spec, square)
     end
     profile.initialize = function(actor, input)
         if population() > U().config("maxCompanions") then return refuse("companion_limit_reached") end
-        if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary())) then
+        if not SC.SpawnSafety.checkArrival(square) or (how == "walk_in" and not unseen(square, primary()))
+            or (spec.at.inRoom and not SC.PlaceBuildings.hidden(primary(), square)) then
             return refuse("square_unsafe")
         end
         if initialize then
@@ -474,7 +476,21 @@ function People.spawn(request, onFinish, public, noteOwner)
     if persistence and persistence.restoreStatus and persistence.restoreStatus() ~= true then
         return nil, "spawn_interrupted"
     end
-    local at, atPath = point(request.at)
+    local at, atPath
+    local roomArrival = noteOwner and type(request.at) == "table" and rawget(request.at, "place") ~= nil
+    if roomArrival then
+        if request.how ~= "appear" then return nil, "spawn_invalid", "at" end
+        local player = primary()
+        local refused
+        at, refused = SC.PlaceBuildings.spawnPoint(request.at, player, function(square, spot)
+            spot.inRoom = true
+            return within(spot, player) and not awaited(square) and arrivalOrigin(square)
+                and SC.SpawnSafety.checkArrival(square)
+        end)
+        if not at then return nil, refused, "at" end
+    else
+        at, atPath = point(request.at)
+    end
     if not at then return nil, "spawn_invalid", public and atPath or "at" end
     local key
     if request.key ~= nil then
@@ -509,7 +525,8 @@ function People.spawn(request, onFinish, public, noteOwner)
         -- Best effort: the arrival waits for the clear, then the usual checks decide.
         local reachable, unavailable = within(at, player)
         if not reachable then return nil, unavailable, public and "at" or nil end
-        local handle, id = stage(request.owner, request.recruited, request.how, at, key, nil, public, guarded)
+        local coordinate = { x = at.x, y = at.y, z = at.z }
+        local handle, id = stage(request.owner, request.recruited, request.how, coordinate, key, nil, public, guarded)
         if not handle then return nil, id, public and id == "spawn_key_taken" and "key" or nil end
         local job = SC.PlaceClearing.begin({ x = math.floor(at.x), y = math.floor(at.y), z = at.z, radius = clear },
             player)

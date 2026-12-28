@@ -47,6 +47,63 @@
       ]
     }
   },
+  "LF_PreparedPlace": {
+    "kind": "custody",
+    "owner": "SCCustody",
+    "writers": [
+      {
+        "file": "client/SCPreparedPlaces.lua",
+        "function": "placeThing",
+        "anchor": "SC.Custody.mark(body, MARK, markOf(row))",
+        "binding": {
+          "file": "client/SCPreparedPlaces.lua",
+          "anchor": "local MARK = \"LF_PreparedPlace\""
+        }
+      },
+      {
+        "file": "client/SCPreparedPlaces.lua",
+        "function": "placeThing",
+        "anchor": "SC.Custody.mark(carried, MARK, markOf(row))",
+        "binding": {
+          "file": "client/SCPreparedPlaces.lua",
+          "anchor": "local MARK = \"LF_PreparedPlace\""
+        }
+      },
+      {
+        "file": "client/SCPreparedPlaces.lua",
+        "function": "placeThing",
+        "anchor": "SC.Custody.mark(item, MARK, markOf(row))",
+        "binding": {
+          "file": "client/SCPreparedPlaces.lua",
+          "anchor": "local MARK = \"LF_PreparedPlace\""
+        }
+      }
+    ],
+    "settles": [
+      {
+        "file": "client/SCPreparedPlaces.lua",
+        "function": "transition",
+        "anchor": "row.state, row.reason = state, reason",
+        "outcome": "Found and failed records end the custody claim."
+      }
+    ],
+    "clearOnHolderGone": false,
+    "views": "Authored note, work-foreign, corpse loot and corpse disposal.",
+    "exceptions": "The player can move and read prepared things. A missing, found or failed record releases the claim.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "item remains with the body",
+      "effect": "The marker still points to the preparation until its saved state ends the claim.",
+      "evidence": [
+        {
+          "file": "client/SCPreparedPlaces.lua",
+          "function": "Prepared.holdsMark",
+          "anchor": "return row and holds(row) or false",
+          "codeHash": "0d493f8c65f2d9d6"
+        }
+      ]
+    }
+  },
   "LF_BaseReturnOwner": {
     "kind": "custody",
     "owner": "SCWorkTransport / SCLogYard",

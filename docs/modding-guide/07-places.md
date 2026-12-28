@@ -49,3 +49,45 @@ end))
 ```
 
 Set the coordinates to a real spot near where you will load. The file tries to clear the area first, then watches for your arrival even if clearing fails. Enter the circle from outside to see the thought once for that world.
+
+## Set out a note in a house
+
+```lua
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf = assert(API.addon {
+    id = "yourname.kitchen-letter", name = "The Kitchen Letter", version = "1.0", api = "1.4",
+})
+
+assert(lf.notes.define {
+    name = "letter",
+    title = "For Jo",
+    text = "Jo,\n\nI left before dawn. Try the bridge.\n\nLee",
+})
+
+local saved = assert(lf.save.data({ found = false }))
+local function recordDiscovery()
+    saved.found = true
+end
+
+assert(lf.events.on("place.found", function(event)
+    if event.name == "kitchen_letter" then recordDiscovery() end
+end))
+
+assert(lf.events.on("game.ready", function()
+    local status = lf.places.prepareStatus("kitchen_letter")
+    if status == "found" then recordDiscovery() end
+    if status and status ~= "failed" then return end
+
+    local house, reason = lf.places.find {
+        kind = "house", rooms = { "kitchen" }, minDistance = 30, maxDistance = 150,
+    }
+    if not house then return print("[Kitchen Letter] " .. reason) end
+    local ok, refused = lf.places.prepare {
+        name = "kitchen_letter", place = house.id, things = { { note = "letter", room = "kitchen" } },
+    }
+    if not ok then print("[Kitchen Letter] " .. refused) end
+end))
+```
+
+Approach the chosen house and look into the kitchen. The saved flag also records the discovery if you reload after the event. An order with only blood can be found by seeing the blood square within six metres. If the game skips a body because zombies are disabled, the planned body square still counts for discovery.

@@ -16,7 +16,7 @@ SC.GroupDefinition = Definition
 
 local fields = {
     name = true, kind = true, label = true, members = true, where = true,
-    protect = true, clear = true, firstDay = true, lastDay = true,
+    protect = true, clear = true, firstDay = true, lastDay = true, spawn = true,
 }
 local memberFields = {
     identity = true, appearance = true, kit = true, skills = true, weapon = true, relationship = true,
@@ -216,6 +216,7 @@ Definition.copyPerson = copyMember
 -- How far members chase from home when where.radius is left out: LF's own
 -- camps chase 24 m (user, 2026-12-25), households 20.
 local DEFAULT_RADIUS = { household = 20, bandits = 24 }
+Definition.defaultRadius = function(kind) return DEFAULT_RADIUS[kind] end
 
 local function copyHome(where, kind)
     local okay, reason, field, rule = fieldsFit(where, whereFields, "where")
@@ -245,6 +246,9 @@ function Definition.copy(value, owner, textCopier)
     if not okay then return nil, reason, path, rule end
     if not Stable.isAddonName(value.name) then return reject("name", "must be a valid name") end
     if not DEFAULT_RADIUS[value.kind] then return reject("kind", "must be household or bandits") end
+    if value.spawn ~= nil and value.spawn ~= "manual" then return reject("spawn", "must be manual") end
+    local manual = value.spawn == "manual"
+    if manual and value.where ~= nil then return reject("where", "cannot be used with manual spawning") end
     local label
     if value.label ~= nil then
         local labelReason, labelPath, labelRule
@@ -263,18 +267,18 @@ function Definition.copy(value, owner, textCopier)
         if not placed then return nil, whereReason, wherePath, whereRule end
     end
     if value.protect ~= nil then
-        if not placed then return reject("protect", "needs where.at") end
+        if not placed and not manual then return reject("protect", "needs where.at or manual spawning") end
         if value.protect ~= "room" and value.protect ~= "building" then
             return reject("protect", "must be room or building")
         end
-        placed.protect = value.protect
+        if placed then placed.protect = value.protect end
     end
     if value.clear ~= nil then
-        if not placed then return reject("clear", "needs where.at") end
+        if not placed and not manual then return reject("clear", "needs where.at or manual spawning") end
         if not Stable.isFinite(value.clear) or value.clear < 1 or value.clear > 30 then
             return reject("clear", "must be a number of meters from 1 to 30")
         end
-        placed.clear = value.clear
+        if placed then placed.clear = value.clear end
     end
     for _, key in ipairs({ "firstDay", "lastDay" }) do
         if value[key] ~= nil and not wholeBetween(value[key], 0, 1000000) then
@@ -287,6 +291,7 @@ function Definition.copy(value, owner, textCopier)
     return {
         id = owner .. ":" .. value.name, owner = owner, name = value.name, kind = value.kind,
         label = label, members = members, placed = placed,
+        manual = manual or nil, protect = manual and value.protect or nil, clear = manual and value.clear or nil,
         firstDay = value.firstDay, lastDay = value.lastDay,
     }
 end

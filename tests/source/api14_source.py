@@ -32,6 +32,10 @@ FIELDS = {
     "ScenarioPerson": ("SCApiScenarioDefinitions", "PERSON_FIELDS"),
     "QuestEntry": ("SCQuests", "fields"),
     "NoteDefinition": ("SCApiNotes", "fields"),
+    "PlaceSearch": ("SCPlaceBuildings", "findFields"),
+    "PlacePreparation": ("SCPreparedPlaces", "orderFields"),
+    "PreparedThing": ("SCPreparedPlaces", "thingFields"),
+    "PreparedBody": ("SCPreparedPlaces", "bodyFields"),
     "QuestStep": ("SCQuests", "stepFields"),
     "EscortTarget": ("SCPeopleEscort", "TARGET_FIELDS"),
     "Scene": ("SCAddonScenes", "SCENE_FIELDS"),
@@ -56,6 +60,9 @@ CALLS = {
     "places.watch": ("SCPlaces", "Places.watch"),
     "places.unwatch": ("SCPlaces", "Places.unwatch"),
     "places.describe": ("SCPlaces", "Places.describe"),
+    "places.find": ("SCPlaceBuildings", "Buildings.find wrong"),
+    "places.prepare": ("SCPreparedPlaces", "Prepared.prepare invalid"),
+    "places.prepareStatus": ("SCPreparedPlaces", "Prepared.status"),
     "places.clear": ("SCPlaceClearing", "Clearing.start open"),
     "places.clearStatus": ("SCPlaceClearing", "Clearing.status"),
     "places.protect": ("SCPlaceProtection", "Protect.start Protect.begin"),
@@ -77,6 +84,7 @@ CALLS = {
     "dialogue.open": ("SCAddonDialogue", "Dialogue.open refusal"),
     "groups.define": ("LivingFellowsAPI", "registerGroup"),
     "groups.get": ("SCApiGroups", "Api.get"),
+    "groups.place": ("SCAddonGroups", "Groups.place"),
     "folk.get": ("SCApiFolk", "Api.get"),
     "folk.define": ("LivingFellowsAPI", "registerFolk"),
     "npcs.define": ("SCApiNpcDefinitions", "define"),
@@ -196,6 +204,8 @@ def check_api14_source(project: Path, declarations):
             found.add("text_key_not_found")  # registrationText is shared by these validators.
         if call == "groups.define":
             found.add("group_definition_invalid")  # SCGroupDefinition.reject.
+        if call == "groups.place":
+            found.update(codes("SCApiGroups", "Api.place"))
         if call == "scenarios.define":
             found.add("scenario_invalid")  # The local refusal helper supplies the fallback.
         if call == "inventory.exchange":

@@ -94,6 +94,9 @@ Lifecycle.contracts = {
     ["place.entered"] = { kind = "notify", public = true, audience = "owner",
         payload = { "handle", "x", "y", "z" },
         senders = { "SCLifecycle.Lifecycle.publishPlaceEntered" } },
+    ["place.found"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "x", "y", "z", "gameHour" },
+        senders = { "SCLifecycle.Lifecycle.publishPlaceFound" } },
     ["escort.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "id", "handle", "outcome", "reason", "talk", "talkReason" },
         senders = { "SCLifecycle.Lifecycle.publishEscortFinished" } },
@@ -325,6 +328,12 @@ end
 function Lifecycle.publishPlaceEntered(owner, handle, x, y, z)
     if Lifecycle.has("place.entered") then
         Lifecycle.notify("place.entered", { handle = handle, x = x, y = y, z = z }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishPlaceFound(owner, name, x, y, z, gameHour)
+    if Lifecycle.has("place.found") then
+        Lifecycle.notify("place.found", { name = name, x = x, y = y, z = z, gameHour = gameHour }, { owner = owner })
     end
 end
 

@@ -54,6 +54,8 @@ local function itemType(value, path)
     if kind and scriptItem(kind) then return kind end
 end
 
+Setup.itemType = itemType
+
 local function visualType(value, path)
     local kind = SC.FolkDefinition.copyItemType(value, path)
     local script = kind and scriptItem(kind)
