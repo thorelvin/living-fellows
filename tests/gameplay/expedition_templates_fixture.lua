@@ -62,10 +62,16 @@ local searchIntegration = {
     create = false, cargo = false, validate = false,
     updateBeforeReady = false, updateReady = false, updateNoItem = false, updateItem = false,
 }
+local liveIntegrationPolicy = Plan.integrationPolicy
+Plan.integrationPolicy = function(options)
+    local policy = liveIntegrationPolicy(options)
+    policy.floorCargo = nil
+    return policy
+end
 ]]
 probes[#probes + 1] = {
     "\nreturn Kinds\n",
     "\nSC_TEST_TRIP_REPLAYING_0418 = true\n" .. stockSearchIntegration .. "SC_TEST_TRIP_EXPECTED = " .. replay
-        .. "\nSC_TEST_TRIP_REPLAYING_0418 = nil\nreturn Kinds\n",
+        .. "\nPlan.integrationPolicy = liveIntegrationPolicy\nSC_TEST_TRIP_REPLAYING_0418 = nil\nreturn Kinds\n",
 }
 SC_TEST_LOCAL_PROBES = { ["SCExpeditionKinds.lua"] = probes }

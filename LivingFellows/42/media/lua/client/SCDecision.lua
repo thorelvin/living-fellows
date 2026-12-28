@@ -1753,14 +1753,28 @@ function Follow.holdFormation(ctx)
     else
         target, formation = SC.Positioning.formationTarget(actor, player, commands, snapshot)
     end
-    if not target then return true, false, "no_formation_target" end
+    local waiting = not target and formation and formation.mode == "indoor_wait"
+    if not target then
+        if not waiting then return true, false, "no_formation_target" end
+        -- No safe place to move yet. Release stale follow movement through
+        -- the ordinary hold below, without interrupting someone else's action.
+        local route = SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(actor)
+        local traversal = SC.NativeTraversalActions
+        if route and (route.nativeLease or route.goalAction ~= "follow_formation"
+                and route.goalAction ~= "regroup")
+            or SC.ActionSupervisor and SC.ActionSupervisor.current(actor)
+            or utility.movementStateBlocker(actor)
+            or traversal and traversal.activityStatus and traversal.activityStatus(actor) == "active" then
+            return true, false, "no_formation_target"
+        end
+    end
     if trace then trace:mark("follow.formation_hold_check") end
     local leaderDistance = utility.distance(actor, player)
     local desired = commands.followDistance or 3
     ctx.target, ctx.formation = target, formation
     ctx.leaderDistance, ctx.desired = leaderDistance, desired
-    local holding
-    if commands.order ~= "regroup" then
+    local holding = waiting
+    if not waiting and commands.order ~= "regroup" then
         if trace and trace.totals ~= nil then
             holding = SC.Positioning.shouldHold(actor, target, formation, trace)
         else
@@ -1827,6 +1841,8 @@ function Follow.routeOptions(ctx, posture)
         movementPriority = 20,
         stressPosture = posture,
         formationMode = formation and formation.mode or nil,
+        -- The arrival radius can reach across a doorway from the previous tile.
+        requireSameSquare = formation and formation.indoor == true or nil,
         formationShape = formation and formation.shape or nil,
         trailRevision = formation and formation.trailRevision or nil,
         followTrack = formation and formation.followTrack or nil,
@@ -4631,10 +4647,14 @@ KindRegistration.stock.expedition_trap_line.leave = {
 KindRegistration.stock.expedition_delivery.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
-        if selected.kind ~= "expedition_delivery" and not recheck
-            and SC.Expedition and SC.Expedition.cancelTrapLineDelivery then
-            local stopped, why = SC.Expedition.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
-            if stopped ~= true then return false, why end
+        if selected.kind ~= "expedition_delivery" and not recheck then
+            if SC.Expedition and SC.Expedition.cancelTrapLineDelivery then
+                local stopped, why = SC.Expedition.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
+                if stopped ~= true then return false, why end
+            end
+            if SC.ExpeditionIntegration and SC.ExpeditionIntegration.cancelFloorDelivery then
+                SC.ExpeditionIntegration.cancelFloorDelivery(actor, "expedition_delivery_preempted")
+            end
         end
         return true
     end,

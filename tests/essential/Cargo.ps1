@@ -841,6 +841,27 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Core 'expedition_integration_fixture.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Core 'expedition_integration_harness.lua')) }
+@{ Name = 'expedition-floor-delivery'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Core 'expedition_integration_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCFarmStorage.lua'),
+    (Join-Path $Client 'SCBaseLife.lua'),
+    (Join-Path $Client 'SCMedicKit.lua'),
+    (Join-Path $Client 'SCLogistics.lua'),
+    (Join-Path $Client 'SCFloorSort.lua'),
+    (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavigation.lua'),
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Gameplay 'expedition_floor_delivery_harness.lua')) }
 @{ Name = 'added-search-trip-delivery'; Extended = $true; NoConfig = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Core 'expedition_integration_fixture.lua'),

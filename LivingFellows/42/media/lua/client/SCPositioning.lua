@@ -672,11 +672,28 @@ local function sweepReservations(current)
     nextReservationSweepAt = current + 3000
 end
 
-local function canReserve(actor, square, current)
+local function canReserve(actor, square, current, formationClear)
     local key = reservationKey(square)
     if not key then return false end
     local existing = targetReservations[key]
     if existing and existing.actor ~= actor and existing.expires > current then return false end
+    -- A trail or column slot is a standing destination. Reject partial
+    -- furniture and boxed corners before claiming it. Reuse the answer if
+    -- fallback rings or hysteresis revisit this tile during the same update.
+    if formationClear then
+        local clear = formationClear[square]
+        if clear == nil then
+            local utility = U()
+            clear = utility.squareOccupyingObject(square) == nil
+                and not utility.isBoxedInByFurniture(square)
+            if clear and formationClear.indoor then
+                clear = not SC.Topology.squareHasStairs(square)
+                    and not SC.Navigation.doorThresholdSquare(square)
+            end
+            formationClear[square] = clear
+        end
+        if not clear then return false end
+    end
     targetReservations[key] = {
         actor = actor,
         expires = current + (U().config("positioningReservationMs")),
@@ -690,10 +707,16 @@ local function canReserve(actor, square, current)
     return true
 end
 
-local function allyClear(actor, square, snapshot, minimum)
+local function allyClear(actor, square, snapshot, minimum, indoorLanding)
     if not square then return false end
     local minimumSq = minimum * minimum
     if type(snapshot) == "table" then
+        -- Compare the landing centre, not the tile corner, with live bodies.
+        if indoorLanding then
+            local x, y, z = U().targetPosition(square, "square")
+            if not x then return false end
+            square = { x = x, y = y, z = z }
+        end
         for _, ally in ipairs(snapshot.allies or {}) do
             if ally.actor and ally.actor ~= actor and U().sameFloor(ally.actor, square)
                 and U().distanceSq(ally.actor, square) < minimumSq then return false end
@@ -718,7 +741,7 @@ local candidateDeltas = {
     { -2, -2 }, { 2, -2 }, { -2, 2 }, { 2, 2 },
 }
 
-local function availableTarget(actor, x, y, z, snapshot, minimum, predicate, freeCenter)
+local function availableTarget(actor, x, y, z, snapshot, minimum, predicate, freeCenter, formationClear)
     local utility = U()
     local current = utility.nowMs()
     sweepReservations(current)
@@ -744,14 +767,14 @@ local function availableTarget(actor, x, y, z, snapshot, minimum, predicate, fre
             local candidate = utility.gridSquare(x + delta[1], y + delta[2], z)
             if candidate and utility.isSquareFree(candidate) then square = candidate end
         end
-        if square and allyClear(actor, square, snapshot, minimum)
+        if square and allyClear(actor, square, snapshot, minimum, formationClear and formationClear.indoor)
             and (type(predicate) ~= "function" or predicate(square))
-            and canReserve(actor, square, current) then return square end
+            and canReserve(actor, square, current, formationClear) then return square end
     end
     return nil
 end
 
-local function trailTarget(actor, leaderState, lagDistance, snapshot, minimum, current)
+local function trailTarget(actor, leaderState, lagDistance, snapshot, minimum, current, formationClear, landing)
     local utility = U()
     local trail = leaderState.trail or {}
     local latest = trail[#trail]
@@ -767,14 +790,17 @@ local function trailTarget(actor, leaderState, lagDistance, snapshot, minimum, c
     for index = selectedIndex, math.max(1, selectedIndex - 4), -1 do
         local point = trail[index]
         local square = point and point.square or nil
-        if square and utility.isSquareFree(square) and allyClear(actor, square, snapshot, minimum)
-            and canReserve(actor, square, current) then
+        if square and utility.isSquareFree(square)
+            and allyClear(actor, square, snapshot, minimum, formationClear and formationClear.indoor)
+            and (not landing or landing(square))
+            and canReserve(actor, square, current, formationClear) then
             return square, point.edge, index
         end
     end
     local point = trail[selectedIndex]
-    if not point then return nil, nil end
-    return availableTarget(actor, point.x, point.y, point.z, snapshot, minimum), point.edge, nil
+    if not point or landing then return nil, nil end
+    return availableTarget(actor, point.x, point.y, point.z, snapshot,
+        minimum, nil, nil, formationClear), point.edge, nil
 end
 
 local function followTrackTo(leaderState, selectedIndex)
@@ -794,6 +820,72 @@ local function followTrackTo(leaderState, selectedIndex)
         end
     end
     return #result > 0 and result or nil
+end
+
+-- Follow indoors leaves room to work. A short move by the leader need not
+-- send the rest of the crew after a shifting point beside a cupboard.
+local function indoorTarget(actor, leader, leaderRoom, leaderState, snapshot, minimum, desired,
+        slot, current, column, clear)
+    local utility = U()
+    local here = utility.squareOf(actor)
+    local room = utility.call(here, "getRoom")
+    local crossing = column or room ~= leaderRoom
+    -- At short follow distances the leader can stand between four centres.
+    -- Leave at least half a tile diagonal beyond personal space for rounding.
+    local limit = math.max(desired + 0.5, minimum + 0.75)
+    clear.indoor = true
+    local function spaced(square, waiting)
+        local gap
+        if square == here then
+            gap = utility.distance(actor, leader)
+        else
+            local _, distance = utility.arrived(leader, square, { targetKind = "square" })
+            gap = distance
+        end
+        return gap >= minimum and (waiting or gap <= limit)
+            and not utility.movingBlocker(square, actor)
+    end
+    local function hold(waiting)
+        return here and utility.isSquareFree(here) and spaced(here, waiting)
+            and allyClear(actor, actor, snapshot, minimum)
+            and canReserve(actor, here, current, clear)
+    end
+    if not crossing and hold(false) then return here, "indoor_hold" end
+    local function landing(square)
+        return utility.call(square, "getRoom") == leaderRoom and spaced(square, false)
+    end
+    -- Keep the doorway queue and the exact approach track. A doorway may
+    -- be crossed on that track, but it is not a place to park the column.
+    if crossing then
+        local lag = desired == 1 and (0.65 + math.max(0, slot - 1) * 0.8)
+            or (1.5 + math.max(0, slot - 1) * 1.1)
+        local square, edge, index = trailTarget(actor, leaderState, lag, snapshot,
+            minimum, current, clear, landing)
+        if square then return square, "trail", edge, followTrackTo(leaderState, index) end
+    end
+    local x, y, z = utility.position(leader)
+    local target = availableTarget(actor, x, y, z, snapshot, minimum, landing, nil, clear)
+    if target then
+        return target, crossing and "trail" or "indoor_space"
+    end
+    -- The room is full. Wait on this side, or move one clear cardinal step
+    -- out of traffic. Never take a spare tile through a wall or another door.
+    if hold(true) then return here, "indoor_hold" end
+    local ax, ay, az = utility.position(here)
+    if ax then
+        for index = 2, 5 do
+            local offset = candidateDeltas[index]
+            local side = utility.gridSquare(ax + offset[1], ay + offset[2], az)
+            if side and utility.call(side, "getRoom") == room and utility.isSquareFree(side)
+                and spaced(side, true) and allyClear(actor, side, snapshot, minimum, true)
+                and utility.call(here, "isBlockedTo", side) == false
+                and utility.call(side, "isBlockedTo", here) == false
+                and canReserve(actor, side, current, clear) then
+                return side, "indoor_space"
+            end
+        end
+    end
+    return nil, "indoor_wait"
 end
 
 local function ladderFormation(actor, leader, commands, state, roster, slot, cohort, now)
@@ -851,7 +943,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
         and SC.Expedition.current() or nil
     local missionLeader = expedition and expedition.leader
         and expedition.leader.actor == leader
-    local leaderSquare = missionLeader and utility.squareOf(leader) or nil
+    local leaderSquare = (missionLeader or commands.order == "follow") and utility.squareOf(leader) or nil
     local leaderRoom = leaderSquare and leaderSquare.getRoom
         and leaderSquare:getRoom() or nil
     local keepLeaderRoom = missionLeader and commands.expeditionMoving == true
@@ -864,7 +956,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
         or missionLeader and current
             - (leaderState.lastMovedAt or -math.huge) <= 650)
     local threatNearby = false
-    if travelling and type(snapshot) == "table" then
+    if (travelling or leaderRoom) and type(snapshot) == "table" then
         for _, threat in ipairs(snapshot.threats or {}) do
             if threat.visible == true and threat.obstructed ~= true
                 and type(threat.x) == "number"
@@ -958,7 +1050,16 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
     local stairRejoin = type(descent) == "table"
         and pz <= descent.lowerZ + 0.05
         and followerZ ~= nil and followerZ > descent.lowerZ + 0.05
-    local clearOpenFormation = (fanOut or lineTravel)
+    local indoor = leaderRoom and commands.order == "follow" and not commands.tacticalTarget
+        and not commands.expeditionCohesionHold and not commands.expeditionCampRally
+        and not road and not stairRejoin and utility.sameFloor(actor, leader)
+        and not threatNearby and type(snapshot) == "table" and not snapshot.humanThreat and not snapshot.encircled
+        and (tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})) == 0
+        and (tonumber(snapshot.closeThreatCount) or 0) == 0
+        and SC.Navigation and SC.Navigation.doorThresholdSquare
+        and SC.Topology and SC.Topology.squareHasStairs
+        and not utility.movementStateBlocker(actor)
+    local clearOpenFormation = not indoor and (fanOut or lineTravel)
         and utility.sameFloor(actor, leader)
         and distanceToLeader <= (utility.config("formationOpenInterceptDistance"))
     local openProofReason = clearOpenFormation and "pending" or "distance_or_floor"
@@ -1028,7 +1129,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
         clearOpenFormation = false
         openProofReason = "portal_column"
     end
-    if not clearOpenFormation then
+    if not clearOpenFormation and (not indoor or portalColumn) then
         if portalColumn then
             state.trailModeUntil = math.max(tonumber(state.trailModeUntil) or 0,
                 portalColumnUntil)
@@ -1042,6 +1143,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
         or travelling and (threatNearby and "combat_spread" or "wedge") or "hold")
         or "column"
     local target, portal, followTrack, interceptPosition, idealSquare
+    local formationClear = {}
     if stairRejoin then
         -- A long trail lag can leave a follower holding an upper-floor slot
         -- after the leader has descended. Aim one clear tile beyond the
@@ -1062,7 +1164,12 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
         shape = "regroup"
         if trace then trace:mark("follow.formation.regroup_target") end
         target = availableTarget(actor, px, py, pz, snapshot,
-            minimum, sameLeaderRoom)
+            minimum, sameLeaderRoom, nil, formationClear)
+    elseif indoor then
+        target, mode, portal, followTrack = indoorTarget(actor, leader, leaderRoom, leaderState,
+            snapshot, minimum, desiredDistance, slot, current, portalColumn, formationClear)
+        shape = mode == "trail" and "column" or "hold"
+        if not target then return nil, { mode = mode } end
     elseif mode == "trail" then
         local trail = leaderState.trail or {}
         if #trail >= 2 and (leaderState.totalDistance or 0) >= 0.35 then
@@ -1072,7 +1179,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
                 or (1.5 + math.max(0, slot - 1) * 1.1)
             local selectedIndex
             target, portal, selectedIndex = trailTarget(
-                actor, leaderState, lag, snapshot, minimum, current)
+                actor, leaderState, lag, snapshot, minimum, current, formationClear)
             if target ~= nil and selectedIndex ~= nil then
                 if trace then trace:mark("follow.formation.trail_track") end
                 followTrack = followTrackTo(leaderState, selectedIndex)
@@ -1087,7 +1194,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
             if trace then trace:mark("follow.formation.bootstrap_target") end
             mode = "bootstrap"
             target = availableTarget(actor, px, py, pz, snapshot,
-                minimum, sameLeaderRoom)
+                minimum, sameLeaderRoom, nil, formationClear)
         end
     end
     if not target then
@@ -1104,7 +1211,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
                     freeCenter = utility.isSquareFree(idealSquare) and idealSquare or false
                 end
                 if freeCenter and utility.distance(freeCenter, leader) >= minimum
-                    and canReserve(actor, freeCenter, current) then
+                    and canReserve(actor, freeCenter, current, formationClear) then
                     target = freeCenter
                 end
             end
@@ -1117,15 +1224,15 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
                             <= road.width * 0.5 - 0.5
                 end or nil
             target = target or (roadPredicate and availableTarget(actor,
-                targetX, targetY, pz, snapshot, minimum, roadPredicate, freeCenter)
+                targetX, targetY, pz, snapshot, minimum, roadPredicate, freeCenter, formationClear)
                 or availableTarget(actor,
                     targetX, targetY, pz, snapshot, minimum,
-                    sameLeaderRoom, freeCenter))
+                    sameLeaderRoom, freeCenter, formationClear))
         else
             if trace then trace:mark("follow.formation.bootstrap_target") end
             mode = "bootstrap"
             target = availableTarget(actor, px, py, pz, snapshot,
-                minimum, sameLeaderRoom)
+                minimum, sameLeaderRoom, nil, formationClear)
         end
     end
     if trace then trace:mark("follow.formation.retain_target") end
@@ -1137,7 +1244,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
         and sameLeaderRoom(previous)
         and utility.isSquareFree(previous)
         and (lineTravel or allyClear(actor, previous, snapshot, minimum))
-        and canReserve(actor, previous, current) then
+        and canReserve(actor, previous, current, formationClear) then
         -- The continuous ideal point often straddles a tile boundary as a player
         -- slows or turns. Keep the previous valid slot across one neighbouring
         -- tile; release it once the formation has genuinely moved farther away.
@@ -1183,6 +1290,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
     return target, {
         mode = mode,
         shape = shape,
+        indoor = formationClear.indoor,
         trailRevision = leaderState.revision or 0,
         portalKey = portal and portal.key or nil,
         portal = portal,
@@ -1239,6 +1347,11 @@ function Positioning.shouldHold(actor, target, formation, trace)
             state.holdingFormation = false
             return false
         end
+    end
+    if type(formation) == "table" and formation.indoor and not U().sameSquare(actor, target) then
+        -- Proximity must not end a step off a threshold or out of a trapped tile.
+        state.holdingFormation = false
+        return false
     end
     -- A trail breadcrumb is an intermediate waypoint. Reaching it must not
     -- park a follower while the moving player is already pulling away.

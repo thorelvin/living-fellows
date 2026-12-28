@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.495 - Nothing stays in the pack
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Search, Fishing, Forage and Send Home crews try suitable shelves first, then a marked Sorting Floor. If the floor is full or out of reach, Camp overflow grows beside storage, up to nine squares. Workers leave doors and passages clear. Only rubbish goes to a marked Trash Pile.
+- Workers put supplies away when a shelf has room. Empty overflow squares disappear as the pile shrinks. If there is no safe place to unload, the carrier keeps the supplies, returns to other work and tries again later.
+- Indoors, followers keep a safe spot nearby, file through doorways and leave room for others to pass. Search crews avoid corners where furniture blocks the way back out.
+
 ## 0.27.494 - Jobs try again by themselves
 
 Bridge protocol 42.22-isocompanion-41.

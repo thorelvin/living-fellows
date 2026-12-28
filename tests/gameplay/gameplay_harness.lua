@@ -35,6 +35,65 @@ local route = SC.Navigation.peek(follower)
 check(handled and route and route.goalAction == "follow_formation",
     "Follow reaches the production route controller: " .. tostring(followReason))
 
+do
+    local selectTarget, stop = SC.Positioning.formationTarget, SC.GameplayUtil.stop
+    local blocked, owner, traversal = SC.GameplayUtil.movementStateBlocker,
+        SC.ActionSupervisor.current, SC.NativeTraversalActions
+    local stops, detail = 0, nil
+    SC.Positioning.formationTarget = function() return nil, detail end
+    SC.GameplayUtil.stop = function(actor) stops = stops + 1 return stop(actor) end
+    local function follow()
+        return SC.Decision._doFollowForTests(follower, player, {},
+            { recruited = true, order = "follow", moveMode = "walk", followDistance = 3,
+                commandSerial = 1 }, { threats = {}, threatCount = 0, immediateCount = 0,
+                player = { danger = 0 } })
+    end
+    local function retains(message)
+        local ok, why = follow()
+        check(ok == false and why == "no_formation_target" and stops == 0
+            and SC.Navigation.peek(follower) == route, message)
+    end
+    retains("an ordinary missing formation target does not claim a hold")
+    detail = { mode = "indoor_wait" }
+    local lease = route.nativeLease
+    route.nativeLease = { affordance = "stairs" }
+    retains("indoor wait preserves a stair lease")
+    route.nativeLease = nil
+    route.goalAction = "ordered_move"
+    retains("indoor wait cannot cancel a different movement order")
+    route.goalAction = "follow_formation"
+    SC.GameplayUtil.movementStateBlocker = function() return "climbing" end
+    retains("indoor wait cannot interrupt a native climb")
+    SC.GameplayUtil.movementStateBlocker = blocked
+    SC.ActionSupervisor.current = function() return {} end
+    retains("indoor wait cannot interrupt a supervised action")
+    SC.ActionSupervisor.current = owner
+    SC.NativeTraversalActions = { activityStatus = function() return "active" end }
+    retains("indoor wait preserves an active crossing")
+    SC.NativeTraversalActions = traversal
+    local held = follow()
+    check(held and stops > 0 and not SC.Navigation.peek(follower),
+        "indoor wait releases the stale follow route and holds until space opens")
+    route.nativeLease = lease
+    local landing = f.cell:getGridSquare(1, 0, 0)
+    follower.worldX = 0.95
+    SC.Positioning.formationTarget = function()
+        return landing, { mode = "indoor_space", indoor = true }
+    end
+    local moving, why = follow()
+    local crossing = SC.Navigation.peek(follower)
+    local request = crossing and crossing.lastApproachRequest
+    check(moving and request and request.goal == landing and request.intent.requireSameSquare
+        and not request.arrived and not crossing.arrivedAt and why ~= "arrived",
+        "indoor navigation stopped on the threshold before reaching the safe tile: " .. tostring(why))
+    follower.worldX = nil
+    SC.Navigation.cancel(follower, "test_reset")
+    SC.Positioning.formationTarget, SC.GameplayUtil.stop = selectTarget, stop
+    check(follow() and SC.Navigation.peek(follower), "follow resumes as soon as a slot opens")
+    check(not SC.Navigation.peek(follower).lastApproachRequest.intent.requireSameSquare,
+        "outdoor follow lost ordinary arrival tolerance")
+end
+
 local from, to = f.cell:getGridSquare(0, 2, 0), f.cell:getGridSquare(1, 2, 0)
 local door = { open = false, locked = true }
 function door:IsOpen() return self.open end

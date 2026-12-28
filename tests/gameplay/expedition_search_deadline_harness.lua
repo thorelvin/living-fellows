@@ -222,6 +222,54 @@ do
     assert(search.endReason == "capacity_full", "the safe carry limit turns the crew home")
     SC.Logistics.expeditionPackFull = nil
 
+    -- An acknowledged Status and the last completed Search can both be in
+    -- the same save. The ordinary sixteen-item limit is too small for either.
+    local work = saved.scout.search
+    local debrief = {kind="search", request=work.request, acquisitions=work.acquisitions,
+        destination=saved.scout.destination, returnPoint=saved.scout.returnPoint,
+        endReason="capacity_full", inventoryComplete=true, returnedIds={}, integration=savedDelivery}
+    for i,row in ipairs(work.acquisitions) do debrief.returnedIds[i]=row.id end
+    local idle = {schema=2, state="idle", slotSqlId=2, debrief=debrief}
+    local function restore(value)
+        assert(E.prepareReset() and E.reset())
+        return E.restore(value)
+    end
+    assert(restore(idle), "completed Fill Packs trip reloads with all 18 items")
+    local copy = assert(E.export()).debrief
+    assert(#copy.acquisitions==18 and #copy.integration.items==18 and #copy.returnedIds==18)
+    for i,row in ipairs(work.acquisitions) do
+        assert(copy.acquisitions[i].id==row.id and copy.returnedIds[i]==row.id
+            and copy.integration.items[i].id==row.id,"reloaded pickup identity changed")
+    end
+    saved.debrief=copy
+    assert(restore(saved), "an earlier large debrief does not block a new trip")
+    local current=E.current()
+    current.lastProgressReport=SC.ExpeditionKinds.radioProgress(current,nil,{
+        worldHour=function() return 100 end, speech=function(_,line) return line end})
+    local reported=assert(E.export())
+    assert(reported.progressReport.collected==18 and restore(reported),
+        "acknowledged Fill Packs status survives a save with 18 items")
+    assert(E.current().lastProgressReport.collected==18 and #E.lastDebrief().acquisitions==18)
+    reported.progressReport.collected=19
+    assert(not restore(reported),"an oversized radio count needs matching acquisitions")
+    reported.progressReport.collected,reported.progressReport.supplyCategory=18,"test.food:removed"
+    assert(not restore(reported),"named supply reports keep the original limit")
+    debrief.integration=nil
+    debrief.request.fillPacks=nil
+    assert(not restore(idle),"ordinary Search keeps its original debrief limit")
+    debrief.request.fillPacks=true
+    local category=debrief.request.category
+    debrief.request.category="test.food:removed"
+    assert(not restore(idle),"historical add-on receipts cannot claim the Fill Packs limit")
+    debrief.request.category=category
+    for i=19,256 do
+        debrief.acquisitions[i]={id="extra-"..i,itemType="Base.CannedFood",memberId=actor.id}
+    end
+    assert(restore(idle) and #E.lastDebrief().acquisitions==256,"maximum Fill Packs trip survives")
+    debrief.acquisitions[257]={id="extra-257",itemType="Base.CannedFood",memberId=actor.id}
+    assert(not restore(idle),"Fill Packs debrief still rejects receipt 257")
+    assert(E.reset())
+
     mission = begin(60, true, false, 4, true)
     search = mission.scout.search
     assert(pick("useful", "requested"))

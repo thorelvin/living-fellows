@@ -1937,8 +1937,10 @@ function BaseLife.finishZone(square, name)
     return true, zone
 end
 
--- A fallback pile is a real one-tile Sorting Floor, so workers can empty it
--- with the usual floor job when space opens and its location survives reload.
+-- Each overflow tile is a regular one-tile Sorting Floor with its own job and
+-- saved identity. The first tile is also the shared spot for ordinary surplus.
+BaseLife.MAX_LOOT_OVERFLOW_TILES = 9
+
 function BaseLife.lootOverflowFloor()
     local base = activeBase()
     for _, zone in ipairs(base and base.zones or {}) do
@@ -1946,29 +1948,34 @@ function BaseLife.lootOverflowFloor()
     end
 end
 
-function BaseLife.canPlaceLootOverflowFloor(square)
+function BaseLife.canPlaceLootOverflowFloor(square, grow)
     local base, point = activeBase(), position(square)
     if not base or not point or BaseLife.isInside(square) ~= true
         or #base.zones >= (U().config("baseMaxZones")) then return false end
+    local overflow = 0
     for _, zone in ipairs(base.zones) do
-        if zone.lootOverflow or zone.kind ~= "area" and zone.kind ~= "work"
+        if zone.lootOverflow then overflow = overflow + 1 end
+        if zone.kind ~= "area" and zone.kind ~= "work"
             and zoneContains(zone, point) then return false end
     end
-    return true
+    return overflow < (grow and BaseLife.MAX_LOOT_OVERFLOW_TILES or 1)
 end
 
-function BaseLife.ensureLootOverflowFloor(square)
+function BaseLife.ensureLootOverflowFloor(square, grow)
     local base, point = activeBase(), position(square)
     if not base or not point or BaseLife.isInside(square) ~= true then return nil end
-    local existing = BaseLife.lootOverflowFloor()
-    if existing then return existing end
-    if not BaseLife.canPlaceLootOverflowFloor(square) then return nil end
+    if not grow then
+        local existing = BaseLife.lootOverflowFloor()
+        if existing then return existing end
+    end
+    if not BaseLife.canPlaceLootOverflowFloor(square, grow) then return nil end
     local zone = normalizeZone({
         id = nextId("nextZoneSerial", "zone:"), kind = "sorting_floor",
         name = "Camp overflow", lootOverflow = true, createdAt = now(),
         x1 = point.x, x2 = point.x, y1 = point.y, y2 = point.y, z = point.z,
     })
     base.zones[#base.zones + 1] = zone
+    operations.storageChanged()
     BaseLife.noteWorkAccessChanged(zone)
     return zone
 end

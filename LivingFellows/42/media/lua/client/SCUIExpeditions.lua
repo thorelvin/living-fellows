@@ -288,6 +288,7 @@ local function deliverySignature(expedition)
         end
         for _, row in ipairs(record.items or {}) do
             parts[#parts + 1] = row.stored and "stored"
+                or row.released and row.destination and row.destination.kind
                 or row.reason or "pending"
         end
         for _, member in ipairs(record.members or {}) do
@@ -2153,12 +2154,26 @@ local function addDeliveryItems(detail, panel, y, report)
     end
     local maximum = policy.limit or (report.version == 2 and 8) or 16
     local itemLabel = deliveryItemLabels[policy.item]
+    local overflowShown = false
     for index, row in ipairs(report.items) do
         if index > maximum then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr(policy.more or "UI_SC_Expedition_WoodMoreLogs", #report.items - maximum))
+            -- A full pack can have more receipts than the debrief displays.
+            if not overflowShown then
+                for remaining = index, #report.items do
+                    local hidden = report.items[remaining]
+                    if not hidden.stored and not hidden.released and hidden.reason == "camp_overflow_full" then
+                        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                            tr("UI_SC_HomeTrip_CargoOverflowFull"))
+                        break
+                    end
+                end
+            end
             break
         end
+        local full = not row.stored and not row.released and row.reason == "camp_overflow_full"
+        if full then overflowShown = true end
         y = detail:addInformationLine(panel, y,
             "UI_SC_Info_Message", tr("UI_SC_Expedition_DeliveryItem",
                 itemLabel and itemLabel(row) or row.itemType,
@@ -2170,6 +2185,8 @@ local function addDeliveryItems(detail, panel, y, report)
                             memberName(row.carrierName, row.carrierId)))
                     or memberName(row.carrierName, row.carrierId),
                 row.stored and tr("UI_SC_Expedition_Stored")
+                    or row.released and row.destination and tr("UI_SC_Base_Zone_" .. row.destination.kind)
+                    or full and tr("UI_SC_HomeTrip_CargoOverflowFull")
                     or row.reason and (policy.resourceReasons and woodReason(row.reason)
                         or SC.UI.baseFailureReason(row.reason))
                     or tr("UI_SC_Expedition_Pending")))

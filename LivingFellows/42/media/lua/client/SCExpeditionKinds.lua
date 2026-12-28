@@ -84,10 +84,20 @@ function Report.copyOrdinaryReport(value)
         supplyCategory = value.kind == nil and value.supplyCategory or nil }
 end
 
-function Report.validSearchReport(value, validHour)
+function Report.validSearchReport(value, validHour, scout, validSearch)
     local named = value.supplyCategory ~= nil
+    local maximum = 16
+    -- An acknowledgement can trail the active pack search, never exceed it.
+    if not named and type(value.collected) == "number" and value.collected > maximum then
+        local search = type(scout) == "table" and scout.kind == "search" and scout.search
+        if type(validSearch) ~= "function" or not validSearch(search)
+            or search.request.fillPacks ~= true or value.requested ~= search.request.quantity then
+            return false
+        end
+        maximum = #search.acquisitions
+    end
     return (not named or SC.StableValue.isAddonKind(value.supplyCategory))
-        and Report.ordinaryReport(value, validHour, 16, 1, named and 16 or 8)
+        and Report.ordinaryReport(value, validHour, maximum, 1, named and 16 or 8)
 end
 
 function Report.validScoutReport(value, validHour)
@@ -326,6 +336,7 @@ end
 function Plan.integrationPolicy(options)
     options = options or {}
     return {
+        floorCargo = options.floorCargo == true,
         create = options.create or false,
         cargo = options.cargo or false,
         validate = options.validate or false,
@@ -669,7 +680,7 @@ TripRadio.supply = TripRadio.policy { supplyTopic = "SupplyProgress",
 
 local searchRepeat = Plan.repeatPolicy("search", "search", false, Plan.copySearchRepeat(false))
 local searchDebrief = Plan.workDebrief("search", false, 16, false)
-local searchIntegration = Plan.integrationPolicy()
+local searchIntegration = Plan.integrationPolicy { floorCargo = true }
 searchIntegration.rotateReceipts = true
 local searchReport = { valid = Report.validSearchReport, copy = Report.copyOrdinaryReport }
 local ordinaryPlaces = {
@@ -1054,6 +1065,7 @@ Kinds.rows = {
         },
         repeatPlan = Plan.repeatPolicy("forage", "search", true, Plan.copySearchRepeat("forage")),
         deliveryKind = "forage", integration = Plan.integrationPolicy {
+            floorCargo = true,
             validate = Plan.integrationMethod("_validForageDelivery"),
         },
         debrief = Plan.workDebrief("search", false, false, false),
@@ -1239,6 +1251,7 @@ Kinds.rows = {
             outer = { release = function(active) SC.HomeTrip.releaseCarSave(active) end },
         },
         deliveryKind = "home", integration = Plan.integrationPolicy {
+            floorCargo = true,
             cargo = Plan.integrationMethod("_homeCargo"), validate = Plan.integrationMethod("_validHomeDelivery"),
             updateReady = Plan.integrationMethod("_updateHomeDelivery"),
         },
@@ -1730,12 +1743,12 @@ function Kinds.workSafetyCrew(scout, work)
     return nil, policy.allowUnreachable
 end
 
-function Kinds.validProgressReport(value, validHour)
+function Kinds.validProgressReport(value, validHour, scout, validSearch)
     if value == nil then return true end
     if type(value) ~= "table" then return false end
     local kind = Kinds.byReport(value.kind)
     if not kind then return false end
-    return kind.report.valid(value, validHour)
+    return kind.report.valid(value, validHour, scout, validSearch)
 end
 
 function Kinds.copyProgressReport(value)

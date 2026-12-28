@@ -1293,6 +1293,12 @@ local function bookLoanHeld(item, _, ctx)
     end
 end
 
+function Logistics.tripGearProtected(actor, item)
+    local data = readCustodyData(item)
+    return manualWearCustody(item, data) or manualEquipHeld(actor, data)
+        or bookLoanHeld(item, nil, { actor = actor })
+end
+
 Custody.define("logistics-protected", {
     { steps = {
         { check = function(item, _, ctx)
@@ -2761,7 +2767,7 @@ local function terminalTransaction(actor, state, succeeded, reason, receipt)
         SC.Call.checkedUnless("logistics", "terminal-transfer-path", false,
             SC.Navigation.cancel, actor, "logistics_interaction")
     end
-    states[actor] = nil
+    if not transaction or not transaction.tripDrop or states[actor] == state then states[actor] = nil end
     local service = supervisor()
     if token and service then
         if succeeded and type(service.complete) == "function" then
@@ -2988,7 +2994,7 @@ local function executeTransaction(actor, state)
     -- commits. Recheck ownership before packing, dropping or shelving it.
     if (transaction.kind == "drop" or transaction.kind == "deposit"
             or transaction.kind == "pack")
-        and isProtected(actor, transaction.item,
+        and not transaction.tripDrop and isProtected(actor, transaction.item,
             transaction.kind == "deposit" and transaction.keptHarvest == true,
             transaction.kind == "deposit" and transaction.baseReturnStock == true) then
         return terminalTransaction(actor, state, false, "logistics_item_reserved", {
@@ -3048,6 +3054,10 @@ local function executeTransaction(actor, state)
     end
 
     if transaction.kind == "drop" then
+        if transaction.tripDrop then
+            local allowed, why = transaction.tripDrop()
+            if not allowed then return terminalTransaction(actor, state, false, why) end
+        end
         if transaction.overflowZoneId then
             if not SC.FloorSort.canDropOverflow(actor, transaction.overflowZoneId, transaction.square) then
                 return terminalTransaction(actor, state, false, "camp_overflow_unavailable")
@@ -3078,8 +3088,16 @@ local function executeTransaction(actor, state)
         end
         markTransactionCommitting(transaction)
         local dropped, worldOrReason = U().dropItem(transaction.source,
-            transaction.square, transaction.item, 0.5, 0.5, 0)
-        if dropped and transaction.overflowZoneId then
+            transaction.square, transaction.item, 0.5, 0.5, 0, transaction.tripDrop ~= nil)
+        if transaction.tripDrop then
+            local wrapper = U().call(transaction.item, "getWorldItem")
+            local container, readable = U().call(transaction.item, "getContainer")
+            dropped = wrapper ~= nil and U().call(wrapper, "getItem") == transaction.item
+                and readable and container == nil
+                and U().worldItemPresent(transaction.square, wrapper) == true
+                and U().containerContainsIdentity(transaction.source, transaction.item) == false
+            if not dropped then worldOrReason = "camp_overflow_unverified" end
+        elseif dropped and transaction.overflowZoneId then
             dropped = U().worldItemPresent(transaction.square, worldOrReason) == true
                 and U().inventoryContains(transaction.source, transaction.item) == false
             if not dropped then worldOrReason = "camp_overflow_unverified" end
@@ -3237,6 +3255,8 @@ local function approachTransaction(actor, state, snapshot)
         interactionRouteReceipt = state.interactionRouteReceipt,
         interactionRouteOwner = state,
         nativeNearest = state.depositNativeRoute == true,
+        workCampOnly = transaction.tripDrop ~= nil or nil,
+        workReach = transaction.tripDrop ~= nil or nil,
     })
     local service = supervisor()
     if service and transaction.supervisorToken and type(service.progress) == "function" then
@@ -3253,6 +3273,33 @@ local function approachTransaction(actor, state, snapshot)
         })
     end
     return accepted, reason or "approaching_storage"
+end
+
+-- An expedition has its own exact receipt and supplies the commit check.
+-- Use the same owned timed transfer and native drop as routine logistics.
+function Logistics.dropTripCargo(actor, state, item, source, destination, validate)
+    if state.transaction and (state.transaction.item ~= item or state.transaction.source ~= source) then
+        cancelTransaction(actor, state, "logistics_source_changed")
+        return false, "logistics_source_changed"
+    end
+    if not state.transaction then
+        local started, why = beginTransaction(actor, state, {
+            kind = "drop", item = item, source = source, destination = source,
+            owner = destination.square, square = destination.square, phase = "approach",
+            tripDrop = validate,
+        })
+        if not started then return false, why end
+    end
+    if state.transaction.phase == "approach" then
+        local handled, why = approachTransaction(actor, state)
+        if not handled and state.transaction then cancelTransaction(actor, state, why) end
+        return handled, why
+    end
+    return executeTransaction(actor, state)
+end
+
+function Logistics.cancelTripDrop(actor, state, reason)
+    if state.transaction then cancelTransaction(actor, state, reason) end
 end
 
 function Preparation.free(container, actor)

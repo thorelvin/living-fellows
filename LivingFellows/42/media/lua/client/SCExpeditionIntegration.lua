@@ -22,6 +22,8 @@ local retryClocks = setmetatable({}, { __mode = "k" })
 local settlementClocks = setmetatable({}, { __mode = "k" })
 local ESSENTIALS = SC.SupplyCategories.restockCategories
 local WOOD_LIMIT, WOOD_RETRY_MS = 256, 180000
+local STORAGE_SURVEY_MS = 90000
+local SHELF_ROUTE_RETRY_MS = 60000
 local WOOD_RESUME_ENDURANCE = 0.50
 local woodToolsPending
 
@@ -237,8 +239,11 @@ function Integration.valid(value)
         end
         if row.destination ~= nil then
             local destination = row.destination
-            if not wood or type(destination) ~= "table"
-                or (destination.kind ~= "container" and not woodFloor(destination.kind)) then return false end
+            if type(destination) ~= "table" then return false end
+            if wood then
+                if destination.kind ~= "container" and not woodFloor(destination.kind) then return false end
+            elseif not tripType.integration.floorCargo or not row.returned or row.stored
+                or destination.kind ~= "sorting_floor" and destination.kind ~= "trash_pile" then return false end
             if destination.kind == "container" then
                 if not validId(destination.id, 128) then return false end
             else
@@ -624,6 +629,91 @@ local function exactIn(container, row)
     end
     return nil
 end
+
+local function exactOnFloor(destination, row, limit, nativeId)
+    local square = U().gridSquare(destination.x, destination.y, destination.z)
+    local objects = square and call(square, "getWorldObjects")
+    local count
+    if SC.NativeList and SC.NativeList.checkedSize then
+        count = SC.NativeList.checkedSize(objects)
+    elseif objects and U().listSize then
+        count = U().listSize(objects)
+    end
+    if type(count) ~= "number" or count > limit then return nil, false end
+    local complete = true
+    for index = 0, count - 1 do
+        local world = U().listGet(objects, index)
+        local item = world and call(world, "getItem")
+        local id = item and U().itemStableId(item, false)
+        if not item or not id and not call(item, "getModData") then
+            -- A temporarily unreadable entry is not evidence that cargo vanished.
+            complete = false
+        elseif id == row.id then
+            local itemType = U().itemType(item)
+            local actualId = nativeId and call(item, "getID")
+            if not itemType or itemType == "" or nativeId and actualId == nil then
+                complete = false
+            elseif itemType == row.itemType and (not nativeId or actualId == nativeId) then
+                local container, readable = U().call(item, "getContainer")
+                if readable and container == nil and call(item, "getWorldItem") == world
+                    and U().worldItemPresent(square, world) == true then return item, true end
+                return nil, false
+            end
+        end
+    end
+    return nil, complete
+end
+
+local function finishTripDrop(record, row, item)
+    if SC.FloorSort then SC.FloorSort.settleTripDrop(item) end
+    row.released, row.reason = true, nil
+    locationCache[record] = nil
+end
+
+local function restoreFinished()
+    local persistence = SC.Persistence
+    return type(persistence) ~= "table"
+        or type(persistence.restoreStatus) ~= "function"
+        or persistence.restoreStatus() == true
+end
+
+-- "unknown" covers a dormant or not-yet-respawned companion: its inventory
+-- cannot be inspected, so nothing it might carry can be declared lost.
+local function memberPresence(member)
+    local registered = SC.Registry and SC.Registry.byId(member.id)
+    local actor = registered and registered.actor
+    if actor then
+        if U().isDead(actor) then return "gone" end
+        return "present", actor
+    end
+    if registered then
+        local runtime = registered.runtime
+        if type(runtime) == "table" and runtime.unrecoverable == true then
+            return "gone"
+        end
+        return "unknown"
+    end
+    if not restoreFinished() then return "unknown" end
+    local persistence = SC.Persistence
+    if type(persistence) == "table" and type(persistence.isPending) == "function"
+        and persistence.isPending(member.id) == true then return "unknown" end
+    return "gone"
+end
+
+local function reconcileTripDrop(record, row)
+    if not row.destination or woodRecord(record) then return false, true end
+    local item, inspected = exactOnFloor(row.destination, row, 4096, row.nativeId)
+    if item then
+        for _, member in ipairs(record.members) do
+            if memberPresence(member) == "unknown" then return false, false end
+        end
+        local held, complete = inspectCargo(record)
+        if not complete or held[row.id] then return false, false end
+        finishTripDrop(record, row, item)
+        return true, true
+    end
+    return false, inspected
+end
 -- The destination is journalled before the native effect. A mutation followed
 -- by an exception is reconciled by exact identity, never by making another log.
 local function reconcileWoodStorage(record, row)
@@ -641,23 +731,7 @@ local function reconcileWoodStorage(record, row)
     else
         -- The journal records the tile at commit time. A later zone edit
         -- does not change the location of the original dropped item.
-        local square = U().gridSquare(destination.x, destination.y, destination.z)
-        local objects = square and call(square, "getWorldObjects")
-        local count = objects and U().listSize and U().listSize(objects)
-        if type(count) == "number" and count <= 128 then
-            for index = 0, count - 1 do
-                local world = U().listGet(objects, index)
-                local candidate = world and call(world, "getItem")
-                if candidate and U().itemStableId(candidate, false) == row.id
-                    and U().itemType(candidate) == row.itemType
-                    and call(candidate, "getContainer") == nil
-                    and call(candidate, "getWorldItem") == world
-                    and U().worldItemPresent(square, world) == true then
-                    item, storageId = candidate, destination.zoneId
-                    break
-                end
-            end
-        end
+        item, storageId = exactOnFloor(destination, row, 128), destination.zoneId
     end
     if item then
         if locate(record, row) then
@@ -736,6 +810,7 @@ function Integration.refresh(record)
     for _, row in ipairs(record.items) do
         if not row.stored and not row.released then
             reconcileWoodStorage(record, row)
+            reconcileTripDrop(record, row)
             local item, _, holder, member, kind = locate(record, row)
             local homeTrunk = record.kind == "home" and (kind == "trunk"
                 or not item and row.carrierKind == "trunk" and not row.carrierId)
@@ -756,13 +831,14 @@ function Integration.refresh(record)
                     if not homeReady then row.reason = homeReason
                     elseif row.reason == "home_trunk_waiting_parking" then row.reason = nil end
                 elseif woodRecord(record) and not row.returned then row.reason = "cargo_pending"
-                elseif record.kind ~= "home" and (not woodRecord(record) or (remainingRetry(row) or 0) <= 0
+                elseif record.kind ~= "home" and row.reason ~= "camp_overflow_full"
+                    and (not woodRecord(record) or (remainingRetry(row) or 0) <= 0
                     and (remainingRetry(record) or 0) <= 0) then
                     row.reason = record.baseId == nil and "base_missing" or nil
                 end
             elseif homeTrunk and not homeReady then
                 row.reason = homeReason
-            elseif row.stored then
+            elseif row.stored or row.released then
                 row.reason = nil
             elseif row.returned then
                 row.reason = woodRecord(record) and "cargo_pending" or "item_no_longer_with_squad"
@@ -885,12 +961,13 @@ function Integration.summary(record)
         carId = record.carId, trunkPending = 0, trunkUnverified = 0,
         requested = record.requested, collected = #record.items,
         requestedMode = record.requestedMode, requestMode = record.requestedMode,
-        broughtBack = 0, returned = 0, carried = 0, stored = 0, released = 0, unknown = 0, pending = 0,
+        broughtBack = 0, returned = 0, carried = 0, stored = 0, dropped = 0, released = 0, unknown = 0, pending = 0,
         deliveryPending = false, complete = false, items = {}, members = {} }
     result.retryRemainingMs = remainingRetry(record)
     for _, row in ipairs(record.items) do
         if row.returned then result.broughtBack = result.broughtBack + 1 end
         if row.stored then result.stored = result.stored + 1
+        elseif row.released and row.destination then result.dropped = result.dropped + 1
         elseif row.released then result.released = result.released + 1
         else
             result.pending = result.pending + 1
@@ -943,36 +1020,6 @@ function Integration.summary(record)
         end
     end
     return result
-end
-
-local function restoreFinished()
-    local persistence = SC.Persistence
-    return type(persistence) ~= "table"
-        or type(persistence.restoreStatus) ~= "function"
-        or persistence.restoreStatus() == true
-end
-
--- "unknown" covers a dormant or not-yet-respawned companion: its inventory
--- cannot be inspected, so nothing it might carry can be declared lost.
-local function memberPresence(member)
-    local registered = SC.Registry and SC.Registry.byId(member.id)
-    local actor = registered and registered.actor
-    if actor then
-        if U().isDead(actor) then return "gone" end
-        return "present", actor
-    end
-    if registered then
-        local runtime = registered.runtime
-        if type(runtime) == "table" and runtime.unrecoverable == true then
-            return "gone"
-        end
-        return "unknown"
-    end
-    if not restoreFinished() then return "unknown" end
-    local persistence = SC.Persistence
-    if type(persistence) == "table" and type(persistence.isPending) == "function"
-        and persistence.isPending(member.id) == true then return "unknown" end
-    return "gone"
 end
 
 -- A borrowed axe stays owed while its borrower may still carry it. The loan
@@ -1064,13 +1111,18 @@ function Integration.settle(record)
     local inspected, complete
     for _, row in ipairs(record.items) do
         if not row.stored and not row.released then
-            if lostBase then
+            local onFloor, checkedFloor = reconcileTripDrop(record, row)
+            if onFloor then
+                -- Native placement is now proven; no further carrier work.
+            elseif lostBase then
+                if not wood then row.destination = nil end
                 row.reason, row.released = lostBase, true
             elseif locate(record, row) then
                 settled = false
-            elseif conclusive then
+            elseif conclusive and checkedFloor then
                 if inspected == nil then inspected, complete = inspectCargo(record) end
                 if complete and not inspected[row.id] then
+                    if not wood then row.destination = nil end
                     row.reason = row.returned and "item_no_longer_with_squad" or "item_not_found"
                     row.released = true
                 else settled = false end
@@ -1118,66 +1170,161 @@ local function approachTimedOut(state, actor, storage, row)
     return now - watch.at >= 180000
 end
 
-local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage, supplyCategory)
-    if not SC.BaseWork or not SC.BaseLife then return nil, nil, "base_unavailable" end
+local function canOverflow(reason)
+    return reason == "matching_storage_missing" or reason == "matching_storage_full"
+        or reason == "matching_storage_unreachable" or reason == "storage_route_unknown"
+        or reason == "base_storage_deposits_disabled"
+end
+
+local function shelfAccessSignature(actor, object)
+    local topology = SC.Topology
+    local square = object and U().squareOf(object)
+    if not square or not topology or not topology.localSignature then return nil end
+    local x, y, z = U().position(square)
+    if x == nil then return nil end
+    local parts = { topology.localSignature(actor, square) }
+    for _, offset in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+        local side = U().gridSquare(x + offset[1], y + offset[2], z)
+        if side then
+            parts[#parts + 1] = tostring(U().squareOccupyingObject(side))
+                .. ":" .. topology.localSignature(actor, side)
+        else
+            parts[#parts + 1] = "unloaded"
+        end
+    end
+    return table.concat(parts, "|")
+end
+
+local function rememberShelfRouteFailure(state, actor, id, object)
+    state.shelfFailures = state.shelfFailures or {}
+    state.shelfFailures[id] = { object = object, expiresAt = U().nowMs() + SHELF_ROUTE_RETRY_MS,
+        signature = shelfAccessSignature(actor, object) }
+end
+
+local function learnedShelfRouteFailure(state, actor, id, object)
+    local failure = state.shelfFailures and state.shelfFailures[id]
+    if not failure then return false end
+    -- Expiry gives the next receipt a fresh search. It cannot invalidate an
+    -- ongoing floor transfer by itself. Changed access still cancels the drop.
+    local committing = state.floor and state.floor.transaction
+    if failure.object ~= object or U().nowMs() >= failure.expiresAt and not committing
+        or failure.signature ~= shelfAccessSignature(actor, object) then
+        state.shelfFailures[id] = nil
+        return false
+    end
+    return true
+end
+
+local function shelfApproachFailed(state, route, actor, storage, reason)
+    route.selected, state.navigationChoice = nil, nil
+    if reason == "expedition_storage_approach_timeout"
+        or accessFailure(reason) and reason ~= "invalid_destination" and reason ~= "navigation_unavailable"
+            and reason ~= "base_storage_action_rejected" then
+        rememberShelfRouteFailure(state, actor, storage.id, SC.BaseLife.resolveObject(storage))
+    else
+        route.failed[storage.id] = true
+    end
+end
+
+local function storageRouteFor(state, row)
+    state.storageRoutes = state.storageRoutes or {}
+    local route = state.storageRoutes[row.id]
+    if not route then
+        route = { failed = {}, diagnostics = Integration.traceStorageRoutes and {} or nil }
+        state.storageRoutes[row.id] = route
+    end
+    return route
+end
+
+function Integration.storageRouteProgress(record, actor)
+    local state = record and actor and stateFor(record, actor, false)
+    local route = state and state.storageRoutes and state.storageRoutes[state.currentReceiptId]
+    return route and route.diagnostics, state and state.currentReceiptId
+end
+
+local function deliveryCategory(item, supplyCategory)
     local category, certain = SC.BaseWork.classifyItem(item)
     if category == "food" or category == "fresh_food" then
-        category = SC.BaseLife.foodDepositCategory(item)
+        return SC.BaseLife.foodDepositCategory(item)
     elseif supplyCategory and certain == false and SC.SupplyCategories.matchesAdded(supplyCategory, item) == true then
-        category = SC.SupplyCategories.byId(supplyCategory).storage
+        return SC.SupplyCategories.byId(supplyCategory).storage
     end
+    return category
+end
+
+local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage, supplyCategory, capacityOnly, route)
+    if not SC.BaseWork or not SC.BaseLife then return nil, nil, "base_unavailable" end
+    local category = deliveryCategory(item, supplyCategory)
     local rows = forage and SC.ForagerWork and SC.ForagerWork.depositRows(item)
         or SC.BaseLife.depositStorageRows(category)
-    if #rows == 0 then rows = SC.BaseLife.depositStorageRows("general") end
+    if not (forage and SC.ForagerWork) then
+        if category == "food" or category == "fresh_food" then
+            local other = category == "food" and "fresh_food" or "food"
+            for _, storage in ipairs(SC.BaseLife.depositStorageRows(other)) do rows[#rows + 1] = storage end
+        end
+        if category ~= "general" then
+            for _, storage in ipairs(SC.BaseLife.depositStorageRows("general")) do rows[#rows + 1] = storage end
+        end
+    end
     if #rows == 0 then return nil, nil, "matching_storage_missing" end
     local unavailable = "matching_storage_full"
-    local choices = {}
-    local retained = homeReceipt and state.homeStorage or nil
+    local choices, routeFailed = {}, false
+    local retained = homeReceipt and state.homeStorage or route and route.selected
     if retained and (retained.receipt ~= homeReceipt or retained.item ~= item
-        or retained.category ~= category) then
-        state.homeStorage, state.navigationChoice, retained = nil, nil, nil
-    end
+        or retained.category ~= category) then retained = nil end
     for _, storage in ipairs(rows) do
-        local blockedUntil = state.blockedStorage
-            and state.blockedStorage[storage.id] or 0
-        local container = blockedUntil <= U().nowMs()
-            and SC.BaseLife.resolveContainer(storage) or nil
-        if blockedUntil > U().nowMs() then
-            unavailable = "matching_storage_unreachable"
-        elseif container then
+        local container = SC.BaseLife.resolveContainer(storage)
+        if container then
             local accepts, depositReason = SC.BaseLife.storageAcceptsDeposit(storage, container)
-            local room = SC.WorkTransport and SC.WorkTransport.hasRoom
-                and SC.WorkTransport.hasRoom(container, actor, item)
+            local room, roomReason
+            if SC.WorkTransport and SC.WorkTransport.hasRoom then
+                room, roomReason = SC.WorkTransport.hasRoom(container, actor, item)
+            end
             if accepts == true and room == true then
-                if not SC.Navigation
+                local blocked = not route and state.blockedStorage
+                    and (state.blockedStorage[storage.id] or 0) > U().nowMs()
+                local object = route and SC.BaseLife.resolveObject and SC.BaseLife.resolveObject(storage)
+                if route and (route.failed[storage.id] or learnedShelfRouteFailure(state, actor, storage.id, object)) then
+                    routeFailed = true
+                elseif capacityOnly then
+                    return storage, container
+                elseif blocked then
+                    unavailable = "matching_storage_unreachable"
+                elseif not SC.Navigation
                     or type(SC.Navigation.selectInteraction) ~= "function"
                     or type(SC.BaseLife.resolveObject) ~= "function" then
                     return storage, container
-                end
-                local object = SC.BaseLife.resolveObject(storage)
-                if object then
-                    -- A Home carrier must finish its trunk approach before a
-                    -- fresh destination survey can consume its movement beat.
-                    -- Revalidate the marked category, permission, capacity and
-                    -- exact loaded object/container above on every poll.
-                    if retained and retained.storageId == storage.id
-                        and retained.container == container and retained.object == object then
-                        return storage, container
-                    end
-                    choices[#choices + 1] = {
-                        id = storage.id, object = object, storage = storage, container = container,
-                    }
-                elseif homeReceipt then
-                    unavailable = "matching_storage_unloaded"
+                else
+                    object = object or SC.BaseLife.resolveObject(storage)
+                    if object then
+                        local tier = storage.category == category and 1 or storage.category == "general" and 3 or 2
+                        -- Keep the chosen shelf across transfer and approach polls.
+                        if retained and retained.storageId == storage.id
+                            and retained.container == container and retained.object == object
+                            and (not choices[1] or choices[1].tier >= tier) then
+                            return storage, container
+                        end
+                        choices[#choices + 1] = {
+                            id = storage.id, object = object, storage = storage, container = container,
+                            tier = tier,
+                        }
+                    else unavailable = "matching_storage_unloaded" end
                 end
             elseif homeReceipt and accepts ~= true then
                 unavailable = safeReason(depositReason) or "base_storage_deposits_disabled"
+            elseif room == nil or roomReason == "capacity_unavailable" then
+                unavailable = "matching_storage_unloaded"
             end
         else
             unavailable = "matching_storage_unloaded"
         end
     end
-    if retained then state.homeStorage, state.navigationChoice = nil, nil end
+    if routeFailed then unavailable = "matching_storage_unreachable" end
+    if capacityOnly then return nil, nil, unavailable end
+    if state.homeStorage or route and route.selected then
+        state.homeStorage, state.navigationChoice = nil, nil
+        if route then route.selected = nil end
+    end
     if #choices == 0 then return nil, nil, unavailable end
     local selected, reason
     if homeReceipt and #choices == 1 and U().directInteractionAccess and SC.BaseLife.withinWorkReach
@@ -1200,7 +1347,10 @@ local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage,
                     continuousApproach = true, stationaryFastRoute = true, workRouteClass = "storage",
                     homeCargoRoute = true,
                 })
-                if moving == true then return nil, nil, "storage_route_pending" end
+                if moving == true and (not route or not approachTimedOut(state, actor, choice.storage, homeReceipt)) then
+                    return nil, nil, "storage_route_pending"
+                end
+                if route then shelfApproachFailed(state, route, actor, choice.storage, approachReason) end
                 if approachReason == "path_blocked:budget_exhausted" then
                     return nil, nil, "storage_route_unknown"
                 end
@@ -1209,19 +1359,46 @@ local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage,
         end
     end
     if not selected then
-        selected, reason = SC.Navigation.selectInteraction(actor, state,
-            "expedition_delivery:" .. tostring(state.currentReceiptId),
-            choices, { nodeBudget = 1800, workCampOnly = true, workReach = true })
+        local now = U().nowMs()
+        if route then route.startedAt = route.startedAt or now end
+        if route and route.diagnostics then route.diagnostics.receiptAge = now - route.startedAt end
+        local deadline = route and now - route.startedAt >= STORAGE_SURVEY_MS
+        if deadline then
+            reason = "unknown"
+            for _, choice in ipairs(choices) do route.failed[choice.id] = true end
+            if route.diagnostics then route.diagnostics.result = "receipt_deadline" end
+        else
+            selected, reason = SC.Navigation.selectInteraction(actor, state,
+                "expedition_delivery:" .. tostring(state.currentReceiptId), choices,
+                { nodeBudget = 1800, workCampOnly = true, workReach = true,
+                    deliverySurvey = route ~= nil, diagnostics = route and route.diagnostics })
+        end
+        local survey = route and state.navigationChoice
+        if survey and reason ~= "pending" then
+            local batchExpired = survey.job and (deadline or reason == "unknown")
+                and now - (survey.batchAt or now) >= 15000
+            for _, choice in ipairs(choices) do
+                local index = survey.order and survey.order[choice.id]
+                if selected ~= choice and (survey.failedChoices and survey.failedChoices[choice.id]
+                    or batchExpired and index and index >= survey.batchStart and index < survey.batch) then
+                    rememberShelfRouteFailure(state, actor, choice.id, choice.object)
+                end
+            end
+        end
     end
     if selected then
-        if homeReceipt then
-            state.homeStorage = { receipt = homeReceipt, item = item,
+        if homeReceipt or route then
+            local destination = { receipt = homeReceipt, item = item,
                 category = category, storageId = selected.storage.id,
                 container = selected.container, object = selected.object }
+            if homeReceipt then state.homeStorage = destination
+            else route.selected = destination end
+            if route then route.startedAt = nil end
         end
         return selected.storage, selected.container
     end
     if reason == "pending" then return nil, nil, "storage_route_pending" end
+    if route then state.navigationChoice = nil end
     if reason == "unknown" then return nil, nil, "storage_route_unknown" end
     return nil, nil, "matching_storage_unreachable"
 end
@@ -1452,7 +1629,7 @@ end
 
 local function itemForWorker(record, actor, state)
     if woodRecord(record) and (remainingRetry(record) or 0) > 0 then return nil end
-    local homeReady, homeReason
+    local homeReady, homeReason, floorRow, floorItem, floorSource, floorHolder, floorKind, floorIndex
     local start = state and state.searchReceiptIndex or 1
     for offset = 0, #record.items - 1 do
         local index = (start + offset - 1) % #record.items + 1
@@ -1461,20 +1638,31 @@ local function itemForWorker(record, actor, state)
             or (state.retryByReceipt[row.id] or 0) <= U().nowMs())
             and (remainingRetry(row) or 0) <= 0 then
             local item, source, holder, _, kind = locate(record, row)
-            if item and holder == actor then return row, item, source, holder, kind, index end
+            local available = item and holder == actor
             if record.kind == "home" and (kind == "trunk"
                 or not item and row.carrierKind == "trunk" and not row.carrierId) then
                 if homeReady == nil then
                     homeReady, homeReason = homeTrunkReady(record, kind == "trunk" and holder or nil)
                 end
                 if not homeReady then row.reason = homeReason
-                elseif item then return row, item, source, holder, kind end
+                elseif item then available = true end
             elseif item and kind == "trunk" and (atBase(holder) or woodCarAtHome(record, holder)) then
-                return row, item, source, holder, kind, index
+                available = true
+            end
+            if available then
+                local floor = state and state.floor
+                if not state or not state.floorReceipts or not state.floorReceipts[row.id]
+                    or floor and floor.row == row and floor.transaction then
+                    return row, item, source, holder, kind, index
+                end
+                if not floorRow then
+                    floorRow, floorItem, floorSource, floorHolder, floorKind, floorIndex =
+                        row, item, source, holder, kind, index
+                end
             end
         end
     end
-    return nil
+    return floorRow, floorItem, floorSource, floorHolder, floorKind, floorIndex
 end
 
 function Integration.retry(record, receiptId)
@@ -1515,7 +1703,12 @@ function Integration.retry(record, receiptId)
         if state then
             if receiptId then state.retryByReceipt[receiptId] = nil
             else state.retryByReceipt = {} end
-            state.blockedStorage, state.woodStorage = nil, nil
+            state.blockedStorage, state.woodStorage, state.shelfFailures = nil, nil, nil
+            if state.storageRoutes then
+                if receiptId then state.storageRoutes[receiptId] = nil
+                else state.storageRoutes = nil end
+            end
+            if not receiptId or state.currentReceiptId == receiptId then state.navigationChoice = nil end
             if record.kind == "trap_line" then state.trapRetryAt = nil end
             if record.kind == "home" and (receiptId == nil or state.homeStorage
                 and state.homeStorage.receipt.id == receiptId) then
@@ -1951,10 +2144,109 @@ local function depositWoodDelivery(record, actor, state, storage, container, ite
     return moved, reason
 end
 
+local function protectedTripItem(actor, item)
+    local personal, logistics = SC.PersonalItems, SC.Logistics
+    return call(item, "isFavorite") == true
+        or personal and personal.isProtected and personal.isProtected(item, actor, "expedition_delivery")
+        or logistics and logistics.tripGearProtected and logistics.tripGearProtected(actor, item)
+end
+
+local function clearTripFloor(actor, state, reason)
+    local floor = state.floor
+    if floor then
+        SC.Logistics.cancelTripDrop(actor, floor, reason)
+        SC.FloorSort.releaseTripOverflow(floor)
+    end
+    state.floor = nil
+end
+
+local function tripFloorDestination(actor, state, row, item)
+    local floor = state.floor
+    if not floor then
+        floor = { row = row, item = item, startedAt = U().nowMs() }
+        state.floor = floor
+    end
+    if not floor.destination then
+        local now = U().nowMs()
+        if now - floor.startedAt >= STORAGE_SURVEY_MS then
+            -- A physical approach can outlast the survey. After a failed walk,
+            -- give overflow one bounded turn without picking that floor again.
+            if not floor.rejectedTiles or floor.overflowOnly then return nil, "camp_overflow_unavailable" end
+            floor.overflowOnly, floor.startedAt = true, now
+            floor.tripFloorTiles, floor.overflowSurvey, floor.navigationChoice = nil, nil, nil
+        end
+        local kind = SC.Logistics.isTrash(item) and "trash_pile" or "sorting_floor"
+        local destination, why, route = SC.FloorSort.overflowDestination(actor, floor, kind)
+        if not destination then return nil, why or "camp_overflow_unavailable" end
+        floor.destination, floor.interactionRouteReceipt = destination, route
+    end
+    return floor
+end
+
+local function dropTripItem(record, actor, state, floor, row, item, source, forage, route)
+    local destination = floor.destination
+    local function validate()
+        if call(item, "getContainer") ~= source or not sourceWithin(source, U().inventory(actor))
+            or call(item, "getWorldItem") ~= nil
+            or protectedTripItem(actor, item) then return false, "logistics_item_reserved" end
+        if not SC.FloorSort.canDropTripCargo(actor, destination, item) then
+            return false, "camp_overflow_unavailable"
+        end
+        local _, _, why = selectStorage(actor, item, state, nil, false,
+            forage, record.supplyCategory, true, route)
+        if not canOverflow(why) then return false, "overflow_storage_changed" end
+        local x, y, z = U().position(destination.square)
+        row.destination = { kind = destination.kind, zoneId = destination.zoneId, x = x, y = y, z = z }
+        if destination.kind == "sorting_floor" then
+            SC.FloorSort.noteTripDrop(item, deliveryCategory(item, record.supplyCategory), true)
+        end
+        return true
+    end
+    local handled, why = SC.Logistics.dropTripCargo(actor, floor, item, source, destination, validate)
+    if handled and why == "surplus_dropped" then
+        finishTripDrop(record, row, item)
+        clearTripFloor(actor, state)
+        state.storageRoutes[row.id] = nil
+        return true, "expedition_supply_dropped"
+    end
+    if handled and floor.transaction and floor.transaction.phase == "approach"
+        and approachTimedOut(state, actor, { id = destination.zoneId }, row) then
+        handled, why = false, "expedition_storage_approach_timeout"
+    end
+    if not handled then
+        if row.destination and call(item, "getContainer") == source
+            and U().inventoryContains(source, item) and call(item, "getWorldItem") == nil then
+            SC.FloorSort.noteTripDrop(item, nil)
+            row.destination = nil
+        end
+        if destination.marked and (accessFailure(why) or why == "camp_overflow_unavailable"
+            or why == "expedition_storage_approach_timeout"
+            or type(why) == "string" and string.sub(why, 1, 19) == "recovery_exhausted:") then
+            SC.Logistics.cancelTripDrop(actor, floor, why)
+            floor.rejectedTiles = floor.rejectedTiles or {}
+            floor.rejectedTiles[U().squareKey(destination.square)] = true
+            floor.destination, floor.interactionRouteReceipt, state.deliveryApproach = nil, nil, nil
+            row.reason = safeReason(why)
+            return true, "storage_route_pending"
+        end
+        clearTripFloor(actor, state, why)
+        state.floorReceipts[row.id] = nil
+        if why ~= "overflow_storage_changed" then state.storageRoutes[row.id] = nil end
+        deferReceipt(state, row, why == "overflow_storage_changed" and 0 or 30000)
+    end
+    row.reason = safeReason(why)
+    return handled, why
+end
+
 local function deliverItem(record, actor, state, row, item, source, kind, tripType)
     local home, forage = tripType == homeType, tripType == forageType
     local wood = tripType == woodType and record.version == 2
+    local floorAllowed = tripType.integration.floorCargo and SC.FloorSort and SC.Logistics
+        and SC.Logistics.dropTripCargo
+    local route = floorAllowed and storageRouteFor(state, row) or nil
+    if row.reason == "camp_overflow_full" then row.reason = nil end
     if state.currentReceiptId ~= row.id then
+        clearTripFloor(actor, state, "expedition_receipt_changed")
         state.deliveryApproach, state.visualAt, state.storageVisualToken = nil, nil, nil
         state.woodDrop = nil
         if home then state.homeStorage, state.navigationChoice = nil, nil end
@@ -1966,7 +2258,15 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
     else row.carrierId = U().idOf(actor) end
     row.carrierName = kind and "Car trunk"
         or memberFor(record, actor).name
-    local storage, container, why
+    if tripType.integration.floorCargo and protectedTripItem(actor, item) then
+        clearTripFloor(actor, state, "logistics_item_reserved")
+        if route then state.storageRoutes[row.id] = nil end
+        if row.destination then SC.FloorSort.noteTripDrop(item, nil) end
+        row.destination = nil
+        row.released, row.reason = true, "logistics_item_reserved"
+        return true, row.reason
+    end
+    local storage, container, why, floor
     if wood then
         if kind ~= "trunk" then
             if state.woodDrop then
@@ -1983,11 +2283,34 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
                 end
             end
         end
+    elseif floorAllowed and state.floor and state.floor.transaction then
+        return dropTripItem(record, actor, state, state.floor, row, item, source, forage, route)
     else
         storage, container, why = selectStorage(actor, item, state,
-            home and row or nil, kind == "trunk", forage, record.supplyCategory)
+            home and row or nil, kind == "trunk", forage, record.supplyCategory, false, route)
+        if floorAllowed and canOverflow(why) then
+            state.floorReceipts = state.floorReceipts or {}
+            if not state.floorReceipts[row.id] then
+                -- Give every shelf delivery for this carrier its turn before
+                -- approaching a floor with any of the remaining receipts.
+                state.floorReceipts[row.id] = true
+                row.reason = why
+                return true, why
+            end
+            floor, why = tripFloorDestination(actor, state, row, item)
+            if not floor and (why == "camp_overflow_unavailable" or why == "camp_overflow_full") then
+                clearTripFloor(actor, state, why)
+                state.floorReceipts[row.id] = nil
+                state.storageRoutes[row.id] = nil
+                row.reason = why
+                deferReceipt(state, row, 30000)
+                return false, why
+            end
+        elseif state.floor then
+            clearTripFloor(actor, state, "overflow_storage_changed")
+        end
     end
-    if not storage and not (wood and kind == "trunk") then
+    if not storage and not floor and not (wood and kind == "trunk") then
         if why == "storage_route_pending" then
             if home then row.reason = why end
             return true, why
@@ -2034,6 +2357,7 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
     if wood then
         return depositWoodDelivery(record, actor, state, storage, container, item, source, row)
     end
+    if floor then return dropTripItem(record, actor, state, floor, row, item, source, forage, route) end
     local inventory = U().inventory(actor)
     if source ~= inventory then
         state.deliveryApproach = nil
@@ -2057,17 +2381,24 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
             return false, row.reason
         end
         row.stored, row.storageId, row.reason = true, storage.id, nil
+        if row.destination then SC.FloorSort.noteTripDrop(item, nil) end
+        row.destination = nil
         locationCache[record] = nil
         state.visualAt = nil
         state.deliveryApproach = nil
         if home then state.homeStorage, state.navigationChoice = nil, nil end
+        if route then state.storageRoutes[row.id] = nil end
         return true, "expedition_supply_stored"
     end
     if moved == true and reason == "base_storage_looting" then
         state.deliveryApproach = nil
     elseif moved == true and approachTimedOut(state, actor, storage, row) then
-        state.blockedStorage = state.blockedStorage or {}
-        state.blockedStorage[storage.id] = U().nowMs() + 15000
+        if route then
+            shelfApproachFailed(state, route, actor, storage, "expedition_storage_approach_timeout")
+        else
+            state.blockedStorage = state.blockedStorage or {}
+            state.blockedStorage[storage.id] = U().nowMs() + 15000
+        end
         state.deliveryApproach = nil
         row.reason = "expedition_storage_approach_timeout"
         deferReceipt(state, row, 2500)
@@ -2077,8 +2408,12 @@ local function deliverItem(record, actor, state, row, item, source, kind, tripTy
     if moved ~= true then
         state.deliveryApproach = nil
         if accessFailure(reason) then
-            state.blockedStorage = state.blockedStorage or {}
-            state.blockedStorage[storage.id] = U().nowMs() + 15000
+            if route then
+                shelfApproachFailed(state, route, actor, storage, reason)
+            else
+                state.blockedStorage = state.blockedStorage or {}
+                state.blockedStorage[storage.id] = U().nowMs() + 15000
+            end
         end
         deferReceipt(state, row, 2500)
     end
@@ -2127,6 +2462,13 @@ function Integration.update(record, actor)
         if itemForWorker(record, actor, state) then return true, reason end
     end
     return handled, reason
+end
+
+function Integration.cancelFloorDelivery(actor, reason)
+    local bucket = states[actor]
+    for _, id in ipairs(bucket and bucket.order or {}) do
+        clearTripFloor(actor, bucket.byId[id], reason)
+    end
 end
 
 function Integration.reset()

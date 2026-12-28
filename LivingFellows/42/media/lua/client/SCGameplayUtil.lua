@@ -1029,6 +1029,35 @@ function U.isSquareFree(square)
     return U.squareStaticBlocker(square) == nil
 end
 
+-- An indoor corner can be clear at its centre yet have no way back out.
+-- A companion can squeeze past a shelf diagonally, but the return route
+-- needs a clear cardinal leg. Only reject proven static enclosures.
+local exitOffsets = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+
+function U.isBoxedInByFurniture(square)
+    local topology = SC.Topology
+    if not square or not topology or not topology.barrierBetween
+        or not U.call(square, "getRoom") then return false end
+    local x, y, z = U.position(square)
+    if not x then return false end
+    local furniture = false
+    for _, offset in ipairs(exitOffsets) do
+        local nextSquare = U.gridSquare(x + offset[1], y + offset[2], z)
+        if not nextSquare then return false end
+        if U.edgeBlocked(square, nextSquare) then
+            -- Doors, windows and other traversals keep their ordinary policy.
+            local _, kind = topology.barrierBetween(square, nextSquare)
+            if kind ~= "blocked" then return false end
+        elseif U.squareOccupyingObject(nextSquare) ~= nil then
+            if U.call(nextSquare, "HasStairs") then return false end
+            furniture = true
+        elseif not U.call(nextSquare, "isSolid") and not U.call(nextSquare, "isSolidTrans") then
+            return false
+        end
+    end
+    return furniture and not (topology.squareHasStairs and topology.squareHasStairs(square))
+end
+
 -- Keep faction, encounter and restore placement in lockstep with the native
 -- bridge's SCBridge.validSpawnSquare contract.  isSquareFree() is a movement
 -- convenience check; it deliberately does not prove that a native actor may
@@ -1903,9 +1932,24 @@ function U.transferItem(source, destination, item)
     return U.transferItemVerified(source, destination, item)
 end
 
+-- Resolve a failed link read before rolling back an exact cargo drop. The
+-- engine can place the item and then fail to return the wrapper to Lua.
+local function droppedWorldItem(square, item)
+    local list = U.call(square, "getWorldObjects")
+    local count = SC.NativeList.checkedSize(list)
+    if not count or count > 4096 then return nil, false end
+    for index = 0, count - 1 do
+        local wrapper = SC.NativeList.get(list, index)
+        local value = U.call(wrapper, "getItem")
+        if not value then return nil, false end
+        if value == item then return wrapper, true end
+    end
+    return nil, true
+end
+
 -- Transactional ground drop. The item is restored to its source if the world
 -- object cannot be created, so load shedding can never silently delete gear.
-function U.dropItem(source, square, item, xOffset, yOffset, zOffset)
+function U.dropItem(source, square, item, xOffset, yOffset, zOffset, verifyWorld)
     if not source or not square or not item or not U.inventoryContains(source, item)
         or anyFeatureHook(featureHooks.dropGuard, item) then
         return false, "invalid_drop"
@@ -1914,7 +1958,12 @@ function U.dropItem(source, square, item, xOffset, yOffset, zOffset)
         return false, "home_finish_busy"
     end
     local removeResult, removeCalled = U.call(source, "Remove", item)
-    local removed = removeCalled and removeResult ~= false and not U.inventoryContains(source, item)
+    local removed
+    if verifyWorld then
+        removed = U.containerContainsIdentity(source, item) == false
+    else
+        removed = removeCalled and removeResult ~= false and not U.inventoryContains(source, item)
+    end
     if not removed then return false, "drop_remove_failed" end
     U.touchInventoryIndex(source)
     local addedItem, added = U.call(square, "AddWorldInventoryItem", item,
@@ -1926,7 +1975,21 @@ function U.dropItem(source, square, item, xOffset, yOffset, zOffset)
         -- returns the InventoryItem and exposes the wrapper through getWorldItem.
         if addedItem ~= item then worldItem = addedItem end
     end
-    if added and addedItem ~= nil and worldItem ~= nil then return true, worldItem end
+    if verifyWorld and not worldItem then
+        local inspected
+        worldItem, inspected = droppedWorldItem(square, item)
+        if not inspected then return false, "drop_world_unverified" end
+    end
+    if verifyWorld and worldItem then
+        local present = U.worldItemPresent(square, worldItem)
+        if present == true then return true, worldItem end
+        -- The native call can mutate the tile before reporting failure.
+        -- Only roll back once the exact wrapper is known to be absent.
+        if present == nil then return false, "drop_world_unverified" end
+        if linked then U.call(item, "setWorldItem", nil) end
+    elseif added and addedItem ~= nil and worldItem ~= nil then
+        return true, worldItem
+    end
     U.addItem(source, item)
     return false, "drop_world_add_failed"
 end

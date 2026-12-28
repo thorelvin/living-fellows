@@ -5,6 +5,8 @@
 -- watches: they should go on until their packs are full and bring it all home.
 local Probe = {}
 local STOCK = { "Base.TinnedBeans", "Base.CannedCorn", "Base.NailsBox", "Base.TinnedBeans", "Base.TinnedSoup" }
+local OVERFLOW_STOCK = { "Base.TinnedBeans", "Base.NailsBox", "Base.Hammer",
+    "Base.Screwdriver", "Base.Rope", "Base.WeldingMask" }
 
 local function quiet(H, U, record)
     local list = getCell():getZombieList()
@@ -61,28 +63,97 @@ local function choosePlace(H, SC, U)
 end
 
 local function shelves(H, SC, U)
-    local free, base = {}, SC.BaseLife.active()
+    local free, seen, base = {}, {}, SC.BaseLife.active()
+    local overflow = H.config.fill_packs_overflow == "true"
     base.storages = {}
+    if overflow then
+        for index = #base.zones, 1, -1 do
+            local zone = base.zones[index]
+            if zone.kind == "sorting_floor" then
+                local removed, why = SC.BaseLife.removeZone(zone.id)
+                if not removed then return nil, why end
+            end
+        end
+    end
     for _, zone in ipairs(base.zones or {}) do
         if zone.kind == "area" then
             for _, row in ipairs(cupboards({ x = zone.x1, y = zone.y1, x2 = zone.x2, y2 = zone.y2 }, U)) do
                 local container = row.container
-                if #free < 6 and zone.z == 0
+                if #free < 6 and zone.z == 0 and not seen[container]
                     and container:getEffectiveCapacity(H.player) - container:getCapacityWeight() > 12 then
+                    seen[container] = true
                     free[#free + 1] = row
                 end
             end
         end
     end
     -- A camp with a shelf for everything a search crew may bring.
-    local kinds = { "food", "construction", "tools", "general", "clothing", "food" }
+    local kinds = overflow and { "food", "construction", "food", "construction", "food", "construction" }
+        or { "food", "construction", "tools", "general", "clothing", "food" }
+    local markedKinds, count = {}, 0
     for index, row in ipairs(free) do
         local category = kinds[index]
         local marked, storage = SC.BaseLife.registerStorage(row.object, category, row.container)
+        if marked then markedKinds[category], count = true, count + 1 end
         print("SC_REAL_SANDBOX|FILL_PACKS|shelf category=" .. category .. " marked=" .. tostring(marked)
             .. " id=" .. tostring(type(storage) == "table" and storage.id or storage))
     end
-    return #free
+    if overflow and not (markedKinds.food and markedKinds.construction) then
+        return nil, "fixture needs both Food and Construction storage"
+    end
+    return count
+end
+
+local function exactOverflowDelivery(SC, U, fixture, delivery, receipts)
+    local seen, pending, packed = {}, {}, 0
+    local base = SC.BaseLife.active()
+    for _, row in ipairs(delivery.items) do pending[row.id] = row end
+    local valid = true
+    for _, receipt in ipairs(receipts) do
+        local row = pending[receipt.id]
+        if not row or row.itemType ~= receipt.itemType then valid = false end
+    end
+    local function record(item, storageId, overflow)
+        local id = U.itemStableId(item, false)
+        local row = pending[id]
+        if not row then return true end
+        if seen[id] or U.itemType(item) ~= row.itemType then return false end
+        seen[id] = true
+        local destination = row.destination
+        if overflow then
+            return row.released and not row.stored and destination and destination.kind == "sorting_floor"
+                and destination.zoneId == overflow.id and destination.x == overflow.x1
+                and destination.y == overflow.y1 and destination.z == overflow.z
+        end
+        return row.stored and row.storageId == storageId
+    end
+    for _, member in ipairs(fixture.crew) do
+        for _, item in ipairs(U.inventoryItemsDeep(U.inventory(member.actor), 2048, 64)) do
+            if pending[U.itemStableId(item, false)] then packed = packed + 1 end
+        end
+    end
+    for _, storage in ipairs(SC.BaseLife.storageRows()) do
+        local container = SC.BaseLife.resolveContainer(storage)
+        for _, item in ipairs(U.inventoryItems(container, 2048)) do
+            if not record(item, storage.id) then valid = false end
+        end
+    end
+    for _, overflow in ipairs(base and base.zones or {}) do
+        if overflow.lootOverflow then
+            local square = U.gridSquare(overflow.x1, overflow.y1, overflow.z)
+            local objects = square and square:getWorldObjects()
+            local size = objects and objects:size()
+            if not size or size > 4096 then return false, packed end
+            for index = 0, size - 1 do
+                local wrapper = objects:get(index)
+                local item = wrapper and wrapper:getItem()
+                if not item or not record(item, nil, overflow) then valid = false end
+            end
+        end
+    end
+    local found = 0
+    for _ in pairs(seen) do found = found + 1 end
+    return valid and packed == 0 and found == #delivery.items, packed
 end
 
 local function watchDelivery(SC, fixture)
@@ -108,7 +179,39 @@ local function watchDelivery(SC, fixture)
         return handled, reason, extra
     end
     fixture.trace = trace
-    fixture.stopTrace = function() I.wants, I.update = wants, update end
+    local previousRouteTrace = I.traceStorageRoutes
+    I.traceStorageRoutes = true
+    fixture.stopTrace = function()
+        I.wants, I.update, I.traceStorageRoutes = wants, update, previousRouteTrace
+    end
+end
+
+local function logStorageRoute(integration, delivery, member, elapsed)
+    if not integration.storageRouteProgress then return end
+    local route, receipt = integration.storageRouteProgress(delivery, member.actor)
+    if not route then return end
+    local shelves, rejections = {}, {}
+    for _, shelf in ipairs(route.shelves or {}) do
+        local sides = {}
+        for _, side in ipairs(shelf.sides) do
+            sides[#sides + 1] = string.format("%d,%d,%d:%s%s", side.x, side.y, side.z,
+                side.access, side.blocker and "/" .. side.blocker or "")
+        end
+        shelves[#shelves + 1] = string.format("%s@%s targets=%d sides=[%s]",
+            shelf.id, shelf.square, shelf.targets, table.concat(sides, " "))
+    end
+    for reason, count in pairs(route.rejections or {}) do
+        rejections[#rejections + 1] = tostring(reason) .. "=" .. tostring(count)
+    end
+    table.sort(rejections)
+    print(string.format("SC_REAL_SANDBOX|FILL_PACKS|%dms delivery=true storageRoute carrier=%s receipt=%s"
+        .. " origin=%s starts=%d restarts=%d candidates=%d batch=%s receiptMs=%s surveyMs=%s idleMs=%s nodes=%d/1800"
+        .. " progress=%d sliceMs=%s yield=%s search=%s result=%s rejections=[%s] shelves=[%s]",
+        elapsed, member.id, receipt, tostring(route.origin), route.starts or 0, route.restarts or 0,
+        route.candidates or 0, tostring(route.batch), tostring(route.receiptAge), tostring(route.age),
+        tostring(route.idle), route.expanded or 0,
+        route.progress or 0, tostring(route.sliceMs), tostring(route.yield), tostring(route.searchReason), tostring(route.result),
+        table.concat(rejections, " "), table.concat(shelves, " | ")))
 end
 
 local function logDelivery(SC, U, fixture, delivery, elapsed)
@@ -144,6 +247,7 @@ local function logDelivery(SC, U, fixture, delivery, elapsed)
             tostring(camp), tostring(reach), carried, returned, tostring(senses.threatCount),
             tostring(decision.current), tostring(decision.intent), tostring(trace.ready), tostring(trace.polledAt),
             tostring(trace.handled), tostring(trace.reason), tostring(trace.updatedAt))
+        if delivery then logStorageRoute(SC.ExpeditionIntegration, delivery, member, elapsed) end
     end
     print("SC_REAL_SANDBOX|FILL_PACKS|" .. elapsed .. "ms delivery=" .. tostring(delivery ~= nil)
         .. " " .. table.concat(crew, " | ") .. " receiptReasons=" .. table.concat(unresolved, ","))
@@ -174,9 +278,18 @@ function Probe.step(H, current, check, result, setPhase)
             return
         end
         quiet(H, U, crew)
-        local shelfCount = shelves(H, SC, U)
+        local shelfCount, why = shelves(H, SC, U)
+        if not shelfCount then
+            result("FAIL", "fill_packs_fixture", tostring(why))
+            setPhase("finish", current)
+            return
+        end
+        local overflow = H.config.fill_packs_overflow == "true"
         for index, row in ipairs(site.rows) do
-            for _ = 1, 6 do row.container:AddItem(STOCK[(index - 1) % #STOCK + 1]) end
+            for n = 1, 6 do
+                local item = overflow and OVERFLOW_STOCK[n] or STOCK[(index - 1) % #STOCK + 1]
+                row.container:AddItem(item)
+            end
             row.container:setExplored(true)
         end
         for _, member in ipairs(crew) do
@@ -216,11 +329,16 @@ function Probe.step(H, current, check, result, setPhase)
     local debrief = not active and E.lastDebrief() or nil
     local delivery = debrief and debrief.integration
     local issued = delivery and delivery.tripId == fixture.trip
-    local stored = 0
-    for _, item in ipairs(issued and delivery.items or {}) do if item.stored then stored = stored + 1 end end
+    local stored, dropped = 0, 0
+    local overflow = H.config.fill_packs_overflow == "true" and H.config.fill_packs_off ~= "true"
+    for _, item in ipairs(issued and delivery.items or {}) do
+        if item.stored then stored = stored + 1
+        elseif item.released and item.destination then dropped = dropped + 1 end
+    end
     local line = "phase=" .. tostring(scout and scout.phase or active and "manual" or "home")
         .. " acquired=" .. tostring(search and #search.acquisitions) .. " end=" .. tostring(search and search.endReason
-            or debrief and debrief.endReason) .. " stored=" .. stored .. " loads=" .. table.concat(loads, ", ")
+            or debrief and debrief.endReason) .. " stored=" .. stored .. " floor=" .. dropped
+        .. " loads=" .. table.concat(loads, ", ")
     if line ~= fixture.line then
         print("SC_REAL_SANDBOX|FILL_PACKS|" .. elapsed .. "ms " .. line)
         fixture.line = line
@@ -228,13 +346,22 @@ function Probe.step(H, current, check, result, setPhase)
     if search and #search.acquisitions > (fixture.most or 0) then fixture.most = #search.acquisitions end
     if not active then
         local receipts = debrief and debrief.acquisitions or {}
-        local home = issued and #receipts > 0 and stored == #delivery.items and #delivery.items == #receipts
+        local home = issued and #receipts > 0 and stored + (overflow and dropped or 0) == #delivery.items
+            and #delivery.items == #receipts
+        local packed
+        if overflow and issued and (home or elapsed > 720000) then
+            local exact
+            exact, packed = exactOverflowDelivery(SC, U, fixture, delivery, receipts)
+            home = home and exact and dropped > 0 and stored > 0
+        end
         if line ~= fixture.deliveryLine or elapsed >= (fixture.nextDeliveryLog or 0) then
             logDelivery(SC, U, fixture, issued and delivery or nil, elapsed)
             fixture.deliveryLine, fixture.nextDeliveryLog = line, elapsed + 5000
         end
         if not home and elapsed <= 720000 then return end
-        local cargoDetail = stored .. " of " .. #receipts .. " items on camp shelves after " .. elapsed .. "ms"
+        local cargoDetail = stored .. " shelved, " .. dropped .. " dropped, " .. #receipts
+            .. " acquired after " .. elapsed .. "ms"
+        if overflow then cargoDetail = cargoDetail .. ", " .. tostring(packed) .. " receipts in packs" end
         local endDetail = "ended with " .. tostring(debrief and debrief.endReason) .. " after " .. #receipts .. " items"
         if H.config.fill_packs_off == "true" then
             check("fill_packs_stopped_at_quantity", #receipts == 1 and debrief.endReason == "quantity_met", endDetail)

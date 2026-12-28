@@ -1185,10 +1185,11 @@ do
 end
 
 local routeScenario = 0
-local function siteRouteScenario(name, run)
+local function siteRouteScenario(name, run, siteY)
     routeScenario = routeScenario + 1
     if SC_TEST_SITE_ROUTE_CASE and SC_TEST_SITE_ROUTE_CASE ~= name then return end
-    local x, y = 45, routeScenario * 8
+    local x, y = 45, siteY or routeScenario * 8
+    if y > 54 then y = 48 - y end -- Keep fixture tiles inside the loaded grid.
     local site = { buildingId = string.format("%d:%d:%d:%d", x, y, x + 4, y + 1), x = x + 2, y = y, z = 0 }
     local navigation, expedition, places = SC.Navigation, SC.Expedition, SC.ExpeditionPlaces
     local select, targets, locked, request = navigation.selectInteraction, navigation.interactionTargets,
@@ -1214,7 +1215,7 @@ local function siteRouteScenario(name, run)
         local square = f.cell:getGridSquare(x + offset, y, 0)
         return f.containerObject(square, nails(1))
     end
-    run(worker, shelf, failures)
+    run(worker, shelf, failures, targets)
     SC.Encounter.reset(worker)
     SC.Expedition, SC.ExpeditionPlaces = expedition, places
     navigation.selectInteraction, navigation.interactionTargets, navigation.behindLockedDoor, navigation.requestAny =
@@ -1399,6 +1400,241 @@ siteRouteScenario("mixed-mode", function(worker, shelf)
         "discarding the legacy selection releases its old container reservation")
     SC.Encounter.reset(claimant)
 end)
+
+siteRouteScenario("boxed-corner", function(worker, shelf, failures, contactTargets)
+    local source, owner = shelf(3)
+    local origin, x, y = worker.square, owner.square.x, owner.square.y
+    local function tile(dx, dy) return f.cell:getGridSquare(x + dx, y + dy, 0) end
+    local west, south, east = tile(-1, 0), tile(0, 1), tile(1, 0)
+    west.room, east.room = { name = "stockroom" }, { name = "stockroom" }
+    -- Both sides have two walls and the cupboard. Only west has a second shelf.
+    west.blocked[tile(-2, 0)], west.blocked[tile(-1, -1)] = true, true
+    east.blocked[tile(2, 0)], east.blocked[tile(1, -1)] = true, true
+    f.containerObject(tile(-1, 1), {})
+    local admitted = {}
+    for _, square in ipairs(contactTargets(worker, owner, { requireDirectAccess = true })) do
+        admitted[square] = true
+    end
+    check(admitted[west] and admitted[south] and admitted[east],
+        "the sealed corner, surveyed stand and one-exit aisle all have direct shelf contact")
+    local navigation, attempts, sole = SC.Navigation, 0, false
+    local bystander = f.actor("crowded-stand", x, y + 1, {})
+    navigation.interactionTargets = function()
+        if sole then return { west } end
+        return { west, south, east }
+    end
+    navigation.selectInteraction = function(_, survey, _, rows)
+        check(#rows == 1 and rows[1].container == source, "the route survey selects the cupboard")
+        return rows[1], "selected", { ownerState = survey, endpoint = south, container = source,
+            expeditionScavenge = true }
+    end
+    navigation.requestAny = function(actor, targets, _, intent)
+        attempts = attempts + 1
+        local receipt = intent.interactionRouteReceipt
+        check(receipt and receipt.endpoint == south and receipt.boundToken == intent.supervisorToken,
+            "the verified stand stays bound to this search")
+        check(#targets == 2 and targets[1] == south and targets[2] == east,
+            "the sealed corner is never offered as a search fallback on request " .. attempts)
+        if attempts == 1 then
+            receipt.used = true
+            return true, "moving", south
+        end
+        local free = navigation._preferUnclaimedGoals(actor, targets, { player = { actor = bystander } })
+        check(#free == 1 and free[1] == east, "a crowded survey stand leaves the one-exit aisle available")
+        return true, "moving", east
+    end
+    for _ = 1, 30 do
+        tick(worker)
+        if attempts == 2 then break end
+    end
+    check(attempts == 2 and #failures == 0, "the same search continues after route adoption")
+    worker.square = west
+    tick(worker)
+    local task = SC.Encounter.peek(worker).task
+    check(attempts == 2 and task and task.phase == "settle",
+        "a companion already beside the cupboard keeps direct contact")
+    worker.square, sole = origin, true
+    tick(worker)
+    check(attempts == 2 and not SC.Encounter.peek(worker).task and not SC.ActionSupervisor.current(worker),
+        "losing all usable approaches retires the search without starting another route")
+end)
+
+-- A second shelf can close the last exit after the survey chose this side.
+for _, timing in ipairs({ "before", "after" }) do
+    siteRouteScenario("boxed-" .. timing .. "-handoff", function(worker, shelf, failures)
+        local source, owner = shelf(3)
+        local x, y = owner.square.x, owner.square.y
+        local west, south = f.cell:getGridSquare(x - 1, y, 0), f.cell:getGridSquare(x, y + 1, 0)
+        west.room = { name = "stockroom" }
+        west.blocked[f.cell:getGridSquare(x - 2, y, 0)] = true
+        west.blocked[f.cell:getGridSquare(x - 1, y - 1, 0)] = true
+        local receipt, requests = nil, 0
+        local function closeExit()
+            f.containerObject(f.cell:getGridSquare(x - 1, y + 1, 0), {})
+            check(U.isBoxedInByFurniture(west), "the new shelf closes the last exit")
+        end
+        SC.Navigation.interactionTargets = function() return { west, south } end
+        SC.Navigation.selectInteraction = function(_, survey, _, rows)
+            check(not U.isBoxedInByFurniture(west), "the surveyed side starts with an open exit")
+            receipt = { ownerState = survey, endpoint = west, container = source, expeditionScavenge = true }
+            if timing == "before" then closeExit() end
+            return rows[1], "selected", receipt
+        end
+        SC.Navigation.requestAny = function(_, targets, _, intent)
+            requests = requests + 1
+            check(timing == "after", "an unused route to a newly sealed stand must be retired before movement")
+            if requests == 1 then
+                check(intent.interactionRouteReceipt == receipt and targets[1] == west,
+                    "the open aisle can adopt the verified route")
+                receipt.used = true
+                closeExit()
+                return true, "moving", west
+            end
+            check(#targets == 1 and targets[1] == south, "a used route drops its newly sealed endpoint")
+            return true, "moving", south
+        end
+        for _ = 1, 30 do
+            tick(worker)
+            if receipt then break end
+        end
+        check(receipt and #failures == 0, "a changing aisle reaches the survey without failing the search")
+        if timing == "before" then
+            check(requests == 0 and not SC.Encounter.peek(worker).task and not SC.ActionSupervisor.current(worker),
+                "the stale handoff releases its action")
+        else
+            tick(worker)
+            check(requests == 2 and SC.Encounter.peek(worker).task.container == source,
+                "an available alternate keeps the original search")
+        end
+    end)
+end
+
+-- A teammate may occupy every standing tile either at handoff or later.
+-- Keep the same-floor Search retry local to its owner and the current pass.
+siteRouteScenario("crowded-stands", function(worker, shelf, failures)
+    local source, owner = shelf(3)
+    local stand = f.cell:getGridSquare(owner.square.x - 1, owner.square.y, 0)
+    local other = f.actor("crowded-worker", stand.x, stand.y, {})
+    local shared = f.cell:getGridSquare(owner.square.x + 1, owner.square.y, 0)
+    f.actor("worker-at-shared-stand", shared.x, shared.y, {})
+    local navigation, surveys, requests = SC.Navigation, 0, 0
+    navigation.interactionTargets = function() return { stand, shared } end
+    navigation.selectInteraction = function(_, survey, _, rows)
+        surveys = surveys + 1
+        return rows[1], "selected", { ownerState = survey, endpoint = stand, container = source,
+            expeditionScavenge = true }
+    end
+    navigation.requestAny = function(actor, targets, _, intent)
+        requests = requests + 1
+        local receipt = intent.interactionRouteReceipt
+        check(not U.movingBlocker(stand, actor), "an occupied stand cannot start a Search movement")
+        check(targets[1] == stand and receipt and receipt.boundToken == intent.supervisorToken,
+            "a cleared stand is used with a fresh bound receipt")
+        receipt.used = true
+        return true, "moving", stand
+    end
+    for _ = 1, 30 do tick(worker) if surveys > 0 then break end end
+    local state = SC.Encounter.peek(worker)
+    local access = state.siteRouteAccess
+    check(surveys == 1 and requests == 0 and not state.task and not SC.ActionSupervisor.current(worker),
+        "a busy stand releases the Search action before adoption")
+    check(access and not access.routeFailures[source] and not state.visited[source] and #failures == 0,
+        "temporary occupancy is not a hard handoff failure")
+    check(access.deferred[source] and access.deferred[source] >= f.clock + 1000,
+        "occupied stand retries wait for the ordinary deferred pass")
+    for _ = 1, 8 do tick(worker) end
+    check(surveys == 1, "a short crowd does not restart the survey on every tick")
+    stand.moving = {}
+    other.square = f.cell:getGridSquare(stand.x, stand.y + 1, 0)
+    other.square.moving = { other }
+    for _ = 1, 30 do tick(worker) if requests > 0 then break end end
+    check(surveys == 2 and requests == 1 and state.task and state.task.container == source and #failures == 0,
+        "the deferred Search resumes once a teammate leaves")
+    other.square.moving = {}
+    other.square, stand.moving = stand, { other }
+    tick(worker)
+    check(requests == 1 and not state.task and not SC.ActionSupervisor.current(worker)
+        and not state.visited[source] and not access.routeFailures[source],
+        "another worker on the adopted route releases it without a hard failure")
+    for _ = 1, 40 do tick(worker) end
+    check(surveys == 2 and requests == 1 and #failures == 1 and failures[1].reason == "no_interaction_targets",
+        "an exhausted crowded pass rotates once without a retry storm")
+    stand.moving = {}
+    other.square = f.cell:getGridSquare(stand.x, stand.y + 1, 0)
+    other.square.moving = { other }
+    f.clock = f.clock + 30001
+    for _ = 1, 30 do tick(worker) if requests == 2 then break end end
+    check(requests == 2 and state.task and state.task.container == source,
+        "a cleared stand is still reachable in the next Search pass")
+end, 20) -- Positive coordinates exercise the selected-building cursor.
+
+siteRouteScenario("crowded-crossing", function(worker, shelf, failures)
+    local source, owner = shelf(3)
+    local stand = f.cell:getGridSquare(owner.square.x - 1, owner.square.y, 0)
+    f.actor("stand-crossing", stand.x, stand.y, {})
+    local navigation, requests = SC.Navigation, 0
+    local peek, traversal = navigation.peek, SC.NativeTraversalActions
+    navigation.interactionTargets = function() return { stand } end
+    navigation.selectInteraction = function(_, survey, _, rows)
+        return rows[1], "selected", { ownerState = survey, endpoint = stand, container = source,
+            expeditionScavenge = true }
+    end
+    navigation.requestAny = function()
+        requests = requests + 1
+        return true, "moving", stand
+    end
+    navigation.peek = function(actor)
+        if actor == worker then return { nativeLease = {} } end
+        return peek(actor)
+    end
+    for _ = 1, 20 do tick(worker) if requests > 0 then break end end
+    navigation.peek = peek
+    check(requests == 1 and SC.ActionSupervisor.current(worker),
+        "an active native lease stays under navigation control")
+    SC.NativeTraversalActions = { activityStatus = function() return "active" end }
+    tick(worker)
+    SC.NativeTraversalActions = traversal
+    check(requests == 2 and SC.ActionSupervisor.current(worker),
+        "an active crossing stays under navigation control")
+    tick(worker)
+    check(requests == 2 and not SC.ActionSupervisor.current(worker) and #failures == 0,
+        "the crowded stand is deferred only after the crossing ends")
+    local access = SC.Encounter.peek(worker).siteRouteAccess
+    stand.moving = {}
+    worker.square.room = { name = "next room" }
+    tick(worker)
+    check(not access.crowded[source] and #failures == 0,
+        "a new room drops the old crowd report")
+end, 28)
+
+siteRouteScenario("crowded-recovered", function(worker, shelf, failures)
+    local source, owner = shelf(3)
+    local stand = f.cell:getGridSquare(owner.square.x - 1, owner.square.y, 0)
+    f.actor("stand-cleared", stand.x, stand.y, {})
+    local navigation, surveys = SC.Navigation, 0
+    navigation.interactionTargets = function() return { stand } end
+    navigation.selectInteraction = function(_, survey, _, rows)
+        surveys = surveys + 1
+        return rows[1], "selected", { ownerState = survey, endpoint = stand, container = source,
+            expeditionScavenge = true }
+    end
+    navigation.requestAny = function(actor, _, _, intent)
+        check(not U.movingBlocker(stand, actor), "no movement until the second worker leaves")
+        intent.interactionRouteReceipt.used = true
+        actor.square, actor.forwardX, actor.forwardY = stand, 1, 0
+        return true, "moving", stand
+    end
+    for _ = 1, 30 do tick(worker) if surveys > 0 then break end end
+    local access = SC.Encounter.peek(worker).siteRouteAccess
+    check(access.crowded[source] and #failures == 0, "the first deferral records the busy source only")
+    stand.moving = {}
+    animate(worker)
+    check(not access.crowded[source] and #failures == 0,
+        "successful contact clears the unresolved crowd before the worker opens the cupboard")
+    complete(worker)
+    check(#worker.inventory.items == 1 and #source.items == 0 and surveys == 2 and #failures == 0,
+        "the recovered source transfers once without a blocked worker report")
+end, 36)
 
 U.move, SC.Dialogue.say = originalMove, originalDialogue
 SC_TEST_REPORT = "LOOT_HAUL_PASS checks=" .. f.checks()

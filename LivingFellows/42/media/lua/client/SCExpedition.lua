@@ -638,8 +638,11 @@ function debriefContext.validWork(value, requestValidator, receiptLimit)
         or not validPoint(value.destination)
         or not validPoint(value.returnPoint)
         or not requestValidator(value.request)
-        or not validReceipts(value.acquisitions, receiptLimit
-            or (value.request.fillPacks and PACK_RECEIPT_LIMIT or value.request.quantity))
+        -- Completed pack runs retain the active search's larger receipt budget.
+        -- A removed add-on can leave a historical category, never a pack run.
+        or not validReceipts(value.acquisitions,
+            value.request.fillPacks == true and not SC.StableValue.isAddonKind(value.request.category)
+                and PACK_RECEIPT_LIMIT or receiptLimit or value.request.quantity)
         or (value.forage ~= nil) ~= (value.request.category == TripKinds.byId("forage").category)
         or (value.forage and (not SC.ForageExpedition.copy(value.forage)
             or (value.forage.focus or "anything") ~= (value.request.focus or "anything")))
@@ -783,8 +786,8 @@ function Expedition.retryDelivery(tripId, receiptId)
     return false, "delivery_not_found"
 end
 
-local function validProgressReport(value)
-    return TripKinds.validProgressReport(value, validWorldHour)
+local function validProgressReport(value, scout)
+    return TripKinds.validProgressReport(value, validWorldHour, scout, validSearch)
 end
 
 local function copyProgressReport(value)
@@ -2997,7 +3000,7 @@ function Restore.validEnvelope(saved)
         or (saved.integration ~= nil and (not SC.ExpeditionIntegration
             or not SC.ExpeditionIntegration.valid(saved.integration)))
         or not validDeliveryList(saved.deliveries)
-        or not validProgressReport(saved.progressReport)
+        or not validProgressReport(saved.progressReport, saved.scout)
         or (saved.debrief ~= nil and not validDebrief(saved.debrief, true)))
 end
 

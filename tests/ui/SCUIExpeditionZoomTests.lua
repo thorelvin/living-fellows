@@ -194,6 +194,33 @@ assert(reportSignature ~= "expedition:idle" and counts == 2
     and earlier == 1,
     "the latest debrief and earlier unfinished delivery remain visible once")
 do
+    local ui, rows = LivingFellows.UI, older.summary.items
+    local text = ui.text
+    ui.text = function(key, ...)
+        if key == "UI_SC_Expedition_DeliveryItem" then return (select(4, ...)) end
+        return text(key, ...)
+    end
+    local function reportLines()
+        local detail = newDetail()
+        Planner.build(detail, newPanel(300))
+        return table.concat(detail.lines, "\n")
+    end
+    local reason = rows[1].reason
+    rows[1].reason = "camp_overflow_full"
+    assert(string.find(reportLines(), "UI_SC_HomeTrip_CargoOverflowFull", 1, true),
+        "the blocked expedition receipt uses the overflow warning")
+    rows[1].reason = reason
+    for n = 2, 19 do rows[n] = { stored = true, itemType = "Base.Nails" } end
+    rows[20] = { itemType = "Base.Hammer", reason = "camp_overflow_full" }
+    assert(string.find(reportLines(), "UI_SC_HomeTrip_CargoOverflowFull", 1, true),
+        "the debrief still explains a full overflow when only the last item is waiting")
+    for n = 20, 2, -1 do rows[n] = nil end
+    rows[1].released, rows[1].destination = true, { kind = "sorting_floor" }
+    assert(string.find(reportLines(), "UI_SC_Base_Zone_sorting_floor", 1, true),
+        "a dropped receipt identifies its actual floor")
+    rows[1].released, rows[1].destination, ui.text = nil, nil, text
+end
+do
     local returned = { kind = "search", request = { category = "food" },
         integration = { tripId = older.tripId, summary = older.summary },
         returnCamp = { id = "firehouse", core = { x = 8142, y = 11743, z = 0 } },

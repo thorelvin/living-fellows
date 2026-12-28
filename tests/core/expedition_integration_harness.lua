@@ -132,7 +132,7 @@ SC.BaseLife.isInside, T.reach = inside, nil
 local fullItem = T.item("full", "tools")
 a.inventory.items[#a.inventory.items + 1] = fullItem
 fullItem.container = a.inventory
-local general = T.storage("general-1", "general", {}, 4)
+local general = T.storage("general-1", "general", {}, 0)
 T.storages[1].container.capacity = 1
 mission.radioSession = "trip:2"
 local readyFood = T.item("ready-food", "food")
@@ -147,7 +147,7 @@ local blocked = I.create(mission)
 check(select(2, I.update(blocked, a)) == "matching_storage_full"
     and fullItem.container == a.inventory
     and #general.container.items == 0,
-    "full dedicated storage never falls back to general")
+    "an item waits when both the dedicated shelf and General are full")
 check(select(2, I.update(blocked, a)) == "expedition_supply_stored"
     and readyFood.container == T.storages[2].container
     and fullItem.container == a.inventory
@@ -179,9 +179,10 @@ mission.radioSession = "trip:3"
 mission.scout.search.acquisitions = { { id = "odd",
     itemType = odd.fullType, memberId = "a" } }
 local fallback = I.create(mission)
+general.container.capacity = 4
 check(select(2, I.update(fallback, a)) == "expedition_supply_stored"
     and odd.container == general.container,
-    "general is used only when dedicated category is unmarked")
+    "General accepts items whose dedicated category is unmarked")
 
 local fresh = T.item("fresh-produce", "food")
 fresh.fresh = true

@@ -6,9 +6,15 @@ local callbackOrigins = SC_TEST_TRIP_CALLBACK_COUNT()
 assert(callbackOrigins == 87, "the frozen callback origin coverage changed")
 
 local additions = {
-    ["expedition.2.integration"] = { rotateReceipts = true },
+    ["expedition.1.integration"] = { floorCargo = false },
+    ["expedition.2.integration"] = { rotateReceipts = true, floorCargo = true },
     ["expedition.2.plannerUI"] = { fillPacks = true },
-    ["expedition.3.integration"] = { rotateReceipts = true }, -- Fishing shares the Search delivery policy.
+    ["expedition.3.integration"] = { rotateReceipts = true, floorCargo = true }, -- Fishing shares Search's policy.
+    ["expedition.4.integration"] = { floorCargo = true },
+    ["expedition.5.integration"] = { floorCargo = false },
+    ["expedition.6.integration"] = { floorCargo = false },
+    ["expedition.7.integration"] = { floorCargo = false },
+    ["expedition.8.integration"] = { floorCargo = true },
 }
 
 -- The compared tables may differ as objects. Their alias relationships must

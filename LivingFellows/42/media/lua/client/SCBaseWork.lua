@@ -2000,16 +2000,25 @@ local function destinationsFor(job, item, actor, sourceId)
     return (storageDestinations(sortCategory(item, category), item, actor, sourceId))
 end
 
--- Floor intake follows the ordinary camp sorter's exact category and capacity
--- rules. It never falls back to General when a dedicated marker is absent.
-function BaseWork.floorDestinations(actor, item)
+-- Ordinary floor intake uses dedicated storage. Trip cargo keeps the same
+-- General fallback it had while the receipt was still in a pack.
+function BaseWork.floorDestinations(actor, item, tripCategory, failed)
     -- A floor intake has no shelf on which to preserve undeliverable stock.
-    local category = SC.BaseLife.isValuableItem(item)
-        and "valuables" or classifyItem(item)
+    local category = tripCategory or (SC.BaseLife.isValuableItem(item)
+        and "valuables" or classifyItem(item))
     if category == "food" or category == "fresh_food" then
         category = SC.BaseLife.foodDepositCategory(item)
     end
     local rows, reason = storageDestinations(category, item, actor)
+    -- FloorSort skips failed approaches by destination key. Offer it later
+    -- tiers too when an earlier shelf may have room but no usable approach.
+    if tripCategory and (#rows == 0 or failed) and (category == "food" or category == "fresh_food") then
+        local other = category == "food" and "fresh_food" or "food"
+        for _, row in ipairs(storageDestinations(other, item, actor)) do rows[#rows + 1] = row end
+    end
+    if tripCategory and (#rows == 0 or failed) and category ~= "general" then
+        for _, row in ipairs(storageDestinations("general", item, actor)) do rows[#rows + 1] = row end
+    end
     if #rows > 0 then return rows, category end
     return rows, category, reason
 end

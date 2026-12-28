@@ -2375,7 +2375,7 @@ end
 local function clearSiteRouteDeferrals(access)
     access.deferred, access.routeFailures, access.retrySources = {}, {}, {}
     access.waitUntil, access.retryCandidates, access.retrySpent = nil, nil, nil
-    access.completedUntil, access.blocked = nil, nil
+    access.completedUntil, access.blocked, access.crowded = nil, nil, {}
 end
 
 local function wakeSiteRouteAccess(state, access)
@@ -2480,6 +2480,7 @@ local function traceSiteRoute(actor, action, source, stand, detail)
 end
 
 local function deferSiteSource(state, access, container, time, cause)
+    if cause == "crowded" then access.crowded[container] = true end
     local hard = cause == "unreachable" or cause == "handoff_changed"
     if hard or cause == "unknown" then access.blocked = true end
     if hard then
@@ -2495,16 +2496,31 @@ local function deferSiteSource(state, access, container, time, cause)
     if not access.retrySpent then access.retrySources[container] = true end
 end
 
-function Encounter._retireSiteRoute(actor, state, task, time)
+-- Two searchers can otherwise keep walking to each other's standing tiles.
+-- Leave an active traversal to Navigation and keep any free alternate in play.
+local function siteStandsCrowded(actor, targets)
+    local utility = U()
+    for _, square in ipairs(targets) do
+        local _, kind = utility.movingBlocker(square, actor)
+        if kind ~= "companion_crowd" then return false end
+    end
+    local route = SC.Navigation.peek and SC.Navigation.peek(actor)
+    if route and route.nativeLease or utility.movementStateBlocker(actor) then return false end
+    local traversal = SC.NativeTraversalActions
+    return not (traversal and traversal.activityStatus and traversal.activityStatus(actor) == "active")
+end
+
+function Encounter._retireSiteRoute(actor, state, task, time, cause)
+    cause = cause or "handoff_changed"
     local access = state.siteRouteAccess
     local cancelled, why = resetScavengeTarget(actor, state, {
         reason = "scavenge_route_invalidated", phase = "cancelled",
         stopMovement = true, keepSiteSearch = true, time = time,
     })
     if cancelled == false then return true, why end
-    if access then deferSiteSource(state, access, task.container, time, "handoff_changed") end
+    if access then deferSiteSource(state, access, task.container, time, cause) end
     traceSiteRoute(actor, "invalidated", U().squareOf(task.owner),
-        task.interactionRoute and task.interactionRoute.endpoint, "handoff_changed")
+        task.interactionRoute and task.interactionRoute.endpoint, cause)
     return true, "searching_for_supplies"
 end
 
@@ -2637,6 +2653,16 @@ function Encounter._selectSiteRoute(actor, state, commands, audit, time, snapsho
     state.selectionJob = nil
     if not selection.sitePassComplete or access.waitUntil then return nil, "searching" end
     local reason = (access.blocked or #access.lockedRooms > 0) and "approach_timeout" or "nothing_needed"
+    -- A teammate still occupying the last stand is no evidence of an empty shelf.
+    -- Do not let a completed discovery cursor skip it on the next pass.
+    for _ in pairs(access.crowded) do
+        local scan = state.containerSearch
+        if scan and scan.siteColumns and scan.index > scan.total and #scan.candidates == 0 then
+            state.containerSearch = nil
+        end
+        if reason == "nothing_needed" then reason = "no_interaction_targets" end
+        break
+    end
     countSiteSearch("pass." .. reason)
     local expedition = SC.Expedition
     if reason == "nothing_needed" and access.mapSources and expedition and expedition.noteMapSearchComplete then
@@ -3289,6 +3315,26 @@ function Encounter.tryScavenge(actor, player, runtime, neutralOverride)
     end
 
     if not atInteractionTarget then
+        -- A contact square can have no exit. Check the whole set before
+        -- handoff and on later polls, when crowding can change the chosen side.
+        if task.routeAware and receipt and receipt.expeditionScavenge
+            and utility.sameFloor(actor, targets[1]) then
+            for index = #targets, 1, -1 do
+                if utility.isBoxedInByFurniture(targets[index]) then
+                    if not receipt.used and targets[index] == receipt.endpoint then
+                        return Encounter._retireSiteRoute(actor, state, task, time)
+                    end
+                    table.remove(targets, index)
+                end
+            end
+            if #targets == 0 then
+                return Encounter._retireSiteRoute(actor, state, task, time)
+            end
+            -- Give another worker a turn without recording a hard route failure.
+            if (task.phase == "select" or task.phase == "approach") and siteStandsCrowded(actor, targets) then
+                return Encounter._retireSiteRoute(actor, state, task, time, "crowded")
+            end
+        end
         state.visitSettled = nil
         task.approachStartedAt = task.approachStartedAt or time
         if Encounter._approachExpired(task, time,
@@ -3356,6 +3402,7 @@ function Encounter.tryScavenge(actor, player, runtime, neutralOverride)
     if task.phase == "select" or task.phase == "approach" then
         if task.routeAware and state.siteRouteAccess then
             state.siteRouteAccess.routeFailures[task.container] = nil
+            state.siteRouteAccess.crowded[task.container] = nil
         end
         stopScavengeMovement(actor)
         task.settleUntil = time + (state.visitSettled == task.container and 0

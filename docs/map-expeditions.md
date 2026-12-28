@@ -64,3 +64,15 @@ preserves checked cells, borrowed axes, pending pickups and exact cargo.
 ## Scavenging with full packs
 
 Turn on **Fill packs before returning** in Search trip settings to keep looking after the crew finds the requested supplies. The crew takes useful extras within its normal walking load and turns home when it fills that allowance or reaches the trip's time limit. Search presets remember the option. Its default is off.
+
+Search, Fishing, Forage, and Home crews unload camp supplies onto suitable marked
+shelves first. If no suitable shelf has room, they use a reachable marked
+Sorting Floor with space. When they can't use one, they make a **Camp overflow**
+spot in front of marked storage. It grows as needed and shrinks as workers
+clear it. The crew leaves doorways and passages clear.
+Actual rubbish can go to a marked Trash Pile. Camp workers put supplies on the
+sorting floor or overflow spot away when a suitable shelf has room.
+
+If there is no usable place to set something down, the carrier keeps it and
+tries again later. Personal possessions, favourites, and loaned gear stay
+with their current holder.

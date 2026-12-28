@@ -912,7 +912,7 @@
           "file": "client/SCFloorSort.lua",
           "function": "Floor.audit",
           "anchor": "Floor.cancel(nil, job)",
-          "codeHash": "e3996e50c50120fa"
+          "codeHash": "2d1bf46d7f162a05"
         },
         {
           "file": "client/SCFloorSort.lua",
@@ -922,6 +922,10 @@
         }
       ]
     }
+  },
+  "LF_TripFloorCategory": {
+    "kind": "item_info",
+    "detail": "The storage category of exact expedition cargo left on a sorting floor. Keeps the trip's shelving policy until floor intake succeeds."
   },
   "LF_ForageFind": {
     "kind": "custody",

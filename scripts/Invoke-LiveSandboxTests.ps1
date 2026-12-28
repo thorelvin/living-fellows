@@ -400,6 +400,8 @@ param(
     # 'near' picks a loaded building by itself. -FillPacksOff sends the same trip with the option off.
     [ValidatePattern('^$|^near$|^\d+:\d+:\d+:\d+$')][string]$FillPacksPlace = '',
     [switch]$FillPacksOff,
+    # Limit camp storage to Food and Construction and require real overflow cargo.
+    [switch]$FillPacksOverflow,
     # stage: the 0.27.483 player feedback fixes, then save. resume: load that clone (-SeedSave) and read the habits.
     [ValidateSet('', 'stage', 'resume')][string]$PlayerFeedback = '',
     # stage: save while an opener is borrowed and a guard holds a door. resume: load that clone (-SeedSave), see the
@@ -1722,6 +1724,11 @@ if ($LowImpact) {
         $_ -notmatch '^-Xm[sx]' -and $_ -notmatch '^-XX:ActiveProcessorCount='
     }) + @('-Xms256m', '-Xmx3072m', '-XX:ActiveProcessorCount=4')
 }
+if ($IsolatedSourceBridge) {
+    # This private JVM loads the source bridge directly. Leave the player's
+    # ZombieBuddy setup in place for normal launches.
+    $launcher.vmArgs = @($launcher.vmArgs | Where-Object { $_ -notmatch '^-agentlib:zbNative(?:=|$)' })
+}
 $isolatedVanillaBootstrap = $IsolatedSourceBridge -and -not $SteamLaunch -and
     $launcher.mainClass -eq 'zombie/gameStates/MainScreenState'
 $isolatedLegacyBootstrap = $IsolatedSourceBridge -and -not $SteamLaunch -and
@@ -2577,6 +2584,7 @@ $config = @(
     ('chef_tins_probe=' + $ChefTinsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('fill_packs_place=' + $FillPacksPlace),
     ('fill_packs_off=' + $FillPacksOff.IsPresent.ToString().ToLowerInvariant()),
+    ('fill_packs_overflow=' + $FillPacksOverflow.IsPresent.ToString().ToLowerInvariant()),
     ('player_feedback=' + $PlayerFeedback),
     ('squad_combat_front_only=' + $SquadCombatFrontOnly.IsPresent.ToString().ToLowerInvariant()),
     ('squad_combat_single_case=' + $SquadCombatSingleCase.IsPresent.ToString().ToLowerInvariant()),
@@ -2819,6 +2827,7 @@ $manifest = [ordered]@{
     mealTinsLoan = $MealTinsLoan
     chefTinsProbe = $ChefTinsProbe.IsPresent
     fillPacksPlace = $FillPacksPlace
+    fillPacksOverflow = $FillPacksOverflow.IsPresent
     playerFeedback = $PlayerFeedback
     squadCombatFrontOnly = $SquadCombatFrontOnly.IsPresent
     squadCombatSingleCase = $SquadCombatSingleCase.IsPresent
@@ -3013,7 +3022,7 @@ if ($SteamLaunch) {
         ArgumentList = $directArguments
         PassThru = $true
     }
-    if ($HiddenWindow) {
+    if ($HiddenWindow -or ($IsolatedSourceBridge -and $FillPacksOverflow -and -not $ExternalUiControl)) {
         $startOptions.WindowStyle = 'Hidden'
         $startOptions.RedirectStandardOutput = Join-Path $RunRoot 'launcher-stdout.log'
         $startOptions.RedirectStandardError = Join-Path $RunRoot 'launcher-stderr.log'
@@ -3022,6 +3031,8 @@ if ($SteamLaunch) {
     try {
         if ($ConvoyProbe) { $env:SC_LIVE_CONVOY_HARNESS = '1' }
         $process = Start-Process @startOptions
+        # Windows PowerShell needs the live handle to report a redirected client's exit code.
+        if ($FillPacksOverflow) { $null = $process.Handle }
         if ($LowImpact) {
             try {
                 $process.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal
@@ -3406,7 +3417,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
     }
 }
 $postSummaryForcedStop = $false
-$postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
+$postSummaryExitSeconds = if ($FillPacksOverflow -or $PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
     $InventoryExchangeProbe -or $CompanionControlProbe -or $PlacesProbe -or $EscortProbe -or $ClearProbe -or
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
@@ -3426,6 +3437,25 @@ if (-not $process.HasExited) {
 }
 
 Get-Content -LiteralPath $eventsPath -ErrorAction SilentlyContinue
+if ($FillPacksOverflow -and $status -eq 'PASS') {
+    # The Lua summary is written before quitToDesktop saves the world.
+    if ($postSummaryForcedStop -or $process.ExitCode -ne 0) {
+        throw 'Fill Packs did not exit normally after writing its summary.'
+    }
+    $summaryUtc = (Get-Item -LiteralPath $summaryPath).LastWriteTimeUtc
+    foreach ($file in @('map.bin', 'global_mod_data.bin')) {
+        $saved = Get-Item -LiteralPath (Join-Path $TargetSave $file) -ErrorAction Stop
+        if ($saved.Length -eq 0 -or $saved.LastWriteTimeUtc -lt $summaryUtc) {
+            throw "Fill Packs did not finish saving $file."
+        }
+    }
+    $shutdown = Get-Content -LiteralPath $consolePath -Raw -ErrorAction Stop
+    if ($shutdown -notmatch '(?s)SC_REAL_SANDBOX\|SUMMARY\|status=PASS\|.*Saving GlobalModData.*GameThread exited\.\s*\z' -or
+        $shutdown -match 'native bridge exposure failed') {
+        throw "Fill Packs lacks a clean world save and shutdown. Inspect $consolePath."
+    }
+    Write-Output 'PACK_SAVE_COMPLETE exit=0'
+}
 if ($TaxiPassengerProbe -and $status -eq 'PASS') {
     foreach ($proof in @(
         'taxi_real_car_claim_and_stock',

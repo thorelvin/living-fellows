@@ -332,7 +332,8 @@ function Voice.deliveryResult(actor, record, handled, reason)
     local summary = type(record) == "table" and integration
         and type(integration.summary) == "function" and integration.summary(record) or nil
     local trip = type(record) == "table" and record.tripId or nil
-    if summary and (tonumber(summary.pending) or 1) == 0 and trip ~= nil
+    if summary and (tonumber(summary.pending) or 1) == 0
+        and (summary.dropped or 0) == 0 and (summary.released or 0) == 0 and trip ~= nil
         and not state.deliveredTrips[trip] then
         if state.deliveredCount >= 64 then state.deliveredTrips, state.deliveredCount = {}, 0 end
         state.deliveredTrips[trip] = true

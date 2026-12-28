@@ -8,6 +8,7 @@ local expected = {
 }
 assert(#Kinds.rows == #expected, "every expedition trip type needs a definition")
 local planner, maps, reports, deliveries = {}, {}, {}, {}
+local floorCargo = { search = true, fishing = true, forage = true, home = true }
 local priorities = { arrival = {}, radio = {}, loss = {}, recovery = {} }
 local function checkRank(group, rank, id)
     assert(type(rank) == "number" and not priorities[group][rank], id .. " has an invalid " .. group .. " rank")
@@ -29,6 +30,7 @@ for index, row in ipairs(Kinds.rows) do
         assert(Kinds.contract[field], row.id .. " has undeclared field " .. field)
     end
     assert(row.module == expected[index][2], row.id .. " changed feature owner")
+    assert(row.integration.floorCargo == (floorCargo[row.id] == true), row.id .. " changed floor cargo policy")
     assert(not row.module or type(SC[row.module]) == "table", row.id .. " feature owner did not load")
     if row.report then
         assert(type(row.report.valid) == "function" and type(row.report.copy) == "function",
@@ -150,6 +152,10 @@ end
 assert(validate(nil) and not validate(4))
 local report = { at = 12, collected = 16, requested = 8, phase = "outbound", mode = "count" }
 assert(validate(report) and not Kinds.copyProgressReport(report).source)
+report.collected = 17
+assert(not validate(report) and not Kinds.validProgressReport(report, validHour, 17),
+    "a bare count cannot extend a saved radio report without a validated pack search")
+report.collected = 16
 report.kind = "scout"
 report.requested = 0
 assert(validate(report))

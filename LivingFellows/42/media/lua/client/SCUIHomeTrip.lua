@@ -93,6 +93,7 @@ local cargoReasons = {
     storage_route_pending = "StoragePlanning",
     matching_storage_missing = "StorageMissing",
     matching_storage_full = "StorageFull",
+    camp_overflow_full = "OverflowFull",
     matching_storage_unloaded = "StorageUnloaded",
     base_storage_unloaded = "StorageUnloaded",
     base_storage_changed = "StorageUnavailable",

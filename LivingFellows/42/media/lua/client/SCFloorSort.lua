@@ -19,9 +19,11 @@ local Custody = SC.Custody
 local Checks = SC.CustodyWorkChecks
 
 local MARKER = "LF_FloorSortJob"
+local TRIP_CATEGORY = "LF_TripFloorCategory"
 local scans = {}
 local visuals = setmetatable({}, { __mode = "k" })
 local cargoSearches = {}
+local tripOverflowClaims = setmetatable({}, { __mode = "k" })
 -- Session clock for carrying an item back to its floor tile, by job id.
 local returning = {}
 local RETURN_MS = 30000
@@ -50,6 +52,17 @@ local function call(object, name, ...)
 end
 local function itemId(item) return tonumber(call(item, "getID")) end
 local function data(item) return call(item, "getModData") end
+
+function Floor.noteTripDrop(item, category, pending)
+    local fields = data(item)
+    if fields then fields[TRIP_CATEGORY] = pending and { category = category } or category end
+end
+
+function Floor.settleTripDrop(item)
+    local fields = data(item)
+    local pending = fields and fields[TRIP_CATEGORY]
+    if type(pending) == "table" then fields[TRIP_CATEGORY] = pending.category end
+end
 local function marker(item)
     local fields = data(item)
     return fields and fields[MARKER] or nil
@@ -104,7 +117,7 @@ function Floor.canDropOverflow(actor, zoneId, square)
         and U().directInteractionAccess(actor, square) == true
 end
 
-local corpseFloorContainer
+local transferFloorContainer
 
 local function markedBelongingsFloor(zone)
     return zone ~= nil and (zone.kind == "trash_pile"
@@ -127,7 +140,7 @@ local function pyreClearanceByFloor(base)
     return floors
 end
 
-local function corpseBelongingsTile(actor, square, item, pyreClearance)
+local function campDropTile(actor, square, item, pyreClearance)
     if not Floor.clearOverflowTile(square) or call(square, "haveFire") == true then return false end
     local x, y, z = U().position(square)
     for _, area in ipairs(pyreClearance[z] or {}) do
@@ -141,14 +154,75 @@ local function corpseBelongingsTile(actor, square, item, pyreClearance)
     if not transfer or type(transfer.floorHasRoomFor) ~= "function" or not ItemContainer then
         return true
     end
-    if not corpseFloorContainer then
+    if not transferFloorContainer then
         local created, container = pcall(function() return ItemContainer.new("floor", nil, nil) end)
         if not created or not container then return false end
-        corpseFloorContainer = container
+        transferFloorContainer = container
     end
     local checked, fits = pcall(transfer.floorHasRoomFor, transfer,
-        square, actor, item, corpseFloorContainer)
-    return checked and fits == true
+        square, actor, item, transferFloorContainer)
+    return checked and fits == true, checked and fits == false
+end
+
+local offsets = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }
+
+-- Prove that every open approach to this tile has a local walk around it.
+-- Existing overflow tiles cannot form part of that bypass.
+local function safeTripOverflowTile(square, base)
+    local navigation = SC.Navigation
+    if not navigation or not navigation.doorThresholdSquare or navigation.doorThresholdSquare(square) then
+        return false
+    end
+    local x, y, z = U().position(square)
+    local function edgeOpen(from, to)
+        return not U().edgeBlocked(from, to) and not U().edgeBlocked(to, from)
+    end
+    local function bypassSquare(tx, ty)
+        if tx == x and ty == y or math.abs(tx - x) > 1 or math.abs(ty - y) > 1 then return nil end
+        local tile = U().gridSquare(tx, ty, z)
+        if not tile or not U().isSquareFree(tile) or U().squareOccupyingObject(tile)
+            or call(tile, "HasStairs") == true then return nil end
+        for _, zone in ipairs(base.zones) do
+            if zone.lootOverflow and pointIn(zone, tx, ty, z) then return nil end
+        end
+        return tile
+    end
+    local neighbors = {}
+    for _, offset in ipairs(offsets) do
+        local tx, ty = x + offset[1], y + offset[2]
+        if not U().gridSquare(tx, ty, z) then return false end
+        local tile = bypassSquare(tx, ty)
+        if tile and edgeOpen(square, tile) then neighbors[#neighbors + 1] = tile end
+    end
+    if #neighbors <= 1 then return #neighbors == 1 end
+    local queue, seen = { neighbors[1] }, { [neighbors[1]] = true }
+    local index = 1
+    while index <= #queue do
+        local current = queue[index]
+        local cx, cy = U().position(current)
+        for _, offset in ipairs(offsets) do
+            local nextTile = bypassSquare(cx + offset[1], cy + offset[2])
+            if nextTile and not seen[nextTile] and edgeOpen(current, nextTile) then
+                seen[nextTile], queue[#queue + 1] = true, nextTile
+            end
+        end
+        index = index + 1
+    end
+    for _, tile in ipairs(neighbors) do
+        if not seen[tile] then return false end
+    end
+    return true
+end
+
+local function overflowClaimed(zoneId, owner)
+    for state, claimedId in pairs(tripOverflowClaims) do
+        if claimedId == zoneId and state ~= owner then return true end
+    end
+    return false
+end
+
+function Floor.releaseTripOverflow(state)
+    tripOverflowClaims[state] = nil
 end
 
 -- firstFit only asks whether a usable tile exists and stops at the first
@@ -173,7 +247,7 @@ function Floor.corpseBelongingsDestination(actor, item, firstFit)
                         local square = U().gridSquare(x, y, zone.z)
                         local distance = U().distanceSq(actor, square)
                         if (not best or priority < bestPriority or distance < bestDistance)
-                            and corpseBelongingsTile(actor, square, item, pyreClearance) then
+                            and campDropTile(actor, square, item, pyreClearance) then
                             best, bestPriority, bestDistance = { zoneId = zone.id, square = square },
                                 priority, distance
                             if firstFit then return best end
@@ -194,10 +268,10 @@ function Floor.canDropCorpseBelongings(actor, zoneId, square, item)
     return markedBelongingsFloor(zone) and x ~= nil and pointIn(zone, x, y, z)
         and U().gridSquare(x, y, z) == square
         and U().directInteractionAccess(actor, square) == true
-        and corpseBelongingsTile(actor, square, item, pyreClearanceByFloor(SC.BaseLife.active()))
+        and campDropTile(actor, square, item, pyreClearanceByFloor(SC.BaseLife.active()))
 end
 
-local OVERFLOW_SURVEY_MS = 90000
+local OVERFLOW_SURVEY_MS, OVERFLOW_TILE_SLICE = 90000, 32
 
 local function sameOverflowTiles(old, present)
     for id, tile in pairs(old) do
@@ -213,74 +287,236 @@ local function finishOverflowSurvey(state)
     if state.overflowSurvey then
         state.overflowSurvey, state.navigationChoice = nil, nil
     end
+    state.tripFloorTiles = nil
 end
 
-function Floor.overflowDestination(actor, state)
-    local base = SC.BaseLife.active()
-    local origin = U().squareOf(actor)
-    if not base or not origin or SC.BaseLife.isInside(actor) ~= true then
-        finishOverflowSurvey(state)
-        return nil
+local function floorTiles(actor, state, base, origin, tripCargo)
+    local saved = tripCargo and state.tripFloorTiles
+    local zones = base.zones or {}
+    local revision = tripCargo and SC.BaseLife.storageRevision and SC.BaseLife.storageRevision()
+    if not saved or saved.base ~= base or saved.origin ~= origin
+        or saved.zones ~= zones or saved.zoneCount ~= #zones or saved.revision ~= revision then
+        saved = { base = base, origin = origin, zones = zones, zoneCount = #zones,
+            revision = revision, zoneIndex = 1, startedAt = now(),
+            marked = {}, trash = {}, overflow = {}, tiles = {}, overflowCount = 0, overflowFull = 0,
+            clearance = tripCargo and pyreClearanceByFloor(base) }
+        if tripCargo then state.tripFloorTiles = saved end
     end
-    local marked, fallback, tiles = {}, nil, {}
-    for _, zone in ipairs(base.zones or {}) do
-        if zone.kind == "sorting_floor" then
-            local best, distance
-            for y = zone.y1, zone.y2 do
-                for x = zone.x1, zone.x2 do
-                    local square = U().gridSquare(x, y, zone.z)
-                    local meters = U().distanceSq(actor, square)
-                    if (not distance or meters < distance) and Floor.clearOverflowTile(square) then
-                        best, distance = square, meters
-                    end
+    local budget = tripCargo and OVERFLOW_TILE_SLICE or math.huge
+    while saved.zoneIndex <= #zones do
+        local zone = zones[saved.zoneIndex]
+        if zone.lootOverflow then
+            if tripCargo then
+                if budget == 0 then return nil end
+                budget = budget - 1
+                local tile = U().gridSquare(zone.x1, zone.y1, zone.z)
+                local fits, full = campDropTile(actor, tile, state.item, saved.clearance)
+                saved.overflowCount = saved.overflowCount + 1
+                if full then saved.overflowFull = saved.overflowFull + 1 end
+                if fits and safeTripOverflowTile(tile, base) then
+                    saved.overflow[#saved.overflow + 1] = { id = zone.id, object = tile,
+                        destination = { square = tile, zoneId = zone.id, kind = zone.kind } }
+                end
+            elseif not saved.primaryOverflow then
+                saved.primaryOverflow = true
+                local tile = U().gridSquare(zone.x1, zone.y1, zone.z)
+                if Floor.clearOverflowTile(tile) then
+                    saved.fallback = { id = zone.id, object = tile,
+                        destination = { square = tile, zoneId = zone.id, kind = zone.kind } }
+                    saved.tiles[zone.id] = tile
                 end
             end
+        elseif not (tripCargo and state.overflowOnly)
+            and (zone.kind == "sorting_floor" or tripCargo == "trash_pile" and zone.kind == tripCargo) then
+            local list = zone.kind == "trash_pile" and saved.trash or saved.marked
+            local x, y = saved.x or zone.x1, saved.y or zone.y1
+            while y <= zone.y2 and budget > 0 do
+                local square = U().gridSquare(x, y, zone.z)
+                if tripCargo then
+                    if campDropTile(actor, square, state.item, saved.clearance)
+                        and not (state.rejectedTiles and state.rejectedTiles[U().squareKey(square)]) then
+                        local id = zone.id .. ":" .. x .. ":" .. y
+                        list[#list + 1] = { id = id, object = square,
+                            destination = { square = square, zoneId = zone.id, kind = zone.kind, marked = true } }
+                        saved.tiles[id] = square
+                    end
+                else
+                    local meters = U().distanceSq(actor, square)
+                    if (not saved.distance or meters < saved.distance) and Floor.clearOverflowTile(square) then
+                        saved.best, saved.distance = square, meters
+                    end
+                end
+                x, budget = x + 1, budget - 1
+                if x > zone.x2 then x, y = zone.x1, y + 1 end
+            end
+            if y <= zone.y2 then
+                saved.x, saved.y = x, y
+                return nil
+            end
+            local best = saved.best
             if best then
-                local pick = { id = zone.id, object = best, destination = { square = best, zoneId = zone.id } }
-                if zone.lootOverflow then fallback = pick
-                else marked[#marked + 1] = pick end
-                tiles[zone.id] = best
+                local pick = { id = zone.id, object = best,
+                    destination = { square = best, zoneId = zone.id, kind = zone.kind } }
+                list[#list + 1] = pick
+                saved.tiles[zone.id] = best
+            end
+        end
+        saved.zoneIndex = saved.zoneIndex + 1
+        saved.x, saved.y, saved.best, saved.distance = nil, nil, nil, nil
+    end
+    return saved
+end
+
+local function shelfFronts(actor, state, survey, clearance)
+    local scan = survey.shelfFronts
+    if not scan then
+        scan = { index = 1, seen = {}, choices = {} }
+        survey.shelfFronts = scan
+    end
+    local navigation = SC.Navigation
+    if not navigation or not navigation.interactionTargets then return scan.choices end
+    local storages = survey.base.storages or {}
+    -- The interaction helper reads eight neighbors even with cardinal-only
+    -- access. Charge all eight, including those it rejects.
+    local last = math.min(#storages, scan.index + OVERFLOW_TILE_SLICE / 8 - 1)
+    for index = scan.index, last do
+        local storage = storages[index]
+        local shelf = SC.BaseLife.resolveObject(storage)
+        local shelfSquare = shelf and U().squareOf(shelf)
+        if shelfSquare then
+            local targets = navigation.interactionTargets(actor, shelf,
+                { requireDirectAccess = true, cardinalOnly = true })
+            for _, tile in ipairs(targets) do
+                if tile ~= shelfSquare and not scan.seen[tile]
+                    and campDropTile(actor, tile, state.item, clearance)
+                    and SC.BaseLife.canPlaceLootOverflowFloor(tile, true)
+                    and safeTripOverflowTile(tile, survey.base) then
+                    scan.seen[tile] = true
+                    local choice = { id = U().squareKey(tile), object = tile,
+                        destination = { square = tile, kind = "sorting_floor" } }
+                    if U().directInteractionAccess(actor, tile) == true then return { choice }, true end
+                    scan.choices[#scan.choices + 1] = choice
+                end
             end
         end
     end
+    scan.index = last + 1
+    if scan.index > #storages then return scan.choices end
+end
+
+function Floor.overflowDestination(actor, state, tripCargo)
+    local base = SC.BaseLife.active()
+    local origin = U().squareOf(actor)
+    if not base or not origin or SC.BaseLife.isInside(actor) ~= true
+        and not (tripCargo and SC.BaseLife.withinWorkReach(actor) == true) then
+        finishOverflowSurvey(state)
+        return nil
+    end
+    local candidates = floorTiles(actor, state, base, origin, tripCargo)
+    if not candidates then
+        if now() - state.tripFloorTiles.startedAt < OVERFLOW_SURVEY_MS then return nil, "storage_route_pending" end
+        finishOverflowSurvey(state)
+        return nil
+    end
+    local marked, trash, fallback, tiles = candidates.marked, candidates.trash, candidates.fallback, candidates.tiles
     local current = now()
     local survey = state.overflowSurvey
     local fallbackId = fallback and fallback.id or nil
     if not survey or survey.actor ~= actor or survey.base ~= base or survey.origin ~= origin
         or survey.item ~= state.item or survey.fallbackId ~= fallbackId
+        or tripCargo and survey.candidates ~= candidates
         or not sameOverflowTiles(survey.tiles, tiles) then
         survey = { actor = actor, base = base, origin = origin, item = state.item,
-            tiles = tiles, fallbackId = fallbackId, startedAt = current, phase = "marked" }
+            tiles = tiles, fallbackId = fallbackId, candidates = candidates, startedAt = current,
+            phaseAt = current, phase = "trash" }
         state.overflowSurvey = survey
         state.navigationChoice = nil
     end
 
-    local function selectFloor(choices, key)
-        for _, row in ipairs(choices) do
-            if U().directInteractionAccess(actor, row.object) == true then return row.destination end
+    local function selectFloor(choices, key, surveyedFronts)
+        if not surveyedFronts then
+            for _, row in ipairs(choices) do
+                if U().directInteractionAccess(actor, row.object) == true then return row.destination end
+            end
         end
         local navigation = SC.Navigation
-        if current - survey.startedAt >= OVERFLOW_SURVEY_MS or #choices == 0
+        local limit = tripCargo and 20000 or OVERFLOW_SURVEY_MS
+        local started = tripCargo and survey.phaseAt or survey.startedAt
+        if current - started >= limit or #choices == 0
             or not navigation or not navigation.selectInteraction then return nil end
         -- The transaction uses the logistics state to adopt this route.
         local selected, reason, receipt = navigation.selectInteraction(actor, state,
-            key, choices, { nodeBudget = 1600, retainRoute = true })
+            key, choices, { nodeBudget = 1600, retainRoute = true,
+                workCampOnly = tripCargo ~= nil, workReach = tripCargo ~= nil })
         if selected then return selected.destination, nil, receipt end
         -- The shared survey expires after 15 seconds without expansion or
         -- geometry progress. A productive marked route keeps its frontier.
         if reason == "pending" then return nil, "storage_route_pending" end
     end
 
+    if survey.phase == "trash" then
+        local destination, why, receipt = selectFloor(trash, "trip_cargo_trash_floor")
+        if destination then finishOverflowSurvey(state) return destination, nil, receipt end
+        if why then return nil, why end
+        survey.phase, survey.phaseAt, state.navigationChoice = "marked", current, nil
+    end
     if survey.phase == "marked" then
         local destination, why, receipt = selectFloor(marked, "loot_overflow_sorting_floor")
         if destination then finishOverflowSurvey(state) return destination, nil, receipt end
         if why then return nil, why end
-        survey.phase, state.navigationChoice = "overflow", nil
+        survey.phase, survey.phaseAt, state.navigationChoice = "overflow", current, nil
     end
     if survey.phase == "overflow" and fallback then
         local destination, why, receipt = selectFloor({ fallback }, "loot_overflow_camp_floor")
         if destination then finishOverflowSurvey(state) return destination, nil, receipt end
         if why then return nil, why end
+    end
+    if tripCargo then
+        if survey.phase == "overflow" then
+            local choices, busy = {}, false
+            for _, row in ipairs(candidates.overflow) do
+                if overflowClaimed(row.id, state) then busy = true
+                elseif campDropTile(actor, row.object, state.item, candidates.clearance) then
+                    choices[#choices + 1] = row
+                end
+            end
+            local destination, why, receipt = selectFloor(choices, "loot_overflow_camp_floor")
+            if destination then
+                tripOverflowClaims[state] = destination.zoneId
+                finishOverflowSurvey(state)
+                return destination, nil, receipt
+            end
+            if why then return nil, why end
+            if busy then
+                finishOverflowSurvey(state)
+                return nil, "storage_route_pending"
+            end
+            if candidates.overflowCount >= SC.BaseLife.MAX_LOOT_OVERFLOW_TILES then
+                finishOverflowSurvey(state)
+                if candidates.overflowFull == candidates.overflowCount then return nil, "camp_overflow_full" end
+                return nil
+            end
+            survey.phase, survey.phaseAt, state.navigationChoice = "shelf_fronts", current, nil
+        end
+        local choices, direct = shelfFronts(actor, state, survey, candidates.clearance)
+        if not choices then return nil, "storage_route_pending" end
+        local destination, why, receipt
+        if direct then destination = choices[1].destination
+        else destination, why, receipt = selectFloor(choices, "trip_cargo_shelf_front", true) end
+        if why then return nil, why end
+        finishOverflowSurvey(state)
+        if destination then
+            local tile = destination.square
+            local zone = campDropTile(actor, tile, state.item, candidates.clearance)
+                and safeTripOverflowTile(tile, base) and SC.BaseLife.ensureLootOverflowFloor(tile, true)
+            if zone then
+                destination.zoneId = zone.id
+                tripOverflowClaims[state] = zone.id
+                return destination, nil, receipt
+            end
+            return nil, "storage_route_pending"
+        end
+        return nil
     end
     finishOverflowSurvey(state)
     -- The first worker chooses a reachable nearby tile. The camp owns that
@@ -297,6 +533,17 @@ function Floor.overflowDestination(actor, state)
             end
         end
     end
+end
+
+function Floor.canDropTripCargo(actor, destination, item)
+    local square = destination.square
+    local zone = zoneById(destination.zoneId, destination.kind)
+    local x, y, z = U().position(square)
+    return pointIn(zone, x, y, z) and U().gridSquare(x, y, z) == square
+        and U().directInteractionAccess(actor, square) == true
+        and (not zone.lootOverflow or safeTripOverflowTile(square, SC.BaseLife.active()))
+        and campDropTile(actor, square, item, pyreClearanceByFloor(SC.BaseLife.active()))
+        and (destination.kind ~= "trash_pile" or SC.Logistics.isTrash(item))
 end
 local function count(list)
     if type(list) == "table" then return #list end
@@ -329,6 +576,9 @@ end
 local function eligible(item, actor)
     local nativeId = item and itemId(item)
     if not nativeId then return false end
+    local fields = data(item)
+    if fields and type(fields[TRIP_CATEGORY]) == "table" and SC.Expedition and SC.Expedition.receiptPending
+        and SC.Expedition.receiptPending(item) then return false end
     local ownerJob = marker(item)
     if ownerJob then
         if not SC.BaseLife or type(SC.BaseLife.job) ~= "function" then return false end
@@ -472,6 +722,21 @@ function Floor.audit(base)
             Floor.cancel(nil, job)
         end
     end
+    -- Keep the original shared spot. Extra marks can go away once their
+    -- loaded tiles are empty and no worker can still drop or return cargo.
+    local primary = SC.BaseLife.lootOverflowFloor and SC.BaseLife.lootOverflowFloor()
+    if primary then
+        for index = #base.zones, 1, -1 do
+            local zone = base.zones[index]
+            if zone.lootOverflow and zone ~= primary and not overflowClaimed(zone.id) then
+                local tile = U().gridSquare(zone.x1, zone.y1, zone.z)
+                -- removeZone protects claimed sorting cargo and retires empty jobs.
+                if count(worldItems(tile)) == 0 and SC.BaseLife.removeZone(zone.id) then
+                    scans[zone.id] = nil
+                end
+            end
+        end
+    end
     local actor
     for _, id in ipairs(SC.BaseLife.dutyResidentIds()) do
         local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(id)
@@ -541,9 +806,12 @@ local function destination(actor, item, job)
     if not SC.BaseWork or not SC.BaseWork.floorDestinations then
         return nil, nil, "floor_sorter_unavailable"
     end
-    local rows, category, reason = SC.BaseWork.floorDestinations(actor, item)
-    if #rows == 0 then return nil, category, reason end
+    local fields = data(item)
+    local tripCategory = fields and fields[TRIP_CATEGORY]
+    if type(tripCategory) == "table" then tripCategory = tripCategory.category end
     local failed = job and job.target and job.target.failedFloorDestinations or nil
+    local rows, category, reason = SC.BaseWork.floorDestinations(actor, item, tripCategory, failed)
+    if #rows == 0 then return nil, category, reason end
     for _, row in ipairs(rows) do
         local storage = row.destination
         local key = storage and (storage.id or storage.zoneId and
@@ -1014,6 +1282,7 @@ function Floor.update(actor, baseState, job)
                 return false, dropped and "floor_trash_drop_unverified" or wrapper, true
             end
             if not clear(item, job.id) then return false, "floor_marker_clear_failed", true end
+            Floor.noteTripDrop(item, nil)
             releaseClaim(job)
             rewind(zone)
             return true, "floor_item_discarded"
@@ -1041,6 +1310,7 @@ function Floor.update(actor, baseState, job)
                 return false, "floor_deposit_unverified", true
             end
             if not clear(item, job.id) then return false, "floor_marker_clear_failed", true end
+            Floor.noteTripDrop(item, nil)
             if job.target.floorStack then baseState.floorStackDestination=chosen.key end
             releaseClaim(job)
             rewind(zone)

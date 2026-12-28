@@ -54,6 +54,31 @@ local function itemWithWorldLink()
 end
 
 do
+    local cargo, floor = itemWithWorldLink(), squareWithFloor()
+    local bag = inventory({ cargo })
+    cargo.getWorldItem = function() return nil end
+    local dropped, wrapper = U.dropItem(bag, floor, cargo, 0.5, 0.5, 0, true)
+    assert(dropped and wrapper == floor.worldItems[1] and wrapper:getItem() == cargo
+        and #floor.worldItems == 1 and #bag.items == 0,
+        "a missing wrapper link after placement must not put a second copy back in the bag")
+    local refused = itemWithWorldLink()
+    bag = inventory({ refused })
+    floor.AddWorldInventoryItem = function() return nil end
+    assert(not U.dropItem(bag, floor, refused, 0.5, 0.5, 0, true)
+        and #bag.items == 1 and bag.items[1] == refused and #floor.worldItems == 1,
+        "verified absence after a refused drop restores the original item")
+    local unreadable = itemWithWorldLink()
+    bag = inventory({ unreadable })
+    bag.Remove = function(self)
+        self.getItems = function() return nil end
+    end
+    floor = squareWithFloor()
+    assert(not U.dropItem(bag, floor, unreadable, 0.5, 0.5, 0, true)
+        and bag.items[1] == unreadable and #floor.worldItems == 0,
+        "an unreadable pack cannot authorize a floor transfer")
+end
+
+do
     local outgoing, incoming, grounded = {}, {}, itemWithWorldLink()
     local supplies = inventory({ outgoing })
     local held = inventory({ incoming })
@@ -186,6 +211,61 @@ do
     state.active.sleepStarted = true
     assert(U.isSleeping(actor) and calls == 3, "registered Downtime fallback recognizes started bed rest")
     SC.Downtime.peek = peek
+end
+
+-- A cramped garage. The room corner itself reads free, but a follower
+-- squeezing in past the shelving cannot make either diagonal step back.
+do
+    local grid, topology = U.gridSquare, SC.Topology
+    local function tile(x, y)
+        return { x = x, y = y, objects = {},
+            getRoom = function() return "garage" end,
+            getObjects = function(self) return self.objects end,
+            isBlockedTo = function(_, other) return other.edge ~= nil end,
+            isSolid = function(self) return self.solid == true end,
+            HasStairs = function(self) return self.stairs == true end,
+        }
+    end
+    local corner, east, south = tile(0, 0), tile(1, 0), tile(0, 1)
+    local west, north = tile(-1, 0), tile(0, -1)
+    local furniture = { getContainer = function() return {} end }
+    east.objects[1], south.objects[1] = furniture, furniture
+    west.edge, north.edge = "blocked", "blocked"
+    local reads = 0
+    U.gridSquare = function(x, y, z)
+        reads = reads + 1
+        assert(z == 0 and math.abs(x) + math.abs(y) == 1, "only immediate cardinal sides")
+        if x == 1 then return east end
+        if x == -1 then return west end
+        if y == 1 then return south end
+        return north
+    end
+    SC.Topology = {
+        barrierBetween = function(_, other) return nil, other.edge end,
+        squareHasStairs = function(square) return square.stairs end,
+    }
+    assert(U.isSquareFree(corner) and U.isSquareFree(south) and U.isSquareFree(east),
+        "the ordinary free-square test cannot see partial furniture")
+    assert(U.isBoxedInByFurniture(corner) and reads == 4, "garage corner has no cardinal exit")
+    for _, kind in ipairs({ "door", "window", "fence", "invalid" }) do
+        west.edge = kind
+        assert(not U.isBoxedInByFurniture(corner), "keep ordinary traversal for " .. kind)
+    end
+    west.edge = "blocked"
+    east.objects[1], reads = nil, 0
+    assert(not U.isBoxedInByFurniture(corner) and reads == 1, "one open side is enough after moving the box")
+    east.solid = true
+    assert(U.isBoxedInByFurniture(corner), "solid tile also closes an exit")
+    south.objects[1], south.solid = nil, true
+    assert(not U.isBoxedInByFurniture(corner), "a non-furniture enclosure uses normal routing")
+    south.objects[1], south.solid = furniture, false
+    corner.stairs = true
+    assert(not U.isBoxedInByFurniture(corner), "a stair is a possible exit")
+    corner.stairs, south.stairs = false, true
+    assert(not U.isBoxedInByFurniture(corner), "adjacent stairs keep ordinary traversal")
+    south.stairs, north = false, nil
+    assert(not U.isBoxedInByFurniture(corner), "an unloaded neighbor cannot prove enclosure")
+    U.gridSquare, SC.Topology = grid, topology
 end
 
 print("SC_TEST_REPORT gameplay-hooks passed")

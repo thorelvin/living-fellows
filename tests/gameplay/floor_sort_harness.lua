@@ -372,6 +372,77 @@ check(select(2, Floor.update(actor, state, job)) == "floor_item_stored"
 table.remove(base.jobs, 1)
 alternateEnabled, firstRouteBlocked = false, false
 
+-- A shelf can have room but no usable approach. Keep the production floor
+-- selector, then refuse the approach at the existing deposit boundary.
+do
+    local life, work = SC.BaseLife, SC.BaseWork
+    local oldRows, oldDeposit = work.floorDestinations, work.depositToStorage
+    work.floorDestinations = realBaseWork.floorDestinations
+    life.isValuableItem = function() return false end
+    life.foodStorageCategory = function(food) return food.preferred end
+    life.foodDepositCategory = life.foodStorageCategory
+    life.resolveContainer = function(row) return row.box end
+    SC.GameplayUtil.itemType = function(food) return food:getFullType() end
+    local function test(id, primary, failures, ordinary)
+        local other = primary == "fresh_food" and "food" or "fresh_food"
+        local order = { primary, other, "general" }
+        local shelves, attempts = {}, {}
+        for _, category in ipairs(order) do
+            shelves[category] = { id = "shelf:" .. category, category = category, box = { items = {} } }
+        end
+        life.depositStorageRows = function(category) return { shelves[category] } end
+        local food = item(id, false)
+        food.preferred = primary
+        function food:getCategory() return "Food" end
+        function food:getFullType() return primary == "fresh_food" and "Base.Apple" or "Base.CannedCorn" end
+        if not ordinary then Floor.noteTripDrop(food, primary) end
+        addWorld(source, food)
+        local accepted, task = Floor.audit(base)
+        check(accepted, "food intake queues")
+        local runtime = {}
+        work.depositToStorage = function(worker, progress, row, box, carried, options)
+            attempts[#attempts + 1] = row.category
+            check(row == shelves[order[#attempts]] and box == row.box and carried == food,
+                "food shelf order and exact item survive the failed approach")
+            if #attempts <= failures then return false, "no_route" end
+            return oldDeposit(worker, progress, row, box, carried, options)
+        end
+        Floor.update(actor, runtime, task)
+        check(select(2, Floor.update(actor, runtime, task)) == "floor_item_carried"
+            and contains(inventory, food), "exact food enters the carrier")
+        if ordinary then
+            local _, why, done = Floor.update(actor, runtime, task)
+            check(done and why == "no_route" and #attempts == 1 and food.worldItem
+                and contains({ items = source.worldItems }, food.worldItem)
+                and not contains(inventory, food) and not food.modData.LF_FloorSortJob,
+                "ordinary floor food returns to the floor after a failed dedicated approach")
+            remove({ items = source.worldItems }, food.worldItem)
+        else
+            for index = 1, failures do
+                check(select(2, Floor.update(actor, runtime, task)) == "floor_destination_changed"
+                    and #attempts == index and contains(inventory, food)
+                    and food.modData.LF_FloorSortJob == task.id,
+                    "trip food must try the next shelf after blocked " .. order[index])
+            end
+            local target = shelves[order[failures + 1]].box
+            check(select(2, Floor.update(actor, runtime, task)) == "floor_item_stored"
+                and #attempts == failures + 1 and contains(target, food) and food.container == target
+                and not contains(inventory, food) and not food.worldItem
+                and not food.modData.LF_FloorSortJob and not food.modData.LF_TripFloorCategory,
+                "trip food reaches the exact reachable shelf and clears both markers")
+        end
+        table.remove(base.jobs, 1)
+    end
+    test(81001, "fresh_food", 1)
+    test(81002, "food", 1)
+    test(81003, "fresh_food", 2)
+    test(81004, "food", 2)
+    test(81005, "fresh_food", 1, true)
+    work.floorDestinations, work.depositToStorage = oldRows, oldDeposit
+    life.isValuableItem, life.foodStorageCategory, life.foodDepositCategory = nil, nil, nil
+    life.resolveContainer, life.depositStorageRows, SC.GameplayUtil.itemType = nil, nil, nil
+end
+
 -- Storage that disappears while the item is carried: the worker walks the
 -- item back to its own floor tile before putting it down. dropItem places an
 -- item on any tile at any distance, so without the walk it would jump there.

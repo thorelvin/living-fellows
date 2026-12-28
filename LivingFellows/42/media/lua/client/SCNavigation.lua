@@ -8079,11 +8079,26 @@ function Navigation.interactionTargets(actor, objectOrSquare, options)
         -- leave it true while occupying the centre where the actor must stand.
         -- Keep the actor's own square so a companion already beside a source
         -- may still use it even if furniture later moved into the tile.
-        if key and not seen[key] and interactionEdgeClear
+        local admitted = key and not seen[key] and interactionEdgeClear
             and utility.isSquareFree(square)
             and (utility.sameSquare(actor, square)
                 or utility.squareOccupyingObject(square) == nil)
-            and not utility.safehouseBlocker(square, actor) then
+            and not utility.safehouseBlocker(square, actor)
+        if options.inspectSides then
+            local _, blocker
+            if square then _, blocker = utility.movingBlocker(square, actor) end
+            local edge
+            if square and not interactionEdgeClear and cardinal then
+                _, edge = barrierBetween(square, centre)
+            end
+            options.inspectSides[#options.inspectSides + 1] = {
+                x = x + offset[1], y = y + offset[2], z = z, blocker = blocker,
+                access = admitted and "open" or not square and "unloaded" or edge
+                    or not interactionEdgeClear and "corner_blocked"
+                    or utility.squareOccupyingObject(square) ~= nil and "furniture" or "tile_blocked",
+            }
+        end
+        if admitted then
             seen[key] = true
             candidates[#candidates + 1] = square
         end
@@ -8175,6 +8190,11 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
         .. ":" .. table.concat(signature, "|")
     local now = utility.nowMs()
     local survey = ownerState.navigationChoice
+    local diagnostics = options.diagnostics
+    if diagnostics then
+        diagnostics.origin = squareKey(origin)
+        diagnostics.candidates = #rows + #crossFloor
+    end
     if survey and survey.identity == identity and survey.choiceKey == choiceKey
         and now >= (survey.expiresAt or 0) and not survey.winnerId
         and not survey.failedReason then
@@ -8189,6 +8209,7 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
             survey.expiresAt = math.min(hardLimit, idleLimit)
             SC.WorkRoutes.count("scavenge.interaction-survey.extended")
         else
+            if diagnostics then diagnostics.result = "survey_deadline" end
             return Navigation._expireInteractionSurvey(survey, now, "survey_deadline")
         end
     end
@@ -8215,6 +8236,7 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
         }
         for index, entry in ipairs(rows) do survey.order[entry.id] = index end
         ownerState.navigationChoice = survey
+        if diagnostics then diagnostics.starts = (diagnostics.starts or 0) + 1 end
     elseif survey.order then
         -- The actor can move while the survey is yielding. Keep batch indexes
         -- attached to the same objects even if their Euclidean order changes.
@@ -8231,17 +8253,27 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
         survey.job, survey.batch = nil, 1
         survey.bestId, survey.bestCost, survey.bestTier = nil, nil, nil
         survey.bestCanBound, survey.hadUnknown = nil, nil
+        survey.failedChoices = nil
         survey.bestReceipt = nil
         survey.origin, survey.originX, survey.originY = origin, ox, oy
+        if diagnostics then diagnostics.restarts = (diagnostics.restarts or 0) + 1 end
     end
     local maximum = math.max(1, math.min(expeditionScavenge and 4 or 12,
         math.floor(tonumber(options.maxChoices) or 8)))
+    local function failedDeliveryBatch(firstIndex)
+        if not options.deliverySurvey then return end
+        survey.failedChoices = survey.failedChoices or {}
+        for index = firstIndex, survey.batch - 1 do
+            survey.failedChoices[rows[index].id] = true
+        end
+    end
     local function bestSettled(nextRow)
         return survey.bestId and (not nextRow or nextRow.tier > survey.bestTier
             or survey.bestCanBound and nextRow.distance - 3 >= survey.bestCost)
     end
     local function returnBest()
         survey.winnerId, survey.expiresAt = survey.bestId, now + 15000
+        if diagnostics then diagnostics.result = "selected:" .. survey.bestId end
         for _, entry in ipairs(rows) do
             if entry.id == survey.bestId then return entry.choice, "selected", survey.bestReceipt end
         end
@@ -8264,6 +8296,7 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
                 end
                 survey.failedReason = survey.hadUnknown and "unknown"
                     or #rows > 0 and "unreachable" or "no_candidates"
+                if diagnostics then diagnostics.result = survey.failedReason end
                 survey.expiresAt = now + (survey.hadUnknown and 2000 or 5000)
                 return nil, survey.failedReason
             end
@@ -8293,16 +8326,24 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
             local goals, owners = {}, {}
             local last = math.min(#rows, first + maximum - 1)
             local tier = row.tier
+            if diagnostics then diagnostics.batch, diagnostics.shelves = first, {} end
             for index = first, last do
                 local entry = rows[index]
                 if entry.tier ~= tier then last = index - 1 break end
+                local sides = diagnostics and {} or nil
                 local targets = Navigation.interactionTargets(actor, entry.object, {
                     requireDirectAccess = options.requireDirectAccess ~= false,
                     snapshot = expeditionScavenge and options.snapshot or nil,
                     maximum = math.max(1, math.min(expeditionScavenge and 8 or 4,
                         math.floor(tonumber(options.targetsPerChoice) or 4))),
                     avoidDoorThreshold = true,
+                    inspectSides = sides,
                 })
+                if diagnostics then
+                    diagnostics.shelves[#diagnostics.shelves + 1] = {
+                        id = entry.id, square = squareKey(entry.square), sides = sides, targets = #targets,
+                    }
+                end
                 for _, target in ipairs(targets) do
                     local key = squareKey(target)
                     if key and not owners[key] then
@@ -8312,6 +8353,8 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
                 end
             end
             survey.batch = last + 1
+            survey.batchStart, survey.batchAt = first, now
+            if diagnostics then diagnostics.result = #goals == 0 and "no_interaction_targets" or "searching" end
             if #goals > 0 then
                 survey.owners = owners
                 survey.progressAt, survey.lastProgressSerial, survey.lastExpanded = now, 0, 0
@@ -8372,11 +8415,25 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
             end
             survey.lastProgressSerial = serial
             survey.lastExpanded = tonumber(expanded) or 0
+            if diagnostics then
+                diagnostics.result, diagnostics.searchReason, diagnostics.yield = reason, reason, survey.job.lastYieldReason
+                diagnostics.age, diagnostics.idle = now - survey.startedAt, now - survey.progressAt
+                diagnostics.expanded, diagnostics.progress = survey.lastExpanded, serial
+                diagnostics.sliceMs = survey.job.lastSliceBudgetMs
+                diagnostics.rejections = survey.job.search and survey.job.search.rejections
+            end
             if status == "pending" then
                 -- Node expansion alone misses resumable geometry/evaluation
                 -- work. The route job's progress serial covers those phases.
                 if now - (survey.progressAt or now) >= 15000 then
-                    return Navigation._expireInteractionSurvey(survey, now, "survey_no_progress")
+                    if diagnostics then diagnostics.result = "survey_no_progress" end
+                    if options.deliverySurvey then
+                        -- A stalled batch cannot prevent later shelves from getting a turn.
+                        failedDeliveryBatch(survey.batchStart)
+                        survey.job, survey.hadUnknown = nil, true
+                    else
+                        return Navigation._expireInteractionSurvey(survey, now, "survey_no_progress")
+                    end
                 end
                 return nil, "pending"
             end
@@ -8412,15 +8469,20 @@ function Navigation.selectInteraction(actor, ownerState, choiceKey, choices, opt
                     else survey.bestReceipt = nil end
                 end
                 if bestSettled(rows[survey.batch]) then return returnBest() end
+            else
+                failedDeliveryBatch(survey.batchStart)
             end
             if reason == "budget" or reason == "partial"
                 or expeditionScavenge and completedJob.failure
                     and completedJob.failure.nativeFallbackAllowed == true then
                 survey.hadUnknown = true
             end
-        elseif claim and type(performance.settleUnits) == "function" then
-            -- Checking the offered geometry did work even when it yielded no goals.
-            performance.settleUnits(claim, 1)
+        else
+            failedDeliveryBatch(survey.batchStart)
+            if claim and type(performance.settleUnits) == "function" then
+                -- Checking the offered geometry did work even when it yielded no goals.
+                performance.settleUnits(claim, 1)
+            end
         end
         -- Never start a second batch in the same decision tick. This keeps
         -- many workers from multiplying the frame's route-search cost.
