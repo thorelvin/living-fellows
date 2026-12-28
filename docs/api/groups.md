@@ -35,4 +35,25 @@ Each definition has one to four members. Each member can bring skills by their e
 
 `firstDay` and `lastDay` control when a group may first appear. Living Fellows still checks the sandbox and the site. `lf.groups.get(name)` reads the saved group and member states. Permanent recruits stay if the add-on is removed. See [Compatibility and saves](compatibility.md).
 
+## Why is the group still waiting?
+
+Read `lf.groups.get(name)` on the handle that registered the group. A waiting group may have no current explanation. Show the author a next step when `waitingReason` is known. Omit missing numbers, even when an earlier check returned them. Zero is a real count.
+
+| Reason | What to try |
+| --- | --- |
+| `first_day_not_reached` | Check `firstDay`. For a random encounter, the first eligible day also depends on the first daily roll for that kind. The group can appear later. |
+| `households_disabled`, `bandits_disabled` | Check the corresponding world setting. |
+| `home_unloaded` | Approach the building and check it once the area has loaded. |
+| `home_waiting_unseen` | There are enough clear positions but too few are hidden. Step out of sight, look away and check again. |
+| `home_searching` | Allow the placement search to continue. A one-off preview can run out of time before reaching a decision. |
+| `home_no_clear_square` | Check furniture and occupancy. When available, compare `availableSquares` with `requiredSquares`. For a manual home, check room exits too. |
+| `home_not_a_house`, `home_has_no_ground_floor` | Pick a point inside a building with usable ground-floor space. |
+| `home_burned`, `home_in_camp`, `home_safehouse`, `home_claimed`, `home_protected` | Select another eligible building. Leave the existing contents, reservations and protections in place. |
+| `clearing` | Let the requested clearing finish. |
+| `actor_provider_unavailable` | Check that ZombieBuddy loaded the Living Fellows bridge. |
+| `native_actor_capacity_reached` | Wait until there is room for the whole group. Characters stored in vehicles count too. |
+| `faction_save_limit_reached` | Check the world's saved group limit before planning another household. |
+
+Reading status uses the latest placement observation. It does not survey the house. A new attempt can change the answer. A search spread over several updates omits the total because people can move between checks. Reloading discards the observation. Once the group appears or retires the waiting fields disappear.
+
 [Complete kit fixture](../../tests/api/fixtures/guide/groups/42/media/lua/shared/LFGuideGroups.lua) · [API reference](reference.md)

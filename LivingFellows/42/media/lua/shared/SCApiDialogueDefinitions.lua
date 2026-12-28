@@ -18,6 +18,11 @@ local UNDER = { check_in = true, get_to_know = true, support = true }
 local nodeFields = { text = true, choices = true }
 local choiceFields = { label = true, next = true, close = true, available = true, run = true }
 
+function Definitions.limits()
+    return { maxNodes = NODES, maxChoices = CHOICES, maxLines = LINES,
+        maxTopicLabelBytes = LABEL_BYTES, maxTextBytes = TEXT_BYTES }
+end
+
 local function plain(value)
     return type(value) == "table" and getmetatable(value) == nil
 end
@@ -34,13 +39,6 @@ local function sequence(value)
         if value[index] == nil then return nil end
     end
     return count
-end
-
-local function sortedKeys(value)
-    local keys = {}
-    for key in pairs(value) do keys[#keys + 1] = key end
-    table.sort(keys, function(left, right) return tostring(left) < tostring(right) end)
-    return keys
 end
 
 local function copyText(host, value, path, bytes)
@@ -138,13 +136,15 @@ function Definitions.copy(host, value)
         return nil, "dialogue_invalid", "name", "must use the add-on Name format"
     end
     if not plain(value.nodes) then return nil, "dialogue_invalid", "nodes", "must be a plain table of nodes" end
-    local keys = sortedKeys(value.nodes)
-    if #keys < 1 or #keys > NODES then return nil, "dialogue_invalid", "nodes", "must hold 1 to 32 nodes" end
-    for _, key in ipairs(keys) do
+    local keys = {}
+    for key in pairs(value.nodes) do
         if not SC.StableValue.isAddonName(key) then
             return nil, "dialogue_invalid", "nodes", "must use add-on Name format node IDs"
         end
+        keys[#keys + 1] = key
     end
+    if #keys < 1 or #keys > NODES then return nil, "dialogue_invalid", "nodes", "must hold 1 to 32 nodes" end
+    table.sort(keys)
     local nodes = {}
     for _, key in ipairs(keys) do
         local node, reason, path, rule = copyNode(host, value.nodes[key], "nodes." .. key, value.nodes)

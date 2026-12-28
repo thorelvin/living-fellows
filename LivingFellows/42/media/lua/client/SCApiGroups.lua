@@ -20,6 +20,19 @@ function Api.get(record, name)
     return nil, "group_not_found"
 end
 
+-- A draft is checked without registering it. Malformed definitions keep
+-- their ordinary field paths, even when there is no world to look in yet.
+function Api.checkSite(record, definition, place)
+    local draft, reason, path = Host.copyGroupDraft(record, definition)
+    if not draft then return nil, reason, path end
+    if place == nil and not draft.placed then return nil, "group_definition_invalid", "where.at" end
+    local groups = SC.AddonGroups
+    if not active(record) or not groups or not Host.save or Host.save.readyFacts()[record.id] == nil then
+        return nil, "api_unavailable"
+    end
+    return groups.checkSite(draft, place)
+end
+
 function Api.place(record, name, id)
     local groups = SC.AddonGroups
     if not active(record) or not groups then return false, "api_unavailable" end

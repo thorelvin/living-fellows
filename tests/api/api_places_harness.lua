@@ -54,8 +54,16 @@ check(one.events.on("place.entered", function(data) heardOne[#heardOne + 1] = da
 
 SC.State = SC.State or {}
 SC.State.active = false
+-- A readable cell cannot make an inactive owner or a pre-ready call valid.
+local originalCell = getCell
+getCell = function() return { getGridSquare = function() return nil end } end
+check(select(2, one.places.inspect({ x = 1, y = 2, z = 0 })) == "api_unavailable",
+    "tile inspection requires an active add-on")
 check(Host.seal(), "the add-ons seal")
 SC.State.active = true
+check(select(2, one.places.inspect({ x = 1, y = 2, z = 0 })) == "api_unavailable",
+    "tile inspection waits for game.ready after the add-on binds")
+getCell = originalCell
 local delivered
 Host.startRuntime({
     lowestStockPriority = function() return 2 end,
@@ -78,6 +86,86 @@ local function field(result, reason, path)
     return result[1] == nil and result[2] == reason and result[3] == path
 end
 local function pulse() Places.pulse(clock) end
+
+-- Inspect exactly one selected square without looking at neighboring levels or
+-- creating a missing one. An engine read can fail without saying anything about
+-- the square's occupants.
+do
+    local inspect, priorCell = one.places.inspect, getCell
+    local reads, created = {}, 0
+    local inside = {
+        getBuilding = function() return {} end,
+        getRoom = function() return { getName = function() return "bedroom" end } end,
+        TreatAsSolidFloor = function() return true end, isOutside = function() return false end,
+        isFree = function(_, moving) return moving == false end,
+        getMovingObjects = function() return { size = function() return 1 end } end,
+    }
+    local outside = {
+        getBuilding = function() return nil end, getRoom = function() return nil end,
+        isOutside = function() return true end, TreatAsSolidFloor = function() return true end,
+        getMovingObjects = function() return { size = function() return 0 end } end,
+        isFree = function() return false end,
+    }
+    local failed = {
+        getMovingObjects = function() return { size = function() error("no object count") end } end,
+        isOutside = function() error("no outside information") end,
+        getBuilding = function() error("no building information") end,
+        TreatAsSolidFloor = function() return false end, isFree = function() return true end,
+    }
+    local cell = {
+        getGridSquare = function(_, x, y, z)
+            reads[#reads + 1] = { x, y, z }
+            if z == -1 then return inside end
+            if z == 0 then return outside end
+            if z == 2 then return failed end
+            if z == 3 then error("grid unavailable") end
+        end,
+        getOrCreateGridSquare = function() created = created + 1 end,
+    }
+    local selected = { x = -42, y = 123, z = -1 }
+    local calls = 0
+    function getCell() calls = calls + 1; return cell end
+    local function invalid(point, path)
+        check(field({ inspect(point) }, "place_invalid", path), "reject " .. path .. " before lookup")
+    end
+    invalid(false, "point")
+    invalid({ x = 1, y = 2 }, "point.z")
+    invalid({ x = 1.25, y = 2, z = 0 }, "point.x")
+    invalid({ x = 1, y = -1000001, z = 0 }, "point.y")
+    invalid({ x = 1000001, y = 1, z = 0 }, "point.x")
+    invalid({ x = 1, y = 1, z = 32 }, "point.z")
+    invalid({ x = 1, y = 1, z = -33 }, "point.z")
+    invalid({ x = 1, y = 1, z = -0.5 }, "point.z")
+    invalid({ x = 1, y = 1, z = 0, floor = 3 }, "point")
+    invalid(setmetatable({}, { __index = selected }), "point")
+    check(calls == 0 and #reads == 0, "no world access for invalid coordinates")
+    local a = assert(inspect(selected))
+    check(a.loaded and a.x == -42 and a.y == 123 and a.z == -1 and #reads == 1
+        and reads[1][1] == -42 and reads[1][2] == 123 and reads[1][3] == -1, "inspect the selected basement")
+    check(a.hasFloor and a.hasBuilding and a.outside == false and a.room == "bedroom"
+        and a.walkable and a.occupied, "movement and occupancy are separate observations")
+    a.room, a.z, a.loaded, a.occupied = "edited", 1, false, false
+    local b = inspect(selected)
+    check(b.room == "bedroom" and b.z == -1 and b.loaded and b.occupied and b ~= a
+        and selected.loaded == nil and selected.z == -1, "detached result and unchanged point")
+    b = inspect({ x = -42, y = 123, z = 0 })
+    check(b.loaded and b.room == nil and b.outside and b.hasBuilding == false
+        and b.occupied == false and b.walkable == false, "blocked exterior with no moving objects")
+    b = inspect({ x = -42, y = 123, z = 2 })
+    check(b.loaded and b.hasFloor == false and b.walkable == false and b.outside == nil
+        and b.occupied == nil and b.hasBuilding == nil, "unreadable properties are unknown")
+    for _, level in ipairs({ -32, 31 }) do
+        b = inspect({ x = 1000000, y = -1000000, z = level })
+        check(b.loaded == false and b.z == level and b.x == 1000000 and b.y == -1000000
+            and b.hasBuilding == nil and b.outside == nil and b.room == nil and b.hasFloor == nil
+            and b.occupied == nil and b.walkable == nil, "absent square at the inclusive limits")
+    end
+    check(#reads == 6 and created == 0, "one read per valid point and no square creation")
+    check(field({ inspect({ x = 1, y = 1, z = 3 }) }, "api_unavailable"), "failed grid read")
+    getCell = function() return nil end
+    check(field({ inspect(selected) }, "api_unavailable"), "missing cell")
+    getCell = priorCell
+end
 
 -- Shapes: a circle or a box, z optional.
 local areaCases = {
@@ -248,6 +336,15 @@ check(Places.watchCount() == 0 and select(2, two.places.unwatch(failing)) == "ap
     and select(2, two.places.watch({ x = 1, y = 1, radius = 1 })) == "api_unavailable"
     and select(2, two.places.describe({ x = 1, y = 1 })) == "api_unavailable",
     "a disabled add-on's watches end and its calls are refused")
+do
+    local point = { x = 7, y = 7, z = 0 }
+    local prior = getCell
+    getCell = function() return { getGridSquare = function() return nil end } end
+    check(one.places.inspect(point).loaded == false
+        and field({ two.places.inspect(point) }, "api_unavailable"),
+        "only a places-enabled owner may inspect a tile after game.ready")
+    getCell = prior
+end
 
 -- Watches are never saved, and teardown forgets every handle.
 local saved = false

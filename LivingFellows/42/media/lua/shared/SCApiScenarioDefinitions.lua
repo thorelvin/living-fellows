@@ -17,12 +17,9 @@ local PERSON_FIELDS = {
     kit = true, skills = true, weapon = true, relationship = true,
 }
 
-local function define(record, value)
-    local host = SC.ApiHost
-    local open, reason = host.registrationAllowed()
-    if not open then return false, reason end
+function Definitions.copy(host, record, value)
     local function refuse(code, path, rule)
-        return host.fieldFailure(record.id, false, code or "scenario_invalid", path, rule)
+        return nil, code or "scenario_invalid", path, rule
     end
     if type(value) ~= "table" or getmetatable(value) ~= nil then
         return refuse(nil, "definition", "must be a plain table")
@@ -71,6 +68,19 @@ local function define(record, value)
         end
     end
 
+    entry.translationChecks = #checks > 0 and checks or nil
+    return entry
+end
+
+local function define(record, value)
+    local host = SC.ApiHost
+    local open, reason = host.registrationAllowed()
+    if not open then return false, reason end
+    local function refuse(code, path, rule)
+        return host.fieldFailure(record.id, false, code, path, rule)
+    end
+    local entry, failure, path, rule = Definitions.copy(host, record, value)
+    if not entry then return refuse(failure, path, rule) end
     local entries = record.scenarioDefinitions or {}
     for _, known in ipairs(entries) do
         if known.name == entry.name then return refuse("scenario_name_taken", "name", "is already registered") end
@@ -78,7 +88,6 @@ local function define(record, value)
     if #entries >= PER_ADDON then
         return refuse("scenario_limit_reached", "name", "allows up to " .. PER_ADDON .. " per add-on")
     end
-    entry.translationChecks = #checks > 0 and checks or nil
     entries[#entries + 1] = entry
     record.scenarioDefinitions = entries
     return true

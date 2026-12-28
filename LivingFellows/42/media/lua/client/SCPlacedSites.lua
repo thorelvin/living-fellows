@@ -30,7 +30,7 @@ SC.PlacedSites = Placed
 local SQUARES_PER_PASS = 128
 local RETRY_MS = {
     home_unloaded = 2000, spawn_pending = 2000, clearing = 1000, home_searching = 0,
-    home_no_clear_square = 30000, native_actor_capacity_reached = 10000,
+    home_no_clear_square = 30000, home_waiting_unseen = 30000, native_actor_capacity_reached = 10000,
     actor_provider_unavailable = 5000, home_not_a_house = 30000,
 }
 local DEFAULT_RETRY_MS = 15000
@@ -38,7 +38,8 @@ local DEFAULT_RETRY_MS = 15000
 -- each time, at most 5 minutes (no indefinite fast retry).
 local SPAWN_RETRY_MS, SPAWN_RETRY_MAX_MS = 30000, 300000
 
-local attempts = {}
+-- A placed Folk and a group may have the same add-on and local name.
+local attempts, groupAttempts = {}, {}
 local spiralX, spiralY, spiralD
 local ownerPresent
 
@@ -132,7 +133,12 @@ local function roomName(square)
     return type(name) == "string" and name or nil
 end
 
-local function defer(id, attempt, current, reason, detail, what)
+local function defer(id, attempt, current, reason, detail, what, available)
+    attempt.available = available
+    if attempt.template and reason ~= "home_searching" and reason ~= "clearing" then
+        -- After a refusal the next survey must include any newly free squares.
+        attempt.house, attempt.interiorIndex, attempt.found, attempt.roomSearch = nil, nil, nil, nil
+    end
     attempt.retryAt = current + (RETRY_MS[reason] or DEFAULT_RETRY_MS)
     if attempt.reason ~= reason then
         attempt.reason = reason
@@ -141,28 +147,42 @@ local function defer(id, attempt, current, reason, detail, what)
     return false, reason
 end
 
--- count clear ground-floor squares of the house the player cannot see, at
--- most SQUARES_PER_PASS a pass (the search resumes where it stopped).
+-- The preview and the scheduler use the same ground-floor, furniture,
+-- visibility and (for manual homes) room-access checks. A clear, reachable
+-- square in sight can explain a wait, but cannot be a spawn point.
 local function memberSquares(attempt, house, count, player, manual)
     local utility = U()
     local interior = house.interior or {}
     local found = attempt.found or {}
     local index = attempt.interiorIndex or 1
-    local search = attempt.roomSearch or { access = {} }
-    search.remaining = SQUARES_PER_PASS - (manual and count or 0)
+    local search = attempt.roomSearch or { access = {}, checked = {}, suitable = 0 }
+    -- Reserve enough reads to confirm earlier choices before committing.
+    search.remaining = SQUARES_PER_PASS - ((manual or attempt.interiorIndex) and count or 0)
     while index <= #interior and #found < count do
         if search.remaining <= 0 then break end
         local position = interior[index]
         local point = { x = position.x, y = position.y, z = position.z or 0 }
+        local key = point.x .. ":" .. point.y
         search.remaining = search.remaining - 1
         local square = utility.gridSquare(point.x, point.y, point.z)
-        if square and utility.isClearActorSpawnSquare(square)
-            and ((manual and SC.PlaceBuildings.hidden(player, square))
-                or (not manual and not utility.canSee(player, square))) then
-            local accessible = true
-            if manual then accessible = SC.PlaceBuildings.roomAccess(search, square, point) end
-            if accessible == nil then break end
-            if accessible then found[#found + 1] = point end
+        if point.z == 0 and not search.checked[key] then
+            local clear, why
+            if square then clear, why = utility.isClearActorSpawnSquare(square) end
+            if not square or why == "cell_unloaded" or why == "chunk_unloaded" then
+                search.incomplete = true
+            elseif clear then
+                local accessible = true
+                if manual then accessible = SC.PlaceBuildings.roomAccess(search, square, point) end
+                if accessible == nil then break end
+                if accessible then
+                    search.suitable = search.suitable + 1
+                    if (manual and SC.PlaceBuildings.hidden(player, square))
+                        or (not manual and not utility.canSee(player, square)) then
+                        found[#found + 1] = point
+                    end
+                end
+            end
+            search.checked[key] = true
         end
         search.walk = nil
         index = index + 1
@@ -172,19 +192,70 @@ local function memberSquares(attempt, house, count, player, manual)
         return nil, "home_searching"
     end
     attempt.interiorIndex, attempt.found, attempt.roomSearch = nil, nil, nil
-    if #found < count then return nil, "home_no_clear_square" end
-    return found
+    local available
+    if index > #interior and not search.incomplete then available = #found end
+    if #found < count then
+        if search.incomplete then return nil, "home_unloaded" end
+        if search.suitable >= count then return nil, "home_waiting_unseen", available end
+        return nil, "home_no_clear_square", available
+    end
+    return found, nil, available
+end
+
+local function survey(home, owner, manual, preview)
+    local square = U().gridSquare(home.x, home.y, home.z)
+    if not square then return nil, "home_unloaded" end
+    local house, reason, available = SC.Factions.placedHouseholdAt(square, home, owner, manual, { preview = preview })
+    if not house then return nil, reason or "home_not_a_house", available end
+    if manual and house.id ~= home.place then return nil, "home_not_a_house" end
+    return house
+end
+
+local function siteResult(count, manual, code, available)
+    local result = { status = "valid", issues = {}, requiredSquares = count, availableSquares = available }
+    if code then
+        local uncertain = code == "home_unloaded" or code == "home_searching" or code == "home_waiting_unseen"
+        result.status = uncertain and "unknown" or "invalid"
+        result.issues[1] = { code = code, fieldPath = manual and "place" or "where.at" }
+    end
+    return result
+end
+
+-- A check has only a private cursor. It never joins a queue or runs the
+-- clearing, protection, creation or reporting steps of an actual attempt.
+function Placed.checkGroupSite(home, owner, count, player, building)
+    local manual = building ~= nil
+    if manual then
+        if not SC.PlaceBuildings.loaded(building) then return siteResult(count, true, "home_unloaded") end
+        local blocked = SC.PlaceBuildings.blocked(building, owner, true)
+        if blocked then return siteResult(count, true, blocked) end
+    end
+    local house, reason, available = survey(home, owner, manual, true)
+    if not house then return siteResult(count, manual, reason, available) end
+    if not manual and SC.AddonGroups.manualReserves(house.bounds, owner) then
+        return siteResult(count, false, "home_claimed")
+    end
+    local _, missing, total = memberSquares({}, house, count, player, manual)
+    return siteResult(count, manual, missing, total)
 end
 
 local WHAT = { household = "placed household", bandits = "placed camp" }
 
 local function tryGroup(template, player, current)
     local id, home = template.id, template.placed
-    local attempt = attempts[id]
+    local attempt = groupAttempts[id]
     if not attempt then
-        attempt = { retryAt = 0 }
-        attempts[id] = attempt
+        attempt = { retryAt = 0, template = template }
+        groupAttempts[id] = attempt
     end
+    local x, y, z = U().position(player)
+    local day = SC.AddonGroups.observedDay()
+    if day ~= attempt.day or x ~= attempt.x or y ~= attempt.y or z ~= attempt.z then
+        -- A survey omits occupied tiles, including the one just vacated.
+        if attempt.interiorIndex then attempt.house = nil end
+        attempt.interiorIndex, attempt.found, attempt.roomSearch = nil, nil, nil
+    end
+    attempt.day, attempt.x, attempt.y, attempt.z = day, x, y, z
     local what = WHAT[template.kind] or "placed household"
     local owner, manual = template.owner, template.manual == true
     if manual and SC.PlaceBuildings then
@@ -195,43 +266,50 @@ local function tryGroup(template, player, current)
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" or SC.Actor.checkBridge(false) ~= true then
         return defer(id, attempt, current, "actor_provider_unavailable", nil, what)
     end
-    local square = U().gridSquare(home.x, home.y, home.z)
-    if not square then return defer(id, attempt, current, "home_unloaded", nil, what) end
+    if attempt.job and SC.PlaceClearing and SC.PlaceClearing.finished(attempt.job) then
+        -- A completed clear may have made new ground squares usable.
+        attempt.job, attempt.house, attempt.cleared = nil, nil, true
+    end
     -- Keep the same survey while a search is in progress.
     local house = attempt.house
     if house then
+        if not U().gridSquare(home.x, home.y, home.z) then return defer(id, attempt, current, "home_unloaded", nil, what) end
         local why = SC.Factions.placedHouseReady(house, owner, manual)
         if why then return defer(id, attempt, current, why, nil, what) end
     else
-        local why
-        house, why = SC.Factions.placedHouseholdAt(square, home, owner, manual)
-        if not house then return defer(id, attempt, current, why or "home_not_a_house", nil, what) end
-        if manual and house.id ~= home.place then return defer(id, attempt, current, "home_not_a_house", nil, what) end
+        local why, available
+        house, why, available = survey(home, owner, manual, false)
+        if not house then return defer(id, attempt, current, why, nil, what, available) end
         attempt.house = house
     end
     if home.clear and not attempt.cleared and SC.PlaceClearing then
-        if attempt.job then
-            if not SC.PlaceClearing.finished(attempt.job) then return defer(id, attempt, current, "clearing", nil, what) end
-            attempt.job, attempt.cleared = nil, true
-        else
+        if not attempt.job then
             attempt.job = SC.PlaceClearing.begin({ x = home.x, y = home.y, z = home.z, radius = home.clear }, player)
-            if attempt.job then return defer(id, attempt, current, "clearing", nil, what) end
-            attempt.cleared = true
         end
+        if attempt.job then return defer(id, attempt, current, "clearing", nil, what) end
+        attempt.cleared = true
     end
-    local spawns, missing = memberSquares(attempt, house, #template.setups, player, manual)
+    local resumed = attempt.interiorIndex ~= nil
+    local spawns, missing, available = memberSquares(attempt, house, #template.setups, player, manual)
     if not spawns then
-        -- A manual survey omits occupied squares. They may be free on the next try.
-        if manual and missing == "home_no_clear_square" then attempt.house = nil end
-        return defer(id, attempt, current, missing, nil, what)
+        -- Occupants and sight lines can change between pulses.
+        if resumed then available = nil end
+        return defer(id, attempt, current, missing, nil, what, available)
     end
-    if manual then
+    if manual or resumed then
+        local visible = false
         for _, point in ipairs(spawns) do
             local spot = U().gridSquare(point.x, point.y, point.z)
-            if not spot or not U().isClearActorSpawnSquare(spot) or not SC.PlaceBuildings.hidden(player, spot) then
-                return defer(id, attempt, current, "home_no_clear_square", nil, what)
+            if not spot then return defer(id, attempt, current, "home_unloaded", nil, what) end
+            local clear, why = U().isClearActorSpawnSquare(spot)
+            if not clear then
+                local unloaded = why == "cell_unloaded" or why == "chunk_unloaded"
+                return defer(id, attempt, current, unloaded and "home_unloaded" or "home_no_clear_square", nil, what)
             end
+            if (manual and not SC.PlaceBuildings.hidden(player, spot))
+                or (not manual and U().canSee(player, spot)) then visible = true end
         end
+        if visible then return defer(id, attempt, current, "home_waiting_unseen", nil, what) end
     end
     local handle, refused
     if home.protect and SC.PlaceProtection then
@@ -243,7 +321,7 @@ local function tryGroup(template, player, current)
         if handle then SC.PlaceProtection.releaseHome(handle) end
         return defer(id, attempt, current, reason or "spawn_refused", nil, what)
     end
-    attempts[id] = nil
+    groupAttempts[id] = nil
     report(id, what .. " appeared", spawns[1].x .. "," .. spawns[1].y .. "," .. spawns[1].z)
     return true, group.id
 end
@@ -322,8 +400,7 @@ local function try(definition, player, current)
     return true, group.id
 end
 
-local function due(id, home, px, py, wake, current)
-    local attempt = attempts[id]
+local function due(attempt, home, px, py, wake, current)
     if attempt and current < attempt.retryAt then return nil end
     local dx, dy = home.x - px, home.y - py
     local distanceSq = dx * dx + dy * dy
@@ -344,7 +421,7 @@ function Placed.pulse(player, current)
     local wake = utility.config("factionWakeDistance")
     local best, bestDistance, bestHousehold
     for _, definition in ipairs(list) do
-        local distanceSq = due(definition.id, definition.placed, px, py, wake, current)
+        local distanceSq = due(attempts[definition.id], definition.placed, px, py, wake, current)
         if distanceSq and (best == nil or distanceSq < bestDistance)
             and oddballs.placedReady(definition.id)
             and not (ownerPresent and ownerPresent(ownerOf(definition.id)) == false) then
@@ -352,7 +429,7 @@ function Placed.pulse(player, current)
         end
     end
     for _, template in ipairs(homes) do
-        local distanceSq = due(template.id, template.placed, px, py, wake, current)
+        local distanceSq = due(groupAttempts[template.id], template.placed, px, py, wake, current)
         if distanceSq and (best == nil or distanceSq < bestDistance) and households.ready(template) then
             best, bestDistance, bestHousehold = template, distanceSq, true
         end
@@ -368,40 +445,65 @@ local function inside(home, bounds)
     return home.x >= bounds.x1 and home.x <= bounds.x2 and home.y >= bounds.y1 and home.y <= bounds.y2
 end
 
-function Placed.reserves(bounds, exceptOwner)
+function Placed.reserves(bounds, exceptOwner, readOnly)
     local oddballs, households = SC.Oddballs, SC.AddonGroups
     if type(bounds) ~= "table" then return false end
     local id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":")
     if SC.PreparedPlaces and SC.PreparedPlaces.reserves(id, exceptOwner) then return true end
     if households and households.manualReserves and households.manualReserves(bounds, exceptOwner) then return true end
-    for _, definition in ipairs(oddballs and oddballs.placedDefinitions and oddballs.placedDefinitions() or {}) do
+    for _, definition in ipairs(oddballs and oddballs.placedDefinitions and oddballs.placedDefinitions(readOnly) or {}) do
         if (not exceptOwner or ownerOf(definition.id) ~= exceptOwner) and inside(definition.placed, bounds)
             and oddballs.placedWaiting(definition.id) then return true end
     end
     -- A waiting placed group's building too.
-    for _, template in ipairs(households and households.placedTemplates() or {}) do
+    for _, template in ipairs(households and households.placedTemplates(readOnly) or {}) do
         if (not exceptOwner or template.owner ~= exceptOwner) and inside(template.placed, bounds)
             and households.placedWaiting(template) then return true end
     end
     return false
 end
 
--- Why a placed Folk has not appeared yet, for the support report and tests.
-function Placed.waitingReason(id)
-    local attempt = attempts[id]
-    return attempt and attempt.reason or nil
+local groupReasons = {
+    home_unloaded = true, home_no_clear_square = true, home_waiting_unseen = true,
+    home_not_a_house = true, home_has_no_ground_floor = true, home_searching = true,
+    home_burned = true, home_in_camp = true, home_safehouse = true,
+    home_claimed = true, home_protected = true, clearing = true,
+    actor_provider_unavailable = true, native_actor_capacity_reached = true,
+    faction_save_limit_reached = true,
+}
+
+-- With no template this remains the diagnostic used by support. An owner's
+-- status only reads a fresh observation for this group's current home.
+function Placed.waitingReason(id, template, day)
+    local attempt = groupAttempts[id]
+    if not template then
+        attempt = attempt or attempts[id]
+        return attempt and attempt.reason or nil
+    end
+    if not attempt or attempt.template ~= template then return nil end
+    local reason = attempt.reason
+    if not day then return reason end
+    if day ~= attempt.day or U().nowMs() >= attempt.retryAt + (reason == "home_searching" and 2000 or 0) then return nil end
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0)
+    if not player then return nil end
+    local x, y, z = U().position(player)
+    if x ~= attempt.x or y ~= attempt.y or z ~= attempt.z then return nil end
+    if reason == "house_reserved" or reason == "house_claimed_by_faction" then return "home_claimed" end
+    if groupReasons[reason] then return reason, attempt.available end
 end
 
 function Placed.resetGroupHome(id)
-    local attempt = attempts[id]
+    local attempt = groupAttempts[id]
     if attempt and attempt.job and SC.PlaceClearing then SC.PlaceClearing.cancel(attempt.job) end
-    attempts[id] = nil
+    groupAttempts[id] = nil
 end
+
+function Placed.resetGroups() groupAttempts = {} end
 
 function Placed.bindOwnerCheck(check) ownerPresent = check end
 
 function Placed.reset()
-    attempts = {}
+    attempts, groupAttempts = {}, {}
 end
 
 -- Built while the game loads: the first build took about 7 ms live, too much

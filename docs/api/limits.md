@@ -28,6 +28,8 @@ A refused call gives its reason and, when available, the field path. See the [AP
 
 ## Definitions
 
+Use `lf.definitions.limits("groups")` for group sizes, kit capacity, available kinds, radii and registration limits. Use `lf.definitions.limits("dialogue")` for conversation sizes. The Talk topic label allows 48 UTF-8 bytes. Each spoken line and each answer label allows 189 bytes. Both calls return new tables without opening a world. The values describe the rules, so they stay the same as you register more definitions.
+
 Shared limits are applied when Living Fellows binds definitions in add-on ID order. Check [definition results](author-tools.md) when the world is ready.
 
 | What | Limit | What happens at the limit |

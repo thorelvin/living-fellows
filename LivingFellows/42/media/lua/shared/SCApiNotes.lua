@@ -7,16 +7,14 @@ SC.ApiNotes = Api
 
 local fields = { name = true, title = true, text = true, look = true, item = true }
 
-function Api.define(record, value)
-    local allowed, reason = Host.registrationAllowed()
-    if not allowed then return false, reason end
+function Api.copy(host, value)
     local function fail(code, path, rule)
-        return Host.fieldFailure(record.id, false, code or "note_invalid", path, rule)
+        return nil, code or "note_invalid", path, rule
     end
     if type(value) ~= "table" or getmetatable(value) ~= nil then
         return fail(nil, "definition", "must be a plain table")
     end
-    local field = Host.unexpectedField(value, fields)
+    local field = host.unexpectedField(value, fields)
     if field then return fail(nil, field, "is not a note field") end
     if not SC.StableValue.isAddonName(value.name) then
         return fail(nil, "name", "must use the add-on Name format")
@@ -30,19 +28,30 @@ function Api.define(record, value)
         return fail(nil, "item", "must be an exact item type")
     end
     local checks = {}
-    local title, why, rule = Host.registrationText(value.title, 80, "title", checks)
+    local title, why, rule = host.registrationText(value.title, 80, "title", checks)
     if not title then return fail(why, "title", rule) end
     local body
-    body, why, rule = Host.registrationText(value.text, 3000, "text", checks, true)
+    body, why, rule = host.registrationText(value.text, 3000, "text", checks, true)
     if not body then return fail(why, "text", rule) end
 
+    return { name = value.name, title = title, text = body, look = look or "handwritten",
+        item = item or "Base.Note", translationChecks = #checks > 0 and checks or nil }
+end
+
+function Api.define(record, value)
+    local allowed, reason = Host.registrationAllowed()
+    if not allowed then return false, reason end
+    local function fail(code, path, rule)
+        return Host.fieldFailure(record.id, false, code, path, rule)
+    end
+    local copy, failure, path, rule = Api.copy(Host, value)
+    if not copy then return fail(failure, path, rule) end
     local entries = record.noteDefinitions or {}
     for _, entry in ipairs(entries) do
-        if entry.name == value.name then return fail("note_taken", "name", "is already defined") end
+        if entry.name == copy.name then return fail("note_taken", "name", "is already defined") end
     end
     if #entries >= 64 then return fail("note_limit_reached", "name", "allows up to 64 notes per add-on") end
-    entries[#entries + 1] = { name = value.name, title = title, text = body, look = look or "handwritten",
-        item = item or "Base.Note", translationChecks = #checks > 0 and checks or nil }
+    entries[#entries + 1] = copy
     record.noteDefinitions = entries
     return true
 end

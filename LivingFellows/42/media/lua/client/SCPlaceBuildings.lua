@@ -77,54 +77,67 @@ local function definitionsIn(meta, left, top, right, bottom)
     return definitions
 end
 
-local function footprint(def)
-    local known = footprints[def]
-    if known ~= nil then return known or nil end
+local function readFootprint(def)
     local x, y = U().call(def, "getX"), U().call(def, "getY")
     local x2, y2 = U().call(def, "getX2"), U().call(def, "getY2")
-    if not x or not y or not x2 or not y2 then footprints[def] = false return end
+    if not x or not y or not x2 or not y2 then return end
     local id = table.concat({ x, y, x2, y2 }, ":")
     local bounds = Buildings.bounds(id)
-    if not bounds then footprints[def] = false return end
-    local place = { id = id, def = def, bounds = bounds,
+    if not bounds then return end
+    return { id = id, def = def, bounds = bounds,
         anchor = { x = math.floor((x + x2) / 2), y = math.floor((y + y2) / 2), z = 0 } }
-    footprints[def] = place
-    return place
 end
 
-local function describe(def)
-    local area = footprint(def)
-    if not area then cache[def] = false return end
+local function footprint(def, readOnly)
+    if readOnly then return readFootprint(def) end
+    if footprints[def] == nil then footprints[def] = readFootprint(def) or false end
+    return footprints[def] or nil
+end
+
+local function describe(def, readOnly)
+    local area = footprint(def, readOnly)
+    if not area then return end
     local place = SC.ExpeditionPlaces.describeBuilding(def, true)
-    if not place or not place.groundFloor or place.id ~= area.id then cache[def] = false return end
+    if not place or not place.groundFloor or place.id ~= area.id then return end
     if place.minLevel < 0 and place.maxLevel > 0 then
         local rooms, ground = U().call(def, "getRooms"), false
         for index = 0, SC.NativeList.size(rooms) - 1 do
             if U().call(SC.NativeList.get(rooms, index), "getZ") == 0 then ground = true break end
         end
-        if not ground then cache[def] = false return end
+        if not ground then return end
     end
     place.def, place.bounds, place.roomNames = def, area.bounds, {}
     for _, room in ipairs(place.rooms) do place.roomNames[room] = true end
-    cache[def], byId[place.id] = place, place
     return place
 end
 
-function Buildings.resolve(id, refresh)
+local function description(def, readOnly)
+    if readOnly then return describe(def, true) end
+    if cache[def] == nil then
+        local place = describe(def)
+        cache[def] = place or false
+        if place then byId[place.id] = place end
+    end
+    return cache[def] or nil
+end
+
+-- A draft preview resolves the exact footprint without changing any search
+-- cache. Its room rectangles belong only to the new descriptor.
+function Buildings.resolve(id, refresh, readOnly)
     local bounds = Buildings.bounds(id)
     if not bounds then return end
-    if not refresh and byId[id] then return byId[id] end
+    if not readOnly and not refresh and byId[id] then return byId[id] end
     local meta = grid()
+    if not meta then return nil, "api_unavailable" end
     local centerX, centerY = math.floor((bounds.x1 + bounds.x2) / 2), math.floor((bounds.y1 + bounds.y2) / 2)
     local def = U().call(meta, "getBuildingAt", centerX, centerY, 0)
-    local place = def and (cache[def] == nil and describe(def) or cache[def])
+    local place = def and description(def, readOnly)
     if place and place.id == id then return place end
     local nearby = definitionsIn(meta, bounds.x1, bounds.y1, bounds.x2 + 1, bounds.y2 + 1)
-    for _, candidate in ipairs(nearby or {}) do
-        local area = footprint(candidate)
-        if area and area.id == id then
-            return cache[candidate] == nil and describe(candidate) or cache[candidate] or nil
-        end
+    if not nearby then return nil, "api_unavailable" end
+    for _, candidate in ipairs(nearby) do
+        local area = footprint(candidate, readOnly)
+        if area and area.id == id then return description(candidate, readOnly) end
     end
 end
 
@@ -133,11 +146,11 @@ function Buildings.stash(place)
     return called and stash == true
 end
 
-function Buildings.blocked(place, owner)
+function Buildings.blocked(place, owner, readOnly)
     local factions = SC.Factions
     local reason = factions and factions.authoredHouseBlocked(place, owner)
     if reason then return reason end
-    if SC.PlacedSites and SC.PlacedSites.reserves(place.bounds, owner) then return "home_claimed" end
+    if SC.PlacedSites and SC.PlacedSites.reserves(place.bounds, owner, readOnly) then return "home_claimed" end
     if Buildings.stash(place) then return "home_claimed" end
 end
 
@@ -249,6 +262,7 @@ local function roomNeighbor(search, walk, here, side, z)
     if not walk.checkBelow then
         if search.remaining <= 0 and not search.finishWalk then return nil end
         local square = Buildings.readSquare(search, x, y, z)
+        if not square and z == 0 then search.incomplete = true end
         local topology = SC.Topology
         if square then
             local _, barrier = topology.barrierBetween(here.square, square)
@@ -475,7 +489,7 @@ function Buildings.find(request)
                 seenIds[area.id] = true
                 if (not place or matches(place, request.kind, rooms))
                     and available(area, request, x, y, minSq, maxSq) then
-                    place = place or describe(def)
+                    place = place or description(def)
                     if place and matches(place, request.kind, rooms) then
                         picked = place
                         break

@@ -149,6 +149,8 @@ do
             end
         end
         handle.definitions = {
+            validate = function(kind, definition) return Definitions.validate(record, kind, definition) end,
+            limits = function(kind) return Definitions.limits(kind) end,
             list = function()
                 local rows = {}
                 for index, row in ipairs(ledger.rows) do rows[index] = copy(record, row) end
@@ -306,6 +308,49 @@ Host.fieldFailure = fieldFailure
 Host.registrationText = registrationText
 Host.checkQueuedText = checkQueuedText
 Host.unexpectedField = unexpectedField
+
+-- Drafts share each registration copier but stop before looking up translations,
+-- reserving names or recording attempts. Only real registrations reach the ledger.
+local draftHost = {
+    unexpectedField = unexpectedField,
+    registrationText = function(value, maximumBytes, path, checks, lineBreaks)
+        return SC.AddonText.copyShape(value, maximumBytes, lineBreaks)
+    end,
+}
+
+function Host.copyGroupDraft(record, definition)
+    local entry, reason, path, rule = SC.GroupDefinition.copy(definition, record.id, draftHost.registrationText)
+    if not entry then return nil, reason, publicFieldPath(path), rule end
+    return entry
+end
+
+function Definitions.validate(record, kind, definition)
+    local entry, reason, path
+    if kind == "groups" then
+        entry, reason, path = Host.copyGroupDraft(record, definition)
+    elseif kind == "dialogue" then
+        entry, reason, path = SC.ApiDialogueDefinitions.copy(draftHost, definition)
+    elseif kind == "npcs" then
+        entry, reason, path = SC.ApiNpcDefinitions.copy(record, definition)
+    elseif kind == "scenarios" then
+        entry, reason, path = SC.ApiScenarioDefinitions.copy(draftHost, record, definition)
+    elseif kind == "note" then
+        if not SC.ApiNotes then require "SCApiNotes" end
+        entry, reason, path = SC.ApiNotes.copy(draftHost, definition)
+    elseif kind == "folk" then
+        entry, reason, path = SC.FolkDefinition.copy(definition, record.id, draftHost.registrationText)
+    else
+        return false, "definition_kind_unsupported", "kind"
+    end
+    if entry then return true end
+    return false, reason, (publicFieldPath(path))
+end
+
+function Definitions.limits(kind)
+    if kind == "groups" then return SC.GroupDefinition.limits() end
+    if kind == "dialogue" then return SC.ApiDialogueDefinitions.limits() end
+    return nil, "definition_kind_unsupported"
+end
 
 function Host.isActive(record)
     return record.bound == true and not record.disabled.all and SC.State ~= nil and SC.State.active == true
@@ -752,6 +797,7 @@ local function placesHandle(record)
         watch = function(area, onEnter) return placesCall(record, "watch", nil, area, onEnter) end,
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
+        inspect = function(point) return placesCall(record, "inspect", nil, point) end,
         find = function(options) return placesCall(record, "find", nil, options) end,
         prepare = function(request) return placesCall(record, "prepare", false, request) end,
         prepareStatus = function(name) return placesCall(record, "prepareStatus", nil, name) end,
@@ -1320,6 +1366,10 @@ function API.addon(definition)
     handle.groups = {
         define = function(specification) return registerGroup(record, specification) end,
         get = function(name) return groupGet(record, name) end,
+        checkSite = function(definition, place)
+            if SC.ApiGroups then return SC.ApiGroups.checkSite(record, definition, place) end
+            return nil, "api_unavailable"
+        end,
         place = function(name, id)
             if SC.ApiGroups then return SC.ApiGroups.place(record, name, id) end
             return false, "api_unavailable"

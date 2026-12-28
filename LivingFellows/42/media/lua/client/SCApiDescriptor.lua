@@ -40,6 +40,24 @@ local Descriptor = {
             added = "1.0", type = "FolkHandle" },
     },
     functions = {
+        ["lf.definitions.validate"] = {
+            added = "1.0",
+            arguments = { "kind:DraftKind", "draft:GroupDefinition|DialogueDefinition|NpcDefinition|ScenarioDefinition|NoteDefinition|FolkDefinition" },
+            returns = { "ok:boolean", "reason?:string", "fieldPath?:string" },
+            reasons = { "definition_kind_unsupported", "group_definition_invalid", "dialogue_invalid",
+                "npc_invalid", "scenario_invalid", "note_invalid", "folk_definition_invalid" },
+            detail = "Checks the shape of a draft and references within it, including conversation branches. Uses note for a note. Returns the first structural error. Name conflicts, quotas, translations, external references and world checks wait for registration, binding or placement. Does not call author functions, log refusals or register a definition.",
+            when = "Final when the call returns. Available before and after registration closes.",
+            lifetime = "Snapshot at the time of the call. Nothing is reserved.",
+        },
+        ["lf.definitions.limits"] = {
+            added = "1.0", arguments = { "kind:groups|dialogue" },
+            returns = { "limits:GroupLimits|DialogueLimits|nil", "reason?:string" },
+            reasons = { "definition_kind_unsupported" },
+            detail = "Reads the fixed limits for groups or dialogue. No world or registration required. Does not report remaining slots.",
+            when = "Final when the call returns.",
+            lifetime = "Snapshot at the time of the call. Each result is a fresh copy.",
+        },
         ["lf.definitions.list"] = {
             added = "1.0", returns = { "rows:DefinitionStatus[]" },
             detail = "One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on. Available at file load and when the add-on is inactive or disabled.",
@@ -181,6 +199,14 @@ local Descriptor = {
             detail = "Removes a watch belonging to the caller.",
             when = "Final when the call returns.",
             lifetime = "Session only. Removes the watch for the rest of the session.",
+        },
+        ["lf.places.inspect"] = {
+            added = "1.0", arguments = { "point:ExactMapPoint" },
+            returns = { "tile:TileSnapshot|nil", "reason?:string", "fieldPath?:string" },
+            reasons = { "api_unavailable", "place_invalid" },
+            detail = "Reads one square on the exact floor, including basements. Never loads it. A missing square gives loaded = false. A missing world or failed grid lookup gives api_unavailable. Unknown properties are absent.",
+            when = "Final when the call returns. Use from game.ready onward.",
+            lifetime = "Snapshot at the time of the call. Read again if the area changes.",
         },
         ["lf.places.describe"] = {
             added = "1.0",
@@ -348,6 +374,14 @@ local Descriptor = {
             detail = "Defines a household or bandit camp with one to four members. Each add-on can define four and all add-ons together can define sixteen. Each group forms at most once in a world. Unrecruited group members retire when unseen after removal.",
             when = "Queued until the world starts.",
             lifetime = "Registered for the session. The group's world history is saved.",
+        },
+        ["lf.groups.checkSite"] = {
+            added = "1.0", arguments = { "draft:GroupDefinition", "place?:string" },
+            returns = { "site:GroupSite|nil", "reason?:string", "fieldPath?:string" },
+            reasons = { "api_unavailable", "group_definition_invalid", "place_invalid", "place_not_found" },
+            detail = "Checks whether this household or bandit camp fits now. The optional building ID from places.find previews a manual home and takes precedence over where.at. Without either, the error points to where.at. Read site.status even when a result was returned. Does not change the draft, reserve a home, clear, protect or create people.",
+            when = "Final when the call returns. Use from game.ready onward.",
+            lifetime = "Snapshot at the time of the call. Scheduling and first-day rules are separate.",
         },
         ["lf.groups.get"] = {
             added = "1.0",
@@ -872,7 +906,8 @@ local Descriptor = {
         },
     },
     records = {
-        DefinitionHandle = { added = "1.0", fields = { list = "function", get = "function" } },
+        DefinitionHandle = { added = "1.0", fields = {
+            list = "function", get = "function", validate = "function", limits = "function" } },
         DefinitionStatus = {
             added = "1.0",
             fields = { kind = "DefinitionKind", name = "optional string", state = "DefinitionState",
@@ -882,6 +917,28 @@ local Descriptor = {
         DefinitionState = {
             added = "1.0", values = { "queued", "ready", "refused", "disabled" },
             detail = "queued means accepted before world start. ready means bound and working. refused means Living Fellows rejected the call or could not bind the definition. disabled means its kind or add-on is off.",
+        },
+        DraftKind = {
+            added = "1.0", values = { "dialogue", "folk", "groups", "note", "npcs", "scenarios" },
+        },
+        GroupLimits = {
+            added = "1.0",
+            fields = {
+                maxPerAddon = "4 groups per add-on", maxGlobal = "16 groups across all add-ons",
+                members = "inclusive integer bounds, min = 1 and max = 4",
+                radius = "inclusive integer bounds, min = 1 and max = 30",
+                kinds = "GroupKind[] in order, household then bandits",
+                defaultRadius = "squares by kind, household = 20 and bandits = 24",
+                maxKitItems = "20 per member",
+            },
+        },
+        DialogueLimits = {
+            added = "1.0",
+            fields = {
+                maxNodes = "32 nodes per conversation", maxChoices = "8 choices per node",
+                maxLines = "4 text lines per node", maxTopicLabelBytes = "48 UTF-8 bytes for a Talk topic label",
+                maxTextBytes = "189 UTF-8 bytes per text line or choice label",
+            },
         },
         DefinitionKind = {
             added = "1.0",
@@ -894,7 +951,8 @@ local Descriptor = {
             fields = {
                 watch = "function",
                 unwatch = "function",
-                describe = "function",
+                describe = "function", inspect = "function", find = "function",
+                prepare = "function", prepareStatus = "function",
                 clear = "function",
                 clearStatus = "function",
                 protect = "function",
@@ -904,7 +962,8 @@ local Descriptor = {
         },
         DialogueHandle = { added = "1.0", fields = { define = "function", open = "function" } },
         PlayerHandle = { added = "1.0", fields = { think = "function", hurt = "function" } },
-        GroupHandle = { added = "1.0", fields = { define = "function", get = "function" } },
+        GroupHandle = { added = "1.0", fields = {
+            define = "function", get = "function", checkSite = "function", place = "function" } },
         NpcHandle = { added = "1.0", fields = { define = "function", status = "function" } },
         ScenarioHandle = { added = "1.0", fields = { define = "function", current = "function" } },
         NoteHandle = {
@@ -928,6 +987,18 @@ local Descriptor = {
         QuestHandle = {
             added = "1.0",
             fields = { set = "function", finish = "function", remove = "function", get = "function", list = "function" },
+        },
+        TileSnapshot = {
+            added = "1.0",
+            fields = {
+                x = "whole map coordinate", y = "whole map coordinate", z = "selected floor",
+                loaded = "boolean, true if the square was available to read",
+                hasFloor = "optional boolean, supports standing",
+                outside = "optional boolean", hasBuilding = "optional boolean",
+                room = "optional game room name",
+                walkable = "optional boolean, solid floor and locally free without moving objects. Does not check a route.",
+                occupied = "optional boolean, whether the square has any moving objects",
+            },
         },
         ExactMapPoint = {
             added = "1.0",
@@ -1187,6 +1258,33 @@ local Descriptor = {
                 relationship = "optional StartingRelationship",
             },
         },
+        GroupSite = {
+            added = "1.0",
+            fields = {
+                status = "valid, invalid or unknown",
+                issues = "GroupSiteIssue[] empty when valid, otherwise one entry",
+                requiredSquares = "number of distinct positions needed",
+                availableSquares = "optional number of usable out-of-sight squares, only after a complete count",
+            },
+            detail = "Valid means enough positions are usable now. Invalid means a rule fails. Unknown means the area is unavailable, the search was incomplete or the player needs to look away.",
+        },
+        GroupSiteIssue = {
+            added = "1.0",
+            fields = { code = "GroupSiteReason", fieldPath = "optional string, place or where.at" },
+        },
+        GroupSiteReason = {
+            added = "1.0",
+            values = { "home_burned", "home_claimed", "home_has_no_ground_floor", "home_in_camp",
+                "home_no_clear_square", "home_not_a_house", "home_protected", "home_safehouse",
+                "home_searching", "home_unloaded", "home_waiting_unseen" },
+        },
+        GroupWaitReason = {
+            added = "1.0",
+            values = { "actor_provider_unavailable", "bandits_disabled", "clearing", "faction_save_limit_reached",
+                "first_day_not_reached", "home_burned", "home_claimed", "home_has_no_ground_floor", "home_in_camp",
+                "home_no_clear_square", "home_not_a_house", "home_protected", "home_safehouse", "home_searching",
+                "home_unloaded", "home_waiting_unseen", "households_disabled", "native_actor_capacity_reached" },
+        },
         GroupStatus = {
             added = "1.0",
             fields = {
@@ -1195,6 +1293,10 @@ local Descriptor = {
                 discovered = "boolean",
                 standing = "FolkStanding",
                 state = "GroupState",
+                waitingReason = "optional GroupWaitReason, only while waiting and known to the owner",
+                firstDay = "optional first eligible world day while waiting for that day",
+                requiredSquares = "optional count of positions needed while waiting at a site",
+                availableSquares = "optional usable out-of-sight positions from a complete current check",
                 home = "optional ExactMapPoint",
                 members = "GroupMemberStatus[] in definition order",
             },

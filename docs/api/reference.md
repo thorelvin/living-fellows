@@ -689,6 +689,33 @@ Final when the call returns.
 
 Snapshot at the time of the call. Read again after seal or disablement. The ledger is rebuilt at file load.
 
+### `lf.definitions.limits`
+
+**Arguments**
+
+- `kind:groups|dialogue`
+
+**Returns**
+
+- `limits:GroupLimits|DialogueLimits|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `definition_kind_unsupported`
+
+**Detail**
+
+Reads the fixed limits for groups or dialogue. No world or registration required. Does not report remaining slots.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Each result is a fresh copy.
+
 ### `lf.definitions.list`
 
 **Arguments**
@@ -714,6 +741,41 @@ Snapshot at the time of the call. Read again after seal or disablement. The ledg
 **Reasons**
 
 This call returns no reason.
+
+### `lf.definitions.validate`
+
+**Arguments**
+
+- `kind:DraftKind`
+- `draft:GroupDefinition|DialogueDefinition|NpcDefinition|ScenarioDefinition|NoteDefinition|FolkDefinition`
+
+**Returns**
+
+- `ok:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `definition_kind_unsupported`
+- `group_definition_invalid`
+- `dialogue_invalid`
+- `npc_invalid`
+- `scenario_invalid`
+- `note_invalid`
+- `folk_definition_invalid`
+
+**Detail**
+
+Checks the shape of a draft and references within it, including conversation branches. Uses note for a note. Returns the first structural error. Name conflicts, quotas, translations, external references and world checks wait for registration, binding or placement. Does not call author functions, log refusals or register a definition.
+
+**When it answers**
+
+Final when the call returns. Available before and after registration closes.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Nothing is reserved.
 
 ### `lf.dialogue.define`
 
@@ -928,6 +990,38 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. The saved story stage and terminal state are readable when the definition is present.
+
+### `lf.groups.checkSite`
+
+**Arguments**
+
+- `draft:GroupDefinition`
+- `place?:string`
+
+**Returns**
+
+- `site:GroupSite|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `group_definition_invalid`
+- `place_invalid`
+- `place_not_found`
+
+**Detail**
+
+Checks whether this household or bandit camp fits now. The optional building ID from places.find previews a manual home and takes precedence over where.at. Without either, the error points to where.at. Read site.status even when a result was returned. Does not change the draft, reserve a home, clear, protect or create people.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Scheduling and first-day rules are separate.
 
 ### `lf.groups.define`
 
@@ -2007,6 +2101,35 @@ Final when the call returns.
 
 Snapshot at the time of the call. Building descriptions are cached for the session.
 
+### `lf.places.inspect`
+
+**Arguments**
+
+- `point:ExactMapPoint`
+
+**Returns**
+
+- `tile:TileSnapshot|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `place_invalid`
+
+**Detail**
+
+Reads one square on the exact floor, including basements. Never loads it. A missing square gives loaded = false. A missing world or failed grid lookup gives api_unavailable. Unknown properties are absent.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again if the area changes.
+
 ### `lf.places.prepare`
 
 **Arguments**
@@ -3035,7 +3158,9 @@ Set say or dialogue for stop talk. A conversation holds the route until it close
 **Fields**
 
 - `get` — function
+- `limits` — function
 - `list` — function
+- `validate` — function
 
 ### `DefinitionKind`
 
@@ -3131,6 +3256,16 @@ An unusable local name is omitted. queued and ready have no reason except when a
 - `define` — function
 - `open` — function
 
+### `DialogueLimits`
+
+**Fields**
+
+- `maxChoices` — 8 choices per node
+- `maxLines` — 4 text lines per node
+- `maxNodes` — 32 nodes per conversation
+- `maxTextBytes` — 189 UTF-8 bytes per text line or choice label
+- `maxTopicLabelBytes` — 48 UTF-8 bytes for a Talk topic label
+
 ### `DialogueNode`
 
 **Fields**
@@ -3212,6 +3347,17 @@ The keys name the available places. A bed takes real sleep to play its native ly
 - `low`
 - `normal`
 - `high`
+
+### `DraftKind`
+
+**Values**
+
+- `dialogue`
+- `folk`
+- `groups`
+- `note`
+- `npcs`
+- `scenarios`
 
 ### `EmoteName`
 
@@ -3496,8 +3642,10 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 
 **Fields**
 
+- `checkSite` — function
 - `define` — function
 - `get` — function
+- `place` — function
 
 ### `GroupIdentity`
 
@@ -3515,6 +3663,18 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 
 - `household`
 - `bandits`
+
+### `GroupLimits`
+
+**Fields**
+
+- `defaultRadius` — squares by kind, household = 20 and bandits = 24
+- `kinds` — GroupKind[] in order, household then bandits
+- `maxGlobal` — 16 groups across all add-ons
+- `maxKitItems` — 20 per member
+- `maxPerAddon` — 4 groups per add-on
+- `members` — inclusive integer bounds, min = 1 and max = 4
+- `radius` — inclusive integer bounds, min = 1 and max = 30
 
 ### `GroupMember`
 
@@ -3553,6 +3713,42 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 - `at` — ExactMapPoint
 - `radius` — optional whole home and chase radius from 1 to 30 metres, default 20 for households or 24 for bandits
 
+### `GroupSite`
+
+**Fields**
+
+- `availableSquares` — optional number of usable out-of-sight squares, only after a complete count
+- `issues` — GroupSiteIssue[] empty when valid, otherwise one entry
+- `requiredSquares` — number of distinct positions needed
+- `status` — valid, invalid or unknown
+
+**Detail**
+
+Valid means enough positions are usable now. Invalid means a rule fails. Unknown means the area is unavailable, the search was incomplete or the player needs to look away.
+
+### `GroupSiteIssue`
+
+**Fields**
+
+- `code` — GroupSiteReason
+- `fieldPath` — optional string, place or where.at
+
+### `GroupSiteReason`
+
+**Values**
+
+- `home_burned`
+- `home_claimed`
+- `home_has_no_ground_floor`
+- `home_in_camp`
+- `home_no_clear_square`
+- `home_not_a_house`
+- `home_protected`
+- `home_safehouse`
+- `home_searching`
+- `home_unloaded`
+- `home_waiting_unseen`
+
 ### `GroupState`
 
 **Values**
@@ -3567,13 +3763,40 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 
 **Fields**
 
+- `availableSquares` — optional usable out-of-sight positions from a complete current check
 - `discovered` — boolean
+- `firstDay` — optional first eligible world day while waiting for that day
 - `group` — string, qualified group ID
 - `home` — optional ExactMapPoint
 - `kind` — GroupKind
 - `members` — GroupMemberStatus[] in definition order
+- `requiredSquares` — optional count of positions needed while waiting at a site
 - `standing` — FolkStanding
 - `state` — GroupState
+- `waitingReason` — optional GroupWaitReason, only while waiting and known to the owner
+
+### `GroupWaitReason`
+
+**Values**
+
+- `actor_provider_unavailable`
+- `bandits_disabled`
+- `clearing`
+- `faction_save_limit_reached`
+- `first_day_not_reached`
+- `home_burned`
+- `home_claimed`
+- `home_has_no_ground_floor`
+- `home_in_camp`
+- `home_no_clear_square`
+- `home_not_a_house`
+- `home_protected`
+- `home_safehouse`
+- `home_searching`
+- `home_unloaded`
+- `home_waiting_unseen`
+- `households_disabled`
+- `native_actor_capacity_reached`
 
 ### `InteractionDefinition`
 
@@ -3972,6 +4195,10 @@ Reports entry to a watched area.
 - `clear` — function
 - `clearStatus` — function
 - `describe` — function
+- `find` — function
+- `inspect` — function
+- `prepare` — function
+- `prepareStatus` — function
 - `protect` — function
 - `protectStatus` — function
 - `release` — function
@@ -4455,6 +4682,21 @@ A zombie matches when the exact mod-data key has boolean value true.
 **Detail**
 
 Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.
+
+### `TileSnapshot`
+
+**Fields**
+
+- `hasBuilding` — optional boolean
+- `hasFloor` — optional boolean, supports standing
+- `loaded` — boolean, true if the square was available to read
+- `occupied` — optional boolean, whether the square has any moving objects
+- `outside` — optional boolean
+- `room` — optional game room name
+- `walkable` — optional boolean, solid floor and locally free without moving objects. Does not check a route.
+- `x` — whole map coordinate
+- `y` — whole map coordinate
+- `z` — selected floor
 
 ### `TimedActionDefinition`
 

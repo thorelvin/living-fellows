@@ -22,7 +22,7 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[House] " .. tostring(reason)) end
 
-local ok, why = lf.groups.define {
+local draft = {
     name = "price_house",
     label = "Price household",
     kind = "household",
@@ -33,22 +33,44 @@ local ok, why = lf.groups.define {
     },
     firstDay = 1, lastDay = 12,
 }
-if not ok then
-    print("[House] " .. why)
-    return
-end
+local ok, why, path = lf.definitions.validate("groups", draft)
+if not ok then return print("[House] " .. why .. " at " .. tostring(path)) end
+local queued, problem = lf.groups.define(draft)
+if not queued then return print("[House] " .. problem) end
 
 assert(lf.events.on("game.ready", function()
-    local group, refusal = lf.groups.get("price_house")
+    local row = lf.definitions.get("groups", draft.name)
+    if not row or row.state ~= "ready" then
+        print("[House] " .. tostring(row and (row.reason or row.state)))
+        return
+    end
+    local group, refusal = lf.groups.get(draft.name)
     if not group then
         print("[House] " .. refusal)
         return
     end
     print("[House] " .. group.state)
+    if group.state == "waiting" and group.waitingReason then
+        print("[House] " .. group.waitingReason)
+    end
 end))
 ```
 
 Set the coordinates inside a building. With households enabled, the group can first appear from world day 1 through day 12 if the building and spawn squares pass the site checks. The console prints the state at load, which can be `waiting` before the residents appear.
+
+## Check a house before assigning it
+
+For a draft with a fixed home, call `lf.groups.checkSite(draft)` from `game.ready` onward. To preview a house from `lf.places.find`, pass its ID as the second argument. This checks the selected building under manual placement rules and leaves the draft's original home alone. The group's radius controls activity around home. It does not expand the search for standing room.
+
+A malformed draft or a missing home can return `nil`, followed by the reason and field path. Otherwise read `site.status`. A table alone tells you only that the check ran.
+
+| Status | Meaning for June and Cal |
+| --- | --- |
+| `valid` | Two different positions are usable now. The day and the group's place in the schedule still matter. |
+| `invalid` | A rule failed. Read `site.issues[1].code`, for example `home_claimed`. |
+| `unknown` | The area is unloaded, the check was incomplete or too many positions are visible. Use the issue code to decide what to do. |
+
+A successful search can stop as soon as it finds two places. Use `site.availableSquares` only when present. It counts usable positions out of sight. Check when the author settles on a building, since large buildings can take more than one frame's work. A preview never clears, protects or reserves a home. See [waiting reasons and next steps](../api/groups.md#why-is-the-group-still-waiting).
 
 ## Give a family a home at runtime
 

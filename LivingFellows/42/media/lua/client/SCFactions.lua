@@ -636,8 +636,11 @@ local function boundsFor(building)
     return { x1 = x, y1 = y, x2 = x2, y2 = y2, z = 0 }
 end
 
-local function sameBuilding(square, building)
-    return square ~= nil and buildingAt(square) == building
+local function sameBuilding(square, building, survey)
+    if not square then return false end
+    local read, candidate = invoke(square, "getBuilding")
+    if survey and not read then survey.incomplete = true end
+    return read and candidate == building
 end
 
 local function squareSeen(square)
@@ -742,7 +745,8 @@ end
 
 -- home: a placed Folk's home square. Their house may be seen,
 -- upstairs or without an opening the scan can name; the anchor is the home.
-local function descriptorFor(building, bounds, allowSeen, collectQuestContainer, stashOnly, home)
+local function descriptorFor(building, bounds, allowSeen, collectQuestContainer, stashOnly, home, survey)
+    local preview = survey and survey.preview
     local openings, interior, seen, burned = {}, {}, false, false
     local questContainers = {}
     local budget = 0
@@ -766,13 +770,16 @@ local function descriptorFor(building, bounds, allowSeen, collectQuestContainer,
         for x = bounds.x1, bounds.x2 + 1 do
             for y = bounds.y1, bounds.y2 + 1 do
                 local square = U().gridSquare(x, y, z)
-                local inside = square ~= nil and sameBuilding(square, building)
-                if square ~= nil and not inside then
+                local inside = square ~= nil and sameBuilding(square, building, survey)
+                if survey and z == 0 and not square and x <= bounds.x2 and y <= bounds.y2 then
+                    survey.incomplete = true
+                end
+                if not preview and square ~= nil and not inside then
                     outsideOpenings(square, x, y, z)
                 end
                 if inside then
                     budget = budget + 1
-                    if roomGroup == nil then
+                    if not preview and roomGroup == nil then
                         local room, roomOk = U().call(square, "getRoom")
                         local name, nameOk = U().call(roomOk and room or nil, "getName")
                         if nameOk and type(name) == "string" and SC.Spawn
@@ -781,12 +788,20 @@ local function descriptorFor(building, bounds, allowSeen, collectQuestContainer,
                             roomGroup = name
                         end
                     end
-                    if squareSeen(square) then seen = true end
+                    if not preview and squareSeen(square) then seen = true end
                     if squareBurned(square) then burned = true end
-                    if z == 0 and U().isSafeSpawnSquare(square) then
-                        interior[#interior + 1] = { x = x, y = y, z = z }
+                    if z == 0 then
+                        if survey then survey.ground = true end
+                        local safe, reason = U().isSafeSpawnSquare(square)
+                        if safe then
+                            interior[#interior + 1] = { x = x, y = y, z = z }
+                        elseif survey and (reason == "cell_unloaded" or reason == "chunk_unloaded") then
+                            survey.incomplete = true
+                        end
                     end
-                    local objectsOk, objects = invoke(square, "getObjects")
+                    -- Drafts need the same ground and fire survey, never a stash or openings.
+                    local objectsOk, objects
+                    if not preview then objectsOk, objects = invoke(square, "getObjects") end
                     if objectsOk and objects ~= nil then
                         for index = 0, listSize(objects) - 1 do
                             local object = listGet(objects, index)
@@ -1101,17 +1116,21 @@ end
 -- home square, with the same refusals as a placed Folk's, read as LF reads a
 -- household's house (ground-floor squares for its people, openings for its
 -- barricades, a shelf for its stash). nil, why: no house yet.
-function Factions.placedHouseholdAt(square, home, owner, manual)
-    local building = buildingAt(square)
+function Factions.placedHouseholdAt(square, home, owner, manual, survey)
+    local known, building = invoke(square, "getBuilding")
+    if survey and not known then return nil, "home_unloaded" end
     local bounds = building and boundsFor(building)
     if bounds == nil then return nil, "home_not_a_house" end
     local anchor = { x = home.x, y = home.y, z = home.z }
     local refused = Factions.placedHouseReady({ bounds = bounds, anchor = anchor,
         id = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":") }, owner, manual)
     if refused then return nil, refused end
-    local descriptor, reason = descriptorFor(building, bounds, true, true, true, anchor)
+    local descriptor, reason = descriptorFor(building, bounds, true, true, true, anchor, survey)
     if descriptor == nil then return nil, reason == "house_burned" and "home_burned" or tostring(reason) end
-    if #descriptor.interior == 0 then return nil, "home_has_no_ground_floor" end
+    if survey and survey.incomplete then return nil, "home_unloaded" end
+    if #descriptor.interior == 0 then
+        return nil, survey and survey.ground and "home_no_clear_square" or "home_has_no_ground_floor", 0
+    end
     return descriptor
 end
 

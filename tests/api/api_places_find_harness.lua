@@ -2,6 +2,33 @@
 local W, SC = LFPlaceTest, LivingFellows
 local addon = W.addon("places.find")
 local holder = W.addon("places.holder")
+local function family(name, day)
+    return {
+        name = name, kind = "household", where = { at = { x = 3100, y = 3100, z = 0 }, radius = 1 },
+        members = {
+            { identity = { gender = "female" } }, { identity = { gender = "male" } },
+            { identity = { gender = "male" } }, { identity = { gender = "female" } },
+        },
+        firstDay = day, lastDay = day + 5,
+    }
+end
+do
+    local result, reason = addon.groups.checkSite(family("draft", 3))
+    assert(not result and reason == "api_unavailable", "a site check needs a ready world")
+    local invalid = family("bad", 3)
+    invalid.members = {}
+    local bad, why, path = addon.groups.checkSite(invalid)
+    assert(not bad and why == "group_definition_invalid" and path == "members", "validate before world access")
+    assert(addon.groups.define(family("prices", 3)))
+    assert(holder.groups.define(family("prices", 6)))
+    for _, name in ipairs({ "ordinary", "raiders", "impossible" }) do
+        local daily = family(name, 1)
+        daily.where = nil
+        daily.lastDay = name == "impossible" and 3 or 15
+        if name == "raiders" then daily.kind = "bandits" end
+        assert(addon.groups.define(daily))
+    end
+end
 do
     local host, warms, atReady, optional = SC.ApiHost, 0, nil, false
     local source, reachReady = SC.Factions.streetDataApi, host.save.reachReady
@@ -11,6 +38,8 @@ do
         return reachReady()
     end
     W.start()
+    local previewHomes = SC.AddonGroups.placedTemplates(true)
+    assert(#previewHomes == 2 and previewHomes ~= SC.AddonGroups.placedTemplates(), "a draft must not fill the group cache")
     host.save.reachReady = reachReady
     assert(warms == 1, "two active places owners must warm the shared street source exactly once")
     assert(optional == true, "street warming must allow an immediate retry after a missing map")
@@ -221,4 +250,212 @@ emptyCorner()
 broadSearch()
 nativeRoomLookup()
 SC.ExpeditionPlaces.describeBuilding = original
+-- Check the public call against controlled house surveys. The placed Folk
+-- harness uses SCFactions' actual survey, including missing interior squares.
+local function draftAndWaiting()
+    local group, placed = addon.groups, SC.PlacedSites
+    local beforeCell, beforeTime, beforeWrite = getCell, getGameTime, ModData.add
+    local day, cell = 2, {}
+    getGameTime = function() return { getWorldAgeHours = function() return day * 24 end } end
+    getCell = function() return cell end
+    local function forbidden() error("a site preview tried a world action or drew a random number") end
+    W.random, ModData.add = forbidden, forbidden
+    SC.Actor = { checkBridge = forbidden }
+    SC.PlaceProtection, SC.PlaceClearing = { startHome = forbidden }, { begin = forbidden }
+    SC.Factions.createAddonGroup = forbidden
+    SC.Factions.placedHouseReady = function() end
+    W.buildings, W.folk = {}, {}
+    W.player.x, W.player.y = 3090, 3100
+    W.player.getPlayerNum = function() return 0 end
+    local draft = family("draft", 12)
+    draft.clear, draft.protect = 2, "building"
+    local first = W.square(3100, 3100, 0)
+    local second = W.square(3104, 3100, 0)
+    local third = W.square(3105, 3100, 0)
+    local fourth = W.square(3106, 3100, 0)
+    local interior = { first, second, third, fourth }
+    local manual = W.house(3200, 3100, { "hall", "bedroom" })
+    local selected = {}
+    for i = 1, 4 do selected[i] = W.square(3200, 3099 + i, 0) end
+    local wrongHouse = false
+    SC.Factions.placedHouseholdAt = function(square, home, owner, useId)
+        assert(owner == "places.find")
+        if useId then
+            assert(square == selected[1] and home.place == manual.id, "an explicit building overrides the fixed point")
+            return { id = wrongHouse and "another" or manual.id, interior = selected }
+        end
+        assert(square == first and home.radius == 1)
+        return { id = "fixed", interior = interior }
+    end
+    local function result(status, code, available, place)
+        local answer = assert(group.checkSite(draft, place))
+        assert(answer.status == status and answer.requiredSquares == 4 and answer.availableSquares == available,
+            "expected " .. status .. " with " .. tostring(available) .. " usable squares, got " .. tostring(answer.status))
+        assert(#answer.issues == (code and 1 or 0), "a decision has one issue at most")
+        if code then
+            local issue = answer.issues[1]
+            assert(issue.code == code and issue.fieldPath == (place and "place" or "where.at"), "wrong site issue " .. tostring(issue.code))
+            issue.code = "edited"
+        end
+        answer.status, answer.requiredSquares = "edited", 0
+    end
+    local function refused(value, id, expected, at)
+        local answer, reason, field = group.checkSite(value, id)
+        assert(not answer and reason == expected and field == at, "site refusal " .. tostring(reason) .. "/" .. tostring(field))
+    end
+    local automatic = family("automatic", 0)
+    automatic.where = nil
+    refused(automatic, nil, "group_definition_invalid", "where.at")
+    automatic.spawn = "manual"
+    refused(automatic, nil, "group_definition_invalid", "where.at")
+    refused(draft, false, "place_invalid", "place")
+    refused(draft, "1000:1000:1004:1004", "place_not_found", "place")
+    cell = nil
+    refused(draft, nil, "api_unavailable", nil)
+    cell = {}
+    result("valid", nil, 4)
+    draft.kind = "bandits"
+    result("valid", nil, 4)
+    draft.kind = "household"
+    third.blocked, fourth.occupied = true, true
+    result("invalid", "home_no_clear_square", 2)
+    result("invalid", "home_no_clear_square", 2)
+    third.unloaded = true
+    result("unknown", "home_unloaded", nil)
+    third.unloaded, third.blocked, fourth.occupied = false, false, false
+    interior[4] = first
+    result("invalid", "home_no_clear_square", 3)
+    interior[4] = fourth
+    fourth.visible = true
+    result("unknown", "home_waiting_unseen", 3)
+    first.blocked = true
+    result("invalid", "home_no_clear_square", 2)
+    first.blocked, fourth.visible = false, false
+    interior[5] = W.square(3107, 3100, 0)
+    result("valid", nil, nil)
+    interior[5] = nil
+    first.unloaded = true
+    result("unknown", "home_unloaded", nil)
+    result("valid", nil, 4, manual.id)
+    assert(group.checkSite(automatic, manual.id).status == "valid", "a manual draft needs no fixed point with an id")
+    assert(draft.where.at.x == 3100 and draft.where.radius == 1 and not draft.where.at.place and not draft.spawn,
+        "the selected home must not rewrite the draft")
+    assert(automatic.where == nil and not SC.AddonGroups.template("places.find:draft"))
+    selected[1].isCanSee = function(_, index) return index == 0 end
+    result("unknown", "home_waiting_unseen", 3, manual.id)
+    -- The same visible square is no longer a physically possible fourth
+    -- position once it is sealed on all four sides.
+    for _, off in ipairs({ {1,0}, {-1,0}, {0,1}, {0,-1} }) do
+        local other = W.square(3200 + off[1], 3100 + off[2], 0)
+        selected[1].edges[other], other.edges[selected[1]] = "wall", "wall"
+    end
+    result("invalid", "home_no_clear_square", 3, manual.id)
+    wrongHouse = true
+    result("invalid", "home_not_a_house", nil, manual.id)
+    wrongHouse = false
+    manual.rejected = "home_claimed"
+    result("invalid", "home_claimed", nil, manual.id)
+    W.unloaded = true
+    result("unknown", "home_unloaded", nil, manual.id)
+    W.unloaded, manual.rejected, first.unloaded = false, nil, false
+    assert(not SC.PlacedSites.waitingReason("places.find:draft") and not SC.AddonGroups.export())
+    local describedNow = 0
+    SC.ExpeditionPlaces.describeBuilding = function(...)
+        describedNow = describedNow + 1
+        return original(...)
+    end
+    assert(SC.PlaceBuildings.resolve(manual.id) and describedNow == 1, "a dry run filled the building cache")
+    SC.ExpeditionPlaces.describeBuilding = original
+    W.random, ModData.add = nil, beforeWrite
+    local function status(reason, required, available, eligible)
+        local reads = W.squareChecks
+        local value = assert(group.get("prices"))
+        assert(value.state == "waiting" and value.waitingReason == reason and value.requiredSquares == required
+            and value.availableSquares == available and value.firstDay == eligible, "waiting diagnostic " .. tostring(reason))
+        local other = assert(holder.groups.get("prices"))
+        assert(other.waitingReason == "first_day_not_reached" and other.firstDay == 6 and not other.availableSquares,
+            "another owner with the same local name cannot see this attempt")
+        assert(reads == W.squareChecks, "reading group status scanned the world")
+        value.waitingReason, value.availableSquares = "edited", 100
+    end
+    local config = SC.GameplayUtil.config
+    SC.GameplayUtil.config = function(key)
+        if key == "factionFirstEligibleDay" then return 8 end
+        if key == "banditFactionFirstEligibleDay" then return 9 end
+        return config(key)
+    end
+    status("first_day_not_reached", nil, nil, 3)
+    assert(group.get("ordinary").firstDay == 8 and group.get("raiders").firstDay == 9,
+        "the first eligible day includes the daily pool's own start")
+    assert(not group.get("impossible").firstDay, "do not promise a day beyond the end of the appearance window")
+    SC.GameplayUtil.config = config
+    day = 3
+    status()
+    SC.Actor.checkBridge = function() return true end
+    local function attempt(delay)
+        W.time = W.time + delay
+        return placed.pulse(W.player, W.time)
+    end
+    W.seeAll = true
+    attempt(1)
+    status("home_waiting_unseen", 4, 0)
+    status("home_waiting_unseen", 4, 0)
+    W.seeAll, third.occupied, fourth.blocked = false, true, true
+    attempt(30001)
+    status("home_no_clear_square", 4, 2)
+    W.player.x = 3091
+    status()
+    W.time = W.time + 30001
+    W.player.x = 3090
+    status()
+    first.unloaded = true
+    attempt(30001)
+    status("home_unloaded", 4)
+    first.unloaded = false
+    local small = interior
+    interior = {}
+    for k = 1, 129 do interior[k] = W.square(3100 + (k % 15), 3100 + math.floor(k / 15), 0) end
+    W.seeAll = true
+    result("unknown", "home_searching", nil)
+    attempt(2001)
+    status("home_searching", 4)
+    attempt(1)
+    -- Positions seen on different pulses cannot establish a current total.
+    status("home_waiting_unseen", 4)
+    attempt(30001)
+    status("home_searching", 4)
+    W.player.x, interior = 3091, small
+    status()
+    attempt(1)
+    status("home_no_clear_square", 4, 0)
+    W.player.x = 3090
+    attempt(30001)
+    status("home_no_clear_square", 4, 0)
+    assert(SC.AddonGroups.restore(nil))
+    status()
+    interior, W.seeAll = small, false
+    attempt(1)
+    status("home_no_clear_square", 4, 2)
+    W.reload()
+    status()
+    local saved
+    SC.Factions.createAddonGroup = function(house, template, points)
+        assert(#points == 4 and points[1].x == 3100 and points[4].x == 3106, "placement must use the same four positions")
+        saved = { id = "real_group", house = house, members = { {}, {}, {}, {} }, addon = { id = template.id } }
+        assert(SC.AddonGroups.noteCreated(template, saved))
+        return saved
+    end
+    SC.Factions.group = function() return saved end
+    third.occupied, fourth.blocked = false, false
+    assert(attempt(1))
+    local active = group.get("prices")
+    assert(active.state == "active" and not active.waitingReason and not active.availableSquares
+        and not active.requiredSquares and not active.firstDay, "activation must clear site diagnostics")
+    day = 12
+    local retired = holder.groups.get("prices")
+    assert(retired.state == "retired" and not retired.waitingReason and not retired.firstDay)
+    getCell, getGameTime = beforeCell, beforeTime
+end
+
+draftAndWaiting()
 SC_TEST_REPORT = "API_PLACES_FIND_PASS"

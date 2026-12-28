@@ -11,6 +11,8 @@ if not SC.StableValue and type(require) == "function" then require "SCStableValu
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 
 local Definition = { maxAdded = 4, maxTotal = 16, maxMembers = 4 }
+local MIN_MEMBERS, MAX_KIT_ITEMS = 1, 20
+local MIN_RADIUS, MAX_RADIUS = 1, 30
 local Stable = SC.StableValue
 SC.GroupDefinition = Definition
 
@@ -180,7 +182,7 @@ local function copyMember(value, path, textCopier, allowed)
         end
     end
     if value.kit ~= nil then
-        local kit, kitReason, kitPath, kitRule = copyList(value.kit, path .. ".kit", 20, 0, function(entry, entryPath)
+        local kit, kitReason, kitPath, kitRule = copyList(value.kit, path .. ".kit", MAX_KIT_ITEMS, 0, function(entry, entryPath)
             local kind = SC.FolkDefinition.copyItemType(entry, entryPath)
             if kind then return kind end
             local note = SC.FolkDefinition.noteName(entry)
@@ -215,27 +217,53 @@ Definition.copyPerson = copyMember
 
 -- How far members chase from home when where.radius is left out: LF's own
 -- camps chase 24 m (user, 2026-12-25), households 20.
-local DEFAULT_RADIUS = { household = 20, bandits = 24 }
+local HOUSEHOLD, BANDITS = "household", "bandits"
+local DEFAULT_RADIUS = { [HOUSEHOLD] = 20, [BANDITS] = 24 }
 Definition.defaultRadius = function(kind) return DEFAULT_RADIUS[kind] end
+
+function Definition.limits()
+    local kinds, defaults = { HOUSEHOLD, BANDITS }, {}
+    for _, kind in ipairs(kinds) do defaults[kind] = DEFAULT_RADIUS[kind] end
+    return {
+        maxPerAddon = Definition.maxAdded, maxGlobal = Definition.maxTotal,
+        members = { min = MIN_MEMBERS, max = Definition.maxMembers },
+        radius = { min = MIN_RADIUS, max = MAX_RADIUS },
+        kinds = kinds, defaultRadius = defaults, maxKitItems = MAX_KIT_ITEMS,
+    }
+end
+
+local function copyPoint(value)
+    local okay, _, field, rule = fieldsFit(value, homeFields, "where.at")
+    if not okay then return nil, nil, field, rule end
+    for _, key in ipairs({ "x", "y" }) do
+        if not wholeBetween(value[key], -1000000, 1000000) then
+            return nil, key, "where.at." .. key, "must be a whole map coordinate"
+        end
+    end
+    if not wholeBetween(value.z, -32, 31) then
+        return nil, "z", "where.at.z", "must be a whole map level from -32 to 31"
+    end
+    return { x = value.x, y = value.y, z = value.z }
+end
+
+function Definition.copyPoint(value)
+    local point, key = copyPoint(value)
+    return point, key
+end
 
 local function copyHome(where, kind)
     local okay, reason, field, rule = fieldsFit(where, whereFields, "where")
     if not okay then return nil, reason, field, rule end
     if where.at == nil then return reject("where.at", "is needed with where") end
-    okay, reason, field, rule = fieldsFit(where.at, homeFields, "where.at")
-    if not okay then return nil, reason, field, rule end
-    for _, key in ipairs({ "x", "y" }) do
-        if not wholeBetween(where.at[key], -1000000, 1000000) then
-            return reject("where.at." .. key, "must be a whole map coordinate")
-        end
-    end
-    if not wholeBetween(where.at.z, -32, 31) then return reject("where.at.z", "must be a whole map level from -32 to 31") end
+    local point, _, atPath, atRule = copyPoint(where.at)
+    if not point then return reject(atPath, atRule) end
     local radius = where.radius
     if radius == nil then radius = DEFAULT_RADIUS[kind] end
-    if not wholeBetween(radius, 1, 30) then
+    if not wholeBetween(radius, MIN_RADIUS, MAX_RADIUS) then
         return reject("where.radius", "must be a whole number of squares from 1 to 30")
     end
-    return { x = where.at.x, y = where.at.y, z = where.at.z, radius = radius }
+    point.radius = radius
+    return point
 end
 
 -- value: the add-on's definition; owner: its ID; textCopier(value,
@@ -256,7 +284,7 @@ function Definition.copy(value, owner, textCopier)
         if label == nil then return nil, labelReason, labelPath, labelRule end
     end
     local members, membersReason, membersPath, membersRule = copyList(value.members, "members",
-        Definition.maxMembers, 1, function(member, memberPath)
+        Definition.maxMembers, MIN_MEMBERS, function(member, memberPath)
             return copyMember(member, memberPath, textCopier, memberFields)
         end)
     if not members then return nil, membersReason, membersPath, membersRule end

@@ -100,7 +100,7 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCAddonFolk.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_placed_folk_definition_harness.lua'))
 }
-@{ Name = 'api-group-definition'; Files = @(
+$groupDefinitionFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -123,9 +123,16 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCPeopleSetup.lua'),
     (Join-Path $Client 'SCAddonGroups.lua'),
     (Join-Path $Client 'SCApiPeople13.lua'),
-    (Join-Path $Client 'SCApiGroups.lua'),
+    (Join-Path $Client 'SCApiGroups.lua')
+)
+@{ Name = 'api-group-definition'; Files = $groupDefinitionFiles + @(
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_group_definition_harness.lua'))
 }
+@{ Name = 'api-draft-portability'; Files = $groupDefinitionFiles + @(
+    (Join-Path $ProjectRoot 'tests/api/api_draft_portability_harness.lua')) }
+@{ Name = 'api-draft-export'; Files = $groupDefinitionFiles + @(
+    (Join-Path $ProjectRoot 'tests/api/api_price_export_fixture.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_draft_portability_harness.lua')) }
 @{ Name = 'api-folk-status'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -188,6 +195,8 @@ $guideSetup = @(Get-ScGameplayFiles) + @(
     'SCApiQuests.lua', 'SCQuests.lua', 'SCPeopleSetup.lua', 'SCAddonGroups.lua', 'SCApiGroups.lua', 'SCNotes.lua',
     'SCWorkSteps.lua', 'SCApiJobs.lua', 'SCApiDowntime.lua', 'SCInteractions.lua'
 ).ForEach({ Join-Path $Client $_ })
+@{ Name = 'api-draft-definitions'; Files = $guideSetup + @(
+    (Join-Path $ProjectRoot 'tests/api/api_draft_definitions_harness.lua')) }
 @{ Name = 'api-notes'; Files = $guideSetup + @(
     'SCPlaceBuildings.lua', 'SCPreparedPlaces.lua',
     'SCScenarios.lua', 'SCAddonFolk.lua', 'SCFolkMoves.lua', 'SCFolkExchange.lua',
@@ -1183,6 +1192,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCGroupDefinition.lua'),
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
@@ -1194,6 +1205,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
     (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
     (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiSave.lua'),
     (Join-Path $Client 'SCApiPlaces.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_places_harness.lua')) }
 $placeWorldFiles = @(

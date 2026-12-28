@@ -26,7 +26,17 @@ ISBarricadeAction = {}
 ISBarricadeAction.__index = ISBarricadeAction
 -- The real base class has this method. A truthiness check mistakes the
 -- inherited function for ISBarricadeAction:start()'s later boolean flag.
-function ISBarricadeAction:isStarted() return false end
+function ISBarricadeAction:isStarted() return self.running == true end
+-- The stock action writes a boolean over the inherited method for doors.
+function ISBarricadeAction:start()
+    self.starts = (self.starts or 0) + 1
+    self.running = true
+    if self.item.__class == "IsoDoor" or (self.item.__class == "IsoThumpable" and self.item:isDoor()) then
+        self.item.open = false
+        self.isStarted = true
+    end
+end
+local originalStart, originalStarted = ISBarricadeAction.start, ISBarricadeAction.isStarted
 function ISBarricadeAction:new(character, item, isMetal, isMetalBar)
     return setmetatable({ character = character, item = item,
         isMetal = isMetal, isMetalBar = isMetalBar }, self)
@@ -146,18 +156,28 @@ do
     local accepted, why = start(windowWorker, { object = openWindow }, provider)
     check(accepted == true, "an open window follows native boarding rules: " .. tostring(why))
     local windowAction = ISTimedActionQueue.getTimedActionQueue(windowWorker).current
-    windowAction.isStarted = true
-    check(windowAction:isValid(), "the open-door rule never applies to a window")
+    windowAction:start()
+    check(windowAction:isValid() and windowAction:isStarted() and openWindow.open,
+        "an open window stays open when boarding starts")
 
     local openDoor, doorWorker = window(), makeWorker(kit())
     openDoor.__class, openDoor.open = "IsoDoor", true
     accepted, why = start(doorWorker, { object = openDoor }, provider)
     check(accepted == true, "an open door may queue so native start can close it: " .. tostring(why))
     local doorAction = ISTimedActionQueue.getTimedActionQueue(doorWorker).current
-    openDoor.open, doorAction.isStarted = false, true
+    check(not doorAction:isStarted() and openDoor.open, "queueing alone does not close the door")
+    doorAction:start()
+    check(doorAction.starts == 1 and not openDoor.open, "native start closes the door exactly once")
+    check(doorAction.isStarted == originalStarted and doorAction:isStarted(),
+        "cancelling a started door requires the native queue method")
     check(doorAction:isValid(), "the closed door remains valid once native start runs")
     openDoor.open = true
     check(not doorAction:isValid(), "reopening a started door cancels boarding")
+    doorAction.running = false
+    check(doorAction:isStarted() == false and not doorAction:isValid(),
+        "the queue sees a stopped action while the reopened door still invalidates it")
+    check(ISBarricadeAction.start == originalStart and ISBarricadeAction.isStarted == originalStarted,
+        "ordinary player actions keep their own methods")
     openDoor.__class = "IsoThumpable"
     function openDoor:isDoor() return self.door == true end
     openDoor.door = true

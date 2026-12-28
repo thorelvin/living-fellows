@@ -91,6 +91,9 @@ CALLS = {
     "places.watch": ("SCPlaces", "Places.watch"),
     "places.unwatch": ("SCPlaces", "Places.unwatch"),
     "places.describe": ("SCPlaces", "Places.describe"),
+    "places.inspect": ("SCPlaces", "Places.inspect"),
+    "definitions.validate": ("LivingFellowsAPI", "Definitions.validate Host.copyGroupDraft"),
+    "definitions.limits": ("LivingFellowsAPI", "Definitions.limits"),
     "places.find": ("SCPlaceBuildings", "Buildings.find wrong"),
     "places.prepare": ("SCPreparedPlaces", "Prepared.prepare invalid"),
     "places.prepareStatus": ("SCPreparedPlaces", "Prepared.status"),
@@ -115,19 +118,20 @@ CALLS = {
     "dialogue.open": ("SCAddonDialogue", "Dialogue.open refusal"),
     "groups.define": ("LivingFellowsAPI", "registerGroup"),
     "groups.get": ("SCApiGroups", "Api.get"),
+    "groups.checkSite": ("SCAddonGroups", "Groups.checkSite"),
     "groups.place": ("SCAddonGroups", "Groups.place"),
     "folk.get": ("SCApiFolk", "Api.get"),
     "folk.define": ("LivingFellowsAPI", "registerFolk"),
-    "npcs.define": ("SCApiNpcDefinitions", "define"),
+    "npcs.define": ("SCApiNpcDefinitions", "define Definitions.copy"),
     "npcs.status": ("SCApiNpcDefinitions", "status"),
     "player.think": ("SCAddonPlayer", "Player.think showThought"),
     "player.hurt": ("SCAddonPlayer", "Player.hurt"),
-    "scenarios.define": ("SCApiScenarioDefinitions", "define"),
+    "scenarios.define": ("SCApiScenarioDefinitions", "define Definitions.copy"),
     "scenarios.current": ("SCApiScenarioDefinitions", "current"),
     "save.data": ("LivingFellowsAPI", "saveData"),
     "jobs.define": ("LivingFellowsAPI", "registerJob"),
     "downtime.define": ("LivingFellowsAPI", "registerDowntime"),
-    "notes.define": ("SCApiNotes", "Api.define Api.bind"),
+    "notes.define": ("SCApiNotes", "Api.define Api.copy Api.bind"),
     "notes.create": ("SCApiNotes", "Api.call"),
     "notes.readAt": ("SCNotes", "Notes.readAt"),
     "quests.set": ("SCQuests", "Quests.set invalid commit"),
@@ -235,6 +239,21 @@ def check_api_source(project: Path, declarations):
             found.add("text_key_not_found")  # registrationText is shared by these validators.
         if call == "groups.define":
             found.add("group_definition_invalid")  # SCGroupDefinition.reject.
+        if call == "definitions.validate":
+            for validator, helpers in (
+                ("SCApiDialogueDefinitions", "Definitions.copy copyChoice copyNode copyLines copyTopic copyText"),
+                ("SCApiNpcDefinitions", "Definitions.copy"),
+                ("SCApiScenarioDefinitions", "Definitions.copy"),
+                ("SCApiNotes", "Api.copy"),
+                ("SCFolkDefinition", "Definition.copy"),
+                ("SCGroupDefinition", "Definition.copy reject"),
+            ):
+                found.update(codes(validator, helpers))
+            # Fallback codes supplied by local refusal helpers.
+            found.update({"scenario_invalid", "note_invalid", "folk_definition_invalid"})
+        if call == "groups.checkSite":
+            found.update(codes("SCApiGroups", "Api.checkSite"))
+            found.update(codes("SCGroupDefinition", "Definition.copy reject"))
         if call == "groups.place":
             found.update(codes("SCApiGroups", "Api.place"))
         if call == "scenarios.define":

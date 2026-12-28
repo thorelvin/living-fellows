@@ -630,4 +630,58 @@ strangers.pulse()
 check(#left == leftBefore + 1 and left[#left].id == ownActor and left[#left].source == "kin.z",
     "person.left for its member")
 
+-- A multi-pulse placement search cannot report a stale hidden-position count.
+-- Start with the central squares hidden. In the last two cases, the last
+-- square in the survey would finish a group if the old points were reused.
+do
+    SC.Config._setForTests("factionEnabled", true)
+    house(4100, 4100, 4112, 4109, "hall")
+    load(4099, 4099, 4113, 4110)
+    assert(define("kin.c", { name = "survey", kind = "household", members = { roy, beverly, roy, beverly },
+        where = { at = { x = 4100, y = 4100, z = 0 } } }))
+    local id = "kin.c:survey"
+    local center, nextTile = key(4106, 4105), key(4106, 4104)
+    for _, change in ipairs({ "player", "vacated", "occupied", "revealed", "last", "taken" }) do
+        P.reset()
+        for x = 4100, 4112 do
+            for y = 4100, 4109 do seen[key(x, y)] = true end
+        end
+        seen[key(4107, 4105)], seen[key(4106, 4106)] = false, false
+        seen[center] = change == "player"
+        local enters = change == "occupied"
+        blocked[center], blocked[nextTile] = not enters, enters
+        if change == "last" or change == "taken" then
+            local home = G.template(id).placed
+            local site = assert(F.placedHouseholdAt(U.gridSquare(home.x, home.y, 0), home, "kin.c", false, {}))
+            local last = site.interior[#site.interior]
+            seen[key(4105, 4105)], seen[key(last.x, last.y)] = false, false
+        end
+        if change == "player" then moveTo(4106.5, 4105.5) else moveTo(4099.5, 4100.5) end
+        tick(500)
+        P.pulse(player, clock)
+        local waiting = G.status(id)
+        check(waiting.waitingReason == "home_searching" and waiting.availableSquares == nil,
+            change .. " starts with one of the 129 candidates still unchecked")
+        if change == "player" then moveTo(4106.5, 4104.5) end
+        if change == "taken" then
+            blocked[key(4107, 4105)] = true
+        elseif change == "revealed" or change == "last" then
+            seen[key(4107, 4105)] = true
+        else
+            seen[center] = false
+            blocked[center], blocked[nextTile] = enters, not enters
+        end
+        for _ = 1, 3 do
+            tick(500)
+            P.pulse(player, clock)
+            waiting = G.status(id)
+            if waiting.waitingReason ~= "home_searching" then break end
+        end
+        local actual = change == "revealed" and 1 or enters and 2 or 3
+        check(waiting.state == "waiting" and waiting.waitingReason == (change == "taken" and "home_no_clear_square" or "home_waiting_unseen")
+            and (waiting.availableSquares == nil or waiting.availableSquares == actual),
+            change .. " used a stale result " .. waiting.state .. "/" .. tostring(waiting.availableSquares))
+    end
+end
+
 SC_TEST_REPORT = "ADDON_HOUSEHOLD_PASS checks=" .. checks

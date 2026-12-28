@@ -312,7 +312,7 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[House] " .. tostring(reason)) end
 
-local ok, why = lf.groups.define {
+local draft = {
     name = "price_house",
     label = "Price household",
     kind = "household",
@@ -323,18 +323,26 @@ local ok, why = lf.groups.define {
     },
     firstDay = 1, lastDay = 12,
 }
-if not ok then
-    print("[House] " .. why)
-    return
-end
+local ok, why, path = lf.definitions.validate("groups", draft)
+if not ok then return print("[House] " .. why .. " at " .. tostring(path)) end
+local queued, problem = lf.groups.define(draft)
+if not queued then return print("[House] " .. problem) end
 
 assert(lf.events.on("game.ready", function()
-    local group, refusal = lf.groups.get("price_house")
+    local row = lf.definitions.get("groups", draft.name)
+    if not row or row.state ~= "ready" then
+        print("[House] " .. tostring(row and (row.reason or row.state)))
+        return
+    end
+    local group, refusal = lf.groups.get(draft.name)
     if not group then
         print("[House] " .. refusal)
         return
     end
     print("[House] " .. group.state)
+    if group.state == "waiting" and group.waitingReason then
+        print("[House] " .. group.waitingReason)
+    end
 end))
 end
 

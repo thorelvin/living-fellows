@@ -164,6 +164,7 @@ end
 function Definition.copyRelationship(value)
     if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "relationship" end
     for name in pairs(value) do
+        if type(name) == "table" or type(name) == "userdata" then return nil, "relationship" end
         if not relationshipFields[name] then return nil, "relationship." .. tostring(name) end
     end
     if value.trust == nil and value.bond == nil then return nil, "relationship" end

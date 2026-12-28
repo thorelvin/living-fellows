@@ -4041,13 +4041,13 @@ end
 -- hold them back.
 -- The registry is sealed before play, so the list is built once (Oddballs.add
 -- drops it).
-function Oddballs.placedDefinitions()
+function Oddballs.placedDefinitions(readOnly)
     if placedList then return placedList end
     local list = {}
     for _, definition in ipairs(definitions) do
         if definition.placed ~= nil then list[#list + 1] = definition end
     end
-    placedList = list
+    if not readOnly then placedList = list end
     return list
 end
 

@@ -227,6 +227,8 @@ function StableValue.denseArray(value, path, fail, maximum, minimum)
     local count, highest = 0, 0
     for key in pairs(value) do
         if not StableValue.isFinite(key) or key < 1 or key ~= math.floor(key) then
+            -- A draft can supply a key with its own __tostring callback.
+            if type(key) == "table" or type(key) == "userdata" then return fail(path, "non-array key") end
             return fail(tostring(path) .. "[" .. tostring(key) .. "]", "non-array key")
         end
         count, highest = count + 1, math.max(highest, key)

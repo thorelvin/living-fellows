@@ -10,6 +10,26 @@ SC.ApiNpcDefinitions = Definitions
 local PER_ADDON = 2
 local FIELDS = { name = true, modDataKey = true, hostileKey = true }
 
+function Definitions.copy(record, value)
+    local host = SC.ApiHost
+    if type(value) ~= "table" or getmetatable(value) ~= nil then
+        return nil, "npc_invalid", "definition", "must be a plain table"
+    end
+    local field = host.unexpectedField(value, FIELDS)
+    if field then return nil, "npc_invalid", field, "is not an NPC field" end
+    if not SC.StableValue.isAddonName(value.name) then
+        return nil, "npc_invalid", "name", "must use the add-on Name format"
+    end
+    if not SC.StableValue.isAddonText(value.modDataKey, math.huge) then
+        return nil, "npc_invalid", "modDataKey", "must be a nonblank printable string"
+    end
+    if value.hostileKey ~= nil and not SC.StableValue.isAddonText(value.hostileKey, math.huge) then
+        return nil, "npc_invalid", "hostileKey", "must be a nonblank printable string"
+    end
+    return { owner = record.id, name = value.name,
+        modDataKey = value.modDataKey, hostileKey = value.hostileKey }
+end
+
 local function define(record, value)
     local host = SC.ApiHost
     local open, reason = host.registrationAllowed()
@@ -17,29 +37,16 @@ local function define(record, value)
     local function refuse(code, path, rule)
         return host.fieldFailure(record.id, false, code, path, rule)
     end
-    if type(value) ~= "table" or getmetatable(value) ~= nil then
-        return refuse("npc_invalid", "definition", "must be a plain table")
-    end
-    local field = host.unexpectedField(value, FIELDS)
-    if field then return refuse("npc_invalid", field, "is not an NPC field") end
-    if not SC.StableValue.isAddonName(value.name) then
-        return refuse("npc_invalid", "name", "must use the add-on Name format")
-    end
-    if not SC.StableValue.isAddonText(value.modDataKey, math.huge) then
-        return refuse("npc_invalid", "modDataKey", "must be a nonblank printable string")
-    end
-    if value.hostileKey ~= nil and not SC.StableValue.isAddonText(value.hostileKey, math.huge) then
-        return refuse("npc_invalid", "hostileKey", "must be a nonblank printable string")
-    end
+    local copy, failure, path, rule = Definitions.copy(record, value)
+    if not copy then return refuse(failure, path, rule) end
     local entries = record.npcDefinitions or {}
     for _, entry in ipairs(entries) do
-        if entry.name == value.name then return refuse("npc_name_taken", "name", "is already registered") end
+        if entry.name == copy.name then return refuse("npc_name_taken", "name", "is already registered") end
     end
     if #entries >= PER_ADDON then
         return refuse("npc_limit_reached", "name", "allows up to " .. PER_ADDON .. " per add-on")
     end
-    entries[#entries + 1] = { owner = record.id, name = value.name,
-        modDataKey = value.modDataKey, hostileKey = value.hostileKey }
+    entries[#entries + 1] = copy
     record.npcDefinitions = entries
     return true
 end

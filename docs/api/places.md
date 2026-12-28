@@ -1,5 +1,9 @@
 # Building searches and prepared places
 
+From `game.ready` onward, use `lf.places.inspect({ x = 10620, y = 9800, z = 0 })` to read one square. All three coordinates must be whole numbers. Supply the selected floor, including a negative level for a basement. A missing square returns `loaded = false`. Wait until the area is loaded before judging a house.
+
+Only use facts the snapshot contains. `walkable` describes the floor and local clearance, while `occupied` reports moving objects. A walkable tile can still be in a sealed room. Use [the group site check](../modding-guide/10-groups.md#check-a-house-before-assigning-it) for actual placement. Use `lf.places.describe` for words to display.
+
 Use `lf.places.find` after `game.ready`. It uses map data, so the building can be outside the loaded area. Filter by `kind`, by a list of required `rooms`, or by `minDistance` and `maxDistance` from the nearest wall. The origin is the player unless you give `near = { x, y }`. Room names come from the map and are compared without case. A search skips houses the player has visited unless `allowVisited` is true. It also skips camp and safehouse footprints, occupied or reserved buildings, stash houses and buildings too large for Living Fellows. If it finds a match, it returns the building ID, kind, room names, coordinates and a description.
 
 Pass the ID as `place` in `lf.places.prepare` when any thing uses `room`. Each entry sets out one defined note, item, body or blood splat count. `inside = true` tries a container with room for the item or note and otherwise leaves it in the open. The game chooses which way a body lies. A world without zombies can skip the body and still set out the other things.

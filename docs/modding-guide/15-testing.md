@@ -14,6 +14,8 @@ Point `-AddonRoot` at the folder containing `42/mod.info`. This command checks t
 
 The kit checks layout, definitions, authored text and loading through install, removal and return. If your game is in a different Steam library, pass its folder with `-GameRoot`. Read the printed reason and field path if a check fails. The kit uses Kahlua, the Lua runtime shipped with Project Zomboid.
 
+The optional **Check exported add-on** step uses the author kit without opening a save. It cannot tell whether a household fits. Keep that answer unknown until you can [check the loaded building](10-groups.md#check-a-house-before-assigning-it). Try the exported files with the editor off, then reload the world and check that the same family is still there.
+
 ## Try the bench and debug menu
 
 Install the [LF API Test Bench](../../tests/addons/api-test-bench) with `scripts\Install-ApiTestBench.ps1`. In an isolated save, open **LF API Test Bench** from the ground menu and choose **Run all**. Read the instructions on rows that need input.

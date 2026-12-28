@@ -62,6 +62,14 @@ function Api.unwatch(record, handle)
     return places.unwatch(record.id, handle)
 end
 
+function Api.inspect(record, point)
+    local places = SC.Places
+    if not active(record) or not places or not Host.save or Host.save.readyFacts()[record.id] == nil then
+        return nil, "api_unavailable"
+    end
+    return places.inspect(point)
+end
+
 function Api.describe(record, point)
     local places = SC.Places
     if not active(record) or not places then return nil, "api_unavailable" end

@@ -39,8 +39,10 @@ local function U() return SC.GameplayUtil end
 
 local KINDS = {
     household = { archetype = "barricaded_household", config = "factionEnabled", off = "households_disabled",
+        firstRoll = "factionFirstEligibleDay",
         standing = "wary" },
     bandits = { archetype = "bandit_camp", config = "banditFactionEnabled", off = "bandits_disabled",
+        firstRoll = "banditFactionFirstEligibleDay",
         standing = "hostile" },
 }
 
@@ -51,12 +53,14 @@ local function report(id, message, detail)
     end
 end
 
-local function worldDay()
+local function observedDay()
     local time = type(getGameTime) == "function" and getGameTime() or nil
     local okay, hours = SC.Call.method(time, "getWorldAgeHours")
     if okay and SC.StableValue.isFinite(hours) and hours >= 0 then return math.floor(hours / 24) end
-    return 0
 end
+
+local function worldDay() return observedDay() or 0 end
+Groups.observedDay = observedDay
 
 local function displayText(value, maximumBytes)
     if type(value) == "string" then return value end
@@ -176,13 +180,13 @@ function Groups.nextRandom(day, kind)
     end
 end
 
-function Groups.placedTemplates()
+function Groups.placedTemplates(readOnly)
     if placedList then return placedList end
     local list = {}
     for _, template in ipairs(templates) do
         if template.placed then list[#list + 1] = template end
     end
-    placedList = list
+    if not readOnly then placedList = list end
     return list
 end
 
@@ -199,6 +203,31 @@ local function manualHome(template, house)
     anchor.radius = SC.GroupDefinition.defaultRadius(template.kind)
     anchor.protect, anchor.clear, anchor.place = template.protect, template.clear, house.id
     return anchor
+end
+
+-- Supplying a building previews the same home as groups.place, even when
+-- the draft contains where.at. Nothing is assigned to a template or ledger.
+function Groups.checkSite(draft, place)
+    local buildings, sites = SC.PlaceBuildings, SC.PlacedSites
+    if not buildings or not sites or not SC.Factions or not SC.Factions.placedHouseholdAt then
+        return nil, "api_unavailable"
+    end
+    local manual = place ~= nil
+    if manual and not buildings.bounds(place) then return nil, "place_invalid", "place" end
+    local player = buildings.player()
+    if not player or not U().cell() then return nil, "api_unavailable" end
+    local home, house = draft.placed
+    if manual then
+        local reason
+        house, reason = buildings.resolve(place, true, true)
+        if not house then
+            if reason then return nil, reason end
+            return nil, "place_not_found", "place"
+        end
+        home = manualHome(draft, house)
+        if not home then return nil, "place_invalid", "place" end
+    end
+    return sites.checkGroupSite(home, draft.owner, #draft.members, player, house)
 end
 
 function Groups.bindManualHost(field) manualStorage = field end
@@ -254,7 +283,7 @@ function Groups.place(owner, name, place)
         if prior.place == place then return true end
         local previous = buildings.resolve(prior.place, true)
         if previous and not buildings.blocked(previous, owner)
-            and not (placed and placed.waitingReason(template.id) == "home_burned")
+            and not (placed and placed.waitingReason(template.id, template) == "home_burned")
             and not buildings.hasBurnedSquare(previous) then return false, "place_taken" end
     end
     local house = buildings.resolve(place)
@@ -342,6 +371,33 @@ local STANDINGS = { Wary = "wary", Tolerated = "tolerated", Trusted = "trusted",
 local PRESENT = { active = true, waiting = true }
 local ENDED = { destroyed = true, dispersed = true, departed = true }
 
+-- Only a scheduler decision for this exact template can supply site facts.
+-- Never start a survey, resume its cursor or write history while reading.
+local function waiting(status, template, day)
+    if not day then return end
+    local kind = KINDS[template.kind]
+    local ready, reason = Groups.ready(template, day)
+    if not ready and reason ~= "first_day_not_reached" then
+        if reason == kind.off then status.waitingReason = reason end
+        return
+    end
+    -- Only groups in the daily pool wait for LF's first roll of this kind.
+    local first = template.firstDay or 0
+    if not template.placed and not template.manual then
+        local eligibility = U().config(kind.firstRoll)
+        if not SC.StableValue.isFinite(eligibility) then return end
+        first = math.max(first, eligibility)
+    end
+    if day < first then
+        if not template.lastDay or first <= template.lastDay then
+            status.waitingReason, status.firstDay = "first_day_not_reached", first
+        end
+    elseif template.placed and SC.PlacedSites then
+        status.waitingReason, status.availableSquares = SC.PlacedSites.waitingReason(template.id, template, day)
+        if status.waitingReason then status.requiredSquares = #template.setups end
+    end
+end
+
 -- lf.groups.get: a fresh table every read, nothing scanned.
 function Groups.status(id)
     local template = byId[id]
@@ -351,9 +407,11 @@ function Groups.status(id)
         standing = KINDS[template.kind].standing, members = {} }
     local home = template.placed
     if not entry then
-        status.state = (template.lastDay and worldDay() > template.lastDay) and "retired" or "waiting"
+        local day = observedDay()
+        status.state = (template.lastDay and day and day > template.lastDay) and "retired" or "waiting"
         for index = 1, #template.setups do status.members[index] = { state = "waiting" } end
         if home then status.home = { x = home.x, y = home.y, z = home.z } end
+        if status.state == "waiting" then waiting(status, template, day) end
         return status
     end
     if not group then
@@ -513,6 +571,7 @@ end
 
 function Groups.restore(document)
     if document == nil then
+        if SC.PlacedSites and SC.PlacedSites.resetGroups then SC.PlacedSites.resetGroups() end
         state = { version = VERSION, created = {} }
         return true
     end
@@ -527,6 +586,7 @@ function Groups.restore(document)
         end
         created[id] = { group = entry.group, day = entry.day }
     end
+    if SC.PlacedSites and SC.PlacedSites.resetGroups then SC.PlacedSites.resetGroups() end
     state = { version = VERSION, created = created }
     unseenSince = setmetatable({}, { __mode = "k" })
     labelsShown = setmetatable({}, { __mode = "k" })

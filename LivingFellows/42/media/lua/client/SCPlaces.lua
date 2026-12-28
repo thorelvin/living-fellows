@@ -228,6 +228,39 @@ local function copy(result)
         direction = result.direction, text = result.text }
 end
 
+-- One exact square. A missing square is inconclusive, unlike a missing world.
+-- Walkability describes the tile itself. Room access is a separate site check.
+function Places.inspect(point)
+    local result, key = SC.GroupDefinition.copyPoint(point)
+    if not result then
+        local path = key and ("point." .. key) or "point"
+        return nil, "place_invalid", path
+    end
+    local utility = U()
+    local cell = utility and utility.cell()
+    if not cell then return nil, "api_unavailable" end
+    local square, found = utility.call(cell, "getGridSquare", result.x, result.y, result.z)
+    if not found then return nil, "api_unavailable" end
+    result.loaded = square ~= nil
+    if not square then return result end
+
+    local floor = utility.call(square, "TreatAsSolidFloor")
+    if type(floor) == "boolean" then result.hasFloor = floor end
+    local outside = utility.call(square, "isOutside")
+    if type(outside) == "boolean" then result.outside = outside end
+    local building, known = utility.call(square, "getBuilding")
+    if known then result.hasBuilding = building ~= nil end
+    result.room = utility.roomName(square)
+
+    local free = utility.call(square, "isFree", false)
+    if floor == false or free == false then result.walkable = false
+    elseif floor == true and free == true then result.walkable = true end
+    local moving = utility.call(square, "getMovingObjects")
+    local count = SC.NativeList.checkedSize(moving)
+    if count then result.occupied = count > 0 end
+    return result
+end
+
 -- The street lookup reads the whole map's street data, so the last 128
 -- described squares are kept for the session.
 function Places.describe(point)

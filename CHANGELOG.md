@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.496 - Check drafts and household sites
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-on authors can check a draft without registering it. The API points to the first invalid field and reports the limits for groups and conversations.
+- Inspect a selected square on its actual floor or check whether a household or bandit camp fits a building. The check leaves the draft and the world alone. An unloaded building stays unknown.
+- An add-on can see why its own group is waiting. When known, the answer includes the first eligible day or the number of usable spots. Looking into a house and running out of room give different explanations.
+- Fixed repeated errors when a survivor stopped boarding up a door.
+
 ## 0.27.495 - Nothing stays in the pack
 
 Bridge protocol 42.22-isocompanion-41.

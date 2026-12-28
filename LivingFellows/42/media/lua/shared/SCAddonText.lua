@@ -41,7 +41,7 @@ function AddonText.english(value, maximumBytes, lineBreaks)
     if stable.isAddonText(text, maximumBytes, lineBreaks) then return text end
 end
 
-function AddonText.copy(value, maximumBytes, allowPending, lineBreaks)
+function AddonText.copyShape(value, maximumBytes, lineBreaks)
     local stable = SC.StableValue
     if type(value) == "string" then
         if stable.isAddonText(value, maximumBytes, lineBreaks) then return value end
@@ -49,20 +49,28 @@ function AddonText.copy(value, maximumBytes, allowPending, lineBreaks)
     end
     local key = stable.addonTextKey(value)
     if not key then return nil, nil, "must be printable text or a table with one translate key" end
+    return { translate = key }
+end
+
+function AddonText.copy(value, maximumBytes, allowPending, lineBreaks)
+    local copy, reason, rule = AddonText.copyShape(value, maximumBytes, lineBreaks)
+    if not copy then return nil, reason, rule end
+    if type(copy) == "string" then return copy end
+    local key = copy.translate
     -- Stock loads add-on Lua before the native bridge is exposed. A definition
     -- may queue its defensive copy, but it must validate English before binding.
     if allowPending and not (SCBridge and type(SCBridge.addonEnglishText) == "function") then
-        return { translate = key }, nil, nil, true
+        return copy, nil, nil, true
     end
     local english = nativeText("addonEnglishText", key)
     if english == nil or english == "" then
         return nil, "text_key_not_found", "must reference a key with English text (" .. key .. ")"
     end
-    if not stable.isAddonText(english, maximumBytes, lineBreaks) then
+    if not SC.StableValue.isAddonText(english, maximumBytes, lineBreaks) then
         return nil, nil, "must reference printable English text of at most " .. maximumBytes .. " UTF-8 bytes (" .. key .. ")"
     end
     translationSeen = true
-    return { translate = key }
+    return copy
 end
 
 function AddonText.resolve(value, maximumBytes, preserveSlots, lineBreaks)

@@ -174,7 +174,9 @@ local randomRow = { id = R, name = "Random", recruitment = true,
     archetype = "oddball_resident", kind = "resident", rooms = { kitchen = true } }
 check(O.add(randomRow, {}) == true, "a random Folk registers beside them")
 check(O.seal() == true, "the registry seals")
+local previewHomes = O.placedDefinitions(true)
 local placedList = O.placedDefinitions()
+check(#previewHomes == 6 and previewHomes ~= placedList, "a draft reservation check must not fill the Folk cache")
 check(#placedList == 6 and O.placedDefinitions() == placedList, "six placed Folk, listed once")
 
 -- The faction background pulse runs the placed phase once a cycle, just
@@ -492,4 +494,81 @@ check(P.waitingReason(FAR) == "home_unloaded", "the farther one on the next pass
 F.reset()
 check(P.waitingReason(NEAR) == nil and P.waitingReason(FAR) == nil, "a faction reset forgets the placed tries")
 
+-- The draft check and fixed placement must start from the very same
+-- building, including an upstairs home, and count ground squares only.
+local function groupSurvey()
+    local x, y = 801, 801
+    local ground = U.gridSquare(x, y, 0)
+    local upstairs = makeSquare(x, y, 1)
+    upstairs.getBuilding = ground.getBuilding
+    loaded[key(x, y, 1)] = upstairs
+    local point = { x = x, y = y, z = 1, radius = 1, clear = 2, protect = "building" }
+    local groups, random, flag = SC.AddonGroups, ZombRand, IsoFlagType
+    local counts = { #reports, #clears, #protections, serial }
+    SC.AddonGroups = { manualReserves = function() return false end }
+    ZombRand = function() error("the real site survey drew a random number") end
+    IsoFlagType = { burntOut = "burnt" }
+    local function preview(status, issue, available)
+        local scans = houseScans
+        local result = assert(P.checkGroupSite(point, "home.a", 4, player))
+        check(result.status == status and result.requiredSquares == 4 and result.availableSquares == available
+            and (result.issues[1] and result.issues[1].code or nil) == issue,
+            "group site " .. tostring(issue) .. " with " .. tostring(available) .. " confirmed squares")
+        check(scans == houseScans, "previews skip the real opening and stash scan")
+    end
+    -- Even a radius-one home can use the full four-square row.
+    for xx = 800, 803 do
+        for yy = 801, 803 do blocked[key(xx, yy)] = true end
+    end
+    local ready = assert(F.placedHouseholdAt(upstairs, point, "home.a", false, {}))
+    check(#ready.interior == 4 and ready.anchor.z == 1 and ready.id == freeHouse.id,
+        "placement sees four safe ground squares under this upper floor")
+    preview("valid", nil, 4)
+    local clear = U.isClearActorSpawnSquare
+    U.isClearActorSpawnSquare = function(square)
+        if square.x >= 802 then return false, "furniture_occupied" end
+        return clear(square)
+    end
+    preview("invalid", "home_no_clear_square", 2)
+    local sample = loaded[key(802, 800)]
+    loaded[key(802, 800)] = nil
+    local actual, why = F.placedHouseholdAt(upstairs, point, "home.a", false, {})
+    check(actual == nil and why == "home_unloaded", "missing interior evidence prevents a complete survey")
+    preview("unknown", "home_unloaded")
+    loaded[key(802, 800)] = sample
+    local readBuilding = sample.getBuilding
+    sample.getBuilding = nil
+    preview("unknown", "home_unloaded")
+    sample.getBuilding = readBuilding
+    U.isClearActorSpawnSquare = clear
+    seen[key(802, 800)] = true
+    preview("unknown", "home_waiting_unseen", 3)
+    seen[key(802, 800)] = nil
+    for xx = 800, 803 do blocked[key(xx, 800)] = true end
+    preview("invalid", "home_no_clear_square", 0)
+    blocked = {}
+    upstairs.has = function(_, field) return field == "burnt" end
+    preview("invalid", "home_burned")
+    upstairs.has = nil
+    SC.PlaceProtection.protects = function(id) return id == freeHouse.id end
+    preview("invalid", "home_protected")
+    SC.PlaceProtection.protects = function() return false end
+    point.x, point.y, point.z = 795, 795, 0
+    preview("invalid", "home_not_a_house")
+    point.x, point.y, point.z = 792, 792, 0
+    preview("unknown", "home_unloaded")
+    -- A building that occupies only the upper floor is not a ground-floor
+    -- building temporarily occupied by people.
+    point.x, point.y, point.z = 796, 796, 1
+    local attic = makeSquare(796, 796, 1)
+    local upper = house(795, 795, 797, 797, "attic")
+    attic.getBuilding = function() return upper.building end
+    loaded[key(796, 796, 1)] = attic
+    preview("invalid", "home_has_no_ground_floor", 0)
+    check(#reports == counts[1] and #clears == counts[2] and #protections == counts[3] and serial == counts[4],
+        "no attempts, reports, clears, protections or actors from a preview")
+    SC.AddonGroups, ZombRand, IsoFlagType = groups, random, flag
+end
+
+groupSurvey()
 SC_TEST_REPORT = "PLACED_FOLK_PASS checks=" .. checks

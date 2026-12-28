@@ -8,6 +8,12 @@ Use a prefix you control for the game's mod ID, the add-on ID, Lua filenames, mo
 
 When a call that does something is refused, its first return is `nil` or `false`. Read the next value for the reason and, when supplied, the third for the field path, such as `members[1].kit[2]`. A call that only reads can return a bare `nil` when there is nothing to show.
 
+## Check a draft
+
+Call `lf.definitions.validate(kind, draft)` at file load or after registration closes. Use `groups`, `dialogue`, `npcs`, `scenarios`, `folk` or `note`. The last uses the same singular spelling as `lf.definitions.get`. A malformed second item in a member's kit points to `members[1].kit[2]`. Dialogue choices must refer to a node in that conversation.
+
+Validation leaves your draft alone. It never calls your functions, claims a name or adds a row to the definition list. The exported add-on still needs to register the definition. Only that step tests whether the name is free, and binding can still find a missing item or translation. Turn the draft mod off when testing the export under the same add-on ID. A second copy gets `addon_id_taken`.
+
 ## Wait for the world
 
 Living Fellows seals registration during `OnInitGlobalModData`, after the Lua folders have loaded. It binds queued definitions in add-on ID order. A queued definition may still be refused, for example if it refers to missing text.
