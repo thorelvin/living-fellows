@@ -1,5 +1,5 @@
 name=LF API Test Bench
 id=LFApiTestBench
 modversion=1.0.0
-description=Test add-on for Living Fellows modders: runs every public API call on its own test people. Not for normal play.
+description=Test Living Fellows API 1.0 with the bench's own people. Use a disposable save.
 require=\LivingFellows

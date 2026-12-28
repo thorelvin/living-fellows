@@ -245,7 +245,7 @@ local _, away = adjust(otherRecord.id, { health = 5 })
 SC.Expedition.isMemberId = priorMember
 check(away == "companion_unavailable" and near(other.health, 60), "away companion is never changed")
 
--- API 1.4 relationships: trust and bond in the same transaction, a shared
+-- API relationships: trust and bond in the same transaction, a shared
 -- daily budget, measured clamps, rollback and one relationship.changed each.
 local changes = {}
 SC.Lifecycle.on("relationship.changed", "test-relationship", function(payload)
@@ -255,10 +255,7 @@ local friend, friendRecord = subject("sc-rel-one")
 local live = SC.Commands.peek(friend)
 live.recruited, live.trust, live.bond = true, 20, 20
 now = 24 * 10
-local _, oldShape, oldPath = adjust(friendRecord.id, { trust = 1 })
-check(oldShape == "adjustment_invalid" and oldPath == "trust" and #changes == 0,
-    "API 1.3 callers cannot send trust")
-local shifted = adjust(friendRecord.id, { trust = 3, bond = -2 }, true)
+local shifted = adjust(friendRecord.id, { trust = 3, bond = -2 })
 local current = SC.Commands.peek(friend)
 check(shifted and shifted.trust == 3 and shifted.bond == -2 and current.trust == 23 and current.bond == 18,
     "trust and bond change by whole-number deltas")
@@ -270,23 +267,23 @@ for _, bad in ipairs({ { trust = 1.5 }, { trust = 11 }, { bond = -11 }, {} }) do
     local _, why = adjust(friendRecord.id, bad, true)
     check(why == "adjustment_invalid", "non-whole, out-of-range and empty requests are refused")
 end
-local _, mixed, mixedPath = adjust(friendRecord.id, { trust = 2, needs = { hunger = -2 } }, true)
+local _, mixed, mixedPath = adjust(friendRecord.id, { trust = 2, needs = { hunger = -2 } })
 check(mixed == "adjustment_invalid" and mixedPath == "needs.hunger" and SC.Commands.peek(friend).trust == 23
     and #changes == 1 and friendRecord.addonAdjustments.trustUsed == 3,
     "a mixed request with an invalid field changes nothing and spends nothing")
-local _, over, overPath, overRule = adjust(friendRecord.id, { trust = 8 }, true)
+local _, over, overPath, overRule = adjust(friendRecord.id, { trust = 8 })
 check(over == "relationship_limit_reached" and overPath == "trust" and overRule:find("10", 1, true)
     and SC.Commands.peek(friend).trust == 23, "a request bigger than what is left today is refused")
-check(adjust(friendRecord.id, { trust = -7 }, true) and SC.Commands.peek(friend).trust == 16
+check(adjust(friendRecord.id, { trust = -7 }) and SC.Commands.peek(friend).trust == 16
     and friendRecord.addonAdjustments.trustUsed == 10, "losses spend the same budget")
-local _, spent = adjust(friendRecord.id, { trust = 1 }, true)
-local bondStill = adjust(friendRecord.id, { bond = 8 }, true)
+local _, spent = adjust(friendRecord.id, { trust = 1 })
+local bondStill = adjust(friendRecord.id, { bond = 8 })
 check(spent == "relationship_limit_reached" and bondStill and bondStill.bond == 8,
     "trust and bond keep separate budgets")
-local secondCaller = select(2, adjust(friendRecord.id, { bond = 1 }, true))
+local secondCaller = select(2, adjust(friendRecord.id, { bond = 1 }))
 check(secondCaller == "relationship_limit_reached", "every caller shares the companion's budget")
 now = 24 * 11
-check(adjust(friendRecord.id, { trust = 10 }, true) and SC.Commands.peek(friend).trust == 26,
+check(adjust(friendRecord.id, { trust = 10 }) and SC.Commands.peek(friend).trust == 26,
     "the next game day resets the budget")
 
 -- Clamps spend only what changed; no change, no event.
@@ -294,19 +291,19 @@ now = 24 * 12
 local clampState = SC.Commands.peek(friend)
 clampState.trust, clampState.bond = 98, 0
 local eventsBefore = #changes
-local clamped = adjust(friendRecord.id, { trust = 5, bond = -3 }, true)
+local clamped = adjust(friendRecord.id, { trust = 5, bond = -3 })
 check(clamped and clamped.trust == 2 and clamped.bond == 0 and SC.Commands.peek(friend).trust == 100
     and friendRecord.addonAdjustments.trustUsed == 2 and friendRecord.addonAdjustments.bondUsed == 0,
     "clamps at 100 and 0 spend only the measured change")
 check(#changes == eventsBefore + 1 and changes[#changes].trust == 100, "the clamped change reports once")
-local nothing = adjust(friendRecord.id, { bond = -1 }, true)
+local nothing = adjust(friendRecord.id, { bond = -1 })
 check(nothing and nothing.bond == 0 and #changes == eventsBefore + 1, "no effective change sends no event")
 
 -- A tier boundary, and ordinary play through the shared recorder.
 local edge = SC.Commands.peek(friend)
 edge.trust, edge.bond = 17, 0
 eventsBefore = #changes
-check(SC.Relationship.tier(edge) == "cautious" and adjust(friendRecord.id, { trust = 2 }, true)
+check(SC.Relationship.tier(edge) == "cautious" and adjust(friendRecord.id, { trust = 2 })
     and changes[#changes].tier == "ally", "crossing a tier reports the new tier")
 SC.Relationship.noteEvent(SC.Commands.peek(friend), "goal_completed", { trust = 1, bond = 1 })
 check(#changes == eventsBefore + 2 and changes[#changes].trust == 20 and changes[#changes].bond == 1,
@@ -321,11 +318,11 @@ local before = SC.Commands.peek(friend)
 local trustBefore, bondBefore = before.trust, before.bond
 eventsBefore = #changes
 friend.liveStats.failOnce = "STRESS"
-local rolled, rolledWhy = adjust(friendRecord.id, { trust = 4, bond = 2, needs = { stress = 0.3 } }, true)
+local rolled, rolledWhy = adjust(friendRecord.id, { trust = 4, bond = 2, needs = { stress = 0.3 } })
 check(rolled == nil and rolledWhy == "adjustment_invalid" and SC.Commands.peek(friend).trust == trustBefore
     and SC.Commands.peek(friend).bond == bondBefore and #changes == eventsBefore
     and friendRecord.addonAdjustments.relationshipDay ~= 13, "a failed native step rolls trust and bond back")
-local together = adjust(friendRecord.id, { trust = 4, needs = { stress = 0.1 } }, true)
+local together = adjust(friendRecord.id, { trust = 4, needs = { stress = 0.1 } })
 check(together and together.trust == 4 and near(together.needs.stress, 0.1) and #changes == eventsBefore + 1,
     "trust and needs commit together")
 
@@ -338,7 +335,7 @@ eventsBefore = #changes
 local _, coldFriend = subject(friendRecord.id)
 coldFriend.addonAdjustments = relationValid.addonAdjustments
 SC.Commands.peek(coldFriend.actor).recruited = true
-local _, stillSpent = adjust(coldFriend.id, { trust = 7 }, true)
+local _, stillSpent = adjust(coldFriend.id, { trust = 7 })
 check(stillSpent == "relationship_limit_reached" and #changes == eventsBefore,
     "a reload keeps the day's budget and sends no event")
 check(persistence.validateRecord(friendRecord.id, (function()

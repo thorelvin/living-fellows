@@ -9,7 +9,7 @@ SC.State.active = true
 assert(Life.create({ x = 2, y = 3, z = 0 }, "Job event fixture"))
 assert(Life.assign(id, "generalist", true))
 
-local addon = assert(API.addon({ id = "event.worker", name = "Job event fixture", version = "1", api = "1.1" }))
+local addon = assert(API.addon({ id = "event.worker", name = "Job event fixture", version = "1", api = "1.0" }))
 local kind = "event.worker:patrol"
 local private = {}
 assert(addon.jobs.define({

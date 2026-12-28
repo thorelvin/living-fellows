@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. Letters for add-ons (API 1.4, 0.27.490) in the real
+-- Disposable clone only. Letters for add-ons (API 1.0, 0.27.490) in the real
 -- game. stage: the player opens three notes through the inventory's own Inspect
 -- row, each page is photographed and the first reading is told once; a companion
 -- arrives with a note in the kit and hands it over; the world is saved. resume
@@ -35,7 +35,7 @@ end
 local mode = configured("notes_mode") or ""
 local lf, events = nil, {}
 if mode == "stage" or mode == "resume" then
-    lf = assert(LivingFellows.API.addon({ id = "live.notes", name = "Letters probe", version = "1", api = "1.4" }))
+    lf = assert(LivingFellows.API.addon({ id = "live.notes", name = "Letters probe", version = "1", api = "1.0" }))
     assert(lf.notes.define({ name = "toms_letter", title = TITLES.toms_letter, text = LETTER, item = "Base.LetterHandwritten" }))
     assert(lf.notes.define({ name = "fuel_order", title = TITLES.fuel_order, text = ORDER, look = "typed" }))
     assert(lf.notes.define({ name = "long_letter", title = TITLES.long_letter, text = LONG, item = "Base.Magazine" }))

@@ -24,11 +24,52 @@ local function saveCheckpoint(groupId)
         "the save owner did not isolate the exact addon Folk story")
 end
 
+-- The factory queues a spawn, but this boot harness has no native actors.
+-- Supply just the engine object and use the actual registry and faction index.
+local function withMember(group, check)
+    local member = group.members[1]
+    assert(not member.actorId and not member.snapshot, "expected an unspawned Folk")
+    local data = {}
+    local actor = { square = group.oddball.site.spawn }
+    function actor:getModData() return data end
+    function actor:isDead() return false end
+    local engineInstanceOf = instanceof
+    instanceof = function(value, kind)
+        if value == actor then return kind == "IsoSurvivor" end
+        return engineInstanceOf and engineInstanceOf(value, kind) or false
+    end
+    local record, why = SC.Registry.register(actor, {
+        id = "sc-folk-u2-june", identity = member.identity, recruited = false,
+        factionId = group.id, factionRole = member.role,
+    })
+    instanceof = engineInstanceOf
+    assert(record, tostring(why))
+
+    -- Use the same membership transition as a returning resident, then undo
+    -- it so the saved world still contains just the original queued member.
+    local history, queued = group.history, member.spawnQueued
+    local departed, hibernated = member.departed, member.hibernated
+    group.history, member.spawnQueued, member.actorId = {}, false, record.id
+    assert(factions.restoreMemberFromRecruitment(group.id, member.key, record.id))
+    local affiliation = factions.affiliation(record)
+    assert(affiliation and affiliation.group == group and affiliation.member == member
+        and SC.Registry.isActive(actor, record.id) and SC.OddballKit.livingActor(group) == actor,
+        "the Folk and the registered actor did not match")
+    check(record.id)
+    assert(factions.detachMemberForRecruitment(group.id, member.key))
+    assert(SC.Registry.unregister(actor) == record)
+    group.history, member.spawnQueued, member.actorId = history, queued, nil
+    member.away, member.departed, member.hibernated = nil, departed, hibernated
+end
+
 if phase == "removed" then
     local groupId = assert(ModData.get(stateKey))
     local group = verifyCheckpoint(groupId)
     assert(oddballs.definition(factionKey) == nil and oddballs.isMissingAddon(group))
     assert(not oddballs.canRecruit(group), "an absent add-on leaked a recruitment callback")
+    withMember(group, function()
+        assert(not oddballs.canRecruit(group), "an absent add-on allowed a loaded Folk to join")
+    end)
     saveCheckpoint(groupId)
     SC_ADDON_HARNESS_REPORT = "API_FOLK_WORLD_REMOVAL_PASS stage=traded"
     return
@@ -46,10 +87,19 @@ end
 local late, reason = FolkU2Fixture.handle.folk.define({})
 assert(late == false and reason == "api_sealed", "world restore ran before the API seal")
 
+local function checkUnloaded(group)
+    assert(not oddballs.canRecruit(group) and FolkU2Fixture.recruitmentChecks == 0,
+        "recruitment reached the add-on before the Folk was loaded")
+end
+
 if phase == "restored" then
     local group = verifyCheckpoint(assert(ModData.get(stateKey)))
-    assert(oddballs.canRecruit(group) and group.oddball.stage == "traded",
-        "the real recruitment check lost restored state or leaked a mutation")
+    checkUnloaded(group)
+    withMember(group, function(id)
+        assert(oddballs.canRecruit(group) and group.oddball.stage == "traded"
+            and FolkU2Fixture.recruitmentChecks == 1 and FolkU2Fixture.person == id,
+            "the real recruitment check lost restored state or leaked a mutation")
+    end)
     SC_ADDON_HARNESS_REPORT = "API_FOLK_WORLD_REINSTALL_PASS recruitment=guarded"
     return
 end
@@ -80,11 +130,17 @@ local group, reason = factions.createOddballGroup({
         bounds = { x1 = 100, y1 = 100, x2 = 102, y2 = 102, z = 0 } },
 }, oddballs.definition(factionKey))
 assert(group, tostring(reason))
-assert(group.oddball.stage == "unmet" and not oddballs.canRecruit(group)
-    and group.oddball.stage == "unmet" and FolkU2Fixture.recruitmentChecks == 1,
-    "the real recruitment check did not receive a fresh initial story snapshot")
-group.oddball.stage = "traded"
-assert(oddballs.canRecruit(group) and group.oddball.stage == "traded")
+checkUnloaded(group)
+withMember(group, function(id)
+    assert(group.oddball.stage == "unmet" and not oddballs.canRecruit(group)
+        and group.oddball.stage == "unmet" and FolkU2Fixture.recruitmentChecks == 1
+        and FolkU2Fixture.person == id,
+        "the real recruitment check did not receive a fresh initial story snapshot")
+    group.oddball.stage = "traded"
+    assert(oddballs.canRecruit(group) and group.oddball.stage == "traded"
+        and FolkU2Fixture.recruitmentChecks == 2 and FolkU2Fixture.person == id,
+        "the traded Folk did not allow recruitment with the exact loaded person")
+end)
 ModData.add(stateKey, group.id)
 saveCheckpoint(group.id)
 SC_ADDON_HARNESS_REPORT = "API_FOLK_WORLD_BOOT_PASS templates=4 stage=traded"

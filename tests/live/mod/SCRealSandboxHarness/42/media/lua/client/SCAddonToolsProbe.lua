@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 author tools (0.27.477) on the real map. A
+-- Disposable clone only. API 1.0 author tools (0.27.477) on the real map. A
 -- test add-on registers as the game loads: live.tools:pat (a random Strange
 -- Folk for any kitchen, from day 900), live.tools:hermit (placed),
 -- live.tools:family (a random household of two, from day 900), a story
@@ -47,9 +47,9 @@ if mode and mode ~= "" then
         return realPrint(...)
     end
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.tools", name = "Live tools probe", version = "1", api = "1.4" })
+            { id = "live.tools", name = "Live tools probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
         if addon then

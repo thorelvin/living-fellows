@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q7c through the public facade, before 1.4 is published:
+-- API 1.0 step Q7c through the public facade, with all calls available:
 -- lf.people.standoff / stopStandoff / standoffStatus and the owner-only
 -- standoff.finished event. People are fakes with the shapes SCRegistry and
 -- SCPeopleStrangers give; the scene itself (challenge, toll, fight, endings,
@@ -52,19 +52,14 @@ local settled = {}
 SC.BanditEncounter = { settle = function(scene, state) settled[#settled + 1] = state end }
 SC.BanditToll = { forgetRuntime = function() end }
 
-local one = assert(API.addon({ id = "sp.one", name = "Standoff one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "sp.two", name = "Standoff two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "sp.old", name = "Standoff old", version = "1", api = "1.3" }))
+local one = assert(API.addon({ id = "sp.one", name = "Standoff one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "sp.two", name = "Standoff two", version = "1", api = "1.0" }))
 check(type(one.people.standoff) == "function" and type(one.people.stopStandoff) == "function"
-    and type(one.people.standoffStatus) == "function", "a 1.4 add-on has lf.people.standoff, stopStandoff and standoffStatus")
-check(old.people.standoff == nil and old.people.stopStandoff == nil and old.people.standoffStatus == nil,
-    "a 1.3 add-on has no standoff calls")
+    and type(one.people.standoffStatus) == "function", "a 1.0 add-on has lf.people.standoff, stopStandoff and standoffStatus")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("standoff.finished", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("standoff.finished", function(data) heardTwo[#heardTwo + 1] = data end),
-    "a 1.4 add-on can listen to standoff.finished")
-local oldListens, oldReason = old.events.on("standoff.finished", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "a 1.0 add-on can listen to standoff.finished")
 
 SC.State = SC.State or {}
 SC.State.active = false
@@ -232,4 +227,4 @@ drain()
 check(#heardOne == 3 and select(2, one.people.standoffStatus(third)) == "addon_disabled",
     "a disabled add-on's standoff ends interrupted addon_disabled without an event")
 
-assert(checks == 56, "api standoff checks ran: " .. checks)
+assert(checks == 54, "api standoff checks ran: " .. checks)

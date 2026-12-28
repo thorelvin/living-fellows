@@ -2,9 +2,9 @@
 
 # Living Fellows add-on API
 
-The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. Use it to add dialogue and encounters, bring people into a story, give companions work and follow their progress. API 1.4 also supports placed Folk and groups, story starts, a Notebook, exact-item exchanges and recognition of zombie-bodied NPCs from other mods.
+The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. Use it to add dialogue and encounters, bring people into a story, give companions work and follow their progress. The API also supports placed Folk and groups, story starts, a Notebook, exact-item exchanges and recognition of zombie-bodied NPCs from other mods.
 
-Start with the [Event Logger](../../addons/examples/event-logger) for a complete 1.0 add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a 1.1 camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
+Start with the [Event Logger](../../addons/examples/event-logger) for a complete add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
 
 [Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) shows a greeting, barter and recruitment. [Repair Supplies Search](../../addons/examples/repair-supplies-search) adds items to the expedition planner. Follow the [first add-on guide](first-addon.md), or look up [people and companion actions](people.md) and [API limits](limits.md).
 
@@ -22,34 +22,13 @@ Start with the [Event Logger](../../addons/examples/event-logger) for a complete
 
 Use a Build 42 folder with a `42/mod.info` and Lua under `42/media/lua/shared`, `client` or `server`. Add `require=\LivingFellows` to the mod metadata. If you also provide a root `mod.info`, declare the dependency there too. Enable Living Fellows and the add-on for the same save.
 
-Give each Lua file a name unique to your add-on. Prefixes `SC` and `LivingFellowsAPI` are reserved. Project Zomboid can override one mod's file with another mod's file at the same relative path, even when your Lua never calls it directly.
+Give each Lua file a name unique to your add-on. Living Fellows reserves the prefixes `SC`, `LF_` and `LivingFellows`. Project Zomboid can override one mod's file with another mod's file at the same relative path, even when your Lua never calls it directly.
 
 ## Register while Lua loads
 
-```lua
-local API = require "LivingFellowsAPI"
-if not API then return end
+Follow [Companion Log](../modding-guide/02-first-addon.md) to register an add-on, listen for recruitment and save the largest party size you have seen. Choose an add-on ID you control. It identifies the add-on's saved data independently of the Workshop title or Project Zomboid mod ID.
 
-local lf, reason = API.addon {
-    id = "yourname.companion-log",
-    name = "Companion Log",
-    version = "1.0.0",
-    api = "1.0",
-}
-if not lf then
-    print("[Companion Log] " .. tostring(reason))
-    return
-end
-
-assert(lf.events.on("companion.recruited", function(event)
-    local companion = lf.companions.get(event.companion)
-    if companion then print("[Companion Log] recruited " .. companion.name) end
-end))
-```
-
-Choose an add-on ID you control. It persists with the add-on's saved data independently of the Workshop title or Project Zomboid mod ID. Declare the lowest API version your add-on needs.
-
-At file load, call `API.addon`, then register `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `save.data` and any `define` calls you use. Definitions include jobs, downtime, supplies, Folk, orders, behaviors, timed actions, interactions, target rules, dialogue, groups, NPC kinds and story starts. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. An accepted definition is queued. On API 1.4, use `lf.definitions.list()` or `lf.definitions.get(kind, name)` in `game.ready` to check what bound. The console and copied support report also summarize the results. See [Timing and recovery](timing.md). A definition can return a field path after its reason. A successful voice.define returns its qualified topic as the first value, which you can pass to voice.say. Wait for `game.ready` before any call that acts in the world. Read `firstLoad` on API 1.4 if you need to initialize a world once. `events.on` and `events.off` can also change subscriptions at runtime.
+At file load, call `API.addon`, then register `voice.extend`, `voice.define`, `tasks.every`, `save.section`, `save.data` and any `define` calls you use. Definitions include jobs, downtime, supplies, Folk, orders, behaviors, timed actions, interactions, target rules, dialogue, groups, NPC kinds and story starts. Living Fellows seals registrations in `OnInitGlobalModData` after the engine loads all three Lua folders. An accepted definition is queued. Use `lf.definitions.list()` or `lf.definitions.get(kind, name)` in `game.ready` to check what bound. The console and copied support report also summarize the results. See [Timing and recovery](timing.md). A definition can return a field path after its reason. A successful `voice.define` returns its qualified topic as the first value, which you can pass to `voice.say`. Wait for `game.ready` before any call that acts in the world. Read `firstLoad` if you need to initialize a world once. `events.on` and `events.off` can also change subscriptions at runtime.
 
 Event callbacks run on later scheduler slices. Another companion can move, die or leave before a callback runs. Use the stable `sc-` companion ID from the event and treat a missing snapshot as normal. Reading all sixteen companions averaged roughly 4.4 ms in the controlled snapshot test. Read on demand or on a slow interval.
 
@@ -71,6 +50,6 @@ From the Living Fellows checkout, run the kit against the folder that contains `
 
 The kit checks that every definition is ready, checks the layout and Lua boundary, runs the registered events and tasks in stock Kahlua, verifies save and removal round trips, and checks authored text with the same rules as Living Fellows. It checks installed item types and outfits used by authored people and validates conversations, Folk, groups, NPC kinds, story starts and Notebook entries. A nonzero exit means the check failed. Review the printed reason and test your add-on in a cloned save for game-specific interactions.
 
-To see every call work in your own game first, install the LF API Test Bench with `.\scripts\Install-ApiTestBench.ps1`. It is a test add-on with an in-game window. **Run all** exercises the public calls and events on the bench's own companion and stranger and shows pass, fail, skip or waiting with the reason. Its source in `tests\addons\api-test-bench` also shows a working call for each one. Use it in a throwaway save. See its README for the details. The bench also shows how your own work is ranked: an idle behavior gets a turn only when the companion has no looting, shelving or camp work of their own, and a downtime activity competes with Living Fellows' own, such as bed rest and gear checks, so in a live game either can take minutes to come up.
+To try the API in your own game, install the LF API Test Bench with `.\scripts\Install-ApiTestBench.ps1`. It is a test add-on with an in-game window. **Run all** exercises the public calls and events on the bench's own companion and stranger and shows pass, fail, skip or waiting with the reason. Its source in `tests\addons\api-test-bench` shows how the checks work. Use it in a throwaway save. See its README for the details. The bench also shows how your own work is ranked: an idle behavior gets a turn only when the companion has no looting, shelving or camp work of their own, and a downtime activity competes with Living Fellows' own, such as bed rest and gear checks, so in a live game either can take minutes to come up.
 
 See [Compatibility and saves](compatibility.md) and [Writing companion dialogue](style.md).

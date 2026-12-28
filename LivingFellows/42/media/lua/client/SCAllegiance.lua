@@ -29,7 +29,7 @@ function Allegiance.isHostile(facts)
         or facts.targetExists ~= true or facts.same == true then return false end
     if facts.externalHostile == true then return true end
     if facts.playerConflictHostile == true or facts.playerCampRaid == true then return true end
-    -- An add-on's standoff (API 1.4): robbers and the party hold fire until
+    -- An add-on's standoff: robbers and the party hold fire until
     -- it turns into a fight, as with LF's own camps.
     if facts.sourceStandoff ~= nil and facts.targetParty == true then return fighting[facts.sourceStandoff] == true end
     if facts.targetStandoff ~= nil and facts.sourceParty == true then return fighting[facts.targetStandoff] == true end

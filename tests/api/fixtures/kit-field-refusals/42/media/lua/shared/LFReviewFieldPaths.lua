@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local api = require "LivingFellowsAPI"
-local lf = assert(api.addon { id = "fixture.field-paths", name = "Field Paths", api = "1.2", version = "1.0" })
+local lf = assert(api.addon { id = "fixture.field-paths", name = "Field Paths", api = "1.0", version = "1.0" })
 local function check(expected, expectedResult, result, reason, path)
     assert(result == expectedResult and type(reason) == "string" and path == expected,
         "incorrect registration result for " .. expected .. ": " .. tostring(reason) .. " at " .. tostring(path))

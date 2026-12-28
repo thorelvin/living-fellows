@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 placed Folk (0.27.467): lf.folk.define where = { at, radius }, and
+-- API 1.0 placed Folk (0.27.467): lf.folk.define where = { at, radius }, and
 -- the protect and clear options. The define-time checks and their paths, the
--- 1.4 gate, the copy into Living Fellows' Folk template, the map check when
+-- copy into Living Fellows' Folk template, the map check when
 -- the Folk binds, and the movement style's home post (real SCAddonFolk).
 local SC = LivingFellows
 local API, Host = SC.API, SC.ApiHost
@@ -14,8 +14,8 @@ local function check(value, message)
     passed = passed + 1
 end
 
-local old = assert(API.addon { id = "old.home", name = "Old", version = "1", api = "1.3" })
-local new = assert(API.addon { id = "new.home", name = "New", version = "1", api = "1.4" })
+local old = assert(API.addon { id = "old.home", name = "Old", version = "1", api = "1.0" })
+local new = assert(API.addon { id = "new.home", name = "New", version = "1", api = "1.0" })
 
 local function placed(name, fields, where)
     local definition = {
@@ -36,10 +36,6 @@ local function refuse(handle, definition, path, label)
             .. tostring(okay) .. " " .. tostring(reason) .. " at " .. tostring(field))
 end
 
--- API 1.4 only.
-refuse(old, placed("a"), "where.at", "1.3 where.at")
-refuse(old, placed("b", { protect = "room" }, { rooms = { "garage" } }), "protect", "1.3 protect")
-refuse(old, placed("c", { clear = 10 }, { rooms = { "garage" } }), "clear", "1.3 clear")
 
 -- One placement selector; radius belongs to at.
 refuse(new, placed("d", nil, { at = { x = 1, y = 2, z = 0 }, rooms = { "garage" } }), "where", "at and rooms")
@@ -91,8 +87,6 @@ local function routed(name, route, where, extra)
     for key, value in pairs(extra or {}) do fields[key] = value end
     return placed(name, fields, where)
 end
-refuse(old, routed("ra", round(twoPoints), { rooms = { "garage" } }), "moves", "1.3 moves route")
-refuse(old, placed("rb", { route = round(twoPoints) }, { rooms = { "garage" } }), "route", "1.3 route field")
 refuse(new, routed("rc", round(twoPoints), { rooms = { "garage" } }), "moves", "route without where.at")
 refuse(new, routed("rd", nil), "route", "moves route without route")
 check(logs[#logs] and logs[#logs]:find('new.home: route is needed with moves = "route"', 1, true),
@@ -148,7 +142,7 @@ check(new.folk.define(routed("sixteen", round(many))) == true, "sixteen points")
 check(new.folk.define(routed("badmove", round({ twoPoints[1], { x = 14, y = 20, z = 0, emote = "moonwalk" } }))) == true,
     "an emote name the game lacks passes the define-time shape check")
 local routeEntry = SC.FolkDefinition.copy(routed("routecopy", authorRoute), "t.route",
-    function(value) return value end, { api14 = true })
+    function(value) return value end)
 authorPoints[1].x, authorRoute.hours.from = 11, 3
 check(routeEntry and routeEntry.moves == "route" and routeEntry.route.points[1].x == 10
     and routeEntry.route.points[1].wait == 600 and routeEntry.route.points[1].emote == "wavehi"
@@ -169,14 +163,14 @@ check(new.folk.define(placed("edges", { protect = "building", clear = 1 },
     { at = { x = 0, y = 0, z = 31 }, radius = 1 })) == true, "building protection, clear 1, radius 1")
 check(new.folk.define(placed("offmap", nil, { at = { x = 60000, y = 20, z = 0 } })) == true,
     "a square past the map passes the define-time check")
-check(old.folk.define(placed("rooms", nil, { rooms = { "garage" } })) == true, "a 1.3 Folk with rooms still defines")
-check(new.folk.define(placed("roomsnew", nil, { rooms = { "garage" } })) == true, "a 1.4 Folk with rooms still defines")
+check(old.folk.define(placed("rooms", nil, { rooms = { "garage" } })) == true, "a plain Folk with rooms still defines")
+check(new.folk.define(placed("roomsnew", nil, { rooms = { "garage" } })) == true, "a Folk with rooms still defines")
 
 -- The stored definition keeps its own copy of where.at too: the author's
 -- table changed afterwards changes nothing.
 local authorAt = { x = 7, y = 8, z = 0 }
 local entry = SC.FolkDefinition.copy(placed("copied", nil, { at = authorAt, radius = 4 }), "t.placed",
-    function(value) return value end, { api14 = true })
+    function(value) return value end)
 authorAt.x = 70
 check(entry and entry.where.at ~= authorAt and entry.where.at.x == 7 and entry.placed.x == 7
     and entry.where.radius == 4, "the definition copies where.at away from the author's table")
@@ -207,7 +201,7 @@ SC.Oddballs.say = function(actor, line, options)
     spoken[#spoken + 1] = { actor = actor, line = line, id = options.id, beat = options.beat }
     return true
 end
-Host.bindFolk(SC.AddonFolk.binder(function() return true end, Host.isPublic13, nil))
+Host.bindFolk(SC.AddonFolk.binder(function() return true end))
 check(Host.seal(), "the add-ons seal")
 
 -- Route: the game's emote names are checked when the Folk binds; the style

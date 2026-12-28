@@ -56,7 +56,7 @@ local function build()
         local height = list.itemheight
         if y + list:getYScroll() + height < 0 or y + list:getYScroll() >= list.height then return y + height end
         local id = item.item
-        local result, case = B.results[id], B.cases[id]
+        local result = B.results[id]
         if list.selected == item.itemindex then
             list:drawRect(0, y, list:getWidth(), height, 0.35, 0.7, 0.35, 0.15)
         elseif alt then
@@ -64,7 +64,7 @@ local function build()
         end
         local color = COLORS[result.status] or { 0.55, 0.55, 0.55 }
         list:drawText(LABELS[result.status] or "-", 6, y + 2, color[1], color[2], color[3], 1, font)
-        list:drawText(clip("[" .. (case.since or "?") .. "] " .. id, 250), 64, y + 2, 1, 1, 1, 0.95, font)
+        list:drawText(clip(id, 250), 64, y + 2, 1, 1, 1, 0.95, font)
         local width = list:getWidth() - 330
         list:drawText(clip(result.detail or "", width), 320, y + 2, 0.82, 0.82, 0.82, 1, font)
         return y + height

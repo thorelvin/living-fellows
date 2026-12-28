@@ -14,10 +14,10 @@ While the game's debug entries are visible, right-click the ground and open **Li
 
 ## Run the author kit
 
-Run the kit with the folder that contains your add-on's `42/mod.info`. This command runs the complete [conversations fixture](../../tests/api/fixtures/1.4/conversations) from the Living Fellows checkout.
+Run the kit with the folder that contains your add-on's `42/mod.info`. This command runs the complete [conversations fixture](../../tests/api/fixtures/guide/conversations) from the Living Fellows checkout.
 
 ```powershell
-.\scripts\Test-Addon.ps1 -AddonRoot .\tests\api\fixtures\1.4\conversations
+.\scripts\Test-Addon.ps1 -AddonRoot .\tests\api\fixtures\guide\conversations
 ```
 
 The kit loads the add-on against stock Kahlua, checks definitions and translations, and runs an install, remove and return cycle. Read the printed field path for a refusal. Test physical behavior and custom assets in a disposable save.

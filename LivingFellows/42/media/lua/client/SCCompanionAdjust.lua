@@ -16,13 +16,13 @@ local function bounded(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum
 end
 
-local function validate(change, relationship)
+local function validate(change)
     if type(change) ~= "table" or getmetatable(change) ~= nil then
         return "changes", "must be a plain table"
     end
     local entries = 0
     for field, value in pairs(change) do
-        if relationship and relationshipFields[field] then
+        if relationshipFields[field] then
             if not bounded(value, -10, 10) or value ~= math.floor(value) then
                 return field, "must be a whole-number delta from -10 to 10"
             end
@@ -182,11 +182,10 @@ local function commitAdjustment(record, ledger, skills, day, measured)
     end
 end
 
--- relationship is true for API 1.4 callers, which may also send trust and bond.
-function Adjust.adjust(id, change, relationship)
+function Adjust.adjust(id, change)
     local record, reason = eligible(id)
     if not record then return nil, reason end
-    local path, rule = validate(change, relationship == true)
+    local path, rule = validate(change)
     if path then return nil, "adjustment_invalid", path, rule end
     local persistence, utility = SC.Persistence, SC.GameplayUtil
     local ledger = persistence.copyAdjustmentLedger(record.addonAdjustments) or {}

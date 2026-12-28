@@ -30,14 +30,13 @@ local function denied(expected, field, actual, reason, path)
         .. " got " .. tostring(reason) .. "/" .. tostring(path))
 end
 local function addon(name, api)
-    return assert(SC.API.addon({ id = "quest." .. name, name = name, api = api or "1.4", version = "1" }))
+    return assert(SC.API.addon({ id = "quest." .. name, name = name, api = api or "1.0", version = "1" }))
 end
-local first, other, old = addon("first"), addon("other"), addon("old", "1.3")
-assert(first.quests and not old.quests, "preview surface")
+local first, other = addon("first"), addon("other")
+assert(first.quests and other.quests, "quest handles")
 local ownerEvents, otherEvents = {}, {}
 assert(first.events.on("quest.dropped", function(event) ownerEvents[#ownerEvents + 1] = event end)
-    and other.events.on("quest.dropped", function(event) otherEvents[#otherEvents + 1] = event end)
-    and not old.events.on("quest.dropped", function() end), "preview event")
+    and other.events.on("quest.dropped", function(event) otherEvents[#otherEvents + 1] = event end), "quest.dropped is public")
 local handles = {}
 for i = 1, 30 do handles[i] = addon("bulk" .. i).quests end
 local one, two = first.quests, other.quests

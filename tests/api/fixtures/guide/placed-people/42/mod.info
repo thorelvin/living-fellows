@@ -1,0 +1,4 @@
+name=PlacedPeople
+id=LFGuidePlacedPeople
+description=Living Fellows API 1.0 author kit fixture
+require=\LivingFellows

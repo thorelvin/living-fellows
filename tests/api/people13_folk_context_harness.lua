@@ -31,7 +31,7 @@ SC.OddballKit = {
 }
 
 local function guard(_, _, _, callback, ...) return pcall(callback, ...) end
-local bind = SC.AddonFolk.binder(guard, function(owner) return owner.api == "1.3" end)
+local bind = SC.AddonFolk.binder(guard)
 local function definition(id, callback)
     return { id = id, moves = "pace", where = { rooms = { "garage" } }, canRecruit = callback,
         identity = { gender = "female", forename = "Nora", surname = "Pike" }, menu = {}, kit = {}, lines = {} }
@@ -39,10 +39,10 @@ end
 
 local modernChecks, prior, allow, mutate = 0, nil, false, nil
 local modern
-check(bind({ id = "test.folk", api = "1.3" }, definition(group.oddball.id, function(context)
+check(bind({ id = "test.folk", api = "1.0" }, definition(group.oddball.id, function(context)
     modernChecks = modernChecks + 1
     check(context ~= prior and context.person == record.id and context.stage == "has_trade"
-        and context.actor == nil, "1.3 callback must get a fresh exact-ID context")
+        and context.actor == nil, "1.0 callback must get a fresh exact-ID context")
     check(not modern.canRecruit(group), "a recruitment callback could reenter its own evaluation")
     context.person, context.stage, prior = "external", "external", context
     if mutate then mutate() end
@@ -54,7 +54,7 @@ check(modern.canRecruit(group) == false and modernChecks == 1 and group.story.st
 allow = true
 check(modern.canRecruit(group) and modernChecks == 2, "the bound living member did not pass")
 materialized = nil
-check(not modern.canRecruit(group) and modernChecks == 2, "an unloaded member ran a 1.3 callback")
+check(not modern.canRecruit(group) and modernChecks == 2, "an unloaded member ran a 1.0 callback")
 materialized = actor
 member.hibernated = true
 check(not modern.canRecruit(group) and modernChecks == 2, "a hibernated member ran a callback")
@@ -77,13 +77,15 @@ group.members[2] = nil
 
 local previousCalls = 0
 group.oddball.id = "test.folk:legacy"
-check(bind({ id = "test.folk", api = "1.2" }, definition(group.oddball.id, function(context)
+check(bind({ id = "test.folk", api = "1.0" }, definition(group.oddball.id, function(context)
     previousCalls = previousCalls + 1
-    check(context.person == nil and context.stage == "has_trade", "the 1.2 Folk callback context changed")
+    check(context.person == record.id and context.stage == "has_trade", "the second callback has the same context")
     return true
 end)), "legacy definition failed to bind")
 materialized = nil
 local legacy = assert(behaviorByID[group.oddball.id])
-check(legacy.canRecruit(group) and previousCalls == 1, "legacy pre-materialization behavior changed")
+check(not legacy.canRecruit(group) and previousCalls == 0, "no recruitment before materialization")
+materialized = actor
+check(legacy.canRecruit(group) and previousCalls == 1, "recruitment runs once after materialization")
 
 SC_TEST_REPORT = "API13_FOLK_RECRUITMENT_PASS checks=" .. status.checks

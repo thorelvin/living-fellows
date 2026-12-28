@@ -7,7 +7,7 @@ Use `lf.people.spawn` with `recruited = false` after `game.ready` to bring a str
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.encounters", name = "Bandage Swap", version = "1.0", api = "1.4",
+    id = "example.encounters", name = "Bandage Swap", version = "1.0", api = "1.0",
 })
 
 local state = assert(lf.save.data({ traded = false }))
@@ -40,4 +40,4 @@ Check receipt status after a failed exchange. `pending` means Living Fellows is 
 
 [The Courier](../../addons/examples/the-courier) brings in a stranger, tracks his arrival and uses a saved receipt for an exact-item trade.
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/encounters/42/media/lua/shared/LFGuideEncounters.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/encounters/42/media/lua/shared/LFGuideEncounters.lua) · [API reference](reference.md)

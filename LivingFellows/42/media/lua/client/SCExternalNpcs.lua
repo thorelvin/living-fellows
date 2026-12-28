@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
--- Other mods' NPCs on zombie bodies (API 1.4 lf.npcs.define). An add-on names
+-- Other mods' NPCs on zombie bodies (lf.npcs.define). An add-on names
 -- the mod data key that marks its bodies and, if it likes, a second key whose
 -- value true makes a body hostile to the player's party. LF reads mod data
 -- only, on bodies its own scans already found; it never writes to them and

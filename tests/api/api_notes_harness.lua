@@ -69,10 +69,9 @@ local function denied(code, path, result, reason, field)
         .. " but got " .. tostring(reason) .. "/" .. tostring(field))
 end
 local function addon(name, version)
-    return assert(SC.API.addon { id = "note." .. name, name = name, version = "1", api = version or "1.4" })
+    return assert(SC.API.addon { id = "note." .. name, name = name, version = "1", api = version or "1.0" })
 end
-local owner, other, old = addon("first"), addon("other"), addon("old", "1.3")
-assert(not old.notes and not old.events.on("note.read", function() end))
+local owner, other = addon("first"), addon("other")
 local events, foreign = {}, {}
 assert(owner.events.on("game.ready", function() events[#events + 1] = "ready" end))
 assert(owner.events.on("note.read", function(event) events[#events + 1] = event end))
@@ -132,7 +131,7 @@ denied("text_key_not_found", "title", queue(owner, {
 denied("note_taken", "name", queue(owner, definition("letter")))
 local overflow
 for index = 1, 5 do
-    local bulk = assert(SC.API.addon { id = "zzz.notes" .. index, name = "Bulk " .. index, version = "1", api = "1.4" })
+    local bulk = assert(SC.API.addon { id = "zzz.notes" .. index, name = "Bulk " .. index, version = "1", api = "1.0" })
     for n = 1, 64 do assert(queue(bulk, definition("n" .. n))) end
     denied("note_limit_reached", "name", queue(bulk, definition("n65")))
     overflow = bulk
@@ -163,14 +162,12 @@ assert(owner.groups.define(goodGroup))
 assert(other.groups.define(group("missing", missingPerson)))
 assert(owner.scenarios.define(goodStory))
 assert(other.scenarios.define(story("missing", missingPerson.kit)))
-assert(not old.scenarios)
 assert(owner.folk.define(folk("road", person.kit)))
-denied("folk_definition_invalid", "kit[2]", old.folk.define(folk("road", person.kit)))
 assert(other.folk.define(folk("missing", missingPerson.kit)))
 
 -- Bind real grouped definitions and inspect the paths reported by the ledger.
 H.bindGroups(SC.AddonGroups.binder(SC.ApiPeople13.spawnRule))
-H.bindFolk(SC.AddonFolk.binder(H.guard, H.isPublic13, SC.ApiDialogue, H.isPublic14))
+H.bindFolk(SC.AddonFolk.binder(H.guard, SC.ApiDialogue))
 assert(H.seal())
 local function status(handle, kind, name, state, reason, path)
     local row = assert(handle.definitions.get(kind, name), kind .. "/" .. name)
@@ -277,7 +274,6 @@ SC.Actor.checkBridge = function() return true end
 local arrival = { how = "appear", recruited = true, identity = person.identity, kit = person.kit,
     at = { x = 10620, y = 9800, z = 0 } }
 denied("spawn_invalid", "kit[2]", SC.PeopleSetup.validate(person))
-denied("spawn_invalid", "kit[2]", old.people.spawn(arrival))
 arrival.kit = missingPerson.kit
 denied("spawn_invalid", "kit[1]", owner.people.spawn(arrival))
 SC.Persistence.restoreStatus, SC.Actor.checkBridge = restoreStatus, checkBridge

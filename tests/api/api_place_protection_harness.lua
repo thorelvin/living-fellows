@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q6b0: the shared door protection (SCDoorProtection) and an
+-- API 1.0 step Q6b0: the shared door protection (SCDoorProtection) and an
 -- add-on's protected buildings (SCPlaceProtection) through the public
--- facade, before 1.4 is published: lf.places.protect / release /
+-- facade, with all calls available: lf.places.protect / release /
 -- protectStatus. The world is a stand-in: squares with object lists, doors
 -- with health, locks and key locks, double doors whose middle parts the game
 -- replaces when they move, garage doors, player-built doors and windows.
@@ -227,14 +227,12 @@ garage[1].following, garage[2].previous, garage[2].following, garage[3].previous
 
 local addons = {}
 for index = 1, 6 do
-    addons[index] = assert(API.addon({ id = "pp.a" .. index, name = "Protect " .. index, version = "1", api = "1.4" }))
+    addons[index] = assert(API.addon({ id = "pp.a" .. index, name = "Protect " .. index, version = "1", api = "1.0" }))
 end
 local one, two = addons[1], addons[2]
-local old = assert(API.addon({ id = "pp.old", name = "Protect old", version = "1", api = "1.3" }))
 check(type(one.places.protect) == "function" and type(one.places.release) == "function"
     and type(one.places.protectStatus) == "function" and type(one.places.clear) == "function",
-    "a 1.4 add-on has lf.places.protect, release and protectStatus beside clear")
-check(old.places == nil, "a 1.3 add-on has no lf.places")
+    "a 1.0 add-on has lf.places.protect, release and protectStatus beside clear")
 SC.State = SC.State or {}
 SC.State.active = false
 check(Host.seal(), "the add-ons seal")

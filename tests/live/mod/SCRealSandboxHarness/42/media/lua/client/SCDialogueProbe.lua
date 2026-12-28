@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 conversations on a real companion. When the
--- run's config asks for this probe, a test add-on registers on API 1.4
+-- Disposable clone only. API 1.0 conversations on a real companion. When the
+-- run's config asks for this probe, a test add-on registers on API 1.0
 -- as the game loads and defines a two-node conversation. A staying
 -- companion 5 to 9 m away is asked to talk: LF's own Talk approach walks
 -- them over, the first node opens on arrival, and they stay and face the
@@ -55,9 +55,9 @@ local folkTalk, folkTalkWhy, folkDefined, folkWhy, stopTalk, stopTalkWhy
 local runs, topicIds = 0, {}
 if configured("dialogue_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
+            { id = "live.probe", name = "Live probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
         if addon then

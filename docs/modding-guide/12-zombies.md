@@ -16,7 +16,7 @@ See [NPCs from other mods](../api/other-npcs.md) for recognition and [Zombie Pen
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.pen-watch", name = "Leave the Pen Alone", version = "1.0", api = "1.4",
+    id = "yourname.pen-watch", name = "Leave the Pen Alone", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Pen] " .. tostring(reason)) end
 

@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 standoffs (0.27.471) on real strangers.
--- Stage (-AddonStandoffProbe): a test add-on registers on 1.4
+-- Disposable clone only. API 1.0 standoffs (0.27.471) on real strangers.
+-- Stage (-AddonStandoffProbe): a test add-on registers on 1.0
 -- as the game loads, spawns a companion and its own strangers. Two rob the
 -- player for two bandages: the companion holds fire through the challenge
 -- and the demand, the player pays from the menu, the robbers pick the
@@ -39,9 +39,9 @@ end
 local addon, registerFailure
 if configured("addon_standoff_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = OWNER, name = "Live standoff probe", version = "1", api = "1.4" })
+            { id = OWNER, name = "Live standoff probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
     else

@@ -1,4 +1,0 @@
-name=Encounters
-id=LFGuideEncounters
-description=Living Fellows API 1.4 author kit fixture
-require=\LivingFellows

@@ -19,7 +19,7 @@ local OWNERS = {
 }
 local SAVED = {
     "lf-example.event-logger", "example.perimeter", "example.hired-hand", "example.zombie-pen",
-    "example.field-serum", "lf-test.bench", "lf-test.bench-two",
+    "example.field-serum", "yourname.companion-starter", "lf-test.bench", "lf-test.bench-two",
 }
 
 function Probe.checkInstalled(SC, check)
@@ -34,7 +34,7 @@ function Probe.checkInstalled(SC, check)
     local working = table.concat(shown, "\n")
     for _, id in ipairs(OWNERS) do
         local row = rows[id]
-        local found = row and row.state == "working" and active[id]
+        local found = row and row.api == "1.0" and row.state == "working" and active[id]
             and not SC.ApiHost.refusedAddons[id]
             and working:find(SC.UI.text("UI_SC_Addons_Working", row.name .. " " .. row.version, row.api), 1, true)
         check("api_compat_working " .. id, found ~= nil and found ~= false, row and row.state or "missing")
@@ -45,7 +45,9 @@ end
 
 local function walkOff(player, SC)
     local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
-    for _, distance in ipairs({ 28, 22, 16 }) do
+    -- Use the nearest out-of-sight point first so a following recruit does
+    -- not have to cross an entire loaded neighbourhood after the observer.
+    for _, distance in ipairs({ 16, 22, 28 }) do
         for _, direction in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
             local square = getCell():getGridSquare(x + direction[1] * distance, y + direction[2] * distance, z)
             if square and square:isFree(false) and square:TreatAsSolidFloor()

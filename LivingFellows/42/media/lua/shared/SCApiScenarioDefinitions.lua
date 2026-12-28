@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.scenarios.define and lf.scenarios.current: an add-on's story
+-- lf.scenarios.define and lf.scenarios.current: an add-on's story
 -- starts, offered once in a brand-new world (SCScenarios). Definitions queue
 -- during registration and bind at the seal; current reads the player's
 -- answer. A story's people take the shapes of lf.people.spawn; checks that
@@ -88,7 +88,7 @@ end
 -- add-on's reads as the full ID.
 local function current(record)
     local host, scenarios = SC.ApiHost, SC.Scenarios
-    if not (host.isPublic14(record) and host.isActive(record)) or host.disabledReason(record, "scenarios")
+    if not host.isActive(record) or host.disabledReason(record, "scenarios")
         or not scenarios then
         return nil, "api_unavailable"
     end

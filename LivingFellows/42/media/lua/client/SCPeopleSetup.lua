@@ -338,7 +338,7 @@ local function startingState(archetype, relationship)
     return { personality = personality }
 end
 
--- An add-on household member (API 1.4 lf.groups.define) gets the same
+-- An add-on household member (lf.groups.define) gets the same
 -- personality, starting relationship, appearance and skills as a spawned
 -- person; withItems: their kit and weapon too (otherwise LF's role gear).
 function Setup.startingPersonality(setup)

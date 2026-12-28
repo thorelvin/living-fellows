@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Tutorial chunks from docs/modding-guide, inside functions for the test runner.
-local function loadStarter()
+-- Companion Log from chapter 2, in a function so the test can supply the game services.
+local function loadCompanionLog()
 local API = require "LivingFellowsAPI"
 if not API then return end
 
@@ -8,30 +8,7 @@ local lf, reason = API.addon {
     id = "yourname.companion-log",
     name = "Companion Log",
     version = "1.0.0",
-    api = "1.4",
-}
-if not lf then
-    print("[Companion Log] " .. tostring(reason))
-    return
-end
-
-assert(lf.events.on("companion.recruited", function(event)
-    local person = lf.companions.get(event.companion)
-    if person then
-        print("[Companion Log] recruited " .. person.name)
-    end
-end))
-end
-
-local function loadComplete()
-local API = require "LivingFellowsAPI"
-if not API then return end
-
-local lf, reason = API.addon {
-    id = "yourname.companion-log",
-    name = "Companion Log",
-    version = "1.1.0",
-    api = "1.4",
+    api = "1.0",
 }
 if not lf then
     print("[Companion Log] " .. tostring(reason))
@@ -47,7 +24,12 @@ local function recordParty()
 end
 
 assert(lf.events.on("game.ready", recordParty))
-assert(lf.events.on("companion.recruited", recordParty))
+assert(lf.events.on("companion.recruited", function(event)
+    local person = lf.companions.get(event.companion)
+    if not person then return end
+    print("[Companion Log] recruited " .. person.name)
+    recordParty()
+end))
 end
 
 local SC = LivingFellows
@@ -102,35 +84,35 @@ local function ready()
     publish("game.ready", {})
 end
 
-local starter = SC_TEST_GROUP == "modding-guide-starter"
-if starter then loadStarter() else loadComplete() end
+loadCompanionLog()
 assert(host.seal(), "tutorial registration seals")
 SC.State = { active = true }
 ready()
 
-if starter then
-    roster = { "sc-fixture" }
-    publish("companion.recruited", { companion = "sc-fixture", at = 1 })
-    assert(messages[1] == "[Companion Log] recruited Fixture", "starter logs a named recruit")
-    roster = {}
-    publish("companion.recruited", { companion = "sc-fixture", at = 2 })
-    assert(#messages == 1, "a departed recruit does not produce another line")
-else
-    assert(messages[1] == "[Companion Log] party 0, largest observed 0", "fresh party starts at zero")
-    roster = { "sc-one", "sc-two" }
-    publish("companion.recruited", { companion = "sc-two", at = 1 })
-    assert(messages[2] == "[Companion Log] party 2, largest observed 2", "recruitment records a new peak")
-    bus.notify("persistence-after-save")
-    local key = "yourname.companion-log"
-    assert(storage.LF_AddonsV1.addons[key].data.peak == 2, "peak reaches the save document")
-    roster = {}
-    storage.LF_AddonsV1, storage.otherWorld = nil, storage.LF_AddonsV1
-    ready()
-    assert(messages[3] == "[Companion Log] party 0, largest observed 0", "a second save starts at zero")
-    roster = { "sc-one" }
-    storage.LF_AddonsV1 = storage.otherWorld
-    ready()
-    assert(messages[4] == "[Companion Log] party 1, largest observed 2", "reload restores the peak")
-end
+assert(messages[1] == "[Companion Log] party 0, largest observed 0", "fresh party starts at zero")
+roster = { "sc-one" }
+publish("companion.recruited", { companion = "sc-one", at = 1 })
+assert(messages[2] == "[Companion Log] recruited Fixture", "log names a recruit")
+assert(messages[3] == "[Companion Log] party 1, largest observed 1", "first recruit counts")
+roster = {}
+publish("companion.recruited", { companion = "sc-one", at = 2 })
+assert(#messages == 3, "a departed recruit does not produce another line")
+roster = { "sc-one", "sc-two" }
+publish("companion.recruited", { companion = "sc-two", at = 3 })
+assert(messages[4] == "[Companion Log] recruited Fixture", "log names the next recruit")
+assert(messages[5] == "[Companion Log] party 2, largest observed 2", "recruitment records a new peak")
+bus.notify("persistence-after-save")
+local key = "yourname.companion-log"
+assert(storage.LF_AddonsV1.addons[key].data.peak == 2, "peak reaches the save document")
+roster = {}
+storage.LF_AddonsV1, storage.otherWorld = nil, storage.LF_AddonsV1
+ready()
+assert(messages[6] == "[Companion Log] party 0, largest observed 0", "a second save starts at zero")
+storage.LF_AddonsV1 = storage.otherWorld
+ready()
+assert(messages[7] == "[Companion Log] party 0, largest observed 2", "a late roster cannot lower the saved peak")
+roster = { "sc-one" }
+ready()
+assert(messages[8] == "[Companion Log] party 1, largest observed 2", "reload restores the peak")
 
 SC_TEST_REPORT = "MODDING_GUIDE_TUTORIAL_PASS " .. SC_TEST_GROUP

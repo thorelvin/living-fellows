@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q5a through the public facade, before 1.4 is published:
+-- API 1.0 step Q5a through the public facade, with all calls available:
 -- lf.dialogue.define / open, the conversation model (SCAddonDialogue) and
 -- the owner-only dialogue.closed event. LF's real SCPositioning stages the
 -- walk-over and holds the person while the conversation is open; the walk
@@ -61,7 +61,7 @@ SC.PeopleStrangers = {
     isFolk = function(record) return record.folk == true end,
     isCampMember = function(record) return record.camp == true end,
 }
--- A robber held by the add-on's standoff (API 1.4, 0.27.471).
+-- A robber held by the add-on's standoff (API 1.0, 0.27.471).
 SC.AddonStandoff = { holds = function(record) return record.robbing == true end }
 SC.Senses = { cached = function(actor, runtime)
     assert(runtime ~= nil, "danger was read without the person's runtime")
@@ -101,19 +101,15 @@ local function loggedText(text)
     return false
 end
 
--- Add-ons: two on 1.4, one on 1.3.
-local one = assert(API.addon({ id = "dg.a1", name = "Dialogue one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "dg.a2", name = "Dialogue two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "dg.old", name = "Dialogue old", version = "1", api = "1.3" }))
+-- Add-ons: two with the same API.
+local one = assert(API.addon({ id = "dg.a1", name = "Dialogue one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "dg.a2", name = "Dialogue two", version = "1", api = "1.0" }))
 check(type(one.dialogue) == "table" and type(one.dialogue.define) == "function"
-    and type(one.dialogue.open) == "function", "a 1.4 add-on has lf.dialogue.define and open")
-check(old.dialogue == nil, "a 1.3 add-on has no lf.dialogue")
+    and type(one.dialogue.open) == "function", "a 1.0 add-on has lf.dialogue.define and open")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("dialogue.closed", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("dialogue.closed", function(data) heardTwo[#heardTwo + 1] = data end),
-    "a 1.4 add-on can listen to dialogue.closed")
-local oldListens, oldReason = old.events.on("dialogue.closed", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "a 1.0 add-on can listen to dialogue.closed")
 
 -- Definitions. The world the checks read: a bandage, and how often they ran.
 local world = { bandages = 1, offered = 0, gave = 0, failNext = false }

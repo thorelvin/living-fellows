@@ -7,7 +7,7 @@ Define a group while Lua loads with `kind = "household"` or `kind = "bandits"`. 
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.groups", name = "Roadside Household", version = "1.0", api = "1.4",
+    id = "example.groups", name = "Roadside Household", version = "1.0", api = "1.0",
 })
 
 assert(lf.groups.define {
@@ -35,4 +35,4 @@ Each definition has one to four members. Each member can bring skills by their e
 
 `firstDay` and `lastDay` control when a group may first appear. Living Fellows still checks the sandbox and the site. `lf.groups.get(name)` reads the saved group and member states. Permanent recruits stay if the add-on is removed. See [Compatibility and saves](compatibility.md).
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/groups/42/media/lua/shared/LFGuideGroups.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/groups/42/media/lua/shared/LFGuideGroups.lua) · [API reference](reference.md)

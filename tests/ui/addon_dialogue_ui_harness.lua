@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q5b: the add-on conversation window (SCAddonDialogueUI) over
+-- API 1.0 step Q5b: the add-on conversation window (SCAddonDialogueUI) over
 -- the real conversation model, LF's real SCPositioning and the public
 -- facade. The window's own drawing is the fixture's; the live
 -- -DialogueProbe opens the real one.
@@ -64,7 +64,7 @@ local stranger = person("sc-stranger", { source = "ui.a1", stranger = true }, "B
 local translated = {}
 function getText(key) return translated[key] or key end
 
-local addon = assert(API.addon({ id = "ui.a1", name = "Window", version = "1", api = "1.4" }))
+local addon = assert(API.addon({ id = "ui.a1", name = "Window", version = "1", api = "1.0" }))
 local heard = {}
 check(addon.events.on("dialogue.closed", function(data) heard[#heard + 1] = data end), "the add-on listens")
 local world = { give = true, gave = 0, road = 0, stock = 1 }

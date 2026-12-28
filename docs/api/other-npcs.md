@@ -7,7 +7,7 @@ Register the mod-data keys your NPC mod writes on its zombie-bodied actors. Set 
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.other-npcs", name = "Road Watch", version = "1.0", api = "1.4",
+    id = "example.other-npcs", name = "Road Watch", version = "1.0", api = "1.0",
 })
 
 assert(lf.npcs.define {
@@ -21,4 +21,4 @@ Living Fellows leaves ordinary zombies on the normal zombie combat path. Recogni
 
 The registration reads the bodies' mod data. The NPC mod remains responsible for its actors and their behavior. This support is for zombie-bodied actors. Two kinds per add-on and eight overall can bind. `lf.npcs.status(name)` reports observed neutral and hostile counts for your kind.
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/other-npcs/42/media/lua/shared/LFGuideOtherNpcs.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/other-npcs/42/media/lua/shared/LFGuideOtherNpcs.lua) · [API reference](reference.md)

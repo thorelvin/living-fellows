@@ -5,8 +5,8 @@
 local API = require "LivingFellowsAPI"
 
 function LastNurseStory(info)
-    if not API or not API.supports("1.4") then return nil, "api_version_unsupported" end
-    local lf, reason = API.addon { id = info.id, name = info.name, version = info.version, api = "1.4" }
+    if not API or not API.supports("1.0") then return nil, "api_version_unsupported" end
+    local lf, reason = API.addon { id = info.id, name = info.name, version = info.version, api = "1.0" }
     if not lf then return nil, reason end
     local defined = false
 

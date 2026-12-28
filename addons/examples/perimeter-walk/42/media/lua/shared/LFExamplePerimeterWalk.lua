@@ -1,12 +1,12 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.1") then return end
+if not API or not API.supports("1.0") then return end
 
 local lf, reason = API.addon {
     id = "example.perimeter",
     name = "Living Fellows Perimeter Walk",
     version = "1.0.0",
-    api = "1.1",
+    api = "1.0",
 }
 if not lf then
     print("[LF Perimeter Walk] " .. tostring(reason))

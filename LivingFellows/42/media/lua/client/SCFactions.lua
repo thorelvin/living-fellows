@@ -740,7 +740,7 @@ local function sortQuestContainers(choices)
     return selected
 end
 
--- home: a placed Folk's home square (API 1.4). Their house may be seen,
+-- home: a placed Folk's home square. Their house may be seen,
 -- upstairs or without an opening the scan can name; the anchor is the home.
 local function descriptorFor(building, bounds, allowSeen, collectQuestContainer, stashOnly, home)
     local openings, interior, seen, burned = {}, {}, false, false
@@ -1022,7 +1022,7 @@ local function candidateAt(square, player, allowSeen, options)
     local bounds = boundsFor(building)
     if bounds == nil then return nil, "house_bounds_unavailable" end
     if overlapsPlayerBase(bounds) then return nil, "player_base_house" end
-    -- A building holding a waiting placed Folk's home (API 1.4) is theirs.
+    -- A building holding a waiting placed Folk's home is theirs.
     if SC.PlacedSites and SC.PlacedSites.reserves(bounds) then return nil, "house_reserved" end
     local houseId = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":")
     if options.excludeHouseIds and options.excludeHouseIds[houseId] then return nil, "house_already_reported" end
@@ -1049,7 +1049,7 @@ function Factions.oddballHouseAt(square, player, allowSeen)
     return candidateAt(square, player, allowSeen == true, { purpose = "oddball" })
 end
 
--- API 1.4 placed Folk (SCPlacedSites): the building at the home square as
+-- Placed Folk (SCPlacedSites): the building at the home square as
 -- the Folk's house. A seen house, an upper floor and the player's own
 -- building are all fine; the player's camp, a safehouse, another group's
 -- house and an add-on's protected building are not. Nil without a reason:
@@ -1449,7 +1449,7 @@ local function profileFor(group, member, snapshot)
     }
     -- Apply add-on style only when creating an actor. Rehydrated members
     -- already restore their item visuals and keep any later player changes.
-    -- API 1.4 Folk also start with a background, a relationship and skills.
+    -- Add-on Folk can also start with a background, a relationship and skills.
     local skills
     if not snapshot and group.oddball and SC.AddonFolk then
         profile.clothingStyles = SC.AddonFolk.clothingStyles(group.oddball.id)
@@ -1463,7 +1463,7 @@ local function profileFor(group, member, snapshot)
             skills = start.skills
         end
     end
-    -- An add-on household member (API 1.4) starts as lf.people.spawn would
+    -- An add-on household member starts as lf.people.spawn would
     -- make them; their kit or weapon replaces LF's role gear (user,
     -- 2026-12-24).
     local setup = not snapshot and group.addon and SC.AddonGroups
@@ -1737,7 +1737,7 @@ local function reclaimableRecord(group)
         and SC.Trade.hasPendingFaction(group.id))
 end
 
--- An add-on household member (API 1.4 lf.groups.define): their authored
+-- An add-on household member (lf.groups.define): their authored
 -- gender, names and outfit over a generated identity. A member without names
 -- gets the game's (and the household's family surname, as LF's own do). The
 -- generator knows only the game's surnames, so an add-on's family surname
@@ -2006,7 +2006,7 @@ function Factions.createAddonGroup(house, template, spawns)
         { template = template, spawns = spawns })
 end
 
--- A daily roll's group: the add-on's waiting one (API 1.4) when it is still
+-- A daily roll's group: the add-on's waiting one when it is still
 -- ready on the rolled day, otherwise LF's own of this archetype.
 local function createRolledGroup(house, count, archetype, addonId, day)
     local addons = SC.AddonGroups
@@ -2403,7 +2403,7 @@ local function activeCount(group)
 end
 
 -- Groups counted toward LF's limits for its own random groups: a placed
--- add-on group (API 1.4) never counts (user, 2026-12-25).
+-- add-on group never counts (user, 2026-12-25).
 local function livingGroupCount(archetype, origin)
     local count, addons = 0, SC.AddonGroups
     for _, id in ipairs(groupOrder) do
@@ -3021,7 +3021,7 @@ local function allegianceFacts(source, target, player, observeOnly)
         activeRaid = activeRaid,
         playerCampRaid = sourceRaider and targetParty or targetRaider and sourceParty or false,
         quietBandit = quietSource == true,
-        -- An add-on's standoff (API 1.4): the phase holding each side.
+        -- An add-on's standoff: the phase holding each side.
         sourceStandoff = SC.AddonStandoff and SC.AddonStandoff.phaseOf(source) or nil,
         targetStandoff = SC.AddonStandoff and SC.AddonStandoff.phaseOf(target) or nil,
     }
@@ -3200,7 +3200,7 @@ local function departBanditMember(group, member, disposition)
     member.departed, member.departedActorId, member.departedDay = true, actorId, worldDay()
     appendBounded(group.history, { day = worldDay(), kind = disposition,
         member = member.key, actorId = actorId }, 256)
-    -- An add-on camp's person (API 1.4): captured, or let go (user, 2026-12-25).
+    -- An add-on camp's person: captured, or let go (user, 2026-12-25).
     if group.addon and actorId and SC.PeopleStrangers then
         SC.PeopleStrangers.noteFolkLeft(group, { actorId }, disposition == "bandit_captured" and "captured" or "departed")
     end
@@ -4037,7 +4037,7 @@ function Factions.retireMissingOddball(group, player)
     return Factions.retireOddballMembers(group, "addon_missing")
 end
 
--- A missing add-on's group leaves (API 1.4): its unrecruited people go
+-- A missing add-on's group leaves: its unrecruited people go
 -- (person.left, addon_missing); a household ends ("destroyed", as a retired
 -- Folk's group), a camp disperses (restore allows "dispersed" only for bandit
 -- camps). The caller has already waited out the unseen interval.
@@ -4180,7 +4180,7 @@ function Factions.finishHouseholdMemberDeparture(group, member, kind)
     member.householdLeaving, member.waking, member.spawnQueued = nil, nil, nil
     member.departed, member.departedActorId, member.departedDay = true, actorId, worldDay()
     appendBounded(group.history, { day = worldDay(), kind = kind, member = member.key, actorId = actorId }, 256)
-    -- An add-on household's person moved on (API 1.4, user 2026-12-25).
+    -- An add-on household's person moved on (user 2026-12-25).
     if group.addon and actorId and SC.PeopleStrangers then
         SC.PeopleStrangers.noteFolkLeft(group, { actorId }, "departed")
     end
@@ -4492,7 +4492,7 @@ function Factions.productionPulse(player)
     local minimum = U().config("factionMemberMin")
     local maximum = U().config("factionMemberMax")
     local memberCount = minimum + random(maximum - minimum + 1)
-    -- A waiting add-on household (API 1.4) is made first (user, 2026-12-24).
+    -- A waiting add-on household is made first (user, 2026-12-24).
     local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, origin = origin,
@@ -4563,7 +4563,7 @@ function Factions.banditProductionPulse(player)
         return false, "bandit_daily_roll_missed"
     end
     local memberCount = banditMemberCount(day)
-    -- A waiting add-on camp (API 1.4) is made first (user, 2026-12-25).
+    -- A waiting add-on camp is made first (user, 2026-12-25).
     local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day, "bandits")
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, archetype = "bandit_camp", origin = productionCampOrigin(player),
@@ -5010,7 +5010,7 @@ local function pulseBackground(player, current, remainingBudget)
             end
             pulse.phase = "placed"
         elseif pulse.phase == "placed" then
-            -- Placed Folk (API 1.4) wake at their homes before the random pool
+            -- Placed Folk wake at their homes before the random pool
             -- rolls; both share the one pending first spawn.
             if SC.PlacedSites and type(SC.PlacedSites.pulse) == "function" then
                 SC.PlacedSites.pulse(player, current)
@@ -5256,7 +5256,7 @@ local function validGroup(source, id, path)
     if isOddball ~= (type(source.oddball) == "table") then
         return restoreFailure(path .. ".oddball", "odd encounter type mismatch")
     end
-    -- An add-on household or camp (API 1.4): the add-on's qualified group ID only.
+    -- An add-on household or camp: the add-on's qualified group ID only.
     local addon = source.addon
     if addon ~= nil and (type(addon) ~= "table"
         or (source.archetype ~= "barricaded_household" and source.archetype ~= "bandit_camp")

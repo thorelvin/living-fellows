@@ -1051,7 +1051,7 @@ local function hasResidentRooms(definition)
     return found
 end
 
--- API 1.4 placed home, as SCFolkDefinition copies it.
+-- Placed home, as SCFolkDefinition copies it.
 local function placedHomeValid(placed)
     for key in pairs(placed) do
         if key ~= "x" and key ~= "y" and key ~= "z" and key ~= "radius" and key ~= "protect" and key ~= "clear" then
@@ -4035,7 +4035,7 @@ function Oddballs.noteCompanionEnded(id, ending)
     return true
 end
 
--- API 1.4 placed Folk (SCPlacedSites). They live outside the random pool:
+-- Placed Folk (SCPlacedSites). They live outside the random pool:
 -- no share of oddballMaxActive, no encounter-days timer, one appearance per
 -- world. Only the Strange Folk switch and the definition's own first day
 -- hold them back.

@@ -269,7 +269,7 @@ function Lifecycle.publishMoveFinished(owner, id, handle, outcome, reason)
     end
 end
 
--- talk and talkReason (API 1.4): what a stop's line or conversation did,
+-- talk and talkReason: what a stop's line or conversation did,
 -- absent when the stop had neither.
 function Lifecycle.publishMoveReached(owner, id, handle, point, round, talk, talkReason)
     if Lifecycle.has("move.reached") then

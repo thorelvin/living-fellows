@@ -26,7 +26,7 @@ assert(registrations == 0 and not bus.has("folk.met") and not bus.has("folk.recr
 local function addon(id, version)
     return assert(api.addon({ id = id, name = id, version = "1.0", api = version }))
 end
-local writer, reader = addon("fixture.folk-a", "1.2"), addon("fixture.folk-z", "1.2")
+local writer, reader = addon("fixture.folk-a", "1.0"), addon("fixture.folk-z", "1.0")
 local legacy = addon("fixture.old", "1.0")
 local seen = {}
 

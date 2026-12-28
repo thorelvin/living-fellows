@@ -163,7 +163,7 @@ local function heldWeapon(player, expected)
     end
 end
 
--- An add-on's standoff (API 1.4) may name exact items: the player's own
+-- An add-on's standoff may name exact items: the player's own
 -- items of those types, up to each count, never favourites. No value or
 -- freshness rule and no held-weapon fallback: the add-on asked for these.
 local function quoteExact(player, wanted)

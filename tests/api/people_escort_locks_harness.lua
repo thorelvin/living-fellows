@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 escorts: the doors that pick companions treat someone on an
+-- API 1.0 escorts: the doors that pick companions treat someone on an
 -- add-on's escort as a person. SCPeopleEscort is a stub here naming one
 -- escorted person; each door is the real module.
 

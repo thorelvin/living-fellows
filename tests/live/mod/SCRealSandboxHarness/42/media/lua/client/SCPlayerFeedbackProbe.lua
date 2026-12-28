@@ -29,8 +29,8 @@ end
 
 local mode = configured("player_feedback")
 local folkDefined, folkWhy
-if mode == "stage" and LivingFellows and LivingFellows.API and LivingFellows.API.supports("1.4") then
-    local addon, reason = LivingFellows.API.addon({ id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
+if mode == "stage" and LivingFellows and LivingFellows.API and LivingFellows.API.supports("1.0") then
+    local addon, reason = LivingFellows.API.addon({ id = "live.probe", name = "Live probe", version = "1", api = "1.0" })
     folkWhy = reason
     if addon then
         folkDefined, folkWhy = addon.folk.define({ name = "pike",

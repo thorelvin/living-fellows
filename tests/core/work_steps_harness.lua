@@ -451,20 +451,18 @@ do
         "a forced native actor teardown clears enrollment even when get-up cannot be polled")
 end
 
--- API 1.4 emote steps: only 1.4 plans may add them; each plays once.
+-- Each emote step in an add-on plan plays once.
 local knownEmotes = { wavehi = true, clap = true, surrender = true }
 SC.Relationship = { isEmote = function(name) return knownEmotes[name] == true end }
 do
     local copied = Steps.copy({ { "emote", "wavehi" } })
     check(copied and copied[1][1] == "emote" and copied[1][2] == "wavehi", "a stored emote step copies back")
-    check(select(2, Steps.copyPlan({ { "emote", "wavehi" } })) == "invalid_steps",
-        "a plan without the 1.4 flag refuses an emote step")
-    local planned = Steps.copyPlan({ { "emote", "wavehi" }, { "wait", 10 } }, true)
+    local planned = Steps.copyPlan({ { "emote", "wavehi" }, { "wait", 10 } })
     check(planned and planned[1][1] == "emote" and planned[1][2] == "wavehi" and planned[2][1] == "wait",
-        "a 1.4 plan keeps its emote step")
-    check(select(2, Steps.copyPlan({ { "emote", "dance" } }, true)) == "unknown_emote",
+        "a plan keeps its emote step")
+    check(select(2, Steps.copyPlan({ { "emote", "dance" } })) == "unknown_emote",
         "an unknown emote is refused")
-    check(select(2, Steps.copyPlan({ { "emote", "wavehi", 300 } }, true)) == "invalid_steps",
+    check(select(2, Steps.copyPlan({ { "emote", "wavehi", 300 } })) == "invalid_steps",
         "an emote step takes only its name")
 
     local subject = actor()

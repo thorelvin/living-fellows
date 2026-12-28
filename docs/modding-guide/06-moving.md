@@ -22,7 +22,7 @@ Use the [single-walk helper](../api/timing.md#return-callback-and-event) after `
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.escort-nora", name = "Walk Nora Home", version = "1.0", api = "1.4",
+    id = "yourname.escort-nora", name = "Walk Nora Home", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Escort] " .. tostring(reason)) end
 

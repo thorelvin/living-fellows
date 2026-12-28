@@ -104,14 +104,14 @@ local function territoryDistance(group, value)
     return math.sqrt(dx * dx + dy * dy)
 end
 
--- A placed Folk (API 1.4) chases as far as its home's radius; other Folk 20.
+-- A placed Folk chases as far as its home's radius; other Folk 20.
 local function folkLeash(story)
     local oddballs = SC.Oddballs
     local home = oddballs and type(oddballs.placedHome) == "function" and oddballs.placedHome(story.id) or nil
     return home and home.radius or 20
 end
 
--- A placed add-on group chases as far as its where.radius (API 1.4).
+-- A placed add-on group chases as far as its where.radius.
 local function pursuitLeash(group)
     local addons = SC.AddonGroups
     return addons and group and group.addon and addons.leash(group)
@@ -1158,7 +1158,7 @@ local function patrolPoints(group, state)
         local minRadius = U().config("banditFactionPatrolMinRadius")
         local maxRadius = math.max(minRadius,
             U().config("banditFactionPatrolMaxRadius"))
-        -- A placed add-on camp patrols inside its where.radius (API 1.4).
+        -- A placed add-on camp patrols inside its where.radius.
         local leash = SC.AddonGroups and SC.AddonGroups.leash(group)
         if leash then minRadius, maxRadius = math.min(minRadius, leash), math.min(maxRadius, leash) end
         local span = math.max(1, math.floor(maxRadius - minRadius + 1))
@@ -1725,7 +1725,7 @@ function Behavior.updateHumanCombat(actor, player, runtime, threat, snapshot)
     return hostile(actor, threat.actor, group, state, player, snapshot, commands)
 end
 
--- API 1.4 standoffs (SCAddonStandoff): an add-on's strangers use the camp's
+-- Standoffs (SCAddonStandoff): an add-on's strangers use the camp's
 -- parley, toll pickup and fight through a camp-shaped scene. Modes: parley,
 -- approach (walk up to the player), toll (pickup intent), fight (a threat),
 -- search (a last seen point) and home (back to where it began).

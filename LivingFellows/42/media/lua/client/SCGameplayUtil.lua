@@ -637,7 +637,7 @@ function U.isStayWithMeNpc(value)
     return SC.role("externalFollowerOwnership") ~= nil and SC.role("externalFollowerOwnership").owns(value) == true
 end
 
--- Another mod's NPC that an add-on defined (API 1.4 lf.npcs.define). The
+-- Another mod's NPC that an add-on defined (lf.npcs.define). The
 -- owner leaves bodies of Stay With Me, A-Life and Bandits to them.
 function U.isAddonNpc(value)
     local role = SC.role("addonNpcRecognition")

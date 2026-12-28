@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.dialogue.define: author-time checks for a small branching
+-- lf.dialogue.define: author-time checks for a small branching
 -- conversation. A definition is copied whole at file load; its translation
 -- keys are checked again against the English catalog when it binds at seal.
 -- Since 0.27.461 a conversation may offer itself as a topic: in a companion's

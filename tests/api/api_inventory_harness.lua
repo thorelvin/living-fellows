@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q3b through the public facade, before 1.4 is published:
+-- API 1.0 step Q3b through the public facade, with all calls available:
 -- lf.inventory.list, exchange with receipts, status, and the owner-only
 -- inventory.transferred event. SCTrade moves the exact objects.
 
@@ -110,17 +110,14 @@ local function holds(inventory, ...)
     return true
 end
 
--- Add-ons: two on 1.4, one on 1.3.
-local one = assert(API.addon({ id = "inv.one", name = "Inventory one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "inv.two", name = "Inventory two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "inv.old", name = "Inventory old", version = "1", api = "1.3" }))
-check(old.inventory == nil and type(one.inventory) == "table", "only a 1.4 add-on has lf.inventory")
+-- Add-ons: two with the same API.
+local one = assert(API.addon({ id = "inv.one", name = "Inventory one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "inv.two", name = "Inventory two", version = "1", api = "1.0" }))
+check(type(one.inventory) == "table", "inventory is available")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("inventory.transferred", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("inventory.transferred", function(data) heardTwo[#heardTwo + 1] = data end),
-    "1.4 add-ons can listen to inventory.transferred")
-local oldListens, oldReason = old.events.on("inventory.transferred", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "1.0 add-ons can listen to inventory.transferred")
 
 SC.State = SC.State or {}
 SC.State.active = false

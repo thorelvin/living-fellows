@@ -6,6 +6,6 @@ An add-on is a separate Project Zomboid mod that uses Living Fellows. The API is
 
 ## What you will build
 
-Companion Log prints a name when someone joins. Then you will make it save the largest party size it has observed. You can follow the chapters in order or go straight from [the first add-on](02-first-addon.md) to [saving its progress](13-saving.md), [testing](15-testing.md) and [publishing](16-publishing.md).
+Companion Log prints a name when someone joins and saves the largest party size it has observed. You can follow the chapters in order or go straight from [the first add-on](02-first-addon.md) to [saving its progress](13-saving.md), [testing](15-testing.md) and [publishing](16-publishing.md).
 
-You need a text editor, a little Lua and a Living Fellows installation with API 1.4 for Build 42 single-player. The [test chapter](15-testing.md) covers the optional offline kit.
+You need a text editor, a little Lua and Living Fellows with API 1.0 for Build 42 single-player. The [test chapter](15-testing.md) covers the optional offline kit.

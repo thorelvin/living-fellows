@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 placed Folk (0.27.467) on the real map. A
--- test add-on registers on 1.4 as the game loads and defines Walt
+-- Disposable clone only. API 1.0 placed Folk (0.27.467) on the real map. A
+-- test add-on registers on 1.0 as the game loads and defines Walt
 -- Tester at a fixed home in a real two-storey house about 170 m east of
 -- where the seed save's player stands (config placed_folk_home=x,y,z moves
 -- it), with radius 12, building
@@ -84,10 +84,10 @@ local dormantCount = tonumber(configured("placed_folk_dormant") or "")
 if dormantCount and dormantCount < 1 then dormantCount = nil end
 if probeOn or dormantCount then
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon, removed
-            and { id = "live.other", name = "Live other probe", version = "1", api = "1.4" }
-            or { id = "live.placed", name = "Live placed probe", version = "1", api = "1.4" })
+            and { id = "live.other", name = "Live other probe", version = "1", api = "1.0" }
+            or { id = "live.placed", name = "Live placed probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
         if addon and removed then

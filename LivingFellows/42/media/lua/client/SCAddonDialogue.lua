@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Add-on conversations (API 1.4 lf.dialogue). One conversation at a time for
+-- Add-on conversations (lf.dialogue). One conversation at a time for
 -- the local player. The person walks over through LF's own Talk approach
 -- (SCPositioning), then holds and faces the player while the conversation
 -- is open. Nodes show text and choices; a choice may run the add-on's code
@@ -83,7 +83,7 @@ end
 
 -- The person's own latest look around, as LF's Talk approach reads it.
 local function danger(actor, record)
-    -- A standoff (API 1.4) is danger: an open conversation closes with it.
+    -- A standoff is danger: an open conversation closes with it.
     if SC.AddonStandoff and SC.AddonStandoff.holds(record) then return true end
     -- So is an alarm they are answering, before they see anything themselves.
     local decision = SC.Decision and SC.Decision.peek(actor)
@@ -528,7 +528,7 @@ function Dialogue.isOpenWith(owner, id, name)
     return session ~= nil and session.owner == owner and session.id == id and session.name == name
 end
 
--- A route stop's or an escort end's line or conversation (API 1.4): "said",
+-- A route stop's or an escort end's line or conversation: "said",
 -- "opened" or "skipped" with LF's reason. A line is spoken wherever the
 -- player is; a conversation opens only as open() allows (16 m, same floor,
 -- no danger, nothing else open). SCApiDialogue.atStop checks the add-on first.

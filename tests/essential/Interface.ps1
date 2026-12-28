@@ -121,6 +121,8 @@ $interfacePanelFiles += @(
         (Join-Path $Shared 'LivingFellowsAPI.lua'),
         (Join-Path $Shared 'SCNamespace.lua'),
         (Join-Path $Shared 'SCCall.lua'),
+        (Join-Path $Shared 'SCNativeList.lua'),
+        (Join-Path $Shared 'SCVitals.lua'),
         (Join-Path $Shared 'SCCampJobs.lua'),
         (Join-Path $Shared 'SCConfig.lua'),
         (Join-Path $Client 'SCApiViews.lua'),

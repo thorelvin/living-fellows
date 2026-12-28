@@ -1,13 +1,13 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.3") then return end
+if not API or not API.supports("1.0") then return end
 
 local addonId = "example.doorway"
 local lf, reason = API.addon {
     id = addonId,
     name = "Hold the Doorway",
     version = "1.0.0",
-    api = "1.3",
+    api = "1.0",
 }
 if not lf then
     print("[LF Hold the Doorway] " .. tostring(reason))

@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 add-on bandit camps (0.27.470) on the real
--- map. A test add-on registers on 1.4 as the game loads and
+-- Disposable clone only. API 1.0 add-on bandit camps (0.27.470) on the real
+-- map. A test add-on registers on 1.0 as the game loads and
 -- defines two camps:
 --   live.camp:raiders  placed at the probe's two-storey house about 190 m
 --     east of the seed camp (radius 14, building protection), three people
@@ -84,9 +84,9 @@ if probeOn then
     end
     if removed then
         registerFailure = "removed"
-    elseif SC and SC.API and SC.API.supports("1.4") then
+    elseif SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.camp", name = "Live camp probe", version = "1", api = "1.4" })
+            { id = "live.camp", name = "Live camp probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
         if addon then

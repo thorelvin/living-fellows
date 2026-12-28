@@ -1,4 +1,0 @@
-name=Conversations
-id=LFGuideConversations
-description=Living Fellows API 1.4 author kit fixture
-require=\LivingFellows

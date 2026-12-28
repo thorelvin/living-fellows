@@ -89,7 +89,7 @@ function getScriptManager()
     end }
 end
 
-local lf = assert(SC.API.addon({ id = owner, name = "Recovery table", version = "1", api = "1.4" }))
+local lf = assert(SC.API.addon({ id = owner, name = "Recovery table", version = "1", api = "1.0" }))
 SC.State = { active = false }
 Host.bindGroups(SC.AddonGroups.binder(SC.ApiPeople13.spawnRule))
 assert(lf.groups.define { name = "family", kind = "household", spawn = "manual",

@@ -1,8 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- LF API Test Bench: a test add-on for Living Fellows modders. It calls
--- every function and event of Living Fellows API 1.4 (which keeps every
--- 1.0 to 1.3 call) on its own test people, a companion and a stranger it
--- spawns, and shows PASS, FAIL, SKIP or WAIT with the reason for each.
+-- LF API Test Bench exercises Living Fellows API 1.0 on its own people.
+-- Each row shows PASS, FAIL, SKIP or WAIT and the reason.
 --
 -- This file registers the bench, keeps the results and runs the tests one
 -- at a time from its own tick. LFApiTestBenchDefine.lua makes every
@@ -42,10 +40,9 @@ function B.player()
 end
 
 -- A second add-on holds the save.section test because the bench uses save.data.
-B.api14 = API.supports("1.4") == true
-B.apiAsked = "1.4"
+B.apiAsked = "1.0"
 local lf, reason, path = API.addon {
-    id = B.id, name = "LF API Test Bench", version = B.version, api = "1.4",
+    id = B.id, name = "LF API Test Bench", version = B.version, api = B.apiAsked,
 }
 B.load["API.addon"] = { ok = lf ~= nil, reason = reason, path = path }
 if not lf then
@@ -55,7 +52,7 @@ if not lf then
 end
 B.lf = lf
 local lf2, reason2 = API.addon {
-    id = B.id2, name = "LF API Test Bench (second)", version = B.version, api = "1.4",
+    id = B.id2, name = "LF API Test Bench (second)", version = B.version, api = B.apiAsked,
 }
 B.lf2 = lf2
 B.load["API.addon second"] = { ok = lf2 ~= nil, reason = reason2 }
@@ -65,12 +62,13 @@ local function addonRefusal(name, definition)
     local handle, why, field = API.addon(definition)
     B.load[name] = { ok = handle ~= nil, reason = why, path = field }
 end
-addonRefusal("addon:taken", { id = B.id, name = "Twice", version = "1.0.0", api = "1.4" })
-addonRefusal("addon:id", { id = "Not An Id", name = "Bad id", version = "1.0.0", api = "1.4" })
+addonRefusal("addon:taken", { id = B.id, name = "Twice", version = "1.0.0", api = "1.0" })
+addonRefusal("addon:id", { id = "Not An Id", name = "Bad id", version = "1.0.0", api = "1.0" })
 addonRefusal("addon:definition", 5)
-addonRefusal("addon:name", { id = "lf-test.bench-bad", name = "", version = "1.0.0", api = "1.4" })
-addonRefusal("addon:version", { id = "lf-test.bench-bad", name = "Bad", version = "", api = "1.4" })
+addonRefusal("addon:name", { id = "lf-test.bench-bad", name = "", version = "1.0.0", api = "1.0" })
+addonRefusal("addon:version", { id = "lf-test.bench-bad", name = "Bad", version = "", api = "1.0" })
 addonRefusal("addon:api", { id = "lf-test.bench-bad", name = "Bad", version = "1.0.0", api = "one" })
+addonRefusal("addon:missing", { id = "lf-test.bench-bad", name = "Bad", version = "1.0.0" })
 addonRefusal("addon:unsupported", { id = "lf-test.bench-bad", name = "Bad", version = "1.0.0", api = "9.0" })
 
 -- Rows ---------------------------------------------------------------
@@ -134,9 +132,8 @@ end
 
 -- Events --------------------------------------------------------------
 
--- Required and optional fields of each public payload (docs/api/reference.md
--- through 1.4). A payload missing a required field, or with a field
--- of the wrong type, fails that event's row.
+-- Required and optional fields of the events the bench follows.
+-- A missing field or a value of the wrong type fails the event's row.
 local S, N, T, F = "string", "number", "table", "boolean"
 B.eventOrder = {
     "game.ready", "companion.recruited", "companion.died", "companion.left", "order.changed",
@@ -147,62 +144,62 @@ B.eventOrder = {
     "scenario.started", "quest.dropped",
 }
 B.eventSpec = {
-    ["game.ready"] = { since = "1.0", need = { firstLoad = F, worldAgeHours = N },
+    ["game.ready"] = { need = { firstLoad = F, worldAgeHours = N },
         hint = "Comes once each time a game loads." },
-    ["companion.recruited"] = { since = "1.0", need = { companion = S, at = N }, may = { source = S, key = S },
+    ["companion.recruited"] = { need = { companion = S, at = N }, may = { source = S, key = S },
         hint = "Run all spawns the bench companion." },
-    ["companion.died"] = { since = "1.0", need = { companion = S, at = N }, may = { cause = S },
+    ["companion.died"] = { need = { companion = S, at = N }, may = { cause = S },
         hint = "Tick 'Turn the bench companion' and press Finish, or let any companion die." },
-    ["companion.left"] = { since = "1.0", need = { companion = S, reason = S, at = N }, may = { source = S },
+    ["companion.left"] = { need = { companion = S, reason = S, at = N }, may = { source = S },
         hint = "Finish sends the bench companion away; the event comes when they are gone." },
-    ["order.changed"] = { since = "1.0", need = { companion = S, order = S, serial = N }, may = { previous = S },
+    ["order.changed"] = { need = { companion = S, order = S, serial = N }, may = { previous = S },
         hint = "Run all gives the bench companion orders." },
-    ["spawn.finished"] = { since = "1.3",
+    ["spawn.finished"] = {
         need = { request = N, source = S, how = S, recruited = F, outcome = S },
         may = { key = S, id = S, reason = S }, hint = "Run all spawns the bench people." },
-    ["person.left"] = { since = "1.3", need = { id = S, source = S, reason = S, at = N }, may = { key = S },
+    ["person.left"] = { need = { id = S, source = S, reason = S, at = N }, may = { key = S },
         hint = "Finish sends the bench stranger off; the event comes when they are gone." },
-    ["person.died"] = { since = "1.3", need = { id = S, source = S, at = N }, may = { key = S },
+    ["person.died"] = { need = { id = S, source = S, at = N }, may = { key = S },
         hint = "Comes when an add-on's stranger dies. The bench does not kill its stranger." },
-    ["trip.departed"] = { since = "1.0", need = { trip = S, kind = S, members = T }, may = { category = S },
+    ["trip.departed"] = { need = { trip = S, kind = S, members = T }, may = { category = S },
         hint = "Send companions on any trip. Search for supplies lists Bench supplies." },
-    ["trip.returned"] = { since = "1.0", need = { trip = S, kind = S, members = T, outcome = S },
+    ["trip.returned"] = { need = { trip = S, kind = S, members = T, outcome = S },
         may = { category = S }, hint = "Comes when a trip comes home." },
-    ["job.started"] = { since = "1.1", need = { companion = S, kind = S, job = S },
+    ["job.started"] = { need = { companion = S, kind = S, job = S },
         hint = "Needs an active camp with a resident on duty. Run all offers the bench job." },
-    ["job.finished"] = { since = "1.1", need = { companion = S, kind = S, job = S, outcome = S },
+    ["job.finished"] = { need = { companion = S, kind = S, job = S, outcome = S },
         hint = "Comes when a camp job ends." },
-    ["activity.started"] = { since = "1.1", need = { companion = S, kind = S },
+    ["activity.started"] = { need = { companion = S, kind = S },
         hint = "Needs camp downtime. Run all offers the bench activity." },
-    ["activity.finished"] = { since = "1.1", need = { companion = S, kind = S, outcome = S },
+    ["activity.finished"] = { need = { companion = S, kind = S, outcome = S },
         hint = "Comes when a downtime activity ends." },
-    ["folk.met"] = { since = "1.2", need = { folk = S }, may = { person = S },
+    ["folk.met"] = { need = { folk = S }, may = { person = S },
         hint = "Meet any Strange Folk, such as Quinn Bench, the bench's own." },
-    ["folk.recruited"] = { since = "1.2", need = { folk = S, companion = S },
+    ["folk.recruited"] = { need = { folk = S, companion = S },
         hint = "Recruit any Strange Folk." },
-    ["relationship.changed"] = { since = "1.4", need = { id = S, trust = N, bond = N, tier = S },
+    ["relationship.changed"] = { need = { id = S, trust = N, bond = N, tier = S },
         hint = "Run all changes the bench companion's trust." },
-    ["inventory.transferred"] = { since = "1.4", need = { id = S, receipt = S, toPerson = T, toPlayer = T },
+    ["inventory.transferred"] = { need = { id = S, receipt = S, toPerson = T, toPlayer = T },
         hint = "Run all swaps a pencil with the bench companion." },
-    ["move.reached"] = { since = "1.4", need = { id = S, handle = S, point = N, round = N },
+    ["move.reached"] = { need = { id = S, handle = S, point = N, round = N },
         may = { talk = S, talkReason = S }, hint = "Run all walks the bench companion along a route." },
-    ["move.finished"] = { since = "1.4", need = { id = S, handle = S, outcome = S }, may = { reason = S },
+    ["move.finished"] = { need = { id = S, handle = S, outcome = S }, may = { reason = S },
         hint = "Run all moves the bench companion." },
-    ["escort.finished"] = { since = "1.4", need = { id = S, handle = S, outcome = S },
+    ["escort.finished"] = { need = { id = S, handle = S, outcome = S },
         may = { reason = S, talk = S, talkReason = S }, hint = "Run all escorts the bench stranger." },
-    ["place.entered"] = { since = "1.4", need = { handle = S, x = N, y = N, z = N },
+    ["place.entered"] = { need = { handle = S, x = N, y = N, z = N },
         hint = "After Run all, walk out of the marked circle and back in." },
-    ["clear.finished"] = { since = "1.4", need = { handle = S, outcome = S, removed = N, left = N },
+    ["clear.finished"] = { need = { handle = S, outcome = S, removed = N, left = N },
         may = { reason = S }, hint = "Tick 'Clear zombies' before Run all." },
-    ["dialogue.closed"] = { since = "1.4", need = { id = S, name = S, reason = S },
+    ["dialogue.closed"] = { need = { id = S, name = S, reason = S },
         hint = "After Run all, close the bench conversation." },
-    ["scene.finished"] = { since = "1.4", need = { handle = S, outcome = S, beat = N },
+    ["scene.finished"] = { need = { handle = S, outcome = S, beat = N },
         may = { reason = S }, hint = "Run all plays and stops scenes with the bench companion." },
-    ["standoff.finished"] = { since = "1.4", need = { handle = S, outcome = S, people = T, items = T },
+    ["standoff.finished"] = { need = { handle = S, outcome = S, people = T, items = T },
         may = { reason = S }, hint = "Run all starts a standoff with the bench stranger and stops it." },
-    ["scenario.started"] = { since = "1.4", need = { name = S, people = T },
+    ["scenario.started"] = { need = { name = S, people = T },
         hint = "Comes once in a new world, after you pick a bench story and its people have come." },
-    ["quest.dropped"] = { since = "1.4", need = { name = S },
+    ["quest.dropped"] = { need = { name = S },
         hint = "In More > Notebook, let the spare bench note go." },
 }
 
@@ -267,11 +264,6 @@ function B.findEvent(name, fields)
     end
 end
 
-function B.eventAllowed(name)
-    local since = B.eventSpec[name].since
-    return since ~= "1.4" or B.api14
-end
-
 -- Runner ---------------------------------------------------------------
 
 local function context(case)
@@ -313,10 +305,6 @@ end
 local function begin(id)
     local case = B.cases[id]
     if not case then return nil end
-    if case.since == "1.4" and not B.api14 then
-        B.set(id, "skip", "needs API 1.4; the installed version does not support it")
-        return nil
-    end
     if case.risky and not B.options[case.risky] then
         B.set(id, "skip", "not ticked: " .. case.riskyLabel)
         return nil
@@ -527,15 +515,15 @@ function B.reportText()
     local counts = B.summary()
     local lines = {
         "LF API Test Bench report",
-        "Living Fellows API " .. tostring(API.version) .. "; the bench runs API 1.4",
+        "Living Fellows API " .. tostring(API.version),
         "PASS " .. counts.pass .. ", FAIL " .. counts.fail .. ", SKIP " .. counts.skip
             .. ", WAIT " .. counts.wait .. ", NOT RUN " .. counts.idle,
         "",
     }
     for _, id in ipairs(B.rows) do
-        local case, row = B.cases[id], B.results[id]
+        local row = B.results[id]
         local status = row.status ~= "" and string.upper(row.status) or "NOT RUN"
-        lines[#lines + 1] = status .. "  [" .. (case.since or "?") .. "] " .. id .. " - " .. row.detail
+        lines[#lines + 1] = status .. "  " .. id .. " - " .. row.detail
     end
     return table.concat(lines, "\n") .. "\n"
 end

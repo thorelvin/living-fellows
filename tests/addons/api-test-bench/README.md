@@ -1,9 +1,11 @@
 # LF API Test Bench
 
-A test add-on for Living Fellows modders. It calls every function and event of
-API 1.4 (which keeps every 1.0 to 1.3 call) and shows PASS, FAIL, SKIP or WAIT
-with the reason for each. Its 123 rows include inspection of queued and
-bound definitions and file-load refusals. It is never part of a release.
+This test add-on runs 123 checks on Living Fellows API 1.0. Each row shows
+PASS, FAIL, SKIP or WAIT and a reason. Checks include queued and bound
+definitions, calls refused at file load and event payloads. The bench checks
+that both add-ons have the paper note, building search, placement and manual
+home calls. Use the [places examples](../../../docs/modding-guide/07-places.md)
+to try a placement in the world. The bench is separate from the release.
 
 ## Install
 
@@ -12,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-ApiTestBen
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-ApiTestBench.ps1 -Uninstall
 ```
 
-Enable **LF API Test Bench** alongside Living Fellows. The bench requires API 1.4.
+Enable **LF API Test Bench** alongside Living Fellows in a disposable save.
 
 ## Use
 

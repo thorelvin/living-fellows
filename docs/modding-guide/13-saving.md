@@ -2,38 +2,11 @@
 
 Save facts such as a choice, a stage or a named person key. Game objects and callback functions belong to the current session. Store plain data and look up the current person or record when the world is ready.
 
-## Finish Companion Log
+## Follow one saved value
 
-Replace the contents of the file from [your first add-on](02-first-addon.md). Keep the same IDs, including your own prefix. The saved table starts with a peak of zero. Each listener counts the companions loaded at that moment.
+In [Companion Log](02-first-addon.md), `lf.save.data({ peak = 0 })` supplies the default for a new world. Keep the table it returns. Living Fellows fills that same table when it restores the save. The listeners update `saved.peak` and Living Fellows saves it with the world.
 
-```lua
-local API = require "LivingFellowsAPI"
-if not API then return end
-
-local lf, reason = API.addon {
-    id = "yourname.companion-log",
-    name = "Companion Log",
-    version = "1.1.0",
-    api = "1.4",
-}
-if not lf then
-    print("[Companion Log] " .. tostring(reason))
-    return
-end
-
-local saved = assert(lf.save.data({ peak = 0 }))
-
-local function recordParty()
-    local size = #lf.companions.list()
-    saved.peak = math.max(saved.peak, size)
-    print("[Companion Log] party " .. size .. ", largest observed " .. saved.peak)
-end
-
-assert(lf.events.on("game.ready", recordParty))
-assert(lf.events.on("companion.recruited", recordParty))
-```
-
-Start with an empty party. Recruit two companions and wait for the log to show a peak of two. Let one go, wait for them to leave, then save and reload. The largest observed size should still be two. At `game.ready`, the current count may be zero while the remaining companion loads. The next recruitment counts everyone who has loaded by then. Start a fresh save to check that the peak starts at zero.
+The log counts only the companions loaded when a listener runs. An early count of zero cannot lower the peak because `math.max` keeps the larger value. A brief change between observations can go unseen. [Check the log in two saves](02-first-addon.md#check-the-log) to see how each world keeps its own peak.
 
 ## Keep IDs and saved fields stable
 

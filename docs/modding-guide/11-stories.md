@@ -20,7 +20,7 @@ Follow the [writing rules](../api/style.md) for the title and hints the player w
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.shed-note", name = "Find the Shed", version = "1.0", api = "1.4",
+    id = "yourname.shed-note", name = "Find the Shed", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Shed] " .. tostring(reason)) end
 

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on households (0.27.469) and bandit camps (0.27.470):
+-- API 1.0 add-on households (0.27.469) and bandit camps (0.27.470):
 -- lf.groups.define's define-time
--- checks and their paths, the 1.4 gate, the limits, the copy away from the
+-- checks and their paths, the limits, the copy away from the
 -- author's tables, and the seal-time member checks through the real binder
 -- (SCAddonGroups with SC.PeopleSetup.validate and the spawn rules).
 local SC = LivingFellows
@@ -49,11 +49,9 @@ SC.Background = { normalizeProfession = function(value)
     return (value == "nurse" or value == "carpenter") and value or nil
 end }
 
-local old = assert(API.addon { id = "old.camp", name = "Old", version = "1", api = "1.3" })
-local new = assert(API.addon { id = "new.camp", name = "New", version = "1", api = "1.4" })
-check(old.groups == nil, "a 1.3 add-on has no lf.groups")
+local new = assert(API.addon { id = "new.camp", name = "New", version = "1", api = "1.0" })
 check(type(new.groups) == "table" and type(new.groups.define) == "function" and type(new.groups.get) == "function",
-    "a 1.4 add-on has lf.groups.define and lf.groups.get")
+    "a 1.0 add-on has lf.groups.define and lf.groups.get")
 
 local function person(fields)
     local member = { identity = { gender = "female" } }
@@ -217,7 +215,7 @@ refuse(household("camp31", { kind = "bandits", where = { at = { x = 1, y = 2, z 
     "where.radius", "a camp's radius 31")
 
 -- Bandit camps (0.27.470): the same shape with kind = "bandits".
-local camps = assert(API.addon { id = "camp.one", name = "Camps", version = "1", api = "1.4" })
+local camps = assert(API.addon { id = "camp.one", name = "Camps", version = "1", api = "1.0" })
 check(camps.groups.define(household("raiders", { kind = "bandits", label = "The Rail Gang",
     members = { person({ weapon = { type = "Base.Pistol" } }), person({ kit = { "Base.Hammer" } }), person() },
     where = { at = { x = 300, y = 300, z = 0 }, radius = 16 }, protect = "room", clear = 5, firstDay = 6,
@@ -227,7 +225,7 @@ check(camps.groups.define(household("brawlers", { kind = "bandits",
 
 -- Checks only the game's data can make wait for the seal: an item it lacks,
 -- a weapon that is not one, a background LF lacks.
-local checked = assert(API.addon { id = "check.camp", name = "Check", version = "1", api = "1.4" })
+local checked = assert(API.addon { id = "check.camp", name = "Check", version = "1", api = "1.0" })
 check(checked.groups.define(household("badkit", { members = { person(), person({ kit = { "Base.Nothing" } }) } })) == true,
     "an unknown kit item passes the define-time shape check")
 check(checked.groups.define(household("badweapon", { members = { person({ weapon = { type = "Base.Plank" } }) } })) == true,
@@ -242,12 +240,12 @@ okay, reason = new.groups.define(household("sixth"))
 check(okay == false and reason == "group_limit_reached", "group_limit_reached: " .. tostring(reason))
 -- (camp.one 2, more1 4, more2 2.)
 for index = 1, 2 do
-    local more = assert(API.addon { id = "more" .. index, name = "More", version = "1", api = "1.4" })
+    local more = assert(API.addon { id = "more" .. index, name = "More", version = "1", api = "1.0" })
     for count = 1, 6 - 2 * index do
         check(more.groups.define(household("g" .. count)) == true, "more" .. index .. " group " .. count)
     end
 end
-local more3 = assert(API.addon { id = "more3", name = "More", version = "1", api = "1.4" })
+local more3 = assert(API.addon { id = "more3", name = "More", version = "1", api = "1.0" })
 check(more3.groups.define(household("g1")) == true, "the sixteenth group in all")
 okay, reason = more3.groups.define(household("g2"))
 check(okay == false and reason == "group_limit_reached", "the seventeenth group in all is refused, though more3 has one")

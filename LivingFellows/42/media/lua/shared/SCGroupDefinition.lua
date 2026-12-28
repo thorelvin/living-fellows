@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.groups.define: an add-on household (kind = "household") or
+-- lf.groups.define: an add-on household (kind = "household") or
 -- bandit camp (kind = "bandits", 0.27.470), checked and copied when it is
 -- defined. The add-on's people take the shapes of
 -- lf.people.spawn; checks that need the game's loaded data (item scripts,

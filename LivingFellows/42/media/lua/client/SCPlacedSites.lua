@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 placed Folk: Folk an add-on put at a fixed home with
+-- Placed Folk: Folk an add-on put at a fixed home with
 -- lf.folk.define where = { at = { x, y, z }, radius = n }. They wait outside
 -- the random pool and appear once, the first time the player comes within
 -- the faction wake distance of their home and the home is loaded. Nothing is
@@ -17,7 +17,7 @@
 -- spiral inside the radius, never on a square the player can see right now
 -- (also when the player is inside the house: user, 2026-12-24).
 --
--- Placed add-on groups (API 1.4 lf.groups.define where.at, SCAddonGroups):
+-- Placed add-on groups (lf.groups.define where.at, SCAddonGroups):
 -- households and, since 0.27.470, bandit camps share the pass: the nearest
 -- waiting home of any kind is tried. A group needs a real building (its
 -- barricades or camp, stash and ground-floor squares); its people appear on

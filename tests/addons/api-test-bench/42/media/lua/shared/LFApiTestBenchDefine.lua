@@ -36,14 +36,12 @@ B.definitionsAtLoad = lf.definitions.list()
 
 -- Events ----------------------------------------------------------------
 for _, name in ipairs(B.eventOrder) do
-    if B.eventAllowed(name) then
-        record("events.on:" .. name, lf.events.on(name, function(payload)
-            if name == "game.ready" and lf.quests then
-                B.questAtReady, B.questAtReadyReason = lf.quests.get("bench-entry")
-            end
-            B.noteEvent(name, payload)
-        end))
-    end
+    record("events.on:" .. name, lf.events.on(name, function(payload)
+        if name == "game.ready" then
+            B.questAtReady, B.questAtReadyReason = lf.quests.get("bench-entry")
+        end
+        B.noteEvent(name, payload)
+    end))
 end
 record("events.on:unknown", lf.events.on("no.such.event", function() end))
 record("events.on:callback", lf.events.on("game.ready", 5))
@@ -131,8 +129,7 @@ record("supplies.define", lf.supplies.define {
 })
 record("supplies.define:bad", lf.supplies.define { name = "bad_supplies", label = "Bad", items = {} })
 
--- Strange Folk: Quinn Bench. Background, skills and a starting relationship
--- need API 1.4.
+-- Quinn Bench has a background, skills and a starting relationship.
 local quinn = {
     name = "quinn",
     identity = { forename = "Quinn", surname = "Bench", gender = "female", personality = "practical" },
@@ -160,7 +157,7 @@ record("folk.define:bad", lf.folk.define {
     skills = { Carpentry = 2 },
 })
 
--- A placed Folk (API 1.4): Ward Bench keeps a fixed home in Rosewood, far
+-- A placed Folk: Ward Bench keeps a fixed home in Rosewood, far
 -- from where bench runs happen, so a run only reads the definition back.
 record("folk.define:placed", lf.folk.define {
     name = "ward", identity = { forename = "Ward", surname = "Bench", gender = "male" },
@@ -173,7 +170,7 @@ record("folk.define:placed:bad", lf.folk.define {
     appearance = { outfit = "Farmer" }, moves = "post",
     where = { at = { x = 8125, y = 11640, z = 0 }, radius = 31 },
 })
--- A placed Folk on a route (API 1.4): Rhoda Bench walks a round of three
+-- A placed Folk on a route: Rhoda Bench walks a round of three
 -- points by Ward's house from 7 to 19, far from bench runs.
 record("folk.define:route", lf.folk.define {
     name = "rhoda", identity = { forename = "Rhoda", surname = "Bench", gender = "female" },
@@ -193,7 +190,7 @@ record("folk.define:route:bad", lf.folk.define {
     route = { points = { { x = 8125, y = 11650, z = 0 }, { x = 8140, y = 11650, z = 0 } } },
 })
 
--- Add-on households (API 1.4). The Bench family keeps a placed home in
+-- Add-on households. The Bench family keeps a placed home in
 -- Rosewood, far from bench runs, so a run reads them back waiting. Orville
 -- brings his own tools (a kit replaces LF's gear, so a household that
 -- barricades lists a hammer, planks and nails); Edna her own pistol.
@@ -213,7 +210,7 @@ record("groups.define:random", lf.groups.define {
     name = "drifters", kind = "household", firstDay = 1000000,
     members = { { identity = { gender = "male" } }, { identity = { gender = "male" } } },
 })
--- An add-on bandit camp (API 1.4, 0.27.470) that never comes (first day
+-- An add-on bandit camp that never comes (first day
 -- 1000000): read back waiting, hostile, at its home. Its leader's shotgun
 -- would make it an armed camp.
 record("groups.define:camp", lf.groups.define {
@@ -329,7 +326,7 @@ record("orders.define:bad", lf.orders.define {
 })
 record("targets.define", lf.targets.define { name = "ignore", modDataKey = "LFApiTestBench.ignore", rule = "ignore" })
 record("targets.define:bad", lf.targets.define { name = "bad_rule", modDataKey = "LFApiTestBench.bad", rule = "nope" })
--- Other mods' NPCs (API 1.4, 0.27.473). The bench marks no zombies, so
+-- Other mods' NPCs. The bench marks no zombies, so
 -- status reads none; a blank key and a third definition are refused.
 record("npcs.define", lf.npcs.define { name = "watchers", modDataKey = "LFApiTestBench.npc",
     hostileKey = "LFApiTestBench.hostile" })
@@ -337,7 +334,7 @@ record("npcs.define:bad", lf.npcs.define { name = "bad_npc", modDataKey = "" })
 record("npcs.define:second", lf.npcs.define { name = "traders", modDataKey = "LFApiTestBench.trader" })
 record("npcs.define:again", lf.npcs.define { name = "third", modDataKey = "LFApiTestBench.third" })
 
--- Story starts (API 1.4, 0.27.475): asked once in a brand-new world. One
+-- Story starts: asked once in a brand-new world. One
 -- brings a companion, one brings nobody; a story without a description and
 -- a third one are refused.
 record("scenarios.define", lf.scenarios.define { name = "bench_story", label = "Bench: with Robin",

@@ -28,7 +28,7 @@ function Menu.choices(player)
             end
         end
     end
-    -- An add-on's standoff (API 1.4), under its leader's name.
+    -- An add-on's standoff, under its leader's name.
     if SC.AddonStandoff then
         for _, row in ipairs(SC.AddonStandoff.menuRows(player)) do rows[#rows + 1] = row end
     end

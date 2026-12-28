@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.companions moves and routes, built-in orders and emotes
+-- lf.companions moves and routes, built-in orders and emotes
 -- (SCCompanionControl).
 local SC = LivingFellows
 local Host = SC.ApiHost
@@ -7,7 +7,7 @@ local Api = {}
 SC.ApiCompanionControl = Api
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "companions")
+    return Host.isActive(record) and not Host.disabledReason(record, "companions")
 end
 
 function Api.moveTo(record, id, target, onFinished)

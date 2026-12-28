@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.npcs.define and lf.npcs.status: another mod's NPCs on zombie
+-- lf.npcs.define and lf.npcs.status: another mod's NPCs on zombie
 -- bodies, named by a mod data key (SCExternalNpcs). Definitions queue during
 -- registration and bind at the seal; status reads what LF recognises now.
 LivingFellows = LivingFellows or {}
@@ -47,7 +47,7 @@ end
 local function status(record, name)
     local host = SC.ApiHost
     local npcs = SC.ExternalNpcs
-    if not (host.isPublic14(record) and host.isActive(record)) or host.disabledReason(record, "npcs")
+    if not host.isActive(record) or host.disabledReason(record, "npcs")
         or not npcs then
         return nil, "api_unavailable"
     end

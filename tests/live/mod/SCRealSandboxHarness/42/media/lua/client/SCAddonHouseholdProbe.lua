@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 add-on households (0.27.469) on the real
--- map. A test add-on registers on 1.4 as the game loads and
+-- Disposable clone only. API 1.0 add-on households (0.27.469) on the real
+-- map. A test add-on registers on 1.0 as the game loads and
 -- defines two households:
 --   live.house:testers  placed at the probe's two-storey house about 190 m
 --     east of the seed camp (radius 12, building protection), three people
@@ -83,9 +83,9 @@ if probeOn then
                 rollHeld.left[#rollHeld.left + 1] = payload
             end)
         end
-    elseif SC and SC.API and SC.API.supports("1.4") then
+    elseif SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.house", name = "Live household probe", version = "1", api = "1.4" })
+            { id = "live.house", name = "Live household probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
         if addon then

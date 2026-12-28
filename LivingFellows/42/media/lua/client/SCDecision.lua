@@ -1202,7 +1202,7 @@ function Offers.encounter(context)
         -- through to the generic recruitable encounter state.
     elseif not commands.recruited then
         local priority = threatCount > 0 and PRIORITY.encounter_with_threat or PRIORITY.encounter_quiet
-        -- A robber in an add-on's standoff (API 1.4) parleys and fights at the
+        -- A robber in an add-on's standoff parleys and fights at the
         -- priority of LF's own camp bandits while no walkers are near.
         if threatCount == 0 and SC.AddonStandoff and SC.AddonStandoff.pressing(actor) then
             priority = PRIORITY.encounter_standoff

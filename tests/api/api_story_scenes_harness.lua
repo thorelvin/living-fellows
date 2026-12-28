@@ -8,15 +8,11 @@ local function check(value, message)
     checks = checks + 1
 end
 
-local owner = assert(SC.API.addon({ id = "story.one", name = "Story one", version = "1", api = "1.4" }))
-local other = assert(SC.API.addon({ id = "story.two", name = "Story two", version = "1", api = "1.4" }))
-local legacy = assert(SC.API.addon({ id = "story.old", name = "Story old", version = "1", api = "1.3" }))
+local owner = assert(SC.API.addon({ id = "story.one", name = "Story one", version = "1", api = "1.0" }))
+local other = assert(SC.API.addon({ id = "story.two", name = "Story two", version = "1", api = "1.0" }))
 local seen, leaked = {}, 0
 check(owner.events.on("scene.finished", function(result) seen[#seen + 1] = result end), "owner subscribes")
 check(other.events.on("scene.finished", function() leaked = leaked + 1 end), "second owner subscribes")
-check(not legacy.events.on("scene.finished", function() end)
-    and not legacy.people.say and not legacy.people.playScene and not legacy.people.stopScene
-    and not legacy.people.sceneStatus and not legacy.companions.remember, "1.3 handle unchanged")
 local ok, why = owner.people.say("sc-jack", "Before the world")
 check(ok == false and why == "api_unavailable", "say unavailable before world start")
 SC.State = { active = false }

@@ -99,7 +99,7 @@ SC.Trade = {
     end,
 }
 
-Host.bindFolk(SC.AddonFolk.binder(Host.guard, Host.isPublic13, SC.ApiDialogue))
+Host.bindFolk(SC.AddonFolk.binder(Host.guard, SC.ApiDialogue))
 F.boot()
 F.restore(nil)
 local definitions = Host.ordered()[1].folkDefinitions

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 player helpers for add-on encounters (Q5d): a short thought above
+-- Player helpers for add-on encounters (Q5d): a short thought above
 -- the local player, and safe wounds that cannot kill. SCApiPlayer checks
 -- the add-on first.
 local SC = LivingFellows

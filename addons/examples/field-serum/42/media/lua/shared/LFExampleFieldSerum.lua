@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.3") then return end
-local lf = API.addon { id = "example.field-serum", name = "Field Serum", version = "1.0.0", api = "1.3" }
+if not API or not API.supports("1.0") then return end
+local lf = API.addon { id = "example.field-serum", name = "Field Serum", version = "1.0.0", api = "1.0" }
 if not lf then return end
 
 local serumType = "LFExampleFieldSerum.FieldSerum"

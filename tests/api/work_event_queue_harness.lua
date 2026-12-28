@@ -16,7 +16,7 @@ local scheduler = {
 host.startRuntime(scheduler, { preciseNowMs = function() return 0 end })
 assert(not bus.jobEvents and not bus.activityEvents and not delivery)
 
-local writer = assert(api.addon { id = "probe.writer", name = "Writer", version = "1.0.0", api = "1.1" })
+local writer = assert(api.addon { id = "probe.writer", name = "Writer", version = "1.0.0", api = "1.0" })
 local reader = assert(api.addon { id = "probe.z-reader", name = "Reader", version = "1.0.0", api = "1.0" })
 local received, expected, observedAfterCommit = {}, {}, false
 local names = { "job.started", "job.finished", "activity.started", "activity.finished" }

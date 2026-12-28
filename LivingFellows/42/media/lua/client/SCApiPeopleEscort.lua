@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.people.escort, stopEscort and escortStatus (SCPeopleEscort),
+-- lf.people.escort, stopEscort and escortStatus (SCPeopleEscort),
 -- lf.people.leave (SCPeopleStrangers), and lf.people.standoff, stopStandoff
 -- and standoffStatus (SCAddonStandoff).
 local SC = LivingFellows
@@ -8,7 +8,7 @@ local Api = {}
 SC.ApiPeopleEscort = Api
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "people")
+    return Host.isActive(record) and not Host.disabledReason(record, "people")
 end
 
 function Api.escort(record, id, target, onFinished)

@@ -7,7 +7,7 @@ if not SC.StableValue and type(require) == "function" then require "SCStableValu
 if not SC.FolkDefinition and type(require) == "function" then require "SCFolkDefinition" end
 if not SC.AddonText and type(require) == "function" then require "SCAddonText" end
 if not SC.GroupDefinition and type(require) == "function" then require "SCGroupDefinition" end
-local version = "1.4"
+local version = "1.0"
 local API = { version = version, deprecated = {} }
 local Host = {}
 SC.API, SC.ApiHost = API, Host
@@ -16,7 +16,7 @@ local records, ordered = {}, {}
 local sealBinders, disableHooks = {}, {}
 local versionNotices = {}
 local sealed, hasAddons, collectionClosed = false, false, false
--- Add-on groups queued by every add-on (API 1.4 lf.groups.define, 16 in all).
+-- Add-on groups queued by every add-on (lf.groups.define, 16 in all).
 local groupTotal = 0
 
 -- The dependency loads this shared module before add-on shared handlers.
@@ -148,7 +148,6 @@ do
                 end
             end
         end
-        if not Host.isPublic14(record) then return end
         handle.definitions = {
             list = function()
                 local rows = {}
@@ -291,16 +290,6 @@ function API.addons()
     return result
 end
 
-function Host.isPublic13(record)
-    local _, requested = apiVersion(record.api)
-    return requested ~= nil and requested >= 3
-end
-
-function Host.isPublic14(record)
-    local _, requested = apiVersion(record.api)
-    return requested ~= nil and requested >= 4
-end
-
 -- Test hook for the version being built: lets API.addon accept the next
 -- minor version before it is published. Only before the first add-on
 -- registers; API.supports and API.version never change.
@@ -368,32 +357,32 @@ local publicCatalog = {
     events = {
         ["activity.finished"] = true,
         ["activity.started"] = true,
-        ["clear.finished"] = 4,
+        ["clear.finished"] = true,
         ["companion.died"] = true,
         ["companion.left"] = true,
         ["companion.recruited"] = true,
-        ["dialogue.closed"] = 4,
-        ["escort.finished"] = 4,
+        ["dialogue.closed"] = true,
+        ["escort.finished"] = true,
         ["folk.met"] = true,
         ["folk.recruited"] = true,
         ["game.ready"] = true,
-        ["inventory.transferred"] = 4,
+        ["inventory.transferred"] = true,
         ["job.finished"] = true,
         ["job.started"] = true,
-        ["move.finished"] = 4,
-        ["move.reached"] = 4,
-        ["note.read"] = 4,
+        ["move.finished"] = true,
+        ["move.reached"] = true,
+        ["note.read"] = true,
         ["order.changed"] = true,
         ["person.died"] = true,
         ["person.left"] = true,
-        ["place.entered"] = 4,
-        ["place.found"] = 4,
-        ["quest.dropped"] = 4,
-        ["relationship.changed"] = 4,
-        ["scenario.started"] = 4,
-        ["scene.finished"] = 4,
+        ["place.entered"] = true,
+        ["place.found"] = true,
+        ["quest.dropped"] = true,
+        ["relationship.changed"] = true,
+        ["scenario.started"] = true,
+        ["scene.finished"] = true,
         ["spawn.finished"] = true,
-        ["standoff.finished"] = 4,
+        ["standoff.finished"] = true,
         ["trip.departed"] = true,
         ["trip.returned"] = true,
     },
@@ -704,13 +693,7 @@ local function voiceHandle(record)
 end
 
 local function setEvent(record, event, callback)
-    if type(event) ~= "string"
-        or not publicCatalog.events[event] or publicCatalog.events[event] == 4 and not Host.isPublic14(record) then
-        return false, "event_not_public"
-    end
-    if not Host.isPublic13(record) and (event == "spawn.finished" or event == "person.left" or event == "person.died") then
-        return false, "event_not_public"
-    end
+    if type(event) ~= "string" or not publicCatalog.events[event] then return false, "event_not_public" end
     if callback and Host.disabledReason(record, "events") then return false, "addon_disabled" end
     if Host.events then return Host.events.set(record, event, callback) end
     record.eventListeners = record.eventListeners or {}
@@ -736,8 +719,7 @@ local function companionHandle(record)
         end,
         get = function(id)
             if not Host.isActive(record) or not Host.views then return nil end
-            if Host.isPublic13(record) then return Host.views.readCompanion(id, Host.isPublic14(record)) end
-            return Host.views.get(id)
+            return Host.views.readCompanion(id)
         end,
     }
 end
@@ -757,7 +739,7 @@ local function inventoryHandle(record)
     }
 end
 
--- lf.places 1.4: watched spots, place words, clearing and protection
+-- lf.places: watched spots, place words, clearing and protection
 -- (SCApiPlaces).
 local function placesCall(record, name, refused, ...)
     local places = SC.ApiPlaces
@@ -781,7 +763,7 @@ local function placesHandle(record)
     }
 end
 
--- lf.quests 1.4: the world notebook (SCApiQuests).
+-- lf.quests: the world notebook (SCApiQuests).
 local function questCall(record, method, refused, ...)
     local api = SC.ApiQuests
     if api then return api.call(record, method, refused, ...) end
@@ -798,10 +780,10 @@ local function questHandle(record)
     }
 end
 
--- lf.dialogue 1.4: conversations. Definitions queue at file load
+-- lf.dialogue: conversations. Definitions queue at file load
 -- (SCApiDialogueDefinitions); open runs through SCApiDialogue.
 local function dialogueHandle(record)
-    require "SCApiDialogueDefinitions"
+    if not SC.ApiDialogueDefinitions then require "SCApiDialogueDefinitions" end
     return {
         define = function(definition) return SC.ApiDialogueDefinitions.define(record, definition) end,
         open = function(id, name)
@@ -812,7 +794,7 @@ local function dialogueHandle(record)
     }
 end
 
--- lf.people 1.4: escorts (SCApiPeopleEscort).
+-- lf.people: escorts (SCApiPeopleEscort).
 local function escortCall(record, name, refused, ...)
     local escort = SC.ApiPeopleEscort
     if escort then return escort[name](record, ...) end
@@ -837,21 +819,21 @@ local function addEscorts(people, record)
     people.standoffStatus = function(handle) return escortCall(record, "standoffStatus", nil, handle) end
 end
 
--- lf.folk.get (API 1.4): one of the add-on's own Folk by local name.
+-- lf.folk.get: one of the add-on's own Folk by local name.
 local function folkGet(record, name)
     local folk = SC.ApiFolk
     if folk then return folk.get(record, name) end
     return nil, "api_unavailable"
 end
 
--- lf.groups.get (API 1.4): one of the add-on's own groups by local name.
+-- lf.groups.get: one of the add-on's own groups by local name.
 local function groupGet(record, name)
     local groups = SC.ApiGroups
     if groups then return groups.get(record, name) end
     return nil, "api_unavailable"
 end
 
--- lf.player 1.4: a thought above the player and safe wounds (SCApiPlayer).
+-- lf.player: a thought above the player and safe wounds (SCApiPlayer).
 local function playerHandle(record)
     local function playerCall(name, ...)
         local player = SC.ApiPlayer
@@ -864,7 +846,7 @@ local function playerHandle(record)
     }
 end
 
--- lf.companions 1.4: moves, built-in orders and emotes (SCApiCompanionControl).
+-- lf.companions: moves, built-in orders and emotes (SCApiCompanionControl).
 local function controlCall(record, name, refused, ...)
     local control = SC.ApiCompanionControl
     if control then return control[name](record, ...) end
@@ -925,7 +907,8 @@ local function saveData(record, defaults)
 end
 
 local function saveHandle(record)
-    local handle = {
+    return {
+        data = function(defaults) return saveData(record, defaults) end,
         section = function(definition)
             local allowed, reason = Host.registrationAllowed()
             if not allowed then return false, reason end
@@ -950,10 +933,6 @@ local function saveHandle(record)
             return true
         end,
     }
-    if Host.isPublic14(record) then
-        handle.data = function(defaults) return saveData(record, defaults) end
-    end
-    return handle
 end
 
 function Host.startRuntime(scheduler, performance)
@@ -1027,7 +1006,7 @@ local workDefinition = {
     },
     downtimeFields = {
         name = true, label = true, family = true, place = true, pose = true,
-        durationMs = true, cooldownMs = true, candidate = true, finish = true,
+        durationMs = true, cooldownMs = true, candidate = true, finish = true, priority = true,
     },
     validName = function(name) return SC.StableValue.isAddonName(name) end,
     validTime = function(value, minimum, maximum)
@@ -1053,9 +1032,7 @@ local workDefinition = {
     end,
 }
 
--- API 1.4 adds priority; SCDowntime holds each level's fixed score.
-workDefinition.downtimeFields14 = { priority = true }
-for field in pairs(workDefinition.downtimeFields) do workDefinition.downtimeFields14[field] = true end
+-- SCDowntime holds each priority level's fixed score.
 workDefinition.downtimePriorities = { low = true, normal = true, high = true }
 
 local function registerJob(record, definition)
@@ -1124,8 +1101,7 @@ local function registerDowntime(record, definition)
     if type(definition) ~= "table" or getmetatable(definition) ~= nil then
         return refuse(nil, "definition", "must be a plain table")
     end
-    local field = unexpectedField(definition,
-        Host.isPublic14(record) and workDefinition.downtimeFields14 or workDefinition.downtimeFields)
+    local field = unexpectedField(definition, workDefinition.downtimeFields)
     if field then return refuse(nil, field, "is not a downtime field") end
     local name = definition.name
     if not workDefinition.validName(name) then
@@ -1224,7 +1200,7 @@ local function registerFolk(record, definition)
     local translationChecks = {}
     local entry, why, path, rule = SC.FolkDefinition.copy(definition, record.id, function(value, maximumBytes, field)
         return registrationText(value, maximumBytes, field, translationChecks)
-    end, { dialogue = Host.isPublic14(record), api14 = Host.isPublic14(record) })
+    end)
     if not entry then return fieldFailure(record.id, false, why or "folk_definition_invalid", path, rule) end
     if record.folkIds and record.folkIds[entry.id] then
         return fieldFailure(record.id, false, "folk_name_taken", "name", "is already queued")
@@ -1240,7 +1216,7 @@ local function registerFolk(record, definition)
     return true
 end
 
--- lf.groups.define (API 1.4): an add-on household (0.27.469) or bandit camp
+-- lf.groups.define: an add-on household (0.27.469) or bandit camp
 -- (0.27.470), bound at seal (SCAddonGroups) and made once per world.
 local function registerGroup(record, definition)
     local allowed, reason = Host.registrationAllowed()
@@ -1321,48 +1297,44 @@ function API.addon(definition)
         supplies = { define = function(specification) return registerSupply(record, specification) end },
         folk = { define = function(specification) return registerFolk(record, specification) end },
     }
-    if Host.isPublic14(record) then
-        handle.inventory = inventoryHandle(record)
-        handle.places = placesHandle(record)
-        handle.quests = questHandle(record)
-        handle.notes = {
-            define = function(value)
-                if not SC.ApiNotes then require "SCApiNotes" end
-                return SC.ApiNotes.define(record, value)
-            end,
-            create = function(name)
-                if not SC.ApiNotes then require "SCApiNotes" end
-                return SC.ApiNotes.call(record, "createKey", name)
-            end,
-            readAt = function(name)
-                if not SC.ApiNotes then require "SCApiNotes" end
-                return SC.ApiNotes.call(record, "readAt", name)
-            end,
-        }
-        handle.dialogue = dialogueHandle(record)
-        handle.player = playerHandle(record)
-        handle.folk.get = function(name) return folkGet(record, name) end
-        handle.groups = {
-            define = function(specification) return registerGroup(record, specification) end,
-            get = function(name) return groupGet(record, name) end,
-            place = function(name, id)
-                if SC.ApiGroups then return SC.ApiGroups.place(record, name, id) end
-                return false, "api_unavailable"
-            end,
-        }
-        addCompanionControl(handle.companions, record)
-        require "SCApiNpcDefinitions"
-        SC.ApiNpcDefinitions.install(handle, record)
-        require "SCApiScenarioDefinitions"
-        SC.ApiScenarioDefinitions.install(handle, record)
-    end
-    if Host.isPublic13(record) then
-        require "SCApiPersonDefinitions13"
-        require "SCApiWorkDefinitions"
-        SC.ApiPersonDefinitions13.install(handle, record)
-        SC.ApiWorkDefinitions.install(handle, record)
-    end
-    if Host.isPublic14(record) and handle.people then addEscorts(handle.people, record) end
+    handle.inventory = inventoryHandle(record)
+    handle.places = placesHandle(record)
+    handle.quests = questHandle(record)
+    handle.notes = {
+        define = function(value)
+            if not SC.ApiNotes then require "SCApiNotes" end
+            return SC.ApiNotes.define(record, value)
+        end,
+        create = function(name)
+            if not SC.ApiNotes then require "SCApiNotes" end
+            return SC.ApiNotes.call(record, "createKey", name)
+        end,
+        readAt = function(name)
+            if not SC.ApiNotes then require "SCApiNotes" end
+            return SC.ApiNotes.call(record, "readAt", name)
+        end,
+    }
+    handle.dialogue = dialogueHandle(record)
+    handle.player = playerHandle(record)
+    handle.folk.get = function(name) return folkGet(record, name) end
+    handle.groups = {
+        define = function(specification) return registerGroup(record, specification) end,
+        get = function(name) return groupGet(record, name) end,
+        place = function(name, id)
+            if SC.ApiGroups then return SC.ApiGroups.place(record, name, id) end
+            return false, "api_unavailable"
+        end,
+    }
+    addCompanionControl(handle.companions, record)
+    if not SC.ApiNpcDefinitions then require "SCApiNpcDefinitions" end
+    SC.ApiNpcDefinitions.install(handle, record)
+    if not SC.ApiScenarioDefinitions then require "SCApiScenarioDefinitions" end
+    SC.ApiScenarioDefinitions.install(handle, record)
+    if not SC.ApiPersonDefinitions13 then require "SCApiPersonDefinitions13" end
+    if not SC.ApiWorkDefinitions then require "SCApiWorkDefinitions" end
+    SC.ApiPersonDefinitions13.install(handle, record)
+    SC.ApiWorkDefinitions.install(handle, record)
+    addEscorts(handle.people, record)
     Definitions.install(record, handle)
     return handle
 end
@@ -1384,7 +1356,7 @@ end
 
 function Host.placeOwnerPresent(owner)
     local record = records[owner]
-    return record ~= nil and Host.isPublic14(record) and Host.isActive(record)
+    return record ~= nil and Host.isActive(record)
         and not Host.disabledReason(record, "places")
 end
 
@@ -1403,8 +1375,7 @@ end
 
 function Host.disabledReason(record, surface)
     return record.disabled.all or record.disabled[surface]
-        or (record.disabled.workDefinitions and Definitions.workKind(surface)
-            and Host.isPublic14(record) and record.disabled.workDefinitions) or nil
+        or (Definitions.workKind(surface) and record.disabled.workDefinitions) or nil
 end
 
 function Host.disable(record, surface, reason)

@@ -3131,7 +3131,7 @@ end
 
 local AddonActivity = {}
 
--- The levels of downtime.define's priority (API 1.4; user, 2026-12-26).
+-- The levels of downtime.define's priority (user, 2026-12-26).
 -- low: above idle sitting (12 to 13), below LF's small camp tasks. normal:
 -- also without the field. high: above TV and ordinary reading (up to 38),
 -- below everything a resident needs: washing gear (from 40), resting on the

@@ -34,7 +34,7 @@ Events = {
     OnFillInventoryObjectContextMenu = { Add = function(callback) T.menu = callback end },
 }
 local API = {
-    supports = function(version) assert(version == "1.3"); return true end,
+    supports = function(version) assert(version == "1.0"); return true end,
     addon = function(descriptor)
         T.descriptor = descriptor
         return {

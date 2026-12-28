@@ -20,7 +20,7 @@ Use the [table of actions that take time](../api/timing.md#actions-that-take-tim
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.mabel", name = "Wait for Mabel", version = "1.0", api = "1.4",
+    id = "yourname.mabel", name = "Wait for Mabel", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Mabel] " .. tostring(reason)) end
 

@@ -43,7 +43,7 @@ end
 
 -- Copy and validate at admission. Restore can check shape before the camp has
 -- been published. The executor always rechecks live reach before moving.
-local function copySteps(steps, requireReach, moveName, allowEmote)
+local function copySteps(steps, requireReach, moveName)
     if type(steps) ~= "table" or getmetatable(steps) ~= nil then return nil, "invalid_steps" end
     local count = 0
     for key in pairs(steps) do
@@ -57,7 +57,7 @@ local function copySteps(steps, requireReach, moveName, allowEmote)
         local step = steps[index]
         local name = type(step) == "table" and getmetatable(step) == nil and step[1] or nil
         local keys = name == moveName and moveKeys or stepKeys[name]
-        if not keys or name == "emote" and not allowEmote then return nil, "invalid_steps" end
+        if not keys then return nil, "invalid_steps" end
         for key in pairs(step) do
             if not keys[key] then return nil, "invalid_steps" end
         end
@@ -90,13 +90,12 @@ local function copySteps(steps, requireReach, moveName, allowEmote)
 end
 
 function Steps.copy(steps, requireReach)
-    return copySteps(steps, requireReach, "moveTo", true)
+    return copySteps(steps, requireReach, "moveTo")
 end
 
--- API 1.4 plans may add { "emote", name } steps.
-function Steps.copyPlan(steps, allowEmote)
+function Steps.copyPlan(steps)
     -- The public token changes independently of stored plans and their runner.
-    return copySteps(steps, true, "move_to", allowEmote == true)
+    return copySteps(steps, true, "move_to")
 end
 
 -- This is wired only by LF's API adapter. A step never executes add-on code.

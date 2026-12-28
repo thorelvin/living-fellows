@@ -127,7 +127,7 @@ check(D.cancel(unobserved, "command") and not scheduled and #received == 0,
     "unobserved stock work schedules no event task")
 rows[#rows + 1] = "sc-unobserved\tno-events"
 
-local author = assert(SC.API.addon({ id = "activity.fixture", name = "Activity fixture", version = "1", api = "1.1" }))
+local author = assert(SC.API.addon({ id = "activity.fixture", name = "Activity fixture", version = "1", api = "1.0" }))
 for _, name in ipairs({ "started", "finished" }) do
     local captured = name
     assert(author.events.on("activity." .. name, function(data)

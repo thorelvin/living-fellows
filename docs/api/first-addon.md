@@ -4,11 +4,13 @@
 
 Copy the [Lua starter folder](../../addons/templates/lua-starter) into the game's local mods directory. Rename the folder and change `name` and `id` in `42/mod.info`. Keep `require=\LivingFellows`. Give the Lua file a unique name and change the add-on ID in the script to one you control. Enable both mods on a Build 42 single-player save.
 
-The starter prints the name of a companion after they join. Start a save and recruit someone to try it. Check the console for a line starting with your add-on's display name. Set `api = "1.4"` in your copy for the recipes below and the [Companion Log walkthrough](../modding-guide/02-first-addon.md). The `api` field declares the lowest API version your add-on needs. The linked starter and the API 1.0 samples still declare 1.0 to check that it works.
+Declare `api = "1.0"` for the initial release. Future minor releases will remain backward-compatible.
+
+The starter prints the name of each recruit and saves the largest party it has seen in the world. Look for `[Companion Starter]` in `console.txt`. Follow the [Companion Log walkthrough](../modding-guide/02-first-addon.md) to build the same add-on under your own name and check the saved count.
 
 ## Recipes
 
-- **Remember a count.** Use `lf.save.data` to keep a small table. Update it when the operation completes. The [finished Companion Log](../modding-guide/13-saving.md) shows how to read and update a saved value.
+- **Remember a count.** Use `lf.save.data` to keep a small table. Update it when the operation completes. See [how Companion Log saves its peak](../modding-guide/13-saving.md).
 - **Add a companion line.** Register `lf.voice.define` at file load and keep the returned topic. Call `lf.voice.say(companionId, topic)` from an in-world event or a bounded background task.
 - **Bring a named visitor.** Call `lf.people.spawn` after `game.ready`. Use `spawn.finished` or `lf.people.spawnStatus(request)` for the outcome and the exact ID on success. [People guide](people.md)
 - **Place an order in a ground menu.** Define the order, behavior and timed action at file load. Let the order return a plain intent. Let the behavior read that intent and offer a qualified timed action. Submit the stock action once from its `start` callback. [Hold the Doorway](../../addons/examples/hold-the-doorway)

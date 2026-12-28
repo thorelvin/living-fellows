@@ -87,7 +87,7 @@ local templateDefinition = {
         "Use the global Folk start day.", true),
     recruitedVoice = field("string", "Dialogue style carried into ordinary companion life.",
         "No dedicated speech preference.", true),
-    placed = field("table", "API 1.4 placed home: x, y, z, radius, and optional protect and clear.",
+    placed = field("table", "Placed home: x, y, z, radius, and optional protect and clear.",
         "None: the Folk joins the random pool.", true),
 }
 

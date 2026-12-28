@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4's item exchange on real inventories: one
+-- Disposable clone only. API 1.0's item exchange on real inventories: one
 -- fresh companion beside the player, a real two-way exchange of exact
 -- objects, a repeated receipt, and an exchange whose rollback is forced to
 -- stay unverified so its items wait in recovery. The stage saves the world

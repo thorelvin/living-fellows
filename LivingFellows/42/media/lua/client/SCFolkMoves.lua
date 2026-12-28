@@ -10,7 +10,7 @@ local ROOM_OFFSETS = {
     { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 },
 }
 local LANDMARK_OFFSETS = { { 0, 0 }, { 3, 0 }, { 0, 3 }, { -3, 0 }, { 0, -3 } }
--- API 1.4 route style (Q6c). A leg has the time limit of an add-on's moveTo
+-- Route style (Q6c). A leg has the time limit of an add-on's moveTo
 -- leg; a stop's line is heard within 16 m on the same floor, at most once
 -- every 10 game minutes per stop (user, 2026-12-24). After 5 s without an
 -- update (a fight, a talk) the round goes on from the nearest point; with

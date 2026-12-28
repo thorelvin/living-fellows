@@ -20,11 +20,10 @@ local function expectRefusal(handle, definition, expected, expectedPath)
         "expected " .. expected .. " at " .. tostring(expectedPath) .. ", received " .. tostring(reason) .. " at " .. tostring(path))
 end
 
-assert(API.supports("1.2") and API.supports("1.0") and API.supports("1.1") and API.supports("1.2"),
-    "Search requires API 1.2 while retaining earlier handles")
-local zeta = addOn("zeta.example", "1.2")
-local alpha = addOn("alpha.example", "1.2")
-local legacy = addOn("legacy.example", "1.1")
+assert(API.supports("1.0"), "Search is available in the first release")
+local zeta = addOn("zeta.example", "1.0")
+local alpha = addOn("alpha.example", "1.0")
+local legacy = addOn("legacy.example", "1.0")
 assert(type(legacy.supplies.define) == "function" and legacy.trips == nil, "approved Search handle")
 
 expectRefusal(alpha, false, "supply_definition_invalid")

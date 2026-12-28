@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.folk.get over the real Folk records (0.27.464), through the
+-- API 1.0 lf.folk.get over the real Folk records (0.27.464), through the
 -- add-on kit's install, removal and reinstall: every state, the ending a
 -- joined companion's departure or death writes, the add-on's own stage
 -- after Living Fellows retires the story, and an add-on Folk's first
@@ -101,7 +101,7 @@ U.isClearActorSpawnSquare = function(square) return square == tile end
 U.say = function() return true end
 SC.Config._setForTests("factionRecruitmentEnabled", true)
 local canRecruit = Oddballs.canRecruit
--- The 1.3 recruitment-person rule needs a live actor; it has its own tests.
+-- The recruitment-person rule needs a live actor; it has its own tests.
 Oddballs.canRecruit = function(group)
     local story = group and group.oddball
     if story and string.sub(story.id, 1, #prefix) == prefix then return true end

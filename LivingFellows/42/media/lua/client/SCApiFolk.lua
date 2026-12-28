@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.folk.get: the saved state of one of the add-on's own Folk, read
+-- lf.folk.get: the saved state of one of the add-on's own Folk, read
 -- by its local name (SCAddonFolk.status). Built-in Folk and other add-ons'
 -- Folk are never readable.
 local SC = LivingFellows
@@ -9,7 +9,7 @@ SC.ApiFolk = Api
 
 function Api.get(record, name)
     local folk = SC.AddonFolk
-    if not (Host.isPublic14(record) and Host.isActive(record)) or Host.disabledReason(record, "folk")
+    if not Host.isActive(record) or Host.disabledReason(record, "folk")
         or not folk then
         return nil, "api_unavailable"
     end

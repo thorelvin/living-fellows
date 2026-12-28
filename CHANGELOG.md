@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.493 - Add-on API
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The Living Fellows add-on API is 1.0.
+
 ## 0.27.492 - Modding guide and API limits
 
 Bridge protocol 42.22-isocompanion-41.

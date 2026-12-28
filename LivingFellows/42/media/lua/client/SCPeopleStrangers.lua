@@ -152,7 +152,7 @@ function Strangers.canRecruit(record)
     local state = settings[record.id]
     if terminal[record.id] or state and state.removalActor or record.personLeaving == true
         or record.runtime and record.runtime.removalPending then return false end
-    -- A robber in an add-on's standoff (API 1.4) is not recruited.
+    -- A robber in an add-on's standoff is not recruited.
     if SC.AddonStandoff and SC.AddonStandoff.holds(record) then return false end
     if not record.personRecruitGuarded then return true end
     if state and state.checking then return false end
@@ -199,7 +199,7 @@ local function folkSource(record, group)
     local folk = group and group.oddball and group.oddball.id
     local owner = Strangers.folkOwner(folk)
     if owner then return owner, folk end
-    -- An unrecruited member of an add-on household (API 1.4 lf.groups.define).
+    -- An unrecruited member of an add-on household (lf.groups.define).
     local household = group and type(group.addon) == "table" and group.addon.id
     owner = Strangers.folkOwner(household)
     if owner then return owner end
@@ -252,7 +252,7 @@ function Strangers.noteDeath(record)
 end
 
 -- reason: addon_missing (the default), or for an add-on group's member
--- captured or departed (API 1.4, 0.27.470).
+-- captured or departed (0.27.470).
 function Strangers.noteFolkLeft(group, actorIds, reason)
     for _, id in ipairs(actorIds) do
         local record = { id = id }
@@ -337,7 +337,7 @@ function Strangers.expire(record, player, current)
     return Strangers.retryDeparture(record)
 end
 
--- API 1.4 lf.people.leave: the add-on's own stranger walks away from the
+-- lf.people.leave: the add-on's own stranger walks away from the
 -- player (SCEncounter) and is removed once unseen, as a stay that ended.
 local function talking(record)
     local positioning = SC.Positioning
@@ -382,7 +382,7 @@ function Strangers.notePendingLeft(record, reason)
 end
 
 function Strangers.recruited(record)
-    -- A captured bandit from an add-on's camp joins (API 1.4, 0.27.470).
+    -- A captured bandit from an add-on's camp joins (0.27.470).
     if record and record.formerBandit ~= nil and SC.AddonGroups then SC.AddonGroups.notePrisonerJoined(record.id) end
     if record and customOwner(record.source) and record.personStayUntil ~= nil then
         settings[record.id] = nil

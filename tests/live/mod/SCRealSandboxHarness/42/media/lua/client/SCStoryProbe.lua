@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Disposable camp clone. API 1.4 scenes, lines and memories (0.27.485) in the
+-- Disposable camp clone. API 1.0 scenes, lines and memories (0.27.485) in the
 -- real game, used as a story add-on would. stage: brings two companions
 -- together, adds a stranger, plays a scene and measures who faces whom, ends
 -- six more scenes (stopped, player away, an order, a group order, a zombie, the
@@ -32,9 +32,9 @@ local lf, saved, why, rival
 local spoken, thoughts, emotes, order = {}, {}, {}, {}
 if mode == "stage" or mode == "resume" then
     local SC = LivingFellows
-    lf, why = SC.API.addon({ id = "live.story", name = "Story probe", version = "1", api = "1.4" })
+    lf, why = SC.API.addon({ id = "live.story", name = "Story probe", version = "1", api = "1.0" })
     if lf then
-        rival = SC.API.addon({ id = "live.rival", name = "Story probe rival", version = "1", api = "1.4" })
+        rival = SC.API.addon({ id = "live.rival", name = "Story probe rival", version = "1", api = "1.0" })
         saved, why = lf.save.data({ first = "", second = "", handle = "" })
         lf.events.on("scene.finished", function(data) order[#order + 1] = "event " .. data.outcome end)
         -- Pass-through observers: what was really said, thought and played.

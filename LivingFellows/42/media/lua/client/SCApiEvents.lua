@@ -176,9 +176,9 @@ local function membersCopy(source)
 end
 
 local personEvents = { ["person.left"] = true, ["person.died"] = true, ["spawn.finished"] = true }
--- addon_leave: the add-on sent its stranger away (API 1.4 lf.people.leave);
+-- addon_leave: the add-on sent its stranger away (lf.people.leave);
 -- captured, departed: an add-on group's member was taken prisoner or sent
--- away by LF's story (API 1.4, 0.27.470).
+-- away by LF's story (0.27.470).
 local LEFT_REASONS = { stay_ended = true, addon_missing = true, addon_leave = true, captured = true, departed = true }
 local tiers = { cautious = true, ally = true, trusted = true, close = true, family = true }
 
@@ -290,7 +290,7 @@ end
 
 local escortOutcomes = { arrived = true, died = true, abandoned = true, timed_out = true, interrupted = true }
 
--- A stop's line or conversation (API 1.4): both absent, or talk with a
+-- A stop's line or conversation: both absent, or talk with a
 -- reason only when it was skipped.
 local TALK = { said = true, opened = true, skipped = true }
 local function talkFields(source, copy)
@@ -437,7 +437,7 @@ local function worldAgeHours()
     if okay and SC.StableValue.isFinite(hours) and hours >= 0 then return hours end
 end
 
--- API 1.4 adds per-add-on facts to game.ready; earlier versions keep {}.
+-- Each listener gets the first-load flag for its own add-on.
 local function addReadyFacts(data, entry, record)
     data.firstLoad = entry.ready ~= nil and entry.ready[record.id] == true
     data.worldAgeHours = worldAgeHours()
@@ -516,13 +516,10 @@ local function deliver(_, remaining)
             if entry.cursor > #entry.targets then pop() end
             if entry.channel.byId[target.record.id] == target and Host.isActive(target.record) then
                 local data = copyPayload(entry.name, entry.data)
-                if target.public13 and entry.additions then
+                if entry.additions then
                     for field, value in pairs(entry.additions) do data[field] = value end
-                elseif not target.public13 and entry.name == "order.changed" then
-                    if SC.StableValue.isAddonKind(data.order) then data.order = "other" end
-                    if SC.StableValue.isAddonKind(data.previous) then data.previous = "other" end
                 end
-                if target.public14 and entry.name == "game.ready" then addReadyFacts(data, entry, target.record) end
+                if entry.name == "game.ready" then addReadyFacts(data, entry, target.record) end
                 Host.guard(target.record, "events", entry.name, target.callback, data)
             end
         end
@@ -663,8 +660,7 @@ local function attach(record, name, callback)
         listeners[name] = channel
     end
     if callback then
-        channel.byId[record.id] = { record = record, callback = callback,
-            public13 = Host.isPublic13(record), public14 = Host.isPublic14(record) }
+        channel.byId[record.id] = { record = record, callback = callback }
     else
         channel.byId[record.id] = nil
     end

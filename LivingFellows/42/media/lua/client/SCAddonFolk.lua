@@ -114,7 +114,7 @@ local function homeOnMap(home)
 end
 
 local clothingStylesById = {}
--- API 1.4: background, skills and starting relationship, for the person's
+-- Background, skills and starting relationship, for the person's
 -- first creation (SCFactions profileFor).
 local startById = {}
 
@@ -146,20 +146,19 @@ local function recruitmentPerson(group, id)
 end
 
 -- conversations: the API's dialogue side (readiness, open), for menu
--- choices that open one of the add-on's conversations (API 1.4).
-function AddonFolk.binder(guard, isPublic13, conversations, isPublic14)
+-- choices that open one of the add-on's conversations.
+function AddonFolk.binder(guard, conversations)
     return function(record, definition)
         local id = definition.id
-        local resolveNote
-        if isPublic14 and isPublic14(record) then
-            resolveNote = function(name) return SC.Notes and SC.Notes.reference(record.id, name) end
-            for index, entry in ipairs(definition.kit) do
-                if type(entry) == "table" then
-                    local key = resolveNote(entry.note)
-                    if not key then return false, "folk_definition_invalid", "kit[" .. index .. "]",
-                        "must name a ready note from this add-on" end
-                    definition.kit[index] = key
-                end
+        local function resolveNote(name)
+            return SC.Notes and SC.Notes.reference(record.id, name)
+        end
+        for index, entry in ipairs(definition.kit) do
+            if type(entry) == "table" then
+                local key = resolveNote(entry.note)
+                if not key then return false, "folk_definition_invalid", "kit[" .. index .. "]",
+                    "must name a ready note from this add-on" end
+                definition.kit[index] = key
             end
         end
         local home = definition.placed
@@ -200,8 +199,7 @@ function AddonFolk.binder(guard, isPublic13, conversations, isPublic14)
         for _, choice in ipairs(definition.menu) do choices[choice.id] = choice end
         local nextGreeting = setmetatable({}, { __mode = "k" })
         local behavior = { siteFor = moves.siteFor }
-        local useRecruitmentPerson = isPublic13 and isPublic13(record)
-        local checkingRecruitment = useRecruitmentPerson and setmetatable({}, { __mode = "k" })
+        local checkingRecruitment = setmetatable({}, { __mode = "k" })
 
         local function allows(choice, story, group)
             if not choice.enabled then return true end
@@ -222,10 +220,6 @@ function AddonFolk.binder(guard, isPublic13, conversations, isPublic14)
         function behavior.canRecruit(group)
             local story = activeStory(group, id)
             if not story or not definition.canRecruit or SC.FolkExchange.blocked(group) then return false end
-            if not useRecruitmentPerson then
-                local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, snapshot(story))
-                return ok and allowed == true
-            end
             local companion, actor = recruitmentPerson(group, id)
             if not companion or checkingRecruitment[story] then return false end
             local arguments = snapshot(story)
@@ -240,7 +234,7 @@ function AddonFolk.binder(guard, isPublic13, conversations, isPublic14)
             return current == companion and currentActor == actor
         end
 
-        -- A conversation choice (API 1.4) is listed while its conversation is
+        -- A conversation choice is listed while its conversation is
         -- bound, and enabled only while it could open now.
         local function conversation(choice, actor)
             local dialogue = SC.AddonDialogue
@@ -345,7 +339,7 @@ function AddonFolk.binder(guard, isPublic13, conversations, isPublic14)
     end
 end
 
--- lf.folk.get (API 1.4). Built from the saved Folk record alone: whether
+-- lf.folk.get. Built from the saved Folk record alone: whether
 -- the Folk has appeared, how its story ended, and its group. Nothing is
 -- scanned, and the caller gets a fresh copy.
 local LEFT = { left = true, addon_missing = true }

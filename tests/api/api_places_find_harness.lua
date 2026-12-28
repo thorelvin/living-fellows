@@ -2,10 +2,6 @@
 local W, SC = LFPlaceTest, LivingFellows
 local addon = W.addon("places.find")
 local holder = W.addon("places.holder")
-local old = W.addon("places.old", "1.3")
-assert(old.places == nil)
-local oldEvent, oldReason = old.events.on("place.found", function() end)
-assert(not oldEvent and oldReason == "event_not_public")
 do
     local host, warms, atReady, optional = SC.ApiHost, 0, nil, false
     local source, reachReady = SC.Factions.streetDataApi, host.save.reachReady
@@ -20,16 +16,13 @@ do
     assert(optional == true, "street warming must allow an immediate retry after a missing map")
     assert(atReady == 1, "the street source must be warm before the first ready callback")
 
-    -- The remaining 1.3 owner cannot use places. Neither can a disabled owner.
     local disabled = {}
     for _, record in ipairs(host.ordered()) do
-        if record.id ~= "places.old" then
-            disabled[#disabled + 1] = record
-            record.disabled.places = "addon_disabled"
-        end
+        disabled[#disabled + 1] = record
+        record.disabled.places = "addon_disabled"
     end
     host.startRuntime()
-    assert(warms == 1, "legacy and disabled owners must not warm the street source")
+    assert(warms == 1, "disabled owners must not warm the street source")
     for _, record in ipairs(disabled) do record.disabled.places = nil end
 
     SC.Factions.streetDataApi = function()

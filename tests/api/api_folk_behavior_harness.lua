@@ -7,7 +7,7 @@ fixture.locale = "PTBR"
 local room = { getName = function() return "garage" end }
 function tile:getRoom() return room end
 local point = { x = tile.x, y = tile.y, z = tile.z }
-local actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "u2-folk-actor" }
+local actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "sc-u2-folk-actor" }
 local data = { SC_Id = actor.id }
 function actor:getModData() return data end
 local player = { x = 101, y = 100, z = 0, square = tile }
@@ -26,9 +26,21 @@ U.say = function(speaker, line)
     spoken[#spoken + 1] = line
     return true
 end
-local byId, idOf = SC.Registry.byId, SC.Registry.idOf
+local byId, idOf, isActive = SC.Registry.byId, SC.Registry.idOf, SC.Registry.isActive
 SC.Registry.byId = function(id) return id == actor.id and record or byId(id) end
 SC.Registry.idOf = function(value) return value == actor and actor.id or idOf(value) end
+SC.Registry.isActive = function(value, id)
+    if value == actor or id == actor.id then return value == record.actor and id == record.id end
+    return isActive(value, id)
+end
+-- The mock actor bypasses spawning. Restore the real faction membership index
+-- so the recruitment guard can verify the same member before and after the call.
+local function linkMember(group)
+    local member = group.members[1]
+    member.actorId, record.factionId = actor.id, group.id
+    assert(F.restoreMemberFromRecruitment(group.id, member.key, actor.id, "fixture"))
+    assert(F.affiliation(record).member == member)
+end
 SC.Config._setForTests("factionRecruitmentEnabled", true)
 
 local template = assert(O.definition(prefix .. "post"))
@@ -40,9 +52,9 @@ local group = assert(F.createOddballGroup({
     house = { id = "folk-behavior-fixture-house", anchor = point, interior = { point },
         openings = {}, bounds = { x1 = 100, y1 = 100, x2 = 102, y2 = 102, z = 0 } },
 }, template))
-group.members[1].actorId = actor.id
+assert(not O.canRecruit(group) and fixture.recruit == 0, "an absent member reached canRecruit")
+linkMember(group)
 group.standing = "Wary"
-record.factionId = group.id
 record.identity = group.members[1].identity
 assert(record.identity.forename == "Fellow" and record.identity.nameText.forename.translate == "UI_FolkFixture_Mae")
 assert(F.displayName(group) == "Maia Fixture" and SC.Names.displayName(record, false) == "Maia Fixture",
@@ -64,7 +76,8 @@ assert(F.displayName(group) == "Mae Fixture" and SC.Names.displayName(record, fa
     "showing the same actor after a language change reused a name")
 fixture.locale = "PTBR"
 assert(group.oddball.stage == "unmet" and not O.canRecruit(group)
-    and group.oddball.stage == "unmet" and fixture.recruit == 1)
+    and group.oddball.stage == "unmet" and fixture.recruit == 1,
+    "the first recruitment check must see the exact unmet person once")
 
 -- An unseen visitor does not greet. The eventual greeting uses real Dialogue
 -- and does not advance its receipt twice.
@@ -187,7 +200,7 @@ assert(SC.Names.displayName({ identity = priorIdentity }, false) == "Past Save",
 fixture.locale, fixture.uninstalled = "PTBR", nil
 
 -- A second exact actor starts a trial, then the encounter goes missing.
-actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "u2-folk-orphan" }
+actor = { x = tile.x, y = tile.y, z = tile.z, square = tile, id = "sc-u2-folk-orphan" }
 data = { SC_Id = actor.id }
 function actor:getModData() return data end
 record = { id = actor.id, actor = actor, recruited = false }
@@ -196,7 +209,7 @@ local orphan = assert(F.createOddballGroup({
     house = { id = "folk-behavior-orphan-house", anchor = point, interior = { point },
         openings = {}, bounds = { x1 = 100, y1 = 100, x2 = 102, y2 = 102, z = 0 } },
 }, O.definition(prefix .. "pace")))
-orphan.members[1].actorId, record.factionId = actor.id, orphan.id
+linkMember(orphan)
 assert(O.storyAction(orphan.id, ":recruitment_ask", player) == true)
 assert(O.storyAction(orphan.id, ":recruitment_trial", player) == true and data.SC_FolkFacts == nil)
 local missing = O.isMissingAddon

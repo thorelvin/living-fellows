@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Add-on protections (API 1.4 lf.places.protect): a building, or one room in
+-- Add-on protections (lf.places.protect): a building, or one room in
 -- it, kept shut against zombies until the player comes within 12 m, for at
 -- most 7 game days. SCDoorProtection locks and strengthens the doors and
 -- windows; this owns the records, their limits, the pulse that ends them and
@@ -312,7 +312,7 @@ function Protect.begin(owner, position, scope, square, house, player, hours, fol
     return record.handle
 end
 
--- A placed Folk's home (API 1.4 protect option), started by SCPlacedSites
+-- A placed Folk's home (protect option), started by SCPlacedSites
 -- before the Folk's group claims the house. house is the Folk's descriptor;
 -- its anchor is the home square.
 function Protect.startHome(folk, owner, scope, house)

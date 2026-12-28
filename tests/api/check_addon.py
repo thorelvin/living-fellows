@@ -10,9 +10,9 @@ import sys
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "tests/source"))
 
-from custody_registrations import tokenize
+from custody_registrations import members, nesting, tokenize
 from test_config_contract import lua_string
-from test_api_surface import DESCRIPTOR, check_history, load_descriptor, published_surface
+from test_api_surface import DESCRIPTOR, PUBLIC_API, check_history, load_descriptor, published_surface
 
 
 PHASES = {"shared", "client", "server"}
@@ -33,11 +33,35 @@ def dependency_error(path):
     return None
 
 
+def declared_api(tokens, ends, start, bindings):
+    """Check literal declarations. The game checks computed manifests at registration."""
+    if (start < 2 or tokens[start - 1].text != "." or tokens[start].text != "addon"
+            or tokens[start - 2].text not in bindings or (start >= 3 and tokens[start - 3].text == ".")):
+        return
+    opening = start + 1
+    if opening < len(tokens) and tokens[opening].text == "(":
+        opening += 1
+    if opening >= len(tokens) or tokens[opening].text != "{":
+        return
+    for first, stop in members(tokens, ends, opening):
+        key = [token.text for token in tokens[first:stop - 1]]
+        if key == ["api", "="] or (len(key) == 4 and key[0] == "[" and key[2:] == ["]", "="]
+                                    and lua_string(tokens[first + 1]) == "api"):
+            literal = lua_string(tokens[stop - 1])
+            if literal is not None:
+                yield literal
+
+
 def inspect_source(path, relative):
     source = path.read_text(encoding="utf-8-sig")
     tokens = list(tokenize(source))
+    ends = nesting(tokens)
+    bindings = set()
     for index, token in enumerate(tokens):
         location = f"{relative}:{source.count(chr(10), 0, token.start) + 1}"
+        for required in declared_api(tokens, ends, index, bindings):
+            if required != PUBLIC_API:
+                yield f"{location}: unsupported add-on API {required!r}, expected {PUBLIC_API!r}"
         if token.kind == "name" and token.text in INTERNALS:
             yield f"{location}: use require \"LivingFellowsAPI\" instead of {token.text}"
         if token.kind in {"string", "long"} and lua_string(token) in INTERNALS:
@@ -52,6 +76,8 @@ def inspect_source(path, relative):
         if argument_index == len(tokens):
             continue
         module = lua_string(tokens[argument_index])
+        if module == "LivingFellowsAPI" and index >= 2 and tokens[index - 1].text == "=":
+            bindings.add(tokens[index - 2].text)
         if module and module.replace("\\", "/").rsplit("/", 1)[-1].upper().startswith("SC"):
             yield f"{location}: internal require {module!r}"
 

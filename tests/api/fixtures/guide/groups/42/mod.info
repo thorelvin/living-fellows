@@ -1,0 +1,4 @@
+name=Groups
+id=LFGuideGroups
+description=Living Fellows API 1.0 author kit fixture
+require=\LivingFellows

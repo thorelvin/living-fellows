@@ -38,7 +38,7 @@ local tasks = {
 }
 host.startRuntime(tasks)
 local function listen(id)
-    return assert(SC.API.addon { id = id, name = id, version = "1.0", api = "1.2" })
+    return assert(SC.API.addon { id = id, name = id, version = "1.0", api = "1.0" })
 end
 
 local first = listen("fixture.first")

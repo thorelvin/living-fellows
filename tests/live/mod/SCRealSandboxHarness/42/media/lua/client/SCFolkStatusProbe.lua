@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 Folk start and status (0.27.464) in the real
+-- Disposable clone only. API 1.0 Folk start and status (0.27.464) in the real
 -- game. When the run's config asks for this probe, a test add-on registers on
--- API 1.4 as the game loads and defines a Folk with a background, two
+-- API 1.0 as the game loads and defines a Folk with a background, two
 -- skills and a starting trust and bond. The probe places that Folk near the
 -- player and reads the real body: its profession, its perk levels and its
 -- trust and bond. lf.folk.get reads the Folk waiting, then active with its
@@ -36,9 +36,9 @@ end
 local addon, registerFailure, defined, defineWhy, definePath
 if configured("folk_status_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
+            { id = "live.probe", name = "Live probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
         if addon then

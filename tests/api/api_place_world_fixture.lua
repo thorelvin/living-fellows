@@ -201,7 +201,7 @@ ModData = {
 
 SC.State = SC.State or {}
 function W.addon(id, api)
-    return assert(SC.API.addon { id = id, name = id, version = "1", api = api or "1.4" })
+    return assert(SC.API.addon { id = id, name = id, version = "1", api = api or "1.0" })
 end
 
 function W.start()

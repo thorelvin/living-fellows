@@ -67,10 +67,10 @@ local catalog = {
         diagnostic = "companion-life", resetWhenAbsent = true },
     { ownerKey = "People", field = "people", depth = 9, entries = 8192,
         diagnostic = "people", resetWhenAbsent = true },
-    -- An add-on's protected buildings (API 1.4 lf.places.protect).
+    -- An add-on's protected buildings (lf.places.protect).
     { ownerKey = "PlaceProtection", field = "doorProtection", depth = 6, entries = 40960,
         diagnostic = "door-protection", resetWhenAbsent = true },
-    -- Which add-on groups have appeared (API 1.4 lf.groups.define).
+    -- Which add-on groups have appeared (lf.groups.define).
     { ownerKey = "AddonGroups", field = "addonGroups", depth = 3, entries = 1024,
         diagnostic = "addon-groups", resetWhenAbsent = true },
 }

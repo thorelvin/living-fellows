@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4's companion control on a real companion:
+-- Disposable clone only. API 1.0's companion control on a real companion:
 -- built-in orders, a stock emote, a move refused without touching the current
 -- order, a real move to native arrival, a move interrupted by a player order,
 -- a three-stop route with a wait and a wave, and a loop ended by stopMove.

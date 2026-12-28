@@ -7,7 +7,7 @@ Define a conversation while Lua loads. Each choice goes to a named node or close
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.conversations", name = "Back Road", version = "1.0", api = "1.4",
+    id = "example.conversations", name = "Back Road", version = "1.0", api = "1.0",
 })
 
 assert(lf.dialogue.define {
@@ -44,4 +44,4 @@ Use either `say` or `dialogue` at a companion route stop or an escort arrival. A
 
 [The Last Nurse](../../addons/examples/the-last-nurse) shows how to turn an author's question and replies into a conversation that opens recruitment.
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/conversations/42/media/lua/shared/LFGuideConversations.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/conversations/42/media/lua/shared/LFGuideConversations.lua) · [API reference](reference.md)

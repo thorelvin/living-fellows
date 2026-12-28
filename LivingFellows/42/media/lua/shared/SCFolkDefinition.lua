@@ -13,9 +13,6 @@ local fields = {
     moves = true, kit = true, lines = true, menu = true, canRecruit = true,
     skills = true, relationship = true, protect = true, clear = true, route = true,
 }
--- skills, relationship, protect, clear, route, identity.background, where.at
--- and moves = "route" need API 1.4.
-local api14Fields = { skills = true, relationship = true, protect = true, clear = true, route = true }
 local identityFields = { forename = true, surname = true, gender = true, personality = true, background = true }
 local relationshipFields = { trust = true, bond = true }
 local appearanceFields = { outfit = true, clothes = true }
@@ -254,10 +251,9 @@ local function wholeBetween(value, lower, upper)
     return Stable.isFinite(value) and value >= lower and value <= upper and value == math.floor(value)
 end
 
--- API 1.4 placed Folk: a fixed home square and how far the Folk's home
+-- Placed Folk: a fixed home square and how far the Folk's home
 -- reaches (where they may appear, and how far they chase).
-local function copyHome(where, moves, api14)
-    if not api14 then return reject("where.at", "needs API 1.4") end
+local function copyHome(where, moves)
     if moves ~= "post" and moves ~= "pace" and moves ~= "route" then
         return reject("where.at", "takes the post, pace or route movement style")
     end
@@ -278,7 +274,7 @@ local function copyHome(where, moves, api14)
     return { at = { x = at.x, y = at.y, z = at.z }, radius = radius }
 end
 
-local function copyPlacement(where, moves, api14)
+local function copyPlacement(where, moves)
     local okay, reason, path, rule = fieldsFit(where, placementFields, "where")
     if not okay then return nil, reason, path, rule end
     local shape, detail
@@ -289,7 +285,7 @@ local function copyPlacement(where, moves, api14)
         end
     end
     if not shape then return reject("where", "must specify exactly one placement selector") end
-    if shape == "at" then return copyHome(where, moves, api14) end
+    if shape == "at" then return copyHome(where, moves) end
     if moves == "route" then return reject("moves", "route needs where.at") end
     if where.radius ~= nil then return reject("where.radius", "needs where.at") end
     if moves == "landmark" or moves == "roadside" then
@@ -319,7 +315,7 @@ local function copyHours(value)
     return { from = value.from, to = value.to }
 end
 
--- API 1.4 route style: a fixed round of 2 to 16 points inside the home's
+-- Route style: a fixed round of 2 to 16 points inside the home's
 -- radius, each with an optional wait, emote and line (user, 2026-12-24). The
 -- emote name is checked against the game's emotes when the add-on binds.
 local function copyRoute(value, home, copyText)
@@ -374,11 +370,11 @@ function Definition.noteName(value)
     return value.note
 end
 
-local function copyKit(value, api14)
+local function copyKit(value)
     if value == nil then return {} end
     local seen = {}
     return copyList(value, "kit", 8, 0, function(entry, path)
-        local note = api14 and Definition.noteName(entry)
+        local note = Definition.noteName(entry)
         if note then
             local key = ":" .. note
             if seen[key] then return reject(path, "must not repeat a note") end
@@ -413,9 +409,8 @@ local function copyLines(value, copyText)
     return copy
 end
 
--- options.dialogue: the add-on is on API 1.4, so a choice may open one of
--- its conversations instead of running code.
-local function copyMenu(value, copyText, options)
+-- Each menu choice either opens one of the add-on's conversations or runs code.
+local function copyMenu(value, copyText)
     if value == nil then return {} end
     local seen = {}
     return copyList(value, "menu", 8, 0, function(choice, path)
@@ -430,7 +425,6 @@ local function copyMenu(value, copyText, options)
             return reject(path .. ".available", "must be a function")
         end
         if choice.dialogue ~= nil then
-            if not (options and options.dialogue) then return reject(path .. ".dialogue", "needs API 1.4") end
             if not Stable.isAddonName(choice.dialogue) then
                 return reject(path .. ".dialogue", "must name one of the add-on's conversations")
             end
@@ -444,28 +438,19 @@ local function copyMenu(value, copyText, options)
     end)
 end
 
-function Definition.copy(value, owner, copyText, options)
+function Definition.copy(value, owner, copyText)
     local okay, reason, path, rule = fieldsFit(value, fields)
     if not okay then return nil, reason, path, rule end
     if not Stable.isAddonName(value.name) then return reject("name", "must be a valid name") end
     if value.firstDay ~= nil and not whole(value.firstDay, math.huge) then
         return reject("firstDay", "must be a nonnegative whole world day")
     end
-    local api14 = options and options.api14 == true
     local moves = value.moves
-    if not (moves == "route" and api14)
-        and moves ~= "post" and moves ~= "pace" and moves ~= "roadside" and moves ~= "landmark" then
-        return reject("moves", api14 and "must be post, pace, route, roadside or landmark"
-            or "must be post, pace, roadside or landmark")
+    if moves ~= "post" and moves ~= "pace" and moves ~= "route" and moves ~= "roadside" and moves ~= "landmark" then
+        return reject("moves", "must be post, pace, route, roadside or landmark")
     end
     if value.canRecruit ~= nil and type(value.canRecruit) ~= "function" then
         return reject("canRecruit", "must be a function")
-    end
-    for field in pairs(api14Fields) do
-        if value[field] ~= nil and not api14 then return reject(field, "needs API 1.4") end
-    end
-    if plain(value.identity) and value.identity.background ~= nil and not api14 then
-        return reject("identity.background", "needs API 1.4")
     end
     local identity, identityReason, identityPath, identityRule = copyIdentity(value.identity, copyText)
     if not identity then return nil, identityReason, identityPath, identityRule end
@@ -484,7 +469,7 @@ function Definition.copy(value, owner, copyText, options)
     end
     local appearance, appearanceReason, appearancePath, appearanceRule = copyAppearance(value.appearance)
     if not appearance then return nil, appearanceReason, appearancePath, appearanceRule end
-    local where, whereReason, wherePath, whereRule = copyPlacement(value.where, moves, api14)
+    local where, whereReason, wherePath, whereRule = copyPlacement(value.where, moves)
     if not where then return nil, whereReason, wherePath, whereRule end
     local placed
     if where.at then
@@ -512,11 +497,11 @@ function Definition.copy(value, owner, copyText, options)
         route, routeReason, routePath, routeRule = copyRoute(value.route, placed, copyText)
         if not route then return nil, routeReason, routePath, routeRule end
     end
-    local kit, kitReason, kitPath, kitRule = copyKit(value.kit, api14)
+    local kit, kitReason, kitPath, kitRule = copyKit(value.kit)
     if not kit then return nil, kitReason, kitPath, kitRule end
     local lines, linesReason, linesPath, linesRule = copyLines(value.lines, copyText)
     if not lines then return nil, linesReason, linesPath, linesRule end
-    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu, copyText, options)
+    local menu, menuReason, menuPath, menuRule = copyMenu(value.menu, copyText)
     if not menu then return nil, menuReason, menuPath, menuRule end
 
     identity.outfit, identity.extras = appearance.outfit, appearance.extras

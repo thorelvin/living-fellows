@@ -54,9 +54,10 @@ assert(not F.missingName.isActive(), "add-on name refusal")
 disabled(F.missingName, "addon_disabled")
 assert(not F.failedSave.isActive(), "actual restore disabled the add-on")
 disabled(F.failedSave, "save_restore_failed")
-assert(F.legacy.definitions == nil and F.legacyReady
-    and SC.CampJobs.isAddonKind("fixture.f-definition-legacy:good"), "API 1.3 handle, event payload and binding")
-for field in pairs(F.legacyReady) do error("unexpected API 1.3 game.ready field: " .. field) end
+assert(F.legacy.definitions and F.legacyReady
+    and SC.CampJobs.isAddonKind("fixture.f-definition-legacy:good"), "second handle and binding")
+assert(type(F.legacyReady.firstLoad) == "boolean" and type(F.legacyReady.worldAgeHours) == "number",
+    "every add-on gets the game.ready facts")
 assert(#F.guideIssues == 65 and F.guideIssues[1].kind == "supplies"
     and F.guideIssues[1].name == "again", "the guide reports definition problems from game.ready")
 

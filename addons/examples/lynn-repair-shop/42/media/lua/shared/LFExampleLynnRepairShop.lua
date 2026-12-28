@@ -7,7 +7,7 @@ local lf, reason = api.addon {
     id = "example.lynn-repair",
     name = "Lynn's Repair Shop",
     version = "1.0.0",
-    api = "1.2",
+    api = "1.0",
 }
 if not lf then
     print("[Lynn's Repair Shop] " .. tostring(reason))

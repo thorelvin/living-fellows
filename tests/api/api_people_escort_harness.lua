@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q4d through the public facade, before 1.4 is published:
+-- API 1.0 step Q4d through the public facade, with all calls available:
 -- lf.people.escort / stopEscort / escortStatus with the owner-only
 -- escort.finished event. People, commands and place words are fakes with the
 -- shapes SCRegistry, SCCommands.beginEscort/endEscort, SCPeopleStrangers and
@@ -74,22 +74,17 @@ SC.Places.describe = function(point)
     return words[point.x .. ":" .. point.y]
 end
 
--- Add-ons: three on 1.4, one on 1.3.
-local one = assert(API.addon({ id = "es.one", name = "Escort one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "es.two", name = "Escort two", version = "1", api = "1.4" }))
-local three = assert(API.addon({ id = "es.three", name = "Escort three", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "es.old", name = "Escort old", version = "1", api = "1.3" }))
+-- Add-ons: three with the same API.
+local one = assert(API.addon({ id = "es.one", name = "Escort one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "es.two", name = "Escort two", version = "1", api = "1.0" }))
+local three = assert(API.addon({ id = "es.three", name = "Escort three", version = "1", api = "1.0" }))
 check(type(one.people.escort) == "function" and type(one.people.stopEscort) == "function"
     and type(one.people.escortStatus) == "function" and type(one.people.spawn) == "function",
-    "a 1.4 add-on has lf.people.escort, stopEscort and escortStatus beside the 1.3 calls")
-check(old.people.escort == nil and old.people.stopEscort == nil and old.people.escortStatus == nil,
-    "a 1.3 add-on has no escort calls")
+    "a 1.0 add-on has lf.people.escort, stopEscort and escortStatus alongside the other calls")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("escort.finished", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("escort.finished", function(data) heardTwo[#heardTwo + 1] = data end),
-    "a 1.4 add-on can listen to escort.finished")
-local oldListens, oldReason = old.events.on("escort.finished", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "a 1.0 add-on can listen to escort.finished")
 
 SC.State = SC.State or {}
 SC.State.active = false

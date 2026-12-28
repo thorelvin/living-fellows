@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 escorts. An add-on's own stranger follows the player as a companion
+-- Escorts. An add-on's own stranger follows the player as a companion
 -- on trial, so they ride along and fight with the squad, but the player and
 -- other add-ons cannot order, dismiss, equip or send them anywhere. The
 -- escort ends when both reach the spot (arrived), when the person dies, when
@@ -7,7 +7,7 @@
 -- or when the optional game-hour limit runs out (timed_out). Then the person
 -- is a stranger again, holding the spot where they stand, with a fresh stay.
 -- An arrived escort may end with a line (say) or one of the add-on's
--- conversations (dialogue), once the person is a stranger again (API 1.4).
+-- conversations (dialogue), once the person is a stranger again.
 -- The escort is saved with the person, and how it ended by SCAddonEndings;
 -- callbacks last one session.
 local SC = LivingFellows

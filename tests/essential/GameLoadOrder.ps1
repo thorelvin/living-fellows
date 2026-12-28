@@ -6,7 +6,7 @@ foreach ($path in [IO.File]::ReadLines((Join-Path $PSScriptRoot 'GameLuaOrder.tx
 }
 
 $script:ScFixtureAfter = @{
-    'api_voice_collect_harness.lua' = @('SCAddonText.lua')
+    'api_voice_collect_harness.lua' = @('SCApiWorkDefinitions.lua')
     'cleaning_mixtures_harness.lua' = @('SCCleaningSupplies.lua', 'SCNativeActions.lua')
     'gameplay_fixture.lua' = @('SCGameplayUtil.lua')
     'folk_meeting_fixture.lua' = @('SCGameplayUtil.lua')
@@ -108,6 +108,16 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         }
         if ($production.Name -cmatch '^(?:LivingFellowsAPI|SCAddonFolk)\.lua$') {
             'LivingFellows/42/media/lua/shared/SCFolkDefinition.lua'
+        }
+        # API.addon installs every definition surface, even in small registration fixtures.
+        if ($production.Name -contains 'LivingFellowsAPI.lua') {
+            'LivingFellows/42/media/lua/shared/SCGroupDefinition.lua'
+            'LivingFellows/42/media/lua/shared/SCApiDialogueDefinitions.lua'
+            'LivingFellows/42/media/lua/shared/SCApiNotes.lua'
+            'LivingFellows/42/media/lua/shared/SCApiNpcDefinitions.lua'
+            'LivingFellows/42/media/lua/shared/SCApiPersonDefinitions13.lua'
+            'LivingFellows/42/media/lua/shared/SCApiScenarioDefinitions.lua'
+            'LivingFellows/42/media/lua/shared/SCApiWorkDefinitions.lua'
         }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Persistence|FolkSaves)\.lua$') {
             'LivingFellows/42/media/lua/shared/SCStableValue.lua'

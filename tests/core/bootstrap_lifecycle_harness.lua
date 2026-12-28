@@ -20,9 +20,9 @@ do
     local savedOddballs = SC.Oddballs
     local folkBound, folkSealed, folkBoundAtSeal = false, false, false
     local savedBinder, folkConversations = SC.AddonFolk.binder, nil
-    SC.AddonFolk.binder = function(guard, isPublic13, conversations)
+    SC.AddonFolk.binder = function(guard, conversations)
         folkConversations = conversations
-        return savedBinder(guard, isPublic13, conversations)
+        return savedBinder(guard, conversations)
     end
     local savedGroupsBinder, groupsBinders = SC.AddonGroups.binder, 0
     SC.AddonGroups.binder = function(spawnRule)
@@ -90,9 +90,9 @@ do
         "next world's report clears old teardown and retains its own startup failure")
     check(SC.ApiDialogue ~= nil and folkConversations == SC.ApiDialogue,
         "Folk menu choices are given the API's conversation side")
-    check(groupsBinders == 1, "add-on households are bound at the seal (API 1.4): " .. groupsBinders)
+    check(groupsBinders == 1, "add-on households are bound at the seal: " .. groupsBinders)
     check(answerStore and type(answerStore.read) == "function" and type(answerStore.write) == "function"
-        and storyOwner == SC.ApiHost.peopleOwnerPresent, "story starts are given the save slot for the answer (API 1.4)")
+        and storyOwner == SC.ApiHost.peopleOwnerPresent, "story starts are given the save slot for the answer")
     SC.Scenarios.bindHost = savedScenariosBind
     SC.AddonFolk.binder = savedBinder
     SC.AddonGroups.binder = savedGroupsBinder

@@ -6,7 +6,7 @@ Start with the author kit, which checks structure and registration without start
 
 Open PowerShell in the Living Fellows checkout. The kit needs the installed game, Python 3.10 or later as `python.exe` on your path, and a JDK to compile its test driver. For Build 42.23.0 use JDK 25. If the kit cannot find it, set `SC_TEST_JAVA_HOME` to the JDK folder.
 
-Point `-AddonRoot` at the folder containing `42/mod.info`. This command checks the Lua starter, which keeps its API 1.0 requirement to verify support for that version. Use your own folder to check Companion Log.
+Point `-AddonRoot` at the folder containing `42/mod.info`. This command checks the Lua starter. Use your own folder to check Companion Log.
 
 ```powershell
 .\scripts\Test-Addon.ps1 -AddonRoot .\addons\templates\lua-starter
@@ -22,6 +22,6 @@ With game debug entries visible, open **Living Fellows add-ons** from the ground
 
 ## Test the whole loop
 
-Check a fresh save, a reload during the work and removing and re-enabling the add-on. For a story, try declining, walking away and losing a person. For a trade, check both inventories, including after reload. For Companion Log, follow the two-save check in [Save your add-on's progress](13-saving.md#finish-companion-log).
+Check a fresh save, a reload during the work and removing and re-enabling the add-on. For a story, try declining, walking away and losing a person. For a trade, check both inventories, including after reload. For Companion Log, follow the [two-save check](02-first-addon.md#check-the-log).
 
 Use the disposable save for footsteps, menus, sound and timing. See [Author tools](../api/author-tools.md) for debug and report details.

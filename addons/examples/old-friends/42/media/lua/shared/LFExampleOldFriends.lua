@@ -2,13 +2,13 @@
 -- Old Friends. Three people with a home of their own on the Knox County map.
 -- Each appears once per world, defends the home and stays dead if they die.
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.4") then return end
+if not API or not API.supports("1.0") then return end
 
 local lf, reason = API.addon {
     id = "example.old-friends",
     name = "Old Friends",
     version = "1.0.0",
-    api = "1.4",
+    api = "1.0",
 }
 if not lf then
     print("[Old Friends] " .. tostring(reason))

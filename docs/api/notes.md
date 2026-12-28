@@ -1,6 +1,6 @@
 # Notes and letters
 
-API 1.4 add-ons can define a note during registration and make copies once
+An add-on can define a note during registration and make copies once
 the world is ready. Give each note a local name. Other add-ons can use the
 same name for their own notes.
 

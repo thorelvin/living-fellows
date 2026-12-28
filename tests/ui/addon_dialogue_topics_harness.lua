@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q5c: conversations as topics in a companion's Talk tab and
+-- API 1.0 step Q5c: conversations as topics in a companion's Talk tab and
 -- in the right-click menu of an add-on's own strangers and Folk, and Folk
 -- menu choices that open a conversation. Over the real model, LF's real
 -- SCPositioning, SCInteractions, SCFolkDefinition and SCAddonFolk binder and
@@ -81,7 +81,7 @@ SC.OddballKit = {
     seenWithin = function() return true end,
     ageHours = function() return 0 end,
 }
-Host.bindFolk(SC.AddonFolk.binder(Host.guard, Host.isPublic13, SC.ApiDialogue))
+Host.bindFolk(SC.AddonFolk.binder(Host.guard, SC.ApiDialogue))
 
 local logged, oldPrint = {}, print
 print = function(line)
@@ -101,10 +101,9 @@ end
 
 local addons = {}
 for index = 1, 5 do
-    addons[index] = assert(API.addon({ id = "tp.a" .. index, name = "Topic add-on " .. index, version = "1", api = "1.4" }))
+    addons[index] = assert(API.addon({ id = "tp.a" .. index, name = "Topic add-on " .. index, version = "1", api = "1.0" }))
 end
 local one, two = addons[1], addons[2]
-local old = assert(API.addon({ id = "tp.old", name = "Topic old", version = "1", api = "1.3" }))
 
 local function node(text) return { text = text, choices = { { label = "Leave", close = true } } } end
 local function conversation(name, topic)
@@ -180,29 +179,24 @@ local function folkDefinition(menu)
         appearance = { outfit = "Tourist" }, where = { rooms = { "GARAGE" } }, moves = "post", menu = menu }
 end
 local copyText = function(value) return value end
-local function folkRefusal(menu, options)
-    local copy, reason, path = SC.FolkDefinition.copy(folkDefinition(menu), "tp.a1", copyText, options)
+local function folkRefusal(menu)
+    local copy, reason, path = SC.FolkDefinition.copy(folkDefinition(menu), "tp.a1", copyText)
     return copy == nil and reason or nil, path
 end
-local reason, path = folkRefusal({ { name = "chat", label = "Talk", dialogue = "delivery" } }, nil)
-check(reason == "folk_definition_invalid" and path == "menu[1].dialogue", "a conversation choice needs API 1.4")
-reason, path = folkRefusal({ { name = "chat", label = "Talk", dialogue = "Bad Name" } }, { dialogue = true })
+local reason, path
+reason, path = folkRefusal({ { name = "chat", label = "Talk", dialogue = "Bad Name" } })
 check(path == "menu[1].dialogue", "a conversation choice must name a conversation")
-reason, path = folkRefusal({ { name = "chat", label = "Talk", dialogue = "delivery", run = function() end } }, { dialogue = true })
+reason, path = folkRefusal({ { name = "chat", label = "Talk", dialogue = "delivery", run = function() end } })
 check(path == "menu[1]", "a choice cannot have both run and a conversation")
-reason, path = folkRefusal({ { name = "chat", label = "Talk" } }, { dialogue = true })
+reason, path = folkRefusal({ { name = "chat", label = "Talk" } })
 check(path == "menu[1].run", "a choice still needs run or a conversation")
 check(SC.FolkDefinition.copy(folkDefinition({ { name = "chat", label = "Talk", dialogue = "delivery" } }),
-    "tp.a1", copyText, { dialogue = true }).menu[1].dialogue == "delivery", "a 1.4 conversation choice is copied")
-local oldDefinition = folkDefinition({ { name = "chat", label = "Talk", dialogue = "delivery" } })
-oldDefinition.name = "oldpike"
-local oldResult = { old.folk.define(oldDefinition) }
-check(oldResult[1] == false and oldResult[3] == "menu[1].dialogue", "a 1.3 add-on's Folk cannot open conversations")
+    "tp.a1", copyText).menu[1].dialogue == "delivery", "a conversation choice is copied")
 check(one.folk.define(folkDefinition({
     { name = "chat", label = "Talk business", dialogue = "delivery", available = function() return not world.folkClosed end },
     { name = "ghost", label = "Nothing here", dialogue = "nowhere" },
     { name = "wave", label = "Wave", run = function() return nil end },
-})) == true, "a 1.4 add-on's Folk with conversation choices is accepted")
+})) == true, "an add-on's Folk with conversation choices is accepted")
 
 SCBridge = { addonEnglishText = function() return nil end, addonLocaleText = function() return nil end }
 SC.State = SC.State or {}

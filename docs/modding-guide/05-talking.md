@@ -31,7 +31,7 @@ See [Conversations](../api/conversations.md) and the [tested scene example](../a
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.creek", name = "The Creek Road", version = "1.0", api = "1.4",
+    id = "yourname.creek", name = "The Creek Road", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Creek] " .. tostring(reason)) end
 
@@ -75,7 +75,7 @@ To translate the topic label, set `label = { translate = "UI_YourName_AskCreek" 
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.gate", name = "The Open Gate", version = "1.0", api = "1.4",
+    id = "yourname.gate", name = "The Open Gate", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Gate] " .. tostring(reason)) end
 

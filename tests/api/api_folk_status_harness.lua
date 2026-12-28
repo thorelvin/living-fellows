@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.folk.get (0.27.464): every FolkStatus state built from a saved
+-- API 1.0 lf.folk.get (0.27.464): every FolkStatus state built from a saved
 -- Folk record (SCAddonFolk.status), the copy, damaged saved values, and the
 -- facade's gates (SCApiFolk). The real record reads run in the add-on kit
 -- round trip (folk_status_checks.lua).
@@ -151,11 +151,10 @@ check(third.state == "active" and third.met == true and third.person == "sc-p1" 
     "a later read is unchanged")
 check(SC.AddonFolk.status("t.folk:none") == nil, "no record, no status")
 
--- The facade: 1.4 only, the add-on's own Folk by local name.
-local one = assert(API.addon({ id = "t.folk", name = "One", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "u.folk", name = "Two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "v.folk", name = "Old", version = "1", api = "1.3" }))
-check(type(one.folk.get) == "function" and old.folk.get == nil, "folk.get is on 1.4 handles only")
+-- The facade: the add-on's own Folk by local name.
+local one = assert(API.addon({ id = "t.folk", name = "One", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "u.folk", name = "Two", version = "1", api = "1.0" }))
+check(type(one.folk.get) == "function", "the handle exposes folk.get")
 local value, reason = one.folk.get("case")
 check(value == nil and reason == "api_unavailable", "before the add-ons seal: api_unavailable")
 SC.State = SC.State or {}

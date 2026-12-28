@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 encounter helpers (0.27.463) in the real
+-- Disposable clone only. API 1.0 encounter helpers (0.27.463) in the real
 -- game. When the run's config asks for this probe, a test add-on registers
--- on 1.4 as the game loads. It shows a thought above the player
+-- on 1.0 as the game loads. It shows a thought above the player
 -- (the game's own halo text), wounds the player with a scratch and a
 -- laceration through the game's own calls (no infection), is refused below
 -- the health floor and past two bleeding parts, then spawns its own stranger
@@ -31,9 +31,9 @@ end
 local addon, registerFailure
 if configured("encounter_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
+            { id = "live.probe", name = "Live probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
     else

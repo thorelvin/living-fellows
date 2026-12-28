@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- lf.inventory (API 1.4): list a companion's exchangeable items, exchange
+-- lf.inventory: list a companion's exchangeable items, exchange
 -- exact items with receipts, and read a receipt's state.
 local SC = LivingFellows
 local Host = SC.ApiHost
@@ -7,7 +7,7 @@ local Inventory = {}
 SC.ApiInventory = Inventory
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "inventory")
+    return Host.isActive(record) and not Host.disabledReason(record, "inventory")
 end
 
 function Inventory.list(record, id)

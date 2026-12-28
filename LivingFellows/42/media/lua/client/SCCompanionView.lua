@@ -233,10 +233,10 @@ local function readRelationship(live, saved)
     return values
 end
 
-local function addDetails(snapshot, record, actor, source, folk, relationship)
+local function addDetails(snapshot, record, actor, source, folk)
     local saved = record.state or emptyState
     local live = actor and SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor)
-    if relationship and record.recruited == true then snapshot.relationship = readRelationship(live, saved) end
+    if record.recruited == true then snapshot.relationship = readRelationship(live, saved) end
     snapshot.source = source or record.source or "builtin"
     snapshot.key = record.key
     snapshot.personality = readPersonality(live, saved, folk)
@@ -250,7 +250,7 @@ local function addDetails(snapshot, record, actor, source, folk, relationship)
     end
 end
 
-function View.snapshot(id, player, public, includePeople, details, relationship)
+function View.snapshot(id, player, public, includePeople, details)
     local registry, ui = SC.Registry, SC.UI
     if type(id) ~= "string" or not registry or not ui
         or type(registry.byId) ~= "function" or type(ui.describeSnapshotEntry) ~= "function" then
@@ -291,7 +291,7 @@ function View.snapshot(id, player, public, includePeople, details, relationship)
             and SC.OrderRegistry.isAddonOrderRegistered(row.order) then snapshot.order = row.order end
         local source, folk
         if strangers and strangers.source then source, folk = strangers.source(record) end
-        addDetails(snapshot, record, actor, source, folk, relationship)
+        addDetails(snapshot, record, actor, source, folk)
     end
     if includePeople then
         snapshot.recruited = recruited

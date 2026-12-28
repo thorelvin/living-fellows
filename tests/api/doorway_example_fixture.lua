@@ -19,7 +19,7 @@ handle.companions.get = function(id)
     return { x = actor.x, y = actor.y, z = actor.z, alive = true, onTrip = false, inVehicle = false }
 end
 local api = {
-    supports = function(version) return version == "1.3" end,
+    supports = function(version) return version == "1.0" end,
     addon = function(spec) fixture.spec = spec; return handle end,
 }
 function require(module)

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q8 through the public facade, before 1.4 is published:
+-- API 1.0 step Q8 through the public facade, with all calls available:
 -- lf.npcs.define and lf.npcs.status. The owner itself (recognition,
 -- relationships, self-defence) is covered in the external-npcs groups.
 
@@ -39,11 +39,9 @@ U.instanceOf = function(value, class)
 end
 
 N._clearForTests()
-local one = assert(API.addon({ id = "np.one", name = "NPCs one", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "np.old", name = "NPCs old", version = "1", api = "1.3" }))
+local one = assert(API.addon({ id = "np.one", name = "NPCs one", version = "1", api = "1.0" }))
 check(type(one.npcs) == "table" and type(one.npcs.define) == "function" and type(one.npcs.status) == "function",
-    "a 1.4 add-on has lf.npcs.define and lf.npcs.status")
-check(old.npcs == nil, "a 1.3 add-on has no lf.npcs")
+    "a 1.0 add-on has lf.npcs.define and lf.npcs.status")
 
 local function refused(handle, definition, code)
     local okay, reason = handle.npcs.define(definition)
@@ -68,7 +66,7 @@ check(early == nil and earlyWhy == "api_unavailable", "status waits for the seal
 -- Eight in all, bound in the seal's order (add-on ids sorted): np.x5 comes last.
 local others = {}
 for index = 2, 5 do
-    local handle = assert(API.addon({ id = "np.x" .. index, name = "NPCs " .. index, version = "1", api = "1.4" }))
+    local handle = assert(API.addon({ id = "np.x" .. index, name = "NPCs " .. index, version = "1", api = "1.0" }))
     check(handle.npcs.define({ name = "one", modDataKey = "A" .. index .. "a" }) == true
         and handle.npcs.define({ name = "two", modDataKey = "A" .. index .. "b" }) == true,
         "add-on " .. index .. " queues two")

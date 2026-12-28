@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q1: lf.save.data, the seen-add-on list behind game.ready's
--- firstLoad, and the 1.4-only game.ready fields.
+-- API 1.0 step Q1: lf.save.data, the seen-add-on list behind game.ready's
+-- firstLoad, and the game.ready fields.
 local SC = LivingFellows
 local API, host, bus = SC.API, SC.ApiHost, SC.Lifecycle
 local checks = 0
@@ -48,19 +48,19 @@ local function seenIndex(id)
     for index, value in ipairs(list) do if value == id then return index end end
 end
 
-check(API.version == "1.4" and API.supports("1.4") and not API.supports("1.5"),
+check(API.version == "1.0" and API.supports("1.0") and not API.supports("1.1"),
     "only supported versions are published")
 check(not host.preview(API.version), "the preview hook refuses the published version")
-local refused, refusal = API.addon({ id = "early.one", name = "Early", version = "1", api = "1.5" })
+local refused, refusal = API.addon({ id = "early.one", name = "Early", version = "1", api = "1.1" })
 check(refused == nil and refusal == "api_version_unsupported", "the next version is closed")
 
-local one = assert(API.addon({ id = "data.one", name = "Data one", version = "1", api = "1.4" }))
-check(not host.preview("1.5"), "the hook closes once an add-on registered")
-local two = assert(API.addon({ id = "data.two", name = "Data two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "old.three", name = "Old three", version = "1", api = "1.3" }))
-local mixed = assert(API.addon({ id = "data.mixed", name = "Mixed", version = "1", api = "1.4" }))
-local manual = assert(API.addon({ id = "data.manual", name = "Manual", version = "1", api = "1.4" }))
-check(old.save.data == nil and type(one.save.data) == "function", "save.data is a 1.4 handle field")
+local one = assert(API.addon({ id = "data.one", name = "Data one", version = "1", api = "1.0" }))
+check(not host.preview("1.1"), "the hook closes once an add-on registered")
+local two = assert(API.addon({ id = "data.two", name = "Data two", version = "1", api = "1.0" }))
+local old = assert(API.addon({ id = "old.three", name = "Old three", version = "1", api = "1.0" }))
+local mixed = assert(API.addon({ id = "data.mixed", name = "Mixed", version = "1", api = "1.0" }))
+local manual = assert(API.addon({ id = "data.manual", name = "Manual", version = "1", api = "1.0" }))
+check(type(old.save.data) == "function" and type(one.save.data) == "function", "both handles expose save.data")
 
 -- Defaults are checked plain data and copied, never shared.
 local bad, badReason, badPath = one.save.data({ fn = function() end })
@@ -105,12 +105,13 @@ restore()
 check(root.count == 0 and root.done == false and root.items[1] == "a", "a world without data starts from the defaults")
 ready()
 check(seenReady.one and seenReady.one.firstLoad == true and seenReady.one.worldAgeHours == 22,
-    "a 1.4 listener gets firstLoad and worldAgeHours")
+    "a 1.0 listener gets firstLoad and worldAgeHours")
 local oldFields = 0
 for _ in pairs(seenReady.old or {}) do oldFields = oldFields + 1 end
-check(seenReady.old and oldFields == 0, "a 1.3 listener still gets an empty payload")
+check(oldFields == 2 and seenReady.old.firstLoad == true and seenReady.old.worldAgeHours == 22,
+    "an independent listener gets both ready facts")
 check(seenReady.manual and seenReady.manual.firstLoad == true and seenReady.one ~= seenReady.manual,
-    "a second 1.4 listener gets its own copy after a throwing listener")
+    "a second 1.0 listener gets its own copy after a throwing listener")
 root.count, root.extra = 5, "x"
 save()
 check(stored().addons["data.one"].data.count == 5 and stored().addons["data.one"].data.extra == "x"

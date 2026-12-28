@@ -68,7 +68,7 @@ local function current(id, actor)
 end
 
 -- An add-on's own bandits take none of its actions (user, 2026-12-25), nor
--- do robbers held by its standoff (API 1.4).
+-- do robbers held by its standoff.
 local function admits(record, owner)
     -- Someone being escorted is marked recruited, but stays the stranger of the add-on that brought them.
     if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then return record.source == owner end

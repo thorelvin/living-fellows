@@ -329,7 +329,7 @@ local function verifyDepartedPatientSweep()
 
         local finished, delivery = {}, nil
         local addon = assert(SC.API.addon {
-            id = "fixture.departing-patients", name = "Departing patients fixture", version = "1.0.0", api = "1.1",
+            id = "fixture.departing-patients", name = "Departing patients fixture", version = "1.0.0", api = "1.0",
         })
         local function finishedJob(event)
             finished[#finished + 1] = { payload = event, removed = Life.job(event.job) == nil }

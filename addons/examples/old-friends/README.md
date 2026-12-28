@@ -8,7 +8,7 @@ Meet three people who stayed home. Lowell is ready to join when asked, Beverly j
 - Beverly Kirby stays in the hall of the Rosewood fire station (8140, 11735, 0).
 - Roy Mattingly lives in the living room of a house with a garage on the west edge of West Point (11143, 6863, 0).
 
-Copy the `old-friends` folder into `Zomboid/mods` and enable Old Friends and Living Fellows for the same Build 42 save. It uses Living Fellows API 1.4.
+Copy the `old-friends` folder into `Zomboid/mods` and enable Old Friends and Living Fellows for the same Build 42 save. It uses Living Fellows API 1.0.
 
 Start with `identity`, `where` and `lines.greet` in `LFExampleOldFriends.lua`. Choose a free square in a room and give the add-on its own ID and Lua filename.
 

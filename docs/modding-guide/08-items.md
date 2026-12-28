@@ -4,7 +4,7 @@ Think about who has each item before you write the choice. A display name helps 
 
 ## Trade through the exchange
 
-In a Folk menu, the choice's `ask` lists what the player gives and `give` lists what they receive. For trades you start yourself in API 1.4, read eligible items with `lf.inventory.list` and swap them with `lf.inventory.exchange`. Check for a committed receipt before giving credit.
+In a Folk menu, the choice's `ask` lists what the player gives and `give` lists what they receive. For trades you start yourself, read eligible items with `lf.inventory.list` and swap them with `lf.inventory.exchange`. Check for a committed receipt before giving credit.
 
 Choose a stable receipt key for each intended exchange. A receipt records its outcome. Keep the original request with that key in your story data. Read `lf.inventory.status` when you need to recover. A committed exchange must count once, even if its listener never ran.
 
@@ -18,7 +18,7 @@ See [Encounters and trades](../api/encounters.md), [Search expedition add-ons](.
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.bandage-trade", name = "A Bandage for a Pen", version = "1.0", api = "1.4",
+    id = "yourname.bandage-trade", name = "A Bandage for a Pen", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Trade] " .. tostring(reason)) end
 
@@ -67,7 +67,7 @@ it with Inspect. The example saves the first recorded reading hour from
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.4",
+    id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Porch Letter] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ delivered = false }))

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 standoffs (lf.people.standoff). One to four of an add-on's own
+-- Standoffs (lf.people.standoff). One to four of an add-on's own
 -- strangers stop the player with LF's bandit challenge and toll
 -- (SCBanditEncounter, SCBanditToll): they close in, name what they want, and
 -- the party holds fire until the player pays, refuses, draws, closes in, runs

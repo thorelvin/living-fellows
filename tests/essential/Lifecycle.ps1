@@ -166,19 +166,13 @@ foreach ($apiCase in @('registration', 'multiplayer', 'empty')) {
     (Join-Path $Client 'SCApiSave.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_save_data_harness.lua'))
 }
-foreach ($tutorial in @('starter', 'complete')) {
-    @{ Name = "modding-guide-$tutorial"; NoConfig = $true; Files = @(
-        (Join-Path $Shared 'SCStableValue.lua'),
-        (Join-Path $Shared 'LivingFellowsAPI.lua'),
-        (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
-        (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
-        (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
-        (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
-        (Join-Path $Shared 'SCLifecycle.lua'),
-        (Join-Path $Client 'SCApiEvents.lua'),
-        (Join-Path $Client 'SCApiSave.lua'),
-        (Join-Path $ProjectRoot 'tests/api/modding_guide_tutorial.lua')) }
-}
+@{ Name = 'modding-guide-companion-log'; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiSave.lua'),
+    (Join-Path $ProjectRoot 'tests/api/modding_guide_tutorial.lua')) }
 @{ Name = 'modding-guide-recipes'; NoConfig = $true; Files = @(
     (Join-Path $ProjectRoot 'tests/api/modding_guide_recipes.lua')) }
 $guideSetup = @(Get-ScGameplayFiles) + @(
@@ -664,6 +658,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCNotes.lua'),
     (Join-Path $Client 'SCFactionExtortion.lua'),
     (Join-Path $Client 'SCBanditRaidParty.lua'),
     (Join-Path $Client 'SCBanditRaidLoot.lua'),

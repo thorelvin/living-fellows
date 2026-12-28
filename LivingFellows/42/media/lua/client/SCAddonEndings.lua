@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- How add-on escorts and standoffs ended (API 1.4): the last 32 of each per
+-- How add-on escorts and standoffs ended: the last 32 of each per
 -- add-on, saved with the world, so escortStatus and standoffStatus answer
 -- after a reload too. A saved field that can't be read is left alone.
 local SC = LivingFellows

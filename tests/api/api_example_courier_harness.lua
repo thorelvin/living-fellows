@@ -62,8 +62,8 @@ SC.ApiInventory = { exchange = function(owner, id, request)
     end
     return request.receipt
 end }
-SC.CompanionAdjust = { adjust = function(id, changes, public14)
-    assert(id == JACK and public14 and changes.trust == 5 and changes.bond == 3, "reward Jack by the stated amounts")
+SC.CompanionAdjust = { adjust = function(id, changes)
+    assert(id == JACK and changes.trust == 5 and changes.bond == 3, "reward Jack by the stated amounts")
     rewardCalls = rewardCalls + 1
     if rewardCalls == 1 then return nil, "daily_limit" end
     paid = paid + 1

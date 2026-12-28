@@ -3951,13 +3951,13 @@ function Encounter.update(actor, player, runtime)
         utility.stop(actor)
         return true, "household_waiting_at_camp"
     end
-    -- An add-on's standoff (API 1.4 lf.people.standoff): its strangers run
+    -- An add-on's standoff (lf.people.standoff): its strangers run
     -- LF's bandit challenge and toll until they walk off or stay.
     if SC.AddonStandoff then
         local held, heldReason = SC.AddonStandoff.update(actor, player, rootRuntime, snapshot)
         if held ~= nil then return held, heldReason end
     end
-    -- An add-on's stranger told to leave (API 1.4 lf.people.leave) walks
+    -- An add-on's stranger told to leave (lf.people.leave) walks
     -- away from the player as LF's own refugees do, until out of sight.
     if SC.PeopleStrangers and SC.PeopleStrangers.isLeaving(actor) then
         if snapshot and (snapshot.threatCount or 0) > 0 then

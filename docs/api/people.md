@@ -2,7 +2,7 @@
 
 # Bringing people into Living Fellows
 
-API 1.3 lets a story or NPC add-on bring people into a single-player save. Register with `api = "1.3"` and wait for `game.ready` before requesting an arrival. You can bring a person directly to a loaded, safe square or have them walk in from out of sight.
+A story or NPC add-on can bring people into a single-player save. Wait for `game.ready` before requesting an arrival. You can bring a person directly to a loaded, safe square or have them walk in from out of sight.
 
 ```lua
 local request, reason, field = lf.people.spawn {
@@ -68,17 +68,17 @@ A command to a companion ends what they are doing. This includes changing a sett
 
 See [Timing and recovery](timing.md) for move completion, stop callbacks and session handles.
 
-API 1.4 adds `moveTo`, `moveStatus`, `stopMove`, `order` and `emote`. An emote answers `companion_busy` while someone walks, loots, dresses or pauses between two actions. Try again a second later. A route may wait, play an emote or speak at each stop. Its handle lasts for the session. Downtime activities can set `priority` to `low`, `normal` or `high`. Omit it for `normal`.
+Start a route with `moveTo`, check it with `moveStatus` and stop it with `stopMove`. Use `order` for a built-in instruction or `emote` for a gesture. An emote answers `companion_busy` while someone walks, loots, dresses or pauses between two actions. Try again a second later. A route may wait, play an emote or speak at each stop. Its handle lasts for the session. Downtime activities can set `priority` to `low`, `normal` or `high`. Omit it for `normal`.
 
 ## Say one line
 
-With API 1.4, `lf.people.say(id, text)` makes one person say exactly that line.
+`lf.people.say(id, text)` makes one person say exactly that line.
 It works in danger, so it suits a warning. It answers `speech_cooldown` while
 that person's last line is still showing, and `person_busy` during a scene.
 
 ## Play a scene
 
-With API 1.4, `lf.people.playScene` plays lines, emotes, pauses and thoughts in
+`lf.people.playScene` plays lines, emotes, pauses and thoughts in
 order. The people can be companions and your own strangers and Folk. A stranger you
 escort is still yours alone. Name one to four people and write up to 32 beats:
 
@@ -130,7 +130,7 @@ end
 
 ## Give a companion a memory
 
-With API 1.4, `lf.companions.remember(id, text)` keeps a line for a recruited
+`lf.companions.remember(id, text)` keeps a line for a recruited
 companion. Write it in their own words: "You came back for me at the bridge."
 The journal shows it, and they tell it the next time the player asks what they
 remember. It changes no trust, bond or mood. Use `lf.companions.adjust` for that.

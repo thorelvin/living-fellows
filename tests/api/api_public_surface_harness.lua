@@ -4,12 +4,12 @@
 function require() return true end
 local SC = LivingFellows
 local api, descriptor = SC.API, SC.ApiDescriptor
-local function expectedEntries(minor)
+local function expectedEntries()
     local expected = {}
     for _, section in ipairs({ "properties", "functions" }) do
         for path, doc in pairs(descriptor[section]) do
-            local since = doc.presentSince or doc.added
-            if string.sub(path, 1, 3) == "lf." and tonumber(string.sub(since, 3)) <= minor then
+            assert(doc.added == "1.0" and not doc.presentSince, "unexpected version for " .. path)
+            if string.sub(path, 1, 3) == "lf." then
                 expected[path] = section == "properties" and "table" or "function"
             end
         end
@@ -27,19 +27,18 @@ local function checkHandle(handle, root, expected)
     end
 end
 
-for minor = 0, 4 do
-    local handle = assert(api.addon { id = "surface.v" .. minor, name = "Surface Fixture",
-        version = "1.0", api = "1." .. minor })
-    local expected = expectedEntries(minor)
+do
+    local handle = assert(api.addon { id = "surface.full", name = "Surface Fixture",
+        version = "1.0", api = "1.0" })
+    local expected = expectedEntries()
     checkHandle(handle, "lf", expected)
-    for path in pairs(expected) do error("missing handle member " .. path .. " for 1." .. minor) end
+    for path in pairs(expected) do error("missing handle member " .. path) end
 
     for name, contract in pairs(SC.Lifecycle.contracts) do
         local event = descriptor.events[name]
-        local allowed = event ~= nil and (minor >= 4 or event.added ~= "1.4")
-            and (minor >= 3 or event.added ~= "1.3")
+        local allowed = event ~= nil
         local accepted, reason = handle.events.on(name, function() end)
-        assert(accepted == allowed, "event subscription differs for 1." .. minor .. ": " .. name)
+        assert(accepted == allowed, "event subscription differs: " .. name)
         if allowed then
             assert(contract.public, "nonpublic lifecycle event described as public: " .. name)
             assert(handle.events.off(name))
@@ -54,7 +53,7 @@ for minor = 0, 4 do
 end
 
 local multiplayer = assert(api.addon { id = "surface.multiplayer", name = "Multiplayer",
-    version = "1", api = "1.4" })
+    version = "1", api = "1.0" })
 assert(multiplayer.voice.define("greeting", { common = { "Good morning." } }))
 assert(multiplayer.definitions.get("voice", "greeting").state == "queued")
 isClient = function() return true end

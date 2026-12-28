@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 Folk identity.background, skills and starting relationship
--- (0.27.464): the define-time checks, the 1.4 gate, the copy, and the
+-- API 1.0 Folk identity.background, skills and starting relationship
+-- (0.27.464): the define-time checks, the copy, and the
 -- background check when the Folk binds (SCAddonFolk, real SCBackground).
 local SC = LivingFellows
 local API, Host = SC.API, SC.ApiHost
@@ -23,8 +23,8 @@ function Perks.FromString(name)
     return { getId = function() return name end }
 end
 
-local old = assert(API.addon { id = "old.folk", name = "Old", version = "1", api = "1.3" })
-local new = assert(API.addon { id = "new.folk", name = "New", version = "1", api = "1.4" })
+local old = assert(API.addon { id = "old.folk", name = "Old", version = "1", api = "1.0" })
+local new = assert(API.addon { id = "new.folk", name = "New", version = "1", api = "1.0" })
 
 local function simple(name, fields, identity)
     local definition = {
@@ -46,12 +46,8 @@ local function refuse(handle, definition, path, label)
             .. tostring(okay) .. " " .. tostring(reason) .. " at " .. tostring(field))
 end
 
--- The three fields are API 1.4.
-refuse(old, simple("a", { skills = { Woodwork = 2 } }), "skills", "1.3 skills")
-refuse(old, simple("b", { relationship = { trust = 5 } }), "relationship", "1.3 relationship")
-refuse(old, simple("c", nil, { background = "carpenter" }), "identity.background", "1.3 background")
-check(old.folk.get == nil and type(new.folk.get) == "function", "folk.get is on 1.4 handles only")
-check(old.folk.define(simple("plain")) == true, "a 1.3 Folk without them still defines")
+check(type(new.folk.get) == "function" and type(old.folk.get) == "function", "both add-ons can read Folk")
+check(old.folk.define(simple("plain")) == true, "a plain Folk without them still defines")
 
 -- identity.background: printable text up to 64 bytes now, the ID when it binds.
 refuse(new, simple("d", nil, { background = "" }), "identity.background", "blank background")
@@ -87,7 +83,7 @@ refuse(new, simple("s", { relationship = 20 }), "relationship", "number relation
 -- Accepted shapes, copied away from the author's tables.
 local skills, relationship = { Woodwork = 3, Doctor = 0 }, { trust = 30, bond = 12 }
 local full = simple("full", { skills = skills, relationship = relationship }, { background = "Carpenter" })
-check(new.folk.define(full) == true, "a full 1.4 Folk defines")
+check(new.folk.define(full) == true, "a full 1.0 Folk defines")
 skills.Woodwork, skills.Aiming, relationship.trust, full.identity.background = 5, 1, 50, "doctor"
 check(new.folk.define(simple("max", { skills = sixtyFour, relationship = { bond = 50 } },
     { background = "base:doctor" })) == true, "64 skills, bond alone and a base: ID are accepted")
@@ -95,7 +91,7 @@ check(new.folk.define(simple("trust0", { skills = {}, relationship = { trust = 0
     "no skills and trust 0 are accepted")
 check(new.folk.define(simple("badbg", nil, { background = "astronaut" })) == true,
     "an unknown background ID passes the define-time shape check")
-check(new.folk.define(simple("plainnew")) == true, "a 1.4 Folk without the new fields defines")
+check(new.folk.define(simple("plainnew")) == true, "a Folk without the new fields defines")
 
 -- Bind through the real SCAddonFolk binder and Living Fellows' backgrounds.
 local templates = {}
@@ -106,7 +102,7 @@ SC.Oddballs = { add = function(template)
     templates[template.id] = template
     return true
 end }
-Host.bindFolk(SC.AddonFolk.binder(function() return true end, Host.isPublic13, nil))
+Host.bindFolk(SC.AddonFolk.binder(function() return true end))
 check(Host.seal(), "the add-ons seal")
 
 local start = SC.AddonFolk.startingProfile("new.folk:full")

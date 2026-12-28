@@ -2,7 +2,7 @@
 
 # Search expedition add-ons
 
-Register a supply category with `lf.supplies.define` while Lua loads and declare `api = "1.2"` in `API.addon`. Players can pick the category under **Search for supplies → Supplies to find**. They use the normal expedition planner to choose a crew, a target and a quantity. [Repair Supplies Search example](../../addons/examples/repair-supplies-search)
+Register a supply category with `lf.supplies.define` while Lua loads. Players can pick the category under **Search for supplies → Supplies to find**. They use the normal expedition planner to choose a crew, a target and a quantity. [Repair Supplies Search example](../../addons/examples/repair-supplies-search)
 
 ## Add a planner option
 

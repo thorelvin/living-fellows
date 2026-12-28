@@ -18,7 +18,7 @@ Write the person's name and any lines they say using the [writing rules](../api/
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.wade", name = "A Roadside Visitor", version = "1.0", api = "1.4",
+    id = "yourname.wade", name = "A Roadside Visitor", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Visitor] " .. tostring(reason)) end
 

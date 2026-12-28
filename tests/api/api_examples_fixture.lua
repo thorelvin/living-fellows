@@ -66,8 +66,8 @@ SC.PeopleStrangers = {
     isCampMember = function() return false end,
     bindStartupRecruitment = function(provider) F.recruitment = provider end,
 }
-Host.views = { readPerson = function(id, public14)
-    assert(public14 and (id == "sc-example" or id == "sc-other"), "read the selected person")
+Host.views = { readPerson = function(id)
+    assert((id == "sc-example" or id == "sc-other"), "read the selected person")
     local record = F.records[id]
     if record and not F.missingSnapshot then
         local actor = record.actor

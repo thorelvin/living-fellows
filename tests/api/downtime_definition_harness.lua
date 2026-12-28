@@ -60,9 +60,8 @@ rejects("candidate", nil, "downtime_definition_invalid")
 rejects("finish", true, "downtime_definition_invalid")
 rejects("unknownField", true, "downtime_definition_invalid")
 
--- priority is API 1.4 (0.27.477): three words, normal without the field.
-rejects("priority", "high", "downtime_definition_invalid")
-local newer = assert(API.addon({ id = "newer.habits", name = "Newer", version = "1", api = "1.4" }))
+-- priority is API 1.0 (0.27.477): three words, normal without the field.
+local newer = assert(API.addon({ id = "newer.habits", name = "Newer", version = "1", api = "1.0" }))
 for _, priority in ipairs({ "low", "normal", "high" }) do
     local spec = definition("priority-" .. priority, "seat", "work_hands")
     spec.priority = priority

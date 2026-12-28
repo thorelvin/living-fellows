@@ -12,7 +12,7 @@ import sys
 from custody_registrations import tokenize
 from test_config_contract import lua_string
 from test_job_types import LuaSource, registry_entries
-from api14_source import check_api14_source
+from api_source import check_api_source, check_author_versions
 from api_limits import check_limits
 
 
@@ -23,12 +23,23 @@ SHARED = PROJECT / "LivingFellows/42/media/lua/shared/LivingFellowsAPI.lua"
 CATALOG_START = "-- BEGIN GENERATED API CATALOG"
 CATALOG_END = "-- END GENERATED API CATALOG"
 SECTIONS = ("properties", "functions", "records", "topics", "events", "snapshot", "deprecated")
+PUBLIC_API = "1.0"
 VERSION = re.compile(r"[1-9]\d*\.(?:0|[1-9]\d*)")
 REGISTRATION_EXCEPTIONS = {"API.addon", "lf.save.section", "lf.tasks.every", "lf.voice.extend"}
 REFUSAL = re.compile(
     r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*_"
     r"(?:invalid|taken|limit_reached|unavailable|not_found|not_public|unsupported|disabled|cooldown|sealed|unsafe|interrupted)"
 )
+# Outcomes a call can report alongside ordinary registration and validation refusals.
+ACTION_REASONS = frozenset("""
+building_too_large clear_busy companion_busy companion_too_far danger_nearby dialogue_busy
+emote_refused escort_refused exchange_busy exchange_failed group_already_created home_burned
+home_claimed home_in_camp home_no_clear_square home_protected home_safehouse inventory_full
+items_missing move_refused not_in_building note_not_ready nothing_to_protect order_refused
+pending person_busy person_too_far place_claimed place_in_camp place_protected place_safehouse
+place_unloaded player_nearby player_too_far player_too_hurt quest_finished receipt_conflict
+room_has_no_door standoff_busy
+""".split())
 VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 PERSONALITY_MOOD = "personalityMoods.brave.steady"
 ANSWERS = (
@@ -122,6 +133,10 @@ def load_descriptor(path):
                 raise ValueError(f"{kind} {name}: expected a declaration")
             if not isinstance(entry.get("added"), str) or not VERSION.fullmatch(entry["added"]):
                 raise ValueError(f"{kind} {name}: missing API version")
+            if entry["added"] != PUBLIC_API or name == "API.version" and entry.get("value") != PUBLIC_API:
+                raise ValueError(f"{kind} {name}: expected API {PUBLIC_API}")
+            if any(key == "presentSince" or re.fullmatch(r"(fields|values|reasons|detail)\d+", key) for key in entry):
+                raise ValueError(f"{kind} {name}: put all declarations on the public handle")
             payload = entry.get("payload")
             if payload is not None and (kind != "events" or not isinstance(payload, list)
                     or not all(isinstance(field, str) for field in payload)
@@ -182,7 +197,7 @@ def check_naming(declarations):
         reasons = entry.get("reasons")
         if reasons is not None and (not isinstance(reasons, list)
                 or any(not isinstance(reason, str) or not (REFUSAL.fullmatch(reason)
-                        or entry["added"] == "1.4" and re.fullmatch(r"[a-z]+(?:_[a-z]+)*", reason))
+                        or reason in ACTION_REASONS)
                     for reason in reasons)
                 or len(set(reasons)) != len(reasons)):
             raise ValueError(f"{name}: refusal reasons must use <thing>_<state>")
@@ -241,8 +256,8 @@ def check_naming(declarations):
         require_type(name, "appearance", "PersonAppearance", data=person)
 
     choice = fields("FolkMenuChoice")
-    if set(choice) != {"name", "label", "available", "run"}:
-        raise ValueError("FolkMenuChoice: use name, label, available and run")
+    if set(choice) != {"name", "label", "available", "run", "dialogue"}:
+        raise ValueError("FolkMenuChoice: use name, label, available, run and dialogue")
     require_type("FolkMenuChoice", "name", "Name", data=choice)
     require_type("FolkMenuChoice", "label", "Label", data=choice)
     if declarations["records", "VoiceSpecification"].get("definitionName") != "Name":
@@ -286,20 +301,21 @@ def runtime_catalog(declarations):
         if len(contracts) != 1:
             raise ValueError("expected one SCLifecycle contract table")
         runtime_events = Literal(source.tokens, contracts[0] + 4).table()
+        if {name for name, row in runtime_events.items() if row.get("public")} != set(events):
+            raise ValueError("public event names differ from SCLifecycle")
         for name in events:
             event = runtime_events.get(name, {})
             descriptor = declarations["events", name]
             if event.get("public") is not True or ("payload" in descriptor
                     and event.get("payload") != descriptor["payload"]):
                 raise ValueError(f"{name}: public payload order differs from SCLifecycle")
-            if descriptor["added"] == "1.4" and descriptor.get("audience") != event.get("audience"):
+            if descriptor.get("audience") != event.get("audience"):
                 raise ValueError(f"{name}: public event audience differs from SCLifecycle")
             if set(event.get("additions", [])) != set(descriptor.get("additions", {})):
-                raise ValueError(f"{name}: versioned payload fields differ from SCLifecycle")
+                raise ValueError(f"{name}: additional payload fields differ from SCLifecycle")
     if events:
         lines.append("    events = {")
-        lines.extend(f"        [{quote(name)}] = {4 if declarations['events', name]['added'] == '1.4' else 'true'},"
-                     for name in events)
+        lines.extend(f"        [{quote(name)}] = true," for name in events)
         lines.append("    },")
     roles = declarations.get(("records", "CampRole"), {}).get("values")
     if roles is not None:
@@ -441,9 +457,8 @@ def markdown(records):
         "# Living Fellows add-on API reference", "",
         "Generated from SCApiDescriptor.lua.", "",
         "## How to read this reference", "",
-        "**Available since** gives the first API version with that entry. "
-        "**Present on handles declaring** gives the API versions an add-on can declare "
-        "to see it on its handle. A `?` marks an optional value.", "",
+        "A `?` marks an optional value. The Functions section lists every call, "
+        "including those without a separate entry in their handle record.", "",
         "A refused action returns `nil` or `false`, followed by a reason and, "
         "when it points to an input, a `fieldPath` such as `members[1].kit[2]`. "
         "A read may return a bare `nil` when there is no result. "
@@ -451,38 +466,20 @@ def markdown(records):
         "**Audience: owner** means only the add-on that owns the request or record "
         "can receive that event.", "",
         "See [Timing and recovery](timing.md) for call order and saved state.", "",
-        "## What each API version added", "",
     ]
-    versions = {entry["added"] for (kind, _), entry in records.items()
-                if kind in {"functions", "events"}}
-    anchor_pattern = re.compile(r'[^\w-]')
-    for version in sorted(versions, key=lambda value: tuple(map(int, value.split(".")))):
-        lines.extend((f"### API {version}", ""))
-        for kind, label in (("functions", "Calls"), ("events", "Events")):
-            links = [
-                f"[`{name}`](#{anchor_pattern.sub('', name.lower())})"
-                for (section, name), entry in sorted(records.items())
-                if section == kind and entry["added"] == version
-            ]
-            lines.extend((f"**{label}**. " + (", ".join(links) or "None."), ""))
     for section in SECTIONS:
         selected = [(name, entry) for (kind, name), entry in sorted(records.items()) if kind == section]
         if not selected:
             continue
         lines.extend((f"## {section.title()}", ""))
         for name, entry in selected:
-            lines.extend((f"### `{name}`", "", f"Available since API {entry['added']}.", ""))
+            lines.extend((f"### `{name}`", ""))
             if section == "functions" and not entry.get("arguments"):
                 lines.extend(("**Arguments**", "", "None.", ""))
             for field, value in entry.items():
                 if field == "added" or value == []:
                     continue
                 heading = {
-                    "fields14": "Fields added in 1.4",
-                    "values14": "Values added in 1.4",
-                    "reasons14": "Reasons added in 1.4",
-                    "detail14": "API 1.4 behavior",
-                    "presentSince": "Present on handles declaring",
                     "when": "When it answers",
                     "lifetime": "How long it lasts",
                 }.get(field, field.title())
@@ -495,12 +492,12 @@ def markdown(records):
                         lines.append(f"- `{key}` — {detail}")
                 elif isinstance(value, list):
                     lines.extend(f"- `{detail}`" for detail in value)
-                elif field in {"when", "lifetime", "detail", "detail14", "trigger"}:
+                elif field in {"when", "lifetime", "detail", "trigger"}:
                     lines.append(value)
                 else:
                     lines.append(f"`{value}`")
                 lines.append("")
-            if section == "functions" and not entry.get("reasons") and not entry.get("reasons14"):
+            if section == "functions" and not entry.get("reasons"):
                 lines.extend(("**Reasons**", "", "This call returns no reason.", ""))
     return "\n".join(lines)
 
@@ -511,13 +508,13 @@ PREVIEW_CALL = re.compile(r"\b(?:Host|ApiHost)\s*[.:]\s*preview\b|\[\s*[\"']prev
 def check_preview_hook(project=PROJECT):
     """Host.preview opens the next API version for tests; no shipped file calls it."""
     payload = project / "LivingFellows"
-    published = re.compile(r'\bpreview\s*\(\s*["\']1\.4["\']|\[\s*["\']preview["\']\s*\]\s*\(\s*["\']1\.4["\']')
+    published = re.compile(rf"""(?:\bpreview|\[['"]preview['"]\])\s*\(\s*["']{re.escape(PUBLIC_API)}["']""")
     test_hook = re.compile(r"\b(?:Host|host|ApiHost|H)\s*[.:]\s*preview\b")
     hook_checks = project / "tests/api/api_save_data_harness.lua"
     for path in sorted((project / "tests").rglob("*.lua")):
         code = "\n".join(line.split("--", 1)[0] for line in path.read_text(encoding="utf-8").splitlines())
         if published.search(code) or path != hook_checks and test_hook.search(code):
-            raise ValueError(f"{path.relative_to(project).as_posix()}: register for public API 1.4")
+            raise ValueError(f"{path.relative_to(project).as_posix()}: register for public API {PUBLIC_API}")
     for path in sorted(payload.rglob("*.lua")):
         text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
@@ -562,10 +559,13 @@ def check_timing_examples(declarations, project=PROJECT):
 
 def check_modding_guide_examples(project=PROJECT):
     guide = project / "docs/modding-guide"
+    tutorial = (project / "tests/api/modding_guide_tutorial.lua").read_text(encoding="utf-8")
+    block = re.search(r"local function loadCompanionLog\(\)\n(.*?)\nend\n\nlocal SC = LivingFellows", tutorial, re.S)
+    if not block:
+        raise ValueError("Expected one complete Companion Log tutorial")
     fixtures = "\n".join(
         (project / "tests/api" / name).read_text(encoding="utf-8")
         for name in (
-            "modding_guide_tutorial.lua",
             "modding_guide_recipes.lua",
             "fixtures/definition-status/42/media/lua/shared/LFDefinitionTimingExamples.lua",
         )
@@ -575,18 +575,23 @@ def check_modding_guide_examples(project=PROJECT):
         r"^function examples\.\w+\(\)\n(.*?)\nend\n+(?=function examples\.|LFGuideExamples)",
         tested, re.M | re.S,
     )
-    fixtures += "\n" + "\n".join(standalone)
+    fixtures += "\n" + block[1] + "\n" + "\n".join(standalone)
     count = 0
     published = []
     for chapter in sorted(guide.glob("[0-9][0-9]-*.md")):
-        blocks = re.findall(r"```lua\n(.*?)\n```", chapter.read_text(encoding="utf-8"), re.S)
-        for block in blocks:
-            if fixtures.count(block) != 1:
+        text = chapter.read_text(encoding="utf-8")
+        blocks = re.findall(r"```lua\n(.*?)\n```", text, re.S)
+        if chapter.name == "02-first-addon.md" and blocks != [block[1]]:
+            raise ValueError("Chapter 2 must contain the entire tested Companion Log")
+        if chapter.name == "13-saving.md" and (blocks or "](02-first-addon.md" not in text):
+            raise ValueError("Chapter 13 must link to the first add-on instead of repeating it")
+        for sample in blocks:
+            if fixtures.count(sample) != 1:
                 raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
         count += len(blocks)
         published.extend(blocks)
-    if count != 24 or len(standalone) != 15 or any(published.count(code) != 1 for code in standalone):
-        raise ValueError("Expected 24 tested modding guide examples, including all 15 standalone files")
+    if count != 23 or len(standalone) != 15 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 23 tested modding guide examples, including all 15 standalone files")
 
 
 def check_modding_guide_index(declarations, project=PROJECT):
@@ -596,21 +601,24 @@ def check_modding_guide_index(declarations, project=PROJECT):
         "People", "Talk", "Moving", "Places", "Items", "Camp work", "Stories", "Zombies", "Saving", "Errors",
     ]:
         raise ValueError("The modding guide index needs one table per topic")
+    count = 0
     for heading in index.split("\n### ")[1:]:
         table = heading.splitlines()
         rows = table[4:]
-        if table[2:4] != ["| I want to | API call | Since | Chapter |", "| --- | --- | --- | --- |"] or not rows:
-            raise ValueError(f"{table[0]}: expected a table with a Since column")
+        if table[2:4] != ["| I want to | API call | Chapter |", "| --- | --- | --- |"] or not rows:
+            raise ValueError(f"{table[0]}: expected a call and chapter table")
         for row in filter(None, rows):
-            match = re.fullmatch(r"\| [^|]+ \| \[`([^`]+)`\]\(18-reference\.md#([^()]+)\) \| ([^|]+) \| [^|]+ \|", row)
+            match = re.fullmatch(r"\| [^|]+ \| \[`([^`]+)`\]\(18-reference\.md#([^()]+)\) \| [^|]+ \|", row)
             if not match:
                 raise ValueError(f"Invalid modding guide index row: {row}")
-            name, anchor, version = match.groups()
+            count += 1
+            name, anchor = match.groups()
             entry = declarations.get(("functions", name))
             if not entry or anchor != re.sub(r"[^\w-]", "", name.lower()):
                 raise ValueError(f"Modding guide index links to an unknown call or anchor: {name}")
-            if version != entry["added"]:
-                raise ValueError(f"Modding guide index: {name} has Since {version}, expected {entry['added']}")
+
+    if count != 38:
+        raise ValueError(f"Expected 38 modding guide index rows, found {count}")
 
 
 def main():
@@ -631,7 +639,8 @@ def main():
         check_modding_guide_examples()
         check_modding_guide_index(declarations)
         check_limits(PROJECT)
-        check_api14_source(PROJECT, declarations)
+        check_api_source(PROJECT, declarations)
+        check_author_versions(PROJECT, PUBLIC_API)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)
             check_history(published, declarations)

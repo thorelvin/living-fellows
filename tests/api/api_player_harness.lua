@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q5d through the public facade, before 1.4 is published:
+-- API 1.0 step Q5d through the public facade, with all calls available:
 -- lf.player.think (a thought above the player), lf.player.hurt (safe
 -- wounds) and lf.people.leave (the add-on's own stranger walks away and is
 -- removed once unseen). LF's real model, strangers module and event copy run
@@ -129,13 +129,11 @@ SC.People = {
 }
 SC.Actor = { remove = function(actor) removed[#removed + 1] = actor; return true end }
 
--- Add-ons: two on 1.4 and one on 1.3.
-local one = assert(API.addon({ id = "pl.one", name = "Player one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "pl.two", name = "Player two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "pl.old", name = "Player old", version = "1", api = "1.3" }))
+-- Add-ons: two on the same API.
+local one = assert(API.addon({ id = "pl.one", name = "Player one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "pl.two", name = "Player two", version = "1", api = "1.0" }))
 check(type(one.player) == "table" and type(one.player.think) == "function" and type(one.player.hurt) == "function"
-    and type(one.people.leave) == "function", "a 1.4 add-on has lf.player.think, hurt and lf.people.leave")
-check(old.player == nil and (old.people == nil or old.people.leave == nil), "a 1.3 add-on has none of them")
+    and type(one.people.leave) == "function", "a 1.0 add-on has lf.player.think, hurt and lf.people.leave")
 local left = {}
 check(one.events.on("person.left", function(data) left[#left + 1] = data end), "the add-on listens for person.left")
 

@@ -22,7 +22,7 @@ local function refused(reason, path, result, actual, field)
 end
 
 local function addon(owner, version)
-    return assert(API.addon({ id = owner .. ".people", name = "People " .. owner, version = "1", api = version or "1.3" }))
+    return assert(API.addon({ id = owner .. ".people", name = "People " .. owner, version = "1", api = version or "1.0" }))
 end
 
 local function interaction(name, label)
@@ -37,10 +37,9 @@ end
 local owners = { "zeta", "mike", "delta", "charlie", "bravo", "alpha" }
 local handles = {}
 for _, owner in ipairs(owners) do handles[owner] = addon(owner) end
-local alpha, rival, legacy = handles.alpha, handles.zeta, addon("legacy", "1.2")
-check(not legacy.people and not legacy.interactions and not legacy.targets
-    and not legacy.companions.adjust and not legacy.companions.zombify,
-    "a pre-1.3 handle gained new surfaces")
+local alpha, rival, legacy = handles.alpha, handles.zeta, addon("legacy", "1.0")
+check(legacy.people and legacy.interactions and legacy.targets and legacy.companions.adjust
+    and legacy.companions.zombify, "each handle provides all person calls")
 
 local startupNora, startupOther = 0, 0
 local staleStartup = function() error("an overwritten startup guard ran") end
@@ -283,8 +282,8 @@ check(SC.PeopleStrangers.canRecruit(records[id]) == false and checksSeen == 1,
 permission = true
 check(SC.PeopleStrangers.canRecruit(records[id]) and checksSeen == 2, "same exact stranger could not become recruitable")
 records[id].recruited = true
-check(alpha.companions.get(id).source == "alpha.people" and legacy.companions.get(id).source == nil,
-    "legacy and 1.3 companion getters disagreed on API version")
+check(alpha.companions.get(id).source == "alpha.people" and legacy.companions.get(id).source == "alpha.people",
+    "companion getters must agree on the source")
 refused("person_not_found", "key", alpha.people.setCanRecruit("visitor", function() return true end))
 
 local reload = stranger()

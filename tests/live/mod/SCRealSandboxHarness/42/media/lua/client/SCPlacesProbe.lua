@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4's places on the real map: the player's own
+-- Disposable clone only. API 1.0's places on the real map: the player's own
 -- spot described from the game's street data and the building there, and a
 -- watched circle entered, left, entered again and unwatched, with the player
 -- placed by the harness each time. Every check reads the real player.

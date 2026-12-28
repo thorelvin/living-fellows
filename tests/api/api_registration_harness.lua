@@ -15,8 +15,23 @@ end
 
 assert(API.version == SC.ApiDescriptor.properties["API.version"].value)
 for _ in pairs(API.deprecated) do error("A1 declares no deprecated methods") end
-assert(API.supports("1.0") and API.supports("1.1") and API.supports("1.2") and API.supports("1.3") and API.supports("1.4") and not API.supports("1.5")
-    and not API.supports("2.0") and not API.supports("1.00") and not API.supports(nil), "API version comparison")
+assert(API.version == "1.0" and API.supports("1.0") and not API.supports("1.00")
+    and not API.supports(nil), "the release advertises only 1.0")
+local function refusedVersion(required, expected)
+    local request = definition("incompatible.fixture")
+    request.api = required
+    local value, reason, path = API.addon(request)
+    assert(value == nil and reason == expected and path == "api", "unexpected refusal for " .. tostring(required))
+    assert(not API.supports(required), "unsupported API advertised")
+end
+for _, required in ipairs({ "1.1", "1.2", "1.3", "1.4", "1.5", "2.0" }) do
+    refusedVersion(required, "api_version_unsupported")
+end
+refusedVersion(nil, "addon_api_invalid")
+for _, malformed in ipairs({ false, 1, "", "1", "1.00", "1.0.0", "1.x" }) do
+    refusedVersion(malformed, "addon_api_invalid")
+end
+logs = {}
 for key, values in pairs({
     jobKinds = SC.ApiDescriptor.records.JobKind.values,
     activityIds = SC.ApiDescriptor.snapshot.ActivityId.values,
@@ -37,7 +52,7 @@ for _, id in ipairs({ "ab", "Example.addon", "example_addon", "example:addon", s
     assert(not handle and reason == "addon_id_invalid" and field == "id", "accepted a bad add-on id " .. id)
 end
 
-local descriptor = definition("zeta.addon", "1.1")
+local descriptor = definition("zeta.addon")
 local zeta = assert(API.addon(descriptor))
 descriptor.version = "edited"
 local alpha = assert(API.addon(definition("alpha-addon")))
@@ -61,7 +76,7 @@ assert(incompatible == nil and higher == "api_version_unsupported" and field == 
     "unsupported API versions return a stable code and the api field")
 API.addon(definition("future.addon", "1.5"))
 assert(#logs == 1 and string.find(logs[1], "future.addon", 1, true)
-    and string.find(logs[1], "needs API 1.5; this Living Fellows provides 1.4", 1, true),
+    and string.find(logs[1], "needs API 1.5; this Living Fellows provides 1.0", 1, true),
     "the version refusal preserves the detailed message and logs once")
 local scan = API.addons()
 assert(#scan == 2 and scan[1].id == "alpha-addon" and scan[2].id == "zeta.addon"

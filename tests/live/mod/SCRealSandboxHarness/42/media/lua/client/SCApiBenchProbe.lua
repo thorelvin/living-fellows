@@ -6,7 +6,7 @@
 -- of the watched circle and back, picks lines with the conversation window's
 -- own buttons, and clicks the bench's entries in the real right-click menu.
 -- Then it presses Finish and judges every row. A row may skip only for a
--- reason this sandbox cannot provide (no camp, a planned 1.4 step, the first
+-- reason this sandbox cannot provide (no camp, the first
 -- save round trip, a sandbox without reanimation).
 local Probe = {}
 
@@ -192,7 +192,7 @@ function Probe.step(H, current, check, result, setPhase)
                 return fail("compat", "compatibility add-ons or Support rows missing")
             end
         end
-        check("api_bench_loaded", B.api14 == true, "the bench runs API 1.4; " .. #B.rows .. " rows")
+        check("api_bench_loaded", B.apiAsked == "1.0" and B.lf ~= nil and B.lf2 ~= nil, "the bench runs API 1.0; " .. #B.rows .. " rows")
         local dropped, load = makeRoom(player)
         print("SC_API_BENCH|setup|made room: removed " .. dropped .. " items, now " .. load)
         local camp = B.lf.camp.get()
@@ -621,8 +621,8 @@ function Probe.judge(B, check)
         if case.plan == "all" or case.plan == "finish" then
             if row.status == "pass" then
                 passed = passed + 1
-            elseif row.status == "skip" and (string.find(row.detail, "planned, not built yet", 1, true)
-                or ALLOWED_SKIPS[id] and string.find(row.detail, ALLOWED_SKIPS[id], 1, true)) then
+            elseif row.status == "skip" and ALLOWED_SKIPS[id]
+                and string.find(row.detail, ALLOWED_SKIPS[id], 1, true) then
                 skipped = skipped + 1
             else
                 failed = failed + 1

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q4c through the public facade, before 1.4 is published:
+-- API 1.0 step Q4c through the public facade, with all calls available:
 -- lf.places.watch / unwatch with the owner-only place.entered event, and
 -- lf.places.describe. The street lookup and building rooms are fakes here
 -- with the shapes SCFactions.describeLocation and
@@ -40,21 +40,17 @@ SC.Factions = { describeLocation = function(position)
         nearestStreet = { name = street.name, distance = street.distance, x = 0, y = 0 } }
 end }
 
--- Add-ons: three on 1.4, one on 1.3.
-local one = assert(API.addon({ id = "pl.one", name = "Places one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "pl.two", name = "Places two", version = "1", api = "1.4" }))
-local three = assert(API.addon({ id = "pl.three", name = "Places three", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "pl.old", name = "Places old", version = "1", api = "1.3" }))
+-- Add-ons: three with the same API.
+local one = assert(API.addon({ id = "pl.one", name = "Places one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "pl.two", name = "Places two", version = "1", api = "1.0" }))
+local three = assert(API.addon({ id = "pl.three", name = "Places three", version = "1", api = "1.0" }))
 check(type(one.places) == "table" and type(one.places.watch) == "function"
     and type(one.places.unwatch) == "function" and type(one.places.describe) == "function",
-    "a 1.4 add-on has lf.places.watch, unwatch and describe")
-check(old.places == nil, "a 1.3 add-on has no lf.places")
+    "a 1.0 add-on has lf.places.watch, unwatch and describe")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("place.entered", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("place.entered", function(data) heardTwo[#heardTwo + 1] = data end),
-    "a 1.4 add-on can listen to place.entered")
-local oldListens, oldReason = old.events.on("place.entered", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "a 1.0 add-on can listen to place.entered")
 
 SC.State = SC.State or {}
 SC.State.active = false

@@ -7,7 +7,7 @@ local logs, callbacks = {}, 0
 print = function(line) logs[#logs + 1] = line end
 
 local function addOn(id, api)
-    return assert(API.addon { id = id, name = id, version = "0.1", api = api or "1.2" })
+    return assert(API.addon { id = id, name = id, version = "0.1", api = api or "1.0" })
 end
 
 local function simple(name)
@@ -27,9 +27,9 @@ local function refuse(handle, definition, expected, path)
         .. ", received " .. tostring(reason) .. " at " .. tostring(field))
 end
 
-assert(API.supports("1.2"), "Folk uses the existing API 1.2 version")
+assert(API.supports("1.0"), "Folk uses the existing API 1.0 version")
 local zeta = addOn("zeta.folk")
-local alpha = addOn("alpha.folk", "1.1")
+local alpha = addOn("alpha.folk", "1.0")
 assert(type(alpha.folk) == "table" and type(alpha.folk.define) == "function", "Folk requires the approved public handle")
 assert(type(alpha.supplies.define) == "function" and alpha.trips == nil, "Search and Folk are separate on the clean surface")
 

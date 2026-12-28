@@ -4,7 +4,7 @@ Generated from SCApiDescriptor.lua.
 
 ## How to read this reference
 
-**Available since** gives the first API version with that entry. **Present on handles declaring** gives the API versions an add-on can declare to see it on its handle. A `?` marks an optional value.
+A `?` marks an optional value. The Functions section lists every call, including those without a separate entry in their handle record.
 
 A refused action returns `nil` or `false`, followed by a reason and, when it points to an input, a `fieldPath` such as `members[1].kit[2]`. A read may return a bare `nil` when there is no result. Look for reasons in the call's returns and in any record it returns or reports.
 
@@ -12,43 +12,9 @@ A refused action returns `nil` or `false`, followed by a reason and, when it poi
 
 See [Timing and recovery](timing.md) for call order and saved state.
 
-## What each API version added
-
-### API 1.0
-
-**Calls**. [`API.addon`](#apiaddon), [`API.addons`](#apiaddons), [`API.supports`](#apisupports), [`lf.companions.get`](#lfcompanionsget), [`lf.companions.list`](#lfcompanionslist), [`lf.events.off`](#lfeventsoff), [`lf.events.on`](#lfeventson), [`lf.isActive`](#lfisactive), [`lf.save.section`](#lfsavesection), [`lf.tasks.every`](#lftasksevery), [`lf.voice.define`](#lfvoicedefine), [`lf.voice.extend`](#lfvoiceextend), [`lf.voice.say`](#lfvoicesay)
-
-**Events**. [`companion.died`](#companiondied), [`companion.left`](#companionleft), [`companion.recruited`](#companionrecruited), [`game.ready`](#gameready), [`order.changed`](#orderchanged), [`trip.departed`](#tripdeparted), [`trip.returned`](#tripreturned)
-
-### API 1.1
-
-**Calls**. [`lf.camp.get`](#lfcampget), [`lf.downtime.define`](#lfdowntimedefine), [`lf.jobs.define`](#lfjobsdefine)
-
-**Events**. [`activity.finished`](#activityfinished), [`activity.started`](#activitystarted), [`job.finished`](#jobfinished), [`job.started`](#jobstarted)
-
-### API 1.2
-
-**Calls**. [`lf.folk.define`](#lffolkdefine), [`lf.supplies.define`](#lfsuppliesdefine)
-
-**Events**. [`folk.met`](#folkmet), [`folk.recruited`](#folkrecruited)
-
-### API 1.3
-
-**Calls**. [`lf.behaviors.define`](#lfbehaviorsdefine), [`lf.companions.adjust`](#lfcompanionsadjust), [`lf.companions.sendAway`](#lfcompanionssendaway), [`lf.companions.zombify`](#lfcompanionszombify), [`lf.interactions.define`](#lfinteractionsdefine), [`lf.orders.define`](#lfordersdefine), [`lf.people.find`](#lfpeoplefind), [`lf.people.get`](#lfpeopleget), [`lf.people.setCanRecruit`](#lfpeoplesetcanrecruit), [`lf.people.spawn`](#lfpeoplespawn), [`lf.people.spawnStatus`](#lfpeoplespawnstatus), [`lf.targets.define`](#lftargetsdefine), [`lf.timedActions.define`](#lftimedactionsdefine)
-
-**Events**. [`person.died`](#persondied), [`person.left`](#personleft), [`spawn.finished`](#spawnfinished)
-
-### API 1.4
-
-**Calls**. [`lf.companions.emote`](#lfcompanionsemote), [`lf.companions.moveStatus`](#lfcompanionsmovestatus), [`lf.companions.moveTo`](#lfcompanionsmoveto), [`lf.companions.order`](#lfcompanionsorder), [`lf.companions.remember`](#lfcompanionsremember), [`lf.companions.stopMove`](#lfcompanionsstopmove), [`lf.definitions.get`](#lfdefinitionsget), [`lf.definitions.list`](#lfdefinitionslist), [`lf.dialogue.define`](#lfdialoguedefine), [`lf.dialogue.open`](#lfdialogueopen), [`lf.folk.get`](#lffolkget), [`lf.groups.define`](#lfgroupsdefine), [`lf.groups.get`](#lfgroupsget), [`lf.groups.place`](#lfgroupsplace), [`lf.inventory.exchange`](#lfinventoryexchange), [`lf.inventory.list`](#lfinventorylist), [`lf.inventory.status`](#lfinventorystatus), [`lf.notes.create`](#lfnotescreate), [`lf.notes.define`](#lfnotesdefine), [`lf.notes.readAt`](#lfnotesreadat), [`lf.npcs.define`](#lfnpcsdefine), [`lf.npcs.status`](#lfnpcsstatus), [`lf.people.escort`](#lfpeopleescort), [`lf.people.escortStatus`](#lfpeopleescortstatus), [`lf.people.leave`](#lfpeopleleave), [`lf.people.playScene`](#lfpeopleplayscene), [`lf.people.say`](#lfpeoplesay), [`lf.people.sceneStatus`](#lfpeoplescenestatus), [`lf.people.standoff`](#lfpeoplestandoff), [`lf.people.standoffStatus`](#lfpeoplestandoffstatus), [`lf.people.stopEscort`](#lfpeoplestopescort), [`lf.people.stopScene`](#lfpeoplestopscene), [`lf.people.stopStandoff`](#lfpeoplestopstandoff), [`lf.places.clear`](#lfplacesclear), [`lf.places.clearStatus`](#lfplacesclearstatus), [`lf.places.describe`](#lfplacesdescribe), [`lf.places.find`](#lfplacesfind), [`lf.places.prepare`](#lfplacesprepare), [`lf.places.prepareStatus`](#lfplacespreparestatus), [`lf.places.protect`](#lfplacesprotect), [`lf.places.protectStatus`](#lfplacesprotectstatus), [`lf.places.release`](#lfplacesrelease), [`lf.places.unwatch`](#lfplacesunwatch), [`lf.places.watch`](#lfplaceswatch), [`lf.player.hurt`](#lfplayerhurt), [`lf.player.think`](#lfplayerthink), [`lf.quests.finish`](#lfquestsfinish), [`lf.quests.get`](#lfquestsget), [`lf.quests.list`](#lfquestslist), [`lf.quests.remove`](#lfquestsremove), [`lf.quests.set`](#lfquestsset), [`lf.save.data`](#lfsavedata), [`lf.scenarios.current`](#lfscenarioscurrent), [`lf.scenarios.define`](#lfscenariosdefine)
-
-**Events**. [`clear.finished`](#clearfinished), [`dialogue.closed`](#dialogueclosed), [`escort.finished`](#escortfinished), [`inventory.transferred`](#inventorytransferred), [`move.finished`](#movefinished), [`move.reached`](#movereached), [`note.read`](#noteread), [`place.entered`](#placeentered), [`place.found`](#placefound), [`quest.dropped`](#questdropped), [`relationship.changed`](#relationshipchanged), [`scenario.started`](#scenariostarted), [`scene.finished`](#scenefinished), [`standoff.finished`](#standofffinished)
-
 ## Properties
 
 ### `API.deprecated`
-
-Available since API 1.0.
 
 **Type**
 
@@ -56,19 +22,15 @@ Available since API 1.0.
 
 ### `API.version`
 
-Available since API 1.0.
-
 **Type**
 
 `string`
 
 **Value**
 
-`1.4`
+`1.0`
 
 ### `lf.behaviors`
-
-Available since API 1.3.
 
 **Type**
 
@@ -76,19 +38,11 @@ Available since API 1.3.
 
 ### `lf.camp`
 
-Available since API 1.1.
-
-**Present on handles declaring**
-
-`1.0`
-
 **Type**
 
 `CampHandle`
 
 ### `lf.companions`
-
-Available since API 1.0.
 
 **Type**
 
@@ -96,15 +50,11 @@ Available since API 1.0.
 
 ### `lf.definitions`
 
-Available since API 1.4.
-
 **Type**
 
 `DefinitionHandle`
 
 ### `lf.dialogue`
-
-Available since API 1.4.
 
 **Type**
 
@@ -112,19 +62,11 @@ Available since API 1.4.
 
 ### `lf.downtime`
 
-Available since API 1.1.
-
-**Present on handles declaring**
-
-`1.0`
-
 **Type**
 
 `DowntimeHandle`
 
 ### `lf.events`
-
-Available since API 1.0.
 
 **Type**
 
@@ -132,19 +74,11 @@ Available since API 1.0.
 
 ### `lf.folk`
 
-Available since API 1.2.
-
-**Present on handles declaring**
-
-`1.0`
-
 **Type**
 
 `FolkHandle`
 
 ### `lf.groups`
-
-Available since API 1.4.
 
 **Type**
 
@@ -152,15 +86,11 @@ Available since API 1.4.
 
 ### `lf.interactions`
 
-Available since API 1.3.
-
 **Type**
 
 `InteractionHandle`
 
 ### `lf.inventory`
-
-Available since API 1.4.
 
 **Type**
 
@@ -168,19 +98,11 @@ Available since API 1.4.
 
 ### `lf.jobs`
 
-Available since API 1.1.
-
-**Present on handles declaring**
-
-`1.0`
-
 **Type**
 
 `JobHandle`
 
 ### `lf.notes`
-
-Available since API 1.4.
 
 **Type**
 
@@ -188,15 +110,11 @@ Available since API 1.4.
 
 ### `lf.npcs`
 
-Available since API 1.4.
-
 **Type**
 
 `NpcHandle`
 
 ### `lf.orders`
-
-Available since API 1.3.
 
 **Type**
 
@@ -204,15 +122,11 @@ Available since API 1.3.
 
 ### `lf.people`
 
-Available since API 1.3.
-
 **Type**
 
 `PeopleHandle`
 
 ### `lf.places`
-
-Available since API 1.4.
 
 **Type**
 
@@ -220,15 +134,11 @@ Available since API 1.4.
 
 ### `lf.player`
 
-Available since API 1.4.
-
 **Type**
 
 `PlayerHandle`
 
 ### `lf.quests`
-
-Available since API 1.4.
 
 **Type**
 
@@ -236,15 +146,11 @@ Available since API 1.4.
 
 ### `lf.save`
 
-Available since API 1.0.
-
 **Type**
 
 `SaveHandle`
 
 ### `lf.scenarios`
-
-Available since API 1.4.
 
 **Type**
 
@@ -252,19 +158,11 @@ Available since API 1.4.
 
 ### `lf.supplies`
 
-Available since API 1.2.
-
-**Present on handles declaring**
-
-`1.0`
-
 **Type**
 
 `SupplyHandle`
 
 ### `lf.targets`
-
-Available since API 1.3.
 
 **Type**
 
@@ -272,23 +170,17 @@ Available since API 1.3.
 
 ### `lf.tasks`
 
-Available since API 1.0.
-
 **Type**
 
 `Tasks`
 
 ### `lf.timedActions`
 
-Available since API 1.3.
-
 **Type**
 
 `TimedActionHandle`
 
 ### `lf.voice`
-
-Available since API 1.0.
 
 **Type**
 
@@ -297,8 +189,6 @@ Available since API 1.0.
 ## Functions
 
 ### `API.addon`
-
-Available since API 1.0.
 
 **Arguments**
 
@@ -332,8 +222,6 @@ Session only. Register the add-on at file load.
 
 ### `API.addons`
 
-Available since API 1.0.
-
 **Arguments**
 
 None.
@@ -356,8 +244,6 @@ This call returns no reason.
 
 ### `API.supports`
 
-Available since API 1.0.
-
 **Arguments**
 
 - `requested:string`
@@ -379,8 +265,6 @@ Snapshot at the time of the call. Support describes the loaded Living Fellows ve
 This call returns no reason.
 
 ### `lf.behaviors.define`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -413,15 +297,9 @@ Registered for the session.
 
 ### `lf.camp.get`
 
-Available since API 1.1.
-
 **Arguments**
 
 None.
-
-**Present on handles declaring**
-
-`1.0`
 
 **Returns**
 
@@ -445,16 +323,6 @@ This call returns no reason.
 
 ### `lf.companions.adjust`
 
-Available since API 1.3.
-
-**Reasons added in 1.4**
-
-- `relationship_limit_reached`
-
-**API 1.4 behavior**
-
-Trust and bond each have a saved daily change budget of ten per companion. The result reports measured deltas.
-
 **Arguments**
 
 - `id:string`
@@ -473,10 +341,11 @@ Trust and bond each have a saved daily change budget of ten per companion. The r
 - `companion_unavailable`
 - `adjustment_invalid`
 - `skill_cooldown`
+- `relationship_limit_reached`
 
 **Detail**
 
-Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day.
+Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day. Trust and bond each have a saved daily change budget of ten per companion.
 
 **When it answers**
 
@@ -487,8 +356,6 @@ Final when the call returns.
 Saved with the world. Verified changes are saved with the person.
 
 ### `lf.companions.emote`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -524,8 +391,6 @@ Session only. The emote is transient.
 
 ### `lf.companions.get`
 
-Available since API 1.0.
-
 **Arguments**
 
 - `id:string`
@@ -552,8 +417,6 @@ This call returns no reason.
 
 ### `lf.companions.list`
 
-Available since API 1.0.
-
 **Arguments**
 
 None.
@@ -579,8 +442,6 @@ Snapshot at the time of the call. Read again for the current roster.
 This call returns no reason.
 
 ### `lf.companions.moveStatus`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -611,8 +472,6 @@ Final when the call returns.
 Snapshot at the time of the call. Pending move or one of the last 32 session endings.
 
 ### `lf.companions.moveTo`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -651,8 +510,6 @@ Session only. Active moves and the last 32 endings.
 
 ### `lf.companions.order`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `id:string`
@@ -686,8 +543,6 @@ Saved with the world. Uses the ordinary saved order.
 
 ### `lf.companions.remember`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `id:string`
@@ -719,8 +574,6 @@ Final when the call returns.
 Saved with the world. The text survives removal of the add-on.
 
 ### `lf.companions.sendAway`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -754,8 +607,6 @@ Saved with the world. A departure in progress is saved with the person.
 
 ### `lf.companions.stopMove`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -783,8 +634,6 @@ The finish callback runs before the call returns. move.finished is queued for la
 Session only. The last 32 endings are readable.
 
 ### `lf.companions.zombify`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -814,8 +663,6 @@ Saved with the world. An accepted injury can be resumed after reload.
 
 ### `lf.definitions.get`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `kind:DefinitionKind`
@@ -844,8 +691,6 @@ Snapshot at the time of the call. Read again after seal or disablement. The ledg
 
 ### `lf.definitions.list`
 
-Available since API 1.4.
-
 **Arguments**
 
 None.
@@ -871,8 +716,6 @@ Snapshot at the time of the call. Read again after seal or disablement. The ledg
 This call returns no reason.
 
 ### `lf.dialogue.define`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -905,8 +748,6 @@ Queued until the world starts.
 Registered for the session.
 
 ### `lf.dialogue.open`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -941,12 +782,6 @@ Final when the call returns. Opens the conversation before return. Its later clo
 Session only. The open conversation and current node.
 
 ### `lf.downtime.define`
-
-Available since API 1.1.
-
-**Present on handles declaring**
-
-`1.0`
 
 **Arguments**
 
@@ -983,8 +818,6 @@ Registered for the session.
 
 ### `lf.events.off`
 
-Available since API 1.0.
-
 **Arguments**
 
 - `event:string`
@@ -1007,8 +840,6 @@ Final when the call returns. The subscription is removed before return.
 Session only. Until subscribed again.
 
 ### `lf.events.on`
-
-Available since API 1.0.
 
 **Arguments**
 
@@ -1040,16 +871,6 @@ Session only. Until replaced, removed, disabled or reloaded.
 
 ### `lf.folk.define`
 
-Available since API 1.2.
-
-**Present on handles declaring**
-
-`1.0`
-
-**API 1.4 behavior**
-
-Placed definitions wait for their own home and use a separate placement pass. They appear once per world.
-
 **Arguments**
 
 - `definition:FolkDefinition`
@@ -1070,7 +891,7 @@ Placed definitions wait for their own home and use a separate placement pass. Th
 
 **Detail**
 
-Defines a Strange Folk. Up to 32 bind in add-on ID order and share the stock spawn pool. Use definitions.get to check it at game.ready.
+Defines a Strange Folk. Up to 32 bind in add-on ID order. Random definitions share the stock spawn pool. Use definitions.get to check it at game.ready. Placed definitions wait for their own home and use a separate placement pass. They appear once per world.
 
 **When it answers**
 
@@ -1081,8 +902,6 @@ Queued until the world starts.
 Registered for the session. The Folk story state is saved separately.
 
 ### `lf.folk.get`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1111,8 +930,6 @@ Final when the call returns.
 Snapshot at the time of the call. The saved story stage and terminal state are readable when the definition is present.
 
 ### `lf.groups.define`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1146,8 +963,6 @@ Registered for the session. The group's world history is saved.
 
 ### `lf.groups.get`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `name:Name`
@@ -1175,8 +990,6 @@ Final when the call returns.
 Snapshot at the time of the call. The saved state of the group and its members can be read again.
 
 ### `lf.groups.place`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1211,8 +1024,6 @@ Saved with the world. The assigned home and the group's once-per-world history p
 
 ### `lf.interactions.define`
 
-Available since API 1.3.
-
 **Arguments**
 
 - `definition:InteractionDefinition`
@@ -1244,8 +1055,6 @@ Queued until the world starts.
 Registered for the session.
 
 ### `lf.inventory.exchange`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1288,8 +1097,6 @@ Saved with the world. Receipts survive reload and removal, subject to retention 
 
 ### `lf.inventory.list`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `id:string`
@@ -1319,8 +1126,6 @@ Snapshot at the time of the call. Inventory contents can change after the read.
 
 ### `lf.inventory.status`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `receipt:Name`
@@ -1348,8 +1153,6 @@ Snapshot at the time of the call. Read again while recovery is pending. The rece
 
 ### `lf.isActive`
 
-Available since API 1.0.
-
 **Arguments**
 
 None.
@@ -1371,12 +1174,6 @@ Snapshot at the time of the call. The handle can become inactive as world or add
 This call returns no reason.
 
 ### `lf.jobs.define`
-
-Available since API 1.1.
-
-**Present on handles declaring**
-
-`1.0`
 
 **Arguments**
 
@@ -1412,8 +1209,6 @@ Registered for the session.
 
 ### `lf.notes.create`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `name:Name`
@@ -1442,8 +1237,6 @@ Final when the call returns. Available from game.ready.
 Saved with the world. Once placed, the copy keeps its text and appearance even without the add-on.
 
 ### `lf.notes.define`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1478,8 +1271,6 @@ Registered for the session. Created items keep their own text with the world.
 
 ### `lf.notes.readAt`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `name:Name`
@@ -1507,8 +1298,6 @@ Final when the call returns. Living Fellows checks for new readings in bounded p
 Saved with the world. All copies of this add-on's note share one record.
 
 ### `lf.npcs.define`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1541,8 +1330,6 @@ Registered for the session.
 
 ### `lf.npcs.status`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `name:Name`
@@ -1570,8 +1357,6 @@ Final when the call returns.
 Snapshot at the time of the call. Recognition and retaliation counts are session state.
 
 ### `lf.orders.define`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -1604,8 +1389,6 @@ Queued until the world starts.
 Registered for the session.
 
 ### `lf.people.escort`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1642,8 +1425,6 @@ Saved with the world. An active escort survives reload without its callback. The
 
 ### `lf.people.escortStatus`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -1672,8 +1453,6 @@ Snapshot at the time of the call. The world keeps up to 32 escort and 32 standof
 
 ### `lf.people.find`
 
-Available since API 1.3.
-
 **Arguments**
 
 - `key:Name`
@@ -1701,8 +1480,6 @@ This call returns no reason.
 
 ### `lf.people.get`
 
-Available since API 1.3.
-
 **Arguments**
 
 - `id:string`
@@ -1728,8 +1505,6 @@ Snapshot at the time of the call. Read again for current person state.
 This call returns no reason.
 
 ### `lf.people.leave`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1760,8 +1535,6 @@ Starts now. Reports on a later update. The stranger leaves when unseen. Read per
 Saved with the world. Departure is saved with the person.
 
 ### `lf.people.playScene`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -1801,8 +1574,6 @@ Session only. An active scene and its recent endings are gone after reload.
 
 ### `lf.people.say`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `id:string`
@@ -1837,8 +1608,6 @@ Session only. The line remains overhead for its display time.
 
 ### `lf.people.sceneStatus`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -1867,8 +1636,6 @@ Final when the call returns.
 Snapshot at the time of the call. Reads active scenes and the last 32 endings per add-on in this session.
 
 ### `lf.people.setCanRecruit`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -1903,12 +1670,6 @@ Session only. Re-register callbacks at file load for saved people.
 
 ### `lf.people.spawn`
 
-Available since API 1.3.
-
-**API 1.4 behavior**
-
-An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe.
-
 **Arguments**
 
 - `request:PersonSpawnRequest`
@@ -1935,7 +1696,7 @@ An optional clear prepares the arrival site first. Visible or chasing zombies re
 
 **Detail**
 
-Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap.
+Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap. An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe.
 
 **When it answers**
 
@@ -1946,8 +1707,6 @@ Starts now. Reports on a later update. Arrival is reported by spawn.finished and
 Saved with the world. Pending requests and the last 64 finished requests persist. Callback closures are not saved.
 
 ### `lf.people.spawnStatus`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -1981,8 +1740,6 @@ Final when the call returns.
 Snapshot at the time of the call. Pending requests and the last 64 finished requests are saved.
 
 ### `lf.people.standoff`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2020,8 +1777,6 @@ Saved with the world. An active standoff survives reload without its callback. T
 
 ### `lf.people.standoffStatus`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -2049,8 +1804,6 @@ Final when the call returns.
 Snapshot at the time of the call. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.people.stopEscort`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2080,8 +1833,6 @@ Saved with the world. The world keeps up to 32 escort and 32 standoff results pe
 
 ### `lf.people.stopScene`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -2110,8 +1861,6 @@ Session only. The last 32 endings per add-on are readable.
 
 ### `lf.people.stopStandoff`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -2139,8 +1888,6 @@ The finish callback runs before the call returns. standoff.finished is queued fo
 Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
 
 ### `lf.places.clear`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2175,8 +1922,6 @@ Session only. The clear, limit and last 32 endings.
 
 ### `lf.places.clearStatus`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -2204,8 +1949,6 @@ Final when the call returns.
 Snapshot at the time of the call. Active clear or one of the last 32 session endings.
 
 ### `lf.places.describe`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2235,8 +1978,6 @@ Final when the call returns.
 Snapshot at the time of the call. The last 128 squares are cached for the session.
 
 ### `lf.places.find`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2268,8 +2009,6 @@ Snapshot at the time of the call. Building descriptions are cached for the sessi
 
 ### `lf.places.prepare`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `request:PlacePreparation`
@@ -2300,8 +2039,6 @@ Starts now. Reports on a later update. Sets things out when the player is near, 
 Saved with the world. Pending orders resume and each thing is attempted once.
 
 ### `lf.places.prepareStatus`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2338,8 +2075,6 @@ Final when the call returns.
 Snapshot at the time of the call. Orders and their status are saved with the world.
 
 ### `lf.places.protect`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2382,8 +2117,6 @@ Saved with the world. Active protection survives reload. Check protectStatus for
 
 ### `lf.places.protectStatus`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -2411,8 +2144,6 @@ Final when the call returns.
 Snapshot at the time of the call. Active records and outstanding holds can survive reload. Recent endings are session state.
 
 ### `lf.places.release`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2442,8 +2173,6 @@ Saved with the world. Outstanding opening and room holds can survive reload.
 
 ### `lf.places.unwatch`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `handle:string`
@@ -2471,8 +2200,6 @@ Final when the call returns.
 Session only. Removes the watch for the rest of the session.
 
 ### `lf.places.watch`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2505,8 +2232,6 @@ Session only. Until unwatched, disabled or reloaded.
 
 ### `lf.player.hurt`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `wounds:PlayerWound[]`
@@ -2538,8 +2263,6 @@ Saved with the world. The game saves the wounds normally.
 
 ### `lf.player.think`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `text:Text`
@@ -2570,8 +2293,6 @@ Final when the call returns.
 Session only. The thought is transient.
 
 ### `lf.quests.finish`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2605,8 +2326,6 @@ Saved with the world. Keeps the latest twenty ended entries per add-on.
 
 ### `lf.quests.get`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `name:Name`
@@ -2637,8 +2356,6 @@ Snapshot at the time of the call. The entry is saved and can be read again.
 
 ### `lf.quests.list`
 
-Available since API 1.4.
-
 **Arguments**
 
 None.
@@ -2665,8 +2382,6 @@ Final when the call returns.
 Snapshot at the time of the call. Read again for the current list of saved entries.
 
 ### `lf.quests.remove`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2697,8 +2412,6 @@ Final when the call returns.
 Saved with the world. The deletion is stored with the world.
 
 ### `lf.quests.set`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2732,8 +2445,6 @@ Saved with the world. The open entry stays until changed or removed. Removal of 
 
 ### `lf.save.data`
 
-Available since API 1.4.
-
 **Arguments**
 
 - `defaults:table`
@@ -2763,8 +2474,6 @@ Final when the call returns. Returns the stable root at file load. Restore refil
 Saved with the world. Bounded plain values persist in the world even if the owner is removed.
 
 ### `lf.save.section`
-
-Available since API 1.0.
 
 **Arguments**
 
@@ -2796,8 +2505,6 @@ Saved with the world. Section data survives removal. Register the callbacks agai
 
 ### `lf.scenarios.current`
 
-Available since API 1.4.
-
 **Arguments**
 
 None.
@@ -2824,8 +2531,6 @@ Final when the call returns.
 Snapshot at the time of the call. The world's answer is saved.
 
 ### `lf.scenarios.define`
-
-Available since API 1.4.
 
 **Arguments**
 
@@ -2858,12 +2563,6 @@ Queued until the world starts.
 Registered for the session. The world's choice and pending arrivals are saved.
 
 ### `lf.supplies.define`
-
-Available since API 1.2.
-
-**Present on handles declaring**
-
-`1.0`
 
 **Arguments**
 
@@ -2898,8 +2597,6 @@ Registered for the session.
 
 ### `lf.targets.define`
 
-Available since API 1.3.
-
 **Arguments**
 
 - `definition:TargetRuleDefinition`
@@ -2931,8 +2628,6 @@ Registered for the session.
 
 ### `lf.tasks.every`
 
-Available since API 1.0.
-
 **Arguments**
 
 - `definition:TaskDefinition`
@@ -2962,8 +2657,6 @@ Queued until the world starts. Task callbacks run on later scheduler slices.
 Session only. Register the task again at file load.
 
 ### `lf.timedActions.define`
-
-Available since API 1.3.
 
 **Arguments**
 
@@ -2995,8 +2688,6 @@ Queued until the world starts.
 Registered for the session.
 
 ### `lf.voice.define`
-
-Available since API 1.0.
 
 **Arguments**
 
@@ -3036,8 +2727,6 @@ Registered for the session.
 
 ### `lf.voice.extend`
 
-Available since API 1.0.
-
 **Arguments**
 
 - `topic:string`
@@ -3075,8 +2764,6 @@ Queued until the world starts.
 Registered for the session.
 
 ### `lf.voice.say`
-
-Available since API 1.0.
 
 **Arguments**
 
@@ -3117,8 +2804,6 @@ Session only. The displayed line and API cooldown are transient.
 
 ### `AddonDefinition`
 
-Available since API 1.0.
-
 **Fields**
 
 - `api` — required API major.minor version string
@@ -3128,43 +2813,36 @@ Available since API 1.0.
 
 ### `AddonHandle`
 
-Available since API 1.0.
-
-**Fields added in 1.4**
-
-- `dialogue` — DialogueHandle
-- `groups` — GroupHandle
-- `inventory` — InventoryHandle
-- `notes` — NoteHandle
-- `npcs` — NpcHandle
-- `places` — PlaceHandle
-- `player` — PlayerHandle
-- `quests` — QuestHandle
-- `scenarios` — ScenarioHandle
-
 **Fields**
 
-- `behaviors` — API 1.3 BehaviorHandle
+- `behaviors` — BehaviorHandle
 - `camp` — CampHandle
 - `companions` — CompanionHandle
+- `dialogue` — DialogueHandle
 - `downtime` — DowntimeHandle
 - `events` — EventHandle
 - `folk` — FolkHandle
-- `interactions` — API 1.3 InteractionHandle
+- `groups` — GroupHandle
+- `interactions` — InteractionHandle
+- `inventory` — InventoryHandle
 - `isActive` — function
 - `jobs` — JobHandle
-- `orders` — API 1.3 OrderHandle
-- `people` — API 1.3 PeopleHandle
+- `notes` — NoteHandle
+- `npcs` — NpcHandle
+- `orders` — OrderHandle
+- `people` — PeopleHandle
+- `places` — PlaceHandle
+- `player` — PlayerHandle
+- `quests` — QuestHandle
 - `save` — SaveHandle
+- `scenarios` — ScenarioHandle
 - `supplies` — SupplyHandle
-- `targets` — API 1.3 TargetHandle
+- `targets` — TargetHandle
 - `tasks` — Tasks
-- `timedActions` — API 1.3 TimedActionHandle
+- `timedActions` — TimedActionHandle
 - `voice` — VoiceHandle
 
 ### `AddonSummary`
-
-Available since API 1.0.
 
 **Fields**
 
@@ -3173,8 +2851,6 @@ Available since API 1.0.
 - `version` — string
 
 ### `BehaviorDefinition`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -3189,15 +2865,11 @@ Context holds the current order, position and known threat count. An explicit or
 
 ### `BehaviorHandle`
 
-Available since API 1.3.
-
 **Fields**
 
 - `define` — function
 
 ### `BehaviorOffer`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -3206,15 +2878,11 @@ Available since API 1.3.
 
 ### `BodyPartName`
 
-Available since API 1.4.
-
 **Detail**
 
 Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.
 
 ### `BuiltinCompanionOrder`
-
-Available since API 1.4.
 
 **Values**
 
@@ -3224,8 +2892,6 @@ Available since API 1.4.
 - `regroup`
 
 ### `CampArea`
-
-Available since API 1.1.
 
 **Fields**
 
@@ -3237,15 +2903,11 @@ Available since API 1.1.
 
 ### `CampHandle`
 
-Available since API 1.1.
-
 **Fields**
 
 - `get` — function
 
 ### `CampPoint`
-
-Available since API 1.1.
 
 **Fields**
 
@@ -3255,8 +2917,6 @@ Available since API 1.1.
 
 ### `CampResident`
 
-Available since API 1.1.
-
 **Fields**
 
 - `companion` — stable companion ID
@@ -3264,8 +2924,6 @@ Available since API 1.1.
 - `role` — CampRole
 
 ### `CampRole`
-
-Available since API 1.1.
 
 **Values**
 
@@ -3285,8 +2943,6 @@ Available since API 1.1.
 
 ### `ClearArea`
 
-Available since API 1.4.
-
 **Fields**
 
 - `radius` — metres from 1 to 30
@@ -3295,8 +2951,6 @@ Available since API 1.4.
 - `z` — whole map level from -32 to 31
 
 ### `ClearFinished`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3312,8 +2966,6 @@ Reports a clear's ending and counts.
 
 ### `ClearOutcome`
 
-Available since API 1.4.
-
 **Values**
 
 - `pending`
@@ -3322,8 +2974,6 @@ Available since API 1.4.
 - `interrupted`
 
 ### `ClothingEntry`
-
-Available since API 1.2.
 
 **Fields**
 
@@ -3334,42 +2984,30 @@ Available since API 1.2.
 
 ### `CompanionAdjustment`
 
-Available since API 1.3.
-
-**Fields added in 1.4**
-
-- `bond` — optional whole bond delta from -10 to 10
-- `trust` — optional whole trust delta from -10 to 10
-
 **Fields**
 
+- `bond` — optional whole bond delta from -10 to 10
 - `health` — optional delta up to 50 points in either direction, clamped to 25–100
 - `needs` — optional hunger, thirst, fatigue and stress deltas from -1 to 1, clamped to 0–1
 - `skills` — optional exact perk IDs with whole deltas from -1 to 1, clamped to levels 0–10
+- `trust` — optional whole trust delta from -10 to 10
 
 ### `CompanionHandle`
 
-Available since API 1.0.
+**Fields**
 
-**Fields added in 1.4**
-
+- `adjust` — function
 - `emote` — function
+- `get` — function
+- `list` — function
 - `moveStatus` — function
 - `moveTo` — function
 - `order` — function
+- `sendAway` — function
 - `stopMove` — function
-
-**Fields**
-
-- `adjust` — API 1.3 function
-- `get` — function
-- `list` — function
-- `sendAway` — API 1.3 function
-- `zombify` — API 1.3 function
+- `zombify` — function
 
 ### `CompanionRoute`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3377,8 +3015,6 @@ Available since API 1.4.
 - `points` — CompanionStop[], 1 to 16
 
 ### `CompanionStop`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3396,16 +3032,12 @@ Set say or dialogue for stop talk. A conversation holds the route until it close
 
 ### `DefinitionHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `get` — function
 - `list` — function
 
 ### `DefinitionKind`
-
-Available since API 1.4.
 
 **Values**
 
@@ -3427,8 +3059,6 @@ Available since API 1.4.
 
 ### `DefinitionState`
 
-Available since API 1.4.
-
 **Values**
 
 - `queued`
@@ -3441,8 +3071,6 @@ Available since API 1.4.
 queued means accepted before world start. ready means bound and working. refused means Living Fellows rejected the call or could not bind the definition. disabled means its kind or add-on is off.
 
 ### `DefinitionStatus`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3458,8 +3086,6 @@ An unusable local name is omitted. queued and ready have no reason except when a
 
 ### `DescribePoint`
 
-Available since API 1.4.
-
 **Fields**
 
 - `x` — whole map coordinate from -1000000 to 1000000
@@ -3467,8 +3093,6 @@ Available since API 1.4.
 - `z` — optional map level, default 0
 
 ### `DialogueChoice`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3479,8 +3103,6 @@ Available since API 1.4.
 - `run` — optional function(id), return true to proceed, any other value refuses
 
 ### `DialogueCloseReason`
-
-Available since API 1.4.
 
 **Values**
 
@@ -3495,8 +3117,6 @@ Available since API 1.4.
 
 ### `DialogueDefinition`
 
-Available since API 1.4.
-
 **Fields**
 
 - `name` — Name
@@ -3506,8 +3126,6 @@ Available since API 1.4.
 
 ### `DialogueHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `define` — function
@@ -3515,16 +3133,12 @@ Available since API 1.4.
 
 ### `DialogueNode`
 
-Available since API 1.4.
-
 **Fields**
 
 - `choices` — DialogueChoice[], 1 to 8
 - `text` — Text or a dense list of 1 to 4 Text lines
 
 ### `DialogueTopic`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3534,8 +3148,6 @@ Available since API 1.4.
 
 ### `DialogueTopicCategory`
 
-Available since API 1.4.
-
 **Values**
 
 - `check_in`
@@ -3543,16 +3155,6 @@ Available since API 1.4.
 - `support`
 
 ### `DowntimeDefinition`
-
-Available since API 1.1.
-
-**Fields added in 1.4**
-
-- `priority` — optional DowntimePriority, default normal
-
-**API 1.4 behavior**
-
-The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.
 
 **Fields**
 
@@ -3565,14 +3167,13 @@ The scores for low, normal and high are 14, 24 and 39. Needs such as rest still 
 - `name` — Name
 - `place` — DowntimePlace
 - `pose` — WorkPose supported by the place
+- `priority` — optional DowntimePriority, default normal
 
 **Detail**
 
-Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity.
+Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity. The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.
 
 ### `DowntimeFamily`
-
-Available since API 1.1.
 
 **Values**
 
@@ -3587,15 +3188,11 @@ Available since API 1.1.
 
 ### `DowntimeHandle`
 
-Available since API 1.1.
-
 **Fields**
 
 - `define` — function
 
 ### `DowntimePlace`
-
-Available since API 1.1.
 
 **Poses**
 
@@ -3610,8 +3207,6 @@ The keys name the available places. A bed takes real sleep to play its native ly
 
 ### `DowntimePriority`
 
-Available since API 1.4.
-
 **Values**
 
 - `low`
@@ -3619,8 +3214,6 @@ Available since API 1.4.
 - `high`
 
 ### `EmoteName`
-
-Available since API 1.4.
 
 **Values**
 
@@ -3650,8 +3243,6 @@ Available since API 1.4.
 
 ### `EscortFinished`
 
-Available since API 1.4.
-
 **Fields**
 
 - `handle` — string, owner-scoped handle
@@ -3667,8 +3258,6 @@ Reports the end after the person is released. A missing owner ends the escort qu
 
 ### `EscortOutcome`
 
-Available since API 1.4.
-
 **Values**
 
 - `pending`
@@ -3679,8 +3268,6 @@ Available since API 1.4.
 - `interrupted`
 
 ### `EscortTarget`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3697,16 +3284,12 @@ Use at most one of say or dialogue. The talk runs on arrival after release.
 
 ### `EventHandle`
 
-Available since API 1.0.
-
 **Fields**
 
 - `off` — function
 - `on` — function
 
 ### `ExactMapPoint`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3716,8 +3299,6 @@ Available since API 1.4.
 
 ### `FolkChoiceResult`
 
-Available since API 1.2.
-
 **Fields**
 
 - `ask` — optional list of up to eight exact item types taken from the player
@@ -3725,17 +3306,11 @@ Available since API 1.2.
 - `say` — optional beat ID from this template's lines
 - `stage` — optional nonblank stage value, up to 64 bytes
 
-**API 1.4 behavior**
-
-The give list also accepts NoteReference entries for notes the Folk member carries.
-
 **Detail**
 
-Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.
+Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery. The give list also accepts NoteReference entries for notes the Folk member carries.
 
 ### `FolkContext`
-
-Available since API 1.2.
 
 **Fields**
 
@@ -3746,24 +3321,11 @@ Available since API 1.2.
 
 ### `FolkDefinition`
 
-Available since API 1.2.
-
-**Fields added in 1.4**
-
-- `clear` — optional radius in metres from 1 to 30, needs where.at
-- `protect` — optional ProtectionScope, needs where.at
-- `relationship` — optional StartingRelationship
-- `route` — optional FolkRoute, required when moves is route
-- `skills` — optional StartingSkills
-
-**API 1.4 behavior**
-
-A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death. The kit also accepts NoteReference entries.
-
 **Fields**
 
 - `appearance` — PersonAppearance; outfit required for Folk
 - `canRecruit` — optional function(FolkStory):boolean, only true allows the normal recruitment checks
+- `clear` — optional radius in metres from 1 to 30, needs where.at
 - `firstDay` — optional nonnegative whole world day, with the global first eligible day as a minimum
 - `identity` — PersonIdentity
 - `kit` — optional dense array of up to eight distinct exact item types, seeded once at spawn
@@ -3771,23 +3333,24 @@ A placed Folk waits for the player to approach its loaded home, then looks for a
 - `menu` — optional ordered array of up to eight FolkMenuChoice rows with distinct names
 - `moves` — FolkMovement that fits the placement
 - `name` — Name
+- `protect` — optional ProtectionScope, needs where.at
+- `relationship` — optional StartingRelationship
+- `route` — optional FolkRoute, required when moves is route
+- `skills` — optional StartingSkills
 - `where` — FolkPlacement, exactly one selector
 
+**Detail**
+
+A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death. The kit also accepts NoteReference entries.
+
 ### `FolkHandle`
-
-Available since API 1.2.
-
-**Fields added in 1.4**
-
-- `get` — function
 
 **Fields**
 
 - `define` — function
+- `get` — function
 
 ### `FolkLines`
-
-Available since API 1.2.
 
 **Detail**
 
@@ -3795,15 +3358,10 @@ Up to 16 local Name beat IDs with one to four Text lines each. Greet supplies th
 
 ### `FolkMenuChoice`
 
-Available since API 1.2.
-
-**Fields added in 1.4**
-
-- `dialogue` — optional Name of an owned conversation, used in place of run
-
 **Fields**
 
 - `available` — optional function(FolkStory, FolkContext):boolean, defaults to normal availability
+- `dialogue` — optional Name of an owned conversation, used in place of run
 - `label` — Label
 - `name` — Name, unique within the Folk menu
 - `run` — function(FolkStory, FolkContext):FolkChoiceResult or nil
@@ -3814,31 +3372,21 @@ A click revalidates the current actor interaction and passes fresh plain data to
 
 ### `FolkMovement`
 
-Available since API 1.2.
-
-**Values added in 1.4**
-
-- `route`
-
 **Values**
 
 - `post`
 - `pace`
 - `landmark`
 - `roadside`
+- `route`
 
 ### `FolkPlacement`
 
-Available since API 1.2.
-
-**Fields added in 1.4**
-
-- `at` — ExactMapPoint, exclusive with the other selectors
-- `radius` — optional whole metres from 1 to 30, default 20, requires at
-
 **Fields**
 
+- `at` — ExactMapPoint, exclusive with the other selectors
 - `landmark` — one of four selectors, true
+- `radius` — optional whole metres from 1 to 30, default 20, requires at
 - `roadside` — one of four selectors, true
 - `roomContains` — one of four selectors, dense array of 1–16 case-insensitive literal room fragments
 - `rooms` — one of four selectors, dense array of 1–16 case-insensitive exact room names
@@ -3849,16 +3397,12 @@ Each room name or fragment is at most 160 bytes. Post and Pace use a room select
 
 ### `FolkRoute`
 
-Available since API 1.4.
-
 **Fields**
 
 - `hours` — optional FolkRouteHours
 - `points` — FolkRoutePoint[], 2 to 16, inside the home radius
 
 ### `FolkRouteHours`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3871,8 +3415,6 @@ The window can wrap midnight. Outside it the person holds the home.
 
 ### `FolkRoutePoint`
 
-Available since API 1.4.
-
 **Fields**
 
 - `emote` — optional EmoteName
@@ -3884,8 +3426,6 @@ Available since API 1.4.
 
 ### `FolkStanding`
 
-Available since API 1.2.
-
 **Values**
 
 - `wary`
@@ -3894,8 +3434,6 @@ Available since API 1.2.
 - `hostile`
 
 ### `FolkState`
-
-Available since API 1.4.
 
 **Values**
 
@@ -3908,8 +3446,6 @@ Available since API 1.4.
 
 ### `FolkStatus`
 
-Available since API 1.4.
-
 **Fields**
 
 - `companion` — optional string, recruited companion ID
@@ -3921,8 +3457,6 @@ Available since API 1.4.
 
 ### `FolkStory`
 
-Available since API 1.2.
-
 **Fields**
 
 - `stage` — current stage, starts at unmet
@@ -3932,8 +3466,6 @@ Available since API 1.2.
 A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.
 
 ### `FoundBuilding`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3946,8 +3478,6 @@ Available since API 1.4.
 - `z` — whole map level
 
 ### `GroupDefinition`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3964,16 +3494,12 @@ Available since API 1.4.
 
 ### `GroupHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `define` — function
 - `get` — function
 
 ### `GroupIdentity`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -3985,16 +3511,12 @@ Available since API 1.4.
 
 ### `GroupKind`
 
-Available since API 1.4.
-
 **Values**
 
 - `household`
 - `bandits`
 
 ### `GroupMember`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4007,8 +3529,6 @@ Available since API 1.4.
 
 ### `GroupMemberState`
 
-Available since API 1.4.
-
 **Values**
 
 - `waiting`
@@ -4020,8 +3540,6 @@ Available since API 1.4.
 
 ### `GroupMemberStatus`
 
-Available since API 1.4.
-
 **Fields**
 
 - `companion` — optional string, companion ID
@@ -4030,16 +3548,12 @@ Available since API 1.4.
 
 ### `GroupPlacement`
 
-Available since API 1.4.
-
 **Fields**
 
 - `at` — ExactMapPoint
 - `radius` — optional whole home and chase radius from 1 to 30 metres, default 20 for households or 24 for bandits
 
 ### `GroupState`
-
-Available since API 1.4.
 
 **Values**
 
@@ -4050,8 +3564,6 @@ Available since API 1.4.
 - `dispersed`
 
 ### `GroupStatus`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4064,8 +3576,6 @@ Available since API 1.4.
 - `state` — GroupState
 
 ### `InteractionDefinition`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -4080,15 +3590,11 @@ Available must return true. A valid click executes once and its result is inform
 
 ### `InteractionHandle`
 
-Available since API 1.3.
-
 **Fields**
 
 - `define` — function
 
 ### `InventoryExchange`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4102,8 +3608,6 @@ At least one item must move. Repeat a type to transfer multiple items. A save ca
 
 ### `InventoryHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `exchange` — function
@@ -4112,16 +3616,12 @@ Available since API 1.4.
 
 ### `ItemCount`
 
-Available since API 1.4.
-
 **Fields**
 
 - `count` — positive whole number
 - `type` — string, exact item type
 
 ### `JobDefinition`
-
-Available since API 1.1.
 
 **Fields**
 
@@ -4137,15 +3637,11 @@ Available since API 1.1.
 
 ### `JobHandle`
 
-Available since API 1.1.
-
 **Fields**
 
 - `define` — function
 
 ### `JobKind`
-
-Available since API 1.1.
 
 **Values**
 
@@ -4181,16 +3677,6 @@ Available since API 1.1.
 
 ### `JobPlan`
 
-Available since API 1.1.
-
-**Reasons added in 1.4**
-
-- `emote_invalid`
-
-**API 1.4 behavior**
-
-The same target and steps fields apply to 1.4 plans. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.
-
 **Fields**
 
 - `steps` — WorkStep[]
@@ -4198,7 +3684,7 @@ The same target and steps fields apply to 1.4 plans. Steps may include emote. Th
 
 **Detail**
 
-The target can contain tables up to two levels below its root. String keys and values are limited to 189 UTF-16 code units. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.
+The target can contain tables up to two levels below its root. String keys and values are limited to 189 UTF-16 code units. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.
 
 **Reasons**
 
@@ -4210,10 +3696,9 @@ The target can contain tables up to two levels below its root. String keys and v
 - `work_target_unavailable`
 - `job_limit_reached`
 - `camp_unavailable`
+- `emote_invalid`
 
 ### `JobRun`
-
-Available since API 1.1.
 
 **Fields**
 
@@ -4224,15 +3709,11 @@ Available since API 1.1.
 
 ### `Label`
 
-Available since API 1.1.
-
 **Detail**
 
 Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.
 
 ### `MoveFinished`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4247,8 +3728,6 @@ Reports a move's terminal state after it can be read.
 
 ### `MoveOutcome`
 
-Available since API 1.4.
-
 **Values**
 
 - `pending`
@@ -4258,15 +3737,11 @@ Available since API 1.4.
 
 ### `Name`
 
-Available since API 1.0.
-
 **Detail**
 
 A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.
 
 ### `NoteDefinition`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4278,8 +3753,6 @@ Available since API 1.4.
 
 ### `NoteHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `create` — function
@@ -4288,15 +3761,11 @@ Available since API 1.4.
 
 ### `NoteReference`
 
-Available since API 1.4.
-
 **Fields**
 
 - `note` — Name of a note defined by the calling add-on
 
 ### `NpcDefinition`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4306,8 +3775,6 @@ Available since API 1.4.
 
 ### `NpcHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `define` — function
@@ -4315,16 +3782,12 @@ Available since API 1.4.
 
 ### `NpcStatus`
 
-Available since API 1.4.
-
 **Fields**
 
 - `hostile` — whole number of observed hostile bodies
 - `neutral` — whole number of observed neutral bodies
 
 ### `OrderDefinition`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -4342,15 +3805,11 @@ Context holds the menu location and at for a ground target. Define up to four or
 
 ### `OrderHandle`
 
-Available since API 1.3.
-
 **Fields**
 
 - `define` — function
 
 ### `OrderIntent`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -4359,29 +3818,22 @@ Available since API 1.3.
 
 ### `PeopleHandle`
 
-Available since API 1.3.
-
-**Fields added in 1.4**
+**Fields**
 
 - `escort` — function
 - `escortStatus` — function
+- `find` — function
+- `get` — function
 - `leave` — function
+- `setCanRecruit` — function
+- `spawn` — function
+- `spawnStatus` — function
 - `standoff` — function
 - `standoffStatus` — function
 - `stopEscort` — function
 - `stopStandoff` — function
 
-**Fields**
-
-- `find` — function
-- `get` — function
-- `setCanRecruit` — function
-- `spawn` — function
-- `spawnStatus` — function
-
 ### `PersonAppearance`
-
-Available since API 1.2.
 
 **Fields**
 
@@ -4399,20 +3851,12 @@ The outfit and clothes field limits above are for Folk. A spawn takes an outfit 
 
 ### `PersonFate`
 
-Available since API 1.3.
-
 **Values**
 
 - `left`
 - `died`
 
 ### `PersonIdentity`
-
-Available since API 1.2.
-
-**API 1.4 behavior**
-
-A Folk definition may also supply background. Its value must name a Living Fellows background.
 
 **Fields**
 
@@ -4424,11 +3868,9 @@ A Folk definition may also supply background. Its value must name a Living Fello
 
 **Detail**
 
-Folk require both names. A spawn can omit either name to use the native name generator.
+Folk require both names. A spawn can omit either name to use the native name generator. A Folk definition may also supply background. Its value must name a Living Fellows background.
 
 ### `PersonRecruitContext`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -4437,23 +3879,15 @@ Available since API 1.3.
 
 ### `PersonSnapshot`
 
-Available since API 1.3.
-
-**API 1.4 behavior**
-
-A recruited person can include the relationship block. A neutral person has no relationship block.
-
 **Fields**
 
 - `recruited` — boolean
 
 **Detail**
 
-The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role.
+The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role. A recruited person can include the relationship block. A neutral person has no relationship block.
 
 ### `PersonSpawnPoint`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -4463,18 +3897,12 @@ Available since API 1.3.
 
 ### `PersonSpawnRequest`
 
-Available since API 1.3.
-
-**Fields added in 1.4**
-
-- `clear` — optional radius in metres from 1 to 30, best-effort clear before arrival
-- `relationship` — optional StartingRelationship
-
 **Fields**
 
 - `appearance` — optional PersonAppearance
 - `at` — PersonSpawnPoint
 - `canRecruit` — stranger only, optional function(PersonRecruitContext):boolean
+- `clear` — optional radius in metres from 1 to 30, best-effort clear before arrival
 - `greeting` — stranger only, optional own dialogue topic
 - `health` — optional starting health from 25 to 100
 - `how` — appear or walk_in
@@ -4484,6 +3912,7 @@ Available since API 1.3.
 - `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1
 - `recruited` — boolean
 - `refusal` — stranger only, optional own dialogue topic
+- `relationship` — optional StartingRelationship
 - `skills` — optional exact native perk IDs mapped to whole starting levels from 0 to 5, up to 64
 - `stayGameHours` — stranger only, optional stay from 1 to 72 game hours, defaults to 24
 - `weapon` — optional PersonSpawnWeapon
@@ -4493,8 +3922,6 @@ Available since API 1.3.
 Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.
 
 ### `PersonSpawnWeapon`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -4508,8 +3935,6 @@ A loaded ranged weapon receives a full native magazine or tube and a chambered r
 
 ### `Personality`
 
-Available since API 1.2.
-
 **Values**
 
 - `brave`
@@ -4518,8 +3943,6 @@ Available since API 1.2.
 - `practical`
 
 ### `PlaceDescription`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4530,8 +3953,6 @@ Available since API 1.4.
 - `text` — optional string, display phrase
 
 ### `PlaceEntered`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4546,8 +3967,6 @@ Reports entry to a watched area.
 
 ### `PlaceHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `clear` — function
@@ -4561,8 +3980,6 @@ Available since API 1.4.
 
 ### `PlaceKind`
 
-Available since API 1.4.
-
 **Values**
 
 - `house`
@@ -4575,8 +3992,6 @@ Available since API 1.4.
 
 ### `PlacePreparation`
 
-Available since API 1.4.
-
 **Fields**
 
 - `name` — Name
@@ -4584,8 +3999,6 @@ Available since API 1.4.
 - `things` — list of 1 to 16 PreparedThing entries
 
 ### `PlaceSearch`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4598,16 +4011,12 @@ Available since API 1.4.
 
 ### `PlayerHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `hurt` — function
 - `think` — function
 
 ### `PlayerWound`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4620,8 +4029,6 @@ Lacerations are refused on the neck. Pain raises stiffness to at least 40.
 
 ### `PlayerWoundKind`
 
-Available since API 1.4.
-
 **Values**
 
 - `scratch`
@@ -4629,8 +4036,6 @@ Available since API 1.4.
 - `pain`
 
 ### `PreparationStatus`
-
-Available since API 1.4.
 
 **Values**
 
@@ -4640,8 +4045,6 @@ Available since API 1.4.
 - `failed`
 
 ### `PreparedBody`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4654,8 +4057,6 @@ Available since API 1.4.
 The game chooses which way the body lies.
 
 ### `PreparedThing`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4673,8 +4074,6 @@ Give one of note, item, body or blood, and one of room or at.
 
 ### `ProtectionBounds`
 
-Available since API 1.4.
-
 **Fields**
 
 - `x1` — whole first x coordinate
@@ -4684,8 +4083,6 @@ Available since API 1.4.
 - `z` — map level
 
 ### `ProtectionOptions`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4697,8 +4094,6 @@ Room scope includes up to eight interior room doors.
 
 ### `ProtectionScope`
 
-Available since API 1.4.
-
 **Values**
 
 - `building`
@@ -4706,16 +4101,12 @@ Available since API 1.4.
 
 ### `ProtectionState`
 
-Available since API 1.4.
-
 **Values**
 
 - `protected`
 - `ended`
 
 ### `ProtectionStatus`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4728,8 +4119,6 @@ Available since API 1.4.
 - `windows` — number
 
 ### `QuestEntry`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4744,8 +4133,6 @@ Available since API 1.4.
 
 ### `QuestHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `finish` — function
@@ -4756,16 +4143,12 @@ Available since API 1.4.
 
 ### `QuestOutcome`
 
-Available since API 1.4.
-
 **Values**
 
 - `done`
 - `failed`
 
 ### `QuestSnapshot`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4782,8 +4165,6 @@ Available since API 1.4.
 
 ### `QuestState`
 
-Available since API 1.4.
-
 **Values**
 
 - `open`
@@ -4793,16 +4174,12 @@ Available since API 1.4.
 
 ### `QuestStep`
 
-Available since API 1.4.
-
 **Fields**
 
 - `done` — optional boolean, default false
 - `text` — Text, up to 120 UTF-8 bytes
 
 ### `ReceiptState`
-
-Available since API 1.4.
 
 **Values**
 
@@ -4813,8 +4190,6 @@ Available since API 1.4.
 
 ### `RelationshipSnapshot`
 
-Available since API 1.4.
-
 **Fields**
 
 - `bond` — number, 0 to 100
@@ -4823,8 +4198,6 @@ Available since API 1.4.
 - `trust` — number, 0 to 100
 
 ### `RelationshipTier`
-
-Available since API 1.4.
 
 **Values**
 
@@ -4836,19 +4209,12 @@ Available since API 1.4.
 
 ### `SaveHandle`
 
-Available since API 1.0.
-
-**Fields added in 1.4**
-
-- `data` — function
-
 **Fields**
 
+- `data` — function
 - `section` — function
 
 ### `SaveSection`
-
-Available since API 1.0.
 
 **Fields**
 
@@ -4863,8 +4229,6 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 
 ### `ScenarioArrival`
 
-Available since API 1.4.
-
 **Fields**
 
 - `id` — optional string, present on spawn
@@ -4874,15 +4238,11 @@ Available since API 1.4.
 
 ### `ScenarioContext`
 
-Available since API 1.4.
-
 **Fields**
 
 - `name` — Name
 
 ### `ScenarioDefinition`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4894,16 +4254,12 @@ Available since API 1.4.
 
 ### `ScenarioHandle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `current` — function
 - `define` — function
 
 ### `ScenarioPerson`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4920,8 +4276,6 @@ Available since API 1.4.
 
 ### `ScenarioState`
 
-Available since API 1.4.
-
 **Values**
 
 - `chosen`
@@ -4930,8 +4284,6 @@ Available since API 1.4.
 - `not_offered`
 
 ### `Scene`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4944,8 +4296,6 @@ Available since API 1.4.
 The scene is copied and validated before it starts. Beats keep their number in the list, also when the scene starts later in it.
 
 ### `SceneBeat`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -4961,8 +4311,6 @@ Use who with say or emote. A thought can have a wait, and a wait can stand alone
 
 ### `SceneFinished`
 
-Available since API 1.4.
-
 **Fields**
 
 - `beat` — whole number from 0 to 32, last beat played
@@ -4976,8 +4324,6 @@ An interruption reports danger_nearby, person_unavailable, person_busy, order_ch
 
 ### `SceneOutcome`
 
-Available since API 1.4.
-
 **Values**
 
 - `pending`
@@ -4985,8 +4331,6 @@ Available since API 1.4.
 - `interrupted`
 
 ### `SpawnStatus`
-
-Available since API 1.3.
 
 **Values**
 
@@ -4996,8 +4340,6 @@ Available since API 1.3.
 
 ### `StandoffDemand`
 
-Available since API 1.4.
-
 **Fields**
 
 - `after` — optional leave or stay, default leave
@@ -5005,8 +4347,6 @@ Available since API 1.4.
 - `take` — toll or ItemCount[], at most seven items in all
 
 ### `StandoffFinished`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -5022,8 +4362,6 @@ Reports the scene's outcome when decided.
 
 ### `StandoffOutcome`
 
-Available since API 1.4.
-
 **Values**
 
 - `pending`
@@ -5034,8 +4372,6 @@ Available since API 1.4.
 - `interrupted`
 
 ### `StartingRelationship`
-
-Available since API 1.4.
 
 **Fields**
 
@@ -5048,15 +4384,11 @@ Supply at least one. These are starting values.
 
 ### `StartingSkills`
 
-Available since API 1.4.
-
 **Detail**
 
 Map up to 64 exact native perk IDs to whole levels from 0 to 5.
 
 ### `StopTalk`
-
-Available since API 1.4.
 
 **Values**
 
@@ -5065,8 +4397,6 @@ Available since API 1.4.
 - `skipped`
 
 ### `SupplyDefinition`
-
-Available since API 1.2.
 
 **Fields**
 
@@ -5083,23 +4413,17 @@ Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:
 
 ### `SupplyHandle`
 
-Available since API 1.2.
-
 **Fields**
 
 - `define` — function
 
 ### `TargetHandle`
 
-Available since API 1.3.
-
 **Fields**
 
 - `define` — function
 
 ### `TargetRuleDefinition`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -5113,8 +4437,6 @@ A zombie matches when the exact mod-data key has boolean value true.
 
 ### `TaskDefinition`
 
-Available since API 1.0.
-
 **Fields**
 
 - `intervalMs` — finite number of milliseconds, at least 250; rounded down
@@ -5124,23 +4446,17 @@ Available since API 1.0.
 
 ### `Tasks`
 
-Available since API 1.0.
-
 **Fields**
 
 - `every` — function
 
 ### `Text`
 
-Available since API 1.0.
-
 **Detail**
 
 Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.
 
 ### `TimedActionDefinition`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -5153,15 +4469,11 @@ The start callback can queue one exact supervised action on that actor. Define u
 
 ### `TimedActionHandle`
 
-Available since API 1.3.
-
 **Fields**
 
 - `define` — function
 
 ### `TimedActionKit`
-
-Available since API 1.3.
 
 **Fields**
 
@@ -5177,8 +4489,6 @@ Use dot calls during start. The kit belongs to the exact actor and expires when 
 
 ### `TranslationKey`
 
-Available since API 1.2.
-
 **Fields**
 
 - `translate` — a stock game translation key, up to 160 UTF-8 bytes
@@ -5188,8 +4498,6 @@ Available since API 1.2.
 Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.
 
 ### `VoiceArguments`
-
-Available since API 1.0.
 
 **Detail**
 
@@ -5205,8 +4513,6 @@ A dense array of strings, finite numbers or booleans supplied to the numbered pl
 
 ### `VoiceHandle`
 
-Available since API 1.0.
-
 **Fields**
 
 - `define` — function
@@ -5214,8 +4520,6 @@ Available since API 1.0.
 - `say` — function
 
 ### `VoiceSpecification`
-
-Available since API 1.0.
 
 **Detail**
 
@@ -5239,8 +4543,6 @@ Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The per
 
 ### `WatchBox`
 
-Available since API 1.4.
-
 **Fields**
 
 - `x1` — whole first x coordinate
@@ -5251,8 +4553,6 @@ Available since API 1.4.
 
 ### `WatchCircle`
 
-Available since API 1.4.
-
 **Fields**
 
 - `radius` — metres from 1 to 100, measured from the square centre
@@ -5262,8 +4562,6 @@ Available since API 1.4.
 
 ### `WorkOutcome`
 
-Available since API 1.1.
-
 **Values**
 
 - `completed`
@@ -5271,8 +4569,6 @@ Available since API 1.1.
 - `failed`
 
 ### `WorkPose`
-
-Available since API 1.1.
 
 **Values**
 
@@ -5284,32 +4580,21 @@ Available since API 1.1.
 
 ### `WorkStep`
 
-Available since API 1.1.
-
-**Values added in 1.4**
-
-- `emote`
-
-**API 1.4 behavior**
-
-Add { "emote", EmoteName } to play a stock emote once during the job.
-
 **Values**
 
 - `move_to`
 - `pose`
 - `wait`
 - `say`
+- `emote`
 
 **Detail**
 
-At most 16 steps. Use { "move_to", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run.
+At most 16 steps. Use { "move_to", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run. Add { "emote", EmoteName } to play a stock emote once during the job.
 
 ## Topics
 
 ### `ambient.dusk`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5330,8 +4615,6 @@ The group notices evening approaching away from camp.
 
 ### `ambient.dusk.camp`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5350,8 +4633,6 @@ Available since API 1.0.
 The group notices evening approaching at camp.
 
 ### `ambient.fog`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5372,8 +4653,6 @@ A companion comments on fog.
 
 ### `ambient.morning`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5393,8 +4672,6 @@ The group notices morning arriving.
 
 ### `ambient.rain`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5413,8 +4690,6 @@ Available since API 1.0.
 A companion comments on rain.
 
 ### `banter.crowd.yield`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5439,8 +4714,6 @@ A companion asks someone in their path to make room.
 
 ### `banter.follow`
 
-Available since API 1.0.
-
 **Owner**
 
 `Banter`
@@ -5462,8 +4735,6 @@ Available since API 1.0.
 Companions make incidental conversation while following.
 
 ### `banter.routine`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5487,8 +4758,6 @@ Companions make incidental conversation during quiet moments.
 
 ### `burial.dig.done`
 
-Available since API 1.0.
-
 **Owner**
 
 `Production`
@@ -5506,8 +4775,6 @@ Available since API 1.0.
 A companion finishes digging a grave.
 
 ### `burial.dig.start`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5528,8 +4795,6 @@ Available since API 1.0.
 A companion starts digging a grave.
 
 ### `burial.fallen`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5554,8 +4819,6 @@ A companion acknowledges a named person who died.
 
 ### `combat.kill`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5576,8 +4839,6 @@ A companion comments after a credited zombie kill.
 
 ### `gestures.sneeze`
 
-Available since API 1.0.
-
 **Owner**
 
 `Gestures`
@@ -5596,8 +4857,6 @@ A companion sneezes outside stealth-specific contexts.
 
 ### `gestures.stretch`
 
-Available since API 1.0.
-
 **Owner**
 
 `Gestures`
@@ -5611,8 +4870,6 @@ Available since API 1.0.
 A resting companion stretches in an eligible quiet moment.
 
 ### `guidance.first_meeting`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5628,8 +4885,6 @@ The early survivor calls out to the player.
 
 ### `guidance.recruit_hint`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5643,8 +4898,6 @@ Available since API 1.0.
 A newly recruited companion explains how they will follow.
 
 ### `power_night.comment`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5668,8 +4921,6 @@ A companion reacts to a programme during a camp Power Night.
 
 ### `radio_work.found_female`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5683,8 +4934,6 @@ Available since API 1.0.
 A camp radio search finds a woman.
 
 ### `radio_work.found_male`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5700,8 +4949,6 @@ A camp radio search finds a man.
 
 ### `radio_work.quiet`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5716,8 +4963,6 @@ A camp radio search ends after hearing no survivor.
 
 ### `radio_work.start`
 
-Available since API 1.0.
-
 **Owner**
 
 `Dialogue`
@@ -5731,8 +4976,6 @@ Available since API 1.0.
 A companion starts a camp radio search.
 
 ### `respects.act`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5752,8 +4995,6 @@ A companion stops to pay respects at a body.
 
 ### `respects.memento`
 
-Available since API 1.0.
-
 **Owner**
 
 `DowntimeRespect`
@@ -5772,8 +5013,6 @@ Available since API 1.0.
 A companion comments on a memento left with the body.
 
 ### `study.open`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5795,8 +5034,6 @@ Available since API 1.0.
 A companion starts studying a corpse.
 
 ### `tales.open`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5820,8 +5057,6 @@ A companion opens a story about a fight or narrow escape.
 
 ### `voice.expedition.drive_home`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -5840,8 +5075,6 @@ Available since API 1.0.
 The squad starts its return leg by car.
 
 ### `voice.expedition.drive_out`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5863,8 +5096,6 @@ The squad starts the outbound leg by car.
 
 ### `voice.expedition.park_site`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -5883,8 +5114,6 @@ The squad parks at the expedition site.
 
 ### `voice.expedition.turn_home.danger`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -5900,8 +5129,6 @@ Available since API 1.0.
 The squad turns back due to danger.
 
 ### `voice.expedition.turn_home.done`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5919,8 +5146,6 @@ The squad turns back after completing its task.
 
 ### `voice.expedition.turn_home.full`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -5936,8 +5161,6 @@ The squad turns back after filling its available storage.
 
 ### `voice.expedition.turn_home.radio`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -5952,8 +5175,6 @@ The squad turns back after a radio order.
 
 ### `voice.job.done.dressings`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -5967,8 +5188,6 @@ Available since API 1.0.
 A companion finishes a dressing job.
 
 ### `voice.job.done.store`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -5985,8 +5204,6 @@ A companion finishes storing camp supplies.
 
 ### `voice.job.start.dressings`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -6000,8 +5217,6 @@ Available since API 1.0.
 A companion starts a dressing job.
 
 ### `voice.job.start.store`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -6019,8 +5234,6 @@ Available since API 1.0.
 A companion starts storing camp supplies.
 
 ### `voice.wood.chop`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -6042,8 +5255,6 @@ The woodcutter starts chopping a tree.
 
 ### `voice.wood.load`
 
-Available since API 1.0.
-
 **Owner**
 
 `WorkVoiceLines`
@@ -6059,8 +5270,6 @@ Available since API 1.0.
 A companion loads wood for the expedition.
 
 ### `voice.wood.timber`
-
-Available since API 1.0.
 
 **Owner**
 
@@ -6083,8 +5292,6 @@ A tree falls during woodcutting.
 
 ### `activity.finished`
 
-Available since API 1.1.
-
 **Payload**
 
 - `companion`
@@ -6099,8 +5306,6 @@ Available since API 1.1.
 
 ### `activity.started`
 
-Available since API 1.1.
-
 **Payload**
 
 - `companion`
@@ -6112,8 +5317,6 @@ Available since API 1.1.
 - `kind` — ActivityId or exact namespaced add-on activity ID
 
 ### `clear.finished`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6145,11 +5348,9 @@ Reports a clear's ending and counts.
 
 ### `companion.died`
 
-Available since API 1.0.
-
 **Additions**
 
-- `cause` — API 1.3 optional zombified cause
+- `cause` — optional zombified cause
 
 **Fields**
 
@@ -6158,11 +5359,9 @@ Available since API 1.0.
 
 ### `companion.left`
 
-Available since API 1.0.
-
 **Additions**
 
-- `source` — API 1.3 origin add-on ID or builtin
+- `source` — origin add-on ID or builtin
 
 **Fields**
 
@@ -6176,12 +5375,10 @@ A companion's death is followed by this event with reason retired once removal c
 
 ### `companion.recruited`
 
-Available since API 1.0.
-
 **Additions**
 
-- `key` — API 1.3 optional local Name
-- `source` — API 1.3 origin add-on ID or builtin
+- `key` — optional local Name
+- `source` — origin add-on ID or builtin
 
 **Fields**
 
@@ -6189,8 +5386,6 @@ Available since API 1.0.
 - `companion` — companion ID
 
 ### `dialogue.closed`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6213,8 +5408,6 @@ Available since API 1.4.
 Reports why a conversation closed.
 
 ### `escort.finished`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6250,15 +5443,13 @@ Reports the end after the person is released. A missing owner ends the escort qu
 
 ### `folk.met`
 
-Available since API 1.2.
-
 **Payload**
 
 - `folk`
 
 **Additions**
 
-- `person` — API 1.3 optional exact add-on Folk member ID
+- `person` — optional exact add-on Folk member ID
 
 **Fields**
 
@@ -6269,8 +5460,6 @@ Available since API 1.2.
 Queued once when a Strange Folk group is first discovered through contact.
 
 ### `folk.recruited`
-
-Available since API 1.2.
 
 **Payload**
 
@@ -6288,24 +5477,16 @@ Queued after companion.recruited when a Strange Folk companion joins permanently
 
 ### `game.ready`
 
-Available since API 1.0.
-
-**Fields added in 1.4**
+**Fields**
 
 - `firstLoad` — boolean, first recorded load of this add-on in the world
 - `worldAgeHours` — optional number, engine world age in game hours
 
-**API 1.4 behavior**
+**Detail**
 
 World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.
 
-**Detail**
-
-The payload is an empty table.
-
 ### `inventory.transferred`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6331,8 +5512,6 @@ Reports a committed exchange once. Checking or repeating a receipt does not publ
 
 ### `job.finished`
 
-Available since API 1.1.
-
 **Payload**
 
 - `companion`
@@ -6349,8 +5528,6 @@ Available since API 1.1.
 
 ### `job.started`
 
-Available since API 1.1.
-
 **Payload**
 
 - `companion`
@@ -6364,8 +5541,6 @@ Available since API 1.1.
 - `kind` — JobKind or exact namespaced add-on job ID
 
 ### `move.finished`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6394,8 +5569,6 @@ Available since API 1.4.
 Reports a move's terminal state after it can be read.
 
 ### `move.reached`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6430,8 +5603,6 @@ Reports arrival at a route stop after attempting its talk.
 
 ### `note.read`
 
-Available since API 1.4.
-
 **Payload**
 
 - `name`
@@ -6452,8 +5623,6 @@ Reports the first reading of a note in this world. Use notes.readAt to recover a
 
 ### `order.changed`
 
-Available since API 1.0.
-
 **Fields**
 
 - `companion` — companion ID
@@ -6463,11 +5632,9 @@ Available since API 1.0.
 
 **Projection**
 
-`API 1.3 includes exact add-on order IDs. Earlier handlers receive other for those orders.`
+`Includes exact add-on order IDs.`
 
 ### `person.died`
-
-Available since API 1.3.
 
 **Payload**
 
@@ -6488,8 +5655,6 @@ Available since API 1.3.
 - `source` — creating add-on ID
 
 ### `person.left`
-
-Available since API 1.3.
 
 **Payload**
 
@@ -6512,8 +5677,6 @@ Available since API 1.3.
 - `source` — creating add-on ID
 
 ### `place.entered`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6538,8 +5701,6 @@ Available since API 1.4.
 Reports entry to a watched area.
 
 ### `place.found`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6567,8 +5728,6 @@ Reports the first sighting within six metres of a prepared note, item or body sq
 
 ### `quest.dropped`
 
-Available since API 1.4.
-
 **Payload**
 
 - `name`
@@ -6586,8 +5745,6 @@ Available since API 1.4.
 Reports that the player confirmed letting go of an entry. Read it back with state dropped.
 
 ### `relationship.changed`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6609,8 +5766,6 @@ Reports committed changes to a recruited companion's relationship.
 
 ### `scenario.started`
 
-Available since API 1.4.
-
 **Payload**
 
 - `name`
@@ -6630,8 +5785,6 @@ Available since API 1.4.
 Reports once after the chosen story's arrivals settle. If the owner is absent when they settle it is told when it returns.
 
 ### `scene.finished`
-
-Available since API 1.4.
 
 **Payload**
 
@@ -6660,8 +5813,6 @@ Available since API 1.4.
 Queued after the ending is readable and before the callback. A disabled add-on's scene ends quietly.
 
 ### `spawn.finished`
-
-Available since API 1.3.
 
 **Payload**
 
@@ -6697,8 +5848,6 @@ Queued once after an accepted request reaches its terminal result.
 
 ### `standoff.finished`
 
-Available since API 1.4.
-
 **Payload**
 
 - `handle`
@@ -6729,8 +5878,6 @@ Reports the scene's outcome when decided.
 
 ### `trip.departed`
 
-Available since API 1.0.
-
 **Payload**
 
 - `trip`
@@ -6744,7 +5891,7 @@ Available since API 1.0.
 
 **Fields**
 
-- `category` — optional exact namespaced add-on Search category, added in API 1.2
+- `category` — optional exact namespaced add-on Search category
 - `kind` — expedition kind
 - `members` — array of companion IDs
 - `trip` — trip ID
@@ -6754,8 +5901,6 @@ Available since API 1.0.
 An add-on Search reports kind search and includes its category. Stock trips omit category.
 
 ### `trip.returned`
-
-Available since API 1.0.
 
 **Payload**
 
@@ -6771,7 +5916,7 @@ Available since API 1.0.
 
 **Fields**
 
-- `category` — optional exact namespaced add-on Search category, added in API 1.2
+- `category` — optional exact namespaced add-on Search category
 - `kind` — expedition kind
 - `members` — array of companion IDs
 - `outcome` — return outcome
@@ -6784,8 +5929,6 @@ An add-on Search keeps the departed kind and category when it returns, including
 ## Snapshot
 
 ### `ActivityId`
-
-Available since API 1.0.
 
 **Values**
 
@@ -6806,8 +5949,6 @@ Available since API 1.0.
 
 ### `CampSnapshot`
 
-Available since API 1.1.
-
 **Fields**
 
 - `active` — boolean
@@ -6818,22 +5959,6 @@ Available since API 1.1.
 - `residents` — CampResident[] sorted by companion ID
 
 ### `CompanionSnapshot`
-
-Available since API 1.0.
-
-**Fields added in 1.4**
-
-- `relationship` — optional RelationshipSnapshot for a recruited companion
-
-**Additions**
-
-- `key` — API 1.3 optional local Name
-- `mood` — API 1.3 observed mood
-- `needs` — API 1.3 observed need bands
-- `personality` — API 1.3 Personality
-- `role` — API 1.3 optional camp role
-- `skills` — API 1.3 positive observed perk levels
-- `source` — API 1.3 origin add-on ID or builtin
 
 **Detail**
 
@@ -6846,17 +5971,23 @@ inVehicle is omitted while the companion is unavailable or their actor details a
 - `health` — HealthBand or nil when unavailable
 - `id` — stable companion ID
 - `inVehicle` — boolean
+- `key` — optional local Name
+- `mood` — observed mood
 - `name` — string
+- `needs` — observed need bands
 - `nickname` — string or nil
 - `onTrip` — boolean
 - `order` — OrderId
+- `personality` — Personality
+- `relationship` — optional RelationshipSnapshot for a recruited companion
+- `role` — optional camp role
+- `skills` — positive observed perk levels
+- `source` — origin add-on ID or builtin
 - `x` — number or nil
 - `y` — number or nil
 - `z` — number or nil
 
 ### `HealthBand`
-
-Available since API 1.0.
 
 **Values**
 
@@ -6866,8 +5997,6 @@ Available since API 1.0.
 - `critical (under 30%)`
 
 ### `OrderId`
-
-Available since API 1.0.
 
 **Values**
 

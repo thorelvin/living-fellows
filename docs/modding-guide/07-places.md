@@ -18,7 +18,7 @@ If the visit shows a line to the player, follow the [writing rules](../api/style
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.pump", name = "The Water Pump", version = "1.0", api = "1.4",
+    id = "yourname.pump", name = "The Water Pump", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Pump] " .. tostring(reason)) end
 
@@ -58,7 +58,7 @@ Set the coordinates to a real spot near where you will load. The watch starts af
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf = assert(API.addon {
-    id = "yourname.kitchen-letter", name = "The Kitchen Letter", version = "1.0", api = "1.4",
+    id = "yourname.kitchen-letter", name = "The Kitchen Letter", version = "1.0", api = "1.0",
 })
 
 assert(lf.notes.define {

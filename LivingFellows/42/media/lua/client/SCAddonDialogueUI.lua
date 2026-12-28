@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- The window for add-on conversations (API 1.4 lf.dialogue). It shows only
+-- The window for add-on conversations (lf.dialogue). It shows only
 -- the current step: the person's name as the title, the step's lines, LF's
 -- refusal line when the add-on's code turned the last choice down, then one
 -- button per choice. It opens over the game without pausing it, when the

@@ -3872,7 +3872,7 @@ local function validateRecord(id, source, merchantId)
         or type(source.personRecruitGuarded) ~= "boolean") then
         return nil, "invalid stranger recruitment policy"
     end
-    -- API 1.4 lf.people.leave: walking away until unseen, across a reload.
+    -- lf.people.leave: walking away until unseen, across a reload.
     if source.personLeaving ~= nil and (source.personStayUntil == nil or source.personLeaving ~= true) then
         return nil, "invalid stranger departure"
     end

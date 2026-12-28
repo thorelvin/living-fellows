@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- The API test bench (tests/addons/api-test-bench) in the add-on kit's stock
--- Kahlua boot (0.27.465): it opens API 1.4, registers its two add-ons,
--- every definition binds at the seal and every applicable load row passes.
+-- Kahlua boot registers two API 1.0 add-ons. It checks definitions at the
+-- seal, deliberate refusals and each load row through the bench runner.
 -- The two save sections and the notebook entry survive removal and return.
 local SC, kit = LivingFellows, SC_ADDON_KIT
 local phase = SC_ADDON_KIT_PHASE
@@ -36,7 +36,8 @@ end
 
 local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
-check(B.api14, "the bench did not register for API 1.4")
+check(B.apiAsked == "1.0" and SC.API.version == "1.0" and SC.API.supports(B.apiAsked),
+    "the bench did not register for API 1.0")
 check(#B.rows == 123 and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
     "expected 123 bench rows including both definition status checks")
 for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
@@ -110,22 +111,16 @@ for _ = 1, 400 do
     B.onTick()
 end
 check(not B.busy(), "the bench runner did not finish its load rows")
-local passed, skipped = 0, 0
+local passed = 0
 for _, id in ipairs(B.rows) do
     local case, result = B.cases[id], B.results[id]
     if case.plan == "all" and case.loadRow then
         print("[LivingFellows/api] BENCH_ROW " .. string.upper(result.status) .. " " .. id .. " - " .. result.detail)
-        if result.status == "skip" then
-            check(string.find(result.detail, "planned, not built yet", 1, true) ~= nil,
-                id .. " skipped without being a planned step: " .. result.detail)
-            skipped = skipped + 1
-        else
-            check(result.status == "pass", id .. " " .. result.status .. ": " .. result.detail)
-            passed = passed + 1
-        end
+        check(result.status == "pass", id .. " " .. result.status .. ": " .. result.detail)
+        passed = passed + 1
     end
 end
-check(passed >= 27, "only " .. passed .. " load rows passed")
+check(passed == 41, "expected all 41 load rows, got " .. passed)
 local benchEntry = B.lf.quests.get("bench-entry")
 check(benchEntry and benchEntry.state == "done" and benchEntry.steps[1].done,
     "the finished load rows did not leave their notebook entry")
@@ -183,14 +178,14 @@ local lines = {}
 SC.ApiHost.appendSupportSummary(lines)
 check(string.find(table.concat(lines, "\n"), "API health " .. B.id .. ": ", 1, true) ~= nil, "no health line for the bench")
 for _, row in ipairs(SC.ApiHealth.addons()) do if row.id == B.id then listed = row end end
-check(listed and listed.state == "working" and listed.api == "1.4", "the bench isn't listed as working")
+check(listed and listed.state == "working" and listed.api == "1.0", "the bench isn't listed as working")
 print("[LivingFellows/api] BENCH_TOOLS " .. names .. " | " .. SC.ApiHealth.line(own))
 
 B.rotateToken()
 check(B.saved.runs == 1 and B.saved2.token == B.saved.token, "Run all did not write both tokens")
 ModData.add(checkpoint, { runs = B.saved.runs, token = B.saved.token })
 save()
-SC_ADDON_HARNESS_REPORT = "API_BENCH_PASS checks=" .. checks .. " rows=" .. passed .. " planned=" .. skipped
+SC_ADDON_HARNESS_REPORT = "API_BENCH_PASS checks=" .. checks .. " rows=" .. passed
     .. " refusals=" .. deliberate
 
 -- The runtime's own one-second task moves the story on: nobody to wait for,

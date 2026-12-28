@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on groups (lf.groups.define). A bound group is a template for
+-- Add-on groups (lf.groups.define). A bound group is a template for
 -- one of LF's own groups: kind = "household" a barricaded household (jobs,
 -- barricades, requests, trade, recruitment, refugees), kind = "bandits"
 -- (0.27.470) a bandit camp (patrols, challenge and toll, stash, night raids,

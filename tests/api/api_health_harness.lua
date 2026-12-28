@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 author tools (0.27.477): what SCApiHealth counts for each add-on
+-- API 1.0 author tools (0.27.477): what SCApiHealth counts for each add-on
 -- callback (runs, errors, slow ones, the worst), the place it names for an
 -- error, the copied support report and the add-on list on the Support page
 -- (SCUIAddonList). The API host, its guards, the save sections and the
@@ -43,7 +43,7 @@ local bridge = {
 }
 
 local function addon(id, name, api)
-    return assert(API.addon({ id = id, name = name, version = "1.0", api = api or "1.3" }))
+    return assert(API.addon({ id = id, name = name, version = "1.0", api = api or "1.0" }))
 end
 check(#Health.addons() == 2 and Health.addons()[2].id == "old.friends" and Health.addons()[2].state == "missing",
     "saved data is listed without any add-on")
@@ -179,16 +179,16 @@ local detail = {
     end,
 }
 check(List.build(detail, {}, 100) == 149, "the page grows by a heading and seven lines")
-check(page[1] == "UI_SC_Addons_Heading" and page[2] == "UI_SC_Addons_Working<Alpha 1.0|1.3>"
-    and page[3] == "UI_SC_Addons_Partly<Beta 1.0|1.3|UI_SC_Addons_Part_events<>, UI_SC_Addons_Part_voice<>>"
-    and page[4] == "UI_SC_Addons_Partly<Gamma 1.0|1.0|UI_SC_Addons_Part_other<>>" and page[6] == "UI_SC_Addons_Off<delta.addon 1.0|1.3>"
+check(page[1] == "UI_SC_Addons_Heading" and page[2] == "UI_SC_Addons_Working<Alpha 1.0|1.0>"
+    and page[3] == "UI_SC_Addons_Partly<Beta 1.0|1.0|UI_SC_Addons_Part_events<>, UI_SC_Addons_Part_voice<>>"
+    and page[4] == "UI_SC_Addons_Partly<Gamma 1.0|1.0|UI_SC_Addons_Part_other<>>" and page[6] == "UI_SC_Addons_Off<delta.addon 1.0|1.0>"
     and page[7] == "UI_SC_Addons_Newer<Next 2.0|1.9>" and page[8] == "UI_SC_Addons_Missing<old.friends 0.9>",
     "the player's words: " .. table.concat(page, " / "))
 Host.disable(beta, "all", "callback_errors")
 check(Health.addons()[2].state == "off" and Health.addons()[1].state == "working", "everything off reads off")
 page = {}
 List.build(detail, {}, 0)
-check(page[3] == "UI_SC_Addons_Off<Beta 1.0|1.3>", "in the player's words: " .. page[3])
+check(page[3] == "UI_SC_Addons_Off<Beta 1.0|1.0>", "in the player's words: " .. page[3])
 List.bindRows(function() return {} end)
 page = {}
 check(List.build(detail, {}, 100) == 100 and #page == 0, "without add-ons there is no section")

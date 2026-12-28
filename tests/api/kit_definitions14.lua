@@ -54,44 +54,42 @@ function Definitions.collect()
     local count = { dialogue = 0, folk = 0, groups = 0, npcs = 0, scenarios = 0, quests = 0 }
     for _, owner in ipairs(SC.ApiHost.ordered()) do
         local record = assert(kit.records[owner.id])
-        if SC.ApiHost.isPublic14(owner) then
-            for _, entry in ipairs(owner.dialogueDefinitions or {}) do
-                dialogue(owner.id, entry)
-                count.dialogue = count.dialogue + 1
-            end
-            for _, entry in ipairs(owner.folkDefinitions or {}) do
-                if entry.placed then
-                    assert(record.handle.folk.get(entry.name), "placed Folk failed to bind: " .. entry.id)
-                    for index, point in ipairs(entry.route and entry.route.points or {}) do
-                        add(owner.id, entry.id .. ".route.points[" .. index .. "]", "folk-line", point.say)
-                    end
-                    count.folk = count.folk + 1
-                end
-            end
-            for _, entry in ipairs(owner.groupDefinitions or {}) do
-                assert(SC.AddonGroups.template(entry.id), "group failed to bind: " .. entry.id)
-                add(owner.id, entry.id, "group-label", entry.label, 48)
-                for index, value in ipairs(entry.members) do person(owner.id, entry.name, index, value) end
-                count.groups = count.groups + 1
-            end
-            for _, entry in ipairs(owner.npcDefinitions or {}) do
-                assert(record.handle.npcs.status(entry.name), "NPC kind failed to bind: " .. entry.name)
-                count.npcs = count.npcs + 1
-            end
-            for _, entry in ipairs(owner.scenarioDefinitions or {}) do
-                local status = record.handle.definitions.get("scenarios", entry.name)
-                assert(status and status.state == "ready", "scenario failed to bind: " .. entry.id)
-                add(owner.id, entry.id, "scenario-label", entry.label, 48)
-                add(owner.id, entry.id, "scenario-description", entry.description, 400)
-                for index, value in ipairs(entry.people) do person(owner.id, entry.name, index, value) end
-                count.scenarios = count.scenarios + 1
-            end
-            count.quests = count.quests + quest(record.handle, owner.id)
+        for _, entry in ipairs(owner.dialogueDefinitions or {}) do
+            dialogue(owner.id, entry)
+            count.dialogue = count.dialogue + 1
         end
+        for _, entry in ipairs(owner.folkDefinitions or {}) do
+            if entry.placed then
+                assert(record.handle.folk.get(entry.name), "placed Folk failed to bind: " .. entry.id)
+                for index, point in ipairs(entry.route and entry.route.points or {}) do
+                    add(owner.id, entry.id .. ".route.points[" .. index .. "]", "folk-line", point.say)
+                end
+                count.folk = count.folk + 1
+            end
+        end
+        for _, entry in ipairs(owner.groupDefinitions or {}) do
+            assert(SC.AddonGroups.template(entry.id), "group failed to bind: " .. entry.id)
+            add(owner.id, entry.id, "group-label", entry.label, 48)
+            for index, value in ipairs(entry.members) do person(owner.id, entry.name, index, value) end
+            count.groups = count.groups + 1
+        end
+        for _, entry in ipairs(owner.npcDefinitions or {}) do
+            assert(record.handle.npcs.status(entry.name), "NPC kind failed to bind: " .. entry.name)
+            count.npcs = count.npcs + 1
+        end
+        for _, entry in ipairs(owner.scenarioDefinitions or {}) do
+            local status = record.handle.definitions.get("scenarios", entry.name)
+            assert(status and status.state == "ready", "scenario failed to bind: " .. entry.id)
+            add(owner.id, entry.id, "scenario-label", entry.label, 48)
+            add(owner.id, entry.id, "scenario-description", entry.description, 400)
+            for index, value in ipairs(entry.people) do person(owner.id, entry.name, index, value) end
+            count.scenarios = count.scenarios + 1
+        end
+        count.quests = count.quests + quest(record.handle, owner.id)
     end
     local total = count.dialogue + count.folk + count.groups + count.npcs + count.scenarios + count.quests
     if total == 0 then return end
-    return "ADDON_KIT_14_PASS dialogue=" .. count.dialogue .. " folk=" .. count.folk
+    return "ADDON_KIT_DEFINITIONS_PASS dialogue=" .. count.dialogue .. " folk=" .. count.folk
         .. " groups=" .. count.groups .. " npcs=" .. count.npcs .. " scenarios=" .. count.scenarios
         .. " quests=" .. count.quests
 end

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q5c2 through the public facade, before 1.4 is published: a
+-- API 1.0 step Q5c2 through the public facade, with all calls available: a
 -- route stop's or an escort end's line (say) or conversation (dialogue),
 -- and what it did in move.reached and escort.finished (talk, talkReason).
 -- LF's real route control, escort, conversation model and SCPositioning run
@@ -124,9 +124,9 @@ SCBridge = {
     addonLocaleText = function(key) return locale[key] or english[key] end,
 }
 
--- Add-ons: two on 1.4, each with its own conversation.
-local one = assert(API.addon({ id = "st.one", name = "Stops one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "st.two", name = "Stops two", version = "1", api = "1.4" }))
+-- Add-ons: two, each with its own conversation.
+local one = assert(API.addon({ id = "st.one", name = "Stops one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "st.two", name = "Stops two", version = "1", api = "1.0" }))
 local function conversation(name, text)
     return { name = name, start = "a", nodes = { a = { text = text, choices = { { label = "Bye", close = true } } } } }
 end

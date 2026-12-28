@@ -6,7 +6,7 @@ function examples.visitor()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.wade", name = "A Roadside Visitor", version = "1.0", api = "1.4",
+    id = "yourname.wade", name = "A Roadside Visitor", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Visitor] " .. tostring(reason)) end
 
@@ -42,7 +42,7 @@ function examples.conversation()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.creek", name = "The Creek Road", version = "1.0", api = "1.4",
+    id = "yourname.creek", name = "The Creek Road", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Creek] " .. tostring(reason)) end
 
@@ -74,7 +74,7 @@ function examples.scene()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.gate", name = "The Open Gate", version = "1.0", api = "1.4",
+    id = "yourname.gate", name = "The Open Gate", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Gate] " .. tostring(reason)) end
 
@@ -123,7 +123,7 @@ function examples.escort()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.escort-nora", name = "Walk Nora Home", version = "1.0", api = "1.4",
+    id = "yourname.escort-nora", name = "Walk Nora Home", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Escort] " .. tostring(reason)) end
 
@@ -175,7 +175,7 @@ function examples.place()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.pump", name = "The Water Pump", version = "1.0", api = "1.4",
+    id = "yourname.pump", name = "The Water Pump", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Pump] " .. tostring(reason)) end
 
@@ -211,7 +211,7 @@ function examples.trade()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.bandage-trade", name = "A Bandage for a Pen", version = "1.0", api = "1.4",
+    id = "yourname.bandage-trade", name = "A Bandage for a Pen", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Trade] " .. tostring(reason)) end
 
@@ -252,7 +252,7 @@ function examples.job()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.corner", name = "Check the Corner", version = "1.0", api = "1.4",
+    id = "yourname.corner", name = "Check the Corner", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Corner] " .. tostring(reason)) end
 
@@ -280,7 +280,7 @@ function examples.downtime()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.whittle", name = "Camp Whittling", version = "1.0", api = "1.4",
+    id = "yourname.whittle", name = "Camp Whittling", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Whittling] " .. tostring(reason)) end
 
@@ -308,7 +308,7 @@ function examples.household()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.price-house", name = "The Price Household", version = "1.0", api = "1.4",
+    id = "yourname.price-house", name = "The Price Household", version = "1.0", api = "1.0",
 }
 if not lf then return print("[House] " .. tostring(reason)) end
 
@@ -342,7 +342,7 @@ function examples.notebook()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.shed-note", name = "Find the Shed", version = "1.0", api = "1.4",
+    id = "yourname.shed-note", name = "Find the Shed", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Shed] " .. tostring(reason)) end
 
@@ -390,7 +390,7 @@ function examples.mark()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.pen-watch", name = "Leave the Pen Alone", version = "1.0", api = "1.4",
+    id = "yourname.pen-watch", name = "Leave the Pen Alone", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Pen] " .. tostring(reason)) end
 
@@ -431,7 +431,7 @@ function examples.recovery()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.mabel", name = "Wait for Mabel", version = "1.0", api = "1.4",
+    id = "yourname.mabel", name = "Wait for Mabel", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Mabel] " .. tostring(reason)) end
 
@@ -487,7 +487,7 @@ function examples.note()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.4",
+    id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Porch Letter] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ delivered = false }))
@@ -518,7 +518,7 @@ function examples.prepare_place()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf = assert(API.addon {
-    id = "yourname.kitchen-letter", name = "The Kitchen Letter", version = "1.0", api = "1.4",
+    id = "yourname.kitchen-letter", name = "The Kitchen Letter", version = "1.0", api = "1.0",
 })
 
 assert(lf.notes.define {
@@ -556,7 +556,7 @@ function examples.manual_family()
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf = assert(API.addon {
-    id = "yourname.manual-family", name = "A Home for the Prices", version = "1.0", api = "1.4",
+    id = "yourname.manual-family", name = "A Home for the Prices", version = "1.0", api = "1.0",
 })
 
 assert(lf.groups.define {

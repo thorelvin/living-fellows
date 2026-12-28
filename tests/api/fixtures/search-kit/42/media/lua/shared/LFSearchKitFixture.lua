@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "fixture.search-kit", name = "Search Kit Fixture", version = "1.0.0", api = "1.2",
+    id = "fixture.search-kit", name = "Search Kit Fixture", version = "1.0.0", api = "1.0",
 })
 assert(lf.supplies.define {
     name = "herbs", label = "Gather herbs",

@@ -13,7 +13,18 @@ if not lf then
     return
 end
 
-lf.events.on("companion.recruited", function(event)
-    local companion = lf.companions.get(event.companion)
-    if companion then print("[Companion Starter] " .. companion.name .. " joined") end
-end)
+local saved = assert(lf.save.data({ peak = 0 }))
+
+local function recordParty()
+    local size = #lf.companions.list()
+    saved.peak = math.max(saved.peak, size)
+    print("[Companion Starter] party " .. size .. ", largest observed " .. saved.peak)
+end
+
+assert(lf.events.on("game.ready", recordParty))
+assert(lf.events.on("companion.recruited", function(event)
+    local person = lf.companions.get(event.companion)
+    if not person then return end
+    print("[Companion Starter] recruited " .. person.name)
+    recordParty()
+end))

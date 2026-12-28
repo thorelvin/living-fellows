@@ -736,7 +736,7 @@ local function onInitGlobalModData(isNewGame)
             SC.ApiHost.bindSearch(SC.SupplyCategories.add)
         end
         if SC.ApiHost.bindFolk and SC.ApiHost.hasAddons() then
-            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13, SC.ApiDialogue, SC.ApiHost.isPublic14))
+            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiDialogue))
         end
         if SC.ApiHost.bindGroups and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindGroups(SC.AddonGroups.binder(SC.ApiPeople13 and SC.ApiPeople13.spawnRule))
@@ -769,7 +769,7 @@ local function onInitGlobalModData(isNewGame)
         if SC.AddonEndings and SC.ApiHost.save and SC.ApiHost.hasAddons() then
             SC.AddonEndings.bindHost(SC.ApiHost.save.field("endings", SC.AddonEndings.limits))
         end
-        -- A route stop's or an escort end's line or conversation (API 1.4).
+        -- A route stop's or an escort end's line or conversation.
         if SC.ApiDialogue then
             if SC.CompanionControl then SC.CompanionControl.bindStopTalk(SC.ApiDialogue.atStop) end
             if SC.PeopleEscort then SC.PeopleEscort.bindStopTalk(SC.ApiDialogue.atStop) end

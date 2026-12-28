@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local api = require "LivingFellowsAPI"
 local addon = assert(api.addon {
-    id = "fixture.folk-recruit", name = "Folk Recruitment Fixture", version = "1.0.0", api = "1.2",
+    id = "fixture.folk-recruit", name = "Folk Recruitment Fixture", version = "1.0.0", api = "1.0",
 })
 local rows = {}
 FolkRecruitFixture = { handle = addon, rows = rows }

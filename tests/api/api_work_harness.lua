@@ -78,10 +78,7 @@ SC.AddonTimedActions = {
 local function addon(id, api)
     return assert(SC.API.addon { id = id, api = api, name = "Fixture", version = "1.0" })
 end
-local older = addon("example.older", "1.2")
-check(older.orders == nil and older.behaviors == nil and older.timedActions == nil,
-    "API 1.2 handle does not gain work registrations")
-local lf = addon("example.door", "1.3")
+local lf = addon("example.door", "1.0")
 local function definition(name, menu)
     return { name = name, menu = menu, label = "Hold", groupable = true,
         available = function(id, context) return id ~= unavailable and context.menu == menu end,

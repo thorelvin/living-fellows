@@ -1,12 +1,12 @@
 -- SPDX-License-Identifier: MIT
--- Runtime API 1.4 notebook facade and its world-save binding.
+-- Runtime notebook facade and its world-save binding.
 local SC = LivingFellows
 local Host = SC.ApiHost
 local Api = {}
 SC.ApiQuests = Api
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "quests")
+    return Host.isActive(record) and not Host.disabledReason(record, "quests")
 end
 
 local function ownerStatus(owner)

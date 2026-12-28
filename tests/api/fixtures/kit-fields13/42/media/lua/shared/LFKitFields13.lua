@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
-local lf = assert(API.addon { id = "fixture.fields13", name = "Field Paths", version = "1.0", api = "1.3" })
+local lf = assert(API.addon { id = "fixture.fields13", name = "Field Paths", version = "1.0", api = "1.0" })
 
 lf.orders.define { name = "fixture", label = "Hold", menu = "any" }
 lf.behaviors.define { name = "fixture", tier = "urgent" }

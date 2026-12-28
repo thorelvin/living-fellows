@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q9a: add-on story starts (lf.scenarios.define,
+-- API 1.0 step Q9a: add-on story starts (lf.scenarios.define,
 -- lf.scenarios.current, scenario.started). The definitions, the answer in
 -- LF_AddonsV1, the arrivals (SCPeople and its saved ledger), the events and
 -- LF's first visitor are the real modules; the map, the clock and the native
@@ -171,12 +171,10 @@ local function saved()
 end
 
 -- Definitions.
-local one = assert(API.addon({ id = "sc.one", name = "Stories one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "sc.two", name = "Stories two", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "sc.old", name = "Stories old", version = "1", api = "1.3" }))
+local one = assert(API.addon({ id = "sc.one", name = "Stories one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "sc.two", name = "Stories two", version = "1", api = "1.0" }))
 check(type(one.scenarios) == "table" and type(one.scenarios.define) == "function"
-    and type(one.scenarios.current) == "function", "a 1.4 add-on has lf.scenarios.define and lf.scenarios.current")
-check(old.scenarios == nil, "a 1.3 add-on has no lf.scenarios")
+    and type(one.scenarios.current) == "function", "a 1.0 add-on has lf.scenarios.define and lf.scenarios.current")
 
 local function person(key, more)
     local row = { key = key, identity = { gender = "male", forename = "Lowell", surname = "Embry" } }
@@ -238,7 +236,7 @@ end })) == true, "another add-on's story queues")
 check(two.scenarios.define(story("hurt", { people = { person("ada", { health = 5 }) } })) == true,
     "a value only the game's data can check queues")
 for index = 3, 6 do
-    local handle = assert(API.addon({ id = "sc.x" .. index, name = "Stories " .. index, version = "1", api = "1.4" }))
+    local handle = assert(API.addon({ id = "sc.x" .. index, name = "Stories " .. index, version = "1", api = "1.0" }))
     check(handle.scenarios.define(story("first", { people = { person("solo") } })) == true
         and handle.scenarios.define(story("second")) == true, "add-on " .. index .. " queues two")
 end
@@ -246,9 +244,8 @@ end
 local heard = {}
 for name, handle in pairs({ one = one, two = two }) do
     check(handle.events.on("scenario.started", function(event) heard[#heard + 1] = { to = name, event = event } end),
-        "a 1.4 add-on can listen for scenario.started")
+        "a 1.0 add-on can listen for scenario.started")
 end
-check(old.events.on("scenario.started", function() end) == false, "a 1.3 add-on can't")
 
 SC.State = { active = false }
 check(Host.seal(), "the add-ons seal")

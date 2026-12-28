@@ -2,7 +2,7 @@
 
 # Strange Folk add-ons
 
-Register an encounter with `lf.folk.define` while the add-on's Lua loads. Declare `api = "1.2"` in `API.addon`. Living Fellows qualifies the local name with the add-on ID. Lynn's `lynn` encounter becomes `example.lynn-repair:lynn`. The complete example includes a greeting, another conversation choice and event listeners. [Lynn's Repair Shop example](../../addons/examples/lynn-repair-shop)
+Register an encounter with `lf.folk.define` while the add-on's Lua loads. Living Fellows qualifies the local name with the add-on ID. Lynn's `lynn` encounter becomes `example.lynn-repair:lynn`. The complete example includes a greeting, another conversation choice and event listeners. [Lynn's Repair Shop example](../../addons/examples/lynn-repair-shop)
 
 ## Place a survivor and define a trade
 

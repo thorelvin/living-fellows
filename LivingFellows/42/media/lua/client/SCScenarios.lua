@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on story starts (lf.scenarios.define).
+-- Add-on story starts (lf.scenarios.define).
 --
 -- A brand-new world with at least one story asks the player once (SCScenarioUI
 -- is the window): one of the add-ons' stories, or none. The question stays

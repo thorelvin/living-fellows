@@ -7,7 +7,7 @@ Supply `where = { at, radius }` to give one Folk a home. The home is a whole map
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.placed-people", name = "Porch Lookout", version = "1.0", api = "1.4",
+    id = "example.placed-people", name = "Porch Lookout", version = "1.0", api = "1.0",
 })
 
 assert(lf.folk.define {
@@ -34,4 +34,4 @@ A placed Folk occupies no random encounter slot and appears once per save. Death
 
 [Old Friends](../../addons/examples/old-friends) places three Folk in Knox County and shows how a delivery or a meeting can open recruitment.
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/placed-people/42/media/lua/shared/LFGuidePlacedPeople.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/placed-people/42/media/lua/shared/LFGuidePlacedPeople.lua) · [API reference](reference.md)

@@ -87,10 +87,10 @@ if mode == "companions" or mode == "realistic" then
     if mode == "realistic" then
         local id = ids[1]
         local actor = actorFor[id]
-        local legacy = assert(views.get(id))
+        local firstRead = assert(reader(id))
         assert(costlyReads == 0, "the getter performed private UI or skill-catalog work")
-        assert(legacy.skills == nil and legacy.needs == nil and legacy.source == nil,
-            "legacy API changed before V")
+        assert(firstRead.skills and firstRead.needs and firstRead.source == "test.people",
+            "a public read includes skills, needs and source")
         local savedBridge, savedList = SCBridge, actor.getPerkList
         local nativeCalls = 0
         actor.getPerkList = costlyRead
@@ -178,7 +178,7 @@ elseif mode == "people" then
         and a.order == nil and a.activity == nil and a.role == nil and a.skills.Doctor == 1)
     assert(b.source == "test.folk" and b.key == nil and b.personality == "cautious"
         and b.recruited == false and b.order == nil and b.activity == nil)
-    assert(views.readCompanion(ownerId) == nil and views.get(folkId) == nil)
+    assert(views.readCompanion(ownerId) == nil and views.readCompanion(folkId) == nil)
     member.actorId = ownerId
     assert(reader(folkId) == nil, "a stale Folk member exposed another actor")
     member.actorId = folkId

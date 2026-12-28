@@ -20,7 +20,7 @@ Use the [writing rules for labels](../api/style.md#job-and-activity-labels) when
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.corner", name = "Check the Corner", version = "1.0", api = "1.4",
+    id = "yourname.corner", name = "Check the Corner", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Corner] " .. tostring(reason)) end
 
@@ -52,7 +52,7 @@ The example picks the centre of the corner square at `x1, y1` in the first groun
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.whittle", name = "Camp Whittling", version = "1.0", api = "1.4",
+    id = "yourname.whittle", name = "Camp Whittling", version = "1.0", api = "1.0",
 }
 if not lf then return print("[Whittling] " .. tostring(reason)) end
 

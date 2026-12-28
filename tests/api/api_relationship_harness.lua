@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q2 through the public facade, before 1.4 is published: trust
+-- API 1.0 step Q2 through the public facade, with all calls available: trust
 -- and bond on companions.adjust, the relationship block on get, the
 -- relationship.changed event and the starting relationship on people.spawn.
 local SC = LivingFellows
@@ -21,13 +21,10 @@ local function count(value)
     return total
 end
 
-local new = assert(API.addon({ id = "rel.new", name = "Relationship new", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "rel.old", name = "Relationship old", version = "1", api = "1.3" }))
+local new = assert(API.addon({ id = "rel.new", name = "Relationship new", version = "1", api = "1.0" }))
 local heard = {}
 check(new.events.on("relationship.changed", function(data) heard[#heard + 1] = data end),
-    "a 1.4 add-on can listen to relationship.changed")
-local oldListens, oldReason = old.events.on("relationship.changed", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to a 1.4 event")
+    "a 1.0 add-on can listen to relationship.changed")
 
 SC.State = SC.State or {}
 SC.State.active = false
@@ -62,12 +59,9 @@ SC.UI.describeSnapshotEntry = function(target)
         order = "follow", activity = "idle", health = 95 }, false
 end
 
--- adjust: 1.4 only, measured, budgeted, one event with a detached copy.
-local _, oldAdjust, oldPath = old.companions.adjust(record.id, { trust = 2 })
-check(oldAdjust == "adjustment_invalid" and oldPath == "trust" and SC.Commands.peek(actor).trust == 40,
-    "a 1.3 add-on cannot change trust")
+-- adjust: measured, budgeted, one event with a detached copy.
 local measured = new.companions.adjust(record.id, { trust = 4, bond = 2 })
-check(measured and measured.trust == 4 and measured.bond == 2, "a 1.4 add-on gets the measured change")
+check(measured and measured.trust == 4 and measured.bond == 2, "a 1.0 add-on gets the measured change")
 drain()
 local expectedTier = SC.Relationship.tier({ trust = 44, bond = 12 })
 check(#heard == 1 and count(heard[1]) == 4 and heard[1].id == record.id and heard[1].trust == 44
@@ -77,23 +71,22 @@ check(SC.Commands.peek(actor).trust == 44, "the event payload is a copy")
 local _, limit, limitPath = new.companions.adjust(record.id, { trust = 7 })
 check(limit == "relationship_limit_reached" and limitPath == "trust", "the facade reports the daily limit")
 
--- get: the block for 1.4 callers on recruited companions, read from the
+-- get: the block for 1.0 callers on recruited companions, read from the
 -- live state, or the saved record when the actor is not loaded.
-local seen = assert(new.companions.get(record.id), "a 1.4 get returns the companion")
+local seen = assert(new.companions.get(record.id), "a 1.0 get returns the companion")
 local block = seen.relationship
 check(block and count(block) == 4 and block.trust == 44 and block.bond == 12
     and block.score == SC.Relationship.score({ trust = 44, bond = 12 }) and block.tier == expectedTier,
-    "a 1.4 get adds trust, bond, score and tier")
+    "a 1.0 get adds trust, bond, score and tier")
 check(SC.Relationship.tier(SC.Commands.peek(actor)) == block.tier, "the tier matches the one the player sees")
-check(assert(old.companions.get(record.id)).relationship == nil, "a 1.3 get has no relationship block")
-check(new.people.get(record.id).relationship.trust == 44, "a 1.4 people.get adds the same block")
+check(new.people.get(record.id).relationship.trust == 44, "a 1.0 people.get adds the same block")
 visible = false
 local away = assert(new.companions.get(record.id))
 check(away.relationship and away.relationship.trust == 44 and away.relationship.bond == 12,
     "an unloaded companion reports the saved values")
 visible = true
 record.recruited = false
-check(SC.CompanionView.snapshot(record.id, nil, false, true, true, true).relationship == nil,
+check(SC.CompanionView.snapshot(record.id, nil, false, true, true).relationship == nil,
     "someone not recruited has no relationship block")
 record.recruited = true
 
@@ -104,22 +97,16 @@ SC.Lifecycle.notify("relationship.changed", { id = record.id, trust = 101, bond 
 drain()
 check(#heard == 1, "malformed relationship payloads are dropped")
 
--- spawn: the starting relationship is a 1.4 field.
+-- spawn: the starting relationship is a 1.0 field.
 local priorPeople, captured = SC.People, nil
 SC.People = { spawn = function(request) captured = request; return 77 end }
 local request = { how = "appear", identity = { gender = "female" }, relationship = { trust = 10, bond = 5 } }
-local _, oldSpawn, oldSpawnPath = old.people.spawn(request)
-check(oldSpawn == "spawn_invalid" and oldSpawnPath == "relationship" and captured == nil,
-    "a 1.3 add-on cannot send a starting relationship")
 check(new.people.spawn(request) == 77 and captured.owner == "rel.new" and captured.relationship.trust == 10
-    and captured.relationship.bond == 5, "a 1.4 request passes the starting relationship on")
--- spawn: the clear around the spot is a 1.4 field too.
+    and captured.relationship.bond == 5, "a 1.0 request passes the starting relationship on")
+-- spawn: the clear around the spot is a 1.0 field too.
 captured = nil
 local clearRequest = { how = "appear", identity = { gender = "female" }, clear = 12 }
-local _, oldClear, oldClearPath = old.people.spawn(clearRequest)
-check(oldClear == "spawn_invalid" and oldClearPath == "clear" and captured == nil,
-    "a 1.3 add-on cannot ask for a clear")
-check(new.people.spawn(clearRequest) == 77 and captured.clear == 12, "a 1.4 request passes its clear on")
+check(new.people.spawn(clearRequest) == 77 and captured.clear == 12, "a 1.0 request passes its clear on")
 SC.People = priorPeople
 
 SC_TEST_REPORT = "API_RELATIONSHIP_PASS checks=" .. checks

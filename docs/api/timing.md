@@ -8,7 +8,7 @@ registration and binds definitions in add-on ID order. It then restores world an
 add-on data before publishing `game.ready`. Start game actions from that event or
 later.
 
-With API 1.4, check definitions from file load onward, including when the handle
+Check definitions from file load onward, including when the handle
 is inactive. In `game.ready`, the example sends refused or disabled rows and
 partial dialogue diagnostics to your own `report` function. Call
 `checkDefinitions(lf, report)` while registering the add-on. If you already

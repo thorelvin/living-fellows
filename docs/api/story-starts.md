@@ -7,7 +7,7 @@ Define a story start while Lua loads. Living Fellows asks once in a world that h
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.story-starts", name = "Leave Together", version = "1.0", api = "1.4",
+    id = "example.story-starts", name = "Leave Together", version = "1.0", api = "1.0",
 })
 
 assert(lf.scenarios.define {
@@ -31,4 +31,4 @@ Bring up to four starting companions. The default `how = "appear"` uses a safe s
 
 Listen for the owner-only `scenario.started` after all the arrivals settle. Use the person keys with `lf.people.find` when you need an ID again. People who joined stay when you remove the add-on. The saved answer remains.
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/story-starts/42/media/lua/shared/LFGuideStoryStarts.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/story-starts/42/media/lua/shared/LFGuideStoryStarts.lua) · [API reference](reference.md)

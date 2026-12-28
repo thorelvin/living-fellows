@@ -4,7 +4,7 @@
 
 Nora Vance was meant to meet her brother at a turnoff. Hear her story and walk her back to the spot marked in the Notebook. Once you get there, decide whether to ask her to come along or let her go on alone.
 
-Copy the `the-turnoff` folder into `Zomboid/mods`. Enable The Turnoff and Living Fellows for the same Build 42 single-player save. The example needs Living Fellows API 1.4. Start outdoors on level ground to give Nora room to walk in.
+Copy the `the-turnoff` folder into `Zomboid/mods`. Enable The Turnoff and Living Fellows for the same Build 42 single-player save. The example needs Living Fellows API 1.0. Start outdoors on level ground to give Nora room to walk in.
 
 - Open **The Turnoff** in Nora's context menu and select **Hear Nora out**. If the scene stops, select it again when the area is quiet.
 - Choose **Talk about the turnoff** to offer the escort. Follow the Notebook's map point on foot. Use the same conversation after you arrive.

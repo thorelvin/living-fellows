@@ -78,9 +78,13 @@ U.say = function() return true end
 SC.Config._setForTests("factionRecruitmentEnabled", true)
 
 local records, groups, committed = {}, {}, {}
-local byId, idOf = SC.Registry.byId, SC.Registry.idOf
+local byId, idOf, isActive = SC.Registry.byId, SC.Registry.idOf, SC.Registry.isActive
 SC.Registry.byId = function(id) return records[id] or byId(id) end
 SC.Registry.idOf = function(actor) return type(actor) == "table" and actor.id or idOf(actor) end
+SC.Registry.isActive = function(actor, id)
+    if records[id] then return records[id].actor == actor end
+    return isActive(actor, id)
+end
 
 local function actorFor(id)
     local data = { SC_Id = id }
@@ -101,6 +105,12 @@ local function createGroup(definitionId, actorId, room)
     group.members[1].actorId = actorId
     group.standing = "Wary"
     record.factionId = group.id
+    -- These fixture actors did not arrive through the native spawn queue.
+    -- Use the normal return path to index the exact member before the trial.
+    local member = group.members[1]
+    assert(Factions.restoreMemberFromRecruitment(group.id, member.key, actorId, "fixture"))
+    local affiliation = Factions.affiliation(record)
+    assert(affiliation.group == group and affiliation.member == member, "fixture member is not indexed")
     groups[actorId] = group
     return group
 end

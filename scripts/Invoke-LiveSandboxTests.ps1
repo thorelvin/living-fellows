@@ -274,29 +274,29 @@ param(
     # Companion XP from real native work, then a skill book across a save and reload.
     [switch]$SkillTrainingProbe,
     [switch]$SkillTrainingResume,
-    # API 1.4 item exchange on real inventories, then a receipt pending across a save and reload.
+    # API 1.0 item exchange on real inventories, then a receipt pending across a save and reload.
     [switch]$InventoryExchangeProbe,
     [switch]$InventoryExchangeResume,
-    # API 1.4 companion control: built-in orders, an emote, a refused move, arrival and a player interrupt.
+    # API 1.0 companion control: built-in orders, an emote, a refused move, arrival and a player interrupt.
     [switch]$CompanionControlProbe,
-    # API 1.4 places: the player's spot in words from real street data, and a watched circle entered twice.
+    # API 1.0 places: the player's spot in words from real street data, and a watched circle entered twice.
     [switch]$PlacesProbe,
-    # API 1.4 escorts: a test add-on's stranger follows the player to a spot, then holds it.
+    # API 1.0 escorts: a test add-on's stranger follows the player to a spot, then holds it.
     [switch]$EscortProbe,
-    # API 1.4 zombie clearing: a 10 m clear around the player, and a spawn that asks for one.
+    # API 1.0 zombie clearing: a 10 m clear around the player, and a spawn that asks for one.
     [switch]$ClearProbe,
-    # API 1.4 door protection: a real building locked and strengthened, door-using zombies thumping it,
+    # API 1.0 door protection: a real building locked and strengthened, door-using zombies thumping it,
     # exact restore on release, a room door that waits for the player, then a save for the resume.
     [switch]$DoorProtectionProbe,
     # Reload the door protection stage clone (-SeedSave) and check the protection came back.
     [switch]$DoorProtectionResume,
-    # API 1.4 conversations: a companion walks over, holds, and the conversation closes as it should.
+    # API 1.0 conversations: a companion walks over, holds, and the conversation closes as it should.
     [switch]$DialogueProbe,
-    # API 1.4 encounter helpers: a thought above the player, safe wounds, and a stranger sent away.
+    # API 1.0 encounter helpers: a thought above the player, safe wounds, and a stranger sent away.
     [switch]$EncounterProbe,
-    # API 1.4 Folk start and status: a Folk's background, skills and trust on the real body, and lf.folk.get.
+    # API 1.0 Folk start and status: a Folk's background, skills and trust on the real body, and lf.folk.get.
     [switch]$FolkStatusProbe,
-    # API 1.4 placed Folk (0.27.467): a Folk at a fixed home in a real house wakes as the player comes near,
+    # API 1.0 placed Folk (0.27.467): a Folk at a fixed home in a real house wakes as the player comes near,
     # out of sight, after its clear and with its house protected; defends and walks home; dies for good.
     [switch]$PlacedFolkProbe,
     # Reload the placed Folk stage clone (-SeedSave): still dead, never created again.
@@ -311,14 +311,14 @@ param(
     [string]$PlacedFolkHome = '',
     # Performance runs: this many placed Folk wait on a ring 85 m around the seed camp (never loaded).
     [ValidateRange(0, 32)][int]$PlacedFolkDormant = 0,
-    # API 1.4 add-on households (0.27.469): a forced daily roll makes the add-on's random household first; a
+    # API 1.0 add-on households (0.27.469): a forced daily roll makes the add-on's random household first; a
     # placed household appears in its house out of sight with its names, roles and own gear, and barricades.
     [switch]$AddonHouseholdProbe,
     # Reload the household stage clone (-SeedSave): both households read the same, neither is made again.
     [switch]$AddonHouseholdResume,
     # With -AddonHouseholdResume: load without the add-on; both households leave unseen.
     [switch]$AddonHouseholdRemoved,
-    # API 1.4 add-on bandit camps (0.27.470): a forced camp roll makes the add-on's random camp first by LF's day
+    # API 1.0 add-on bandit camps (0.27.470): a forced camp roll makes the add-on's random camp first by LF's day
     # rule; a placed camp appears out of sight with names, roles, arms and gear, patrols inside its radius, and
     # a member taken prisoner reads prisoner.
     [switch]$AddonCampProbe,
@@ -326,7 +326,7 @@ param(
     [switch]$AddonCampResume,
     # With -AddonCampResume: load without the add-on; both camps leave unseen.
     [switch]$AddonCampRemoved,
-    # API 1.4 standoffs (0.27.471): an add-on's strangers rob the player. The companion holds fire, the player
+    # API 1.0 standoffs (0.27.471): an add-on's strangers rob the player. The companion holds fire, the player
     # pays from the menu and the robbers collect and walk off; a robber loses the player (fled); a last one is
     # saved mid-demand.
     [switch]$AddonStandoffProbe,
@@ -340,7 +340,7 @@ param(
     # key is true and stop when the key goes off.
     [switch]$AddonNpcProbe,
     [switch]$AddonNpcChase,
-    # API 1.4 story starts. start, ask and none make a brand-new world; answer needs -SeedSave from an ask run,
+    # API 1.0 story starts. start, ask and none make a brand-new world; answer needs -SeedSave from an ask run,
     # chosen one from a start or answer run; existing uses an ordinary seed save.
     [ValidateSet('', 'start', 'ask', 'none', 'answer', 'chosen', 'existing')]
     [string]$ScenarioProbe = '',
@@ -349,7 +349,7 @@ param(
     # Shipped stories. Resume and lost both use the retained clone from stage.
     [ValidateSet('', 'stage', 'resume', 'lost', 'friends')]
     [string]$ExamplesProbe = '',
-    # API 1.4 author tools (0.27.477): debug runs the game with -debug and uses the add-on debug menu;
+    # API 1.0 author tools (0.27.477): debug runs the game with -debug and uses the add-on debug menu;
     # normal checks that an ordinary game has none of it. Both read the Support page and the report.
     [ValidateSet('', 'debug', 'normal')]
     [string]$AddonToolsProbe = '',
@@ -617,14 +617,14 @@ if ($ApiCompatProbe) {
     $WithAddons += @(
         'tests/api/fixtures/1.0/event-logger',
         'tests/api/fixtures/1.0/voice-pack',
-        'tests/api/fixtures/1.1/perimeter-walk',
-        'tests/api/fixtures/1.2/lynn-repair-shop',
-        'tests/api/fixtures/1.2/repair-supplies-search',
-        'tests/api/fixtures/1.3/hired-hand',
-        'tests/api/fixtures/1.3/zombie-pen',
-        'tests/api/fixtures/1.3/field-serum',
-        'tests/api/fixtures/1.3/hold-the-doorway',
-        'tests/api/fixtures/1.3/lua-starter'
+        'tests/api/fixtures/1.0/perimeter-walk',
+        'tests/api/fixtures/1.0/lynn-repair-shop',
+        'tests/api/fixtures/1.0/repair-supplies-search',
+        'tests/api/fixtures/1.0/hired-hand',
+        'tests/api/fixtures/1.0/zombie-pen',
+        'tests/api/fixtures/1.0/field-serum',
+        'tests/api/fixtures/1.0/hold-the-doorway',
+        'tests/api/fixtures/1.0/lua-starter'
     )
 }
 if ($ApiBenchProbe) { $WithAddons += 'tests/addons/api-test-bench' }

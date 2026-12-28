@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- The window that asks how a brand-new world begins (API 1.4 lf.scenarios):
+-- The window that asks how a brand-new world begins (lf.scenarios):
 -- one row per add-on story and a last one for no story, the picked row's
 -- description beside them, and one button that answers for good.
 --

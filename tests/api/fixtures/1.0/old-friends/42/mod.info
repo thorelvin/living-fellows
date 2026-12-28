@@ -1,0 +1,5 @@
+name=Old Friends
+id=LivingFellowsOldFriends
+modversion=1.0.0
+require=\LivingFellows
+description=Three people who stayed home, in Muldraugh, Rosewood and West Point. An example for the Living Fellows API 1.0.

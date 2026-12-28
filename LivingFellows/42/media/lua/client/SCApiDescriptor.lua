@@ -5,23 +5,23 @@ LivingFellows = LivingFellows or {}
 
 local Descriptor = {
     properties = {
-        ["lf.definitions"] = { added = "1.4", type = "DefinitionHandle" },
-        ["lf.inventory"] = { added = "1.4", type = "InventoryHandle" },
-        ["lf.places"] = { added = "1.4", type = "PlaceHandle" },
-        ["lf.dialogue"] = { added = "1.4", type = "DialogueHandle" },
-        ["lf.player"] = { added = "1.4", type = "PlayerHandle" },
-        ["lf.groups"] = { added = "1.4", type = "GroupHandle" },
-        ["lf.npcs"] = { added = "1.4", type = "NpcHandle" },
-        ["lf.scenarios"] = { added = "1.4", type = "ScenarioHandle" },
-        ["lf.quests"] = { added = "1.4", type = "QuestHandle" },
-        ["lf.notes"] = { added = "1.4", type = "NoteHandle" },
-        ["lf.orders"] = { added = "1.3", type = "OrderHandle" },
-        ["lf.behaviors"] = { added = "1.3", type = "BehaviorHandle" },
-        ["lf.timedActions"] = { added = "1.3", type = "TimedActionHandle" },
-        ["lf.people"] = { added = "1.3", type = "PeopleHandle" },
-        ["lf.interactions"] = { added = "1.3", type = "InteractionHandle" },
-        ["lf.targets"] = { added = "1.3", type = "TargetHandle" },
-        ["API.version"] = { added = "1.0", type = "string", value = "1.4" },
+        ["lf.definitions"] = { added = "1.0", type = "DefinitionHandle" },
+        ["lf.inventory"] = { added = "1.0", type = "InventoryHandle" },
+        ["lf.places"] = { added = "1.0", type = "PlaceHandle" },
+        ["lf.dialogue"] = { added = "1.0", type = "DialogueHandle" },
+        ["lf.player"] = { added = "1.0", type = "PlayerHandle" },
+        ["lf.groups"] = { added = "1.0", type = "GroupHandle" },
+        ["lf.npcs"] = { added = "1.0", type = "NpcHandle" },
+        ["lf.scenarios"] = { added = "1.0", type = "ScenarioHandle" },
+        ["lf.quests"] = { added = "1.0", type = "QuestHandle" },
+        ["lf.notes"] = { added = "1.0", type = "NoteHandle" },
+        ["lf.orders"] = { added = "1.0", type = "OrderHandle" },
+        ["lf.behaviors"] = { added = "1.0", type = "BehaviorHandle" },
+        ["lf.timedActions"] = { added = "1.0", type = "TimedActionHandle" },
+        ["lf.people"] = { added = "1.0", type = "PeopleHandle" },
+        ["lf.interactions"] = { added = "1.0", type = "InteractionHandle" },
+        ["lf.targets"] = { added = "1.0", type = "TargetHandle" },
+        ["API.version"] = { added = "1.0", type = "string", value = "1.0" },
         ["API.deprecated"] = { added = "1.0", type = "table" },
         ["lf.voice"] = { added = "1.0", type = "VoiceHandle" },
         ["lf.events"] = { added = "1.0", type = "EventHandle" },
@@ -29,30 +29,25 @@ local Descriptor = {
         ["lf.tasks"] = { added = "1.0", type = "Tasks" },
         ["lf.save"] = { added = "1.0", type = "SaveHandle" },
         ["lf.camp"] = {
-            presentSince = "1.0",
-            added = "1.1", type = "CampHandle" },
+            added = "1.0", type = "CampHandle" },
         ["lf.jobs"] = {
-            presentSince = "1.0",
-            added = "1.1", type = "JobHandle" },
+            added = "1.0", type = "JobHandle" },
         ["lf.downtime"] = {
-            presentSince = "1.0",
-            added = "1.1", type = "DowntimeHandle" },
+            added = "1.0", type = "DowntimeHandle" },
         ["lf.supplies"] = {
-            presentSince = "1.0",
-            added = "1.2", type = "SupplyHandle" },
+            added = "1.0", type = "SupplyHandle" },
         ["lf.folk"] = {
-            presentSince = "1.0",
-            added = "1.2", type = "FolkHandle" },
+            added = "1.0", type = "FolkHandle" },
     },
     functions = {
         ["lf.definitions.list"] = {
-            added = "1.4", returns = { "rows:DefinitionStatus[]" },
+            added = "1.0", returns = { "rows:DefinitionStatus[]" },
             detail = "One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on. Available at file load and when the add-on is inactive or disabled.",
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. Read again after seal or disablement. The ledger is rebuilt at file load.",
         },
         ["lf.definitions.get"] = {
-            added = "1.4", arguments = { "kind:DefinitionKind", "name:Name|string" },
+            added = "1.0", arguments = { "kind:DefinitionKind", "name:Name|string" },
             returns = { "row:DefinitionStatus|nil", "reason?:string" },
             reasons = { "definition_not_found" },
             detail = "Returns a copy. If several attempts use the same name, prefers the one that holds it. For voice.extend use the topic. Available at file load and when the add-on is inactive or disabled.",
@@ -60,7 +55,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Read again after seal or disablement. The ledger is rebuilt at file load.",
         },
         ["lf.companions.moveTo"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "target:ExactMapPoint|CompanionRoute", "onFinished?:function(MoveFinished)" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -78,7 +73,7 @@ local Descriptor = {
             lifetime = "Session only. Active moves and the last 32 endings.",
         },
         ["lf.companions.moveStatus"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "outcome:MoveOutcome|nil", "reason?:string", "point?:number", "round?:number" },
             reasons = { "api_unavailable", "move_not_found" },
@@ -87,7 +82,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Pending move or one of the last 32 session endings.",
         },
         ["lf.companions.stopMove"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "move_not_found" },
@@ -96,7 +91,7 @@ local Descriptor = {
             lifetime = "Session only. The last 32 endings are readable.",
         },
         ["lf.companions.order"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "name:BuiltinCompanionOrder" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = {
@@ -112,7 +107,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Uses the ordinary saved order.",
         },
         ["lf.companions.emote"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "name:EmoteName" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = {
@@ -129,7 +124,7 @@ local Descriptor = {
             lifetime = "Session only. The emote is transient.",
         },
         ["lf.inventory.list"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string" },
             returns = { "items:ItemCount[]|nil", "reason?:string" },
             reasons = { "api_unavailable", "companion_not_found", "companion_unavailable" },
@@ -138,7 +133,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Inventory contents can change after the read.",
         },
         ["lf.inventory.exchange"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "request:InventoryExchange" },
             returns = { "receipt:Name|nil", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -161,7 +156,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Receipts survive reload and removal, subject to retention limits.",
         },
         ["lf.inventory.status"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "receipt:Name" },
             returns = { "state:ReceiptState", "reason?:string" },
             reasons = { "api_unavailable" },
@@ -170,7 +165,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Read again while recovery is pending. The receipt is saved.",
         },
         ["lf.places.watch"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "area:WatchCircle|WatchBox", "onEnter?:function(PlaceEntered)" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "place_invalid", "watch_limit_reached" },
@@ -179,7 +174,7 @@ local Descriptor = {
             lifetime = "Session only. Until unwatched, disabled or reloaded.",
         },
         ["lf.places.unwatch"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "watch_not_found" },
@@ -188,7 +183,7 @@ local Descriptor = {
             lifetime = "Session only. Removes the watch for the rest of the session.",
         },
         ["lf.places.describe"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "point:DescribePoint" },
             returns = { "place:PlaceDescription|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "place_invalid" },
@@ -197,7 +192,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The last 128 squares are cached for the session.",
         },
         ["lf.places.find"] = {
-            added = "1.4", arguments = { "options:PlaceSearch" },
+            added = "1.0", arguments = { "options:PlaceSearch" },
             returns = { "place:FoundBuilding|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "place_invalid", "place_not_found" },
             detail = "Chooses a matching available building from map data. Distance is to the nearest wall. Room names are compared without case.",
@@ -205,7 +200,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Building descriptions are cached for the session.",
         },
         ["lf.places.prepare"] = {
-            added = "1.4", arguments = { "request:PlacePreparation" },
+            added = "1.0", arguments = { "request:PlacePreparation" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "place_invalid", "place_taken", "prepare_limit_reached" },
             detail = "Records an order for up to sixteen things including up to three bodies. Room placements accept large connected areas or a way to another room or outdoors through open ways, doors or stairs. A window alone does not qualify as an exit. The search tries other parts of the requested room name, then the nearest suitable room. If no square qualifies, the order fails with home_no_clear_square. Exact x, y and z coordinates skip the room access check. A repeated order with the same name and content is accepted. Allows 32 names per add-on and 128 per world, found ones included, and then returns prepare_limit_reached. An order reserves its building until found or failed.",
@@ -213,7 +208,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Pending orders resume and each thing is attempted once.",
         },
         ["lf.places.prepareStatus"] = {
-            added = "1.4", arguments = { "name:Name" },
+            added = "1.0", arguments = { "name:Name" },
             returns = { "status:PreparationStatus|nil", "reason?:string" },
             reasons = { "api_unavailable", "place_invalid", "place_not_found", "home_burned", "home_in_camp",
                 "home_safehouse", "home_claimed", "home_protected", "home_no_clear_square", "note_not_found" },
@@ -222,7 +217,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Orders and their status are saved with the world.",
         },
         ["lf.places.clear"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "area:ClearArea", "onFinished?:function(ClearFinished)" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "clear_invalid", "clear_busy", "clear_limit_reached", "area_unavailable" },
@@ -231,7 +226,7 @@ local Descriptor = {
             lifetime = "Session only. The clear, limit and last 32 endings.",
         },
         ["lf.places.clearStatus"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "outcome:ClearOutcome|nil", "reason?:string" },
             reasons = { "api_unavailable", "clear_not_found" },
@@ -240,7 +235,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Active clear or one of the last 32 session endings.",
         },
         ["lf.places.protect"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "point:ExactMapPoint", "options?:ProtectionOptions" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -263,7 +258,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Active protection survives reload. Check protectStatus for its end.",
         },
         ["lf.places.release"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "protection_not_found" },
@@ -272,7 +267,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Outstanding opening and room holds can survive reload.",
         },
         ["lf.places.protectStatus"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "protection:ProtectionStatus|nil", "reason?:string" },
             reasons = { "api_unavailable", "protection_not_found" },
@@ -281,7 +276,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Active records and outstanding holds can survive reload. Recent endings are session state.",
         },
         ["lf.dialogue.define"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "definition:DialogueDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -296,7 +291,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.dialogue.open"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "name:Name" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = {
@@ -313,7 +308,7 @@ local Descriptor = {
             lifetime = "Session only. The open conversation and current node.",
         },
         ["lf.player.think"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "text:Text" },
             returns = { "accepted:true|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "think_invalid", "think_cooldown", "player_unavailable" },
@@ -322,7 +317,7 @@ local Descriptor = {
             lifetime = "Session only. The thought is transient.",
         },
         ["lf.player.hurt"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "wounds:PlayerWound[]" },
             returns = { "accepted:true|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "hurt_invalid", "player_unavailable", "player_too_hurt" },
@@ -331,7 +326,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The game saves the wounds normally.",
         },
         ["lf.folk.get"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "folk:FolkStatus|nil", "reason?:string" },
             reasons = { "api_unavailable", "folk_not_found" },
@@ -340,7 +335,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The saved story stage and terminal state are readable when the definition is present.",
         },
         ["lf.groups.define"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "definition:GroupDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -355,7 +350,7 @@ local Descriptor = {
             lifetime = "Registered for the session. The group's world history is saved.",
         },
         ["lf.groups.get"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "group:GroupStatus|nil", "reason?:string" },
             reasons = { "api_unavailable", "group_not_found" },
@@ -364,7 +359,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The saved state of the group and its members can be read again.",
         },
         ["lf.groups.place"] = {
-            added = "1.4", arguments = { "name:Name", "id:string" },
+            added = "1.0", arguments = { "name:Name", "id:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "group_not_found", "place_invalid", "place_taken", "group_already_created", "group_limit_reached" },
             detail = "Chooses a building for the calling add-on's manual group. Before the group is created, a different building can replace a home that is blocked for its owner or can no longer be found. Its people appear when the player is near the loaded building and their squares are reachable and out of sight.",
@@ -372,7 +367,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The assigned home and the group's once-per-world history persist.",
         },
         ["lf.npcs.define"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "definition:NpcDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "npc_invalid", "npc_name_taken", "npc_limit_reached" },
@@ -381,7 +376,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.npcs.status"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "counts:NpcStatus|nil", "reason?:string" },
             reasons = { "api_unavailable", "npc_not_found" },
@@ -390,7 +385,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Recognition and retaliation counts are session state.",
         },
         ["lf.scenarios.define"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "definition:ScenarioDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -405,7 +400,7 @@ local Descriptor = {
             lifetime = "Registered for the session. The world's choice and pending arrivals are saved.",
         },
         ["lf.scenarios.current"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = {},
             returns = { "name:string|nil", "state:ScenarioState|api_unavailable" },
             reasons = { "api_unavailable" },
@@ -414,7 +409,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The world's answer is saved.",
         },
         ["lf.save.data"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "defaults:table" },
             returns = { "data:table|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "save_section_taken", "save_data_invalid" },
@@ -423,7 +418,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Bounded plain values persist in the world even if the owner is removed.",
         },
         ["lf.companions.remember"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "text:Text" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "companion_not_found", "companion_unavailable", "memory_invalid" },
@@ -432,7 +427,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The text survives removal of the add-on.",
         },
         ["lf.people.say"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "text:Text" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "person_not_found", "person_unavailable", "person_busy", "speech_cooldown", "say_invalid" },
@@ -441,7 +436,7 @@ local Descriptor = {
             lifetime = "Session only. The line remains overhead for its display time.",
         },
         ["lf.people.playScene"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "scene:Scene", "onFinished?:function(SceneFinished)" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "scene_invalid", "person_not_found", "person_unavailable",
@@ -452,7 +447,7 @@ local Descriptor = {
             lifetime = "Session only. An active scene and its recent endings are gone after reload.",
         },
         ["lf.people.stopScene"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "scene_not_found" },
@@ -461,7 +456,7 @@ local Descriptor = {
             lifetime = "Session only. The last 32 endings per add-on are readable.",
         },
         ["lf.people.sceneStatus"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "outcome:SceneOutcome|nil", "reason?:string", "beat?:number" },
             reasons = { "api_unavailable", "scene_not_found" },
@@ -470,7 +465,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Reads active scenes and the last 32 endings per add-on in this session.",
         },
         ["lf.people.escort"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string", "target:EscortTarget", "onFinished?:function(EscortFinished)" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -486,7 +481,7 @@ local Descriptor = {
             lifetime = "Saved with the world. An active escort survives reload without its callback. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.",
         },
         ["lf.people.escortStatus"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "outcome:EscortOutcome|nil", "reason?:string" },
             reasons = { "api_unavailable", "escort_not_found" },
@@ -495,7 +490,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.",
         },
         ["lf.people.stopEscort"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "escort_not_found" },
@@ -504,7 +499,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.",
         },
         ["lf.people.standoff"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "ids:string[]", "demand:StandoffDemand", "onFinished?:function(StandoffFinished)" },
             returns = { "handle:string|nil", "reason?:string", "fieldPath?:string" },
             reasons = {
@@ -521,7 +516,7 @@ local Descriptor = {
             lifetime = "Saved with the world. An active standoff survives reload without its callback. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.",
         },
         ["lf.people.standoffStatus"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "outcome:StandoffOutcome|nil", "reason?:string" },
             reasons = { "api_unavailable", "standoff_not_found" },
@@ -530,7 +525,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.",
         },
         ["lf.people.stopStandoff"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "handle:string" },
             returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "standoff_not_found" },
@@ -539,7 +534,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.",
         },
         ["lf.people.leave"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "id:string" },
             returns = { "accepted:true|nil", "reason?:string" },
             reasons = { "api_unavailable", "person_not_found", "person_unavailable", "person_busy" },
@@ -548,7 +543,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Departure is saved with the person.",
         },
         ["lf.notes.define"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "definition:NoteDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "note_invalid", "note_taken", "note_limit_reached", "text_key_not_found", "api_sealed", "api_unavailable" },
@@ -557,7 +552,7 @@ local Descriptor = {
             lifetime = "Registered for the session. Created items keep their own text with the world.",
         },
         ["lf.notes.create"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "item:InventoryItem|nil", "reason?:string" },
             reasons = { "note_not_found", "note_not_ready", "api_unavailable" },
@@ -566,7 +561,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Once placed, the copy keeps its text and appearance even without the add-on.",
         },
         ["lf.notes.readAt"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "gameHour:number|nil", "reason?:string" },
             reasons = { "note_not_found", "api_unavailable" },
@@ -575,7 +570,7 @@ local Descriptor = {
             lifetime = "Saved with the world. All copies of this add-on's note share one record.",
         },
         ["lf.quests.set"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name", "entry:QuestEntry" },
             returns = { "accepted:boolean|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "quest_invalid", "quest_finished", "quest_limit_reached" },
@@ -584,7 +579,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The open entry stays until changed or removed. Removal of its owner hides it.",
         },
         ["lf.quests.finish"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name", "outcome?:QuestOutcome" },
             returns = { "accepted:boolean|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "quest_invalid", "quest_not_found", "quest_finished" },
@@ -593,7 +588,7 @@ local Descriptor = {
             lifetime = "Saved with the world. Keeps the latest twenty ended entries per add-on.",
         },
         ["lf.quests.remove"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "accepted:boolean|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "quest_invalid", "quest_not_found" },
@@ -602,7 +597,7 @@ local Descriptor = {
             lifetime = "Saved with the world. The deletion is stored with the world.",
         },
         ["lf.quests.get"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = { "name:Name" },
             returns = { "entry:QuestSnapshot|nil", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "quest_invalid", "quest_not_found" },
@@ -611,7 +606,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. The entry is saved and can be read again.",
         },
         ["lf.quests.list"] = {
-            added = "1.4",
+            added = "1.0",
             arguments = {},
             returns = { "names:Name[]|nil", "reason?:string" },
             reasons = { "api_unavailable" },
@@ -620,7 +615,7 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Read again for the current list of saved entries.",
         },
         ["lf.orders.define"] = {
-            added = "1.3", arguments = { "definition:OrderDefinition" },
+            added = "1.0", arguments = { "definition:OrderDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "order_invalid", "order_taken", "order_limit_reached", "text_key_not_found" },
             detail = "Defines an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits.",
@@ -628,7 +623,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.behaviors.define"] = {
-            added = "1.3", arguments = { "definition:BehaviorDefinition" },
+            added = "1.0", arguments = { "definition:BehaviorDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "behavior_invalid", "behavior_taken", "behavior_limit_reached" },
             detail = "Defines a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.",
@@ -636,7 +631,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.timedActions.define"] = {
-            added = "1.3", arguments = { "definition:TimedActionDefinition" },
+            added = "1.0", arguments = { "definition:TimedActionDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "timed_action_invalid", "timed_action_taken", "timed_action_limit_reached" },
             detail = "The exact actor and work kit are available for the duration of the supervised start callback.",
@@ -644,18 +639,16 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.people.spawn"] = {
-            detail14 = "An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. The current world limit is four add-on strangers across add-ons. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe.",
-            added = "1.3", arguments = { "request:PersonSpawnRequest" },
+            added = "1.0",
+            arguments = { "request:PersonSpawnRequest" },
             returns = { "handle:number|nil", "reason?:string", "fieldPath?:string" },
-            reasons = { "api_unavailable", "spawn_invalid", "spawn_limit_reached", "companion_limit_reached",
-                "spawn_key_taken", "square_unavailable", "square_unsafe", "bridge_unavailable",
-                "multiplayer_unsupported", "spawn_interrupted", "text_key_not_found" },
-            detail = "Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap.",
+            reasons = { "api_unavailable", "spawn_invalid", "spawn_limit_reached", "companion_limit_reached", "spawn_key_taken", "square_unavailable", "square_unsafe", "bridge_unavailable", "multiplayer_unsupported", "spawn_interrupted", "text_key_not_found" },
+            detail = "Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap. An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe.",
             when = "Starts now. Reports on a later update. Arrival is reported by spawn.finished and spawnStatus.",
             lifetime = "Saved with the world. Pending requests and the last 64 finished requests persist. Callback closures are not saved.",
         },
         ["lf.people.spawnStatus"] = {
-            added = "1.3", arguments = { "handle:number" },
+            added = "1.0", arguments = { "handle:number" },
             returns = { "status:SpawnStatus", "idOrReason?:string" },
             reasons = { "api_unavailable", "spawn_not_found", "spawn_invalid", "spawn_interrupted",
                 "square_unsafe", "companion_limit_reached", "bridge_unavailable" },
@@ -664,14 +657,14 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Pending requests and the last 64 finished requests are saved.",
         },
         ["lf.people.find"] = {
-            added = "1.3", arguments = { "key:Name" },
+            added = "1.0", arguments = { "key:Name" },
             returns = { "id:string|nil", "fate?:PersonFate" },
             detail = "Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died.",
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. A saved named person's arrival or last known fate can be read again.",
         },
         ["lf.people.setCanRecruit"] = {
-            added = "1.3", arguments = { "key:Name", "callback:function(PersonRecruitContext):boolean" },
+            added = "1.0", arguments = { "key:Name", "callback:function(PersonRecruitContext):boolean" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "can_recruit_invalid", "can_recruit_limit_reached",
                 "person_not_found", "person_unavailable" },
@@ -680,24 +673,22 @@ local Descriptor = {
             lifetime = "Session only. Re-register callbacks at file load for saved people.",
         },
         ["lf.people.get"] = {
-            added = "1.3", arguments = { "id:string" }, returns = { "person:PersonSnapshot|nil" },
+            added = "1.0", arguments = { "id:string" }, returns = { "person:PersonSnapshot|nil" },
             detail = "Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent.",
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. Read again for current person state.",
         },
         ["lf.companions.adjust"] = {
-            reasons14 = { "relationship_limit_reached" },
-            detail14 = "Trust and bond each have a saved daily change budget of ten per companion. The result reports measured deltas.",
-            added = "1.3", arguments = { "id:string", "changes:CompanionAdjustment" },
+            added = "1.0",
+            arguments = { "id:string", "changes:CompanionAdjustment" },
             returns = { "measured:CompanionAdjustment|nil", "reason?:string", "fieldPath?:string" },
-            reasons = { "api_unavailable", "companion_not_found", "companion_unavailable",
-                "adjustment_invalid", "skill_cooldown" },
-            detail = "Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day.",
+            reasons = { "api_unavailable", "companion_not_found", "companion_unavailable", "adjustment_invalid", "skill_cooldown", "relationship_limit_reached" },
+            detail = "Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day. Trust and bond each have a saved daily change budget of ten per companion.",
             when = "Final when the call returns.",
             lifetime = "Saved with the world. Verified changes are saved with the person.",
         },
         ["lf.companions.sendAway"] = {
-            added = "1.3", arguments = { "id:string", "reason?:string" },
+            added = "1.0", arguments = { "id:string", "reason?:string" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_unavailable", "companion_not_found", "companion_unavailable", "send_away_invalid" },
             detail = "The optional reason is private printable text up to 120 UTF-8 bytes. The event reason is sent_away.",
@@ -705,14 +696,14 @@ local Descriptor = {
             lifetime = "Saved with the world. A departure in progress is saved with the person.",
         },
         ["lf.companions.zombify"] = {
-            added = "1.3", arguments = { "id:string" }, returns = { "accepted:boolean", "reason?:string" },
+            added = "1.0", arguments = { "id:string" }, returns = { "accepted:boolean", "reason?:string" },
             reasons = { "api_unavailable", "zombify_unavailable" },
             detail = "The sandbox must allow reanimation. One transformation may start per in-game hour.",
             when = "Starts now. Reports on a later update. The native injury is accepted before return. Death follows through the normal update and companion.died.",
             lifetime = "Saved with the world. An accepted injury can be resumed after reload.",
         },
         ["lf.interactions.define"] = {
-            added = "1.3", arguments = { "definition:InteractionDefinition" },
+            added = "1.0", arguments = { "definition:InteractionDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "interaction_invalid", "interaction_taken", "interaction_limit_reached", "text_key_not_found" },
             detail = "Allows up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name.",
@@ -720,7 +711,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.targets.define"] = {
-            added = "1.3", arguments = { "definition:TargetRuleDefinition" },
+            added = "1.0", arguments = { "definition:TargetRuleDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "target_rule_invalid", "target_rule_taken", "target_rule_limit_reached" },
             detail = "Allows up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities.",
@@ -750,15 +741,13 @@ local Descriptor = {
             lifetime = "Snapshot at the time of the call. Read again for the current registrations.",
         },
         ["lf.camp.get"] = {
-            presentSince = "1.0",
-            added = "1.1", arguments = {}, returns = { "snapshot:CampSnapshot|nil" },
+            added = "1.0", arguments = {}, returns = { "snapshot:CampSnapshot|nil" },
             detail = "Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.",
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. Read again for current camp state.",
         },
         ["lf.jobs.define"] = {
-            presentSince = "1.0",
-            added = "1.1", arguments = { "definition:JobDefinition" },
+            added = "1.0", arguments = { "definition:JobDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "job_name_invalid", "job_name_taken", "job_affinity_invalid",
                 "job_definition_invalid", "job_limit_invalid", "text_key_not_found" },
@@ -767,8 +756,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.downtime.define"] = {
-            presentSince = "1.0",
-            added = "1.1", arguments = { "definition:DowntimeDefinition" },
+            added = "1.0", arguments = { "definition:DowntimeDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "downtime_name_invalid", "downtime_name_taken", "downtime_family_invalid",
                 "pose_not_found", "pose_unavailable", "downtime_definition_invalid", "text_key_not_found" },
@@ -777,8 +765,7 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.supplies.define"] = {
-            presentSince = "1.0",
-            added = "1.2", arguments = { "definition:SupplyDefinition" },
+            added = "1.0", arguments = { "definition:SupplyDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "supply_definition_invalid", "supply_name_taken",
                 "supply_items_invalid", "supply_limit_reached", "text_key_not_found" },
@@ -787,12 +774,11 @@ local Descriptor = {
             lifetime = "Registered for the session.",
         },
         ["lf.folk.define"] = {
-            presentSince = "1.0",
-            detail14 = "Placed definitions wait for their own home and use a separate placement pass. They appear once per world.",
-            added = "1.2", arguments = { "definition:FolkDefinition" },
+            added = "1.0",
+            arguments = { "definition:FolkDefinition" },
             returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = { "api_sealed", "folk_definition_invalid", "folk_name_taken", "folk_limit_reached", "text_key_not_found" },
-            detail = "Defines a Strange Folk. Up to 32 bind in add-on ID order and share the stock spawn pool. Use definitions.get to check it at game.ready.",
+            detail = "Defines a Strange Folk. Up to 32 bind in add-on ID order. Random definitions share the stock spawn pool. Use definitions.get to check it at game.ready. Placed definitions wait for their own home and use a separate placement pass. They appear once per world.",
             when = "Queued until the world starts.",
             lifetime = "Registered for the session. The Folk story state is saved separately.",
         },
@@ -886,25 +872,25 @@ local Descriptor = {
         },
     },
     records = {
-        DefinitionHandle = { added = "1.4", fields = { list = "function", get = "function" } },
+        DefinitionHandle = { added = "1.0", fields = { list = "function", get = "function" } },
         DefinitionStatus = {
-            added = "1.4",
+            added = "1.0",
             fields = { kind = "DefinitionKind", name = "optional string", state = "DefinitionState",
                 reason = "optional string", fieldPath = "optional string" },
             detail = "An unusable local name is omitted. queued and ready have no reason except when a ready conversation's Talk topic was refused. In that case the row carries the topic reason and path.",
         },
         DefinitionState = {
-            added = "1.4", values = { "queued", "ready", "refused", "disabled" },
+            added = "1.0", values = { "queued", "ready", "refused", "disabled" },
             detail = "queued means accepted before world start. ready means bound and working. refused means Living Fellows rejected the call or could not bind the definition. disabled means its kind or add-on is off.",
         },
         DefinitionKind = {
-            added = "1.4",
+            added = "1.0",
             values = { "behaviors", "dialogue", "downtime", "folk", "groups", "interactions", "jobs",
                 "note", "npcs", "orders", "scenarios", "supplies", "targets", "timedActions", "voice" },
         },
-        InventoryHandle = { added = "1.4", fields = { list = "function", exchange = "function", status = "function" } },
+        InventoryHandle = { added = "1.0", fields = { list = "function", exchange = "function", status = "function" } },
         PlaceHandle = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 watch = "function",
                 unwatch = "function",
@@ -916,17 +902,17 @@ local Descriptor = {
                 protectStatus = "function",
             },
         },
-        DialogueHandle = { added = "1.4", fields = { define = "function", open = "function" } },
-        PlayerHandle = { added = "1.4", fields = { think = "function", hurt = "function" } },
-        GroupHandle = { added = "1.4", fields = { define = "function", get = "function" } },
-        NpcHandle = { added = "1.4", fields = { define = "function", status = "function" } },
-        ScenarioHandle = { added = "1.4", fields = { define = "function", current = "function" } },
+        DialogueHandle = { added = "1.0", fields = { define = "function", open = "function" } },
+        PlayerHandle = { added = "1.0", fields = { think = "function", hurt = "function" } },
+        GroupHandle = { added = "1.0", fields = { define = "function", get = "function" } },
+        NpcHandle = { added = "1.0", fields = { define = "function", status = "function" } },
+        ScenarioHandle = { added = "1.0", fields = { define = "function", current = "function" } },
         NoteHandle = {
-            added = "1.4",
+            added = "1.0",
             fields = { define = "function", create = "function", readAt = "function" },
         },
         NoteDefinition = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 name = "Name",
                 title = "Text, up to 80 UTF-8 bytes",
@@ -936,15 +922,15 @@ local Descriptor = {
             },
         },
         NoteReference = {
-            added = "1.4",
+            added = "1.0",
             fields = { note = "Name of a note defined by the calling add-on" },
         },
         QuestHandle = {
-            added = "1.4",
+            added = "1.0",
             fields = { set = "function", finish = "function", remove = "function", get = "function", list = "function" },
         },
         ExactMapPoint = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x = "whole map coordinate from -1000000 to 1000000",
                 y = "whole map coordinate from -1000000 to 1000000",
@@ -952,7 +938,7 @@ local Descriptor = {
             },
         },
         DescribePoint = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x = "whole map coordinate from -1000000 to 1000000",
                 y = "whole map coordinate from -1000000 to 1000000",
@@ -960,14 +946,14 @@ local Descriptor = {
             },
         },
         CompanionRoute = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 points = "CompanionStop[], 1 to 16",
                 loop = "optional boolean, default false, needs at least two points",
             },
         },
         CompanionStop = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x = "whole map coordinate from -1000000 to 1000000",
                 y = "whole map coordinate from -1000000 to 1000000",
@@ -979,9 +965,9 @@ local Descriptor = {
             },
             detail = "Set say or dialogue for stop talk. A conversation holds the route until it closes. Wait and emote start afterward.",
         },
-        ItemCount = { added = "1.4", fields = { type = "string, exact item type", count = "positive whole number" } },
+        ItemCount = { added = "1.0", fields = { type = "string, exact item type", count = "positive whole number" } },
         InventoryExchange = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 receipt = "Name, stable for this transaction",
                 toPerson = "optional exact item types, up to 8, default empty",
@@ -990,7 +976,7 @@ local Descriptor = {
             detail = "At least one item must move. Repeat a type to transfer multiple items. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.",
         },
         WatchCircle = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x = "whole map coordinate from -1000000 to 1000000",
                 y = "whole map coordinate from -1000000 to 1000000",
@@ -999,7 +985,7 @@ local Descriptor = {
             },
         },
         WatchBox = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x1 = "whole first x coordinate",
                 y1 = "whole first y coordinate",
@@ -1008,30 +994,30 @@ local Descriptor = {
                 z = "optional map level, omit for all floors",
             },
         },
-        PlaceSearch = { added = "1.4", fields = {
+        PlaceSearch = { added = "1.0", fields = {
             kind = "optional PlaceKind, excluding outdoors", rooms = "optional list of game room names",
             near = "optional table with x and y, defaults to the player",
             minDistance = "optional metres, default 0", maxDistance = "optional metres, default and maximum 500",
             allowVisited = "optional boolean, default false",
         } },
-        FoundBuilding = { added = "1.4", fields = {
+        FoundBuilding = { added = "1.0", fields = {
             id = "string, building ID", kind = "PlaceKind", rooms = "list of game room names",
             x = "whole map x coordinate", y = "whole map y coordinate", z = "whole map level", text = "string",
         } },
-        PlacePreparation = { added = "1.4", fields = {
+        PlacePreparation = { added = "1.0", fields = {
             name = "Name", place = "optional building ID, required when using a room", things = "list of 1 to 16 PreparedThing entries",
         } },
-        PreparedThing = { added = "1.4", fields = {
+        PreparedThing = { added = "1.0", fields = {
             note = "Name of a defined note", item = "exact item type", body = "PreparedBody",
             blood = "whole count from 1 to 30", room = "game room name", at = "ExactMapPoint",
             inside = "optional boolean for note or item",
         }, detail = "Give one of note, item, body or blood, and one of room or at." },
-        PreparedBody = { added = "1.4", fields = {
+        PreparedBody = { added = "1.0", fields = {
             gender = "male or female", outfit = "optional outfit name", items = "optional list of up to eight exact item types",
         }, detail = "The game chooses which way the body lies." },
-        PreparationStatus = { added = "1.4", values = { "pending", "placed", "found", "failed" } },
+        PreparationStatus = { added = "1.0", values = { "pending", "placed", "found", "failed" } },
         PlaceDescription = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 kind = "PlaceKind",
                 street = "optional string",
@@ -1041,7 +1027,7 @@ local Descriptor = {
             },
         },
         ClearArea = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x = "whole map coordinate from -1000000 to 1000000",
                 y = "whole map coordinate from -1000000 to 1000000",
@@ -1050,12 +1036,12 @@ local Descriptor = {
             },
         },
         ProtectionOptions = {
-            added = "1.4",
+            added = "1.0",
             fields = { scope = "optional ProtectionScope, default building" },
             detail = "Room scope includes up to eight interior room doors.",
         },
         ProtectionStatus = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 handle = "string, owner-scoped handle",
                 state = "ProtectionState",
@@ -1067,7 +1053,7 @@ local Descriptor = {
             },
         },
         ProtectionBounds = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x1 = "whole first x coordinate",
                 y1 = "whole first y coordinate",
@@ -1077,7 +1063,7 @@ local Descriptor = {
             },
         },
         DialogueDefinition = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 name = "Name",
                 start = "Name of the first node",
@@ -1086,11 +1072,11 @@ local Descriptor = {
             },
         },
         DialogueNode = {
-            added = "1.4",
+            added = "1.0",
             fields = { text = "Text or a dense list of 1 to 4 Text lines", choices = "DialogueChoice[], 1 to 8" },
         },
         DialogueChoice = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 label = "Text, up to 189 UTF-8 bytes",
                 ["next"] = "optional Name of a node",
@@ -1100,7 +1086,7 @@ local Descriptor = {
             },
         },
         DialogueTopic = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 label = "Label",
                 under = "DialogueTopicCategory",
@@ -1108,31 +1094,31 @@ local Descriptor = {
             },
         },
         PlayerWound = {
-            added = "1.4",
+            added = "1.0",
             fields = { part = "BodyPartName", wound = "PlayerWoundKind" },
             detail = "Lacerations are refused on the neck. Pain raises stiffness to at least 40.",
         },
         StartingRelationship = {
-            added = "1.4",
+            added = "1.0",
             fields = { trust = "optional whole number from 0 to 50", bond = "optional whole number from 0 to 50" },
             detail = "Supply at least one. These are starting values.",
         },
         StartingSkills = {
-            added = "1.4",
+            added = "1.0",
             fields = {},
             detail = "Map up to 64 exact native perk IDs to whole levels from 0 to 5.",
         },
-        RelationshipTier = { added = "1.4", values = { "cautious", "ally", "trusted", "close", "family" } },
+        RelationshipTier = { added = "1.0", values = { "cautious", "ally", "trusted", "close", "family" } },
         RelationshipSnapshot = {
-            added = "1.4",
+            added = "1.0",
             fields = { trust = "number, 0 to 100", bond = "number, 0 to 100", score = "number", tier = "RelationshipTier" },
         },
         FolkRoute = {
-            added = "1.4",
+            added = "1.0",
             fields = { points = "FolkRoutePoint[], 2 to 16, inside the home radius", hours = "optional FolkRouteHours" },
         },
         FolkRoutePoint = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 x = "whole map coordinate from -1000000 to 1000000",
                 y = "whole map coordinate from -1000000 to 1000000",
@@ -1143,12 +1129,12 @@ local Descriptor = {
             },
         },
         FolkRouteHours = {
-            added = "1.4",
+            added = "1.0",
             fields = { from = "whole hour 0 to 23", to = "whole hour 0 to 23, distinct from from" },
             detail = "The window can wrap midnight. Outside it the person holds the home.",
         },
         FolkStatus = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 folk = "string, qualified Folk ID",
                 stage = "string, initially unmet",
@@ -1159,7 +1145,7 @@ local Descriptor = {
             },
         },
         GroupDefinition = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 name = "Name",
                 kind = "GroupKind",
@@ -1174,14 +1160,14 @@ local Descriptor = {
             },
         },
         GroupPlacement = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 at = "ExactMapPoint",
                 radius = "optional whole home and chase radius from 1 to 30 metres, default 20 for households or 24 for bandits",
             },
         },
         GroupIdentity = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 gender = "female or male",
                 forename = "optional Label, supply both names or neither",
@@ -1191,7 +1177,7 @@ local Descriptor = {
             },
         },
         GroupMember = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 identity = "GroupIdentity",
                 appearance = "optional PersonAppearance",
@@ -1202,7 +1188,7 @@ local Descriptor = {
             },
         },
         GroupStatus = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 group = "string, qualified group ID",
                 kind = "GroupKind",
@@ -1214,7 +1200,7 @@ local Descriptor = {
             },
         },
         GroupMemberStatus = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 state = "GroupMemberState",
                 person = "optional string, person ID",
@@ -1222,7 +1208,7 @@ local Descriptor = {
             },
         },
         NpcDefinition = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 name = "Name",
                 modDataKey = "nonblank printable string whose presence marks the kind",
@@ -1230,14 +1216,14 @@ local Descriptor = {
             },
         },
         NpcStatus = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 neutral = "whole number of observed neutral bodies",
                 hostile = "whole number of observed hostile bodies",
             },
         },
         ScenarioDefinition = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 name = "Name",
                 label = "Label",
@@ -1246,9 +1232,9 @@ local Descriptor = {
                 run = "optional function(ScenarioContext), called once after the choice is saved",
             },
         },
-        ScenarioContext = { added = "1.4", fields = { name = "Name" } },
+        ScenarioContext = { added = "1.0", fields = { name = "Name" } },
         ScenarioPerson = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 identity = "GroupIdentity",
                 appearance = "optional PersonAppearance",
@@ -1263,7 +1249,7 @@ local Descriptor = {
             },
         },
         ScenarioArrival = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 key = "Name",
                 outcome = "spawned or failed",
@@ -1272,7 +1258,7 @@ local Descriptor = {
             },
         },
         EscortTarget = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 at = "DescribePoint",
                 radius = "metres from 1 to 100",
@@ -1284,7 +1270,7 @@ local Descriptor = {
             detail = "Use at most one of say or dialogue. The talk runs on arrival after release.",
         },
         StandoffDemand = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 take = "toll or ItemCount[], at most seven items in all",
                 seconds = "optional real seconds from 10 to 60, default 20",
@@ -1292,7 +1278,7 @@ local Descriptor = {
             },
         },
         QuestEntry = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 title = "Text, up to 64 UTF-8 bytes",
                 text = "optional Text, up to 400 UTF-8 bytes",
@@ -1305,7 +1291,7 @@ local Descriptor = {
             },
         },
         QuestSnapshot = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 title = "Text, up to 64 UTF-8 bytes",
                 text = "optional Text, up to 400 UTF-8 bytes",
@@ -1320,39 +1306,39 @@ local Descriptor = {
             },
         },
         QuestStep = {
-            added = "1.4",
+            added = "1.0",
             fields = { text = "Text, up to 120 UTF-8 bytes", done = "optional boolean, default false" },
         },
-        BuiltinCompanionOrder = { added = "1.4", values = { "follow", "stay", "guard", "regroup" } },
-        MoveOutcome = { added = "1.4", values = { "pending", "arrived", "interrupted", "failed" } },
-        ReceiptState = { added = "1.4", values = { "unknown", "committed", "pending", "rolled_back" } },
+        BuiltinCompanionOrder = { added = "1.0", values = { "follow", "stay", "guard", "regroup" } },
+        MoveOutcome = { added = "1.0", values = { "pending", "arrived", "interrupted", "failed" } },
+        ReceiptState = { added = "1.0", values = { "unknown", "committed", "pending", "rolled_back" } },
         PlaceKind = {
-            added = "1.4",
+            added = "1.0",
             values = { "house", "store", "gas_station", "police", "fire_station", "building", "outdoors" },
         },
-        ClearOutcome = { added = "1.4", values = { "pending", "cleared", "failed", "interrupted" } },
-        ProtectionScope = { added = "1.4", values = { "building", "room" } },
-        ProtectionState = { added = "1.4", values = { "protected", "ended" } },
-        DialogueTopicCategory = { added = "1.4", values = { "check_in", "get_to_know", "support" } },
-        PlayerWoundKind = { added = "1.4", values = { "scratch", "laceration", "pain" } },
-        StopTalk = { added = "1.4", values = { "said", "opened", "skipped" } },
-        FolkState = { added = "1.4", values = { "waiting", "active", "recruited", "dead", "left", "retired" } },
-        GroupKind = { added = "1.4", values = { "household", "bandits" } },
-        GroupState = { added = "1.4", values = { "waiting", "retired", "active", "destroyed", "dispersed" } },
-        GroupMemberState = { added = "1.4", values = { "waiting", "active", "recruited", "dead", "left", "prisoner" } },
-        ScenarioState = { added = "1.4", values = { "chosen", "waiting", "none", "not_offered" } },
-        EscortOutcome = { added = "1.4", values = { "pending", "arrived", "died", "abandoned", "timed_out", "interrupted" } },
-        SceneOutcome = { added = "1.4", values = { "pending", "finished", "interrupted" } },
-        StandoffOutcome = { added = "1.4", values = { "pending", "paid", "refused", "fought", "fled", "interrupted" } },
-        QuestOutcome = { added = "1.4", values = { "done", "failed" } },
-        QuestState = { added = "1.4", values = { "open", "done", "failed", "dropped" } },
-        DowntimePriority = { added = "1.4", values = { "low", "normal", "high" } },
+        ClearOutcome = { added = "1.0", values = { "pending", "cleared", "failed", "interrupted" } },
+        ProtectionScope = { added = "1.0", values = { "building", "room" } },
+        ProtectionState = { added = "1.0", values = { "protected", "ended" } },
+        DialogueTopicCategory = { added = "1.0", values = { "check_in", "get_to_know", "support" } },
+        PlayerWoundKind = { added = "1.0", values = { "scratch", "laceration", "pain" } },
+        StopTalk = { added = "1.0", values = { "said", "opened", "skipped" } },
+        FolkState = { added = "1.0", values = { "waiting", "active", "recruited", "dead", "left", "retired" } },
+        GroupKind = { added = "1.0", values = { "household", "bandits" } },
+        GroupState = { added = "1.0", values = { "waiting", "retired", "active", "destroyed", "dispersed" } },
+        GroupMemberState = { added = "1.0", values = { "waiting", "active", "recruited", "dead", "left", "prisoner" } },
+        ScenarioState = { added = "1.0", values = { "chosen", "waiting", "none", "not_offered" } },
+        EscortOutcome = { added = "1.0", values = { "pending", "arrived", "died", "abandoned", "timed_out", "interrupted" } },
+        SceneOutcome = { added = "1.0", values = { "pending", "finished", "interrupted" } },
+        StandoffOutcome = { added = "1.0", values = { "pending", "paid", "refused", "fought", "fled", "interrupted" } },
+        QuestOutcome = { added = "1.0", values = { "done", "failed" } },
+        QuestState = { added = "1.0", values = { "open", "done", "failed", "dropped" } },
+        DowntimePriority = { added = "1.0", values = { "low", "normal", "high" } },
         DialogueCloseReason = {
-            added = "1.4",
+            added = "1.0",
             values = { "finished", "player", "danger", "distance", "departed", "died", "disabled", "error" },
         },
         MoveFinished = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 id = "string, stable person ID",
                 handle = "string, owner-scoped handle",
@@ -1362,7 +1348,7 @@ local Descriptor = {
             detail = "Reports a move's terminal state after it can be read.",
         },
         PlaceEntered = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 handle = "string, owner-scoped handle",
                 x = "whole map x coordinate",
@@ -1372,7 +1358,7 @@ local Descriptor = {
             detail = "Reports entry to a watched area.",
         },
         EscortFinished = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 id = "string, stable person ID",
                 handle = "string, owner-scoped handle",
@@ -1384,7 +1370,7 @@ local Descriptor = {
             detail = "Reports the end after the person is released. A missing owner ends the escort quietly.",
         },
         ClearFinished = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 handle = "string, owner-scoped handle",
                 outcome = "ClearOutcome other than pending",
@@ -1395,27 +1381,27 @@ local Descriptor = {
             detail = "Reports a clear's ending and counts.",
         },
         Scene = {
-            added = "1.4",
+            added = "1.0",
             fields = { people = "table mapping 1 to 4 local Names to distinct person IDs",
                 beats = "ordered SceneBeat[] with 1 to 32 beats",
                 from = "optional whole number, the first beat to play. 1 when left out. One past the last beat finishes the scene without a line" },
             detail = "The scene is copied and validated before it starts. Beats keep their number in the list, also when the scene starts later in it.",
         },
         SceneBeat = {
-            added = "1.4",
+            added = "1.0",
             fields = { who = "optional Name from people", say = "optional Text up to 189 bytes",
                 emote = "optional EmoteName", think = "optional Text up to 189 bytes",
                 wait = "optional number from 0.5 to 60 seconds" },
             detail = "Use who with say or emote. A thought can have a wait, and a wait can stand alone. A busy actor may skip an emote.",
         },
         SceneFinished = {
-            added = "1.4",
+            added = "1.0",
             fields = { handle = "string, owner-scoped handle", outcome = "SceneOutcome other than pending",
                 reason = "optional interruption reason", beat = "whole number from 0 to 32, last beat played" },
             detail = "An interruption reports danger_nearby, person_unavailable, person_busy, order_changed, person_too_far, player_too_far, player_unavailable or scene_stopped.",
         },
         StandoffFinished = {
-            added = "1.4",
+            added = "1.0",
             fields = {
                 handle = "string, owner-scoped handle",
                 outcome = "StandoffOutcome other than pending",
@@ -1426,7 +1412,7 @@ local Descriptor = {
             detail = "Reports the scene's outcome when decided.",
         },
         EmoteName = {
-            added = "1.4",
+            added = "1.0",
             values = {
                 "wavehi",
                 "wavebye",
@@ -1454,39 +1440,45 @@ local Descriptor = {
             },
         },
         BodyPartName = {
-            added = "1.4",
+            added = "1.0",
             detail = "Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.",
         },
-        OrderHandle = { added = "1.3", fields = { define = "function" } },
-        BehaviorHandle = { added = "1.3", fields = { define = "function" } },
-        TimedActionHandle = { added = "1.3", fields = { define = "function" } },
-        OrderDefinition = { added = "1.3", fields = {
+        OrderHandle = { added = "1.0", fields = { define = "function" } },
+        BehaviorHandle = { added = "1.0", fields = { define = "function" } },
+        TimedActionHandle = { added = "1.0", fields = { define = "function" } },
+        OrderDefinition = { added = "1.0", fields = {
             name = "Name", label = "Label", menu = "person or ground",
             available = "function(id, context):boolean", payload = "optional function(id, context):plain data",
             apply = "function(id, payload, context):OrderIntent or nil", groupable = "optional boolean",
         }, detail = "Context holds the menu location and at for a ground target. Define up to four orders per add-on. Sixteen bind globally." },
-        OrderIntent = { added = "1.3", fields = {
+        OrderIntent = { added = "1.0", fields = {
             behavior = "qualified behavior ID owned by this add-on", data = "optional bounded plain data",
         } },
-        BehaviorDefinition = { added = "1.3", fields = {
+        BehaviorDefinition = { added = "1.0", fields = {
             name = "Name", tier = "idle or routine", intervalMs = "whole milliseconds from 250 to 60000",
             propose = "function(id, context):BehaviorOffer or nil",
         }, detail = "Context holds the current order, position and known threat count. An explicit order also provides data and recentThreats, which indicates danger observed within five real-time seconds. Define up to four behaviors per add-on. Sixteen bind globally." },
-        BehaviorOffer = { added = "1.3", fields = {
+        BehaviorOffer = { added = "1.0", fields = {
             action = "qualified timed action ID owned by this add-on", data = "optional bounded plain data",
         } },
-        TimedActionKit = { added = "1.3", fields = {
+        TimedActionKit = { added = "1.0", fields = {
             invoke = "function(object, method, ...):called, result",
             prepareWorkInventory = "function(items, primary?, secondary?):accepted, reason",
             restoreWorkInventory = "function():accepted, reason",
             queueTrackedWork = "function(action):accepted, reason",
             limitWorkWaterFill = "function(action, maximum):accepted, reason",
         }, detail = "Use dot calls during start. The kit belongs to the exact actor and expires when start returns. Queue one stock timed action. Living Fellows observes completion or cancellation before restoring staged inventory." },
-        TimedActionDefinition = { added = "1.3", fields = {
+        TimedActionDefinition = { added = "1.0", fields = {
             name = "Name", start = "function(actor, kit:TimedActionKit, data)",
         }, detail = "The start callback can queue one exact supervised action on that actor. Define up to four timed actions per add-on. Sixteen bind globally." },
         PeopleHandle = {
-            fields14 = {
+            added = "1.0",
+            fields = {
+                spawn = "function",
+                spawnStatus = "function",
+                find = "function",
+                get = "function",
+                setCanRecruit = "function",
                 escort = "function",
                 escortStatus = "function",
                 stopEscort = "function",
@@ -1495,22 +1487,21 @@ local Descriptor = {
                 stopStandoff = "function",
                 leave = "function",
             },
-            added = "1.3", fields = { spawn = "function", spawnStatus = "function", find = "function", get = "function", setCanRecruit = "function" } },
-        InteractionHandle = { added = "1.3", fields = { define = "function" } },
-        TargetHandle = { added = "1.3", fields = { define = "function" } },
-        SpawnStatus = { added = "1.3", values = { "pending", "spawned", "failed" } },
-        PersonFate = { added = "1.3", values = { "left", "died" } },
+        },
+        InteractionHandle = { added = "1.0", fields = { define = "function" } },
+        TargetHandle = { added = "1.0", fields = { define = "function" } },
+        SpawnStatus = { added = "1.0", values = { "pending", "spawned", "failed" } },
+        PersonFate = { added = "1.0", values = { "left", "died" } },
         PersonSnapshot = {
-            detail14 = "A recruited person can include the relationship block. A neutral person has no relationship block.",
-            added = "1.3", fields = { recruited = "boolean" },
-            detail = "The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role.",
+            added = "1.0",
+            fields = {
+                recruited = "boolean",
+            },
+            detail = "The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role. A recruited person can include the relationship block. A neutral person has no relationship block.",
         },
         PersonSpawnRequest = {
-            fields14 = {
-                relationship = "optional StartingRelationship",
-                clear = "optional radius in metres from 1 to 30, best-effort clear before arrival",
-            },
-            added = "1.3", fields = {
+            added = "1.0",
+            fields = {
                 how = "appear or walk_in",
                 recruited = "boolean",
                 at = "PersonSpawnPoint",
@@ -1526,38 +1517,39 @@ local Descriptor = {
                 greeting = "stranger only, optional own dialogue topic",
                 refusal = "stranger only, optional own dialogue topic",
                 canRecruit = "stranger only, optional function(PersonRecruitContext):boolean",
+                relationship = "optional StartingRelationship",
+                clear = "optional radius in metres from 1 to 30, best-effort clear before arrival",
             },
             detail = "Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.",
         },
         PersonSpawnPoint = {
-            added = "1.3", fields = { x = "finite map coordinate", y = "finite map coordinate", z = "finite whole map level" },
+            added = "1.0", fields = { x = "finite map coordinate", y = "finite map coordinate", z = "finite whole map level" },
         },
         PersonSpawnWeapon = {
-            added = "1.3", fields = { type = "exact weapon item type", loaded = "optional boolean for a ranged weapon",
+            added = "1.0", fields = { type = "exact weapon item type", loaded = "optional boolean for a ranged weapon",
                 ammo = "optional whole loose reserve rounds from 0 to 60 for a ranged weapon" },
             detail = "A loaded ranged weapon receives a full native magazine or tube and a chambered round if supported.",
         },
-        PersonRecruitContext = { added = "1.3", fields = {
+        PersonRecruitContext = { added = "1.0", fields = {
             person = "exact person ID", stage = "only for add-on Folk, current story stage",
         } },
         CompanionAdjustment = {
-            fields14 = {
-                trust = "optional whole trust delta from -10 to 10",
-                bond = "optional whole bond delta from -10 to 10",
-            },
-            added = "1.3", fields = {
+            added = "1.0",
+            fields = {
                 health = "optional delta up to 50 points in either direction, clamped to 25–100",
                 needs = "optional hunger, thirst, fatigue and stress deltas from -1 to 1, clamped to 0–1",
                 skills = "optional exact perk IDs with whole deltas from -1 to 1, clamped to levels 0–10",
+                trust = "optional whole trust delta from -10 to 10",
+                bond = "optional whole bond delta from -10 to 10",
             },
         },
         InteractionDefinition = {
-            added = "1.3", fields = { name = "Name", label = "Label",
+            added = "1.0", fields = { name = "Name", label = "Label",
                 available = "function(id):boolean", run = "function(id)" },
             detail = "Available must return true. A valid click executes once and its result is informational.",
         },
         TargetRuleDefinition = {
-            added = "1.3", fields = { name = "Name", modDataKey = "nonblank plain string",
+            added = "1.0", fields = { name = "Name", modDataKey = "nonblank plain string",
                 rule = "ignore or priority" },
             detail = "A zombie matches when the exact mod-data key has boolean value true.",
         },
@@ -1570,27 +1562,23 @@ local Descriptor = {
             detail = "Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.",
         },
         TranslationKey = {
-            added = "1.2",
+            added = "1.0",
             fields = { translate = "a stock game translation key, up to 160 UTF-8 bytes" },
             detail = "Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.",
         },
         Label = {
-            added = "1.1",
+            added = "1.0",
             detail = "Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.",
         },
         FolkHandle = {
-            fields14 = { get = "function" },
-            added = "1.2", fields = { define = "function" } },
-        FolkDefinition = {
-            fields14 = {
-                skills = "optional StartingSkills",
-                relationship = "optional StartingRelationship",
-                protect = "optional ProtectionScope, needs where.at",
-                clear = "optional radius in metres from 1 to 30, needs where.at",
-                route = "optional FolkRoute, required when moves is route",
+            added = "1.0",
+            fields = {
+                define = "function",
+                get = "function",
             },
-            detail14 = "A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death. The kit also accepts NoteReference entries.",
-            added = "1.2",
+        },
+        FolkDefinition = {
+            added = "1.0",
             fields = {
                 name = "Name",
                 identity = "PersonIdentity",
@@ -1602,11 +1590,16 @@ local Descriptor = {
                 lines = "optional FolkLines",
                 menu = "optional ordered array of up to eight FolkMenuChoice rows with distinct names",
                 canRecruit = "optional function(FolkStory):boolean, only true allows the normal recruitment checks",
+                skills = "optional StartingSkills",
+                relationship = "optional StartingRelationship",
+                protect = "optional ProtectionScope, needs where.at",
+                clear = "optional radius in metres from 1 to 30, needs where.at",
+                route = "optional FolkRoute, required when moves is route",
             },
+            detail = "A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death. The kit also accepts NoteReference entries.",
         },
         PersonIdentity = {
-            detail14 = "A Folk definition may also supply background. Its value must name a Living Fellows background.",
-            added = "1.2",
+            added = "1.0",
             fields = {
                 forename = "Label",
                 surname = "Label",
@@ -1614,10 +1607,10 @@ local Descriptor = {
                 personality = "optional Personality, defaults to practical for Folk",
                 background = "optional Living Fellows background ID for spawn",
             },
-            detail = "Folk require both names. A spawn can omit either name to use the native name generator.",
+            detail = "Folk require both names. A spawn can omit either name to use the native name generator. A Folk definition may also supply background. Its value must name a Living Fellows background.",
         },
         PersonAppearance = {
-            added = "1.2",
+            added = "1.0",
             fields = {
                 outfit = "exact native outfit ID, up to 160 bytes",
                 clothes = "optional dense array of up to eight exact clothing item types or ClothingEntry records",
@@ -1630,7 +1623,7 @@ local Descriptor = {
             detail = "The outfit and clothes field limits above are for Folk. A spawn takes an outfit ID up to 96 UTF-8 bytes and up to 24 distinct wearable items.",
         },
         ClothingEntry = {
-            added = "1.2",
+            added = "1.0",
             fields = {
                 type = "exact wearable item type",
                 tint = "optional array of three finite RGB values from 0 to 1",
@@ -1639,61 +1632,59 @@ local Descriptor = {
             },
         },
         FolkPlacement = {
-            fields14 = {
-                at = "ExactMapPoint, exclusive with the other selectors",
-                radius = "optional whole metres from 1 to 30, default 20, requires at",
-            },
-            added = "1.2",
+            added = "1.0",
             fields = {
                 rooms = "one of four selectors, dense array of 1–16 case-insensitive exact room names",
                 roomContains = "one of four selectors, dense array of 1–16 case-insensitive literal room fragments",
                 roadside = "one of four selectors, true",
                 landmark = "one of four selectors, true",
+                at = "ExactMapPoint, exclusive with the other selectors",
+                radius = "optional whole metres from 1 to 30, default 20, requires at",
             },
             detail = "Each room name or fragment is at most 160 bytes. Post and Pace use a room selector. Roadside and Landmark each require the matching outside selector.",
         },
         FolkMovement = {
-            values14 = { "route" },
-            added = "1.2", values = { "post", "pace", "landmark", "roadside" } },
-        Personality = { added = "1.2", values = { "brave", "caring", "cautious", "practical" } },
+            added = "1.0",
+            values = { "post", "pace", "landmark", "roadside", "route" },
+        },
+        Personality = { added = "1.0", values = { "brave", "caring", "cautious", "practical" } },
         FolkLines = {
-            added = "1.2",
+            added = "1.0",
             detail = "Up to 16 local Name beat IDs with one to four Text lines each. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.",
         },
         FolkMenuChoice = {
-            fields14 = { dialogue = "optional Name of an owned conversation, used in place of run" },
-            added = "1.2",
+            added = "1.0",
             fields = {
                 name = "Name, unique within the Folk menu",
                 label = "Label",
                 available = "optional function(FolkStory, FolkContext):boolean, defaults to normal availability",
                 run = "function(FolkStory, FolkContext):FolkChoiceResult or nil",
+                dialogue = "optional Name of an owned conversation, used in place of run",
             },
             detail = "A click revalidates the current actor interaction and passes fresh plain data to the guarded callbacks. A nil result declines the choice.",
         },
         FolkStory = {
-            added = "1.2", fields = { stage = "current stage, starts at unmet" },
+            added = "1.0", fields = { stage = "current stage, starts at unmet" },
             detail = "A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.",
         },
         FolkContext = {
-            added = "1.2", fields = { near = "boolean", day = "integer world day", hour = "world hour from 0 up to 24",
+            added = "1.0", fields = { near = "boolean", day = "integer world day", hour = "world hour from 0 up to 24",
                 standing = "FolkStanding" },
         },
-        FolkStanding = { added = "1.2", values = { "wary", "tolerated", "trusted", "hostile" } },
+        FolkStanding = { added = "1.0", values = { "wary", "tolerated", "trusted", "hostile" } },
         FolkChoiceResult = {
-            added = "1.2",
+            added = "1.0",
             fields = {
                 say = "optional beat ID from this template's lines",
                 stage = "optional nonblank stage value, up to 64 bytes",
                 ask = "optional list of up to eight exact item types taken from the player",
                 give = "optional list of up to eight exact item types handed over by the Folk member",
             },
-            detail14 = "The give list also accepts NoteReference entries for notes the Folk member carries.",
-            detail = "Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.",
+            detail = "Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery. The give list also accepts NoteReference entries for notes the Folk member carries.",
         },
-        SupplyHandle = { added = "1.2", fields = { define = "function" } },
+        SupplyHandle = { added = "1.0", fields = { define = "function" } },
         SupplyDefinition = {
-            added = "1.2",
+            added = "1.0",
             fields = {
                 name = "Name",
                 label = "Label",
@@ -1704,21 +1695,21 @@ local Descriptor = {
             },
             detail = "Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.",
         },
-        CampHandle = { added = "1.1", fields = { get = "function" } },
-        CampPoint = { added = "1.1", fields = { x = "number", y = "number", z = "number" } },
-        CampArea = { added = "1.1", fields = {
+        CampHandle = { added = "1.0", fields = { get = "function" } },
+        CampPoint = { added = "1.0", fields = { x = "number", y = "number", z = "number" } },
+        CampArea = { added = "1.0", fields = {
             x1 = "number", y1 = "number", x2 = "number", y2 = "number", z = "number",
         } },
-        CampResident = { added = "1.1", fields = {
+        CampResident = { added = "1.0", fields = {
             companion = "stable companion ID", role = "CampRole", onDuty = "boolean",
         } },
-        CampRole = { added = "1.1", values = {
+        CampRole = { added = "1.0", values = {
             "generalist", "guard", "builder", "quartermaster", "medic", "farmer", "angler",
             "trapper", "forager", "chef", "woodcutter", "corpsekeeper", "maintainer",
         } },
-        JobHandle = { added = "1.1", fields = { define = "function" } },
+        JobHandle = { added = "1.0", fields = { define = "function" } },
         JobDefinition = {
-            added = "1.1", fields = {
+            added = "1.0", fields = {
                 name = "Name",
                 label = "Label",
                 affinity = "CampRole to number, 0–25 with at least one positive weight",
@@ -1731,36 +1722,37 @@ local Descriptor = {
             },
         },
         JobPlan = {
-            reasons14 = { "emote_invalid" },
-            detail14 = "The same target and steps fields apply to 1.4 plans. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.",
-            added = "1.1", fields = { target = "plain data table with up to 64 values, including the root", steps = "WorkStep[]" },
-            detail = "The target can contain tables up to two levels below its root. String keys and values are limited to 189 UTF-16 code units. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.",
-            reasons = { "job_plan_invalid", "job_plan_target_invalid", "work_steps_invalid", "work_steps_limit_reached",
-                "pose_not_found", "work_target_unavailable", "job_limit_reached", "camp_unavailable" },
+            added = "1.0",
+            fields = {
+                target = "plain data table with up to 64 values, including the root",
+                steps = "WorkStep[]",
+            },
+            detail = "The target can contain tables up to two levels below its root. String keys and values are limited to 189 UTF-16 code units. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.",
+            reasons = { "job_plan_invalid", "job_plan_target_invalid", "work_steps_invalid", "work_steps_limit_reached", "pose_not_found", "work_target_unavailable", "job_limit_reached", "camp_unavailable", "emote_invalid" },
         },
-        JobRun = { added = "1.1", fields = {
+        JobRun = { added = "1.0", fields = {
             id = "string", kind = "string", companion = "string", target = "plain data table",
         } },
         WorkStep = {
-            values14 = { "emote" },
-            detail14 = "Add { \"emote\", EmoteName } to play a stock emote once during the job.",
-            added = "1.1", values = { "move_to", "pose", "wait", "say" },
-            detail = "At most 16 steps. Use { \"move_to\", x = x, y = y, z = z }, { \"pose\", WorkPose, milliseconds }, { \"wait\", milliseconds }, or { \"say\", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run." },
-        WorkPose = { added = "1.1", values = { "work_hands", "search", "kneel", "read", "look_around" } },
-        WorkOutcome = { added = "1.1", values = { "completed", "cancelled", "failed" } },
-        JobKind = { added = "1.1", values = {
+            added = "1.0",
+            values = { "move_to", "pose", "wait", "say", "emote" },
+            detail = "At most 16 steps. Use { \"move_to\", x = x, y = y, z = z }, { \"pose\", WorkPose, milliseconds }, { \"wait\", milliseconds }, or { \"say\", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run. Add { \"emote\", EmoteName } to play a stock emote once during the job.",
+        },
+        WorkPose = { added = "1.0", values = { "work_hands", "search", "kneel", "read", "look_around" } },
+        WorkOutcome = { added = "1.0", values = { "completed", "cancelled", "failed" } },
+        JobKind = { added = "1.0", values = {
             "barricade", "build", "camp_craft", "clean", "cook", "craft_supply", "farm", "fetch",
             "forage", "gather_materials", "generator_service", "haul", "inflate_tires", "maintain",
             "preserve", "production", "radio_work", "refuel_generator", "refuel_vehicle", "repair",
             "replace_bandage", "sort", "sort_floor", "stack_logs", "trap", "trap_supply", "unload_vehicle",
             "wash_dressings", "wash_vehicle",
         } },
-        DowntimeHandle = { added = "1.1", fields = { define = "function" } },
-        DowntimeFamily = { added = "1.1", values = {
+        DowntimeHandle = { added = "1.0", fields = { define = "function" } },
+        DowntimeFamily = { added = "1.0", values = {
             "chores", "habits", "media", "other", "reading_and_writing", "rest", "the_dead", "washing",
         } },
         DowntimePlace = {
-            added = "1.1",
+            added = "1.0",
             poses = {
                 seat = { "work_hands", "search", "read" },
                 bed = {},
@@ -1770,18 +1762,20 @@ local Descriptor = {
             detail = "The keys name the available places. A bed takes real sleep to play its native lying animation in Build 42.23.0, so none of the light poses is offered for beds. Use a chair, the floor or a standing point instead.",
         },
         DowntimeDefinition = {
-            fields14 = { priority = "optional DowntimePriority, default normal" },
-            detail14 = "The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.",
-            added = "1.1", fields = {
+            added = "1.0",
+            fields = {
                 name = "Name",
                 label = "Label",
-                family = "DowntimeFamily", place = "DowntimePlace", pose = "WorkPose supported by the place",
+                family = "DowntimeFamily",
+                place = "DowntimePlace",
+                pose = "WorkPose supported by the place",
                 durationMs = "whole milliseconds from 1 to 1,200,000 (20 minutes)",
                 cooldownMs = "nonnegative whole milliseconds after verified completion for the same companion and activity",
                 candidate = "function(companionId, CampSnapshot): true or CampPoint or nil",
                 finish = "optional function(companionId, WorkOutcome), called on the deferred delivery slice",
+                priority = "optional DowntimePriority, default normal",
             },
-            detail = "Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity.",
+            detail = "Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity. The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.",
         },
         Tasks = {
             added = "1.0", fields = { every = "function" },
@@ -1805,7 +1799,25 @@ local Descriptor = {
             },
         },
         AddonHandle = {
-            fields14 = {
+            added = "1.0",
+            fields = {
+                isActive = "function",
+                camp = "CampHandle",
+                jobs = "JobHandle",
+                downtime = "DowntimeHandle",
+                voice = "VoiceHandle",
+                events = "EventHandle",
+                companions = "CompanionHandle",
+                tasks = "Tasks",
+                save = "SaveHandle",
+                people = "PeopleHandle",
+                interactions = "InteractionHandle",
+                targets = "TargetHandle",
+                orders = "OrderHandle",
+                behaviors = "BehaviorHandle",
+                timedActions = "TimedActionHandle",
+                supplies = "SupplyHandle",
+                folk = "FolkHandle",
                 inventory = "InventoryHandle",
                 places = "PlaceHandle",
                 dialogue = "DialogueHandle",
@@ -1816,30 +1828,33 @@ local Descriptor = {
                 quests = "QuestHandle",
                 notes = "NoteHandle",
             },
-            added = "1.0",
-            fields = { isActive = "function", camp = "CampHandle", jobs = "JobHandle", downtime = "DowntimeHandle", voice = "VoiceHandle",
-                events = "EventHandle", companions = "CompanionHandle", tasks = "Tasks", save = "SaveHandle",
-                people = "API 1.3 PeopleHandle", interactions = "API 1.3 InteractionHandle", targets = "API 1.3 TargetHandle",
-                orders = "API 1.3 OrderHandle", behaviors = "API 1.3 BehaviorHandle", timedActions = "API 1.3 TimedActionHandle",
-                supplies = "SupplyHandle", folk = "FolkHandle" },
         },
         AddonSummary = {
             added = "1.0", fields = { id = "string", name = "string", version = "string" },
         },
         EventHandle = { added = "1.0", fields = { on = "function", off = "function" } },
         CompanionHandle = {
-            fields14 = {
+            added = "1.0",
+            fields = {
+                list = "function",
+                get = "function",
+                adjust = "function",
+                sendAway = "function",
+                zombify = "function",
                 moveTo = "function",
                 moveStatus = "function",
                 stopMove = "function",
                 order = "function",
                 emote = "function",
             },
-            added = "1.0", fields = { list = "function", get = "function",
-            adjust = "API 1.3 function", sendAway = "API 1.3 function", zombify = "API 1.3 function" } },
+        },
         SaveHandle = {
-            fields14 = { data = "function" },
-            added = "1.0", fields = { section = "function" } },
+            added = "1.0",
+            fields = {
+                section = "function",
+                data = "function",
+            },
+        },
         SaveSection = { added = "1.0",
             fields = {
                 entries = "integer from 1 to 8192", depth = "integer from 0 to 8",
@@ -1985,20 +2000,20 @@ local Descriptor = {
     },
     events = {
         ["relationship.changed"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "id", "trust", "bond", "tier" },
             fields = { id = "string, stable person ID", trust = "number", bond = "number", tier = "string" },
             detail = "Reports committed changes to a recruited companion's relationship.",
         },
         ["note.read"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "name", "gameHour" },
             fields = { name = "Name", gameHour = "number, world age in hours" },
             audience = "owner",
             detail = "Reports the first reading of a note in this world. Use notes.readAt to recover after a missed event.",
         },
         ["inventory.transferred"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "id", "receipt", "toPerson", "toPlayer" },
             fields = {
                 id = "string, stable person ID",
@@ -2010,7 +2025,7 @@ local Descriptor = {
             detail = "Reports a committed exchange once. Checking or repeating a receipt does not publish it again.",
         },
         ["move.finished"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "id", "handle", "outcome", "reason" },
             fields = {
                 id = "string, stable person ID",
@@ -2023,7 +2038,7 @@ local Descriptor = {
             detail = "Reports a move's terminal state after it can be read.",
         },
         ["move.reached"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "id", "handle", "point", "round", "talk", "talkReason" },
             fields = {
                 id = "string, stable person ID",
@@ -2038,7 +2053,7 @@ local Descriptor = {
             detail = "Reports arrival at a route stop after attempting its talk.",
         },
         ["place.entered"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "handle", "x", "y", "z" },
             fields = {
                 handle = "string, owner-scoped handle",
@@ -2050,14 +2065,14 @@ local Descriptor = {
             detail = "Reports entry to a watched area.",
         },
         ["place.found"] = {
-            added = "1.4", payload = { "name", "x", "y", "z", "gameHour" },
+            added = "1.0", payload = { "name", "x", "y", "z", "gameHour" },
             fields = { name = "Name", x = "whole map x coordinate", y = "whole map y coordinate",
                 z = "whole map level", gameHour = "number, world age in hours" },
             audience = "owner",
             detail = "Reports the first sighting within six metres of a prepared note, item or body square, including the saved square of a body omitted in a world without zombies. Blood squares count when there are no note, item or body squares to find. It is checked about once a second. Read places.prepareStatus after a missed event or reload.",
         },
         ["escort.finished"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "id", "handle", "outcome", "reason", "talk", "talkReason" },
             fields = {
                 id = "string, stable person ID",
@@ -2072,7 +2087,7 @@ local Descriptor = {
             detail = "Reports the end after the person is released. A missing owner ends the escort quietly.",
         },
         ["clear.finished"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "handle", "outcome", "reason", "removed", "left" },
             fields = {
                 handle = "string, owner-scoped handle",
@@ -2086,14 +2101,14 @@ local Descriptor = {
             detail = "Reports a clear's ending and counts.",
         },
         ["dialogue.closed"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "id", "name", "reason" },
             fields = { id = "string, stable person ID", name = "Name", reason = "DialogueCloseReason" },
             audience = "owner",
             detail = "Reports why a conversation closed.",
         },
         ["scene.finished"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "handle", "outcome", "reason", "beat" },
             fields = { handle = "string, owner-scoped handle", outcome = "SceneOutcome other than pending",
                 reason = "optional interruption reason", beat = "whole number from 0 to 32, last beat played" },
@@ -2102,7 +2117,7 @@ local Descriptor = {
             detail = "Queued after the ending is readable and before the callback. A disabled add-on's scene ends quietly.",
         },
         ["standoff.finished"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "handle", "outcome", "reason", "people", "items" },
             fields = {
                 handle = "string, owner-scoped handle",
@@ -2116,104 +2131,117 @@ local Descriptor = {
             detail = "Reports the scene's outcome when decided.",
         },
         ["scenario.started"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "name", "people" },
             fields = { name = "Name", people = "ScenarioArrival[] in definition order" },
             audience = "owner",
             detail = "Reports once after the chosen story's arrivals settle. If the owner is absent when they settle it is told when it returns.",
         },
         ["quest.dropped"] = {
-            added = "1.4",
+            added = "1.0",
             payload = { "name" },
             fields = { name = "Name" },
             audience = "owner",
             detail = "Reports that the player confirmed letting go of an entry. Read it back with state dropped.",
         },
-        ["spawn.finished"] = { added = "1.3",
+        ["spawn.finished"] = { added = "1.0",
             payload = { "request", "key", "source", "how", "recruited", "outcome", "id", "reason" },
             optional = { "key", "id", "reason" },
             fields = { request = "durable request handle", key = "optional local Name", source = "creating add-on ID",
                 how = "appear or walk_in", recruited = "boolean", outcome = "spawned or failed",
                 id = "exact person ID on success", reason = "stable reason on failure" },
             detail = "Queued once after an accepted request reaches its terminal result." },
-        ["person.left"] = { added = "1.3", payload = { "id", "key", "source", "reason", "at" },
+        ["person.left"] = { added = "1.0", payload = { "id", "key", "source", "reason", "at" },
             optional = { "key" }, fields = { id = "exact person ID", key = "optional local Name",
                 source = "creating add-on ID", reason = "stay_ended or addon_missing", at = "real-time milliseconds" } },
-        ["person.died"] = { added = "1.3", payload = { "id", "key", "source", "at" },
+        ["person.died"] = { added = "1.0", payload = { "id", "key", "source", "at" },
             optional = { "key" }, fields = { id = "exact person ID", key = "optional local Name",
                 source = "creating add-on ID", at = "real-time milliseconds" } },
         ["companion.recruited"] = { added = "1.0",
-            additions = { source = "API 1.3 origin add-on ID or builtin", key = "API 1.3 optional local Name" },
+            additions = { source = "origin add-on ID or builtin", key = "optional local Name" },
             fields = { companion = "companion ID", at = "real-time milliseconds" } },
         ["companion.died"] = { added = "1.0",
-            additions = { cause = "API 1.3 optional zombified cause" },
+            additions = { cause = "optional zombified cause" },
             fields = { companion = "companion ID", at = "real-time milliseconds" } },
         ["companion.left"] = { added = "1.0",
-            additions = { source = "API 1.3 origin add-on ID or builtin" },
+            additions = { source = "origin add-on ID or builtin" },
             fields = { companion = "companion ID", reason = "departure reason", at = "real-time milliseconds" },
             detail = "A companion's death is followed by this event with reason retired once removal commits." },
         ["order.changed"] = { added = "1.0",
             fields = { companion = "companion ID", order = "new order", previous = "previous order or nil",
                 serial = "order change sequence number" },
-            projection = "API 1.3 includes exact add-on order IDs. Earlier handlers receive other for those orders." },
+            projection = "Includes exact add-on order IDs." },
         ["trip.departed"] = { added = "1.0", payload = { "trip", "kind", "members", "category" },
             optional = { "category" },
             fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs",
-                category = "optional exact namespaced add-on Search category, added in API 1.2" },
+                category = "optional exact namespaced add-on Search category" },
             detail = "An add-on Search reports kind search and includes its category. Stock trips omit category." },
         ["trip.returned"] = { added = "1.0", payload = { "trip", "kind", "members", "outcome", "category" },
             optional = { "category" },
             fields = { trip = "trip ID", kind = "expedition kind", members = "array of companion IDs",
                 outcome = "return outcome",
-                category = "optional exact namespaced add-on Search category, added in API 1.2" },
+                category = "optional exact namespaced add-on Search category" },
             detail = "An add-on Search keeps the departed kind and category when it returns, including after removal of the add-on. Stock trips omit category." },
-        ["folk.met"] = { added = "1.2", payload = { "folk" },
-            additions = { person = "API 1.3 optional exact add-on Folk member ID" },
+        ["folk.met"] = { added = "1.0", payload = { "folk" },
+            additions = { person = "optional exact add-on Folk member ID" },
             fields = { folk = "builtin for stock Strange Folk or the exact namespaced add-on Folk ID" },
             detail = "Queued once when a Strange Folk group is first discovered through contact." },
-        ["folk.recruited"] = { added = "1.2", payload = { "folk", "companion" },
+        ["folk.recruited"] = { added = "1.0", payload = { "folk", "companion" },
             fields = { folk = "builtin for stock Strange Folk or the exact namespaced add-on Folk ID",
                 companion = "committed companion ID" },
             detail = "Queued after companion.recruited when a Strange Folk companion joins permanently." },
         ["game.ready"] = {
-            fields14 = {
+            added = "1.0",
+            fields = {
                 firstLoad = "boolean, first recorded load of this add-on in the world",
                 worldAgeHours = "optional number, engine world age in game hours",
             },
-            detail14 = "World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.",
-            added = "1.0", fields = {}, detail = "The payload is an empty table." },
-        ["job.started"] = { added = "1.1", payload = { "companion", "kind", "job" },
+            detail = "World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.",
+        },
+        ["job.started"] = { added = "1.0", payload = { "companion", "kind", "job" },
             fields = { companion = "companion ID", kind = "JobKind or exact namespaced add-on job ID",
                 job = "stable camp job ID" } },
-        ["job.finished"] = { added = "1.1", payload = { "companion", "kind", "job", "outcome" },
+        ["job.finished"] = { added = "1.0", payload = { "companion", "kind", "job", "outcome" },
             fields = { companion = "companion ID", kind = "JobKind or exact namespaced add-on job ID",
                 job = "stable camp job ID", outcome = "WorkOutcome" } },
-        ["activity.started"] = { added = "1.1", payload = { "companion", "kind" },
+        ["activity.started"] = { added = "1.0", payload = { "companion", "kind" },
             fields = { companion = "companion ID", kind = "ActivityId or exact namespaced add-on activity ID" } },
-        ["activity.finished"] = { added = "1.1", payload = { "companion", "kind", "outcome" },
+        ["activity.finished"] = { added = "1.0", payload = { "companion", "kind", "outcome" },
             fields = { companion = "companion ID", kind = "ActivityId or exact namespaced add-on activity ID",
                 outcome = "WorkOutcome" } },
     },
     snapshot = {
-        CampSnapshot = { added = "1.1", fields = {
+        CampSnapshot = { added = "1.0", fields = {
             id = "stable camp ID", active = "boolean", center = "CampPoint",
             areas = "CampArea[]", residents = "CampResident[] sorted by companion ID",
             outdoorWorkAllowed = "boolean, from the active camp policy at the current game hour",
         } },
         CompanionSnapshot = {
-            fields14 = { relationship = "optional RelationshipSnapshot for a recruited companion" },
             added = "1.0",
-            additions = { source = "API 1.3 origin add-on ID or builtin", key = "API 1.3 optional local Name",
-                personality = "API 1.3 Personality", role = "API 1.3 optional camp role",
-                skills = "API 1.3 positive observed perk levels", needs = "API 1.3 observed need bands",
-                mood = "API 1.3 observed mood" },
             detail = "inVehicle is omitted while the companion is unavailable or their actor details are private.",
             fields = {
-                id = "stable companion ID", name = "string", nickname = "string or nil",
-                alive = "boolean or nil when unavailable", order = "OrderId", activity = "ActivityId",
-                onTrip = "boolean", inVehicle = "boolean", health = "HealthBand or nil when unavailable",
-                x = "number or nil", y = "number or nil", z = "number or nil",
-            } },
+                id = "stable companion ID",
+                name = "string",
+                nickname = "string or nil",
+                alive = "boolean or nil when unavailable",
+                order = "OrderId",
+                activity = "ActivityId",
+                onTrip = "boolean",
+                inVehicle = "boolean",
+                health = "HealthBand or nil when unavailable",
+                x = "number or nil",
+                y = "number or nil",
+                z = "number or nil",
+                source = "origin add-on ID or builtin",
+                key = "optional local Name",
+                personality = "Personality",
+                role = "optional camp role",
+                skills = "positive observed perk levels",
+                needs = "observed need bands",
+                mood = "observed mood",
+                relationship = "optional RelationshipSnapshot for a recruited companion",
+            },
+        },
         OrderId = { added = "1.0",
             values = { "base_duty", "check_room", "dismissed", "expedition", "faction_duty", "follow",
                 "going_home", "guard", "interact", "move_to", "regroup", "retreat", "stay", "unavailable",

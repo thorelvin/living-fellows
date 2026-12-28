@@ -19,13 +19,12 @@ host.startRuntime({
 local function add(id, version)
     return assert(api.addon { id = id, name = id, version = "1.0", api = version })
 end
-local old10 = add("example.event-a", "1.0")
-local old12 = add("example.event-b", "1.2")
-local mutator = add("example.event-c", "1.3")
-local current = add("example.event-d", "1.3")
+local first = add("example.event-a", "1.0")
+local second = add("example.event-b", "1.0")
+local mutator = add("example.event-c", "1.0")
+local current = add("example.event-d", "1.0")
 local rows, raw = {}, {}
 local shared = { "companion.recruited", "companion.left", "companion.died", "order.changed" }
-local new = { "spawn.finished", "person.left", "person.died" }
 local fields = {
     ["companion.recruited"] = { "companion", "at", "source", "key" },
     ["companion.left"] = { "companion", "reason", "at", "source" },
@@ -37,7 +36,7 @@ local fields = {
     ["order.changed"] = { "companion", "order", "previous", "serial" },
 }
 
-local function observe(handle, version, name)
+local function observe(handle, subscriber, name)
     assert(handle.events.on(name, function(payload)
         assert(type(payload) == "table" and getmetatable(payload) == nil)
         for field in pairs(payload) do
@@ -45,11 +44,7 @@ local function observe(handle, version, name)
             for _, allowed in ipairs(fields[name]) do if field == allowed then matches = true end end
             assert(matches, "an unapproved lifecycle field escaped")
         end
-        if version ~= "1.3" then
-            assert(payload.source == nil and payload.key == nil and payload.cause == nil and payload.person == nil,
-                "legacy subscriber received an API 1.3 addition")
-        end
-        local row = { version, name }
+        local row = { subscriber, name }
         for _, field in ipairs(fields[name]) do
             local value = payload[field]
             row[#row + 1] = value == nil and "-" or tostring(value)
@@ -59,28 +54,20 @@ local function observe(handle, version, name)
 end
 
 for _, name in ipairs(shared) do
-    observe(old10, "1.0", name)
-    observe(old12, "1.2", name)
+    observe(first, "first", name)
+    observe(second, "second", name)
     bus.on(name, "verify-legacy-table", function(payload)
         raw[#raw + 1] = payload
         assert(payload.source == nil and payload.key == nil and payload.cause == nil,
             "legacy lifecycle table changed shape")
     end)
 end
-observe(old12, "1.2", "folk.met")
-for _, name in ipairs(new) do
-    for _, old in ipairs({ old10, old12 }) do
-        local accepted, reason = old.events.on(name, function() error("older add-on received a new event") end)
-        assert(not accepted and reason == "event_not_public")
-        accepted, reason = old.events.off(name)
-        assert(not accepted and reason == "event_not_public")
-    end
-end
+observe(second, "second", "folk.met")
 for name in pairs(fields) do
     assert(mutator.events.on(name, function(payload)
         payload.person, payload.source, payload.id = "sc-forged", "spoofed.owner", "sc-forged"
     end))
-    observe(current, "1.3", name)
+    observe(current, "last", name)
 end
 assert(not scheduled and host.seal())
 SC.State = { active = true }
@@ -134,20 +121,20 @@ success.id, failed.reason = "sc-mutated-source", "bridge_unavailable"
 bus.notify("order.changed", { companion = "sc-first", order = "example.writer:doorway",
     previous = "example.writer:perimeter", serial = 4 })
 bus.notify("order.changed", { companion = "sc-stock", order = "follow", serial = 5 })
-assert(#rows == 0 and #raw == 8, "API 1.3 callbacks ran inline or altered the legacy bus")
+assert(#rows == 0 and #raw == 8, "API 1.0 callbacks ran inline or altered the legacy bus")
 for _, payload in ipairs(raw) do
     assert(payload.source == nil and payload.key == nil and payload.cause == nil,
         "legacy lifecycle table changed shape")
 end
 for _ = 1, 5 do scheduled(90, 3) end
-assert(#rows == 37, "lifecycle event count differs across API versions")
+assert(#rows == 37, "lifecycle event delivery count differs across subscribers")
 for name in pairs(fields) do
     assert(mutator.events.off(name) and current.events.off(name))
 end
 for _, name in ipairs(shared) do
-    assert(old10.events.off(name) and old12.events.off(name))
+    assert(first.events.off(name) and second.events.off(name))
     assert(bus.off(name, "verify-legacy-table"))
 end
-assert(old12.events.off("folk.met") and not scheduled, "last subscriber did not release the queue task")
+assert(second.events.off("folk.met") and not scheduled, "last subscriber did not release the queue task")
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "API_PEOPLE_EVENTS_PASS rows=" .. #rows

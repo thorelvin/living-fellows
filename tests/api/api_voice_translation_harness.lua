@@ -44,7 +44,7 @@ local function translation(key) return { translate = key } end
 -- Native game order: add-on Lua executes before the bridge is exposed.
 SCBridge = nil
 local early = assert(SC.API.addon {
-    id = "fixture.early", name = translation("UI_Example_Title"), version = "1.0", api = "1.2",
+    id = "fixture.early", name = translation("UI_Example_Title"), version = "1.0", api = "1.0",
 }, "an early translated add-on name queues before the native bridge exists")
 local earlyText = translation("UI_Example_Raw")
 local earlyVoice = assert(early.voice.define("valid", { common = {
@@ -60,7 +60,7 @@ local lateSlots = assert(early.voice.define("mismatch", { common = {
 local bad, earlyReason = early.voice.define("malformed", { common = { { translate = false } } })
 assert(not bad and earlyReason == "voice_lines_invalid", "malformed startup boxes still refuse immediately")
 local invalidHandle = assert(SC.API.addon {
-    id = "fixture.invalid-title", name = translation("UI_Example_OnlySpanish"), version = "1.0", api = "1.2",
+    id = "fixture.invalid-title", name = translation("UI_Example_OnlySpanish"), version = "1.0", api = "1.0",
 })
 assert(not invalidHandle.isActive(), "a queued add-on is inactive before seal")
 
@@ -77,7 +77,7 @@ assert(early.supplies.define {
 })
 
 SCBridge = translationBridge
-local handle = assert(SC.API.addon { id = "fixture.translated", name = "Translation fixture", version = "1.0", api = "1.2" })
+local handle = assert(SC.API.addon { id = "fixture.translated", name = "Translation fixture", version = "1.0", api = "1.0" })
 local topic = assert(handle.voice.define("late", { common = {
     { translation("UI_Example_Raw"), clean = translation("UI_Example_Clean") },
 } }))

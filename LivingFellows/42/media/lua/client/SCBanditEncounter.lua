@@ -49,7 +49,7 @@ local function clock(group)
     return state
 end
 
--- An add-on's standoff (API 1.4, SCAddonStandoff) is shaped like a camp:
+-- An add-on's standoff (SCAddonStandoff) is shaped like a camp:
 -- members, bandit state and a home point. It has its own time to pay.
 local function available(group)
     return type(group) == "table" and (group.archetype == "bandit_camp" or group.standoff == true)

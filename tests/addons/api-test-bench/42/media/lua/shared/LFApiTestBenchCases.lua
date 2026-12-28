@@ -1,7 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- The bench's rows, in the order Run all takes them: every call and event
--- of API 1.4, which keeps every 1.0 to 1.3 call. Each row names the call it
--- tests, the API version that added it and how it runs:
+-- The bench's rows in the order Run all takes them.
 --   plan "all"     Run all queues it (hands-on rows arm and wait for you)
 --   plan "finish"  Finish queues it
 --   no plan        it fills in from events or from your own play
@@ -127,14 +125,14 @@ local SPEECH = { speech_cooldown = true, speech_limit_reached = true, speech_una
 
 -- File load and plain calls ------------------------------------------------
 
-row { id = "API.version", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "API.version", plan = "all", loadRow = true, run = function(t)
     t.check(type(API.version) == "string" and string.match(API.version, "^%d+%.%d+$") ~= nil,
         "API.version is " .. tostring(API.version))
     t.check(type(API.deprecated) == "table", "API.deprecated is " .. type(API.deprecated))
     t.note("API " .. API.version .. "; API.deprecated is a table")
 end }
 
-row { id = "lf.definitions.list", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.definitions.list", plan = "all", loadRow = true, run = function(t)
     local queued = B.definitionsAtLoad
     t.check(queued and queued[1] and queued[1].state == "queued" and queued[1].reason == nil,
         "the greeting must be queued during file load")
@@ -148,7 +146,7 @@ row { id = "lf.definitions.list", since = "1.4", plan = "all", loadRow = true, r
     t.check(lf.definitions.list()[1].state == "ready", "definition rows must be copies")
 end }
 
-row { id = "lf.definitions.get", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.definitions.get", plan = "all", loadRow = true, run = function(t)
     local queued = B.jobAtLoad
     t.check(queued and queued.state == "queued" and queued.name == "look_around",
         "the bench job must be readable before binding")
@@ -158,16 +156,16 @@ row { id = "lf.definitions.get", since = "1.4", plan = "all", loadRow = true, ru
     C.refused(t, "unknown definition", "definition_not_found", nil, lf.definitions.get("jobs", "missing"))
 end }
 
-row { id = "API.supports", since = "1.0", plan = "all", loadRow = true, run = function(t)
-    for _, version in ipairs({ "1.0", "1.1", "1.2", "1.3", "1.4" }) do
-        t.check(API.supports(version) == true, version .. " must be supported")
+row { id = "API.supports", plan = "all", loadRow = true, run = function(t)
+    t.check(API.supports("1.0") == true, "API 1.0 must be supported")
+    for _, version in ipairs({ "1.1", "1.2", "1.3", "1.4", "1.5", "2.0" }) do
+        t.check(API.supports(version) == false, "unexpected support for API " .. version)
     end
-    t.check(API.supports("2.0") == false and API.supports("1.5") == false, "a newer version must not be supported")
     t.check(API.supports("one") == false and API.supports(5) == false, "a malformed version must not be supported")
-    t.note("1.0 through 1.4 supported; 1.5, 2.0 and bad input refused")
+    t.note("API 1.0 supported, newer versions and bad input refused")
 end }
 
-row { id = "API.addon", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "API.addon", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "API.addon")
     C.loaded(t, "API.addon second")
     C.refusedAtLoad(t, "addon:taken", "addon_id_taken", "id")
@@ -176,13 +174,21 @@ row { id = "API.addon", since = "1.0", plan = "all", loadRow = true, run = funct
     C.refusedAtLoad(t, "addon:name", "addon_name_invalid", "name")
     C.refusedAtLoad(t, "addon:version", "addon_version_invalid", "version")
     C.refusedAtLoad(t, "addon:api", "addon_api_invalid", "api")
+    C.refusedAtLoad(t, "addon:missing", "addon_api_invalid", "api")
     C.refusedAtLoad(t, "addon:unsupported", "api_version_unsupported", "api")
     C.refused(t, "a registration after the seal", "api_sealed", nil,
-        API.addon { id = "lf-test.bench-late", name = "Late", version = "1.0.0", api = "1.3" })
-    t.note("two add-ons registered as API 1.4; 7 bad definitions and a late one refused")
+        API.addon { id = "lf-test.bench-late", name = "Late", version = "1.0.0", api = "1.0" })
+    for _, handle in ipairs({ lf, lf2 }) do
+        t.check(type(handle.notes.define) == "function" and type(handle.notes.create) == "function"
+            and type(handle.notes.readAt) == "function", "missing note calls")
+        t.check(type(handle.places.find) == "function" and type(handle.places.prepare) == "function"
+            and type(handle.places.prepareStatus) == "function" and type(handle.groups.place) == "function",
+            "missing building or group calls")
+    end
+    t.note("two add-ons registered, eight bad definitions and a late one refused")
 end }
 
-row { id = "API.addons", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "API.addons", plan = "all", loadRow = true, run = function(t)
     local list = API.addons()
     t.check(type(list) == "table", "API.addons returned " .. type(list))
     local found, previous = {}, nil
@@ -201,40 +207,36 @@ row { id = "API.addons", since = "1.0", plan = "all", loadRow = true, run = func
     t.note(count .. " add-ons listed, sorted; both bench entries correct")
 end }
 
-row { id = "lf.isActive", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.isActive", plan = "all", loadRow = true, run = function(t)
     t.check(lf.isActive() == true, "the bench handle is not active")
     t.check(lf2 ~= nil and lf2.isActive() == true, "the second handle is not active")
     t.note("both handles active")
 end }
 
-row { id = "lf.voice.define", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.voice.define", plan = "all", loadRow = true, run = function(t)
     local topic = C.loaded(t, "voice.define")
     t.check(topic == B.id .. ":hello", "the topic is " .. tostring(topic) .. ", expected " .. B.id .. ":hello")
     C.refusedAtLoad(t, "voice.define:bad", "voice_name_invalid")
     t.note("defined " .. topic .. "; a bad name refused")
 end }
 
-row { id = "lf.voice.extend", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.voice.extend", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "voice.extend")
     C.refusedAtLoad(t, "voice.extend:bad", "voice_topic_not_public")
     t.note("extended ambient.fog; an unknown topic refused")
 end }
 
-row { id = "lf.events.on", since = "1.0", plan = "all", loadRow = true, run = function(t)
-    local count = 0
+row { id = "lf.events.on", plan = "all", loadRow = true, run = function(t)
     for _, name in ipairs(B.eventOrder) do
-        if B.eventAllowed(name) then
-            C.loaded(t, "events.on:" .. name)
-            count = count + 1
-        end
+        C.loaded(t, "events.on:" .. name)
     end
     C.refusedAtLoad(t, "events.on:unknown", "event_not_public")
     C.refusedAtLoad(t, "events.on:callback", "event_callback_invalid")
     C.loaded(t, "events.on2:order.changed")
-    t.note(count .. " events subscribed; an unknown event and a bad callback refused")
+    t.note(#B.eventOrder .. " events subscribed, an unknown event and a bad callback refused")
 end }
 
-row { id = "lf.events.off", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.events.off", plan = "all", loadRow = true, run = function(t)
     t.check(lf2 ~= nil, "the second bench add-on did not register")
     t.check(lf2.events.off("order.changed") == true, "off did not accept order.changed")
     C.refused(t, "off for an unknown event", "event_not_public", nil, lf2.events.off("no.such.event"))
@@ -243,7 +245,7 @@ row { id = "lf.events.off", since = "1.0", plan = "all", loadRow = true, run = f
     t.note("off and on again on the second add-on; an unknown event refused")
 end }
 
-row { id = "lf.save.data", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.save.data", plan = "all", loadRow = true, run = function(t)
     C.refusedAtLoad(t, "save.data:bad", "save_data_invalid", "defaults")
     C.refusedAtLoad(t, "save.data:function", "save_data_invalid", "defaults")
     local root = C.loaded(t, "save.data")
@@ -255,7 +257,7 @@ row { id = "lf.save.data", since = "1.4", plan = "all", loadRow = true, run = fu
     t.note("root table kept, defaults present; bad defaults and a second section refused")
 end }
 
-row { id = "lf.save.section", since = "1.0", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.save.section", plan = "all", loadRow = true, run = function(t)
     t.check(lf2 ~= nil, "the second bench add-on did not register")
     C.refusedAtLoad(t, "save.section:bad", "save_section_invalid")
     C.loaded(t, "save.section")
@@ -263,7 +265,7 @@ row { id = "lf.save.section", since = "1.0", plan = "all", loadRow = true, run =
     t.note("one section on the second add-on; a bad and a second section refused")
 end }
 
-row { id = "save round trip", since = "1.0", plan = "all", run = function(t)
+row { id = "save round trip", plan = "all", run = function(t)
     local file, loaded, old = B.fileRecord, B.loaded or {}, B.loaded2 or {}
     if type(file) ~= "table" or not tonumber(file.runs) then
         t.skip("first run in this game: press Run all, save, quit, load the game, then Run all again")
@@ -280,31 +282,31 @@ row { id = "save round trip", since = "1.0", plan = "all", run = function(t)
     t.note("both sections restored run " .. fileRuns .. " (" .. file.token .. ") from the save")
 end }
 
-row { id = "lf.jobs.define", since = "1.1", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.jobs.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "jobs.define")
     C.refusedAtLoad(t, "jobs.define:bad", "job_affinity_invalid", "affinity")
     t.note("queued " .. B.id .. ":look_around; empty affinity refused")
 end }
 
-row { id = "lf.downtime.define", since = "1.1", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.downtime.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "downtime.define")
     C.refusedAtLoad(t, "downtime.define:bad", "downtime_family_invalid", "family")
     t.note("queued " .. B.id .. ":stretch; an unknown family refused")
 end }
 
-row { id = "lf.supplies.define", since = "1.2", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.supplies.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "supplies.define")
     C.refusedAtLoad(t, "supplies.define:bad", "supply_items_invalid", "items")
     t.note("queued Bench supplies; an empty item list refused")
 end }
 
-row { id = "lf.folk.define", since = "1.2", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.folk.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "folk.define")
     C.refusedAtLoad(t, "folk.define:bad", "folk_definition_invalid", "skills.Carpentry")
     t.note("queued Quinn Bench with a background, skills and starting trust; a shown skill name refused")
 end }
 
-row { id = "lf.folk.get", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.folk.get", plan = "all", loadRow = true, run = function(t)
     local status, why = lf.folk.get("quinn")
     t.check(type(status) == "table", "folk.get(quinn) refused: " .. tostring(why))
     local states = { waiting = true, active = true, recruited = true, left = true, dead = true, retired = true }
@@ -315,7 +317,7 @@ row { id = "lf.folk.get", since = "1.4", plan = "all", loadRow = true, run = fun
     t.note("Quinn Bench is " .. status.state .. " (stage " .. status.stage .. "); unknown names refused")
 end }
 
-row { id = "lf.folk.define where.at", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.folk.define where.at", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "folk.define:placed")
     C.refusedAtLoad(t, "folk.define:placed:bad", "folk_definition_invalid", "where.radius")
     local status, why = lf.folk.get("ward")
@@ -329,7 +331,7 @@ row { id = "lf.folk.define where.at", since = "1.4", plan = "all", loadRow = tru
     t.note("Ward Bench lives at 8125,11640,0 (" .. status.state .. "); a radius of 31 refused")
 end }
 
-row { id = "lf.folk.define moves route", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.folk.define moves route", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "folk.define:route")
     C.refusedAtLoad(t, "folk.define:route:bad", "folk_definition_invalid", "route.points[2]")
     local status, why = lf.folk.get("rhoda")
@@ -341,14 +343,14 @@ row { id = "lf.folk.define moves route", since = "1.4", plan = "all", loadRow = 
         .. "); a point past the radius refused")
 end }
 
-row { id = "lf.groups.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.groups.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "groups.define")
     C.loaded(t, "groups.define:random")
     C.refusedAtLoad(t, "groups.define:bad", "group_definition_invalid", "members")
     t.note("queued the Bench family (placed, three) and the drifters (random); five people refused")
 end }
 
-row { id = "lf.groups.get", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.groups.get", plan = "all", loadRow = true, run = function(t)
     local status, why = lf.groups.get("benchers")
     t.check(type(status) == "table", "groups.get(benchers) refused: " .. tostring(why))
     local states = { waiting = true, active = true, retired = true, dispersed = true, destroyed = true }
@@ -370,7 +372,7 @@ row { id = "lf.groups.get", since = "1.4", plan = "all", loadRow = true, run = f
     t.note("the Bench family is " .. status.state .. " at 8100,11600; the drifters wait; unknown names refused")
 end }
 
-row { id = "lf.groups.define kind bandits", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.groups.define kind bandits", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "groups.define:camp")
     local camp, why = lf.groups.get("bench_gang")
     t.check(type(camp) == "table", "groups.get(bench_gang) refused: " .. tostring(why))
@@ -384,31 +386,31 @@ row { id = "lf.groups.define kind bandits", since = "1.4", plan = "all", loadRow
     t.note("the Bench Gang waits, hostile, at 8050,11700 (first day 1000000)")
 end }
 
-row { id = "lf.behaviors.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.behaviors.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "behaviors.define")
     C.refusedAtLoad(t, "behaviors.define:bad", "behavior_invalid", "tier")
     t.note("queued " .. B.id .. ":pause; a bad tier refused. The behavior row below runs it")
 end }
 
-row { id = "lf.interactions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.interactions.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "interactions.define")
     C.refusedAtLoad(t, "interactions.define:bad", "interaction_invalid")
     t.note("queued Bench check; a definition without callbacks refused. The menu row below runs it")
 end }
 
-row { id = "lf.orders.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.orders.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "orders.define")
     C.refusedAtLoad(t, "orders.define:bad", "order_invalid", "menu")
     t.note("queued Bench: hold here; an unknown menu refused. The menu row below runs it")
 end }
 
-row { id = "lf.targets.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.targets.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "targets.define")
     C.refusedAtLoad(t, "targets.define:bad", "target_rule_invalid", "rule")
     t.note("queued an ignore rule; a bad rule refused. Not tested in a fight: the bench never marks zombies")
 end }
 
-row { id = "lf.npcs.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.npcs.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "npcs.define")
     C.loaded(t, "npcs.define:second")
     C.refusedAtLoad(t, "npcs.define:bad", "npc_invalid", "modDataKey")
@@ -417,7 +419,7 @@ row { id = "lf.npcs.define", since = "1.4", plan = "all", loadRow = true, run = 
         .. " Not tested in a fight: the bench never marks zombies")
 end }
 
-row { id = "lf.npcs.status", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.npcs.status", plan = "all", loadRow = true, run = function(t)
     local counts, why = lf.npcs.status("watchers")
     t.check(type(counts) == "table" and type(counts.neutral) == "number" and type(counts.hostile) == "number",
         "npcs.status(watchers) refused: " .. tostring(why))
@@ -428,7 +430,7 @@ row { id = "lf.npcs.status", since = "1.4", plan = "all", loadRow = true, run = 
     t.note("the watchers read none neutral and none hostile; unknown and refused names not found")
 end }
 
-row { id = "lf.scenarios.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.scenarios.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "scenarios.define")
     C.loaded(t, "scenarios.define:alone")
     C.refusedAtLoad(t, "scenarios.define:bad", "scenario_invalid", "description")
@@ -436,7 +438,7 @@ row { id = "lf.scenarios.define", since = "1.4", plan = "all", loadRow = true, r
     t.note("queued a story with Robin Bench and one without people; one without a description and a third refused")
 end }
 
-row { id = "lf.scenarios.current", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.scenarios.current", plan = "all", loadRow = true, run = function(t)
     local name, state = lf.scenarios.current()
     local other, sameState = lf2.scenarios.current()
     if state == "chosen" then
@@ -456,7 +458,7 @@ end }
 
 -- The world stands still while LF's window asks, so a bench running in the
 -- game must find an answer.
-row { id = "the story window", since = "1.4", plan = "all",
+row { id = "the story window", plan = "all",
     hint = "Make a new world with the bench on: LF asks how the story starts", run = function(t)
     local name, state = lf.scenarios.current()
     if state == "not_offered" then
@@ -466,20 +468,20 @@ row { id = "the story window", since = "1.4", plan = "all",
     t.note(state == "none" and "answered: on your own" or "answered: " .. tostring(name or "another add-on's story"))
 end }
 
-row { id = "lf.timedActions.define", since = "1.3", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.timedActions.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "timedActions.define")
     C.refusedAtLoad(t, "timedActions.define:bad", "timed_action_invalid")
     t.note("queued " .. B.id .. ":pause; a definition without start refused")
 end }
 
-row { id = "lf.dialogue.define", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.dialogue.define", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "dialogue.define")
     C.loaded(t, "dialogue.define:topic")
     C.refusedAtLoad(t, "dialogue.define:bad", "dialogue_invalid")
     t.note("queued a conversation and a topic; a missing start node refused")
 end }
 
-row { id = "lf.tasks.every", since = "1.0", plan = "all", timeoutMs = 20000, run = function(t)
+row { id = "lf.tasks.every", plan = "all", timeoutMs = 20000, run = function(t)
     C.loaded(t, "tasks.every")
     C.refusedAtLoad(t, "tasks.every:bad", "task_interval_invalid", "intervalMs")
     local start = B.beats
@@ -487,7 +489,7 @@ row { id = "lf.tasks.every", since = "1.0", plan = "all", timeoutMs = 20000, run
     t.note("ran " .. (B.beats - start) .. " times in the wait; 10 ms interval refused")
 end }
 
-row { id = "lf.camp.get", since = "1.1", plan = "all", run = function(t)
+row { id = "lf.camp.get", plan = "all", run = function(t)
     local camp = lf.camp.get()
     if camp == nil then t.skip("no active camp in this game. Claim a camp to test the snapshot") end
     t.check(type(camp.id) == "string" and type(camp.active) == "boolean"
@@ -505,7 +507,7 @@ row { id = "lf.camp.get", since = "1.1", plan = "all", run = function(t)
     t.note("camp " .. camp.id .. ": " .. #again.residents .. " residents, " .. #again.areas .. " areas")
 end }
 
-row { id = "lf.places.describe", since = "1.4", plan = "all", needs = "player", run = function(t)
+row { id = "lf.places.describe", plan = "all", needs = "player", run = function(t)
     local x, y, z = C.position(B.player())
     local place, why = lf.places.describe({ x = x, y = y, z = z })
     t.check(type(place) == "table", "describe refused: " .. tostring(why))
@@ -515,7 +517,7 @@ row { id = "lf.places.describe", since = "1.4", plan = "all", needs = "player", 
     t.note("here: " .. place.text .. " (" .. place.kind .. ")")
 end }
 
-row { id = "lf.player.think", since = "1.4", plan = "all", needs = "player", timeoutMs = 30000, run = function(t)
+row { id = "lf.player.think", plan = "all", needs = "player", timeoutMs = 30000, run = function(t)
     C.refused(t, "an empty thought", "think_invalid", "text", lf.player.think(""))
     local shown, why = C.retry(t, 20000, { think_cooldown = true }, function()
         return lf.player.think("Just a quick test. Nothing to see here.")
@@ -572,7 +574,7 @@ function C.spawn(t, role, request)
     end
 end
 
-row { id = "lf.people.spawn", since = "1.3", plan = "all", needs = "player", timeoutMs = 300000, run = function(t)
+row { id = "lf.people.spawn", plan = "all", needs = "player", timeoutMs = 300000, run = function(t)
     C.refused(t, "an empty request", "spawn_invalid", nil, lf.people.spawn({}))
     B.people = {}
     C.spawn(t, "hand", { key = "hand", how = "appear", recruited = true,
@@ -617,7 +619,7 @@ row { id = "lf.people.spawn", since = "1.3", plan = "all", needs = "player", tim
         .. (B.options.clear and "; the stranger's arrival cleared 5 m" or ""))
 end }
 
-row { id = "lf.people.spawnStatus", since = "1.3", plan = "all", run = function(t)
+row { id = "lf.people.spawnStatus", plan = "all", run = function(t)
     local checked = 0
     for role, person in pairs(B.people) do
         if person.request then
@@ -634,7 +636,7 @@ row { id = "lf.people.spawnStatus", since = "1.3", plan = "all", run = function(
     t.note(checked .. " requests read back; an unknown handle refused")
 end }
 
-row { id = "lf.people.find", since = "1.3", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.people.find", plan = "all", needs = "hand", run = function(t)
     t.check(lf.people.find("hand") == B.personId("hand"), "find(hand) is " .. tostring(lf.people.find("hand")))
     local stranger = B.personId("stranger")
     if stranger then t.check(lf.people.find("stranger") == stranger, "find(stranger) is wrong") end
@@ -642,7 +644,7 @@ row { id = "lf.people.find", since = "1.3", plan = "all", needs = "hand", run = 
     t.note("both keys found; an unused key is nil")
 end }
 
-row { id = "lf.people.get", since = "1.3", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.people.get", plan = "all", needs = "hand", run = function(t)
     local hand = lf.people.get(B.personId("hand"))
     t.check(hand and hand.recruited == true and hand.source == B.id and hand.key == "hand" and hand.alive == true,
         "the companion's snapshot is wrong: " .. B.describe(hand))
@@ -656,7 +658,7 @@ row { id = "lf.people.get", since = "1.3", plan = "all", needs = "hand", run = f
     t.note("companion recruited, stranger neutral with no order; an unknown ID is nil")
 end }
 
-row { id = "lf.people.setCanRecruit", since = "1.3", plan = "all", needs = "stranger", run = function(t)
+row { id = "lf.people.setCanRecruit", plan = "all", needs = "stranger", run = function(t)
     C.refused(t, "a non-function check", "can_recruit_invalid", nil, lf.people.setCanRecruit("stranger", 5))
     C.refused(t, "an unknown key", "person_not_found", "key", lf.people.setCanRecruit("nobody", function() return false end))
     local accepted, why = lf.people.setCanRecruit("stranger", function(context)
@@ -673,7 +675,7 @@ end }
 
 -- The bench companion ---------------------------------------------------------
 
-row { id = "lf.companions.list", since = "1.0", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.companions.list", plan = "all", needs = "hand", run = function(t)
     local id, list = B.personId("hand"), lf.companions.list()
     local found, previous = false, nil
     for _, entry in ipairs(list) do
@@ -687,7 +689,7 @@ row { id = "lf.companions.list", since = "1.0", plan = "all", needs = "hand", ru
     t.note(#list - 1 .. " companions, sorted, bench companion included")
 end }
 
-row { id = "lf.companions.get", since = "1.0", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.companions.get", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     local companion = lf.companions.get(id)
     t.check(type(companion) == "table" and companion.id == id, "get returned " .. B.describe(companion))
@@ -701,7 +703,7 @@ row { id = "lf.companions.get", since = "1.0", plan = "all", needs = "hand", run
     local bond = companion.relationship
     t.check(type(bond) == "table" and type(bond.trust) == "number" and type(bond.bond) == "number"
         and type(bond.score) == "number" and type(bond.tier) == "string",
-        "the 1.4 relationship block is wrong: " .. B.describe(bond))
+        "the relationship block is wrong: " .. B.describe(bond))
     if not B.people.hand.reused then
         t.check(bond.trust == 30 and bond.bond == 10, "the spawn's starting relationship 30/10 reads "
             .. tostring(bond.trust) .. "/" .. tostring(bond.bond))
@@ -711,7 +713,7 @@ row { id = "lf.companions.get", since = "1.0", plan = "all", needs = "hand", run
         .. "/bond " .. bond.bond .. " (" .. bond.tier .. ") as spawned")
 end }
 
-row { id = "lf.companions.adjust", since = "1.3", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.companions.adjust", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "health 500", "adjustment_invalid", "health", lf.companions.adjust(id, { health = 500 }))
     C.refused(t, "an unknown companion", "companion_not_found", nil, lf.companions.adjust("sc-nobody", { health = 1 }))
@@ -736,7 +738,7 @@ row { id = "lf.companions.adjust", since = "1.3", plan = "all", needs = "hand", 
     t.note(text .. ", trust +3 (now " .. event.trust .. ", " .. event.tier .. "); +10 more refused by the daily budget")
 end }
 
-row { id = "lf.inventory.list", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.inventory.list", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "an unknown companion", "companion_not_found", nil, lf.inventory.list("sc-nobody"))
     local items, why = lf.inventory.list(id)
@@ -756,7 +758,7 @@ function C.combs(id)
     return 0
 end
 
-row { id = "lf.inventory.exchange", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+row { id = "lf.inventory.exchange", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
     local id = B.personId("hand")
     local run = tostring(B.saved and B.saved.runs or 0)
     local take, give = "bench-take-" .. run, "bench-give-" .. run
@@ -790,14 +792,14 @@ row { id = "lf.inventory.exchange", since = "1.4", plan = "all", needs = "hand",
     t.note("took a comb and gave it back; a repeat moved nothing; a conflicting receipt refused")
 end }
 
-row { id = "lf.inventory.status", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.inventory.status", plan = "all", needs = "hand", run = function(t)
     if not B.receipt then t.skip("needs the exchange row first") end
     t.check(lf.inventory.status(B.receipt) == "committed", "status is " .. tostring(lf.inventory.status(B.receipt)))
     t.check(lf.inventory.status("bench-never-used") == "unknown", "an unused receipt is not unknown")
     t.note(B.receipt .. " committed; an unused receipt unknown")
 end }
 
-row { id = "lf.voice.say", since = "1.0", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+row { id = "lf.voice.say", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
     local id = B.personId("hand")
     C.refused(t, "an unknown topic", "voice_topic_not_public", nil, lf.voice.say(id, "no.such.topic"))
     C.refused(t, "an unknown companion", "companion_not_found", nil, lf.voice.say("sc-nobody", B.topic))
@@ -806,7 +808,7 @@ row { id = "lf.voice.say", since = "1.0", plan = "all", needs = "hand", timeoutM
     t.note("the bench companion said a bench line")
 end }
 
-row { id = "lf.companions.emote", since = "1.4", plan = "all", needs = "hand", timeoutMs = 100000, run = function(t)
+row { id = "lf.companions.emote", plan = "all", needs = "hand", timeoutMs = 100000, run = function(t)
     local id = B.personId("hand")
     C.refused(t, "an unknown emote", "emote_invalid", nil, lf.companions.emote(id, "moonwalk"))
     local played, why = C.retry(t, 20000, BUSY, function() return lf.companions.emote(id, "wavehi") end)
@@ -823,7 +825,7 @@ row { id = "lf.companions.emote", since = "1.4", plan = "all", needs = "hand", t
     t.note(text .. "; an unknown emote refused")
 end }
 
-row { id = "lf.companions.order", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.companions.order", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "an unknown order", "order_invalid", nil, lf.companions.order(id, "dance"))
     C.refused(t, "an unknown companion", "companion_not_found", nil, lf.companions.order("sc-nobody", "stay"))
@@ -851,7 +853,7 @@ function C.moveCall(t, id, target, label)
     return result
 end
 
-row { id = "lf.companions.moveTo", since = "1.4", plan = "all", needs = "hand", timeoutMs = 90000, run = function(t)
+row { id = "lf.companions.moveTo", plan = "all", needs = "hand", timeoutMs = 90000, run = function(t)
     local id = B.personId("hand")
     C.refused(t, "a fractional point", "move_invalid", "target.x",
         lf.companions.moveTo(id, { x = 1.5, y = 1, z = 0 }))
@@ -871,7 +873,7 @@ row { id = "lf.companions.moveTo", since = "1.4", plan = "all", needs = "hand", 
     t.note("walked " .. math.floor(math.sqrt((spot.x - x) ^ 2 + (spot.y - y) ^ 2)) .. " m and arrived; callback and event agree")
 end }
 
-row { id = "lf.companions.moveStatus", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.companions.moveStatus", plan = "all", needs = "hand", run = function(t)
     if not B.lastMove then t.skip("needs the moveTo row first") end
     t.check(B.movePending == "pending", "status right after moveTo was " .. tostring(B.movePending))
     t.check(lf.companions.moveStatus(B.lastMove) == "arrived", "status after arriving is "
@@ -880,7 +882,7 @@ row { id = "lf.companions.moveStatus", since = "1.4", plan = "all", needs = "han
     t.note("pending, then arrived; an unknown handle refused")
 end }
 
-row { id = "lf.companions.moveTo route", since = "1.4", plan = "all", needs = "hand", timeoutMs = 120000, run = function(t)
+row { id = "lf.companions.moveTo route", plan = "all", needs = "hand", timeoutMs = 120000, run = function(t)
     local id = B.personId("hand")
     local person = lf.people.get(id)
     local x, y, z = math.floor(person.x), math.floor(person.y), math.floor(person.z)
@@ -901,7 +903,7 @@ row { id = "lf.companions.moveTo route", since = "1.4", plan = "all", needs = "h
     t.note("two stops reached: a line at the first, a wait and a wave at the second; arrived")
 end }
 
-row { id = "lf.companions.stopMove", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+row { id = "lf.companions.stopMove", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
     local id = B.personId("hand")
     local person = lf.people.get(id)
     local x, y, z = math.floor(person.x), math.floor(person.y), math.floor(person.z)
@@ -924,7 +926,7 @@ end }
 
 -- The bench stranger -----------------------------------------------------------
 
-row { id = "lf.people.escort", since = "1.4", plan = "all", needs = "stranger", timeoutMs = 120000, run = function(t)
+row { id = "lf.people.escort", plan = "all", needs = "stranger", timeoutMs = 120000, run = function(t)
     local id = B.personId("stranger")
     local x, y, z = C.position(B.player())
     C.refused(t, "a fractional spot", "escort_invalid", "target.at.x",
@@ -947,7 +949,7 @@ row { id = "lf.people.escort", since = "1.4", plan = "all", needs = "stranger", 
     t.note("escorted and arrived with a closing line; callback and event agree")
 end }
 
-row { id = "lf.people.escortStatus", since = "1.4", plan = "all", needs = "stranger", run = function(t)
+row { id = "lf.people.escortStatus", plan = "all", needs = "stranger", run = function(t)
     if not B.escort then t.skip("needs the escort row first") end
     t.check(B.escortPending == "pending", "status right after escort was " .. tostring(B.escortPending))
     t.check(lf.people.escortStatus(B.escort) == "arrived", "status after arriving is " .. tostring(lf.people.escortStatus(B.escort)))
@@ -955,7 +957,7 @@ row { id = "lf.people.escortStatus", since = "1.4", plan = "all", needs = "stran
     t.note("pending, then arrived; an unknown handle refused")
 end }
 
-row { id = "lf.people.stopEscort", since = "1.4", plan = "all", needs = "stranger", timeoutMs = 40000, run = function(t)
+row { id = "lf.people.stopEscort", plan = "all", needs = "stranger", timeoutMs = 40000, run = function(t)
     local id = B.personId("stranger")
     local x, y, z = C.position(B.player())
     local handle, why = C.retry(t, 20000, BUSY, function()
@@ -971,7 +973,7 @@ row { id = "lf.people.stopEscort", since = "1.4", plan = "all", needs = "strange
     t.note("an escort 40 m away stopped: interrupted (escort_stopped); a second stop refused")
 end }
 
-row { id = "lf.people.standoff", since = "1.4", plan = "all", needs = "stranger", timeoutMs = 40000, run = function(t)
+row { id = "lf.people.standoff", plan = "all", needs = "stranger", timeoutMs = 40000, run = function(t)
     local id = B.personId("stranger")
     C.refused(t, "nine seconds to pay", "standoff_invalid", "demand.seconds",
         lf.people.standoff({ id }, { take = "toll", seconds = 9 }))
@@ -1015,7 +1017,7 @@ row { id = "lf.people.standoff", since = "1.4", plan = "all", needs = "stranger"
     t.note("a standoff started with the bench stranger and stopped: interrupted (standoff_stopped)")
 end }
 
-row { id = "lf.people.say", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.people.say", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "empty text", "say_invalid", "text", lf.people.say(id, ""))
     local ok, why = C.retry(t, 20000, { speech_cooldown = true }, function()
@@ -1024,7 +1026,7 @@ row { id = "lf.people.say", since = "1.4", plan = "all", needs = "hand", run = f
     t.check(ok == true, "say refused: " .. tostring(why))
 end }
 
-row { id = "lf.people.playScene", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.people.playScene", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "missing speaker", "scene_invalid", "beats[1].who",
         lf.people.playScene({ people = { friend = id }, beats = { { say = "Ready?" } } }))
@@ -1044,14 +1046,14 @@ row { id = "lf.people.playScene", since = "1.4", plan = "all", needs = "hand", r
     B.storyScene = handle
 end }
 
-row { id = "lf.people.sceneStatus", since = "1.4", plan = "all", run = function(t)
+row { id = "lf.people.sceneStatus", plan = "all", run = function(t)
     if not B.storyScene then t.skip("needs the playScene row first") end
     local outcome, why, beat = lf.people.sceneStatus(B.storyScene)
     t.check(outcome == "finished" and why == nil and beat == 2, "scene status was " .. tostring(outcome))
     C.refused(t, "unknown scene", "scene_not_found", nil, lf.people.sceneStatus("missing"))
 end }
 
-row { id = "lf.people.stopScene", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.people.stopScene", plan = "all", needs = "hand", run = function(t)
     local result
     local handle, why = lf.people.playScene({
         people = { friend = B.personId("hand") }, beats = { { wait = 60 } },
@@ -1063,7 +1065,7 @@ row { id = "lf.people.stopScene", since = "1.4", plan = "all", needs = "hand", r
     C.refused(t, "already stopped", "scene_not_found", nil, lf.people.stopScene(handle))
 end }
 
-row { id = "lf.companions.remember", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.companions.remember", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "empty memory", "memory_invalid", "text", lf.companions.remember(id, ""))
     local ok, why = lf.companions.remember(id, "We checked the gate together.")
@@ -1072,7 +1074,7 @@ end }
 
 -- Opt-in rows --------------------------------------------------------------
 
-row { id = "lf.player.hurt", since = "1.4", plan = "all", needs = "player", risky = "hurt",
+row { id = "lf.player.hurt", plan = "all", needs = "player", risky = "hurt",
     riskyLabel = "Hurt me", run = function(t)
     C.refused(t, "a cut neck", "hurt_invalid", "wounds[1].wound", lf.player.hurt({ { part = "Neck", wound = "laceration" } }))
     local hurt, why = lf.player.hurt({ { part = "Hand_L", wound = "scratch" }, { part = "Hand_R", wound = "pain" } })
@@ -1081,7 +1083,7 @@ row { id = "lf.player.hurt", since = "1.4", plan = "all", needs = "player", risk
     t.note("a scratch on the left hand and pain in the right; a cut neck refused")
 end }
 
-row { id = "lf.places.clear", since = "1.4", plan = "all", needs = "player", risky = "clear",
+row { id = "lf.places.clear", plan = "all", needs = "player", risky = "clear",
     riskyLabel = "Clear zombies", timeoutMs = 90000, run = function(t)
     local x, y, z = C.position(B.player())
     C.refused(t, "a 99 m clear", "clear_invalid", "area.radius", lf.places.clear({ x = x, y = y, z = z, radius = 99 }))
@@ -1097,7 +1099,7 @@ row { id = "lf.places.clear", since = "1.4", plan = "all", needs = "player", ris
     t.note("clear " .. event.outcome .. ": " .. event.removed .. " removed, " .. event.left .. " left (seen or chasing)")
 end }
 
-row { id = "lf.places.clearStatus", since = "1.4", plan = "all", risky = "clear", riskyLabel = "Clear zombies",
+row { id = "lf.places.clearStatus", plan = "all", risky = "clear", riskyLabel = "Clear zombies",
     run = function(t)
     if not B.clear then t.skip("needs the clear row first") end
     t.check(B.clearPending == "pending", "status right after clear was " .. tostring(B.clearPending))
@@ -1107,7 +1109,7 @@ row { id = "lf.places.clearStatus", since = "1.4", plan = "all", risky = "clear"
     t.note("pending, then " .. state .. "; an unknown handle refused")
 end }
 
-row { id = "lf.places.protect (shapes)", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.places.protect (shapes)", plan = "all", loadRow = true, run = function(t)
     C.refused(t, "a point without z", "place_invalid", "point.z", lf.places.protect({ x = 1, y = 1 }))
     C.refused(t, "a scope of street", "place_invalid", "options.scope",
         lf.places.protect({ x = 1, y = 1, z = 0 }, { scope = "street" }))
@@ -1138,7 +1140,7 @@ local function protectNearby(x, y)
     return nil, why
 end
 
-row { id = "lf.places.protect", since = "1.4", plan = "all", needs = "player", risky = "protect",
+row { id = "lf.places.protect", plan = "all", needs = "player", risky = "protect",
     riskyLabel = "Protect a house", run = function(t)
     local x, y, z = C.position(B.player())
     local here = C.square(x, y, z)
@@ -1155,7 +1157,7 @@ row { id = "lf.places.protect", since = "1.4", plan = "all", needs = "player", r
         .. " windows locked and strengthened until you come within 12 m")
 end }
 
-row { id = "lf.places.protectStatus", since = "1.4", plan = "all", risky = "protect", riskyLabel = "Protect a house",
+row { id = "lf.places.protectStatus", plan = "all", risky = "protect", riskyLabel = "Protect a house",
     run = function(t)
     if not B.protect then t.skip("needs the protect row first") end
     local status = lf.places.protectStatus(B.protect)
@@ -1165,7 +1167,7 @@ row { id = "lf.places.protectStatus", since = "1.4", plan = "all", risky = "prot
         .. status.bounds.x2 .. "," .. status.bounds.y2)
 end }
 
-row { id = "lf.places.release", since = "1.4", plan = "all", risky = "protect", riskyLabel = "Protect a house",
+row { id = "lf.places.release", plan = "all", risky = "protect", riskyLabel = "Protect a house",
     run = function(t)
     if not B.protect then t.skip("needs the protect row first") end
     t.check(lf.places.release(B.protect) == true, "release refused")
@@ -1178,7 +1180,7 @@ end }
 
 -- Hands-on rows: Run all arms them; they pass when you do your part ------------
 
-row { id = "lf.places.watch", since = "1.4", plan = "all", needs = "player", run = function(t)
+row { id = "lf.places.watch", plan = "all", needs = "player", run = function(t)
     local x, y, z = C.position(B.player())
     C.refused(t, "a 500 m circle", "place_invalid", "area.radius", lf.places.watch({ x = x, y = y, radius = 500 }))
     if B.watch then lf.places.unwatch(B.watch) end
@@ -1194,7 +1196,7 @@ row { id = "lf.places.watch", since = "1.4", plan = "all", needs = "player", run
     C.assist("place", { x = x, y = y, z = z, radius = 3 })
 end }
 
-row { id = "lf.dialogue.open", since = "1.4", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
+row { id = "lf.dialogue.open", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)
     local id = B.personId("hand")
     C.refused(t, "an unknown conversation", "dialogue_not_found", nil, lf.dialogue.open(id, "nope"))
     local rowId = t.case.id
@@ -1213,7 +1215,7 @@ end }
 
 -- A topic shows in a companion's Talk tab under its heading, and in a
 -- stranger's right-click menu, in the add-on's submenu.
-row { id = "lf.dialogue topic", since = "1.4", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.dialogue topic", plan = "all", needs = "hand", run = function(t)
     local id, rowId, stranger = B.personId("hand"), t.case.id, B.personId("stranger")
     local seen = {}
     local function progress()
@@ -1240,7 +1242,7 @@ row { id = "lf.dialogue topic", since = "1.4", plan = "all", needs = "hand", run
     C.assist("topic", { companion = id, stranger = stranger })
 end }
 
-row { id = "lf.interactions (menu)", since = "1.3", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.interactions (menu)", plan = "all", needs = "hand", run = function(t)
     local id, rowId = B.personId("hand"), t.case.id
     B.hooks.interaction = function(clicked)
         if clicked == id then B.set(rowId, "pass", "Bench check ran for " .. clicked) end
@@ -1249,7 +1251,7 @@ row { id = "lf.interactions (menu)", since = "1.3", plan = "all", needs = "hand"
     C.assist("interaction", id)
 end }
 
-row { id = "lf.orders (menu)", since = "1.3", plan = "all", needs = "hand", run = function(t)
+row { id = "lf.orders (menu)", plan = "all", needs = "hand", run = function(t)
     local id, rowId = B.personId("hand"), t.case.id
     local order = B.id .. ":hold"
     B.held = { startCalls = 0 }
@@ -1284,7 +1286,7 @@ end }
 -- own to do: Living Fellows' own looting and shelving come first, so this can
 -- take a few minutes. Inside a camp, stay is camp duty and idle behaviors wait
 -- behind all camp work; there the hold order's run (row above) counts.
-row { id = "behavior runs a timed action", since = "1.4", plan = "all", needs = "hand", timeoutMs = 330000,
+row { id = "behavior runs a timed action", plan = "all", needs = "hand", timeoutMs = 330000,
     run = function(t)
     local id, rowId = B.personId("hand"), t.case.id
     -- The hold order (row above) replaces any order, stay included: let it
@@ -1339,7 +1341,7 @@ row { id = "behavior runs a timed action", since = "1.4", plan = "all", needs = 
     C.assist("scavenge", id)
 end }
 
-row { id = "camp job", since = "1.1", plan = "all", run = function(t)
+row { id = "camp job", plan = "all", run = function(t)
     local camp = lf.camp.get()
     if not camp or not camp.active then t.skip("no active camp: the bench job needs a camp with a resident on duty") end
     local rowId, kind = t.case.id, B.id .. ":look_around"
@@ -1363,7 +1365,7 @@ row { id = "camp job", since = "1.1", plan = "all", run = function(t)
     t.arm("waiting for a resident on duty to take the bench job (up to a few minutes)")
 end }
 
-row { id = "camp downtime", since = "1.1", plan = "all", run = function(t)
+row { id = "camp downtime", plan = "all", run = function(t)
     local camp = lf.camp.get()
     if not camp or not camp.active then t.skip("no active camp: the bench activity needs camp downtime") end
     local rowId, kind = t.case.id, B.id .. ":stretch"
@@ -1390,18 +1392,18 @@ end }
 
 -- Rows your own play fills in --------------------------------------------------
 
-row { id = "Quinn Bench (Folk menu)", since = "1.2",
+row { id = "Quinn Bench (Folk menu)",
     hint = "Find Quinn Bench (a Strange Folk in a kitchen) and pick Ask how the testing is going" }
 B.hooks.folk_menu = function(story)
     B.set("Quinn Bench (Folk menu)", "pass", "her menu choice ran at stage " .. tostring(story and story.stage))
 end
 
-row { id = "Bench supplies (search trip)", since = "1.2",
+row { id = "Bench supplies (search trip)",
     hint = "Send a search trip for Bench supplies" }
 
 -- Finish: the bench people go, the watch ends -----------------------------------
 
-row { id = "lf.places.unwatch", since = "1.4", plan = "finish", run = function(t)
+row { id = "lf.places.unwatch", plan = "finish", run = function(t)
     if not B.watch then t.skip("no watch set; Run all sets one") end
     local removed, why = lf.places.unwatch(B.watch)
     t.check(removed == true, "unwatch refused: " .. tostring(why))
@@ -1410,7 +1412,7 @@ row { id = "lf.places.unwatch", since = "1.4", plan = "finish", run = function(t
     t.note("the circle removed; a second unwatch refused")
 end }
 
-row { id = "lf.people.leave", since = "1.4", plan = "finish", needs = "stranger", timeoutMs = 30000, run = function(t)
+row { id = "lf.people.leave", plan = "finish", needs = "stranger", timeoutMs = 30000, run = function(t)
     local id = B.personId("stranger")
     C.refused(t, "an unknown person", "person_not_found", nil, lf.people.leave("sc-nobody"))
     local accepted, why = C.retry(t, 20000, { person_busy = true }, function() return lf.people.leave(id) end)
@@ -1418,7 +1420,7 @@ row { id = "lf.people.leave", since = "1.4", plan = "finish", needs = "stranger"
     t.note("the stranger is walking off; person.left comes when they are gone")
 end }
 
-row { id = "lf.companions.sendAway", since = "1.3", plan = "finish", needs = "hand", timeoutMs = 30000, run = function(t)
+row { id = "lf.companions.sendAway", plan = "finish", needs = "hand", timeoutMs = 30000, run = function(t)
     local id = B.personId("hand")
     C.refused(t, "a 200-byte reason", "send_away_invalid", "reason", lf.companions.sendAway(id, string.rep("x", 200)))
     C.refused(t, "an unknown companion", "companion_not_found", nil, lf.companions.sendAway("sc-nobody"))
@@ -1428,7 +1430,7 @@ row { id = "lf.companions.sendAway", since = "1.3", plan = "finish", needs = "ha
 end }
 
 -- Turns a companion spawned for it, so Avery is still sent away above.
-row { id = "lf.companions.zombify", since = "1.3", plan = "finish", needs = "player", risky = "zombify",
+row { id = "lf.companions.zombify", plan = "finish", needs = "player", risky = "zombify",
     riskyLabel = "Turn a bench companion into a zombie", timeoutMs = 180000, run = function(t)
     C.spawn(t, "turned", { key = "turned", how = "appear", recruited = true,
         identity = { forename = "Casey", surname = "Bench", gender = "female" } })
@@ -1447,13 +1449,13 @@ row { id = "lf.companions.zombify", since = "1.3", plan = "finish", needs = "pla
     t.note("Casey Bench joined, died and will rise; companion.died says zombified")
 end }
 
-row { id = "downtime priority", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "downtime priority", plan = "all", loadRow = true, run = function(t)
     C.loaded(t, "downtime.define")
     C.refusedAtLoad(t, "downtime.define:bad-priority", "downtime_definition_invalid", "priority")
     t.note("Bench: stretch is at high priority; a number is refused")
 end }
 
--- The API 1.4 notebook -------------------------------------------------------
+-- The notebook -------------------------------------------------------
 
 local function benchQuest()
     return { title = "Bench notebook entry", text = "A note for the test bench.",
@@ -1462,14 +1464,14 @@ local function benchQuest()
         canDrop = true, quiet = true }
 end
 
-row { id = "lf.quests.set", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.quests.set", plan = "all", loadRow = true, run = function(t)
     lf.quests.remove("bench-entry")
     local accepted, why = lf.quests.set("bench-entry", benchQuest())
     t.check(accepted, "could not write the bench entry: " .. tostring(why))
     C.refused(t, "an entry without a title", "quest_invalid", "entry.title", lf.quests.set("bench-bad", {}))
 end }
 
-row { id = "lf.quests.get and list", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.quests.get and list", plan = "all", loadRow = true, run = function(t)
     local entry = lf.quests.get("bench-entry")
     t.check(entry and entry.name == "bench-entry" and entry.state == "open" and entry.title == "Bench notebook entry"
         and entry.text == "A note for the test bench." and entry.giver == "The bench"
@@ -1482,7 +1484,7 @@ row { id = "lf.quests.get and list", since = "1.4", plan = "all", loadRow = true
     t.check(found and not lf2.quests.get("bench-entry"), "the entry is missing or visible to the other add-on")
 end }
 
-row { id = "lf.quests.set (step)", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.quests.set (step)", plan = "all", loadRow = true, run = function(t)
     local updated = benchQuest()
     updated.steps[1].done = true
     t.check(lf.quests.set("bench-entry", updated), "could not tick the first step")
@@ -1490,7 +1492,7 @@ row { id = "lf.quests.set (step)", since = "1.4", plan = "all", loadRow = true, 
     t.check(entry and entry.steps[1].done, "the first step is still open")
 end }
 
-row { id = "lf.quests.finish", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.quests.finish", plan = "all", loadRow = true, run = function(t)
     lf.quests.remove("bench-failed")
     t.check(lf.quests.set("bench-failed", { title = "A missed meeting", quiet = true }), "could not write the second entry")
     t.check(lf.quests.finish("bench-entry") and lf.quests.finish("bench-failed", "failed"), "could not finish both entries")
@@ -1498,12 +1500,12 @@ row { id = "lf.quests.finish", since = "1.4", plan = "all", loadRow = true, run 
     t.check(done and done.state == "done" and failed and failed.state == "failed", "the endings did not read back")
 end }
 
-row { id = "lf.quests.remove", since = "1.4", plan = "all", loadRow = true, run = function(t)
+row { id = "lf.quests.remove", plan = "all", loadRow = true, run = function(t)
     t.check(lf.quests.remove("bench-failed"), "could not remove the failed entry")
     C.refused(t, "the removed entry", "quest_not_found", nil, lf.quests.get("bench-failed"))
 end }
 
-row { id = "let go of a notebook entry", since = "1.4", plan = "all",
+row { id = "let go of a notebook entry", plan = "all",
     hint = "Open More > Notebook and let go of the bench's spare note.", run = function(t)
     local name, rowId = "bench-drop", t.case.id
     lf.quests.remove(name)
@@ -1521,16 +1523,17 @@ row { id = "let go of a notebook entry", since = "1.4", plan = "all",
     C.assist("notebook", name)
 end }
 
-row { id = "API.supports(\"1.4\") published", since = "1.4", plan = "all", loadRow = true, run = function(t)
-    t.check(API.version == "1.4", "API.supports(1.4) is true but API.version is " .. tostring(API.version))
-    t.note("API 1.4 is published")
+row { id = "API.supports(\"1.0\") published", plan = "all", loadRow = true, run = function(t)
+    t.check(API.version == "1.0" and API.supports(API.version) == true,
+        "expected API 1.0, got " .. tostring(API.version))
+    t.note("API 1.0 is published")
 end }
 
 -- One row per event -----------------------------------------------------------
 
 for _, name in ipairs(B.eventOrder) do
     local spec = B.eventSpec[name]
-    row { id = "event " .. name, since = spec.since, kind = "event", hint = spec.hint }
+    row { id = "event " .. name, kind = "event", hint = spec.hint }
 end
 B.always[#B.always + 1] = { event = "trip.departed", fn = function(payload)
     if payload.category == B.id .. ":bench_supplies" then

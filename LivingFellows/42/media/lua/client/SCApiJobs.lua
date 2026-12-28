@@ -195,12 +195,12 @@ local function say(owner, actor, topic)
     return false
 end
 
-local function plannedTarget(base, value, allowEmote)
+local function plannedTarget(base, value)
     if type(value) ~= "table" or getmetatable(value) ~= nil then return nil, "job_plan_invalid" end
     if type(value.target) ~= "table" then return nil, "job_plan_target_invalid" end
     local payload = Host.copyData(value.target, payloadLimits)
     if not payload then return nil, "job_plan_target_invalid" end
-    local copied, reason = steps.copyPlan(value.steps, allowEmote)
+    local copied, reason = steps.copyPlan(value.steps)
     if not copied then return nil, workRefusal[reason] or reason end
     local point = base.core
     for _, step in ipairs(copied) do
@@ -223,7 +223,7 @@ local function planOne(now, performance)
         entry.nextPlanAt = now + entry.intervalMs
         local okay, planned = Host.guard(entry.record, "jobs", "plan." .. entry.kind, entry.plan, snapshot)
         if okay and planned ~= nil then
-            local target = plannedTarget(base, planned, Host.isPublic14(entry.record))
+            local target = plannedTarget(base, planned)
             if target and camp.active() == base then
                 camp.enqueueJob({ type = entry.kind, target = target })
             end

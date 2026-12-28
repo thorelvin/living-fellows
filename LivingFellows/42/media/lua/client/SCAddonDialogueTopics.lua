@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Add-on conversation topics (API 1.4, 0.27.461). A companion's Talk tab
+-- Add-on conversation topics (0.27.461). A companion's Talk tab
 -- lists them after LF's own choices under the topic each names; the
 -- right-click menu of an add-on's own strangers and Folk lists them in that
 -- add-on's submenu. A topic that cannot open now is greyed with the reason.
@@ -76,7 +76,7 @@ local function openFromMenu(id, owner, name)
 end
 
 -- The right-click menu of a stranger or Folk: in the add-on's own submenu,
--- after its 1.3 interactions.
+-- after its interactions.
 function Topics.renderMenu(menu, row)
     if not row or type(row.id) ~= "string" or not SC.ContextMenu then return end
     for _, topic in ipairs(SC.AddonDialogue.topics(row.id, "menu")) do

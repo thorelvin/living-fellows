@@ -4,7 +4,7 @@
 -- add-on that reaches for Nora at every point. whole: from her arrival to the
 -- end. stage: up to the walk back, then saves with the escort under way. resume:
 -- loads that clone (-SeedSave) and finishes the story. With a save from an older
--- release as -SeedSave, whole is the upgrade check before API 1.4 is published.
+-- release as -SeedSave, whole is the upgrade check before API 1.0 is published.
 require "SCApiBenchProbe"
 
 local Probe = {}
@@ -33,7 +33,7 @@ end
 local rival, spoken, thoughts, endings = nil, {}, {}, {}
 if (configured("turnoff_mode") or "") ~= "" then
     local SC = LivingFellows
-    rival = SC.API.addon({ id = "live.rival", name = "Turnoff probe rival", version = "1", api = "1.4" })
+    rival = SC.API.addon({ id = "live.rival", name = "Turnoff probe rival", version = "1", api = "1.0" })
     -- Pass-through observers: what was really said, thought and ended.
     local say, think, ended = SC.GameplayUtil.say, SC.AddonPlayer.sceneThought, SC.Lifecycle.publishSceneFinished
     SC.GameplayUtil.say = function(actor, line, ...)

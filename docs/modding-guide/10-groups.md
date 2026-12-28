@@ -18,7 +18,7 @@ Follow the [writing rules](../api/style.md) for the group's label, names and lin
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf, reason = API.addon {
-    id = "yourname.price-house", name = "The Price Household", version = "1.0", api = "1.4",
+    id = "yourname.price-house", name = "The Price Household", version = "1.0", api = "1.0",
 }
 if not lf then return print("[House] " .. tostring(reason)) end
 
@@ -56,7 +56,7 @@ Set the coordinates inside a building. With households enabled, the group can fi
 local API = require "LivingFellowsAPI"
 if not API then return end
 local lf = assert(API.addon {
-    id = "yourname.manual-family", name = "A Home for the Prices", version = "1.0", api = "1.4",
+    id = "yourname.manual-family", name = "A Home for the Prices", version = "1.0", api = "1.0",
 })
 
 assert(lf.groups.define {

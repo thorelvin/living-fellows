@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 (0.27.477): the real Support page shows the add-on list between
+-- API 1.0 (0.27.477): the real Support page shows the add-on list between
 -- the health lines and the buttons, and nothing without add-ons.
 (function()
 local SC, F = LivingFellows, BasePolicyFixture
@@ -25,7 +25,7 @@ local plain, words = build({})
 assert(words:find("UI_SC_Support_ActionSupervisor UI_SC_Support_Actions", 1, true)
     and not words:find("UI_SC_Addons", 1, true), "no add-ons, no section: " .. words)
 local taller
-taller, words = build({ { id = "a.b", name = "Old Friends", version = "1.0", api = "1.4", state = "working", parts = {} } })
+taller, words = build({ { id = "a.b", name = "Old Friends", version = "1.0", api = "1.0", state = "working", parts = {} } })
 assert(taller == plain + 24 and words:find("UI_SC_Support_ActionSupervisor UI_SC_Addons_Heading ", 1, true)
     and words:find("UI_SC_Support_Actions", 1, true) > words:find("Old Friends 1.0", 1, true),
     "the list stands before the buttons and moves them down: " .. words)

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.places: watched spots and place words (SCPlaces), one-time
+-- lf.places: watched spots and place words (SCPlaces), one-time
 -- zombie clearing (SCPlaceClearing) and protected buildings
 -- (SCPlaceProtection).
 local SC = LivingFellows
@@ -8,7 +8,7 @@ local Api = {}
 SC.ApiPlaces = Api
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "places")
+    return Host.isActive(record) and not Host.disabledReason(record, "places")
 end
 
 function Api.warmStreets()

@@ -66,9 +66,9 @@ assert(author.downtime.define({
     end,
 }))
 labelInput.translate = "UI_Test_ChangedAfterAdmission"
--- Three more by an API 1.4 add-on, one at each priority (0.27.477).
+-- Three more by an API 1.0 add-on, one at each priority (0.27.477).
 local wanted = {}
-local levels = assert(API.addon({ id = "level.downtime", name = "Levels", version = "1", api = "1.4" }))
+local levels = assert(API.addon({ id = "level.downtime", name = "Levels", version = "1", api = "1.0" }))
 for _, priority in ipairs({ "low", "normal", "high" }) do
     assert(levels.downtime.define({
         name = priority, label = "Level " .. priority, family = "habits", place = "seat", pose = "work_hands",

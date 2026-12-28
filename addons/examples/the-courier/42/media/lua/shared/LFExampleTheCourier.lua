@@ -3,13 +3,13 @@
 -- stranger in once, talk, keep a notebook entry, swap items exactly once,
 -- and send a companion to a place.
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.4") then return end
+if not API or not API.supports("1.0") then return end
 
 local lf, reason = API.addon {
     id = "example.courier",
     name = "The Courier",
     version = "1.0.0",
-    api = "1.4",
+    api = "1.0",
 }
 if not lf then
     print("[The Courier] " .. tostring(reason))

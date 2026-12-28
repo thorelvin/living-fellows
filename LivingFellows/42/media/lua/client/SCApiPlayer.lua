@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.player.think and lf.player.hurt (SCAddonPlayer), for add-on
+-- lf.player.think and lf.player.hurt (SCAddonPlayer), for add-on
 -- encounters that warn the player first and never kill them.
 local SC = LivingFellows
 local Host = SC.ApiHost
@@ -7,7 +7,7 @@ local Api = {}
 SC.ApiPlayer = Api
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "player")
+    return Host.isActive(record) and not Host.disabledReason(record, "player")
 end
 
 local function answer(record, result, reason, path, rule)

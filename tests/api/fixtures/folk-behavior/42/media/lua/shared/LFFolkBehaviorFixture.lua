@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local api = require "LivingFellowsAPI"
 local addon = assert(api.addon {
-    id = "fixture.folk-behavior", name = "Folk Behavior Fixture", version = "1.0.0", api = "1.2",
+    id = "fixture.folk-behavior", name = "Folk Behavior Fixture", version = "1.0.0", api = "1.0",
 })
 local calls = { enabled = 0, choose = 0, recruit = 0, allowed = true }
 FolkBehaviorFixture = calls
@@ -27,10 +27,13 @@ SCBridge.addonLocaleText = function(key)
     return english[key]
 end
 
-local function inspect(story, context)
+local function inspect(story, context, person)
     assert(type(story) == "table" and getmetatable(story) == nil
         and type(story.stage) == "string", "story snapshot")
-    for key in pairs(story) do assert(key == "stage", "private story field: " .. key) end
+    assert(story.person == person, "wrong recruitment person")
+    for key in pairs(story) do
+        assert(key == "stage" or (person and key == "person"), "private story field: " .. key)
+    end
     if context == nil then return end
     assert(getmetatable(context) == nil and context.near == true and context.day == 3
         and context.hour == 13.5 and context.standing == "wary", "interaction context")
@@ -66,7 +69,7 @@ assert(addon.folk.define {
         end },
     },
     canRecruit = function(story)
-        inspect(story)
+        inspect(story, nil, "sc-u2-folk-actor")
         calls.recruit = calls.recruit + 1
         local accepted = story.stage == "traded"
         story.stage = "recruit mutation"
@@ -90,6 +93,9 @@ for _, row in ipairs({
         identity = { forename = identity.forename, surname = identity.surname, gender = identity.gender,
             personality = row[1] == "pace" and "cautious" or nil },
         appearance = { outfit = "Farmer" },
-        canRecruit = row[1] == "pace" and function() return true end or nil,
+        canRecruit = row[1] == "pace" and function(story)
+            inspect(story, nil, "sc-u2-folk-orphan")
+            return true
+        end or nil,
     })
 end

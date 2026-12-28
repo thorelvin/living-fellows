@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local W, SC = LFPlaceTest, LivingFellows
-local addon, other, old = W.addon("places.family"), W.addon("places.neighbour"), W.addon("places.legacy", "1.3")
+local addon, other = W.addon("places.family"), W.addon("places.neighbour")
 local moving = W.addon("places.relocating")
 local identity = { forename = "Jo", surname = "Price", gender = "female" }
 local members = { { identity = identity }, { identity = { gender = "male" } } }
@@ -90,7 +90,6 @@ request.how = "walk_in"
 handle, why, path = addon.people.spawn(request)
 assert(not handle and why == "spawn_invalid" and path == "at")
 request.how = "appear"
-assert(not old.people.spawn(request), "API 1.3 accepted a building arrival")
 W.unloaded = true
 handle, why, path = addon.people.spawn(request)
 assert(not handle and why == "square_unavailable" and path == "at")

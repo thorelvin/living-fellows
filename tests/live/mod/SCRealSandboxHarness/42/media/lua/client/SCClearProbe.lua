@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable clone only. API 1.4 zombie clearing on the real map. When the
--- run's config asks for this probe, a test add-on registers on 1.4
+-- Disposable clone only. API 1.0 zombie clearing on the real map. When the
+-- run's config asks for this probe, a test add-on registers on 1.0
 -- as the game loads. The harness puts zombies around the player on squares the
 -- player can and cannot see, clears a 10 m circle, and checks against every
 -- decision the pass made: each removed zombie was clearable, each one left was
@@ -31,9 +31,9 @@ end
 local addon, registerFailure
 if configured("clear_probe") == "true" then
     local SC = LivingFellows
-    if SC and SC.API and SC.API.supports("1.4") then
+    if SC and SC.API and SC.API.supports("1.0") then
         local okay, value, reason = pcall(SC.API.addon,
-            { id = "live.probe", name = "Live probe", version = "1", api = "1.4" })
+            { id = "live.probe", name = "Live probe", version = "1", api = "1.0" })
         addon = okay and value or nil
         registerFailure = okay and reason or value
     else

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q4e through the public facade, before 1.4 is published:
+-- API 1.0 step Q4e through the public facade, with all calls available:
 -- lf.places.clear / clearStatus with the owner-only clear.finished event.
 -- The real SCSpawnSafety pass runs over a fake world: squares with moving
 -- object lists, zombies that can be seen, chase, die or refuse removal.
@@ -89,22 +89,18 @@ local function goneCount(list)
     return count
 end
 
--- Add-ons: five on 1.4, one on 1.3.
+-- Add-ons: five with the same API.
 local addons = {}
 for index = 1, 5 do
-    addons[index] = assert(API.addon({ id = "cl.a" .. index, name = "Clear " .. index, version = "1", api = "1.4" }))
+    addons[index] = assert(API.addon({ id = "cl.a" .. index, name = "Clear " .. index, version = "1", api = "1.0" }))
 end
 local one, two = addons[1], addons[2]
-local old = assert(API.addon({ id = "cl.old", name = "Clear old", version = "1", api = "1.3" }))
 check(type(one.places.clear) == "function" and type(one.places.clearStatus) == "function"
-    and type(one.places.watch) == "function", "a 1.4 add-on has lf.places.clear and clearStatus beside watch")
-check(old.places == nil, "a 1.3 add-on has no lf.places")
+    and type(one.places.watch) == "function", "a 1.0 add-on has lf.places.clear and clearStatus beside watch")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("clear.finished", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("clear.finished", function(data) heardTwo[#heardTwo + 1] = data end),
-    "a 1.4 add-on can listen to clear.finished")
-local oldListens, oldReason = old.events.on("clear.finished", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "a 1.0 add-on can listen to clear.finished")
 
 SC.State = SC.State or {}
 SC.State.active = false

@@ -44,8 +44,8 @@ end
 
 local copyIdCheck = SC.Registry.isValidId
 SC.Registry.isValidId = copyIdCheck or function(id) return F.records[id] ~= nil end
-Host.views.readCompanion = function(id, public14)
-    if nora.recruited and not Escort.isEscorted(nora) then return Host.views.readPerson(id, public14) end
+Host.views.readCompanion = function(id)
+    if nora.recruited and not Escort.isEscorted(nora) then return Host.views.readPerson(id) end
 end
 SC.PeopleStrangers.leave = function(owner, id)
     assert(owner == F.owner and id == NORA and not nora.recruited and not SC.AddonDialogue.current(),

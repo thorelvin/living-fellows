@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.dialogue: conversations defined at file load
+-- lf.dialogue: conversations defined at file load
 -- (SCApiDialogueDefinitions) and run by SCAddonDialogue.
 local SC = LivingFellows
 local Host = SC.ApiHost
@@ -7,7 +7,7 @@ local Api = {}
 SC.ApiDialogue = Api
 
 local function active(record)
-    return Host.isPublic14(record) and Host.isActive(record) and not Host.disabledReason(record, "dialogue")
+    return Host.isActive(record) and not Host.disabledReason(record, "dialogue")
 end
 
 -- The add-on's checks and choice code run in its guard: five errors

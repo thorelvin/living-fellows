@@ -5,7 +5,7 @@ LFDefinitionStatusFixture = F
 
 local function addon(id, name, version)
     return assert(API.addon { id = "fixture." .. id, name = name or "Definition status",
-        version = "1", api = version or "1.4" })
+        version = "1", api = version or "1.0" })
 end
 
 local function nothing() end
@@ -136,8 +136,8 @@ assert(F.failedSave.voice.define("greeting", { common = { "All right, then." } }
 assert(F.failedSave.save.section { depth = 1, entries = 8, capture = function() return {} end,
     restore = function() return false end })
 
-F.legacy = addon("f-definition-legacy", nil, "1.3")
-assert(F.legacy.definitions == nil)
+F.legacy = addon("f-definition-legacy", nil, "1.0")
+assert(type(F.legacy.definitions.list) == "function")
 assert(F.legacy.events.on("game.ready", function(payload) F.legacyReady = payload end))
 assert(F.legacy.jobs.define(job("good")))
 assert(F.legacy.jobs.define(job("bad", missing)))

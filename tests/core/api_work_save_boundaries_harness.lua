@@ -89,7 +89,7 @@ SC.NativeActions.cancelVisualOwned = function(actor, visual)
 end
 
 local jobKind, activityKind = "example.save:patrol", "example.save:whittle"
-local author = assert(API.addon({ id = "example.save", name = "Work save fixture", version = "1", api = "1.1" }))
+local author = assert(API.addon({ id = "example.save", name = "Work save fixture", version = "1", api = "1.0" }))
 local callbacks, jobEvents, activityEvents, tasks = {}, {}, {}, {}
 assert(author.jobs.define({
     name = "patrol", label = "Patrol", affinity = { generalist = 25 }, plan = function() end,

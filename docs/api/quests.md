@@ -7,7 +7,7 @@ Use the Notebook for things the player should remember. Write an entry from `gam
 ```lua
 local API = require "LivingFellowsAPI"
 local lf = assert(API.addon {
-    id = "example.quests", name = "Check the Shed", version = "1.0", api = "1.4",
+    id = "example.quests", name = "Check the Shed", version = "1.0", api = "1.0",
 })
 
 local progress = assert(lf.save.data({ noted = false }))
@@ -30,4 +30,4 @@ Each add-on can keep ten open and twenty recent ended entries. The Notebook hold
 
 [The Courier](../../addons/examples/the-courier) saves a map pin, ticks the Notebook steps as the story moves and records how it ended.
 
-[Complete kit fixture](../../tests/api/fixtures/1.4/quests/42/media/lua/shared/LFGuideQuests.lua) · [API reference](reference.md)
+[Complete kit fixture](../../tests/api/fixtures/guide/quests/42/media/lua/shared/LFGuideQuests.lua) · [API reference](reference.md)

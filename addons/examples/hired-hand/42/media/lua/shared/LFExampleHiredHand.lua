@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.3") then return end
+if not API or not API.supports("1.0") then return end
 
 local owner, key = "example.hired-hand", "nora_pike"
-local lf, reason = API.addon { id = owner, name = "Hired Hand", version = "1.0.0", api = "1.3" }
+local lf, reason = API.addon { id = owner, name = "Hired Hand", version = "1.0.0", api = "1.0" }
 if not lf then
     print("[LF Hired Hand] " .. tostring(reason))
     return

@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: MIT
 local API = require "LivingFellowsAPI"
-if not API or not API.supports("1.4") then return end
+if not API or not API.supports("1.0") then return end
 
 local lf = assert(API.addon {
-    id = "example.turnoff", name = "The Turnoff", version = "1.0.0", api = "1.4",
+    id = "example.turnoff", name = "The Turnoff", version = "1.0.0", api = "1.0",
 })
 local NORA, QUEST, RADIUS = "nora", "turnoff", 4
 local story = assert(lf.save.data { stage = "waiting", nextBeat = 1, attempts = 0 })

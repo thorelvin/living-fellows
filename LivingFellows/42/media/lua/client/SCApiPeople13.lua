@@ -30,12 +30,12 @@ local spawnRules = {
     canRecruit = "must be a function on a stranger request",
     greeting = "must be one of the add-on's registered dialogue topics on a stranger request",
     refusal = "must be one of the add-on's registered dialogue topics on a stranger request",
-    relationship = "must give trust, bond or both as whole numbers from 0 to 50, with API 1.4",
-    clear = "must be a number of meters from 1 to 30, with API 1.4",
+    relationship = "must give trust, bond or both as whole numbers from 0 to 50",
+    clear = "must be a number of meters from 1 to 30",
 }
 
 local function active(record, surface)
-    return Host.isPublic13(record) and Host.isActive(record) and not Host.disabledReason(record, surface)
+    return Host.isActive(record) and not Host.disabledReason(record, surface)
 end
 
 local function recruitmentCallback(record, callback)
@@ -70,11 +70,6 @@ function People.spawn(record, value)
         return spawnFailure(record, "spawn_invalid", "request")
     end
     if value.owner ~= nil then return spawnFailure(record, "spawn_invalid", "owner") end
-    for _, field in ipairs({ "relationship", "clear" }) do
-        if value[field] ~= nil and not Host.isPublic14(record) then
-            return spawnFailure(record, "spawn_invalid", field)
-        end
-    end
     local request = { owner = record.id }
     for field, entry in pairs(value) do request[field] = entry end
     for _, option in ipairs({ "greeting", "refusal" }) do
@@ -86,7 +81,7 @@ function People.spawn(record, value)
     if type(value.canRecruit) == "function" then
         request.canRecruit = recruitmentCallback(record, value.canRecruit)
     end
-    local handle, reason, path = SC.People.spawn(request, nil, true, Host.isPublic14(record) and record.id or nil)
+    local handle, reason, path = SC.People.spawn(request, nil, true, record.id)
     if handle then return handle end
     return spawnFailure(record, reason, path)
 end
@@ -149,12 +144,12 @@ function People.find(record, key)
 end
 
 function People.get(record, id)
-    if active(record, "people") and Host.views then return Host.views.readPerson(id, Host.isPublic14(record)) end
+    if active(record, "people") and Host.views then return Host.views.readPerson(id) end
 end
 
 function People.adjust(record, id, changes)
     if not active(record, "companions") or not SC.CompanionAdjust then return nil, "api_unavailable" end
-    local measured, reason, path, rule = SC.CompanionAdjust.adjust(id, changes, Host.isPublic14(record))
+    local measured, reason, path, rule = SC.CompanionAdjust.adjust(id, changes)
     if measured then return measured end
     return fieldFailure(record, nil, reason, path, rule)
 end

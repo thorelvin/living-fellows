@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 steps Q4a and Q4b through the public facade, before 1.4 is
--- published: lf.companions.moveTo / moveStatus / stopMove with routes and the
+-- API 1.0 steps Q4a and Q4b through the public facade, in the release:
+-- lf.companions.moveTo / moveStatus / stopMove with routes and the
 -- owner-only move.reached and move.finished events, lf.companions.order for
 -- LF's built-in orders, and lf.companions.emote.
 -- SCCommands is a fake here: it only counts commands and serials. The real
@@ -109,30 +109,23 @@ SC.Commands = {
 }
 local function last() return issued[#issued] end
 
--- Add-ons: two on 1.4, one on 1.3.
-local one = assert(API.addon({ id = "cc.one", name = "Control one", version = "1", api = "1.4" }))
-local two = assert(API.addon({ id = "cc.two", name = "Control two", version = "1", api = "1.4" }))
-local three = assert(API.addon({ id = "cc.three", name = "Control three", version = "1", api = "1.4" }))
-local old = assert(API.addon({ id = "cc.old", name = "Control old", version = "1", api = "1.3" }))
+-- Add-ons: two with the same API.
+local one = assert(API.addon({ id = "cc.one", name = "Control one", version = "1", api = "1.0" }))
+local two = assert(API.addon({ id = "cc.two", name = "Control two", version = "1", api = "1.0" }))
+local three = assert(API.addon({ id = "cc.three", name = "Control three", version = "1", api = "1.0" }))
 check(type(one.companions.moveTo) == "function" and type(one.companions.moveStatus) == "function"
     and type(one.companions.stopMove) == "function"
     and type(one.companions.order) == "function" and type(one.companions.emote) == "function",
-    "a 1.4 add-on has moveTo, moveStatus, order and emote")
-check(old.companions.moveTo == nil and old.companions.stopMove == nil and old.companions.order == nil
-    and old.companions.emote == nil
-    and type(old.companions.get) == "function", "a 1.3 add-on keeps only the 1.3 companion calls")
+    "a 1.0 add-on has moveTo, moveStatus, order and emote")
+check(type(one.companions.get) == "function", "companions.get remains available")
 local heardOne, heardTwo = {}, {}
 check(one.events.on("move.finished", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("move.finished", function(data) heardTwo[#heardTwo + 1] = data end),
-    "a 1.4 add-on can listen to move.finished")
-local oldListens, oldReason = old.events.on("move.finished", function() error("1.3 heard 1.4") end)
-check(not oldListens and oldReason == "event_not_public", "a 1.3 add-on cannot listen to it")
+    "a 1.0 add-on can listen to move.finished")
 local reachedOne, reachedTwo = {}, {}
 check(one.events.on("move.reached", function(data) reachedOne[#reachedOne + 1] = data end)
     and two.events.on("move.reached", function(data) reachedTwo[#reachedTwo + 1] = data end),
-    "a 1.4 add-on can listen to move.reached")
-local oldReached, oldReachedWhy = old.events.on("move.reached", function() error("1.3 heard 1.4") end)
-check(not oldReached and oldReachedWhy == "event_not_public", "a 1.3 add-on cannot listen to move.reached")
+    "a 1.0 add-on can listen to move.reached")
 
 SC.State = SC.State or {}
 SC.State.active = false

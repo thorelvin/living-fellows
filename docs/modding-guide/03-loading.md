@@ -12,7 +12,7 @@ When a call that does something is refused, its first return is `nil` or `false`
 
 Living Fellows seals registration during `OnInitGlobalModData`, after the Lua folders have loaded. It binds queued definitions in add-on ID order. A queued definition may still be refused, for example if it refers to missing text.
 
-Living Fellows restores saved data before it sends [`game.ready`](18-reference.md#gameready). Start world actions in that listener or later. With API 1.4, read `lf.definitions.list()` there to check what bound. A ready conversation can still report a refusal for its Talk topic.
+Living Fellows restores saved data before it sends [`game.ready`](18-reference.md#gameready). Start world actions in that listener or later. Read `lf.definitions.list()` there to check what bound. A ready conversation can still report a refusal for its Talk topic.
 
 ## What lasts
 
