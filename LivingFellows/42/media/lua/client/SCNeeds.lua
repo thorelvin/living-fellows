@@ -803,6 +803,8 @@ function Needs.assess(actor, runtime)
     -- foods. Do not release duty after the first bite drops below the 70%
     -- admission threshold. Orders/travel still own whether eating is allowed.
     local hungerThreshold = U().config("needsHungerThreshold") or 0.70
+    local hungerUrgent = hunger >= (U().config("needsHungerEmergency") or 0.82)
+    if not hungerUrgent then state.lastStarvingReportAt = nil end
     local commands = needsCommands(actor)
     local atBase = commands.order == "base_duty" and not commands.expeditionMember
         and not commands.expeditionMoving and SC.BaseLife
@@ -821,9 +823,9 @@ function Needs.assess(actor, runtime)
             or (state.thirstSupplyMissing == true and thirst >= (U().config("needsThirstThreshold") or 0.48)),
         hungry = hunger >= hungerThreshold or state.baseMeal == true,
         thirsty = thirst >= (U().config("needsThirstThreshold") or 0.48),
-        emergency = hunger >= (U().config("needsHungerEmergency") or 0.82)
+        emergency = hungerUrgent
             or thirst >= (U().config("needsThirstEmergency") or 0.75),
-        hungerEmergency = hunger >= (U().config("needsHungerEmergency") or 0.82),
+        hungerEmergency = hungerUrgent,
         thirstEmergency = thirst >= (U().config("needsThirstEmergency") or 0.75),
         exhausted = fatigue >= (U().config("needsFatigueEmergency") or 0.82),
         active = active or state.pee ~= nil,
@@ -955,8 +957,9 @@ local function consumableFor(actor, predicate)
     end
 end
 
-local function carriedFoodFor(actor, emergency)
+local function carriedFoodFor(actor, emergency, rejected, current)
     return consumableFor(actor, function(item)
+        if rejected and current < (rejected[item] or 0) then return false end
         local tier = Needs.foodTier(item)
         return tier ~= nil and (tier < 3 or emergency)
     end)
@@ -1660,10 +1663,13 @@ local function fetchFromCamp(actor, key, predicate, snapshot, searchOptions)
     if not SC.Encounter or type(SC.Encounter.takePlayerSupply) ~= "function" then
         return false, "camp_storage_unavailable"
     end
-    local options={origin=actor,snapshot=snapshot,moveMode="walk"}
+    -- Unreadable markers cannot supply this meal or drink. Camp jobs still
+    -- wait for those markers to become readable before declaring a shortage.
+    local options={origin=actor,snapshot=snapshot,moveMode="walk",skipUnresolvedMarkedStorage=true}
     if key=="needs_water" then
         local atHome=SC.BaseLife and SC.BaseLife.isInside and SC.BaseLife.isInside(actor)==true
         options.markedOnly=atHome
+        options.completeSearch=atHome
         options.campFloors=atHome and not (searchOptions and searchOptions.radius)
         options.preferredCategories={"water"}
     end
@@ -1674,13 +1680,20 @@ end
 
 local function feed(actor,player,state,assessment,snapshot,scope,options,commands)
     local emergency=hungerEmergency(assessment)
+    local current=U().nowMs()
     local carried,pending=firstInventoryItem(actor,emergency and "emergency_food" or "food",
-        carriedFoodFor(actor,emergency))
+        carriedFoodFor(actor,emergency,state.foodRejected,current))
     if pending then return true,"carried_food_scan_pending" end
     local carriedTier=carried and Needs.foodTier(carried)
     local function consume()
+        state.foodSearchSince=nil
         local accepted,why=eat(actor,carried,assessment.hunger)
-        if accepted then state.foodTier,state.foodRetryAt=nil,nil end
+        if accepted then
+            state.foodTier,state.foodRetryAt,state.lastStarvingReportAt=nil,nil,nil
+        else
+            state.foodRejected=state.foodRejected or setmetatable({}, {__mode="k"})
+            state.foodRejected[carried]=current+10000
+        end
         return accepted,why
     end
     if carriedTier==1 then return consume() end
@@ -1692,15 +1705,15 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
         if carried then return consume() end
         return false,"trip_food_unavailable"
     end
-    if U().nowMs()<(state.foodRetryAt or 0) then
-        if carried and carriedTier<3 then return consume() end
+    if current<(state.foodRetryAt or 0) then
+        if carried then return consume() end
         return false,"safe_food_unavailable"
     end
     local tier=state.foodTier or 1
     if carriedTier and carriedTier<=tier then return consume() end
     local maxTier=emergency and 3 or 2
     if tier>maxTier then
-        state.foodTier,state.foodRetryAt=nil,U().nowMs()+10000
+        state.foodTier,state.foodRetryAt=nil,current+10000
         return false,"safe_food_unavailable"
     end
     local wanted=consumableFor(actor,function(item) return Needs.foodTier(item)==tier end)
@@ -1711,16 +1724,60 @@ local function feed(actor,player,state,assessment,snapshot,scope,options,command
         preferredCategories=tier==1 and {"fresh_food","food"} or {"food","fresh_food"}}
     if scope then search.origin,search.radius=scope.origin,scope.radius end
     if not atHome and not scope then search.radius=6 end
-    local fetched,why,status=fetchFromCamp(actor,"needs_food_"..tier,wanted,snapshot,search)
+    local fetched,why,status,phase=fetchFromCamp(actor,"needs_food_"..tier,wanted,snapshot,search)
+    if carried and (phase=="searching" or status=="error") then
+        if not state.foodSearchSince or current<state.foodSearchSince then state.foodSearchSince=current end
+        -- Give preferred food a reservation interval to become accessible.
+        -- Only emergency hunger makes carried bait and condiments eligible.
+        if current-state.foodSearchSince>=(U().config("campStorageReservationMs") or 20000) then return consume() end
+    else
+        state.foodSearchSince=nil
+    end
     if fetched then return true,why end
-    -- Missing and unreachable better food may advance the preference. An
-    -- unfinished scan or a reserved fridge never licenses eating bait.
+    -- Advance the storage search only after a completed miss. Absent a usable
+    -- carried fallback, unfinished scans and held food stay on the same tier.
     if status=="missing" then
         state.foodTier=tier+1
         return true,"finding_preferred_food"
     end
     if status=="error" then return true,"finding_reachable_food" end
     return false,why
+end
+
+local function starvationDetail(reader, ...)
+    if type(reader) ~= "function" then return nil end
+    local ok, value = pcall(reader, ...)
+    if ok then return value end
+end
+
+local function reportStarving(actor, state, assessment, reason)
+    if reason ~= "safe_food_unavailable" and reason ~= "camp_storage_unavailable"
+        and reason ~= "trip_food_unavailable" then return end
+    if not hungerEmergency(assessment) then return end
+    local report = SC.Diagnostics and SC.Diagnostics.report
+    if type(report) ~= "function" then return end
+    local current = U().nowMs()
+    if state.lastStarvingReportAt and current - state.lastStarvingReportAt < 600000 then return end
+    local id = starvationDetail(U().idOf, actor)
+    if id == nil then return end
+
+    local body = U().call(actor, "getBodyDamage")
+    local health = tonumber((U().call(body, "getOverallBodyHealth")))
+    local healthText = health and health > -math.huge and health < math.huge
+        and string.format("%.0f", health) or "unknown"
+    local base = SC.BaseLife or {}
+    local atCamp = starvationDetail(base.isInside, actor) == true
+    local rows = starvationDetail(base.storageRows, nil, true)
+    local count = type(rows) == "table" and #rows or 0
+    local unreadable = 0
+    for index = 1, math.min(count, 64) do
+        if not starvationDetail(base.resolveContainer, rows[index]) then unreadable = unreadable + 1 end
+    end
+    local message = string.format("hungry and no food found: hunger %.2f, health %s, at camp %s, reason %s, marked storage %s, not readable %d",
+        assessment.hunger, healthText, atCamp and "yes" or "no", reason,
+        count > 64 and "64+" or tostring(count), unreadable)
+    state.lastStarvingReportAt = current
+    pcall(report, "starving", id, message)
 end
 
 function Needs.update(actor, player, runtime, options)
@@ -1780,8 +1837,14 @@ function Needs.update(actor, player, runtime, options)
     -- Returning here left one that was thirsty and hungry starving beside its
     -- own food whenever no clean water (or no reachable sink) was in range.
     local thirstReason
+    -- Food and water share a withdrawal slot. Do not replace a real meal
+    -- between its pickup animation and the verified inventory transfer.
+    local finishingMeal = state.foodPending and assessment.hungry
+        and (not thirstEmergency(assessment) or (routine or hungerEmergency(assessment))
+            and SC.Encounter and SC.Encounter.hasReservedMeal
+            and SC.Encounter.hasReservedMeal(actor,state.foodTier))
     if assessment.thirsty and (routine or thirstEmergency(assessment))
-        and not (state.foodPending and assessment.hungry and not thirstEmergency(assessment)) then
+        and not finishingMeal then
         state.selectedNeed="thirst"
         local safeWater = consumable(isSafeWaterItem)
         local water, pending = firstInventoryItem(actor, "water", safeWater)
@@ -1846,8 +1909,10 @@ function Needs.update(actor, player, runtime, options)
         if handled then return track(handled,why) end
         foodReason=why
         state.hungerSupplyMissing=why=="safe_food_unavailable" or nil
+        reportStarving(actor,state,assessment,why)
     elseif not assessment.hungry then
         state.foodTier,state.foodRetryAt,state.foodPending,state.hungerSupplyMissing=nil,nil,nil,nil
+        state.foodSearchSince=nil
     end
     if not assessment.thirsty then state.thirstSupplyMissing=nil end
     if hour and peeDueAt and hour >= peeDueAt
@@ -1871,6 +1936,7 @@ function Needs.pauseRoutine(actor,reason,assessment)
         or not token and decision and decision.current~="needs"
         and decision.current~="water_refill" and decision.current~="activity" then
         state.routineWork,state.refillSession,state.foodPending,state.foodTier=nil,nil,nil,nil
+        state.foodSearchSince=nil
         clearRefillSearch(state)
         return true
     end
@@ -1889,6 +1955,7 @@ function Needs.cancel(actor, reason)
     Needs.cancelRefill(actor, reason)
     if actor then stopPeeSound(actor) end
     local state = actor and states[actor]
+    if state then state.foodSearchSince=nil end
     if state and state.pee then
         local task=state.pee
         task.cancelRequestedReason=reason or "bathroom_break_cancelled"

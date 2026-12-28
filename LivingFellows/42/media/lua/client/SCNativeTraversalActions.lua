@@ -652,6 +652,7 @@ local function retainRequest(actor, action, intent, startedReason, effectOnly)
         action = action, object = intent.object, fromSquare = intent.fromSquare,
         toSquare = intent.toSquare or intent.nextSquare or intent.targetSquare,
         mode = intent.mode or "walk", supervisorToken = intent.supervisorToken,
+        approachToken = intent.approachToken,
         phase = active and "active" or "starting", startedAt = current,
         observedAt = active and current or nil, x = x, y = y, z = z,
         effectOnly = effectOnly == true, rope = rope,
@@ -1000,6 +1001,7 @@ function Traversal.ladder(actor, action, intent, provider)
     local request = {
         object = object, fromSquare = fromSquare, toSquare = toSquare,
         mode = intent.mode, supervisorToken = intent.supervisorToken,
+        approachToken = intent.approachToken,
         ladderLink = link, ladderDown = down, ladderEscape = intent.ladderEscape == true,
     }
     return submitOrDefer(actor, action, request, function()

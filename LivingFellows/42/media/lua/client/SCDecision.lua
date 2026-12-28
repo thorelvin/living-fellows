@@ -3572,11 +3572,18 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
     end
     if type(native) ~= "table" then return false end
     if type(native.activityStatus) == "function" then
-        local phase, owner, name = native.activityStatus(actor)
+        local phase, owner, name, _, record = native.activityStatus(actor)
         -- A supervised medical action often runs a generic native "visual"
         -- child. Its surviving parent remains authoritative for preemption;
         -- only an unsupervised action uses the native owner's own policy.
         local effectiveOwner = supervisedOwner or owner
+        -- A meal or drink owns its exact pickup and any traversal on the way.
+        -- Apply the same independent danger and medical checks as consumption.
+        local needsWithdrawal = not supervisedOwner and (owner == "visual" or owner == "traversal")
+            and (phase == "active" or phase == "result_pending") and SC.Encounter
+            and type(SC.Encounter.ownsNeedsWithdrawal) == "function"
+            and SC.Encounter.ownsNeedsWithdrawal(actor, owner, name, record)
+        if needsWithdrawal then effectiveOwner = "needs" end
         urgent = ownerNeedsImmediatePreemption(effectiveOwner, snapshot, assessment,
             needs, commands, factionEmergency, actor, player, name) or alarmPreempts(effectiveOwner)
             or raidDefersNeeds and effectiveOwner == "needs"
@@ -3674,6 +3681,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
             state.current = "activity"
             state.intent = tostring(owner) .. ":" .. tostring(name)
             state.lastHandledAt = current
+            if needsWithdrawal then return true, state.intent, true end
             return true, state.intent
         elseif urgent and phase ~= nil and phase ~= "none" then
             local interrupted, interruptReason = false, "activity_not_interruptible"
@@ -4261,7 +4269,7 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             return true, state.intent
         end
     end
-    local held, heldReason = holdOwnedActivityOrPacing(
+    local held, heldReason, needsWithdrawal = holdOwnedActivityOrPacing(
         actor, player, snapshot, assessment, needs, commands, state, current, rootRuntime)
     if held then
         -- Callouts are speech only. A companion busy with an owned activity
@@ -4272,7 +4280,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         warnAboutThreat(actor, snapshot, commands, state, current, true)
         warnAboutHeardThreat(actor, snapshot, state, current)
         Decision.remarkOnNoise(actor, snapshot, state, current)
-        if commands.recruited and commands.expeditionMember ~= true
+        -- Recheck a pickup next beat for a completed result or fresh bleeding.
+        if not needsWithdrawal and commands.recruited and commands.expeditionMember ~= true
             and quietHoldOrders[commands.order]
             and (tonumber(assessment.bleedingCount) or 0) == 0 and not assessment.critical
             and quietSurroundings(actor, snapshot) then

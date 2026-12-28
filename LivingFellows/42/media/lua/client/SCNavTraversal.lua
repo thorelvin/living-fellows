@@ -427,6 +427,7 @@ function Traversal.handleWindow(actor, state, window, fromSquare, toSquare, now,
             direction = invoke(context, "directionBetween", fromSquare, toSquare),
             acceptsInjury = action == "climb_window_emergency",
             supervisorToken = intent and intent.supervisorToken,
+            approachToken = intent and intent.approachToken,
         })
         if not accepted then
             Traversal.release(window, actor)
@@ -438,6 +439,7 @@ function Traversal.handleWindow(actor, state, window, fromSquare, toSquare, now,
     local ok, status = beginInteraction(actor, state, window, action, now, {
         fromSquare = fromSquare, toSquare = toSquare,
         supervisorToken = intent and intent.supervisorToken,
+        approachToken = intent and intent.approachToken,
     }, true, context)
     if not ok then return false, status end
     local complete, completeStatus = completeWindowAction(actor, state, window, action, now, context)
@@ -464,6 +466,7 @@ function Traversal.handleWindowFrame(actor, frame, fromSquare, toSquare, now, in
         direction = invoke(context, "directionBetween", fromSquare, toSquare),
         emptyFrame = true,
         supervisorToken = intent and intent.supervisorToken,
+        approachToken = intent and intent.approachToken,
     })
     if not accepted then
         Traversal.release(frame, actor)

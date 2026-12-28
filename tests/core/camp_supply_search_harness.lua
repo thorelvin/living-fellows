@@ -93,6 +93,33 @@ E.cancelPlayerSupply(first)
 check(take(second) == "in_progress", "the shelf is free once the first worker lets go")
 E.cancelPlayerSupply(second)
 
+-- A lost marker leaves job stock uncertain. Needs can finish a pass over
+-- currently readable stock, but still wait for a known matching reservation.
+do
+    local ghost = { x = 5, y = 5, z = 0, id = "storage:gone", category = "fresh_food" }
+    local _, pantry = shelf(4, 0, { makeItem("Base.Beans") })
+    pantry.category = "food"
+    local eater, job = worker(0, 0), worker(0, 0)
+    local fresh = function(item) return item.kind == "Base.Apple" end
+    local needs = { snapshot = quiet.snapshot, skipUnresolvedMarkedStorage = true }
+    rows = { ghost, pantry }
+    local failures = {}
+    if E.takePlayerSupply(eater, "needs_food_1", fresh, needs) ~= "missing" then
+        failures[#failures+1] = "fresh search with a lost marker must finish"
+    end
+    if take(job) ~= "in_progress" then
+        failures[#failures+1] = "an unloaded shelf must keep a camp job waiting"
+    end
+    rows = { ghost, far }
+    take(first)
+    if E.takePlayerSupply(eater, "needs_food_1", isHammer, needs) ~= "in_progress" then
+        failures[#failures+1] = "needs must still wait for a held matching shelf"
+    end
+    E.cancelPlayerSupply(first)
+    E.cancelPlayerSupply(eater)
+    check(#failures == 0, table.concat(failures, "; "))
+end
+
 -- A free shelf beats waiting for a held one.
 local _, spare = shelf(3, 0, { makeItem("Base.Hammer") })
 rows = { far, spare }

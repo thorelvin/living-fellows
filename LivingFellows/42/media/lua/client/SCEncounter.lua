@@ -417,11 +417,44 @@ local function supplyStillPresent(supply)
         and U().inventoryContains(supply.container, supply.item)
 end
 
+local function needsSupplyKey(key)
+    return type(key) == "string" and (key == "needs_water"
+        or string.find(key, "needs_food_", 1, true) == 1)
+end
+
+-- A scan or somebody else's claim must not delay an emergency drink.
+function Encounter.hasReservedMeal(actor, tier)
+    local state = states[actor]
+    local supply = state and state.supply
+    if not supply or supply.key ~= "needs_food_" .. tostring(tier or 1) then return false end
+    local lease = pruneReservation(supply.container, now())
+    return lease ~= nil and lease.actor == actor and supplyStillPresent(supply)
+end
+
+local function supplyVisualToken(actor)
+    local native = SC.NativeActions
+    if native and type(native.visualToken) == "function" then
+        return native.visualToken(actor, "loot_container")
+    end
+end
+
+function Encounter.ownsNeedsWithdrawal(actor, owner, name, record)
+    local state = states[actor]
+    local supply = state and state.supply
+    if not supply or not needsSupplyKey(supply.key) then return false end
+    if owner == "traversal" then
+        return type(record) == "table" and supply.approachToken ~= nil
+            and record.approachToken == supply.approachToken
+    end
+    return owner == "visual" and name == "loot_container" and supply.phase == "visual"
+        and supply.visualToken ~= nil and supplyVisualToken(actor) == supply.visualToken
+end
+
 local function releasePlayerSupply(actor, state)
     state = state or (actor and states[actor])
     local supply = state and state.supply or nil
     if supply and supply.phase == "visual" then
-        cancelOwnedVisual(actor, "loot_container", "camp_supply_cancelled")
+        cancelOwnedVisual(actor, "loot_container", "camp_supply_cancelled", supply.visualToken)
     end
     if supply then releaseContainer(supply.container, actor) end
     if state then state.supply = nil end
@@ -586,7 +619,9 @@ local function findMarkedSupply(actor, predicate, oz, state, options, supplyKey)
                 scan.index=size
             end
             if yielded or scan.index<size then return finish(nil,true) end
-        elseif reason=="unknown" then scan.waiting=true end
+        elseif reason=="unknown" and not options.skipUnresolvedMarkedStorage then
+            scan.waiting=true
+        end
         scan.at,scan.index,scan.container,scan.size=scan.at+1,0,nil,nil
     end
     state.markedScan=nil
@@ -789,6 +824,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
             return rejectSupply(accessReason == "no_interaction_targets"
                 and accessReason or "camp_supply_navigation_unavailable")
         end
+        if needsSupplyKey(supply.key) then supply.approachToken = supply.approachToken or {} end
         local accepted, reason = SC.Navigation.requestAny(actor, targets,
             options.moveMode or "walk", {
                 action = "move_to_camp_storage",
@@ -800,10 +836,12 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
                 requireSameSquare = true,
                 continuousApproach = true,
                 workCampOnly = options.campFloors == true,
+                approachToken = supply.approachToken,
             })
         if accepted then return "in_progress", reason or "approaching_camp_storage" end
         return rejectSupply(reason or "camp_supply_path_failed")
     end
+    supply.approachToken = nil
 
     if SC.PersonalItems and SC.PersonalItems.isProtected(
         supply.item, actor, "camp_supply") then
@@ -813,6 +851,10 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
     if stopScavengeMovement then stopScavengeMovement(actor) end
 
     if supply.phase == "visual" then
+        local currentToken = supplyVisualToken(actor)
+        if supply.visualToken and currentToken and currentToken ~= supply.visualToken then
+            return rejectSupply("camp_supply_animation_replaced")
+        end
         local visualState = nativeVisualStatus(actor, "loot_container")
         if visualState == "active" then
             return "in_progress", "camp_supply_looting"
@@ -842,6 +884,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         local visualState = nativeVisualStatus(actor, "loot_container")
         if visualState == "active" then
             supply.phase = "visual"
+            supply.visualToken = supplyVisualToken(actor)
             return "in_progress", "camp_supply_looting"
         elseif visualState == "completed" then
             clearNativeVisual(actor)

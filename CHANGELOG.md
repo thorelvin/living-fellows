@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.501 - Fixed companions going hungry beside stocked camp shelves.
+
+- They can now skip missing storage and finish picking up food or water.
+
+2026-12-28. Bridge protocol 42.22-isocompanion-41.
+
 ## 0.27.186 - Dwayne's station van
 
 Bridge protocol 42.22-isocompanion-41.

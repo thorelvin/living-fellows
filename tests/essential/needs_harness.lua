@@ -508,4 +508,79 @@ do
         and overloaded.lastIntent.item==water,"a previously scanned drink that becomes tainted is skipped")
 end
 
+-- Use real shelf reservations. The native adapter reports the current visual
+-- or a traversal record while the companion is still turning to climb.
+do
+    local E, U = SC.Encounter, SC.GameplayUtil
+    local priorNative, priorAccess = SC.NativeActions, U.directInteractionAccess
+    local priorLife, priorRoute = SC.BaseLife, SC.Navigation.requestAny
+    local resident = f.actor("needs-pickup", 2, 1, {})
+    resident.modData.SC_Order = "stay"
+    resident.hunger, resident.thirst, resident.fatigue = 0.9, 0.2, 0
+    f.registry[resident.id] = resident
+    local food = f.item("Base.Crisps", "Food", { hungerChange = -0.15 })
+    local bottle = f.item("Base.WaterBottle", "Item")
+    local bin = f.containerObject(f.makeSquare(61, 60, 0), { food, bottle })
+    local row = { x = 61, y = 60, z = 0, id = "storage:needs", category = "food" }
+    local atShelf, record, token, interrupted = false, nil, {}, false
+    local status, owner, name = "active", "traversal", "climb_ladder"
+    SC.BaseLife = setmetatable({
+        isInside = function() return true end,
+        storageRows = function() return { row } end,
+        resolveContainer = function(storage) if storage == row then return bin end end,
+        storageReserve = function() return 0 end,
+    }, { __index = priorLife })
+    U.directInteractionAccess = function() return atShelf, { resident.square } end
+    SC.Navigation.requestAny = function(_, _, _, intent)
+        record = { approachToken = intent.approachToken }
+        return true
+    end
+    SC.NativeActions = {
+        activityStatus = function() return status, owner, name, f.clock, record end,
+        visualToken = function() return token end,
+        visualStatus = function() return "active", "loot_container" end,
+        interruptOwnedActivity = function() interrupted = true return true end,
+        cancelVisualOwned = function() return true end,
+    }
+    local function reserve(key, item)
+        local result = E.takePlayerSupply(resident, key, function(candidate) return candidate == item end,
+            { snapshot = quiet, completeSearch = true })
+        check(result == "in_progress", "a real shelf reservation starts for " .. key)
+    end
+    local function gate(snapshot, assessment)
+        interrupted = false
+        local heldNow, _, recheck = SC.Decision._holdOwnedActivityOrPacingForTests(resident, player,
+            snapshot, assessment, { emergency = true }, commands, {}, f.clock, {})
+        return heldNow, recheck
+    end
+    reserve("needs_food_2", food)
+    check(record and record.approachToken and gate(quiet, healthy) and not interrupted,
+        "hunger leaves its pending ladder climb in place")
+    check(not gate(quiet, { bleedingCount = 1 }) and interrupted, "bleeding interrupts the waiting climb")
+    record = { approachToken = {} }
+    check(not gate(quiet, healthy) and interrupted, "an unrelated climb has no pickup protection")
+
+    atShelf, owner, name = true, "visual", "loot_container"
+    for _, key in ipairs({ "needs_food_2", "needs_water" }) do
+        status, token = "active", {}
+        reserve(key, key == "needs_water" and bottle or food)
+        local heldNow, recheck = gate(quiet, healthy)
+        check(heldNow and recheck and not interrupted, key .. " keeps its exact pickup until the next beat")
+        check(not gate(immediate, healthy) and interrupted, "danger interrupts " .. key)
+        check(not gate(quiet, { bleedingCount = 1 }) and interrupted, "bleeding interrupts " .. key)
+        status = "result_pending"
+        check(not gate(quiet, healthy) and not interrupted, key .. " releases its completed result to Needs")
+        token = {}
+        check(not gate(quiet, healthy) and interrupted, "a replacement result cannot inherit " .. key)
+        E.cancelPlayerSupply(resident)
+    end
+    status = "active"
+    reserve("camp_job", food)
+    check(not gate(quiet, healthy) and interrupted, "an ordinary job still yields to emergency hunger")
+    E.cancelPlayerSupply(resident)
+    SC.NativeActions, U.directInteractionAccess = priorNative, priorAccess
+    SC.BaseLife, SC.Navigation.requestAny = priorLife, priorRoute
+    f.registry[resident.id] = nil
+end
+
 print("BEHAVIOUR_NEEDS_PASS checks=" .. tostring(f.checks()))

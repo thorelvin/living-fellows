@@ -7,6 +7,7 @@ local atHome=true
 local floorTransit=true
 local cells,rows,roots,commands={}, {}, {}, {}
 local action,active,token
+local refusedFood
 local function key(x,y,z) return math.floor(x)..":"..math.floor(y)..":"..math.floor(z or 0) end
 local function square(x,y,z)
     local value={x=x,y=y,z=z or 0,objects={}}
@@ -119,6 +120,9 @@ SC.GameplayUtil={
     end,
     clamp=function(v,lo,hi) return math.max(lo,math.min(hi,v)) end,
     move=function(a,_,intent)
+        if intent.action=="eat_food" and intent.item==refusedFood then
+            return false,"needs timed action rejected its item or source"
+        end
         if intent.action=="eat_food" or intent.action=="drink_item" or intent.action=="drink_source" then action={actor=a,intent=intent};active=true end
         return true,intent.action
     end,
@@ -138,7 +142,7 @@ fresh.rotten=true;check(N.foodTier(fresh)==nil,"unsafe fresh food is never eligi
 local a,player=actor(10,10,0),actor(10,10,0)
 local function reset()
     N.cancel(a);N.reset(a);SC.Encounter.cancelPlayerSupply(a)
-    action,active,token=nil,nil,nil;rows={};cells={};roots[a]={};commands[a]={recruited=true,order="base_duty"}
+    action,active,token,refusedFood=nil,nil,nil,nil;rows={};cells={};roots[a]={};commands[a]={recruited=true,order="base_duty"}
     a.inventory=inventory();a.values={HUNGER=.76,THIRST=.2,FATIGUE=.2};a.vehicle=nil
     atHome,floorTransit=true,true
     player.square=square(10,10,0);a.square=square(10,10,0);player.moving=false;player.vehicle=nil
@@ -154,6 +158,136 @@ local fridge=storage(13,10,0,{fresh})
 tick(2)
 check(action and action.intent.item==fresh and transfers==1,"fridge food beats carried canned food, sauce and maggots")
 check(normal.container==a.inventory and bait.container==a.inventory,"lower priority supplies keep exact ownership")
+do
+    local failures={}
+    local function expect(value,message)
+        if not value then failures[#failures+1]=message end
+    end
+    local function lostStorage(x,category)
+        rows[#rows+1]={x=x,y=10,z=0,category=category}
+    end
+
+    reset();lostStorage(11,"fresh_food")
+    storage(12,10,0,{normal});tick(4)
+    expect(action and action.intent.item==normal and normal.container==a.inventory,
+        "a resident eats ordinary food taken from a good shelf beside a lost marker")
+
+    reset();lostStorage(11,"fresh_food");a.inventory=inventory({normal});tick(3)
+    expect(action and action.intent.item==normal,
+        "a lost marker cannot keep a resident from eating carried ordinary food")
+
+    reset();lostStorage(11,"fresh_food");lostStorage(12,"fresh_food")
+    storage(13,10,0,{normal});tick(5)
+    expect(action and action.intent.item==normal and normal.container==a.inventory,
+        "a resident advances past two lost markers across scan slices and eats")
+
+    reset();lostStorage(11,"fresh_food");a.values.HUNGER=.82
+    a.inventory=inventory({bait});tick(5)
+    expect(action and action.intent.item==bait,
+        "emergency hunger reaches carried emergency food despite a lost marker")
+
+    reset();a.values.HUNGER=.82;a.inventory=inventory({bait,normal})
+    lostStorage(11,"fresh_food")
+    local _,held=storage(12,10,0,{fresh});held.approach=true
+    local holder=actor(10,10,0)
+    SC.Encounter.takePlayerSupply(holder,"held_fresh",function(item) return item==fresh end,{})
+    tick(4)
+    expect(not action,"a short wait for held fresh food does not trigger carried fallback")
+    now=now+20000
+    SC.Encounter.takePlayerSupply(holder,"held_fresh",function(item) return item==fresh end,{})
+    tick(1)
+    expect(action and action.intent.item==normal,
+        "a continually renewed reservation cannot indefinitely block carried ordinary food")
+    SC.Encounter.cancelPlayerSupply(holder)
+
+    reset();lostStorage(11,"water");a.values.HUNGER=.2;a.values.THIRST=.9
+    update()
+    local noWater=N.assess(a).supplyMissing and not action
+    local bottle=water();storage(12,10,0,{bottle});tick(3)
+    expect(noWater and action and action.intent.action=="drink_item" and action.intent.item==bottle,
+        "an unreadable marker alone ends the drink search, and available clean water is used on retry")
+
+    reset();a.values.HUNGER=.2;a.values.THIRST=.9
+    local _,blocked=storage(11,10,0,{water()});blocked.blocked=true
+    local reachableBottle=water();storage(12,10,0,{reachableBottle});tick(4)
+    expect(action and action.intent.item==reachableBottle,
+        "an unreachable water shelf does not mask clean water on the next shelf")
+
+    reset();tick(5);a.values.HUNGER=.82;a.inventory=inventory({bait});tick(1)
+    expect(action and action.intent.item==bait,
+        "emergency food received during a missing-food cooldown is eaten immediately")
+
+    reset();a.inventory=inventory({fresh,normal});refusedFood=fresh;tick(4)
+    expect(action and action.intent.item==normal and fresh.container==a.inventory,
+        "a refused native eat start leaves its item intact and tries another food")
+    check(#failures==0,table.concat(failures,"; "))
+end
+-- A water search must not discard an actual food pickup between the native
+-- action finishing and the item being transferred. A scan alone owns nothing.
+do
+    local oldMove=SC.GameplayUtil.move
+    local pickup,phase,attempts
+    SC.GameplayUtil.move=function(who,mode,intent)
+        if intent.action=="loot_container" then
+            attempts=attempts+1
+            pickup,phase={},"active"
+        end
+        return oldMove(who,mode,intent)
+    end
+    SC.NativeActions.visualStatus=function() return phase,"loot_container" end
+    SC.NativeActions.visualToken=function() return pickup end
+    SC.NativeActions.clearVisual=function() phase,pickup=nil,nil end
+    for _,thirst in ipairs({.749,.75,.9}) do
+        reset()
+        a.values.HUNGER,a.values.THIRST=.9,thirst
+        local meal=food("normal")
+        local row=storage(11,10,0,{meal})
+        local before=transfers
+        attempts=0
+        for i=1,12 do tick(1);if pickup then break end end
+        check(pickup and meal.container==row.container,"meal starts on the shelf")
+        phase="completed"
+        tick(1)
+        check(not pickup and attempts==1 and transfers==before+1 and meal.container==a.inventory,
+            "one completed meal pickup survives thirst "..thirst)
+        tick(4)
+        check(action and action.intent.item==meal and action.intent.action=="eat_food" and attempts==1,
+            "meal is eaten after one pickup at thirst "..thirst)
+    end
+    reset()
+    a.values.HUNGER=.9
+    local held=food("fresh")
+    local _,shelf=storage(11,10,0,{held});shelf.approach=true
+    local holder=actor(10,10,0)
+    SC.Encounter.takePlayerSupply(holder,"held_meal",function(item) return item==held end,{})
+    tick(1)
+    local drink=water()
+    a.values.THIRST=.9;a.inventory=inventory({drink})
+    tick(1)
+    check(action and action.intent.item==drink and action.intent.action=="drink_item",
+        "an unreserved meal search yields to emergency water")
+    SC.Encounter.cancelPlayerSupply(holder)
+    reset()
+    SC.NativeActions.visualStatus,SC.NativeActions.visualToken,SC.NativeActions.clearVisual=nil,nil,nil
+    SC.GameplayUtil.move=oldMove
+end
+do
+    local diagnostics,idOf=SC.Diagnostics,SC.GameplayUtil.idOf
+    local reports={}
+    SC.GameplayUtil.idOf=function(who) if who==a then return "resident" end end
+    SC.Diagnostics={report=function(key,id,message)
+        if key=="starving" and id=="resident" then reports[#reports+1]=message end
+    end}
+    reset();rows[1]={x=11,y=10,z=0,category="food"}
+    tick(6)
+    check(#reports==0,"ordinary hunger does not trigger the starvation report")
+    a.values.HUNGER=.9;tick(12)
+    check(#reports==1 and string.find(reports[1],"not readable 1",1,true),
+        "one report records a starving resident's unreadable shelf")
+    a.values.HUNGER=.2;tick(1);a.values.HUNGER=.9;tick(12)
+    check(#reports==2,"a later starvation episode can report again")
+    SC.Diagnostics,SC.GameplayUtil.idOf=diagnostics,idOf
+end
 reset();a.inventory=inventory({sauce,bait,normal})
 local junk={};for i=1,300 do junk[i]={} end;junk[300]=fresh
 storage(13,10,0,junk)
