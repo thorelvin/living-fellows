@@ -150,14 +150,17 @@ def page(title, content, chapters, navigation=""):
 
 def build(output, source_ref):
     chapters = sorted(HERE.glob("[0-9][0-9]-*.md"))
-    reference = ROOT / "docs/api/reference.md"
     pages = {}
     for path in chapters:
         markdown = path.read_text(encoding="utf-8").strip()
-        if markdown.endswith("\n!include ../api/reference.md"):
-            excerpt = reference.read_text(encoding="utf-8").split("\n", 1)[1]
+        if include := re.search(r"\n!include (\.\./api/[\w-]+\.md)$", markdown):
+            source = (path.parent / include[1]).read_text(encoding="utf-8")
+            title_line = re.search(r"^# .+\n", source, re.M)
+            if not title_line:
+                raise ValueError(f"{include[1]}: expected a document title")
+            excerpt = source[title_line.end():]
             excerpt = re.sub(r"(?<=\]\()(?![a-z]+:|/|#)", "../api/", excerpt)
-            markdown = markdown.removesuffix("\n!include ../api/reference.md") + "\n" + excerpt
+            markdown = markdown[:include.start()] + "\n" + excerpt
         outline = list(headings(markdown))
         if not outline or outline[0][0:2] != (0, 1):
             raise ValueError(f"{path.name}: begin the chapter with a title")

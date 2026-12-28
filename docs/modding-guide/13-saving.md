@@ -4,7 +4,7 @@ Save facts such as a choice, a stage or a named person key. Game objects and cal
 
 ## Finish Companion Log
 
-Replace the contents of the file from [your first add-on](02-first-addon.md). Keep the same IDs, including your own prefix. This version needs API 1.4. The saved table starts with a peak of zero. Each listener counts the companions loaded at that moment.
+Replace the contents of the file from [your first add-on](02-first-addon.md). Keep the same IDs, including your own prefix. The saved table starts with a peak of zero. Each listener counts the companions loaded at that moment.
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -33,10 +33,10 @@ assert(lf.events.on("game.ready", recordParty))
 assert(lf.events.on("companion.recruited", recordParty))
 ```
 
-Start with an empty party. Recruit two companions and wait for the log to show a peak of two. Let one go, save and reload. The largest observed size should still be two. At `game.ready`, the current count may be zero while the remaining companion loads. The next recruitment counts everyone who has loaded by then. Start a fresh save to check that the peak starts at zero.
+Start with an empty party. Recruit two companions and wait for the log to show a peak of two. Let one go, wait for them to leave, then save and reload. The largest observed size should still be two. At `game.ready`, the current count may be zero while the remaining companion loads. The next recruitment counts everyone who has loaded by then. Start a fresh save to check that the peak starts at zero.
 
 ## Keep IDs and saved fields stable
 
-Use `lf.save.data` for a small table the API saves for you. Use `lf.save.section` instead if you need explicit capture and restore functions. Each add-on can register one. If your data changes shape in a release, keep a version in your table and handle old fields when you load.
+Use `lf.save.data` for a small table the API saves for you, or `lf.save.section` for explicit capture and restore functions. Each add-on gets one section, shared by these two methods. With `save.data`, saved keys override defaults at the top level. If you add a field inside an existing nested table, fill it in when loading an older save.
 
 Removing an add-on leaves its saved data under the add-on ID. Keep that ID when you re-enable or update it. [Compatibility and saves](../api/compatibility.md) explains what happens to unfinished work and people after removal.

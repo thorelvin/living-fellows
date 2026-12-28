@@ -2,38 +2,17 @@
 
 Use `lf.companions.moveTo` to send a companion to a point. Pass a route when the story needs several stops, waits or a line on arrival. Start with one stop in a safe, reachable place and give the player room to change their mind.
 
-Use `lf.people.escort` when the player should guide one of your add-on's strangers. Give the escort a destination and decide what the story will do if the player walks away. A route can have a stop conversation. An escort can have a conversation or line at its destination.
+Use `lf.people.escort` when the player should guide one of your add-on's strangers. Both must be on foot inside the destination circle for arrival. A route stop or escort destination can have a line or a conversation.
 
 ## Check the ending
 
-An accepted walk or escort returns a handle, a value you use to check or stop that attempt. Wait for arrival before advancing the story. If you miss the event, read `moveStatus` or `escortStatus` with the handle.
+An accepted walk or escort returns a handle, a value you use to check or stop that attempt. Wait for `arrived` before advancing the story. If you miss the event, read `lf.companions.moveStatus` or `lf.people.escortStatus` with the handle. Short walks can still fail with `move_timed_out` if the companion cannot reach the point in time, for example in a crowded camp.
 
 Update your own stage before calling `stopMove` or `stopEscort`. The finish callback may run during the stop call.
 
 ## Try one walk
 
-Call this helper after `game.ready` with a companion ID and a map point. Pass a table for `story` and a function for `report` such as `print`. On success you get the walk handle and a function you can call to stop it. On refusal the second return is the reason.
-
-```lua
-local function startWalk(lf, id, point, story, report)
-    local handle, reason = lf.companions.moveTo(id, point, function(result)
-        local outcome = lf.companions.moveStatus(result.handle)
-        if story.stage == "walking" then
-            story.stage = outcome == "arrived" and "met" or "waiting"
-        end
-        report(outcome, story.stage)
-    end)
-    if not handle then return nil, reason end
-    story.stage = "walking"
-    local function stop()
-        story.stage = "waiting"
-        return lf.companions.stopMove(handle)
-    end
-    return handle, stop
-end
-```
-
-The example tracks one walk at a time. Keep separate story state for each concurrent walk. The [timing guide](../api/timing.md#return-callback-and-event) shows when the status, callback and event arrive.
+Use the [single-walk helper](../api/timing.md#return-callback-and-event) after `game.ready`. Give it your add-on handle, a companion ID, a map point, a story table and a reporting function such as `print`. It returns the walk handle and a stop function, or `nil` and the refusal reason. Use a separate story table for each concurrent walk.
 
 [The Courier](../../addons/examples/the-courier) sends a companion to a meeting point. [The Turnoff](../../addons/examples/the-turnoff) shows an escorted stranger, a conversation and a Notebook entry. The [people guide](../api/people.md#companion-commands-and-interrupted-actions) covers interruptions.
 
@@ -50,6 +29,10 @@ if not lf then return print("[Escort] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ requested = false }))
 local home = { x = 10620, y = 9800, z = 0 }
 assert(lf.events.on("game.ready", function()
+    if saved.escort and not saved.ending then
+        local outcome = lf.people.escortStatus(saved.escort)
+        if outcome and outcome ~= "pending" then saved.ending = outcome end
+    end
     if saved.requested then return end
     local player = getSpecificPlayer(0)
     if not player then return end
@@ -64,9 +47,9 @@ end))
 
 local ok, why = lf.interactions.define {
     name = "walk_home", label = "Walk Nora home",
-    available = function(id) return not saved.ending and id == lf.people.find("nora") end,
+    available = function(id) return not saved.escort and id == lf.people.find("nora") end,
     run = function(id)
-        if saved.escort and lf.people.escortStatus(saved.escort) == "pending" then return end
+        if saved.escort then return end
         local handle, refusal = lf.people.escort(id, { at = home, radius = 4, hours = 4 })
         if not handle then
             print("[Escort] " .. refusal)
@@ -78,7 +61,7 @@ local ok, why = lf.interactions.define {
 if not ok then print("[Escort] " .. why) end
 
 assert(lf.events.on("escort.finished", function(event)
-    if event.handle ~= saved.escort then return end
+    if event.handle ~= saved.escort or saved.ending then return end
     saved.ending = event.outcome
     local line = event.outcome == "arrived"
         and "Nora made it home." or "Nora didn't make it home."
@@ -87,4 +70,4 @@ assert(lf.events.on("escort.finished", function(event)
 end))
 ```
 
-Set the home coordinates to a reachable spot a short walk away. Nora walks in from nearby. With `walk_in`, the player's position is a meeting point. An `appear` request would need an empty square. Choose the escort from Nora's menu and lead her home, or leave her behind to see the other ending. If your story must recover a missed ending, also read the retained status while it is still available and plan for a missing handle after reload.
+Set the home coordinates to a reachable spot a short walk away. Nora walks in from nearby. With `walk_in`, the player's position is a meeting point. An `appear` request would need an empty square. Choose the escort from Nora's menu and lead her there, or walk away until she gives up. The example allows one accepted escort. Its event records the ending and tries to show a thought. On reload it recovers a retained ending silently. An active escort may still read `pending` while Nora loads.

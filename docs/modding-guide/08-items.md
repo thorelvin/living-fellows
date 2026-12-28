@@ -4,7 +4,7 @@ Think about who has each item before you write the choice. A display name helps 
 
 ## Trade through the exchange
 
-In a Folk menu, declare what the player gives and receives on the choice. For trades you start yourself in API 1.4, read what is available with `lf.inventory.list` and use `lf.inventory.exchange`. The exchange moves eligible items between the real inventories. Let it finish before giving credit for the trade.
+In a Folk menu, the choice's `ask` lists what the player gives and `give` lists what they receive. For trades you start yourself in API 1.4, read eligible items with `lf.inventory.list` and swap them with `lf.inventory.exchange`. Check for a committed receipt before giving credit.
 
 Choose a stable receipt key for each intended exchange. A receipt records its outcome. Keep the original request with that key in your story data. Read `lf.inventory.status` when you need to recover. A committed exchange must count once, even if its listener never ran.
 
@@ -55,27 +55,29 @@ local ok, why = lf.interactions.define {
 if not ok then print("[Trade] " .. why) end
 ```
 
-Change the two item types and the menu label together. Carry a bandage, give a nearby companion a loose pen and choose the trade from their menu. After the event, another click or the next load, the console reports a count of one for the committed swap.
+Carry a bandage, give a nearby companion a pen and choose the trade from their menu. Keep the pen loose in their main inventory. An unarmed companion may equip it as a weapon, which makes it ineligible. After the event, another click or the next load, the console reports one committed swap.
 
 ## Leave a note
 
 This add-on places a note in the player's inventory once. The player opens
-it with Inspect. The same callback records the clue after the event or on a
-later load.
+it with Inspect. The example saves the first recorded reading hour from
+`note.read` or reads it again on a later load.
 
 ```lua
 local API = require "LivingFellowsAPI"
 if not API then return end
-local lf = assert(API.addon {
+local lf, reason = API.addon {
     id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.4",
-})
+}
+if not lf then return print("[Porch Letter] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ delivered = false }))
-assert(lf.notes.define {
+local ok, why = lf.notes.define {
     name = "porch_letter",
     title = "Under the porch",
     text = "Jean,\n\nThe spare key is under the blue flowerpot.\n\nRuth",
     item = "Base.LetterHandwritten",
-})
+}
+if not ok then return print("[Porch Letter] " .. tostring(why)) end
 
 local function rememberReading()
     local hour = lf.notes.readAt("porch_letter")

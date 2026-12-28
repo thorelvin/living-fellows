@@ -1,16 +1,18 @@
 # Places, clearing and protecting
 
-Start with `lf.places.describe` when your add-on needs a name for a spot. Its `text` can be missing outdoors, far from any street, so have a name of your own ready. Use `lf.places.watch` to notice entry into a circle or a box. Register a new watch after reload and remove it when the story no longer needs it. Record entry in the watch's `onEnter` callback if it must count even when the event queue drops an event.
+Use `lf.places.describe` when your add-on needs words for a spot. The result's `text` can be absent outdoors when street details are unavailable. Use `lf.places.watch` to notice the player entering a circle or box on the chosen floor. If a watch starts with the player inside, it waits for them to leave and enter again. Recreate watches after reload. Record important visits in `onEnter`, which runs separately from the queued `place.entered` event.
 
 ## Make an arrival safer
 
 Use `lf.places.clear` for a small arrival area. Clearing is best effort. Living Fellows leaves zombies the player can see or that are chasing. Read the result and make the story work if the player finds the place unsafe.
 
-Use `lf.places.protect` to lock and strengthen eligible doors and windows at a loaded house. Protection can end when the player gets close. Check `protectStatus` and call `release` when the story no longer needs the hold. Give the player a way forward if the request is refused.
+Use `lf.places.protect` to lock and strengthen eligible doors and windows in a loaded building. Protection can release as the player gets close. With room protection, doors to the room can stay locked until the player approaches them. Read `lf.places.protectStatus` and call `lf.places.release` when the story no longer needs the hold.
 
-An active protection can survive reload. See the [place calls](18-reference.md#lfplaceswatch) and the [timing table](../api/timing.md#what-survives-a-reload).
+An active protection can survive reload. See the [place calls](18-reference.md#lfplaceswatch) and the [timing table](../api/timing.md#actions-that-take-time).
 
 ## Mark the first visit to a place
+
+If the visit shows a line to the player, follow the [writing rules](../api/style.md).
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -48,7 +50,7 @@ assert(lf.events.on("game.ready", function()
 end))
 ```
 
-Set the coordinates to a real spot near where you will load. The file tries to clear the area first, then watches for your arrival even if clearing fails. Enter the circle from outside to see the thought once for that world.
+Set the coordinates to a real spot near where you will load. The watch starts after clearing ends, or immediately if the clear request is refused. Wait outside the circle until the watch starts, then enter. The first recorded visit is saved even if the thought is refused.
 
 ## Set out a note in a house
 

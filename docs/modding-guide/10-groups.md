@@ -1,16 +1,18 @@
 # Households and bandit camps
 
-Use `lf.groups.define` at file load when several people belong together. A household has residents and a home. A bandit camp can be hostile. Choose the home, member identities and starting gear, then use `lf.groups.get` to inspect the record when the story resumes.
+Use `lf.groups.define` at file load for one to four people who belong together. Set `kind` to `household` or `bandits`. Set `where.at` for a fixed home, or omit `where` to let Living Fellows pick a site through the normal spawn pool. Read the group and its member states with `lf.groups.get(name)`.
 
 ## Give a warning and a way out
 
-The player needs a chance to understand the demand and leave. A warning lets them choose whether to pay, withdraw or stand their ground. Use the camp's supported encounter rules. For one of your own spawned strangers, `lf.people.standoff` offers a warning, a demand and a way to disengage.
+Bandit camps use Living Fellows' encounter rules. For up to four of your own spawned strangers, use `lf.people.standoff` to make a demand for a toll or exact items. Give the player room to pay, withdraw or stand their ground.
 
 Test the retreat as well as the fight. Decide what the story does if a person leaves, dies or joins the party. Preserve the group's history when the player returns to an empty home.
 
 See [Households and bandit camps](../api/groups.md) and [Encounters and trades](../api/encounters.md).
 
 ## Put a household at a fixed home
+
+Follow the [writing rules](../api/style.md) for the group's label, names and lines.
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -46,7 +48,7 @@ assert(lf.events.on("game.ready", function()
 end))
 ```
 
-Set the coordinates inside a building first, then change the two names. Visit during the stated days with households enabled. If the home passes the game's site checks, you can meet both residents there.
+Set the coordinates inside a building. With households enabled, the group can first appear from world day 1 through day 12 if the building and spawn squares pass the site checks. The console prints the state at load, which can be `waiting` before the residents appear.
 
 ## Give a family a home at runtime
 

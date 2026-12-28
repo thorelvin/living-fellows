@@ -12,6 +12,6 @@ The game loads the dependency named in `require=\LivingFellows`. Workshop item I
 
 ## Keep updates compatible
 
-Keep your game mod ID, add-on ID and saved story keys stable. Raise your add-on version for fixes or features. Raise the minimum API version only when you start using a newer call. State which save upgrades you tested and what happens when someone removes your add-on.
+Keep your game mod ID, add-on ID and saved story keys stable. Raise your add-on version for fixes or features. Raise the minimum API version when you start using a newer call, field or behavior. State which save upgrades you tested and what happens when someone removes your add-on.
 
 Before uploading an update, reload a copy of an older save with it. Check the lowest game and API versions you advertise. [Compatibility and saves](../api/compatibility.md) explains the API's published guarantees. [Project Zomboid Workshop](https://steamcommunity.com/workshop/about/?appid=108600) is where players subscribe.

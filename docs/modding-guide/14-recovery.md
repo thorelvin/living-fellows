@@ -4,7 +4,7 @@ A call can be refused before anything starts. Check its first return, then recor
 
 ## An accepted request can still stop
 
-Keep the handle and check the outcome. A walk can stop when an order changes. A scene can stop when danger arrives. An interrupted scene reports its last beat, and `from` carries on after it. The player should also be able to leave it unfinished.
+Keep the handle and check the outcome. A walk can stop when an order changes. A scene can stop when danger arrives. Resume a scene with `from = result.beat + 1`, or let the player leave it unfinished.
 
 Before you stop an action, update your stage. A stop call can run your callback before it returns. If an old callback arrives after a new attempt starts, compare its handle with the one you are waiting for.
 
@@ -12,9 +12,7 @@ Before you stop an action, update your stage. A stop call can run your callback 
 
 Event listeners run later and the queue can drop an old event. Ask what your story needs to know. Is the courier alive? Has the trade committed? Read `people.find` or the receipt status. Do the same check when the player next talks to the person or when the world loads.
 
-Moves, scenes and watches are session work. Recreate them from saved progress when needed. An active escort or standoff can resume after reload without the callback you gave it. Read its current status before asking for another.
-
-Use the [recovery table](../api/timing.md#recover-after-a-missed-event-or-reload) to find the matching read. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.
+Use the [table of actions that take time](../api/timing.md#actions-that-take-time) to see what survives reload and which call reads it. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.
 
 ## Rebuild a note from a saved arrival
 
@@ -48,7 +46,7 @@ local function recover()
         saved.stage = "gone"
     elseif status == "spawned" or (id and lf.people.get(id)) then
         saved.stage = "here"
-    elseif status == "failed" and detail ~= "spawn_not_found" then
+    elseif status == "failed" and detail ~= "spawn_not_found" and detail ~= "api_unavailable" then
         saved.stage = "gone"
     end
 
@@ -64,10 +62,14 @@ local function recover()
     if not ok then print("[Mabel] " .. why) end
 end
 
-assert(lf.events.on("game.ready", recover))
-assert(lf.events.on("spawn.finished", function(event)
+local function onMabel(event)
     if event.key == "mabel" then recover() end
-end))
+end
+
+assert(lf.events.on("game.ready", recover))
+assert(lf.events.on("spawn.finished", onMabel))
+assert(lf.events.on("person.left", onMabel))
+assert(lf.events.on("person.died", onMabel))
 ```
 
-Change the visitor and what the Notebook says at each stage. If you miss the arrival notice, reload and the same note is rebuilt from the saved request and the person's current record. A note you dropped stays dropped.
+The example rebuilds the Notebook entry at `game.ready` and when Mabel arrives, leaves or dies. It checks the saved fate before the original arrival result. If that request has aged out, it keeps the last saved stage unless the named record answers. It leaves a retained dropped entry alone.

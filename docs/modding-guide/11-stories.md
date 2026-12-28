@@ -1,16 +1,20 @@
 # The Notebook and story starts
 
-Use `lf.quests.set` when the player learns something worth writing in the Notebook. Record their next useful step. Replace the entry when that step changes, then use `finish` to record an ending. If the player drops an entry, read its state before deciding whether to show it again.
+Use `lf.quests.set` to write a Notebook entry when the player learns something worth remembering. Update the open entry under the same name as the next step changes. Call `lf.quests.finish(name, "done")` or use `"failed"` for a failed ending. `lf.quests.get(name)` returns `state = "dropped"` while a dropped entry is retained.
 
 Keep the story stage in your save data. The Notebook tells the player what their character knows. A stage tells your code what to do when the player acts or the world reloads.
 
 ## Offer a choice at the start
 
-Use `lf.scenarios.define` if the player should be able to choose your story at the start of a new world. Define what the choice promises, who arrives and what should happen if the arrival fails. Use `lf.scenarios.current()` to recover the saved choice. Track each planned arrival by its named person key.
+Register your story with `lf.scenarios.define` at file load. Living Fellows first offers the choice after the world loads, if the world has no Living Fellows save data and is within its first game hour. The game pauses while the player chooses a story or declines. If the player quits without answering, the question returns on reload.
+
+Use `lf.scenarios.current()` to recover the saved choice. `scenario.started` reports when all the starting arrivals have settled, including any failures. Track each arrival by its named person key.
 
 Keep an in-world route to the story if players should be able to start it in an existing save. See [The Notebook](../api/quests.md), [Story starts](../api/story-starts.md) and [The Last Nurse](../../addons/examples/the-last-nurse).
 
 ## Update a note in three stages
+
+Follow the [writing rules](../api/style.md) for the title and hints the player will read.
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -60,4 +64,4 @@ end
 assert(lf.events.on("game.ready", update))
 ```
 
-Set the two stops far enough apart that their circles do not touch. The Notebook points to the fence, then the shed, and shows the note as done after the second visit. If you drop it, it stays dropped on reload.
+Put the two stops on reachable squares far enough apart that their circles do not touch. Enter each circle from outside after its watch starts. The Notebook points to the fence, then the shed, then shows the entry as done. The example leaves a retained dropped entry alone on reload.

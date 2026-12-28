@@ -18,25 +18,28 @@ local request, reason, field = lf.people.spawn {
 }
 ```
 
-A request handle confirms that Living Fellows accepted the arrival. Wait for `spawn.finished` or call `lf.people.spawnStatus(request)` to get the actual person ID. Record the handle and your own contract state in a save section for a reload while the arrival is pending. Resolve a returning named person with `lf.people.find("relief_worker")`. A key belongs to your add-on, and one living, neutral or pending person can hold it at a time.
+A request number confirms that Living Fellows accepted the arrival. Wait for `spawn.finished` or call `lf.people.spawnStatus(request)` for the outcome and the actual person ID on success. Save the request number and your story stage to recover on reload. Resolve a returning named person with `lf.people.find("relief_worker")`. A key belongs to your add-on.
 
 You can supply an outfit, clothing, body visuals, carried items and a held weapon. The game validates the item scripts, outfit, background, personality and perk IDs when you request the person. A loaded gun uses its native magazine or tube. The `weapon.ammo` field sets the count of loose reserve rounds. Input health, needs and perks set starting condition.
 
 Use `recruited = false` for a stranger. Give them a stay in game hours and optional greetings from voice topics your add-on owns. The player can approach and Talk through the ordinary interaction. A `canRecruit` callback receives `{ person = id }` and returns true when the player can recruit them. Add-on Folk recruitment also supplies the current story `stage`. While a check is unavailable, Talk refuses recruitment.
 
-A named stranger's check goes in two places, because it lives in two:
+A named stranger needs a saved flag and a check your add-on registers each time Lua loads. In this example `saved` is your story table. Call `spawnMabel(at)` after `game.ready` with a map point.
 
 ```lua
 local function ready() return saved.stage == "found_the_letter" end
 
--- When your file loads, every session. A callback can't be saved.
-lf.people.setCanRecruit("mabel", ready)
+assert(lf.people.setCanRecruit("mabel", ready))
 
--- When you ask for her. This marks her in the save as someone with a check.
-lf.people.spawn { key = "mabel", recruited = false, canRecruit = ready, ... }
+local function spawnMabel(at)
+    return lf.people.spawn {
+        how = "walk_in", at = at, key = "mabel",
+        recruited = false, stayGameHours = 24, canRecruit = ready,
+    }
+end
 ```
 
-Without the field in `spawn` the player can recruit her at once. Without `setCanRecruit` nobody can recruit her after a reload.
+The `canRecruit` field in `spawn` marks Mabel as needing a check. The function registered with `setCanRecruit` supplies that check again after reload. If the check is missing for a guarded stranger, recruitment is refused.
 
 ### Is she here yet?
 
@@ -100,7 +103,7 @@ player's own orders end it. You can play a scene with a stranger you escort: the
 stand still for it and follow again afterwards. The escort's `hours` run on, and an
 arrival waits until the scene is over.
 
-The scene ends at once when someone becomes unavailable, sees danger or answers
+The scene can end when someone becomes unavailable, sees danger or answers
 an alarm, when the player starts a conversation with one of them or gives one of them or
 their group an order, or when people move apart. While it runs, everyone must stay within 16 metres of the first person
 in alphabetical order, and the player within 30 metres of someone on the same

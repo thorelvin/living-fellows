@@ -30,18 +30,7 @@ Talk topic was refused. Its row carries that topic's reason and field path.
 
 ## Return, callback and event
 
-A successful `moveTo`, `escort`, `standoff` or `places.watch` returns a handle
-first. Ongoing checks run about once per second. A clear runs in steps about ten
-times per second. For a move, escort, standoff or clear finish, Living Fellows
-writes the status, queues the event and runs the supplied callback. The callback
-can already read the ending. Event listeners run later.
-
-A scene plays its first beat on a later update. When it ends, the status is
-readable before `scene.finished` is queued and the callback runs. A successful
-`stopScene` runs the callback before it returns.
-
-A successful `stopMove`, `stopEscort` or `stopStandoff` runs the finish callback
-inside the stop call. Set your own state before stopping. Here `startWalk`
+Set your story stage before stopping an action. Here `startWalk`
 returns the handle and a stop function, or nil and a refusal reason.
 
 ```lua
@@ -63,35 +52,57 @@ local function startWalk(lf, id, point, story, report)
 end
 ```
 
-When a walk ends by itself:
-
-1. The status can be read.
-2. `move.finished` is queued.
-3. Your callback runs.
-4. On a later update, your `move.finished` listener runs.
-
-When you call `stopMove`:
-
-1. The status can be read and `move.finished` is queued.
-2. Your callback runs.
-3. `stopMove` returns.
-4. On a later update, your `move.finished` listener runs.
-
 All add-ons share one queue of 256 events and deferred calls. A full queue drops
 its oldest entry, but never `game.ready`. An event with no eligible listener is
 skipped. Use events to notice changes and status reads to recover the current
 state.
 
-## What survives a reload
+## Actions that take time
 
-| Rebuilt or lost on reload | Saved with the world |
+A handle identifies one attempt. Keep it while your story is waiting. Living
+Fellows writes the result before it queues a finish event or runs your finish
+callback. Event listeners run later. A stop call for a move, scene, escort or
+standoff can run the callback before it returns.
+
+| Start call | Accepted return | How it reports the end | Read if you missed it | After reload |
+| --- | --- | --- | --- | --- |
+| `people.spawn` | Request number | `spawn.finished`. No callback. | `people.spawnStatus(request)` or `people.find(key)` for a named person. | Pending requests, retained results and named people. A pending request can fail if the person did not make it into the save. |
+| `companions.moveTo` | Handle | `move.finished` and optional callback. | `companions.moveStatus(handle)` | Session only, including recent endings. |
+| `people.playScene` | Handle | `scene.finished` and optional callback. | `people.sceneStatus(handle)` | Session only, including recent endings. |
+| `people.escort` | Handle | `escort.finished` and optional callback. | `people.escortStatus(handle)` | Active escort and retained endings. An active record can read `pending` while the person loads. The callback is gone. |
+| `people.standoff` | Handle | `standoff.finished` and optional callback. | `people.standoffStatus(handle)` | Active standoff and retained endings. An active record can read `pending` while the people load. The callback is gone. |
+| `places.clear` | Handle | `clear.finished` and optional callback. | `places.clearStatus(handle)` | Session only, including recent endings and the daily count. |
+| `places.protect` | Handle | No event or callback. | `places.protectStatus(handle)` | Active protections and room-door holds still waiting to be released. Other endings are session only. |
+| `inventory.exchange` | Receipt key on commit. `nil, "pending"` while an interrupted transfer recovers. | `inventory.transferred` on a new commit. No callback or recovery event. | `inventory.status(receipt)` | Retained receipts and outstanding item recovery. |
+| `places.prepare` | `true` | Owner-only `place.found` on first sighting. No callback or event for placement or failure. | `places.prepareStatus(name)` returns `pending`, `placed`, `found` or `failed`. A failed order also gives its reason. | The order and its status are saved. Pending orders resume with placement receipts. A found order stays found. |
+| `groups.place` | `true` | No finish event or callback. The assignment gives a manual group a home, and its members appear later when the site is ready. | `groups.get(name)` for the assigned `home`, group state and member states. | The home assignment and group history are saved. |
+
+`places.find` answers immediately with a building ID and its description. To
+request a stranger in a room, use `people.spawn` with `how = "appear"` and
+`at = { place = id, room = "bedroom" }`. The usual `spawn.finished` and
+`spawnStatus` apply. Use `groups.place(name, id)` for a group defined with
+`spawn = "manual"`.
+
+Walks, scenes and clearings keep up to 32 endings per add-on until reload.
+Escorts and standoffs keep up to 32 each per add-on, with 320 endings shared
+across the world. Use your own saved story stage when a handle no longer resolves.
+
+## Other state after reload
+
+| Saved | Read after `game.ready` |
 | --- | --- |
-| Definition rows, listeners, watch handles and callback closures | Add-on save data and sections, Notebook entries, scenario choice and progress, and Folk and group story state |
-| Moves and their recent endings, clears and their recent endings, open conversations | Pending spawn requests, retained spawn results and named people |
-| Scenes and their recent endings | Companion story memories, which ones have been told and the first reading time of each note |
-| Escort and standoff callbacks | Active escorts and standoffs and their recent endings |
-| Recent protection endings, speech cooldowns and recognition counters | Active protections and outstanding opening holds, retained exchange receipts and pending recovery |
-| Building search cache and in-progress or visibility-blocked placement surveys | Prepared place orders, placement receipts and discovery status, and manual group homes |
+| Strange Folk state and story stage | `folk.get(name)` |
+| Group and member history | `groups.get(name)` |
+| Notebook entries | `quests.get(name)` |
+| Story start choice and saved arrival records | `scenarios.current()` for the choice and `people.find(key)` for a named person |
+| First reading of a note | `notes.readAt(name)` |
+
+The save also keeps add-on data, companion memories and which ones have been told.
+Building searches and placement surveys start fresh. Saved placement receipts keep
+an interrupted order from placing the same thing twice.
+
+Speech cooldowns start fresh after reload. Recreate watches and reopen
+conversations as needed. Register listeners again when Lua loads.
 
 ## Recover after a missed event or reload
 
@@ -100,16 +111,10 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 
 | If you may have missed | Read |
 | --- | --- |
-| `move.finished`, `move.reached` | `companions.moveStatus(handle)` |
-| `scene.finished` | `people.sceneStatus(handle)` |
-| `escort.finished` | `people.escortStatus(handle)` |
-| `standoff.finished` | `people.standoffStatus(handle)` |
-| `clear.finished` | `places.clearStatus(handle)` |
-| `spawn.finished` | `people.spawnStatus(request)`, or `people.find(key)` for a named person |
+| `move.reached` | `companions.moveStatus(handle)` |
 | `person.died`, `person.left` | `people.find(key)`, whose second value is `died` or `left` |
 | `companion.recruited` | `companions.get(id)`, or `companions.list()` |
 | `companion.died`, `companion.left` | `people.find(key)` for a person you brought in, `companions.get(id)` for others, nil once they are gone |
-| `inventory.transferred` | `inventory.status(receipt)` |
 | `note.read` | `notes.readAt(name)`, the saved world hour of the first observed reading |
 | `place.found` | `places.prepareStatus(name)`, whose saved state is `found` |
 | `folk.met`, `folk.recruited` | `folk.get(name)` |
@@ -117,21 +122,10 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |
 | `relationship.changed`, `order.changed` | `companions.get(id)` |
 
-Escorts and standoffs keep their last 32 endings with the save. After a reload they read
-`pending` until their people have loaded, which takes until the player is near. Walks,
-scenes and clearings keep their last 32 endings in this session only. After a reload, use
-your own saved stage for those.
-
 `dialogue.closed`, `place.entered`, `job.started`, `job.finished`,
 `activity.started`, `activity.finished`, `trip.departed` and `trip.returned` can't
 be read back. Save progress in the choice's `run`, or in the `onEnter` callback of the
 watch, which doesn't go through the queue.
-
-During the session, keep the move handle and read `moveStatus` if its event was
-missed. After reload, use `spawnStatus` or `people.find` for a saved arrival and
-`escortStatus`, `standoffStatus` or `protectStatus` for a saved active record.
-A missing session handle calls for a fresh read of the person and your saved
-story stage.
 
 Keep the original person ID, receipt and item lists in your saved story. The
 example reads the exchange status and repeats the same request when safe. A

@@ -2,7 +2,7 @@
 
 # Encounters and trades
 
-Use `lf.people.spawn` with `recruited = false` after `game.ready` to bring a stranger. Read the arrival via its receipt or `spawn.finished`. Keep its key to find it on reload. This companion trade uses a separate receipt to make the transfer safe to repeat.
+Use `lf.people.spawn` with `recruited = false` after `game.ready` to bring a stranger. Read the outcome with `lf.people.spawnStatus(request)` or `spawn.finished`. Keep the person's key to find them on reload. The companion trade below uses a receipt to make the transfer safe to repeat.
 
 ```lua
 local API = require "LivingFellowsAPI"

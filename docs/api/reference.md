@@ -2,7 +2,47 @@
 
 Generated from SCApiDescriptor.lua.
 
+## How to read this reference
+
+**Available since** gives the first API version with that entry. **Present on handles declaring** gives the API versions an add-on can declare to see it on its handle. A `?` marks an optional value.
+
+A refused action returns `nil` or `false`, followed by a reason and, when it points to an input, a `fieldPath` such as `members[1].kit[2]`. A read may return a bare `nil` when there is no result. Look for reasons in the call's returns and in any record it returns or reports.
+
+**Audience: owner** means only the add-on that owns the request or record can receive that event.
+
 See [Timing and recovery](timing.md) for call order and saved state.
+
+## What each API version added
+
+### API 1.0
+
+**Calls**. [`API.addon`](#apiaddon), [`API.addons`](#apiaddons), [`API.supports`](#apisupports), [`lf.companions.get`](#lfcompanionsget), [`lf.companions.list`](#lfcompanionslist), [`lf.events.off`](#lfeventsoff), [`lf.events.on`](#lfeventson), [`lf.isActive`](#lfisactive), [`lf.save.section`](#lfsavesection), [`lf.tasks.every`](#lftasksevery), [`lf.voice.define`](#lfvoicedefine), [`lf.voice.extend`](#lfvoiceextend), [`lf.voice.say`](#lfvoicesay)
+
+**Events**. [`companion.died`](#companiondied), [`companion.left`](#companionleft), [`companion.recruited`](#companionrecruited), [`game.ready`](#gameready), [`order.changed`](#orderchanged), [`trip.departed`](#tripdeparted), [`trip.returned`](#tripreturned)
+
+### API 1.1
+
+**Calls**. [`lf.camp.get`](#lfcampget), [`lf.downtime.define`](#lfdowntimedefine), [`lf.jobs.define`](#lfjobsdefine)
+
+**Events**. [`activity.finished`](#activityfinished), [`activity.started`](#activitystarted), [`job.finished`](#jobfinished), [`job.started`](#jobstarted)
+
+### API 1.2
+
+**Calls**. [`lf.folk.define`](#lffolkdefine), [`lf.supplies.define`](#lfsuppliesdefine)
+
+**Events**. [`folk.met`](#folkmet), [`folk.recruited`](#folkrecruited)
+
+### API 1.3
+
+**Calls**. [`lf.behaviors.define`](#lfbehaviorsdefine), [`lf.companions.adjust`](#lfcompanionsadjust), [`lf.companions.sendAway`](#lfcompanionssendaway), [`lf.companions.zombify`](#lfcompanionszombify), [`lf.interactions.define`](#lfinteractionsdefine), [`lf.orders.define`](#lfordersdefine), [`lf.people.find`](#lfpeoplefind), [`lf.people.get`](#lfpeopleget), [`lf.people.setCanRecruit`](#lfpeoplesetcanrecruit), [`lf.people.spawn`](#lfpeoplespawn), [`lf.people.spawnStatus`](#lfpeoplespawnstatus), [`lf.targets.define`](#lftargetsdefine), [`lf.timedActions.define`](#lftimedactionsdefine)
+
+**Events**. [`person.died`](#persondied), [`person.left`](#personleft), [`spawn.finished`](#spawnfinished)
+
+### API 1.4
+
+**Calls**. [`lf.companions.emote`](#lfcompanionsemote), [`lf.companions.moveStatus`](#lfcompanionsmovestatus), [`lf.companions.moveTo`](#lfcompanionsmoveto), [`lf.companions.order`](#lfcompanionsorder), [`lf.companions.remember`](#lfcompanionsremember), [`lf.companions.stopMove`](#lfcompanionsstopmove), [`lf.definitions.get`](#lfdefinitionsget), [`lf.definitions.list`](#lfdefinitionslist), [`lf.dialogue.define`](#lfdialoguedefine), [`lf.dialogue.open`](#lfdialogueopen), [`lf.folk.get`](#lffolkget), [`lf.groups.define`](#lfgroupsdefine), [`lf.groups.get`](#lfgroupsget), [`lf.groups.place`](#lfgroupsplace), [`lf.inventory.exchange`](#lfinventoryexchange), [`lf.inventory.list`](#lfinventorylist), [`lf.inventory.status`](#lfinventorystatus), [`lf.notes.create`](#lfnotescreate), [`lf.notes.define`](#lfnotesdefine), [`lf.notes.readAt`](#lfnotesreadat), [`lf.npcs.define`](#lfnpcsdefine), [`lf.npcs.status`](#lfnpcsstatus), [`lf.people.escort`](#lfpeopleescort), [`lf.people.escortStatus`](#lfpeopleescortstatus), [`lf.people.leave`](#lfpeopleleave), [`lf.people.playScene`](#lfpeopleplayscene), [`lf.people.say`](#lfpeoplesay), [`lf.people.sceneStatus`](#lfpeoplescenestatus), [`lf.people.standoff`](#lfpeoplestandoff), [`lf.people.standoffStatus`](#lfpeoplestandoffstatus), [`lf.people.stopEscort`](#lfpeoplestopescort), [`lf.people.stopScene`](#lfpeoplestopscene), [`lf.people.stopStandoff`](#lfpeoplestopstandoff), [`lf.places.clear`](#lfplacesclear), [`lf.places.clearStatus`](#lfplacesclearstatus), [`lf.places.describe`](#lfplacesdescribe), [`lf.places.find`](#lfplacesfind), [`lf.places.prepare`](#lfplacesprepare), [`lf.places.prepareStatus`](#lfplacespreparestatus), [`lf.places.protect`](#lfplacesprotect), [`lf.places.protectStatus`](#lfplacesprotectstatus), [`lf.places.release`](#lfplacesrelease), [`lf.places.unwatch`](#lfplacesunwatch), [`lf.places.watch`](#lfplaceswatch), [`lf.player.hurt`](#lfplayerhurt), [`lf.player.think`](#lfplayerthink), [`lf.quests.finish`](#lfquestsfinish), [`lf.quests.get`](#lfquestsget), [`lf.quests.list`](#lfquestslist), [`lf.quests.remove`](#lfquestsremove), [`lf.quests.set`](#lfquestsset), [`lf.save.data`](#lfsavedata), [`lf.scenarios.current`](#lfscenarioscurrent), [`lf.scenarios.define`](#lfscenariosdefine)
+
+**Events**. [`clear.finished`](#clearfinished), [`dialogue.closed`](#dialogueclosed), [`escort.finished`](#escortfinished), [`inventory.transferred`](#inventorytransferred), [`move.finished`](#movefinished), [`move.reached`](#movereached), [`note.read`](#noteread), [`place.entered`](#placeentered), [`place.found`](#placefound), [`quest.dropped`](#questdropped), [`relationship.changed`](#relationshipchanged), [`scenario.started`](#scenariostarted), [`scene.finished`](#scenefinished), [`standoff.finished`](#standofffinished)
 
 ## Properties
 
@@ -294,6 +334,10 @@ Session only. Register the add-on at file load.
 
 Available since API 1.0.
 
+**Arguments**
+
+None.
+
 **Returns**
 
 - `addons:AddonSummary[]`
@@ -305,6 +349,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. Read again for the current registrations.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `API.supports`
 
@@ -325,6 +373,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. Support describes the loaded Living Fellows version.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `lf.behaviors.define`
 
@@ -363,6 +415,10 @@ Registered for the session.
 
 Available since API 1.1.
 
+**Arguments**
+
+None.
+
 **Present on handles declaring**
 
 `1.0`
@@ -382,6 +438,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. Read again for current camp state.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `lf.companions.adjust`
 
@@ -486,9 +546,17 @@ Final when the call returns.
 
 Snapshot at the time of the call. Read again for current companion state.
 
+**Reasons**
+
+This call returns no reason.
+
 ### `lf.companions.list`
 
 Available since API 1.0.
+
+**Arguments**
+
+None.
 
 **Returns**
 
@@ -505,6 +573,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. Read again for the current roster.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `lf.companions.moveStatus`
 
@@ -774,6 +846,10 @@ Snapshot at the time of the call. Read again after seal or disablement. The ledg
 
 Available since API 1.4.
 
+**Arguments**
+
+None.
+
 **Returns**
 
 - `rows:DefinitionStatus[]`
@@ -789,6 +865,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. Read again after seal or disablement. The ledger is rebuilt at file load.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `lf.dialogue.define`
 
@@ -1270,6 +1350,10 @@ Snapshot at the time of the call. Read again while recovery is pending. The rece
 
 Available since API 1.0.
 
+**Arguments**
+
+None.
+
 **Returns**
 
 - `active:boolean`
@@ -1281,6 +1365,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. The handle can become inactive as world or add-on state changes.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `lf.jobs.define`
 
@@ -1607,6 +1695,10 @@ Final when the call returns.
 
 Snapshot at the time of the call. A saved named person's arrival or last known fate can be read again.
 
+**Reasons**
+
+This call returns no reason.
+
 ### `lf.people.get`
 
 Available since API 1.3.
@@ -1630,6 +1722,10 @@ Final when the call returns.
 **How long it lasts**
 
 Snapshot at the time of the call. Read again for current person state.
+
+**Reasons**
+
+This call returns no reason.
 
 ### `lf.people.leave`
 
@@ -2543,6 +2639,10 @@ Snapshot at the time of the call. The entry is saved and can be read again.
 
 Available since API 1.4.
 
+**Arguments**
+
+None.
+
 **Returns**
 
 - `names:Name[]|nil`
@@ -2652,7 +2752,7 @@ Available since API 1.4.
 
 **Detail**
 
-Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 bytes per string. A rejected capture leaves the previous section intact.
+Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 UTF-16 code units per string. A rejected capture leaves the previous section intact.
 
 **When it answers**
 
@@ -2697,6 +2797,10 @@ Saved with the world. Section data survives removal. Register the callbacks agai
 ### `lf.scenarios.current`
 
 Available since API 1.4.
+
+**Arguments**
+
+None.
 
 **Returns**
 
@@ -3020,7 +3124,7 @@ Available since API 1.0.
 - `api` — required API major.minor version string
 - `id` — string, 3–48 bytes using lowercase letters, digits, dots or dashes
 - `name` — Label, up to 96 UTF-8 bytes
-- `version` — string, 1–32 bytes
+- `version` — string, 1–32 UTF-16 code units
 
 ### `AddonHandle`
 
@@ -4094,7 +4198,7 @@ The same target and steps fields apply to 1.4 plans. Steps may include emote. Th
 
 **Detail**
 
-The target can contain tables up to two levels below its root. String keys and values are limited to 189 bytes. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.
+The target can contain tables up to two levels below its root. String keys and values are limited to 189 UTF-16 code units. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable.
 
 **Reasons**
 
@@ -4755,7 +4859,7 @@ Available since API 1.0.
 
 **Detail**
 
-The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 bytes. All sections share a 32768-entry cap. Restore may refuse by returning false.
+The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 UTF-16 code units. All sections share a 32768-entry cap. Restore may refuse by returning false.
 
 ### `ScenarioArrival`
 
@@ -4966,11 +5070,11 @@ Available since API 1.2.
 
 **Fields**
 
-- `items` — dense array of 1–64 exact script item types or tag references, 160 bytes per entry
+- `items` — dense array of 1–64 exact script item types or tag references, 160 UTF-16 code units per entry
 - `label` — Label
 - `maxQuantity` — optional integer from 1 to 16, defaults to 8
 - `name` — Name
-- `roomContains` — optional list of up to 16 literal case-insensitive room fragments, 160 bytes per entry
+- `roomContains` — optional list of up to 16 literal case-insensitive room fragments, 160 UTF-16 code units per entry
 - `storage` — optional stock storage category ID, defaults to general
 
 **Detail**

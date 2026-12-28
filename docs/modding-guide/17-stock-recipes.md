@@ -1,10 +1,10 @@
 # Recipes from Project Zomboid
 
-These recipes use the game's Lua calls in Build 42.23. They work outside the Living Fellows API. Use your add-on's event, choice or debug command to decide when to call them. Check the examples in a disposable save on the build you support.
+Use the Living Fellows API when it has a call for what you need. These recipes use Lua calls from Project Zomboid Build 42.23.0. A game update can change them without a new Living Fellows API version. Try the recipes in a disposable save on the build you support.
 
 ## Radio
 
-Pass a radio object you already obtained from a player interaction. Read its tuned channel after the player has used the game's controls. Radio frequency is an integer such as `88000` for 88 MHz. A true result tells you the radio is on and tuned, so your story can make its next check.
+Pass a radio object with `getDeviceData()`, such as the object from a player interaction. Read its tuned channel after the player has used the game's controls. Frequency is in kilohertz, so pass `88000` for 88 MHz. A true result means the radio is on that channel and switched on.
 
 ```lua
 local function tunedRadio(radio, frequency)
@@ -99,7 +99,7 @@ Check containers the game is filling for the first time. `SuburbsDistributions.l
 
 ## Map marks
 
-Pass the native map API object from a map UI you already opened. Give the world coordinates where the text should appear. This adds text to that map's symbol collection. Call it once and record that you placed the mark before allowing the story to repeat the cue.
+Pass the native map API object from a map UI you already opened and give the world coordinates for the mark. Record a successful addition before the story can repeat the cue.
 
 ```lua
 local function addMeetingMark(mapAPI, x, y)

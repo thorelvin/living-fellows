@@ -22,9 +22,13 @@ Keep registration at file load. Move world calls into `game.ready` or a later cu
 
 Read the field path. `addon_id_invalid` points to the ID passed to `API.addon`. `addon_id_taken` means an add-on already claimed it. A local definition name has its own rules and may already exist under your add-on. Check [add-on registration](18-reference.md#apiaddon) and [Name](18-reference.md#name). Keep display text in the label.
 
-## 6. A text key was missing
+## 6. A definition or text key was refused
 
-`text_key_not_found` means Living Fellows could not find English text for the key at the reported field. Check spelling and the file under `Translate/EN`. A definition may queue before translations are ready and fail at the seal. Check `lf.definitions.list()` from `game.ready`, including a ready conversation whose Talk topic has a reason.
+Copy the Support report and look for “N of M definitions ready” under your add-on. Check the report and `console.txt` for the name, reason and field path. Invalid names are left out. The total counts every attempt, but the report keeps only the first 64 immediate refusals per add-on. Log the reason when a call fails.
+
+If a Talk topic is missing, the seal may have refused just the topic. The report still counts the conversation as ready. In `game.ready`, check the conversation's row in `lf.definitions.list()` for the topic's reason and field path. You can still open the conversation with `lf.dialogue.open`.
+
+`text_key_not_found` means Living Fellows could not find English text for the key at the reported field. Check the spelling and the file under `Translate/EN`.
 
 ## 7. The call says person_not_found
 
@@ -36,7 +40,7 @@ Check whether the start call returned a handle. A refused start has no finish to
 
 ## 9. It works in a new save but fails after reload
 
-Look for a changed add-on ID or a changed save field. Check your saved stage and the current person or receipt at `game.ready`. Recreate watches from the stage. The watch list is session work. An active escort can be saved, so look for it by handle before starting another.
+Look for a changed add-on ID or a changed save field. Check your saved stage and the current person or receipt at `game.ready`. Use the [reload table](../api/timing.md#actions-that-take-time) to decide which actions to recreate from that stage.
 
 ## 10. It fails beside another mod
 

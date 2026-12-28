@@ -25,7 +25,7 @@ The `id` is the game's mod ID. Replace `YourName` with a prefix you control, inc
 
 ## Subscribe to recruitment
 
-Paste this into the Lua file. Replace `yourname` with a prefix you control. This second ID identifies your add-on to Living Fellows and will own its saved data. Keep both IDs stable after release.
+Paste this into the Lua file. Replace `yourname` with a prefix you control. This second ID identifies your add-on to Living Fellows and will own its saved data. Keep both IDs stable after release. The `api` field declares the lowest API version your add-on needs. Use 1.4 here so the same requirement covers the finished log in [Saving](13-saving.md).
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -35,7 +35,7 @@ local lf, reason = API.addon {
     id = "yourname.companion-log",
     name = "Companion Log",
     version = "1.0.0",
-    api = "1.0",
+    api = "1.4",
 }
 if not lf then
     print("[Companion Log] " .. tostring(reason))
@@ -56,6 +56,6 @@ An event tells you something happened. The function you pass to `events.on` is a
 
 Enable Living Fellows and Companion Log in a disposable single-player save. Recruit someone and look in `console.txt` in the game user folder for `[Companion Log] recruited` and their name.
 
-If the line is missing, check that both mods are enabled in this save. Look for an earlier Lua error and check whether Companion Log appears on Living Fellows' Support page. If you need a folder to compare with yours, open the [Lua starter](../../addons/templates/lua-starter).
+If the line is missing, check that both mods are enabled in this save. Look for an earlier Lua error and check whether Companion Log appears on Living Fellows' Support page. If you need a folder to compare with yours, open the [Lua starter](../../addons/templates/lua-starter). The starter and the API 1.0 samples still declare 1.0 to check that it works.
 
 For a later example, use the same folder layout and put the full block in its own shared Lua file. Give the mod and the add-on IDs you control. Try it by itself in a disposable save, then see [When it doesn't work](19-troubleshooting.md) if you hit a refusal.

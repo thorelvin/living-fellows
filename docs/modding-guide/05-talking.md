@@ -1,20 +1,29 @@
 # Lines, conversations and scenes
 
-Use a [voice topic](18-reference.md#topics) for a pool of companion lines that fit the same cue. For example, extend a built-in greeting with one more line. Use `lf.people.say` for a specific line from a person you already have. If the speaker is in a scene or still showing another line, let the next ordinary cue offer another chance.
+| When you want | Use |
+| --- | --- |
+| A conversation with choices | `lf.dialogue.define`, then a Talk topic or `lf.dialogue.open` |
+| One action in a person's menu | `lf.interactions.define` |
+| One line from a person you know | `lf.people.say` |
+| A pool of lines for the same cue | `lf.voice.extend` for a [built-in topic](18-reference.md#topics), or `lf.voice.define` and `lf.voice.say` for your own |
+| Several people speaking in turn | `lf.people.playScene` |
+| A remark a companion can tell later | `lf.companions.remember` |
+
+Follow the [writing rules](../api/style.md) for player-facing labels and lines. If a speaker is busy or still showing another line, let the next ordinary cue offer another chance.
 
 ## Give the player a choice
 
-Define a conversation at file load with `lf.dialogue.define`. A conversation has nodes, the parts the player can read or choose between. Open it when the story is ready or let the player start it from Talk. Record a decision in the choice handler. The player can close the window without choosing.
+Define a conversation at file load. Each node shows text and offers choices that lead to another node or close the window. Record a decision in the choice's `run` function and return `true` to continue. The player can close the window without choosing.
 
 ## Play several lines in order
 
 Use `lf.people.playScene` when several lines should follow one another. Give each speaker a role and each line a beat, meaning one step in the sequence. A player beat is a thought. Danger, a new order or the player's Talk can stop a scene. The result has the reason and the number of the last beat played. Save the next number and pass it as `from` to carry on there.
 
-Bring the people close before you start. They stop and stay until the scene ends, then carry on with their orders. The first line waits for them to stop, up to four seconds.
+Bring the people close before you start. A companion on a route or following the player's Move here order gives `person_busy`. Once the scene starts, the participants hold their positions and resume their orders afterwards. The first beat waits for them to settle, up to four seconds.
 
 Use `lf.companions.remember` for a short remark from a recruited companion. The journal shows it, and the companion can tell it when the player asks what they remember.
 
-Read every line aloud as someone in Kentucky in July 1993. Keep it short, use metres for distance and write a matching clean line when the original uses profanity. Check the [writing rules](../api/style.md) before adding translations. See [Conversations](../api/conversations.md) and the [tested scene example](../api/people.md#play-a-scene).
+See [Conversations](../api/conversations.md) and the [tested scene example](../api/people.md#play-a-scene).
 
 ## Ask about the creek
 
@@ -50,8 +59,15 @@ local ok, why = lf.dialogue.define {
 if not ok then print("[Creek] " .. why) end
 ```
 
-Change the place and the replies first. Start the topic from a nearby companion's Talk tab and ask for another way to see the footbridge reply and save the choice. Closing the window or choosing to stay leaves that choice unset.
+Change the place and the replies first. Start the topic from a nearby companion's Talk tab and ask for another way to see the footbridge reply and save the choice. Closing the window or choosing to stay leaves the saved value as it was.
 
+To translate the topic label, set `label = { translate = "UI_YourName_AskCreek" }` in `topic`. In `42/media/lua/shared/Translate/EN/UI.json`, put the English text under the same key.
+
+```json
+{
+    "UI_YourName_AskCreek": "Ask about the creek"
+}
+```
 
 ## Finish a scene after a break
 

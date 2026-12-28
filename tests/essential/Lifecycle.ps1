@@ -208,6 +208,16 @@ foreach ($guide in @('visitor', 'conversation', 'scene', 'escort', 'place', 'tra
         (Join-Path $ProjectRoot 'tests/api/scene_hold_fixture.lua'),
         (Join-Path $ProjectRoot 'tests/api/modding_guide_harness.lua')) }
 }
+@{ Name = 'api-recovery-table'; Files = $guideSetup + @(
+    'SCApiCompanionControl.lua', 'SCAddonEndings.lua', 'SCPeopleEscort.lua', 'SCAddonStandoff.lua',
+    'SCSpawnSafety.lua', 'SCPeople.lua', 'SCPeopleStrangers.lua', 'SCPlaceClearing.lua',
+    'SCDoorProtection.lua', 'SCPlaceProtection.lua', 'SCPlaceBuildings.lua', 'SCPreparedPlaces.lua',
+    'SCPlacedSites.lua', 'SCExpeditionPlaces.lua'
+).ForEach({ Join-Path $Client $_ }) + @(
+    (Join-Path $ProjectRoot 'tests/api/scene_hold_fixture.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_recovery_table_harness.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_place_world_fixture.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_recovery_places.lua')) }
 @{ Name = 'api-people-events'; Extended = $true; NoConfig = $true
     Golden = (Join-Path $ProjectRoot 'tests/api/api_people_events.golden.txt')
     Files = @(

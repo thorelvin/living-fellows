@@ -2,13 +2,13 @@
 
 # Compatibility and saves
 
-See [Timing and recovery](timing.md) for what survives reload.
+See [saved action records](timing.md#actions-that-take-time) and [other state after reload](timing.md#other-state-after-reload).
 
 ## API versions
 
-Living Fellows versions and API versions advance independently. An add-on declares the lowest API version it needs in `API.addon`. From the first Workshop release that includes the API, 1.x keeps published names, argument order, payload fields, return shapes and validation rules compatible. New releases can add names, fields and optional arguments. For an unsupported required version, API.addon returns api_version_unsupported and the api field. The console records both the requested and available versions.
+Living Fellows versions and API versions advance independently. An add-on declares the lowest API version it needs in `API.addon`. From the first Workshop release that includes the API, 1.x keeps published names, argument order, payload fields, return shapes and validation rules compatible. New releases can add names, fields and optional arguments. For an unsupported required version, `API.addon` returns `nil, "api_version_unsupported", "api"`. The console records both the requested and available versions.
 
-Living Fellows supports API 1.0 through 1.4. Declare `api = "1.4"` for conversations, placed Folk, groups, NPC kinds, story starts, Notebook entries, item receipts, watched places, routes, escorts, standoffs or the new relationship and save fields. Declare 1.3 for person lifecycle calls, extended companion reads and events, orders, behaviors or native timed actions. Declare `api = "1.2"` for add-on Search categories, Strange Folk definitions or the `folk.met` and `folk.recruited` events. Declare `api = "1.1"` if the add-on uses `camp.get`, `jobs.define`, `downtime.define`, or the `job.started`, `job.finished`, `activity.started` or `activity.finished` events. Keep `api = "1.0"` when the add-on uses the original API alone. The supported baseline and all sample add-ons are checked together. [API reference](reference.md)
+Living Fellows supports API 1.0 through 1.4. Use one of the version strings in the [version history](reference.md#what-each-api-version-added) as your `api` value.
 
 A function deprecated after the Workshop release continues working through 1.x and has a replacement listed in `API.deprecated`. The planned next major version will have a migration guide.
 

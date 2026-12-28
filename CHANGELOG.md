@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.492 - Modding guide and API limits
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The [modding guide](docs/modding-guide/index.md) groups common tasks by topic and gives the API version each one needs. Companion Log now starts with the same version as its finished example.
+- The [timing table](docs/api/timing.md) explains how to recover ten actions after a missed event or reload. [API limits](docs/api/limits.md) lists the caps and what happens when a request exceeds one.
+- The generated reference explains return values, field paths and event audiences and lists the calls and events added in each version.
+
 ## 0.27.491 - Find a house, set out a place
 
 Bridge protocol 42.22-isocompanion-41.

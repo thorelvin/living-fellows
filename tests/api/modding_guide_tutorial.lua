@@ -8,7 +8,7 @@ local lf, reason = API.addon {
     id = "yourname.companion-log",
     name = "Companion Log",
     version = "1.0.0",
-    api = "1.0",
+    api = "1.4",
 }
 if not lf then
     print("[Companion Log] " .. tostring(reason))
@@ -71,7 +71,7 @@ ModData = {
     add = function(key, value) storage[key] = value; return true end,
 }
 host.views = {
-    get = function(id)
+    readCompanion = function(id)
         for _, member in ipairs(roster) do
             if member == id then return { name = "Fixture" } end
         end

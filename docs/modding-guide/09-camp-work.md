@@ -1,18 +1,20 @@
 # Camp work, downtime and orders
 
-Use a camp job for work that belongs to a camp. Its planner receives a camp snapshot and can return a plan with steps. Living Fellows assigns a worker and runs those steps. Start with a short walk within work reach. Check the completion outcome before counting a round.
+Use `lf.jobs.define` at file load for work that belongs to a camp. Its planner receives a camp snapshot and can return a plan with steps. Living Fellows assigns a worker and runs those steps. Count a round in `finish` when the outcome is `completed`.
 
-Downtime fills a free moment with something like whittling. Living Fellows chooses among available activities, and rest or other needs can take priority.
+Use `lf.downtime.define` for a quiet activity. Living Fellows chooses among available activities, and rest or other needs can take priority.
 
 ## Add an order
 
-`lf.companions.order` selects a built-in instruction for a companion. To add a menu order, call `lf.orders.define` at file load. Have its handler return an intent, a plain description of what the companion should try. A behavior reads the intent and can offer a timed action.
+`lf.companions.order` selects a built-in instruction for a companion. To add a menu order, call `lf.orders.define` at file load. Have its handler return an intent, a plain description of what the companion should try. Register the behavior that reads it with `lf.behaviors.define`. A behavior can offer a timed action registered with `lf.timedActions.define`.
 
 A timed action is a job the game runs over time. Submit the native action once. Give credit or apply story effects after it finishes successfully. A cancelled action should leave the player free to try again.
 
 [Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job and downtime. [Hold the Doorway](../../addons/examples/hold-the-doorway) shows a custom order and native action. The [work records](18-reference.md#jobdefinition) list the fields you can use.
 
 ## Send a worker to one corner
+
+Use the [writing rules for labels](../api/style.md#job-and-activity-labels) when naming a job or activity in the camp panel.
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -42,8 +44,7 @@ local ok, why = lf.jobs.define {
 if not ok then print("[Corner] " .. why) end
 ```
 
-Change the destination within a ground-floor camp area first. With outdoor work allowed, an eligible worker can walk to that corner and the console reports a finished check. A camp with no suitable area gets no plan.
-
+The example picks the centre of the corner square at `x1, y1` in the first ground-floor camp area. With outdoor work allowed, an eligible worker can walk there and the console reports a finished check. Try it in an area with a clear corner inside work reach.
 
 ## Offer a seat activity
 

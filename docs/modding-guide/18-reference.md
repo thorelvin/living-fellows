@@ -1,5 +1,5 @@
 # Full API reference
 
-The build includes the [reference maintained with the API](../api/reference.md). Use a section below to find a call's version, arguments, return values and refusal reasons.
+The guide prints the generated reference below. When reading this chapter as Markdown, open the [API reference](../api/reference.md) for call versions, arguments, return values and refusal reasons.
 
 !include ../api/reference.md

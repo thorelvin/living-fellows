@@ -6,12 +6,12 @@ The Living Fellows add-on API runs in Project Zomboid Build 42 single-player sav
 
 Start with the [Event Logger](../../addons/examples/event-logger) for a complete 1.0 add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a 1.1 camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
 
-[Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) shows a greeting, barter and recruitment. [Repair Supplies Search](../../addons/examples/repair-supplies-search) adds items to the expedition planner. Start a new add-on with the [Lua starter](first-addon.md) or look up [people and companion actions](people.md).
+[Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) shows a greeting, barter and recruitment. [Repair Supplies Search](../../addons/examples/repair-supplies-search) adds items to the expedition planner. Follow the [first add-on guide](first-addon.md), or look up [people and companion actions](people.md) and [API limits](limits.md).
 
 - [Conversations](conversations.md) and [encounters](encounters.md)
 - [Placed Folk](placed-people.md), [groups](groups.md) and [NPCs from other mods](other-npcs.md)
 - [Building searches and prepared places](places.md)
-- [Story starts](story-starts.md) and [the Notebook](quests.md)
+- [Story starts](story-starts.md), [the Notebook](quests.md) and [paper notes](notes.md)
 - [Author tools](author-tools.md) and [compatibility and saves](compatibility.md)
 
 - [The Courier](../../addons/examples/the-courier) follows a stranger through a trade, a walk and a Notebook entry.
@@ -53,7 +53,7 @@ At file load, call `API.addon`, then register `voice.extend`, `voice.define`, `t
 
 Event callbacks run on later scheduler slices. Another companion can move, die or leave before a callback runs. Use the stable `sc-` companion ID from the event and treat a missing snapshot as normal. Reading all sixteen companions averaged roughly 4.4 ms in the controlled snapshot test. Read on demand or on a slow interval.
 
-Keep tasks small and use their `remainingMs` argument before doing expensive work. Return `"pending"` to continue on another tick. Mod-scoped file writes from your callback use your add-on's file storage in Build 42.23.
+Keep tasks small and check the numeric `remainingMs` argument before doing expensive work. Return `"pending"` to continue bounded work on another tick. Mod-scoped file writes from your callback use your add-on's file storage in Build 42.23.
 
 ## Walk through a camp job
 

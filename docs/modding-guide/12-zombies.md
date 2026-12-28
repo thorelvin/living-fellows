@@ -53,4 +53,4 @@ assert(lf.events.on("game.ready", function()
 end))
 ```
 
-Set the point to a loaded square in a test pen with one zombie. On load the file marks the first living zombie there. Companions skip it when choosing a target, though they can still defend themselves against an immediate threat.
+Set the point to a loaded square in a test pen with one zombie. The example checks up to 16 moving objects on that square once at `game.ready` and marks the first living zombie it finds. Companions skip the marked zombie when choosing a target, though they can still defend themselves against an immediate threat.

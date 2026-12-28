@@ -112,7 +112,7 @@ end
 
 -- Supply arrivals and escort outcomes at the world/actor boundary. The
 -- production facade scopes owner, callbacks and events to the add-on.
-local request, arrival, fate, spawnRefusal, started
+local request, arrival, fate, spawnRefusal, started, escortOutcome
 SC.People = {
     find = function(keyOwner, key)
         if request and request.owner == keyOwner and request.key == key then return arrival, fate end
@@ -153,7 +153,7 @@ SC.PeopleEscort = {
         return started
     end,
     status = function(keyOwner, handle)
-        if keyOwner == owner and handle == started then return "pending" end
+        if keyOwner == owner and handle == started then return escortOutcome or "pending" end
     end,
 }
 local clear, clearRefusal
@@ -308,6 +308,19 @@ function run.escort()
     drain()
     assert(save().ending == "abandoned" and thoughts[2] == "Nora didn't make it home.",
         "escort records a failed journey")
+
+    request, started = nil, nil
+    reload(nil)
+    ready()
+    nora = arrive("sc-nora")
+    assert(action(nora, label))()
+    assert(not action(nora, label), "pending escort hides the start action")
+    save()
+    escortOutcome = "arrived"
+    reload(storage.LF_AddonsV1)
+    ready()
+    assert(save().ending == "arrived" and #thoughts == 2,
+        "escort restores its ending without replaying the arrival thought")
 end
 
 function run.place()

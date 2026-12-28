@@ -13,6 +13,7 @@ from custody_registrations import tokenize
 from test_config_contract import lua_string
 from test_job_types import LuaSource, registry_entries
 from api14_source import check_api14_source
+from api_limits import check_limits
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -436,9 +437,34 @@ def published_surface(golden=GOLDEN):
 
 
 def markdown(records):
-    lines = ["# Living Fellows add-on API reference", "",
-             "Generated from SCApiDescriptor.lua.", "",
-             "See [Timing and recovery](timing.md) for call order and saved state.", ""]
+    lines = [
+        "# Living Fellows add-on API reference", "",
+        "Generated from SCApiDescriptor.lua.", "",
+        "## How to read this reference", "",
+        "**Available since** gives the first API version with that entry. "
+        "**Present on handles declaring** gives the API versions an add-on can declare "
+        "to see it on its handle. A `?` marks an optional value.", "",
+        "A refused action returns `nil` or `false`, followed by a reason and, "
+        "when it points to an input, a `fieldPath` such as `members[1].kit[2]`. "
+        "A read may return a bare `nil` when there is no result. "
+        "Look for reasons in the call's returns and in any record it returns or reports.", "",
+        "**Audience: owner** means only the add-on that owns the request or record "
+        "can receive that event.", "",
+        "See [Timing and recovery](timing.md) for call order and saved state.", "",
+        "## What each API version added", "",
+    ]
+    versions = {entry["added"] for (kind, _), entry in records.items()
+                if kind in {"functions", "events"}}
+    anchor_pattern = re.compile(r'[^\w-]')
+    for version in sorted(versions, key=lambda value: tuple(map(int, value.split(".")))):
+        lines.extend((f"### API {version}", ""))
+        for kind, label in (("functions", "Calls"), ("events", "Events")):
+            links = [
+                f"[`{name}`](#{anchor_pattern.sub('', name.lower())})"
+                for (section, name), entry in sorted(records.items())
+                if section == kind and entry["added"] == version
+            ]
+            lines.extend((f"**{label}**. " + (", ".join(links) or "None."), ""))
     for section in SECTIONS:
         selected = [(name, entry) for (kind, name), entry in sorted(records.items()) if kind == section]
         if not selected:
@@ -446,6 +472,8 @@ def markdown(records):
         lines.extend((f"## {section.title()}", ""))
         for name, entry in selected:
             lines.extend((f"### `{name}`", "", f"Available since API {entry['added']}.", ""))
+            if section == "functions" and not entry.get("arguments"):
+                lines.extend(("**Arguments**", "", "None.", ""))
             for field, value in entry.items():
                 if field == "added" or value == []:
                     continue
@@ -472,6 +500,8 @@ def markdown(records):
                 else:
                     lines.append(f"`{value}`")
                 lines.append("")
+            if section == "functions" and not entry.get("reasons") and not entry.get("reasons14"):
+                lines.extend(("**Reasons**", "", "This call returns no reason.", ""))
     return "\n".join(lines)
 
 
@@ -496,13 +526,20 @@ def check_preview_hook(project=PROJECT):
                 raise ValueError(f"{path.relative_to(project).as_posix()}: only test harnesses may call Host.preview")
 
 
-def check_recovery_table(guide, declarations):
+def check_recovery_table(guide, declarations, project):
+    actions = guide.split("## Actions that take time\n", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in actions.splitlines() if line.startswith("|")][2:]
+    fixture = (project / "tests/api/api_recovery_table_harness.lua").read_text(encoding="utf-8")
+    cases = re.findall(r'^-- (\| `([^`]+)` \|.*)\ncase\("\2", function\(\)$', fixture, re.M)
+    if rows != [row for row, _ in cases] or re.findall(r'^case\("([^"]+)"', fixture, re.M) != [name for _, name in cases]:
+        raise ValueError("Timing action rows differ from the api-recovery-table cases")
     section = guide.split("## Recover after a missed event or reload", 1)[1].split("\n## ", 1)[0]
-    named = set(re.findall(r"`([a-z]+\.[a-z]+)`", section))
+    named = set(re.findall(r"`([a-z]+\.[a-z]+)`", actions + section))
     events = {name for kind, name in declarations if kind == "events"}
     if missing := sorted(events - named):
         raise ValueError(f"Timing and recovery does not cover the events {missing}")
-    calls = {f"lf.{name}" for name in re.findall(r"`([a-z]+\.[A-Za-z]+)\(", section)}
+    calls = {f"lf.{name}" for name in re.findall(r"`([a-z]+\.[A-Za-z]+)\(", actions + section)}
+    calls.update(f"lf.{name}" for _, name in cases)
     if unknown := sorted(name for name in calls if ("functions", name) not in declarations):
         raise ValueError(f"Timing and recovery names unknown calls {unknown}")
 
@@ -514,7 +551,7 @@ def check_timing_examples(declarations, project=PROJECT):
     blocks = re.findall(r"```lua\n(.*?)\n```", guide, re.S)
     if len(blocks) != 3 or any(fixture.count(block) != 1 for block in blocks):
         raise ValueError("Timing and recovery examples differ from the tested fixture")
-    check_recovery_table(guide, declarations)
+    check_recovery_table(guide, declarations, project)
     people = (project / "docs/api/people.md").read_text(encoding="utf-8")
     scene = people.split("## Play a scene", 1)[1].split("\n## ", 1)[0]
     block, = re.findall(r"```lua\n(.*?)\n```", scene, re.S)
@@ -548,8 +585,32 @@ def check_modding_guide_examples(project=PROJECT):
                 raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
         count += len(blocks)
         published.extend(blocks)
-    if count != 25 or len(standalone) != 15 or any(published.count(code) != 1 for code in standalone):
-        raise ValueError("Expected 25 tested modding guide examples, including all 15 standalone files")
+    if count != 24 or len(standalone) != 15 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 24 tested modding guide examples, including all 15 standalone files")
+
+
+def check_modding_guide_index(declarations, project=PROJECT):
+    index = (project / "docs/modding-guide/index.md").read_text(encoding="utf-8")
+    headings = re.findall(r"^### (.+)$", index, re.M)
+    if headings != [
+        "People", "Talk", "Moving", "Places", "Items", "Camp work", "Stories", "Zombies", "Saving", "Errors",
+    ]:
+        raise ValueError("The modding guide index needs one table per topic")
+    for heading in index.split("\n### ")[1:]:
+        table = heading.splitlines()
+        rows = table[4:]
+        if table[2:4] != ["| I want to | API call | Since | Chapter |", "| --- | --- | --- | --- |"] or not rows:
+            raise ValueError(f"{table[0]}: expected a table with a Since column")
+        for row in filter(None, rows):
+            match = re.fullmatch(r"\| [^|]+ \| \[`([^`]+)`\]\(18-reference\.md#([^()]+)\) \| ([^|]+) \| [^|]+ \|", row)
+            if not match:
+                raise ValueError(f"Invalid modding guide index row: {row}")
+            name, anchor, version = match.groups()
+            entry = declarations.get(("functions", name))
+            if not entry or anchor != re.sub(r"[^\w-]", "", name.lower()):
+                raise ValueError(f"Modding guide index links to an unknown call or anchor: {name}")
+            if version != entry["added"]:
+                raise ValueError(f"Modding guide index: {name} has Since {version}, expected {entry['added']}")
 
 
 def main():
@@ -568,6 +629,8 @@ def main():
         check_preview_hook()
         check_timing_examples(declarations)
         check_modding_guide_examples()
+        check_modding_guide_index(declarations)
+        check_limits(PROJECT)
         check_api14_source(PROJECT, declarations)
         if args.golden.exists() or not args.update:
             published = published_surface(args.golden)

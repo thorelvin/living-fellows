@@ -10,14 +10,18 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Visitor] " .. tostring(reason)) end
 
-local saved = assert(lf.save.data({ requested = false }))
+local saved = assert(lf.save.data({}))
 assert(lf.events.on("game.ready", function()
     local id, fate = lf.people.find("wade")
-    if id or fate then
-        print("[Visitor] " .. tostring(id or fate))
+    if fate or (id and lf.people.get(id)) then
+        print("[Visitor] " .. (fate or id))
         return
     end
-    if saved.requested then return end
+    if saved.request then
+        local status, detail = lf.people.spawnStatus(saved.request)
+        print("[Visitor] " .. status .. (detail and " " .. detail or ""))
+        return
+    end
     local player = getSpecificPlayer(0)
     if not player then return end
 
@@ -27,7 +31,7 @@ assert(lf.events.on("game.ready", function()
         identity = { gender = "male", forename = "Wade", surname = "Ellis" },
     }
     if not request then return print("[Visitor] " .. why) end
-    saved.requested = true
+    saved.request = request
 end))
 assert(lf.events.on("spawn.finished", function(event)
     if event.key == "wade" then print("[Visitor] " .. tostring(event.id or event.reason)) end
@@ -126,6 +130,10 @@ if not lf then return print("[Escort] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ requested = false }))
 local home = { x = 10620, y = 9800, z = 0 }
 assert(lf.events.on("game.ready", function()
+    if saved.escort and not saved.ending then
+        local outcome = lf.people.escortStatus(saved.escort)
+        if outcome and outcome ~= "pending" then saved.ending = outcome end
+    end
     if saved.requested then return end
     local player = getSpecificPlayer(0)
     if not player then return end
@@ -140,9 +148,9 @@ end))
 
 local ok, why = lf.interactions.define {
     name = "walk_home", label = "Walk Nora home",
-    available = function(id) return not saved.ending and id == lf.people.find("nora") end,
+    available = function(id) return not saved.escort and id == lf.people.find("nora") end,
     run = function(id)
-        if saved.escort and lf.people.escortStatus(saved.escort) == "pending" then return end
+        if saved.escort then return end
         local handle, refusal = lf.people.escort(id, { at = home, radius = 4, hours = 4 })
         if not handle then
             print("[Escort] " .. refusal)
@@ -154,7 +162,7 @@ local ok, why = lf.interactions.define {
 if not ok then print("[Escort] " .. why) end
 
 assert(lf.events.on("escort.finished", function(event)
-    if event.handle ~= saved.escort then return end
+    if event.handle ~= saved.escort or saved.ending then return end
     saved.ending = event.outcome
     local line = event.outcome == "arrived"
         and "Nora made it home." or "Nora didn't make it home."
@@ -449,7 +457,7 @@ local function recover()
         saved.stage = "gone"
     elseif status == "spawned" or (id and lf.people.get(id)) then
         saved.stage = "here"
-    elseif status == "failed" and detail ~= "spawn_not_found" then
+    elseif status == "failed" and detail ~= "spawn_not_found" and detail ~= "api_unavailable" then
         saved.stage = "gone"
     end
 
@@ -465,25 +473,31 @@ local function recover()
     if not ok then print("[Mabel] " .. why) end
 end
 
-assert(lf.events.on("game.ready", recover))
-assert(lf.events.on("spawn.finished", function(event)
+local function onMabel(event)
     if event.key == "mabel" then recover() end
-end))
+end
+
+assert(lf.events.on("game.ready", recover))
+assert(lf.events.on("spawn.finished", onMabel))
+assert(lf.events.on("person.left", onMabel))
+assert(lf.events.on("person.died", onMabel))
 end
 
 function examples.note()
 local API = require "LivingFellowsAPI"
 if not API then return end
-local lf = assert(API.addon {
+local lf, reason = API.addon {
     id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.4",
-})
+}
+if not lf then return print("[Porch Letter] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ delivered = false }))
-assert(lf.notes.define {
+local ok, why = lf.notes.define {
     name = "porch_letter",
     title = "Under the porch",
     text = "Jean,\n\nThe spare key is under the blue flowerpot.\n\nRuth",
     item = "Base.LetterHandwritten",
-})
+}
+if not ok then return print("[Porch Letter] " .. tostring(why)) end
 
 local function rememberReading()
     local hour = lf.notes.readAt("porch_letter")
