@@ -6,6 +6,7 @@ livingfellows/42/media/lua/shared/scaddontext.lua
 livingfellows/42/media/lua/shared/scgroupdefinition.lua
 livingfellows/42/media/lua/shared/livingfellowsapi.lua
 livingfellows/42/media/lua/shared/scapidialoguedefinitions.lua
+livingfellows/42/media/lua/shared/scapinotes.lua
 livingfellows/42/media/lua/shared/scapinpcdefinitions.lua
 livingfellows/42/media/lua/shared/scapipersondefinitions13.lua
 livingfellows/42/media/lua/shared/scapiscenariodefinitions.lua
@@ -226,6 +227,7 @@ livingfellows/42/media/lua/client/scoddballexchange.lua
 livingfellows/42/media/lua/client/scfolkexchange.lua
 livingfellows/42/media/lua/client/scscenarios.lua
 livingfellows/42/media/lua/client/scquests.lua
+livingfellows/42/media/lua/client/scnotes.lua
 livingfellows/42/media/lua/client/scoddballgordon.lua
 livingfellows/42/media/lua/client/scoddballmorton.lua
 livingfellows/42/media/lua/client/scoddballmien.lua

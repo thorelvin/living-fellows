@@ -138,6 +138,14 @@ Available since API 1.1.
 
 `JobHandle`
 
+### `lf.notes`
+
+Available since API 1.4.
+
+**Type**
+
+`NoteHandle`
+
 ### `lf.npcs`
 
 Available since API 1.4.
@@ -1278,6 +1286,102 @@ Queued until the world starts.
 **How long it lasts**
 
 Registered for the session.
+
+### `lf.notes.create`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `item:InventoryItem|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `note_not_found`
+- `note_not_ready`
+- `api_unavailable`
+
+**Detail**
+
+Creates one new copy of a note in no container. You can create more than one copy.
+
+**When it answers**
+
+Final when the call returns. Available from game.ready.
+
+**How long it lasts**
+
+Saved with the world. Once placed, the copy keeps its text and appearance even without the add-on.
+
+### `lf.notes.define`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `definition:NoteDefinition`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `note_invalid`
+- `note_taken`
+- `note_limit_reached`
+- `text_key_not_found`
+- `api_sealed`
+- `api_unavailable`
+
+**Detail**
+
+Registers a note under the add-on's local name. Allows 64 per add-on and 256 overall. Check definitions.get with kind note at game.ready.
+
+**When it answers**
+
+Queued until the world starts.
+
+**How long it lasts**
+
+Registered for the session. Created items keep their own text with the world.
+
+### `lf.notes.readAt`
+
+Available since API 1.4.
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `gameHour:number|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `note_not_found`
+- `api_unavailable`
+
+**Detail**
+
+Returns the world age in hours when Living Fellows first noticed the player had read a copy. Returns nil before a reading is recorded.
+
+**When it answers**
+
+Final when the call returns. Living Fellows checks for new readings in bounded pulses after game.ready.
+
+**How long it lasts**
+
+Saved with the world. All copies of this add-on's note share one record.
 
 ### `lf.npcs.define`
 
@@ -2789,6 +2893,7 @@ Available since API 1.0.
 - `dialogue` — DialogueHandle
 - `groups` — GroupHandle
 - `inventory` — InventoryHandle
+- `notes` — NoteHandle
 - `npcs` — NpcHandle
 - `places` — PlaceHandle
 - `player` — PlayerHandle
@@ -3069,6 +3174,7 @@ Available since API 1.4.
 - `groups`
 - `interactions`
 - `jobs`
+- `note`
 - `npcs`
 - `orders`
 - `scenarios`
@@ -3377,6 +3483,10 @@ Available since API 1.2.
 - `say` — optional beat ID from this template's lines
 - `stage` — optional nonblank stage value, up to 64 bytes
 
+**API 1.4 behavior**
+
+The give list also accepts NoteReference entries for notes the Folk member carries.
+
 **Detail**
 
 Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery.
@@ -3406,7 +3516,7 @@ Available since API 1.2.
 
 **API 1.4 behavior**
 
-A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death.
+A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death. The kit also accepts NoteReference entries.
 
 **Fields**
 
@@ -3633,7 +3743,7 @@ Available since API 1.4.
 
 - `appearance` — optional PersonAppearance
 - `identity` — GroupIdentity
-- `kit` — optional exact item types, up to 20
+- `kit` — optional list of exact item types or NoteReference entries, up to 20
 - `relationship` — optional StartingRelationship
 - `skills` — optional StartingSkills
 - `weapon` — optional PersonSpawnWeapon
@@ -3727,7 +3837,7 @@ Available since API 1.4.
 
 - `receipt` — Name, stable for this transaction
 - `toPerson` — optional exact item types, up to 8, default empty
-- `toPlayer` — optional exact item types, up to 8, default empty
+- `toPlayer` — optional list of exact item types or NoteReference entries, up to 8, default empty
 
 **Detail**
 
@@ -3896,6 +4006,36 @@ Available since API 1.0.
 **Detail**
 
 A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.
+
+### `NoteDefinition`
+
+Available since API 1.4.
+
+**Fields**
+
+- `item` — optional exact type of a nonwritable literature item, default Base.Note
+- `look` — optional handwritten or typed, default handwritten
+- `name` — Name
+- `text` — Text with optional line breaks, up to 3000 UTF-8 bytes
+- `title` — Text, up to 80 UTF-8 bytes
+
+### `NoteHandle`
+
+Available since API 1.4.
+
+**Fields**
+
+- `create` — function
+- `define` — function
+- `readAt` — function
+
+### `NoteReference`
+
+Available since API 1.4.
+
+**Fields**
+
+- `note` — Name of a note defined by the calling add-on
 
 ### `NpcDefinition`
 
@@ -4083,7 +4223,7 @@ Available since API 1.3.
 - `how` — appear or walk_in
 - `identity` — PersonIdentity
 - `key` — optional local Name scoped to the calling add-on
-- `kit` — optional dense list of up to 20 exact item types
+- `kit` — optional dense list of up to 20 exact item types or NoteReference entries
 - `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1
 - `recruited` — boolean
 - `refusal` — stranger only, optional own dialogue topic
@@ -4449,7 +4589,7 @@ Available since API 1.4.
 - `how` — optional appear or walk_in, default appear
 - `identity` — GroupIdentity
 - `key` — Name, unique within the story
-- `kit` — optional exact item types, up to 20
+- `kit` — optional list of exact item types or NoteReference entries, up to 20
 - `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1
 - `relationship` — optional StartingRelationship
 - `skills` — optional StartingSkills
@@ -5856,7 +5996,7 @@ Available since API 1.4.
 - `id` — string, stable person ID
 - `receipt` — Name
 - `toPerson` — string[] of exact types
-- `toPlayer` — string[] of exact types
+- `toPlayer` — list of exact types or NoteReference entries
 
 **Audience**
 
@@ -5964,6 +6104,28 @@ Available since API 1.4.
 **Detail**
 
 Reports arrival at a route stop after attempting its talk.
+
+### `note.read`
+
+Available since API 1.4.
+
+**Payload**
+
+- `name`
+- `gameHour`
+
+**Fields**
+
+- `gameHour` — number, world age in hours
+- `name` — Name
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Reports the first reading of a note in this world. Use notes.readAt to recover after a missed event.
 
 ### `order.changed`
 

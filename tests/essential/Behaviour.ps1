@@ -235,6 +235,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_wade_harness.lua')) }
 @{ Name = 'behaviour.gunshop-siege'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
@@ -593,6 +595,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_loretta_harness.lua')) }
 @{ Name = 'behaviour.preacher-van'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
     (Join-Path $Client 'SCOddballPreacher.lua'),
     (Join-Path $Core 'oddball_preacher_harness.lua')) }
@@ -1185,6 +1189,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_corey_harness.lua')) }
 @{ Name = 'oddball-dads'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
     (Join-Path $Client 'SCOddballDads.lua'),
     (Join-Path $Core 'oddball_dads_harness.lua')) }
@@ -1330,6 +1336,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_soldier_harness.lua')) }
 @{ Name = 'oddball-tupelo'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballTupelo.lua'),
     (Join-Path $Core 'oddball_tupelo_harness.lua')) }
 @{ Name = 'oddball-velma'; Extended = $true; Files = @(
@@ -1349,6 +1357,8 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'oddball-foundation'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),

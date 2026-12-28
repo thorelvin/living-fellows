@@ -278,15 +278,17 @@ Custody.define("trade", {
         { check = tradeQuestHeld },
         { check = function(item, _, ctx)
             if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function" then
-                local ok, result = pcall(SC.PersonalItems.isProtected, item, ctx.actor, "trade")
+                local operation = ctx.operation and "authored_note_handover" or "trade"
+                local ok, result = pcall(SC.PersonalItems.isProtected, item, ctx.actor, operation, nil, nil, ctx.operation)
                 if ok and result == true then return true end
             end
         end },
     } },
 })
 
-local function protected(actor, item, allowHeld)
-    return (Custody.check("trade", item, actor, nil, nil, nil, nil, nil, allowHeld))
+local function protected(actor, item, allowHeld, noteKey)
+    if Custody.noteProtected(item, noteKey and "authored_note_handover", noteKey) then return true end
+    return (Custody.check("trade", item, actor, noteKey, nil, nil, nil, nil, allowHeld))
 end
 
 Trade._protected = protected
@@ -310,7 +312,7 @@ end
 
 local containerMembership
 
-local function validateRows(rows, actor, root, allowProtected, stash, stashId)
+local function validateRows(rows, actor, root, allowProtected, stash, stashId, authoredNotes)
     local seen = {}
     for _, row in ipairs(rows or {}) do
         if type(row) ~= "table" or row.item == nil or row.container == nil then
@@ -329,7 +331,12 @@ local function validateRows(rows, actor, root, allowProtected, stash, stashId)
             return false, "trade_selection_changed"
         end
         if hasContents(row.item) then return false, "container_must_be_empty" end
-        if not allowProtected and protected(actor, row.item) then
+        local noteKey = authoredNotes and row.authoredNote
+        if noteKey and (not SC.Notes or SC.Notes.itemKey(row.item) ~= noteKey) then
+            return false, "trade_selection_changed"
+        end
+        if allowProtected and Custody.noteProtected(row.item, noteKey and "authored_note_handover", noteKey)
+            or not allowProtected and protected(actor, row.item, nil, noteKey) then
             return false, "protected_trade_item"
         end
     end
@@ -1565,7 +1572,7 @@ local function transaction(group, player, playerRows, factionRows, options)
     local stash, _, stashId
     if options.allowStash then stash, _, stashId = householdStash(group) end
     valid, validationReason = validateRows(factionRows, trader, factionInventory,
-        options.allowProtectedFaction == true, stash, stashId)
+        options.allowProtectedFaction == true, stash, stashId, options.authoredNotes)
     if not valid then return false, validationReason end
     if type(options.validate) == "function" then
         local called, accepted, currentReason = pcall(options.validate,
@@ -1752,21 +1759,24 @@ end
 -- distinct exact objects on both sides, a durable snapshot of each before any
 -- inventory changes, then the ownership journal with its recovery. The caller
 -- owns who the actor is; current() rechecks that inside the transaction.
-local function selectExact(owner, types, eligible, missingReason, flat)
+local function selectExact(owner, types, eligible, missingReason, flat, allowNotes)
     if #types == 0 then return {} end
     local inventory = actorInventory(owner)
     if not inventory then return nil, "inventory_unavailable" end
-    local requested = {}
+    local requested, hasNotes = {}, false
     for _, itemType in ipairs(types) do
         requested[itemType] = (requested[itemType] or 0) + 1
+        if allowNotes and string.find(itemType, ":", 1, true) then hasNotes = true end
     end
     local rows, selected, used = {}, {}, {}
     collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") }, flat)
     for _, row in ipairs(rows) do
-        local itemType = fullType(row.item)
+        local noteKey = hasNotes and SC.Notes and SC.Notes.itemKey(row.item) or nil
+        local itemType = noteKey or fullType(row.item)
         local remaining = requested[itemType]
         if remaining and remaining > 0 and not used[row.item] and not hasContents(row.item)
-            and not protected(owner, row.item) and (not eligible or eligible(owner, row.item)) then
+            and not protected(owner, row.item, nil, noteKey) and (not eligible or eligible(owner, row.item, noteKey)) then
+            row.authoredNote = noteKey
             selected[#selected + 1] = row
             requested[itemType] = remaining - 1
             used[row.item] = true
@@ -1780,11 +1790,12 @@ local function exchangeExact(context, actor, player, ask, give, step)
     local payment, reason = selectExact(player, ask, step.eligible, step.missingReason, step.flat)
     if not payment then return false, reason end
     local stock
-    stock, reason = selectExact(actor, give, step.eligible, step.missingReason, step.flat)
+    stock, reason = selectExact(actor, give, step.eligible, step.missingReason, step.flat, true)
     if not stock then return false, reason end
     return transaction(context, player, payment, stock, {
         folkChoice = true,
         exchangeKind = step.kind,
+        authoredNotes = true,
         snapshotRefusal = step.snapshotRefusal,
         finalize = step.finalize,
         report = step.report,
@@ -1817,9 +1828,9 @@ end
 -- chore reservation, on top of the trade view's equipped, quest, keepsake
 -- and loan checks. Only loose items in the main inventory move: nothing
 -- inside a bag, and no container that holds anything.
-local function exchangeMayMove(_, item)
+local function exchangeMayMove(_, item, noteKey)
     if select(2, invoke(item, "isFavorite")) == true then return false end
-    if Custody.anyLive(item) then return false end
+    if Custody.anyLive(item, noteKey and SC.Notes.itemMark()) then return false end
     local work = SC.BaseWork
     return not (work and type(work.choreReserved) == "function" and work.choreReserved(item))
 end

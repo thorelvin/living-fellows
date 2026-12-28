@@ -343,7 +343,7 @@ local function eligible(item, actor)
         if not clear(item, ownerJob) then return false end
     end
     if SC.WorkTransport and SC.WorkTransport.foreignProtected
-        and SC.WorkTransport.foreignProtected(item, actor) then return false end
+        and SC.WorkTransport.foreignProtected(item, actor, nil, nil, "authored_note_sort") then return false end
     if SC.ExpeditionWood and SC.ExpeditionWood.reserved and SC.ExpeditionWood.reserved(item) then return false end
     if SC.BaseWork and SC.BaseWork.choreReserved
         and SC.BaseWork.choreReserved(item) then return false end
@@ -533,6 +533,7 @@ end
 
 local function destination(actor, item, job)
     if SC.Logistics and SC.Logistics.isTrash(item) then
+        if Custody.noteProtected(item) then return nil, "trash", "floor_storage_missing" end
         local pile, reason = trashDestination(actor, job)
         return pile and { kind = "trash", zoneId = pile.zoneId,
             square = pile.square } or nil, "trash", reason
@@ -758,6 +759,16 @@ end
 -- Returning cargo can use the original floor tile only if it is still in
 -- reach. Otherwise leave it where the carrier stands.
 local function setDown(actor, job, claim, item, owner)
+    -- A read note may have been picked up before its shelf disappeared or
+    -- sorting was cancelled. It stays with the carrier. Retire only our claim.
+    if Custody.noteProtected(item) then
+        if call(item, "getContainer") ~= owner or U().inventoryContains(owner, item) ~= true then
+            return false, "floor_cargo_owner_unknown"
+        end
+        if not clear(item, job.id) then return false, "floor_marker_clear_failed" end
+        releaseClaim(job)
+        return true
+    end
     local square = zoneById(claim.zoneId, "sorting_floor")
         and U().gridSquare(claim.x, claim.y, claim.z) or nil
     local reachable = square and floorPickupAccess(actor, square)
@@ -822,7 +833,7 @@ local function carryBack(actor, job, claim, item, owner, why)
     returning[job.id] = returning[job.id] or now()
     local square = zoneById(claim.zoneId, "sorting_floor")
         and U().gridSquare(claim.x, claim.y, claim.z) or nil
-    if square and now() - returning[job.id] < RETURN_MS then
+    if square and now() - returning[job.id] < RETURN_MS and not Custody.noteProtected(item) then
         local arrived, approachReason, moving = approach(actor, square, "return_to_sorting_floor")
         if not arrived and moving then return true, approachReason, false end
     end
@@ -1119,6 +1130,7 @@ function Floor.update(actor, baseState, job)
     end
     local x, y, z = U().position(selected.square)
     if not pointIn(zone, x, y, z) or not itemId(selected.item)
+        or Custody.noteProtected(selected.item, "authored_note_sort")
         or U().worldItemPresent(selected.square, selected.worldItem) ~= true then
         baseState.floorCandidate = nil
         return false, "floor_source_changed", true

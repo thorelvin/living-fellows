@@ -14,6 +14,8 @@ client/SCApiGroups.lua	api	Public read of an add-on's own groups
 client/SCApiPlaces.lua	api	Public watched spots and place words
 client/SCApiQuests.lua	api	Public world notebook runtime and save binding
 client/SCQuests.lua	feature	World notebook entries and notifications
+client/SCNotes.lua	feature	Authored paper, world readings and companion custody
+shared/SCApiNotes.lua	api	Public note definitions and world save binding
 client/SCUINotebook.lua	feature	Notebook page under More
 client/SCApiDescriptor.lua	api	Public add-on contract descriptor
 client/SCApiDowntime.lua	api	Bound add-on downtime selection and deferred finish delivery

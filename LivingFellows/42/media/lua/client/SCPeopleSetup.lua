@@ -165,7 +165,7 @@ local function weaponOf(value)
     return { type = kind, loaded = value.loaded, ammo = value.ammo }
 end
 
-function Setup.validate(request)
+function Setup.validate(request, noteOwner)
     local identity, reason, path = identityOf(request.identity)
     if not identity then return nil, reason, path end
     local appearance
@@ -178,7 +178,13 @@ function Setup.validate(request)
     if reason then return nil, reason, path end
     skills, reason, path = skillsOf(request.skills)
     if reason then return nil, reason, path end
-    kit, reason, path = kindList(request.kit, "kit", 20, itemType)
+    local function kitItem(value, field)
+        if noteOwner and SC.Notes and type(value) == "table" then
+            return SC.Notes.reference(noteOwner, SC.FolkDefinition.noteName(value))
+        end
+        return itemType(value, field)
+    end
+    kit, reason, path = kindList(request.kit, "kit", 20, kitItem)
     if reason then return nil, reason, path end
     weapon, reason, path = weaponOf(request.weapon)
     if reason then return nil, reason, path end
@@ -300,7 +306,10 @@ local function prepareItems(actor, setup)
     local _, inventory = SC.Call.method(actor, "getInventory")
     if not inventory then return false, "kit" end
     for index, kind in ipairs(setup.kit or {}) do
-        local okay, item = SC.Call.method(inventory, "AddItem", kind)
+        local input = kind
+        if SC.Notes and string.find(kind, ":", 1, true) then input = SC.Notes.createKey(kind) end
+        local okay, item = false, nil
+        if input then okay, item = SC.Call.method(inventory, "AddItem", input) end
         if not okay or not item then return false, "kit[" .. index .. "]" end
     end
     local spec = setup.weapon

@@ -781,7 +781,7 @@ end
 -- Recheck this at completion because traits or skill levels can change during
 -- an animation; unreadable pages must never enter the saved reading ledger.
 local function readingEligible(actor, item)
-    if not isLiterature(item) then return false, nil end
+    if not isLiterature(item) or SC.Custody and SC.Custody.noteProtected(item) then return false, nil end
     local utility = U()
     if type(CharacterTrait) == "table" and CharacterTrait.ILLITERATE ~= nil then
         local illiterate, known = utility.call(actor, "hasTrait", CharacterTrait.ILLITERATE)
@@ -857,7 +857,8 @@ local function finishOtherLiterature(actor, activity)
 end
 
 function RecipeReading.useful(actor, item, budget)
-    if not budget or budget.remaining <= 0 or not isLiterature(item) then return false end
+    if not budget or budget.remaining <= 0 or not isLiterature(item)
+        or SC.Custody and SC.Custody.noteProtected(item) then return false end
     budget.remaining = budget.remaining - 1
     if not readingEligible(actor, item) then return false end
     local native = SC.TrapCraftWork

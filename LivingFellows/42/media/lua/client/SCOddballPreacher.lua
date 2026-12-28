@@ -481,7 +481,8 @@ end
 local function firstBook(player)
     local inventory = player and U().inventory(player)
     for _, item in ipairs(inventory and U().inventoryItemsDeep(inventory, 200, 4) or {}) do
-        if isLiterature(U().itemType(item)) then return item end
+        if isLiterature(U().itemType(item))
+            and not (SC.Custody and SC.Custody.noteProtected(item)) then return item end
     end
     return nil
 end

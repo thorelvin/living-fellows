@@ -118,7 +118,7 @@ function Scenarios.define(entry)
     if #entries >= MAX_LISTED then return false, "scenario_limit_reached", "name" end
     entry.byKey = {}
     for index, person in ipairs(entry.people) do
-        local setup, reason, path = SC.PeopleSetup.validate(person)
+        local setup, reason, path = SC.PeopleSetup.validate(person, entry.owner)
         if not setup then
             return false, reason == "text_key_not_found" and reason or "scenario_invalid",
                 "people[" .. index .. "]." .. (path or "identity")
@@ -299,7 +299,7 @@ local function bring(person, owner, definition, player)
         identity = definition.identity, appearance = definition.appearance, health = definition.health,
         needs = definition.needs, kit = definition.kit, skills = definition.skills,
         weapon = definition.weapon, relationship = definition.relationship,
-    })
+    }, nil, nil, owner)
     if not handle then return refused(person, reason or "spawn_interrupted") end
     spotsUsed[at.x .. "," .. at.y] = true
     change(person, "arriving", "request", handle)

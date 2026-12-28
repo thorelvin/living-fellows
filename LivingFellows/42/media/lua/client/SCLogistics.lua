@@ -1013,6 +1013,7 @@ end
 
 function Logistics.canTake(actor, item, category, audit, requestedCategory, sourceStorage)
     if not actor or not item then return false, "invalid_loot" end
+    if Custody.noteProtected(item) then return false, "item_owner_unavailable" end
     if Logistics.manualOnlyFilterMask(item) then return false, "manual_only_filter_mask" end
     if notRealGear(item) then return false, "not_real_gear" end
     local added = addedSupplyCategories[requestedCategory]

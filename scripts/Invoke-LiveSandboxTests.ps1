@@ -371,6 +371,9 @@ param(
     # The Turnoff played through its own menus, with a second add-on that reaches for Nora (0.27.489). whole: from
     # her arrival to the end. stage saves with the escort under way, resume (-SeedSave) finishes that clone.
     [ValidateSet('', 'whole', 'stage', 'resume')][string]$TurnoffProbe = '',
+    # Letters (0.27.490). stage: the player reads three through the inventory's Inspect row, a companion hands one
+    # over, then it saves. resume and removed load that clone (-SeedSave) with and without the add-on.
+    [ValidateSet('', 'stage', 'resume', 'removed')][string]$NotesProbe = '',
     # API test bench (0.27.465): installs tests\addons\api-test-bench as a mod, presses Run all with every
     # opt-in ticked, plays the hands-on parts, presses Finish and judges every row.
     [switch]$ApiBenchProbe,
@@ -626,6 +629,9 @@ if ($ApiCompatProbe) {
 }
 if ($ApiBenchProbe) { $WithAddons += 'tests/addons/api-test-bench' }
 if ($DefinitionProbe) { $WithAddons += 'tests/api/fixtures/definition-status' }
+if ($NotesProbe -in 'resume', 'removed' -and [string]::IsNullOrWhiteSpace($SeedSave)) {
+    throw '-NotesProbe resume and removed require the retained stage clone as -SeedSave.'
+}
 if ($TurnoffProbe) {
     $WithAddons += 'addons/examples/the-turnoff'
     $LivingFellowsOnly = $true
@@ -2547,6 +2553,7 @@ $config = @(
     ('definition_probe=' + $DefinitionProbe.IsPresent.ToString().ToLowerInvariant()),
     ('story_mode=' + $StoryProbe),
     ('turnoff_mode=' + $TurnoffProbe),
+    ('notes_mode=' + $NotesProbe),
     ('new_world=' + $NewWorld.ToString().ToLowerInvariant()),
     ('api_compat_probe=' + $ApiCompatProbe.IsPresent.ToString().ToLowerInvariant()),
     ('api_compat_removed=' + $ApiCompatRemoved.IsPresent.ToString().ToLowerInvariant()),
@@ -2791,6 +2798,7 @@ $manifest = [ordered]@{
     definitionProbe = $DefinitionProbe.IsPresent
     storyProbe = $StoryProbe
     turnoffProbe = $TurnoffProbe
+    notesProbe = $NotesProbe
     apiCompatProbe = $ApiCompatProbe.IsPresent
     apiCompatRemoved = $ApiCompatRemoved.IsPresent
     withAddons = @($addonMods.Keys | Sort-Object)
@@ -3403,7 +3411,7 @@ $postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDr
     $DoorProtectionProbe -or $DoorProtectionResume -or $DialogueProbe -or $EncounterProbe -or $FolkStatusProbe -or $ApiBenchProbe -or $ApiCompatRemoved -or
     $PlacedFolkProbe -or $PlacedFolkResume -or $AddonHouseholdProbe -or $AddonHouseholdResume -or
     $AddonCampProbe -or $AddonCampResume -or $AddonStandoffProbe -or $AddonStandoffResume -or $AddonStandoffCrowd -or $AddonNpcProbe -or $AddonNpcChase -or
-    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or $StoryProbe -or $TurnoffProbe -or
+    $ScenarioProbe -or $QuestLogProbe -or $ExamplesProbe -or $AddonToolsProbe -or $OrderChoreProbe -or $DefinitionProbe -or $StoryProbe -or $TurnoffProbe -or $NotesProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

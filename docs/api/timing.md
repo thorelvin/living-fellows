@@ -88,8 +88,8 @@ state.
 | --- | --- |
 | Definition rows, listeners, watch handles and callback closures | Add-on save data and sections, Notebook entries, scenario choice and progress, and Folk and group story state |
 | Moves and their recent endings, clears and their recent endings, open conversations | Pending spawn requests, retained spawn results and named people |
-| Scenes and their recent endings | Companion story memories and which ones have been told |
-| Recent escort and standoff endings | Active escorts and standoffs, which resume without their callback closures |
+| Scenes and their recent endings | Companion story memories, which ones have been told and the first reading time of each note |
+| Escort and standoff callbacks | Active escorts and standoffs and their recent endings |
 | Recent protection endings, speech cooldowns and recognition counters | Active protections and outstanding opening holds, retained exchange receipts and pending recovery |
 
 ## Recover after a missed event or reload
@@ -109,6 +109,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `companion.recruited` | `companions.get(id)`, or `companions.list()` |
 | `companion.died`, `companion.left` | `people.find(key)` for a person you brought in, `companions.get(id)` for others, nil once they are gone |
 | `inventory.transferred` | `inventory.status(receipt)` |
+| `note.read` | `notes.readAt(name)`, the saved world hour of the first observed reading |
 | `folk.met`, `folk.recruited` | `folk.get(name)` |
 | `scenario.started` | `scenarios.current()`, then `people.find(key)` for each person |
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |

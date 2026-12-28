@@ -27,8 +27,12 @@ class FolkAssetsTest(unittest.TestCase):
             </outfitManager>""", encoding="utf-8")
         items = self.game / "media/scripts/a.txt"
         items.parent.mkdir()
-        items.write_text("module Base { item Thread { } item Needle { } item NailsBox { } }",
-                         encoding="utf-8")
+        items.write_text(
+            "module Base { item Thread { } item Needle { } item NailsBox { }"
+            " item Note { ItemType = base:literature, }"
+            " item Notebook { ItemType = base:literature, CanBeWrite = true, } }",
+            encoding="utf-8",
+        )
 
     def items_and_outfits(self, *rows):
         return list(check(self.game, *requests(rows)))
@@ -52,6 +56,16 @@ class FolkAssetsTest(unittest.TestCase):
             "example.fix:guest: unknown installed male outfit mechanic",
             "example.fix:host: unknown installed female outfit Mechanic",
             "example.fix:host: unknown installed ask item type Base.nailsBox",
+        ])
+
+    def test_notes_require_nonwritable_stock_literature(self):
+        self.assertEqual(self.items_and_outfits(
+            "ADDON_FOLK_ITEM\texample.fix:paper\tnote\tBase.Note",
+            "ADDON_FOLK_ITEM\texample.fix:paper\tnote\tBase.Notebook",
+            "ADDON_FOLK_ITEM\texample.fix:paper\tnote\tBase.Thread",
+        ), [
+            "example.fix:paper: Base.Notebook must be nonwritable literature",
+            "example.fix:paper: Base.Thread must be nonwritable literature",
         ])
 
     def test_rejects_malformed_records(self):

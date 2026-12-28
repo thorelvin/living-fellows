@@ -391,6 +391,31 @@ do
 end
 
 do
+    -- A saved letter can outlive its add-on. Inspect must work on an empty
+    -- roster before the player opens any companion inventory or terminal.
+    local previousCheck, previousNotes, previousBridge = SC.Actor.checkBridge, SC.Notes, SC.UIBridge
+    local menuInstalls, transferInstalls, menuAtReady = 0, 0, false
+    SC.Actor.checkBridge = function() return true end
+    SC.Notes = {
+        start = function() end,
+        hasDefinitions = function() return false end,
+    }
+    SC.UIBridge = {
+        installInventoryMenu = function() menuInstalls = menuInstalls + 1 return true end,
+        installTransferHook = function() transferInstalls = transferInstalls + 1 return true end,
+    }
+    SC.Lifecycle.on("game.ready", "saved-letter-menu", function()
+        menuAtReady = menuInstalls == 1
+    end)
+    ready, reason, operational = SC.Runtime.start()
+    SC.Lifecycle.off("game.ready", "saved-letter-menu")
+    SC.Actor.checkBridge, SC.Notes, SC.UIBridge = previousCheck, previousNotes, previousBridge
+    check(ready and operational and menuAtReady and transferInstalls == 0,
+        "saved letters get Inspect before game.ready without definitions or transfer wrappers")
+    check(SC.Runtime.reset(true), "runtime resets after the saved letter fixture")
+end
+
+do
     -- The vanilla world save carries on regardless, so a computer part that
     -- cannot be recorded yet must not cost the companions their save.
     ready, reason, operational = SC.Runtime.start()

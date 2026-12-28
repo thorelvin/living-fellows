@@ -561,12 +561,14 @@ local function stockPredicate(name, item)
 end
 
 function Heat.duration(item)
+    if SC.Custody and SC.Custody.noteProtected(item) then return 0 end
     if not ISCampingMenu or not ISCampingMenu.getFuelDurationForItem then return 0 end
     local success, result = pcall(ISCampingMenu.getFuelDurationForItem, item)
     return success and (tonumber(result) or 0) or 0
 end
 
 function Heat.supplyKind(item, kind)
+    if SC.Custody and SC.Custody.noteProtected(item) then return false end
     local itemType = U().itemType(item)
     if kind == "stone" then return itemType == "Base.Stone2" end
     if kind == "fuel" then return fuelTypes[itemType] == true and stockPredicate("isValidFuel", item) end

@@ -471,4 +471,33 @@ assert(lf.events.on("spawn.finished", function(event)
 end))
 end
 
+function examples.note()
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf = assert(API.addon {
+    id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.4",
+})
+local saved = assert(lf.save.data({ delivered = false }))
+assert(lf.notes.define {
+    name = "porch_letter",
+    title = "Under the porch",
+    text = "Jean,\n\nThe spare key is under the blue flowerpot.\n\nRuth",
+    item = "Base.LetterHandwritten",
+})
+
+local function rememberReading()
+    local hour = lf.notes.readAt("porch_letter")
+    if hour then saved.readHour = hour end
+end
+
+assert(lf.events.on("note.read", rememberReading))
+assert(lf.events.on("game.ready", function()
+    rememberReading()
+    if saved.delivered then return end
+    local player = getSpecificPlayer(0)
+    local note = player and lf.notes.create("porch_letter")
+    if note and player:getInventory():AddItem(note) then saved.delivered = true end
+end))
+end
+
 LFGuideExamples = examples

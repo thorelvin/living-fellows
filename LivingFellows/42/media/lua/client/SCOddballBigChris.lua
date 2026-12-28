@@ -32,6 +32,19 @@ local function bagFor(actor)
     local bag = itemFor(actor, "Base.Bag_TrashBag")
     return bag and select(1, U().call(bag, "getInventory")) or nil
 end
+-- Search only loose finds. Taking a filled bag could also take a note
+-- without ever asking about the paper inside it.
+local function looseFind(container, limit)
+    if not container then return nil end
+    for _, item in ipairs(U().inventoryItems(container, limit)) do
+        if not (SC.Custody and SC.Custody.noteProtected(item)) then
+            local nested = U().containedInventory(item)
+            if not nested then return item end
+            local contents = U().call(nested, "getItems")
+            if contents and U().listSize(contents) == 0 then return item end
+        end
+    end
+end
 local function binContainer(group, index)
     local value = story(group)
     local locator = value.site and value.site.bins
@@ -238,9 +251,7 @@ function Chris.update(actor, player, runtime, intent, group)
         if status == "completed" then
             local container = binContainer(group, value.searchingBin)
             local bag = bagFor(actor)
-            local items = container and U().inventoryItemsDeep(container, 32, 2)
-                or {}
-            local item = items[1]
+            local item = looseFind(container, 32)
             if item then
                 if not bag then
                     if SC.NativeActions and SC.NativeActions.clearVisual then
@@ -354,8 +365,7 @@ function Chris.action(group, action, player)
     if action == "trade_present" then
         local payment = offering(player)
         local bag = bagFor(actor)
-        local goods = bag and U().inventoryItemsDeep(bag, 80, 3) or {}
-        local gift = goods[1]
+        local gift = looseFind(bag, 80)
         local source = payment and select(1,
             U().call(payment, "getContainer"))
         if not source or not bag or not gift then

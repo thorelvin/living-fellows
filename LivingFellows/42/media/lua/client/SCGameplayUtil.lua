@@ -18,6 +18,7 @@ U._featureHooks = U._featureHooks or {
     workOwnership = {}, containerChanged = {}, transferGuard = {}, sleepProbe = {},
 }
 local featureHooks = U._featureHooks
+featureHooks.dropGuard = featureHooks.dropGuard or {}
 
 local function registerFeatureHook(group, name, callback, order)
     local handlers = {}
@@ -46,6 +47,10 @@ end
 
 function U.addSleepProbe(name, callback, order)
     registerFeatureHook("sleepProbe", name, callback, order)
+end
+
+function U.registerDropGuard(name, callback)
+    registerFeatureHook("dropGuard", name, callback)
 end
 
 local function notifyFeatureHooks(handlers, ...)
@@ -1901,7 +1906,8 @@ end
 -- Transactional ground drop. The item is restored to its source if the world
 -- object cannot be created, so load shedding can never silently delete gear.
 function U.dropItem(source, square, item, xOffset, yOffset, zOffset)
-    if not source or not square or not item or not U.inventoryContains(source, item) then
+    if not source or not square or not item or not U.inventoryContains(source, item)
+        or anyFeatureHook(featureHooks.dropGuard, item) then
         return false, "invalid_drop"
     end
     if anyFeatureHook(featureHooks.transferGuard, source) then

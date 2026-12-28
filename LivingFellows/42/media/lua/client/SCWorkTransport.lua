@@ -398,6 +398,7 @@ do
             { name = "farm-reserved", reason = "farm_item_owned", fallback = WorkChecks.farmReserved },
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
+            { name = "authored-note", reason = "item_owner_unavailable" },
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "preservation", reason = "preserve_item_owned", fallback = WorkChecks.preservation },
             { name = "log-yard-split", reason = "log_yard_split_pending", fallback = WorkChecks.logYardSplit },
@@ -422,7 +423,7 @@ do
             end },
             { reason = "personal_item_owned", check = function(item, _, ctx)
                 if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function"
-                    and SC.PersonalItems.isProtected(item, ctx.actor, "work_gather",
+                    and SC.PersonalItems.isProtected(item, ctx.actor, ctx.operation,
                         ctx.exceptWashJobId, ctx.chefFireJobId) then return true end
             end },
         } },
@@ -437,8 +438,8 @@ function Transport.marker(item)
     return markerOf(item), markerState(item)
 end
 
-function Transport.foreignProtected(item, actor, exceptWashJobId, chefFireJobId)
-    return Custody.check("work-foreign", item, actor, "work_gather", exceptWashJobId, chefFireJobId)
+function Transport.foreignProtected(item, actor, exceptWashJobId, chefFireJobId, operation)
+    return Custody.check("work-foreign", item, actor, operation or "work_gather", exceptWashJobId, chefFireJobId)
 end
 
 -- Only the exact current dirty input may ignore its own washing reservation.

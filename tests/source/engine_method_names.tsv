@@ -99,6 +99,7 @@ canBePet	jar
 canBePoweredHere	jar
 canBePutInHutch	jar
 canBeSheared	jar
+canBeWrite	jar
 canClimbOverWall	jar
 canClimbThrough	jar
 canEmitLight	jar
@@ -989,6 +990,7 @@ isPlaying	jar
 isPlayingMedia	jar
 isPoisonous	jar
 isPowered	jar
+isPrintMediaRead	jar
 isProne	jar
 isPropaneBBQ	jar
 isPureFluid	jar

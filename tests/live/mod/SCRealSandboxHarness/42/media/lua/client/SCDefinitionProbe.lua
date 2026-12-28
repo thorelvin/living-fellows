@@ -106,7 +106,7 @@ function Probe.step(H, current, check, result, setPhase)
         for _, value in ipairs(report) do
             if value:find("API definitions fixture.b-definitions", 1, true) then line = value end
         end
-        check("definition_report", line ~= nil and line:find("14 of 28 definitions ready", 1, true) ~= nil, tostring(line))
+        check("definition_report", line ~= nil and line:find("15 of 30 definitions ready", 1, true) ~= nil, tostring(line))
         local loaded = 0
         for _, record in ipairs(SC.Registry.records()) do
             if not s.target and record.recruited and record.actor and not record.actor:isDead()

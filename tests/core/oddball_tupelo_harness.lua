@@ -78,4 +78,27 @@ assert(Tupelo.action(group, "recruit", player))
 assert(calls[1] == "ask" and calls[2] == "trial")
 assert(Tupelo.onZombieDead(group, {}, jerry))
 assert(jerry.lastLine:find("Keep the beat", 1, true))
+
+-- The King accepts ordinary music behind an authored copy of the same type.
+local function newVisit()
+    return { id = group.id, standing = "Wary", members = group.members,
+        oddball = { id = "tupelo_boys", stage = "unmet" } }
+end
+local visit = newVisit()
+local letter = SC.GameplayUtil.addItem(player.inv, "Base.Magazine_Music")
+SC.Custody = { noteProtected = function(item) return item == letter end }
+assert(Tupelo.menuOptions(visit, player)[2].enabled == false,
+    "the King does not offer an authored magazine as music")
+assert(not Tupelo.action(visit, "offer_music", player)
+    and not visit.oddball.blessing and letter.container == player.inv,
+    "the King refuses a note even after the menu opens")
+local ordinary = SC.GameplayUtil.addItem(player.inv, letter.kind)
+assert(Tupelo.menuOptions(visit, player)[2].enabled
+    and Tupelo.action(visit, "offer_music", player) and ordinary.container == king.inv
+    and letter.container == player.inv and player.inv.items[1] == letter,
+    "the King takes only the ordinary magazine behind the note")
+local guitar = SC.GameplayUtil.addItem(player.inv, "Base.GuitarAcoustic")
+assert(Tupelo.action(newVisit(), "offer_music", player)
+    and guitar.container == king.inv and letter.container == player.inv,
+    "the King still accepts an ordinary guitar")
 print("Tupelo PASS: real music blessing, armed defense, named recruitment")

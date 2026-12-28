@@ -1377,6 +1377,7 @@ local function registerTasks()
                 if SC.People and SC.People.pulse then guard("people", nil, SC.People.pulse) end
                 if SC.Scenarios then guard("scenarios", nil, SC.Scenarios.pulse) end
                 if SC.Quests then guard("quests", nil, SC.Quests.pulse) end
+                if SC.Notes and SC.Notes.hasDefinitions() then guard("notes", nil, SC.Notes.pulse) end
                 if SC.ScenarioUI then guard("scenario-window", nil, SC.ScenarioUI.update) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse) end
                 if SC.Places then guard("places", nil, SC.Places.pulse, current) end
@@ -2138,6 +2139,15 @@ function runtime.start()
         .. " actors=" .. (ready == true and "enabled" or "disabled"))
     -- Before game.ready, so an add-on reads this world's answer there.
     if ready and SC.Scenarios then SC.Diagnostics.guard("scenarios", nil, SC.Scenarios.start) end
+    if ready and SC.Notes then
+        SC.Notes.start()
+        -- A saved paper still needs Inspect without its add-on, even before
+        -- the player has opened a companion inventory or used a terminal.
+        if SC.UIBridge and SC.UIBridge.installInventoryMenu then
+            local installed, why = SC.UIBridge.installInventoryMenu()
+            if not installed then SC.Diagnostics.report("notes", nil, "inventory menu unavailable", why) end
+        end
+    end
     if ready and SC.Quests then SC.Diagnostics.guard("quests", nil, SC.Quests.start) end
     if ready and SC.AddonEndings then SC.Diagnostics.guard("addon-endings", nil, SC.AddonEndings.start) end
     if ready and SC.ApiHost and SC.ApiHost.hasAddons() then
@@ -2390,6 +2400,7 @@ function runtime.reset(detach)
     resetModule("people", SC.People, "reset")
     resetModule("scenarios", SC.Scenarios, "reset")
     resetModule("quests", SC.Quests, "reset")
+    resetModule("notes", SC.Notes, "reset")
     resetModule("scenario window", SC.ScenarioUI, "reset")
     resetModule("companion control", SC.CompanionControl, "reset")
     resetModule("places", SC.Places, "reset")

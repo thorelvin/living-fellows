@@ -1465,7 +1465,7 @@ function Encounter._chooseLoot(actor, item, category, projection, commands, stor
 end
 
 local function lootEvaluation(actor, item, node, needs, commands, audit, projection, storages, ordinaryField)
-    if manualEquipmentOnly(item) then return 0 end
+    if manualEquipmentOnly(item) or Custody and Custody.noteProtected(item) then return 0 end
     local itemData = select(1, U().call(item, "getModData"))
     if uncertainLootHeld(actor, item, itemData, node) then return 0 end
     local allowed, access, storage = Encounter.mayTakeFrom(node.root, storages)
@@ -2845,6 +2845,7 @@ local function selectTask(actor, player, state, commands, needs, audit, allowCor
 end
 
 function Encounter._transferLoot(actor, row, choice, pendingVisuals)
+    if Custody and Custody.noteProtected(row.item) then return false, "item_owner_unavailable" end
     local utility, drop = U(), choice.drop
     if utility.canRemoveFromContainer then
         local allowed, reason = utility.canRemoveFromContainer(row.source, actor, row.item, row.root)

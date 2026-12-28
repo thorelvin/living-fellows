@@ -134,7 +134,9 @@ end
 
 local function noteFolkItems(id, purpose, items)
     for _, item in ipairs(items or {}) do
-        noteAsset("ADDON_FOLK_ITEM", id, purpose, item)
+        if type(item) == "string" and not string.find(item, ":", 1, true) then
+            noteAsset("ADDON_FOLK_ITEM", id, purpose, item)
+        end
     end
 end
 
@@ -230,7 +232,10 @@ local function hookDefinition(id, handle, name)
     if not handle then return end
     local define = handle.define
     handle.define = function(spec)
-        return outcome(id .. "." .. name .. ".define", nil, define(spec))
+        local function registered()
+            if name == "notes" then noteAsset("ADDON_FOLK_ITEM", id .. ":" .. spec.name, "note", spec.item or "Base.Note") end
+        end
+        return outcome(id .. "." .. name .. ".define", registered, define(spec))
     end
 end
 
@@ -314,6 +319,7 @@ api.addon = function(spec)
         hookDefinition(id, handle.npcs, "npcs")
         hookDefinition(id, handle.scenarios, "scenarios")
         hookQuest(id, handle.quests)
+        hookDefinition(id, handle.notes, "notes")
     end
     return outcome("API.addon", registered, addon(spec))
 end

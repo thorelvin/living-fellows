@@ -36,7 +36,8 @@ local function musicItem(player)
     local inventory = player and U().inventory(player)
     for _, item in ipairs(inventory and U().inventoryItemsDeep(inventory,
         240, 10) or {}) do
-        if MUSIC[U().itemType(item)] then return item end
+        if MUSIC[U().itemType(item)]
+            and not (SC.Custody and SC.Custody.noteProtected(item)) then return item end
     end
     return nil
 end

@@ -183,7 +183,9 @@ local function copyMember(value, path, textCopier, allowed)
         local kit, kitReason, kitPath, kitRule = copyList(value.kit, path .. ".kit", 20, 0, function(entry, entryPath)
             local kind = SC.FolkDefinition.copyItemType(entry, entryPath)
             if kind then return kind end
-            return reject(entryPath, "must be an exact item type")
+            local note = SC.FolkDefinition.noteName(entry)
+            if note then return { note = note } end
+            return reject(entryPath, "must be an exact item type or note reference")
         end)
         if not kit then return nil, kitReason, kitPath, kitRule end
         member.kit = kit

@@ -40,10 +40,10 @@ local function fieldFailure(owner, refused, reason, path, rule)
     return refused, reason, path
 end
 
-local function registrationText(value, maximumBytes, path, checks)
-    local copy, reason, rule, pending = SC.AddonText.copy(value, maximumBytes, checks ~= nil)
+local function registrationText(value, maximumBytes, path, checks, lineBreaks)
+    local copy, reason, rule, pending = SC.AddonText.copy(value, maximumBytes, checks ~= nil, lineBreaks)
     if pending then
-        checks[#checks + 1] = { value = copy, maximumBytes = maximumBytes, path = path }
+        checks[#checks + 1] = { value = copy, maximumBytes = maximumBytes, path = path, lineBreaks = lineBreaks }
     end
     return copy, reason, rule
 end
@@ -54,7 +54,7 @@ local function checkQueuedText(owner, checks)
             return fieldFailure(owner, false, "api_unavailable", check.path,
                 "translation reader unavailable for key (" .. check.value.translate .. ")")
         end
-        local copy, reason, rule = SC.AddonText.copy(check.value, check.maximumBytes)
+        local copy, reason, rule = SC.AddonText.copy(check.value, check.maximumBytes, false, check.lineBreaks)
         if not copy then
             return fieldFailure(owner, false, reason, check.path,
                 rule .. (reason and " (" .. reason .. ")" or ""))
@@ -70,7 +70,7 @@ do
     local queues = {
         dialogue = "dialogueDefinitions", downtime = "downtimeDefinitions", folk = "folkDefinitions",
         groups = "groupDefinitions", interactions = "interactionDefinitions", jobs = "jobDefinitions",
-        npcs = "npcDefinitions", scenarios = "scenarioDefinitions", supplies = "tripSearches",
+        notes = "noteDefinitions", npcs = "npcDefinitions", scenarios = "scenarioDefinitions", supplies = "tripSearches",
         targets = "targetDefinitions",
     }
     local work = { behaviors = true, orders = true, timedActions = true }
@@ -104,7 +104,7 @@ do
         if method == "extend" then
             usable = type(name) == "string" and #name <= 96 and string.match(name, "^[a-z][a-z0-9_.]*$")
         end
-        local row = { kind = kind, name = usable and name or nil, holdsName = queued,
+        local row = { kind = kind == "notes" and "note" or kind, name = usable and name or nil, holdsName = queued,
             state = queued and "queued" or "refused", reason = reason, fieldPath = path }
         ledger.rows[#ledger.rows + 1] = row
         if queued then
@@ -123,7 +123,7 @@ do
     local function copy(record, row)
         local state, reason, path = row.state, row.reason, row.fieldPath
         if state ~= "refused" then
-            local kind = row.kind == "supplies" and "trips" or row.kind
+            local kind = row.kind == "supplies" and "trips" or row.kind == "note" and "notes" or row.kind
             local disabled = record.definitionUnavailable or Host.disabledReason(record, kind)
             if disabled then
                 state = disabled == "multiplayer_unsupported" and "refused" or "disabled"
@@ -382,6 +382,7 @@ local publicCatalog = {
         ["job.started"] = true,
         ["move.finished"] = 4,
         ["move.reached"] = 4,
+        ["note.read"] = 4,
         ["order.changed"] = true,
         ["person.died"] = true,
         ["person.left"] = true,
@@ -1313,6 +1314,20 @@ function API.addon(definition)
         handle.inventory = inventoryHandle(record)
         handle.places = placesHandle(record)
         handle.quests = questHandle(record)
+        handle.notes = {
+            define = function(value)
+                if not SC.ApiNotes then require "SCApiNotes" end
+                return SC.ApiNotes.define(record, value)
+            end,
+            create = function(name)
+                if not SC.ApiNotes then require "SCApiNotes" end
+                return SC.ApiNotes.call(record, "createKey", name)
+            end,
+            readAt = function(name)
+                if not SC.ApiNotes then require "SCApiNotes" end
+                return SC.ApiNotes.call(record, "readAt", name)
+            end,
+        }
         handle.dialogue = dialogueHandle(record)
         handle.player = playerHandle(record)
         handle.folk.get = function(name) return folkGet(record, name) end
@@ -1534,6 +1549,10 @@ local function bindRecord(record)
         record.voicePending = nil
     end
     record.bound = true
+    if record.noteDefinitions then
+        local okay, accepted = pcall(function() return SC.ApiNotes and SC.ApiNotes.bind(record) end)
+        if not okay or accepted ~= true then Host.disable(record, "notes", "bind_failed") end
+    end
     local summary = { lines = 0, listeners = 0 }
     for _, binder in ipairs(sealBinders) do
         local okay, accepted = pcall(binder.callback, record, summary)

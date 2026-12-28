@@ -147,9 +147,21 @@ end
 
 -- conversations: the API's dialogue side (readiness, open), for menu
 -- choices that open one of the add-on's conversations (API 1.4).
-function AddonFolk.binder(guard, isPublic13, conversations)
+function AddonFolk.binder(guard, isPublic13, conversations, isPublic14)
     return function(record, definition)
         local id = definition.id
+        local resolveNote
+        if isPublic14 and isPublic14(record) then
+            resolveNote = function(name) return SC.Notes and SC.Notes.reference(record.id, name) end
+            for index, entry in ipairs(definition.kit) do
+                if type(entry) == "table" then
+                    local key = resolveNote(entry.note)
+                    if not key then return false, "folk_definition_invalid", "kit[" .. index .. "]",
+                        "must name a ready note from this add-on" end
+                    definition.kit[index] = key
+                end
+            end
+        end
         local home = definition.placed
         if home and not homeOnMap(home) then
             return false, "folk_definition_invalid", "where.at", "must be inside the map"
@@ -285,10 +297,10 @@ function AddonFolk.binder(guard, isPublic13, conversations)
             local ok, raw = guard(record, "folk", id .. "." .. choice.id .. ".choose",
                 choice.choose, snapshot(story), context(group))
             if not ok then return false, raw, false, "folk_choice_callback_failed" end
-            local result, reason = SC.FolkDefinition.choiceResult(raw, definition.lines)
+            local result, reason, path = SC.FolkDefinition.choiceResult(raw, definition.lines, resolveNote)
             if not result then
-                if reason then reportChoice(id, group, choice.id, reason) end
-                return false, reason or "folk_choice_declined"
+                if reason then reportChoice(id, group, choice.id, reason .. (path and " (" .. path .. ")" or "")) end
+                return false, reason or "folk_choice_declined", false, path
             end
             local spoke
             local accepted, detail = exchange.run(group, actor, player, result, result.say and function()

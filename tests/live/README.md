@@ -413,6 +413,14 @@ with `order_changed`. `-TurnoffProbe stage` saves with the walk back under way a
 `-TurnoffProbe resume -SeedSave <the stage clone's save>` finishes that story. `whole`
 on a world saved by an older release is the upgrade check before a release.
 
+`-NotesProbe stage` (0.27.490) gives the player a handwritten letter, a typed order and a
+3000-character letter from an add-on and opens each through the inventory's own Inspect
+row. The words must stay on the paper, the plain page must show the author's exact text
+and the first reading is told once. A companion then arrives with a letter in the kit and
+hands it over. `-NotesProbe resume -SeedSave <the stage clone's save>` must open the same
+papers without telling it again, and `-NotesProbe removed` must open them without the add-on.
+Screenshots are kept for the look.
+
 `-DefinitionProbe` (0.27.484) installs `tests/api/fixtures/definition-status`,
 which has one good and one bad definition of each of the 14 kinds. The rows read
 in its first `game.ready` must match, with the game's own translations behind

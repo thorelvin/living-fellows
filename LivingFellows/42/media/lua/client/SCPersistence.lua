@@ -4416,6 +4416,12 @@ local function applyItemState(item, entry, restoredKeys, reservedModData)
                 data[key] = value
             end
         end
+        -- The stock item factory may roll a fresh literature title.
+        -- Reading an authored page must not mark that unrelated issue as read.
+        if data.literatureTitle ~= nil and copy.literatureTitle == nil
+            and type(copy.printMedia) == "table" and SC.Notes and SC.Notes.itemKey(item) then
+            data.literatureTitle = nil
+        end
     end
     if type(entry.firearm) == "table" then
         local firearm = entry.firearm
@@ -4632,7 +4638,9 @@ local function addCreatedItem(parentInventory, entry, context, root)
     -- equip operation. Only ordinary companion snapshots may archive it.
     if nativeAnimals.isLegacyShell(entry) then return false, "legacy animal has no native payload" end
     local itemType, nativeId = entry.type, entry.nativeId
-    if not entry.nativeAnimal and context.preserveNativeIds and context.recoveryId == nil then
+    -- Detached restores always journal insertions for rollback. A recovery
+    -- ID adds durable markers, but callers can omit it and still fail verification.
+    if not entry.nativeAnimal and context.preserveNativeIds and context.created == nil then
         local created,item = createRecoveryItem(itemType)
         if not created then return false,item end
         local assigned = invoke(item,"setID",nativeId)
@@ -4646,12 +4654,17 @@ local function addCreatedItem(parentInventory, entry, context, root)
         context.currentInventory = parentInventory
         return true,item
     end
-    if not entry.nativeAnimal and context.recoveryId == nil then
+    if not entry.nativeAnimal and context.recoveryId == nil and not context.preserveNativeIds then
+        -- Older inventory adapters can construct by type without exposing a factory.
         local addedOk, item = invoke(parentInventory, "AddItem", itemType)
         if not addedOk or item == nil then
             return false, "inventory item could not be restored: " .. tostring(itemType)
         end
-        context.currentInventory = parentInventory
+        if context.created then
+            journalCreatedItem(item, context, parentInventory, root)
+        else
+            context.currentInventory = parentInventory
+        end
         return true, item
     end
 

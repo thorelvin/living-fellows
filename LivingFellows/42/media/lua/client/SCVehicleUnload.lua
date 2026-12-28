@@ -70,6 +70,13 @@ local function expeditionReceipt(item)
         and SC.Expedition.receiptPending(item) == true
 end
 
+-- Only the camp sorter may move a read note to a marked shelf. A note
+-- waiting for its reader stays in the trunk, even on an automatic order.
+local function availableCargo(item)
+    return not expeditionReceipt(item)
+        and not (Custody and Custody.noteProtected(item, "authored_note_sort"))
+end
+
 local function trunkFor(vehicle, allowLocked)
     if not SC.Vehicle or type(SC.Vehicle.cargoPart) ~= "function" then
         return nil, nil, "car_cargo_unavailable"
@@ -132,7 +139,7 @@ function Unload.rows()
             local items = U().inventoryItems(info.trunk, 4096)
             local available = 0
             for _, item in ipairs(items) do
-                if not expeditionReceipt(item) then available = available + 1 end
+                if availableCargo(item) then available = available + 1 end
             end
             local name = call(vehicle, "getScriptName") or "Car"
             rows[#rows + 1] = {
@@ -165,7 +172,7 @@ function Unload.queue(vehicleId)
     if not okay then return false, info end
     local available = false
     for _, item in ipairs(U().inventoryItems(info.trunk, 4096)) do
-        if not expeditionReceipt(item) then available = true break end
+        if availableCargo(item) then available = true break end
     end
     if not available then
         return false, "car_trunk_empty_or_reserved"
@@ -285,6 +292,7 @@ end
 -- native trunk access points as camp unloading and respects the lock.
 function Unload.stashExact(actor, vehicle, item)
     if not vehicle or call(actor, "getVehicle")
+        or Custody and Custody.noteProtected(item)
         or SC.Vehicle.isStationary(vehicle) ~= true
         or (U().call(vehicle, "isEngineRunning")) ~= false
         or not SC.PersonalItems.ownedBy(item, actor) then return false, "car_trunk_item_changed" end
@@ -311,6 +319,7 @@ end
 -- Extract only a receipt's exact native item. Unlike the general parked-car
 -- job this never selects a different trunk item or a fallback destination.
 function Unload.takeExact(actor, vehicleId, item, state, source, homeReceipt)
+    if Custody and Custody.noteProtected(item) then return false, "car_trunk_item_changed" end
     local vehicle = SC.Vehicle and SC.Vehicle.loadedBySqlId(vehicleId)
     local part, trunk
     if homeReceipt then
@@ -424,6 +433,11 @@ function Unload.update(actor, baseState, job)
     local item = markedCargo(actor, job.id)
     if item then
         local storage, container, why = SC.BaseWork.destinationForCarItem(actor, item)
+        if Custody and Custody.noteProtected(item)
+            and (not storage or Custody.noteProtected(item, "authored_note_sort")) then
+            local _, reason = Unload.cancel(actor, job)
+            return false, reason or why or "car_trunk_item_changed", true
+        end
         if not storage then
             if not eligible then return false, info, true end
             local returned, reason = SC.WorkTransport.transferVerified(
@@ -481,6 +495,11 @@ function Unload.update(actor, baseState, job)
         if expeditionReceipt(item) then
             return false, "car_item_reserved_for_expedition", true
         end
+        if Custody and Custody.noteProtected(item) then
+            if Custody.noteProtected(item, "authored_note_sort") then return false, "car_trunk_item_changed", true end
+            local storage, _, why = SC.BaseWork.destinationForCarItem(actor, item)
+            if not storage then return false, why or "car_unload_storage_full_or_missing", true end
+        end
         local previousMarker = itemMarker(item)
         if not acceptsCargo(item, job.id, previousMarker) then
             return false, "car_trunk_item_changed", true
@@ -504,7 +523,7 @@ function Unload.update(actor, baseState, job)
     local storageFound, capacityBlocked = false, false
     for _, candidate in ipairs(trunkItems) do
         local storage = SC.BaseWork.destinationForCarItem(actor, candidate)
-        if storage and not expeditionReceipt(candidate)
+        if storage and availableCargo(candidate)
             and acceptsCargo(candidate, job.id, itemMarker(candidate)) then
             storageFound = true
             local room = SC.WorkTransport
@@ -520,7 +539,7 @@ function Unload.update(actor, baseState, job)
     if not item then
         local available = false
         for _, candidate in ipairs(trunkItems) do
-            if not expeditionReceipt(candidate) then available = true break end
+            if availableCargo(candidate) then available = true break end
         end
         if not available then
             states[actor] = nil
@@ -596,7 +615,14 @@ function Unload.cancel(actor, job)
         if cancelled ~= true then return false, cancelReason end
     end
     local item = markedCargo(actor, job.id)
-    if item then
+    if item and Custody and Custody.noteProtected(item) then
+        -- No shelf or a cancelled order leaves the exact copy on the carrier.
+        -- A full, locked or missing trunk cannot hold this order open.
+        if call(item, "getContainer") ~= U().inventory(actor) or itemMarker(item) ~= job.id then
+            return false, "car_trunk_item_changed"
+        end
+        if not mark(item, nil) or itemMarker(item) ~= nil then return false, "car_item_marker_unavailable" end
+    elseif item then
         local car = SC.Vehicle and SC.Vehicle.loadedBySqlId(job.target.vehicleId)
         local okay, info = Unload.eligible(car)
         if not okay then return false, info end

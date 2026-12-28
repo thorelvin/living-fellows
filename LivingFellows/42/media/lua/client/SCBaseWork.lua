@@ -2148,7 +2148,7 @@ local function findTransfer(job, actor)
                     local itemType = U().itemType(item)
                     if not BaseWork.choreReserved(item)
                         and not (SC.PersonalItems and SC.PersonalItems.isProtected
-                        and SC.PersonalItems.isProtected(item, actor, "base_haul")) then
+                        and SC.PersonalItems.isProtected(item, actor, sorting and "authored_note_sort" or "base_haul")) then
                         local wanted, certain
                         if sorting and not STAGING_CATEGORIES[source.category] then
                             wanted, certain = classifyItem(item)

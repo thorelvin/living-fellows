@@ -111,11 +111,11 @@ end
 
 -- True when any registered owner's mark on the item is live. Reads only the
 -- item's own keys, so a plain item costs one empty walk.
-function Custody.anyLive(item)
+function Custody.anyLive(item, excludedMark)
     local data = markData(item)
     if not data then return false end
     for mark in pairs(data) do
-        if ownersByMark[mark] and holderLive(item, data, mark) then return true end
+        if mark ~= excludedMark and ownersByMark[mark] and holderLive(item, data, mark) then return true end
     end
     return false
 end
@@ -227,6 +227,18 @@ function Custody.check(view, item, actor, operation, exceptWashJobId, chefFireJo
     if not okay then error(held, 0) end
     if reason ~= nil then return held, reason end
     return held
+end
+
+Custody.define("authored-note", {
+    { steps = { "authored-note" } },
+})
+
+function Custody.noteProtected(item, operation, noteKey)
+    local claim = claims["authored-note"]
+    if not claim then return false end
+    local data = markData(item)
+    if not data or data[claim.marks[1]] == nil then return false end
+    return Custody.check("authored-note", item, nil, operation, nil, nil, nil, nil, noteKey, data)
 end
 
 local function priority(first, second)

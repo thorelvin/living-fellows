@@ -80,6 +80,8 @@ local function usable(actor, item)
         and SC.PersonalItems.isProtected(item, actor, "trap_craft") == true)
 end
 
+Work._usableForTests = usable
+
 local function addRecipe(actor, search, name)
     local camp = search.camp and SC.CampCraft.recipe(name)
     local check = camp and Work.campRecipeStatus or Work.trapRecipeStatus
@@ -868,7 +870,8 @@ do
             local group = intent.inputs[index]
             if type(group) ~= "table" or #group == 0 then return false, "trap_craft_inputs_changed" end
             for _, item in ipairs(group) do
-                if seen[item] or not utility.inventoryContains(inventory, item) then
+                if seen[item] or not utility.inventoryContains(inventory, item)
+                    or Custody.noteProtected(item) then
                     return false, "trap_craft_inputs_changed"
                 end
                 seen[item], carried[#carried + 1] = true, item
@@ -903,7 +906,7 @@ do
             if self.craftRecipe ~= recipe or self.isoObject ~= surface or not trapCraft.known(actor, recipe)
                 or not trapCraft.skillMet(actor, recipe) then return false end
             for _, item in ipairs(carried) do
-                if not utility.inventoryContains(inventory, item) then return false end
+                if not utility.inventoryContains(inventory, item) or Custody.noteProtected(item) then return false end
             end
             for io, list in pairs(manual) do
                 local actual = self.manualInputs and self.manualInputs[io]

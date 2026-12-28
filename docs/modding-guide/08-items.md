@@ -56,3 +56,45 @@ if not ok then print("[Trade] " .. why) end
 ```
 
 Change the two item types and the menu label together. Carry a bandage, give a nearby companion a loose pen and choose the trade from their menu. After the event, another click or the next load, the console reports a count of one for the committed swap.
+
+## Leave a note
+
+This add-on places a note in the player's inventory once. The player opens
+it with Inspect. The same callback records the clue after the event or on a
+later load.
+
+```lua
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf = assert(API.addon {
+    id = "yourname.porch-letter", name = "The Porch Letter", version = "1.0", api = "1.4",
+})
+local saved = assert(lf.save.data({ delivered = false }))
+assert(lf.notes.define {
+    name = "porch_letter",
+    title = "Under the porch",
+    text = "Jean,\n\nThe spare key is under the blue flowerpot.\n\nRuth",
+    item = "Base.LetterHandwritten",
+})
+
+local function rememberReading()
+    local hour = lf.notes.readAt("porch_letter")
+    if hour then saved.readHour = hour end
+end
+
+assert(lf.events.on("note.read", rememberReading))
+assert(lf.events.on("game.ready", function()
+    rememberReading()
+    if saved.delivered then return end
+    local player = getSpecificPlayer(0)
+    local note = player and lf.notes.create("porch_letter")
+    if note and player:getInventory():AddItem(note) then saved.delivered = true end
+end))
+```
+
+To have a person carry the letter, put `{ note = "porch_letter" }` in
+their kit. A Folk choice can hand it over with
+`give = { { note = "porch_letter" } }`. An exchange can use the same list
+in `toPlayer`. The letter stays out of the ordinary stock shown by
+`lf.inventory.list`. See [Notes and letters](../api/notes.md) for the two
+looks and the reading record.

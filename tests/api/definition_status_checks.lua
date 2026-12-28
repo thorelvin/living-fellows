@@ -5,7 +5,9 @@ local rows = assert(F.atReady, "definition rows available to the first game.read
 local kinds = {}
 for name in pairs(SC.ApiDescriptor.functions) do
     local kind, method = string.match(name, "^lf%.(%w+)%.(%w+)$")
-    if method == "define" or name == "lf.voice.extend" then kinds[kind] = 2 end
+    if method == "define" or name == "lf.voice.extend" then
+        kinds[kind == "notes" and "note" or kind] = 2
+    end
 end
 assert(#rows == #F.expected, "one row per define or extend")
 for index, want in ipairs(F.expected) do
@@ -93,17 +95,17 @@ assert(atomicRows[7].state == "disabled" and atomicRows[8].state == "refused"
 assert(atomic.get("voice", "ambient.fog").state == "disabled", "get picks the first accepted extension")
 
 local console = table.concat(F.logs, "\n")
-assert(console:find("fixture.b-definitions 1: 1 line, 1 listener, 14 of 28 definitions ready", 1, true)
+assert(console:find("fixture.b-definitions 1: 1 line, 1 listener, 15 of 30 definitions ready", 1, true)
     and console:find("refused: behaviors bad (definition_limit_reached at name)", 1, true)
     and console:find("jobs bad (text_key_not_found at label)", 1, true),
     "seal console summary counts author attempts and names refusals")
 local support = {}
 SC.ApiHost.appendSupportSummary(support)
 local report = table.concat(support, "\n")
-assert(report:find("API definitions fixture.b-definitions: 13 of 28 definitions ready", 1, true)
+assert(report:find("API definitions fixture.b-definitions: 14 of 30 definitions ready", 1, true)
     and report:find("API definition refused: jobs bad (text_key_not_found at label)", 1, true)
     and report:find("API definition disabled: supplies good (callback_errors)", 1, true)
     and report:find("API definitions fixture.d-definition-no-name: 0 of 1 definitions ready", 1, true)
     and report:find("API definitions fixture.c-definition-edge: 2 of 67 definitions ready", 1, true),
     "copied support report uses the ledger after late disablement")
-SC_ADDON_HARNESS_REPORT = "API_DEFINITION_STATUS_PASS kinds=14"
+SC_ADDON_HARNESS_REPORT = "API_DEFINITION_STATUS_PASS kinds=15"

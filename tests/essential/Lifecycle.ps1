@@ -185,15 +185,21 @@ $guideSetup = @(Get-ScGameplayFiles) + @(
     'SCAddonText.lua', 'SCFolkDefinition.lua', 'SCGroupDefinition.lua', 'SCOrderContract.lua',
     'SCOrderRegistry.lua', 'LivingFellowsAPI.lua',
     'SCApiDialogueDefinitions.lua', 'SCApiPersonDefinitions13.lua', 'SCApiWorkDefinitions.lua',
-    'SCApiNpcDefinitions.lua', 'SCApiScenarioDefinitions.lua'
+    'SCApiNpcDefinitions.lua', 'SCApiScenarioDefinitions.lua', 'SCApiNotes.lua'
 ).ForEach({ Join-Path $Shared $_ }) + @(
     'SCAddonDialogue.lua', 'SCAddonPlayer.lua', 'SCAddonScenes.lua', 'SCCompanionControl.lua', 'SCApiDialogue.lua',
     'SCApiPlayer.lua', 'SCApiPeople13.lua', 'SCApiPeopleEscort.lua', 'SCApiPlaces.lua',
     'SCPlaces.lua', 'SCPersistence.lua', 'SCApiInventory.lua', 'SCCompanionExchange.lua',
     'SCApiEvents.lua', 'SCApiSave.lua',
-    'SCApiQuests.lua', 'SCQuests.lua', 'SCPeopleSetup.lua', 'SCAddonGroups.lua', 'SCApiGroups.lua',
+    'SCApiQuests.lua', 'SCQuests.lua', 'SCPeopleSetup.lua', 'SCAddonGroups.lua', 'SCApiGroups.lua', 'SCNotes.lua',
     'SCWorkSteps.lua', 'SCApiJobs.lua', 'SCApiDowntime.lua', 'SCInteractions.lua'
 ).ForEach({ Join-Path $Client $_ })
+@{ Name = 'api-notes'; Files = $guideSetup + @(
+    'SCScenarios.lua', 'SCAddonFolk.lua', 'SCFolkMoves.lua', 'SCFolkExchange.lua',
+    'SCOddballs.lua', 'SCOddballKit.lua', 'SCTrapCraftWork.lua', 'SCProduction.lua', 'SCPeople.lua'
+).ForEach({ Join-Path $Client $_ }) + @(
+    (Join-Path $ProjectRoot 'tests/api/modding_guide_examples.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_notes_harness.lua')) }
 foreach ($guide in @('visitor', 'conversation', 'scene', 'escort', 'place', 'trade',
         'job', 'downtime', 'household', 'notebook', 'mark', 'recovery')) {
     @{ Name = "modding-guide-$guide"; Files = $guideSetup + @(
@@ -1914,6 +1920,8 @@ foreach ($exampleName in $exampleSources.Keys) {
 @{ Name = 'oddball-animal-spawn'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_animal_spawn_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballAnimals.lua'),
     (Join-Path $Client 'SCOddballBigChris.lua'),
     (Join-Path $Core 'oddball_animal_spawn_harness.lua')) }

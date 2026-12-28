@@ -14,6 +14,19 @@ end))
 local mods = type(getActivatedMods) == "function" and getActivatedMods() or nil
 if mods and (mods:contains("SCRealSandboxHarness") or mods:contains("\\SCRealSandboxHarness")) then return end
 SC_ADDON_HARNESS_ACTIVE = true
+-- This offline boot has no native item factory. Supply only the detached
+-- blank paper needed at binding. The live probe uses the game factory.
+if type(instanceItem) ~= "function" then
+    function instanceItem(kind)
+        if kind ~= "Base.Note" then return nil end
+        return {
+            getFullType = function() return kind end,
+            getCategory = function() return "Literature" end,
+            canBeWrite = function() return false end,
+            getContainer = function() return nil end,
+        }
+    end
+end
 SCBridge = SCBridge or {}
 SCBridge.addonEnglishText = function() return nil end
 local SC = LivingFellows

@@ -81,6 +81,10 @@ local hooks = {
         if fn then Lifecycle.on("relationship.changed", "api", fn)
         else Lifecycle.off("relationship.changed", "api") end
     end,
+    ["note.read"] = function(fn)
+        if fn then Lifecycle.on("note.read", "api", fn)
+        else Lifecycle.off("note.read", "api") end
+    end,
     ["inventory.transferred"] = function(fn)
         if fn then Lifecycle.on("inventory.transferred", "api", fn)
         else Lifecycle.off("inventory.transferred", "api") end
@@ -224,20 +228,25 @@ local function copyAdditions(name, payload, source)
     end
 end
 
-local function itemTypes(source)
+local function itemTypes(source, allowNotes)
     if type(source) ~= "table" or getmetatable(source) ~= nil or #source > 8 then return end
     local copy, seen = {}, 0
     for index, value in pairs(source) do
-        if type(index) ~= "number" or index < 1 or index > #source or index % 1 ~= 0
-            or type(value) ~= "string" or #value > 160 or not value:match("^[%w_%-]+%.[%w_%-]+$") then return end
-        copy[index] = value
+        if type(index) ~= "number" or index < 1 or index > #source or index % 1 ~= 0 then return end
+        if type(value) == "string" and #value <= 160 and value:match("^[%w_%-]+%.[%w_%-]+$") then
+            copy[index] = value
+        else
+            local note = allowNotes and SC.FolkDefinition and SC.FolkDefinition.noteName(value)
+            if not note then return end
+            copy[index] = { note = note }
+        end
         seen = seen + 1
     end
     if seen == #source then return copy end
 end
 
 local function copyTransfer(source)
-    local toPerson, toPlayer = itemTypes(source.toPerson), itemTypes(source.toPlayer)
+    local toPerson, toPlayer = itemTypes(source.toPerson), itemTypes(source.toPlayer, true)
     if not id(source.id) or not SC.StableValue.isAddonName(source.receipt) or not toPerson or not toPlayer
         or #toPerson + #toPlayer == 0 then return end
     return { id = source.id, receipt = source.receipt, toPerson = toPerson, toPlayer = toPlayer }
@@ -370,6 +379,11 @@ local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
+    if name == "note.read" then
+        if SC.StableValue.isAddonName(source.name) and SC.StableValue.isFinite(source.gameHour)
+            and source.gameHour >= 0 then return { name = source.name, gameHour = source.gameHour } end
+        return nil
+    end
     if name == "inventory.transferred" then return copyTransfer(source) end
     if name == "move.finished" then return copyMove(source) end
     if name == "move.reached" then return copyReached(source) end

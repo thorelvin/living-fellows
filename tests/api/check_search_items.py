@@ -24,8 +24,9 @@ def requested_types(log):
         yield fields[0], fields[1]
 
 
-def declared_items(source):
+def declared_scripts(source):
     depth, module, before, last = 0, None, None, None
+    item, start = None, None
     for token in SCRIPT_TOKEN.finditer(source):
         value = token.group()
         if value.startswith(("/*", "//")):
@@ -34,21 +35,34 @@ def declared_items(source):
             if depth == 0:
                 module = last if before == "module" else None
             elif depth == 1 and module and before == "item":
-                yield f"{module}.{last}"
+                item, start = f"{module}.{last}", token.end()
             depth += 1
         elif value == "}":
+            if depth == 2 and item is not None:
+                yield item, source[start:token.start()]
+                item, start = None, None
             depth -= 1
         before, last = last, value
 
 
-def installed_types(game_root):
+def installed_scripts(game_root):
     scripts = game_root / "media" / "scripts"
     if not scripts.is_dir():
         raise ValueError(f"installed game script folder is missing: {scripts}")
     for path in scripts.rglob("*.txt"):
         source = path.read_text(encoding="utf-8-sig", errors="surrogateescape")
         if re.search(r"\bitem\s", source):
-            yield from declared_items(source)
+            yield from declared_scripts(source)
+
+
+def declared_items(source):
+    for item, _ in declared_scripts(source):
+        yield item
+
+
+def installed_types(game_root):
+    for item, _ in installed_scripts(game_root):
+        yield item
 
 
 def main():

@@ -79,7 +79,7 @@ local function installedItem(kind)
 end
 
 -- A dense list of at most `maximum` values, each accepted by `accept`.
-local function denseList(value, maximum, accept)
+local function denseList(value, maximum, convert)
     if not plain(value) then return nil end
     local size, seen = #value, 0
     if size > maximum then return nil end
@@ -90,8 +90,9 @@ local function denseList(value, maximum, accept)
     if seen ~= size then return nil end
     local copy = {}
     for index = 1, size do
-        if not accept(value[index]) then return nil, index end
-        copy[index] = value[index]
+        local entry = convert(value[index], index)
+        if not entry then return nil, index end
+        copy[index] = entry == true and value[index] or entry
     end
     return copy
 end
@@ -110,18 +111,26 @@ local function sameList(left, right)
     return true
 end
 
-local function itemList(value, path)
+local function itemList(value, path, owner)
     if value == nil then return {} end
-    local list, bad = denseList(value, ITEMS_PER_SIDE, installedItem)
+    local list, bad = denseList(value, ITEMS_PER_SIDE, function(entry)
+        if installedItem(entry) then return entry end
+        if owner and SC.Notes and SC.FolkDefinition then
+            return SC.Notes.reference(owner, SC.FolkDefinition.noteName(entry))
+        end
+    end)
     if list then
         table.sort(list)
         return list
     end
-    if bad then return nil, path .. "[" .. bad .. "]", rules.item end
+    if bad then
+        return nil, path .. "[" .. bad .. "]", owner and "must be an installed item type or a ready note from this add-on"
+            or rules.item
+    end
     return nil, path, rules[path]
 end
 
-local function normalize(request)
+local function normalize(owner, request)
     if not plain(request) then return nil, "exchange_invalid", "request", rules.request end
     for field in pairs(request) do
         if field ~= "receipt" and field ~= "toPerson" and field ~= "toPlayer" then
@@ -134,7 +143,7 @@ local function normalize(request)
     local toPerson, path, rule = itemList(request.toPerson, "toPerson")
     if not toPerson then return nil, "exchange_invalid", path, rule end
     local toPlayer
-    toPlayer, path, rule = itemList(request.toPlayer, "toPlayer")
+    toPlayer, path, rule = itemList(request.toPlayer, "toPlayer", owner)
     if not toPlayer then return nil, "exchange_invalid", path, rule end
     if #toPerson + #toPlayer == 0 then return nil, "exchange_invalid", "toPerson", rules.empty end
     return { receipt = request.receipt, toPerson = toPerson, toPlayer = toPlayer }
@@ -224,9 +233,18 @@ end
 
 -- Returns the receipt once committed; nil, "pending" while recovery holds
 -- the items. The same receipt with the same request never moves twice.
+local function outgoingItems(list)
+    local copy = {}
+    for index, value in ipairs(list) do
+        local note = string.match(value, "^[^:]+:(.+)$")
+        copy[index] = note and { note = note } or value
+    end
+    return copy
+end
+
 function Exchange.exchange(owner, id, request)
     if unreadable or not SC.Trade then return nil, "api_unavailable" end
-    local normal, reason, path, rule = normalize(request)
+    local normal, reason, path, rule = normalize(owner, request)
     if not normal then return nil, reason, path, rule end
     local book = books[owner]
     local entry = book and book[normal.receipt]
@@ -252,7 +270,7 @@ function Exchange.exchange(owner, id, request)
     if okay then
         store(owner, normal, id, "committed")
         SC.Lifecycle.publishInventoryTransfer(owner, id, normal.receipt,
-            copyList(normal.toPerson), copyList(normal.toPlayer))
+            copyList(normal.toPerson), outgoingItems(normal.toPlayer))
         return normal.receipt
     end
     if report.recoveries or report.uncertain then
@@ -291,14 +309,19 @@ end
 local entryFields = { state = true, person = true, serial = true, toPerson = true, toPlayer = true,
     recoveries = true, uncertain = true }
 
-local function readEntry(entry, top)
+local function readEntry(entry, top, owner)
     if not plain(entry) then return nil end
     for field in pairs(entry) do
         if not entryFields[field] then return nil end
     end
     if not states[entry.state] or not personId(entry.person) or not whole(entry.serial, 1, top) then return nil end
     local toPerson = denseList(entry.toPerson, ITEMS_PER_SIDE, itemPattern)
-    local toPlayer = denseList(entry.toPlayer, ITEMS_PER_SIDE, itemPattern)
+    local toPlayer = denseList(entry.toPlayer, ITEMS_PER_SIDE, function(value)
+        if itemPattern(value) then return true end
+        if not SC.StableValue.isAddonKind(value) then return false end
+        local prefix = owner .. ":"
+        return string.sub(value, 1, #prefix) == prefix
+    end)
     if not toPerson or not toPlayer or #toPerson + #toPlayer == 0 then return nil end
     local copy = { state = entry.state, person = entry.person, serial = entry.serial,
         toPerson = toPerson, toPlayer = toPlayer }
@@ -330,7 +353,7 @@ local function readSaved(saved)
         if count > BOOK_LIMIT or not addonId(owner) or not plain(book) then return nil end
         local copy, keptCount, rolledCount = {}, 0, 0
         for receipt, entry in pairs(book) do
-            local clean = SC.StableValue.isAddonName(receipt) and readEntry(entry, saved.serial)
+            local clean = SC.StableValue.isAddonName(receipt) and readEntry(entry, saved.serial, owner)
             if not clean then return nil end
             if clean.state == "rolled_back" then rolledCount = rolledCount + 1 else keptCount = keptCount + 1 end
             copy[receipt] = clean

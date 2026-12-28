@@ -80,6 +80,8 @@ Lifecycle.contracts = {
     ["relationship.changed"] = { kind = "notify", public = true, payload = { "id", "trust", "bond", "tier" },
         senders = { "SCLifecycle.Lifecycle.publishRelationship" } },
     -- audience "owner": only the add-on named by the sender's { owner } receives it.
+    ["note.read"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "name", "gameHour" }, senders = { "SCLifecycle.Lifecycle.publishNoteRead" } },
     ["inventory.transferred"] = { kind = "notify", public = true, audience = "owner",
         payload = { "id", "receipt", "toPerson", "toPlayer" },
         senders = { "SCLifecycle.Lifecycle.publishInventoryTransfer" } },
@@ -238,6 +240,13 @@ end
 function Lifecycle.publishRelationship(id, trust, bond, tier)
     if Lifecycle.has("relationship.changed") then
         Lifecycle.notify("relationship.changed", { id = id, trust = trust, bond = bond, tier = tier })
+    end
+end
+
+-- The first observed reading goes to the note author only.
+function Lifecycle.publishNoteRead(owner, name, gameHour)
+    if Lifecycle.has("note.read") then
+        Lifecycle.notify("note.read", { name = name, gameHour = gameHour }, { owner = owner })
     end
 end
 

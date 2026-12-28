@@ -9,12 +9,15 @@ import re
 import sys
 from xml.etree import ElementTree
 
-from check_search_items import ITEM_TYPE, installed_types
+from check_search_items import ITEM_TYPE, installed_scripts
 
 
 FOLK_ID = re.compile(r"[a-z0-9.\-]{3,48}:[a-z0-9][a-z0-9_\-]{0,46}")
 GENDERS = {"female": "m_FemaleOutfits", "male": "m_MaleOutfits"}
-ITEM_USES = frozenset({"kit", "extra", "ask", "give"})
+ITEM_USES = frozenset({"kit", "extra", "ask", "give", "note"})
+SCRIPT_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+LITERATURE = re.compile(r"(?:^|,)\s*ItemType\s*=\s*base:literature\s*(?:,|$)")
+WRITABLE = re.compile(r"(?:^|,)\s*CanBeWrite\s*=\s*true\s*(?:,|$)", re.I)
 
 
 def requests(lines):
@@ -52,10 +55,14 @@ def check(game_root, outfits, items):
             if name not in available[gender]:
                 yield f"{folk}: unknown installed {gender} outfit {name}"
     if items:
-        available = set(installed_types(game_root))
+        available = dict(installed_scripts(game_root))
         for folk, purpose, item in sorted(items):
             if item not in available:
                 yield f"{folk}: unknown installed {purpose} item type {item}"
+            elif purpose == "note":
+                script = SCRIPT_COMMENT.sub("", available[item])
+                if not LITERATURE.search(script) or WRITABLE.search(script):
+                    yield f"{folk}: {item} must be nonwritable literature"
 
 
 def main():

@@ -8,6 +8,45 @@
   "LF_BaseObjectId": {
     "kind": "not_item"
   },
+  "LF_AuthoredNote": {
+    "kind": "custody",
+    "owner": "SCNotes",
+    "writers": [
+      {
+        "file": "client/SCNotes.lua",
+        "function": "Notes.createKey",
+        "anchor": "data[MARK] = { owner = entry.owner, name = entry.name }",
+        "binding": {
+          "file": "client/SCNotes.lua",
+          "anchor": "local MARK, PER_PULSE = \"LF_AuthoredNote\", 32"
+        }
+      }
+    ],
+    "settles": [
+      {
+        "file": "client/SCNotes.lua",
+        "function": "protected",
+        "anchor": "ctx.operation == \"authored_note_handover\"",
+        "outcome": "An exact handover makes the item accessible to the player and retains its note mark."
+      }
+    ],
+    "clearOnHolderGone": false,
+    "views": "Authored note, work-foreign and callers of the shared note claim",
+    "exceptions": "An exact authored handover to the player, or sorting already read paper into marked storage.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "item remains with the body",
+      "effect": "The owner and name stay on the item through death and continue to protect it.",
+      "evidence": [
+        {
+          "file": "client/SCNotes.lua",
+          "function": "protected",
+          "anchor": "if not data or data[MARK] == nil then return false end",
+          "codeHash": "4170e854746a2621"
+        }
+      ]
+    }
+  },
   "LF_BaseReturnOwner": {
     "kind": "custody",
     "owner": "SCWorkTransport / SCLogYard",

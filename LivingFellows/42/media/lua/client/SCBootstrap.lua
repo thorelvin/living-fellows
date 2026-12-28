@@ -136,6 +136,7 @@ require "SCAddonFolk"
 require "SCAddonGroups"
 require "SCScenarios"
 require "SCQuests"
+require "SCNotes"
 require "SCOddballGordon"
 require "SCOddballMorton"
 require "SCOddballMien"
@@ -309,6 +310,7 @@ require "SCApiInventory"
 require "SCApiCompanionControl"
 require "SCApiPlaces"
 require "SCApiQuests"
+require "SCApiNotes"
 require "SCApiDialogue"
 require "SCApiPeopleEscort"
 require "SCAddonTimedActions"
@@ -732,7 +734,7 @@ local function onInitGlobalModData(isNewGame)
             SC.ApiHost.bindSearch(SC.SupplyCategories.add)
         end
         if SC.ApiHost.bindFolk and SC.ApiHost.hasAddons() then
-            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13, SC.ApiDialogue))
+            SC.ApiHost.bindFolk(SC.AddonFolk.binder(SC.ApiHost.guard, SC.ApiHost.isPublic13, SC.ApiDialogue, SC.ApiHost.isPublic14))
         end
         if SC.ApiHost.bindGroups and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindGroups(SC.AddonGroups.binder(SC.ApiPeople13 and SC.ApiPeople13.spawnRule))
@@ -751,6 +753,7 @@ local function onInitGlobalModData(isNewGame)
             SC.Scenarios.bindHost(SC.ApiHost.save.field("scenario", { depth = 4, entries = 64 }),
                 SC.ApiHost.peopleOwnerPresent)
         end
+        if SC.ApiNotes and SC.ApiHost.save then SC.ApiNotes.bindHost() end
         if SC.ApiQuests and SC.ApiHost.save and SC.ApiHost.hasAddons() then
             SC.ApiQuests.bindHost()
         end

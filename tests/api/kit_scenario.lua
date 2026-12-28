@@ -274,6 +274,7 @@ local lifecycleSamples = {
     ["standoff.finished"] = { handle = "kit", outcome = "paid", people = { "sc-kit-person" }, items = {} },
     ["scenario.started"] = { name = "kit", people = {} },
     ["quest.dropped"] = { name = "kit" },
+    ["note.read"] = { name = "kit", gameHour = 36.5 },
     ["clear.finished"] = { handle = "kit", outcome = "cleared", removed = 0, left = 0 },
     ["dialogue.closed"] = { id = "sc-kit-companion", name = "kit", reason = "finished" },
 }

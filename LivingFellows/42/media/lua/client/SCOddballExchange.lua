@@ -12,7 +12,10 @@ function X.select(actor, requirements)
     for _,item in ipairs(U().inventoryItemsDeep(inv,360,12)) do
         local kind=U().itemType(item)
         local list=found[kind]
-        if list and #list<requirements[kind] then list[#list+1]=item end
+        -- A type request may match an authored copy before the ordinary
+        -- book offered in the menu. Check the exact instance selected here.
+        if list and #list<requirements[kind]
+            and not (SC.Custody and SC.Custody.noteProtected(item)) then list[#list+1]=item end
     end
     local selected={}
     for kind,count in pairs(requirements) do

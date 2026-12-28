@@ -292,7 +292,8 @@ function PersonalItems.ensure(actor, source)
     PersonalItems.walkActorInventory(actor, function(item)
         if not PersonalItems.personalRecord(item)
             and ((desiredType and U().itemType(item) == desiredType)
-                or (not desiredType and isMemento(item))) then
+                or (not desiredType and isMemento(item)))
+            and not SC.Custody.noteProtected(item) then
             selected = item return false
         end
     end)
@@ -437,7 +438,8 @@ Custody.define("personal", {
     } },
 })
 
-function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
+function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId, noteKey)
+    if Custody.noteProtected(item, operation, noteKey) then return true end
     return (Custody.check("personal", item, actorOrId, operation, exceptWashJobId, chefFireJobId))
 end
 

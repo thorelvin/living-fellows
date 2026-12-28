@@ -3755,14 +3755,21 @@ seedPersonalKit = function(group, actor)
     end
     local inventory = actor and U().inventory(actor)
     if not inventory then return false, "kit_inventory_unavailable" end
-    local present = {}
+    local present, notes = {}, nil
+    for _, kind in ipairs(kit.items or {}) do
+        if type(kind) == "string" and string.find(kind, ":", 1, true) then notes = SC.Notes break end
+    end
     for _, item in ipairs(U().inventoryItemsDeep(inventory, 200, 8)) do
         local kind = U().itemType(item)
         if kind then present[kind] = present[kind] or item end
+        local note = notes and notes.itemKey(item)
+        if note then present[note] = item end
     end
     local function ensure(kind)
         if present[kind] then return present[kind] end
-        local item = U().addItem(inventory, kind)
+        local input = kind
+        if notes and type(kind) == "string" and string.find(kind, ":", 1, true) then input = notes.createKey(kind) end
+        local item = input and U().addItem(inventory, input)
         if item then present[kind] = item end
         return item
     end

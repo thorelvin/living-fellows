@@ -31,6 +31,7 @@ FIELDS = {
     "ScenarioDefinition": ("SCApiScenarioDefinitions", "FIELDS"),
     "ScenarioPerson": ("SCApiScenarioDefinitions", "PERSON_FIELDS"),
     "QuestEntry": ("SCQuests", "fields"),
+    "NoteDefinition": ("SCApiNotes", "fields"),
     "QuestStep": ("SCQuests", "stepFields"),
     "EscortTarget": ("SCPeopleEscort", "TARGET_FIELDS"),
     "Scene": ("SCAddonScenes", "SCENE_FIELDS"),
@@ -87,6 +88,9 @@ CALLS = {
     "save.data": ("LivingFellowsAPI", "saveData"),
     "jobs.define": ("LivingFellowsAPI", "registerJob"),
     "downtime.define": ("LivingFellowsAPI", "registerDowntime"),
+    "notes.define": ("SCApiNotes", "Api.define Api.bind"),
+    "notes.create": ("SCApiNotes", "Api.call"),
+    "notes.readAt": ("SCNotes", "Notes.readAt"),
     "quests.set": ("SCQuests", "Quests.set invalid commit"),
     "quests.finish": ("SCQuests", "Quests.finish finish invalid commit"),
     "quests.remove": ("SCQuests", "Quests.remove invalid commit"),
@@ -183,7 +187,12 @@ def check_api14_source(project: Path, declarations):
             # The readiness helper returns the refusal as its first result.
             text = source("SCAddonDialogue").split("local function refusal(", 1)[1].split("\nend", 1)[0]
             found.update(re.findall(r"\breturn\s+" + CODE, text))
-        if call in {"dialogue.define", "groups.define", "scenarios.define"}:
+        if call == "notes.define":
+            found.update(codes("SCNotes", "Notes.define"))
+            found.add("api_sealed")  # The registration gate is shared.
+        if call == "notes.create":
+            found.update(codes("SCNotes", "Notes.createKey"))
+        if call in {"dialogue.define", "groups.define", "scenarios.define", "notes.define"}:
             found.add("text_key_not_found")  # registrationText is shared by these validators.
         if call == "groups.define":
             found.add("group_definition_invalid")  # SCGroupDefinition.reject.

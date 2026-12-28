@@ -295,6 +295,93 @@ check(stowed and stowReason == "car_item_stowed" and find.container == T.trunk,
 function T.car:isTrunkLocked() return false end
 function T.car:isEngineRunning() return false end
 
+-- The API notes harness tests the real claim. Here change its answer across
+-- native pickup and storage steps to exercise the unload job's own checks.
+do
+    local previous, destination = SC.Custody.noteProtected, SC.BaseWork.destinationForCarItem
+    local function noShelf() return nil, nil, "car_unload_storage_full_or_missing" end
+    SC.Custody.noteProtected = function(item, operation)
+        return item and item.letter and (operation ~= "authored_note_sort" or not item.read)
+    end
+    local function loadLetter(read)
+        local item = T.item("letter")
+        item.letter, item.read, item.container = true, read, T.trunk
+        T.base.jobs, T.trunk.items = {}, { item }
+        return item
+    end
+    local letter = loadLetter(false)
+    check(Unload.rows()[1].count == 0, "unread notes do not count as trunk cargo")
+    check(select(2, Unload.queue(T.car.id)) == "car_trunk_empty_or_reserved"
+        and not Unload.audit() and #T.base.jobs == 0, "unread notes cannot start an unload")
+    local box = T.item("box")
+    T.trunk.items[2], box.container = box, T.trunk
+    local started, work = Unload.audit()
+    check(started and Unload.update(T.actor, T.base, work), "ordinary cargo still starts an unload")
+    T.visual("completed")
+    check(Unload.update(T.actor, T.base, work) and box.container == T.inventory
+        and letter.container == T.trunk, "the worker skips unread notes before ordinary cargo")
+    check(Unload.update(T.actor, T.base, work) and box.container == T.storage, "ordinary cargo reaches the shelf")
+    check(select(4, Unload.update(T.actor, T.base, work)) == true and letter.container == T.trunk,
+        "an unread note alone cannot keep the job open")
+
+    letter.read = true
+    check(select(2, Unload.takeExact(T.actor, T.car.id, letter, {})) == "car_trunk_item_changed",
+        "an expedition cannot claim a note as a find")
+    T.base.jobs = {}
+    started, work = Unload.audit()
+    check(started and Unload.update(T.actor, T.base, work), "a read note may be sorted")
+    letter.read = false
+    T.visual("completed")
+    check(select(2, Unload.update(T.actor, T.base, work)) == "car_trunk_item_changed"
+        and letter.container == T.trunk and not letter.data.LF_CarUnloadJob,
+        "the pickup pose cannot override changed note custody")
+    letter.read = true
+    check(Unload.update(T.actor, T.base, work), "the read note can be selected again")
+    T.visual("completed")
+    SC.BaseWork.destinationForCarItem = noShelf
+    check(select(2, Unload.update(T.actor, T.base, work)) == "car_unload_storage_full_or_missing"
+        and letter.container == T.trunk and not letter.data.LF_CarUnloadJob,
+        "a shelf lost during pickup leaves the note in the trunk")
+    SC.BaseWork.destinationForCarItem = destination
+    local function take()
+        check(Unload.update(T.actor, T.base, work), "the read note starts its pickup")
+        T.visual("completed")
+        check(Unload.update(T.actor, T.base, work) and letter.container == T.inventory
+            and letter.data.LF_CarUnloadJob == work.id, "the exact note is carried for sorting")
+    end
+    take()
+    check(Unload.update(T.actor, T.base, work) and letter.container == T.storage
+        and not letter.data.LF_CarUnloadJob, "a read note reaches marked storage")
+
+    local function carryAnother()
+        letter = loadLetter(true)
+        started, work = Unload.queue(T.car.id)
+        check(started, "a read note accepts a manual unload")
+        take()
+    end
+    carryAnother()
+    check(select(2, Unload.stashExact(T.actor, T.car, letter)) == "car_trunk_item_changed",
+        "a carried note cannot be stowed as forage")
+    letter.container = T.storage
+    check(not Unload.cancel(T.actor, work) and letter.data.LF_CarUnloadJob == work.id,
+        "a changed carrier cannot release the note")
+    letter.container = T.inventory
+    check(Unload.cancel(T.actor, work) and letter.container == T.inventory
+        and not letter.data.LF_CarUnloadJob and not work.assignedId,
+        "cancelling keeps a carried note with the worker")
+    carryAnother()
+    SC.BaseWork.destinationForCarItem, T.trunk.capacity = noShelf, 0
+    check(select(2, Unload.update(T.actor, T.base, work)) == "car_unload_storage_full_or_missing"
+        and letter.container == T.inventory and not letter.data.LF_CarUnloadJob and not work.assignedId,
+        "a lost shelf and full trunk cannot strand the note or its worker")
+    SC.BaseWork.destinationForCarItem, T.trunk.capacity = destination, nil
+    carryAnother()
+    letter.read = false
+    check(not Unload.update(T.actor, T.base, work) and letter.container == T.inventory
+        and not letter.data.LF_CarUnloadJob, "a changed reading prevents deposit on a shelf")
+    SC.Custody.noteProtected = previous
+end
+
 SC.TaxiCab = { isOwned = function(value) return value == T.car end }
 check(select(2, Unload.eligible(T.car)) == "service_cab_reserved"
         and #Unload.rows() == 0,

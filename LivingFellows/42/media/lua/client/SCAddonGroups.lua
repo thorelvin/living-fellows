@@ -74,6 +74,7 @@ end
 -- A firearm's kind for LF's camp stash: shotgun for a gun that takes
 -- shotgun shells, otherwise pistol (LF's two kinds); nil for anything else.
 local function firearmKind(itemType)
+    if string.find(itemType, ":", 1, true) then return nil end
     local manager = type(getScriptManager) == "function" and getScriptManager() or nil
     local okay, script = SC.Call.method(manager, "FindItem", itemType)
     if not okay or script == nil or select(2, SC.Call.method(script, "isRanged")) ~= true then return nil end
@@ -113,7 +114,7 @@ function Groups.binder(spawnRule)
         end
         local setups = {}
         for index, member in ipairs(entry.members) do
-            local setup, _, path = SC.PeopleSetup.validate(member)
+            local setup, _, path = SC.PeopleSetup.validate(member, record.id)
             if not setup then
                 path = path or "identity"
                 return false, "group_definition_invalid", "members[" .. index .. "]." .. path, memberRule(path)

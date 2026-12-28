@@ -77,8 +77,9 @@ F.expected = expected
 
 -- A bad definition never takes a good one of its kind with it.
 local function pair(kind, good, bad, reason, path)
-    assert(lf[kind].define(good))
-    assert(lf[kind].define(bad))
+    local handle = kind == "note" and lf.notes or lf[kind]
+    assert(handle.define(good))
+    assert(handle.define(bad))
     expected[#expected + 1] = { kind, good.name, "ready" }
     expected[#expected + 1] = { kind, bad.name, "refused", reason, path }
 end
@@ -91,6 +92,8 @@ pair("folk", folk("good", "Rowan"), folk("bad", missing), "text_key_not_found", 
 pair("groups", group("good", "Household"), group("bad", missing), "text_key_not_found", "label")
 pair("interactions", interaction("good", "Check in"), interaction("bad", missing), "text_key_not_found", "label")
 pair("jobs", job("good"), job("bad", missing), "text_key_not_found", "label")
+pair("note", { name = "good", title = "Letter from Tom", text = "I waited two days." },
+    { name = "bad", title = "Letter from Tom", text = missing }, "text_key_not_found", "text")
 pair("npcs", npc("good"), npc("bad"), "npc_limit_reached", "name")
 pair("orders", order("good"), order("bad", missing), "text_key_not_found", "label")
 pair("scenarios", scenario("good", "A fresh start"), scenario("bad", missing), "text_key_not_found", "label")

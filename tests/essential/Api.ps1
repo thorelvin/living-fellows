@@ -19,6 +19,8 @@ function Get-AddonFiles([string]$Folder) {
     }
 }
 
+& (Join-Path $ProjectRoot 'scripts/Run-TestGroups.ps1') -Name 'api-notes' -GameRoot $GameRoot
+
 $kit = Join-Path $ProjectRoot 'scripts/Test-Addon.ps1'
 foreach ($name in @('event-logger', 'voice-pack')) {
     $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.0/$name"

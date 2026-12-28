@@ -77,15 +77,25 @@ function U.idOf(value) return value and value.id end
 function U.isValidActor(value) return value == chris end
 function U.inventory(value) return value end
 function U.inventoryItemsDeep(value) return value and value.items or {} end
+function U.inventoryItems(value) return value.items end
+function U.containedInventory(item) return U.call(item, "getInventory") end
+function U.listSize(items) return #items end
 function U.itemType(value) return value and value.kind end
 function U.say(value, line) value.lastLine = line return true end
 local transferAllowed = false
+local attempts = 0
 function U.transferItemVerified(source, target, item)
-    if not transferAllowed or source ~= bin then return false end
-    source.items[1] = nil
-    target.items[1] = item
-    item.container = target
-    return true
+    attempts = attempts + 1
+    if not transferAllowed or item.container ~= source then return false end
+    for index, candidate in ipairs(source.items) do
+        if candidate == item then
+            table.remove(source.items, index)
+            target.items[#target.items + 1] = item
+            item.container = target
+            return true
+        end
+    end
+    return false
 end
 local intent = SC.OddballBigChris.intentFor(chris, nil, {}, chrisGroup)
 check(intent and intent.mode == "chris_search_bins"
@@ -103,6 +113,51 @@ moved = SC.OddballBigChris.update(chris, nil, {}, intent, chrisGroup)
 check(moved == true and trash.container == bagInventory
     and chris.lastLine == "Finders keepers! Useful trash right here.",
     "Chris announces a find only after verified transfer")
+
+-- The ordinary paper type is also available as an authored copy. Supply
+-- the custody service explicitly in this isolated encounter fixture.
+local letter = { kind = trash.kind, container = bin, getContainer = trash.getContainer }
+local inside = { items = {}, getItems = function(self) return self.items end }
+local parcel = { kind = "Base.Bag_Schoolbag", container = bin,
+    getInventory = function() return inside end, getContainer = trash.getContainer }
+local folded = { kind = trash.kind, container = inside, getContainer = trash.getContainer }
+inside.items[1] = folded
+SC.Custody = { noteProtected = function(item)
+    return item == letter or item == folded
+end }
+local spare = { kind = trash.kind, container = bin, getContainer = trash.getContainer }
+bin.items = { letter, parcel, spare }
+chrisGroup.oddball.searchingBin = 1
+moved = SC.OddballBigChris.update(chris, nil, {}, intent, chrisGroup)
+check(moved == true and letter.container == bin and bin.items[1] == letter,
+    "Chris leaves authored paper in its bin")
+check(parcel.container == bin and folded.container == inside and inside.items[1] == folded,
+    "Chris leaves a filled bag and its note together in the bin")
+check(spare.container == bagInventory and bagInventory.items[2] == spare,
+    "Chris can still collect ordinary paper behind protected finds")
+
+local player = { items = {} }
+local payment = { kind = "Base.Crisps", container = player, getContainer = trash.getContainer }
+player.items[1] = payment
+function U.distance() return 1 end
+function U.canSee() return true end
+function SC.Factions.adjustStanding() return true end
+-- A restored trash bag may already hold a note. Refuse before charging.
+bin.items, bagInventory.items = { trash, spare }, { letter, parcel }
+letter.container, parcel.container = bagInventory, bagInventory
+trash.container, spare.container = bin, bin
+local prior = attempts
+moved, reason = SC.OddballBigChris.action(chrisGroup, "trade_present", player)
+check(not moved and reason == "present_or_trash_missing" and attempts == prior
+    and payment.container == player and letter.container == bagInventory
+    and parcel.container == bagInventory and chrisGroup.oddball.trades == 0,
+    "Chris refuses protected gifts before taking payment")
+bagInventory.items[3], trash.container = table.remove(bin.items, 1), bagInventory
+moved = SC.OddballBigChris.action(chrisGroup, "trade_present", player)
+check(moved and payment.container == chris and trash.container == player
+    and letter.container == bagInventory and parcel.container == bagInventory
+    and chrisGroup.oddball.trades == 1,
+    "Chris gives only the ordinary paper behind the protected gifts")
 local firstBin = F.square(13, 10, 0, nil)
 local secondBin = F.square(7, 10, 0, nil)
 local function binFixture()

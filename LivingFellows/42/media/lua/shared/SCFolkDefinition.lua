@@ -366,10 +366,25 @@ local function copyRoute(value, home, copyText)
     return { points = points, hours = hours }
 end
 
-local function copyKit(value)
+function Definition.noteName(value)
+    if not plain(value) or not Stable.isAddonName(value.note) then return nil end
+    for key in pairs(value) do
+        if key ~= "note" then return nil end
+    end
+    return value.note
+end
+
+local function copyKit(value, api14)
     if value == nil then return {} end
     local seen = {}
     return copyList(value, "kit", 8, 0, function(entry, path)
+        local note = api14 and Definition.noteName(entry)
+        if note then
+            local key = ":" .. note
+            if seen[key] then return reject(path, "must not repeat a note") end
+            seen[key] = true
+            return { note = note }
+        end
         local kind, reason, itemPath, rule = itemType(entry, path)
         if not kind then return nil, reason, itemPath, rule end
         if seen[kind] then return reject(path, "must not repeat an item type") end
@@ -497,7 +512,7 @@ function Definition.copy(value, owner, copyText, options)
         route, routeReason, routePath, routeRule = copyRoute(value.route, placed, copyText)
         if not route then return nil, routeReason, routePath, routeRule end
     end
-    local kit, kitReason, kitPath, kitRule = copyKit(value.kit)
+    local kit, kitReason, kitPath, kitRule = copyKit(value.kit, api14)
     if not kit then return nil, kitReason, kitPath, kitRule end
     local lines, linesReason, linesPath, linesRule = copyLines(value.lines, copyText)
     if not lines then return nil, linesReason, linesPath, linesRule end
@@ -516,15 +531,30 @@ function Definition.copy(value, owner, copyText, options)
     }
 end
 
-function Definition.choiceResult(value, lines)
+function Definition.choiceResult(value, lines, resolveNote)
     if value == nil then return nil end
     if not fieldsFit(value, resultFields) then return nil, "folk_choice_invalid" end
     local say, stage = value.say, value.stage
     if say ~= nil and (not Stable.isAddonName(say) or not lines or not lines[say]) then return nil, "folk_choice_invalid" end
     if stage ~= nil and not fitsLegacyText(stage, 64, false) then return nil, "folk_choice_invalid" end
-    local ask = value.ask ~= nil and copyList(value.ask, "ask", 8, 0, itemType) or nil
-    local give = value.give ~= nil and copyList(value.give, "give", 8, 0, itemType) or nil
-    if value.ask ~= nil and not ask or value.give ~= nil and not give then return nil, "folk_choice_invalid" end
+    local ask, give
+    if value.ask ~= nil then
+        local _, path
+        ask, _, path = copyList(value.ask, "ask", 8, 0, itemType)
+        if not ask then return nil, "folk_choice_invalid", resolveNote and path or nil end
+    end
+    if value.give ~= nil then
+        local function outgoing(entry, at)
+            local name = resolveNote and Definition.noteName(entry)
+            if not name then return itemType(entry, at) end
+            local key = resolveNote(name)
+            if key then return key end
+            return reject(at, "must name a ready note from this add-on")
+        end
+        local _, path
+        give, _, path = copyList(value.give, "give", 8, 0, outgoing)
+        if not give then return nil, "folk_choice_invalid", resolveNote and path or nil end
+    end
     return { say = say, stage = stage, ask = ask, give = give }
 end
 

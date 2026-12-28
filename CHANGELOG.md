@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.490 - Notes and letters
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-ons can give the player a [note or letter](docs/api/notes.md) in the game's paper window. The text stays with each copy, even when its story add-on is removed.
+- A note can travel in a kit or change hands in a trade. Companions leave unread notes in place and keep the ones they carry for the player.
+- Authors can choose handwritten or typed paper. The first reading is recorded once per world. The [Items chapter](docs/modding-guide/08-items.md#leave-a-note) shows how to deliver a letter and recover its reading time after a reload.
+
 ## 0.27.489 - A guide for mod authors
 
 Bridge protocol 42.22-isocompanion-41.

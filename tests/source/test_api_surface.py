@@ -165,7 +165,7 @@ def check_naming(declarations):
             raise ValueError(f"{record}: missing shared API type")
 
     definition_kinds = sorted({
-        name.split(".")[1] for kind, name in declarations
+        ("note" if name == "lf.notes.define" else name.split(".")[1]) for kind, name in declarations
         if kind == "functions" and (name.endswith(".define") or name == "lf.voice.extend")
     })
     if declarations.get(("records", "DefinitionKind"), {}).get("values") != definition_kinds:
@@ -548,8 +548,8 @@ def check_modding_guide_examples(project=PROJECT):
                 raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
         count += len(blocks)
         published.extend(blocks)
-    if count != 22 or len(standalone) != 12 or any(published.count(code) != 1 for code in standalone):
-        raise ValueError("Expected 22 tested modding guide examples, including all 12 standalone files")
+    if count != 23 or len(standalone) != 13 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 23 tested modding guide examples, including all 13 standalone files")
 
 
 def main():

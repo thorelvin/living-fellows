@@ -16060,6 +16060,9 @@ end
 Harness.probeTurnoff = function(...)
     return externalProbe("SCTurnoffProbe", ...)
 end
+Harness.probeNotes = function(...)
+    return externalProbe("SCNotesProbe", ...)
+end
 Harness.probeDefinition = function(...)
     return externalProbe("SCDefinitionProbe", ...)
 end
@@ -16646,6 +16649,8 @@ local function tick()
         Harness.probeStory(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 8) == "turnoff_" then
         Harness.probeTurnoff(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 6) == "notes_" then
+        Harness.probeNotes(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 11) == "definition_" then
         Harness.probeDefinition(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 6) == "chore_" then
@@ -17752,6 +17757,8 @@ local function onGameStart()
         setPhase("story_load", Harness.startedAt)
     elseif Harness.config.turnoff_mode ~= nil and Harness.config.turnoff_mode ~= "" then
         setPhase("turnoff_load", Harness.startedAt)
+    elseif Harness.config.notes_mode ~= nil and Harness.config.notes_mode ~= "" then
+        setPhase("notes_load", Harness.startedAt)
     elseif Harness.config.definition_probe == "true" then
         setPhase("definition_load", Harness.startedAt)
     elseif Harness.config.order_chore_probe == "true" then

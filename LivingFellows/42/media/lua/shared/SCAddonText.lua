@@ -29,22 +29,22 @@ local function sameMarkers(english, translated)
     return true
 end
 
-function AddonText.english(value, maximumBytes)
+function AddonText.english(value, maximumBytes, lineBreaks)
     local stable = SC.StableValue
     if type(value) == "string" then
-        if stable.isAddonText(value, maximumBytes) then return value end
+        if stable.isAddonText(value, maximumBytes, lineBreaks) then return value end
         return nil
     end
     local key = stable.addonTextKey(value)
     if not key then return nil end
     local text = nativeText("addonEnglishText", key)
-    if stable.isAddonText(text, maximumBytes) then return text end
+    if stable.isAddonText(text, maximumBytes, lineBreaks) then return text end
 end
 
-function AddonText.copy(value, maximumBytes, allowPending)
+function AddonText.copy(value, maximumBytes, allowPending, lineBreaks)
     local stable = SC.StableValue
     if type(value) == "string" then
-        if stable.isAddonText(value, maximumBytes) then return value end
+        if stable.isAddonText(value, maximumBytes, lineBreaks) then return value end
         return nil, nil, "must be nonblank printable text of at most " .. maximumBytes .. " UTF-8 bytes"
     end
     local key = stable.addonTextKey(value)
@@ -58,22 +58,22 @@ function AddonText.copy(value, maximumBytes, allowPending)
     if english == nil or english == "" then
         return nil, "text_key_not_found", "must reference a key with English text (" .. key .. ")"
     end
-    if not stable.isAddonText(english, maximumBytes) then
+    if not stable.isAddonText(english, maximumBytes, lineBreaks) then
         return nil, nil, "must reference printable English text of at most " .. maximumBytes .. " UTF-8 bytes (" .. key .. ")"
     end
     translationSeen = true
     return { translate = key }
 end
 
-function AddonText.resolve(value, maximumBytes, preserveSlots)
+function AddonText.resolve(value, maximumBytes, preserveSlots, lineBreaks)
     if type(value) == "string" then return value end
     local key = SC.StableValue.addonTextKey(value)
     if not key then return nil end
     translationSeen = true
-    local english = AddonText.english(value, maximumBytes)
+    local english = AddonText.english(value, maximumBytes, lineBreaks)
     if not english then return nil end
     local current = nativeText("addonLocaleText", key)
-    if not SC.StableValue.isAddonText(current, maximumBytes)
+    if not SC.StableValue.isAddonText(current, maximumBytes, lineBreaks)
         or preserveSlots and not sameMarkers(english, current) then return english end
     return current
 end

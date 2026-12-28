@@ -86,7 +86,7 @@ function People.spawn(record, value)
     if type(value.canRecruit) == "function" then
         request.canRecruit = recruitmentCallback(record, value.canRecruit)
     end
-    local handle, reason, path = SC.People.spawn(request, nil, true)
+    local handle, reason, path = SC.People.spawn(request, nil, true, Host.isPublic14(record) and record.id or nil)
     if handle then return handle end
     return spawnFailure(record, reason, path)
 end

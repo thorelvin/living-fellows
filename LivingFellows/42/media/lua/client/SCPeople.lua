@@ -451,7 +451,7 @@ local function multiplayer()
         or (type(isServer) == "function" and isServer())
 end
 
-function People.spawn(request, onFinish, public)
+function People.spawn(request, onFinish, public, noteOwner)
     if multiplayer() then return nil, "multiplayer_unsupported" end
     if type(request) ~= "table" or getmetatable(request) ~= nil then
         return nil, "spawn_invalid", public and "request" or nil
@@ -495,7 +495,7 @@ function People.spawn(request, onFinish, public)
             return nil, "spawn_limit_reached"
         end
     end
-    local setup, reason, path = SC.PeopleSetup.validate(request)
+    local setup, reason, path = SC.PeopleSetup.validate(request, noteOwner)
     if not setup then return nil, reason, path end
     local clear = request.clear
     if clear ~= nil and not (SC.PlaceClearing and SC.PlaceClearing.validRadius(clear)) then

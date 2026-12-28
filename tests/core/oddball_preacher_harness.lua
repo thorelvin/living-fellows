@@ -367,6 +367,31 @@ assert(P.action(carpentryGroup, "give_dwayne_book", player)
         and carpentry.container == dwayne.inv and carpentryGroup.oddball.bookCategory == "other",
     "a carpentry book is still accepted without promising engine readings")
 
+-- The offer names one copy, but the exchange independently selects by type.
+do
+    local custody, listener = SC.Custody, newGroup()
+    listener.oddball.met = true
+    local letter = SC.GameplayUtil.addItem(player.inv, "Base.Magazine")
+    SC.Custody = { noteProtected = function(item) return item == letter end }
+    assert(P.menuOptions(listener, player)[3].enabled == false,
+        "Dwayne does not offer an authored magazine for broadcast")
+    local gave, why = P.action(listener, "give_dwayne_book", player)
+    assert(not gave and why == "player_has_no_book" and listener.oddball.bookCategory == nil
+        and letter.container == player.inv, "Dwayne refuses a note even after the menu opens")
+    local ordinary = SC.GameplayUtil.addItem(player.inv, letter.kind)
+    ordinary.label = "Spring issue"
+    local option = P.menuOptions(listener, player)[3]
+    assert(option.enabled and string.find(option.label, ordinary.label, 1, true),
+        "Dwayne names the ordinary issue behind an authored copy")
+    assert(P.action(listener, "give_dwayne_book", player)
+        and ordinary.container == dwayne.inv and letter.container == player.inv
+        and #player.inv.items == 1 and player.inv.items[1] == letter,
+        "the exchange transfers only the offered ordinary issue")
+    assert(not SC.OddballExchange.take(player, dwayne, { [letter.kind] = 1 })
+        and letter.container == player.inv, "the exchange cannot fill an order with a note")
+    SC.Custody = custody
+end
+
 -- No native radio: nothing crashes, nothing is claimed.
 getZomboidRadio = nil
 local ok, reason = P.transmit(quiet.oddball, "test", "T")

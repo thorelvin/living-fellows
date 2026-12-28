@@ -691,6 +691,7 @@ function Bridge.fillInventoryContextMenu(playerIndex, context, entries)
         end
         return
     end
+    if SC.Notes then SC.Notes.routeInspect(context) end
     local player = type(getSpecificPlayer) == "function"
         and getSpecificPlayer(playerIndex) or nil
     local terminal,card=SC.Terminal,SC.TerminalLockCard
