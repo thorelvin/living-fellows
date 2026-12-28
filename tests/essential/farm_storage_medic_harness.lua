@@ -116,6 +116,21 @@ compost.object.getCompost=function() return 20 end
 check(F.manureRows(dung,a)[1]==compost,"processing composter precedes crate regardless of registration order")
 check(#F.manureRows(dung,a,true)==1,"overflow recovery can target composters only")
 SC.WorkTransport.hasRoom=room
+SC.BaseLife.farmReceipts = function() return {} end
+local manureJob = { id = "job:manure-removed", target = {
+    operation = "animal_manure_move", sourceStorageId = overflow.id, manureItemId = "99",
+} }
+local _, missingManure, terminal = M.update(a, {}, manureJob, {}, {})
+check(terminal and missingManure == "camp_job_target_gone",
+    "a fully read manure shelf confirms the selected item is gone")
+local manureItems = overflow.container.getItems
+overflow.container.getItems = function()
+    return { size = function() error("unreadable manure inventory") end }
+end
+local _, unsureManure, retry = M.update(a, {}, manureJob, {}, {})
+overflow.container.getItems = manureItems
+check(retry and unsureManure == "animal_manure_changed",
+    "an unreadable manure shelf cannot confirm that the item is gone")
 
 local kit=f.item("Base.FirstAidKit_NewPro","Container",{})
 local inventory=f.inventory({})

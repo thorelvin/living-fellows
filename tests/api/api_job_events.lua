@@ -14,7 +14,7 @@ local kind = "event.worker:patrol"
 local private = {}
 assert(addon.jobs.define({
     name = "patrol", label = "Patrol", affinity = { generalist = 25 },
-    limit = 1, intervalMs = 30000, retryMs = 30000, plan = function() end,
+    limit = 1, intervalMs = 30000, retryMs = 120000, plan = function() end,
     finish = function(job, outcome) private[#private + 1] = { job.id, outcome } end,
 }))
 local rows, received, tasks = {}, {}, {}
@@ -186,6 +186,7 @@ for number = 1, 3 do
     record("add-on failure " .. number, failure, "start,finish:failed", number == 3 and "absent" or "blocked")
     if number < 3 then
         assert(#private == 1 and failure.target.failures == number)
+        assert(failure.retryAt == F.clock + 120000, "the add-on's two-minute delay applies to both attempts")
         F.clock = failure.retryAt + 1
     end
 end

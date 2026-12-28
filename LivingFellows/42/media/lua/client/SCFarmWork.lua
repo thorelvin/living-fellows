@@ -114,7 +114,7 @@ local function plantOn(square)
     local system = type(CFarmingSystem) == "table" and CFarmingSystem.instance or nil
     if not system or not square then return nil end
     local plant, ok = invoke(system, "getLuaObjectOnSquare", square)
-    return ok and plant or nil
+    return ok and plant or nil, ok
 end
 
 local function serverPlantOn(square)
@@ -1053,6 +1053,7 @@ function FarmWork.audit(base)
             or "camp", best, animal)
     end
     if not best then return false, animalPending and animalReason or "farm_scan_no_work", animalPending end
+    if best.animal and SC.AnimalWork.pinDevice then SC.AnimalWork.pinDevice(best) end
     local spec = { type = "farm", priority = best.priority, target = best }
     if best.operation == "water" and carriedWaterId then spec.assignedId = carriedWaterId end
     local queued, job = SC.BaseLife.enqueueJob(spec)
@@ -2115,7 +2116,7 @@ function FarmWork.update(actor, baseState, job, runtime)
     end
 
     local operation = state.stage
-    local plant = plantOn(square)
+    local plant, plantRead = plantOn(square)
     if target.operation == "harvest" and target.harvestStarted == true
         and (not plant or select(1, invoke(plant, "canHarvest")) ~= true) then
         local handled, reason, terminal, complete = reconcileHarvest(actor, job, state)
@@ -2124,7 +2125,10 @@ function FarmWork.update(actor, baseState, job, runtime)
         state.stage, state.afterReturn = "returning", "complete"
         return true, "farm_harvest_reconciled"
     end
-    if not plant then return false, "farm_plot_missing", true end
+    if not plant then
+        return false, plantRead and "camp_job_target_gone" or "farm_target_unloaded", true
+    end
+    job.missingTargetChecks = nil
     if target.operation == "replant" and operation == "plow" and plant.state == "plow" then
         state.stage, operation = "sow", "sow"
     end

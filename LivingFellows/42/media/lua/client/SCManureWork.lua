@@ -72,6 +72,7 @@ function M.candidate(row,base)
             and #SC.FarmStorage.manureRows(item,nil,true)>0 then
             local result=target(row,"animal_manure_move",object,key)
             result.sourceStorageId,result.manureItemId=source.id,id(item)
+            if SC.BaseObjectRef then result.sourceRef = SC.BaseObjectRef.copy(source) end
             return result
         end
     end
@@ -216,6 +217,30 @@ function M.update(actor,baseState,job,runtime,state)
         local okay,detail=SC.BaseLife.completeJob(job.id,U().idOf(actor),"manure_delivered")
         return okay==true,okay and "farm_job_complete" or detail
     end
+    local source, container, item
+    if target.operation == "animal_manure_move" then
+        source = SC.BaseLife.storage(target.sourceStorageId)
+        local record = source or target.sourceRef
+        local object, reason, complete
+        if record then container, object, reason, complete = SC.BaseLife.resolveContainer(record) end
+        if not object and reason == "object_identity_mismatch" and complete == true then
+            return false, "camp_job_target_gone", true
+        end
+        if not source or not container then return false, "animal_manure_storage_missing", true end
+        local items, read = U().call(container, "getItems")
+        local count = read and SC.NativeList.checkedSize(items)
+        local looked = count and count <= 64
+        for index = 0, math.min(tonumber(count) or 0, 64) - 1 do
+            local candidate, known = SC.NativeList.get(items, index)
+            local candidateId = candidate and v(candidate, "getID")
+            if not known or not candidateId then looked = false end
+            if candidateId and tostring(candidateId) == target.manureItemId then item = candidate break end
+        end
+        if not item then
+            return false, looked and "camp_job_target_gone" or "animal_manure_changed", true
+        end
+        job.missingTargetChecks = nil
+    end
     local object,row=H().findDevice(target)
     if not object then
         if row=="animal_audit_pending" then H().refreshTarget(target) return true,row end
@@ -224,14 +249,7 @@ function M.update(actor,baseState,job,runtime,state)
     if not H().claim(actor,job) then return true,"animal_work_reserved" end
     if S().threat(actor,runtime) or SC.AnimalWork.cattleThreat(actor,row) then return false,"animal_cattle_unsafe",true end
     if target.operation=="animal_manure_move" then
-        local source=SC.BaseLife.storage(target.sourceStorageId)
-        local container=source and SC.BaseLife.resolveContainer(source)
-        if not source or not container or not SC.BaseLife.withdrawable(source) then return false,"animal_manure_storage_missing",true end
-        local item
-        for _,candidate in ipairs(U().inventoryItems(container,64)) do
-            if id(candidate)==target.manureItemId then item=candidate break end
-        end
-        if not item then return false,"animal_manure_changed",true end
+        if not SC.BaseLife.withdrawable(source) then return false,"animal_manure_storage_missing",true end
         if #SC.FarmStorage.manureRows(item,actor,true)==0 then return false,"animal_manure_storage_missing",true end
         local receipt,why=allocate(actor,job,item,source)
         if not receipt then return false,why,true end
@@ -245,6 +263,10 @@ function M.update(actor,baseState,job,runtime,state)
         end
         return moved==true,detail,moved~=true
     end
+    local dung, known = U().call(object, "checkHaveDung")
+    if known and dung == false then return false, "camp_job_target_gone", true end
+    if not known then return false, "animal_manure_changed", true end
+    job.missingTargetChecks = nil
     local items,weight=M.items(object)
     if not items or #items==0 then return false,"animal_manure_changed",true end
     local carried,capacity=U().carryLoad(actor)

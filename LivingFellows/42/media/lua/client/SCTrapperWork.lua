@@ -718,7 +718,7 @@ function Trapper.update(actor, _, job)
     if not state or state.job ~= job then state = { job = job }; visits[actor] = state end
     local status, reason = SC.NativeActions.workActionStatus(actor, job.id)
     if status == "active" then return true, "trapper_native_action" end
-    if status == "different" then return false, "trapper_worker_busy" end
+    if status == "different" then return false, "trapper_worker_busy", true end
     if status == "completed" or status == "failed" then
         local okay, detail = SC.NativeActions.finishWork(actor)
         if not okay then return false, detail end

@@ -16,6 +16,11 @@ local car = { id = 41, stationary = true, x = 10, y = 10, engine = false }
 local native = nil
 local deferReturn = false
 local rejectReturn = false
+local function getItems(container)
+    if container.unreadable then return nil end
+    return { size = function() return #container.items end }
+end
+actor.inventory.getItems, storage.container.getItems = getItems, getItems
 local function contains(container, item)
     for _, candidate in ipairs(container and container.items or {}) do
         if candidate == item then return true end
@@ -61,6 +66,8 @@ SC.GameplayUtil = {
         return result
     end,
     inventory = function(value) return value and value.inventory or nil end,
+    containedInventory = function(item) return item.nested end,
+    instanceOf = function(item, name) return item.className == name end,
     inventoryContains = contains,
     itemType = function(item) return item.kind end,
     idOf = function(value) return value.id end,
@@ -85,8 +92,8 @@ SC.GameplayUtil = {
     nowMs = function() return clock end,
 }
 SC.Vehicle = {
-    loadedBySqlId = function(id) return id == car.id and car or nil end,
-    loadedVehicles = function() return { car } end,
+    loadedBySqlId = function(id) return not car.unloaded and id == car.id and car or nil end,
+    loadedVehicles = function() return car.unloaded and {} or { car } end,
     isStationary = function(value) return value.stationary end,
 }
 SC.ExpeditionCar = {
@@ -125,6 +132,7 @@ SC.BaseLife = {
 SC.WorkTransport = { foreignProtected = function() return false end }
 SC.BaseWork = {
     withdrawFromStorage = function(_, _, _, container, item)
+        if storage.approaching then return true, "approaching_base_storage" end
         return transfer(container, actor.inventory, item), "base_supply_taken"
     end,
     returnToStorage = function(_, _, _, container, item)
@@ -159,6 +167,23 @@ SC_TEST_NATIVE_STARTERS.replace({
 SC_REFUEL_TEST = {
     actor = actor, car = car, part = part, base = base,
     storage = storage, memorial = memorial,
+    getItems = getItems,
+    -- Simulate loading this single job from its saved scalar target. Rebind
+    -- the changed native item ID through the real receipt owner before claim.
+    restoreBorrower = function(job, item)
+        local target = {}
+        for key, value in pairs(job.target) do
+            assert(type(value) ~= "table")
+            target[key] = value
+        end
+        local restored = { id = job.id, type = job.type, target = target,
+            assignedId = job.assignedId, priority = job.priority, state = "pending" }
+        base.jobs = { restored }
+        item.id = item.id + 1000
+        assert(SC.BaseFuel.rebindRestoredItems(actor) == true and target.itemId == item.id)
+        restored.reservedBy = actor.id
+        return restored
+    end,
     item = function(id, quantity, mixed)
         local fluid = { amount = quantity, mixed = mixed == true }
         function fluid:contains(kind) return kind == Fluid.Petrol and self.amount > 0 end

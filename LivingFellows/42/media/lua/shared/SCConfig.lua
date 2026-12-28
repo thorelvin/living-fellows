@@ -1414,12 +1414,11 @@ local valueData = {
     baseHistoryLimit = 96,
     baseJobLeaseMs = 45000,
     baseJobRetryMs = 10000,
+    baseJobRetryStepMs = 60000,
     -- Initial failures back off to the cap. Safe blocked camp work then gets
     -- one attempt every few minutes, retaining its saved failure count and
     -- deadline. The player's Retry is still immediate.
     baseJobRetryMaxMs = 600000,
-    baseJobParkAfterFailures = 6,
-    baseJobBlockedRetryMs = 180000,
     baseAuditIntervalMs = 2000,
     baseGuardPatrolIntervalMs = 30000,
     baseGuardShiftMs = 180000,
@@ -1595,7 +1594,6 @@ local valueData = {
     productionChopFallbackHitMs = 1500,
     productionChopMaxMs = 180000,
     productionActionMaxMs = 120000,
-    productionBlockedRetryMs = 30000,
     productionRetryBaseMs = 750,
     productionRestMaxMs = 60000,
     productionLoudThreatRadius = 20,

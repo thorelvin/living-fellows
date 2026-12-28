@@ -143,20 +143,6 @@ local function prepareTarget(window, proposal, base)
                     label = tostring(name) .. " (#" .. info.id .. ")" }
             end
         end
-    elseif kind == "retry_job" then
-        for index, job in ipairs(base.jobs or {}) do
-            if index > 256 then break end
-            if job.state == "blocked" then
-                local kindName = tostring(job.type):gsub("_", " ")
-                local label = SC.CampJobs and SC.CampJobs.label and SC.CampJobs.label(job.type)
-                local queryText = tostring(job.id) .. " " .. kindName
-                if label then queryText = queryText .. " " .. label end
-                if matches(query, queryText) then
-                    rows[#rows + 1] = { kind = kind, actor = job, id = job.id,
-                        label = (label or kindName) .. " (#" .. tostring(job.id) .. ")" }
-                end
-            end
-        end
     else return nil, "I cannot submit that type of request." end
     return selectOne(rows)
 end
@@ -210,7 +196,7 @@ function Actions.prepare(window, proposal)
     if not target then return nil, reason end
     local ticket = {}
     tickets[ticket] = { window = window, base = base, target = target, at = U().nowMs() }
-    local verb = target.kind == "medic" and "Ask " or target.kind == "retry_job" and "Retry " or "Queue refuelling for "
+    local verb = target.kind == "medic" and "Ask " or "Queue refuelling for "
     return ticket, verb .. target.label .. "? [Y/N]"
 end
 function Actions.cancel(ticket) if ticket then tickets[ticket] = nil end end
@@ -251,11 +237,6 @@ function Actions.execute(window, ticket)
         local eligible, info = SC.VehicleRefuel.eligible(target.actor, true)
         if not eligible or info.id ~= target.id then return false, "That vehicle is no longer eligible for refuelling." end
         okay, detail = SC.VehicleRefuel.queue(target.id, true)
-    elseif target.kind == "retry_job" then
-        if SC.BaseLife.job(target.id) ~= target.actor or target.actor.state ~= "blocked" then
-            return false, "That job changed or is no longer blocked."
-        end
-        okay, detail = SC.BaseLife.retryJob(target.id)
     elseif target.kind == "medic" then
         local helper = actorRecord(target.helperId, target.helper)
         local patient = actorRecord(target.patientId, target.patient)

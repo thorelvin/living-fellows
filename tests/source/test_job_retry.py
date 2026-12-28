@@ -25,9 +25,9 @@ CAMP_JOBS = "shared/SCCampJobs.lua"
 ANIMAL_WORK = "client/SCAnimalWork.lua"
 CONFIG = "shared/SCConfig.lua"
 RETRY_LIMIT_KEYS = (
-    "baseJobRetryMs", "baseJobRetryMaxMs", "baseJobParkAfterFailures", "baseJobBlockedRetryMs",
+    "baseJobRetryStepMs", "baseJobRetryMaxMs",
 )
-HISTORY_ATTEMPTS = {"first": 0, "sixth": 5, "after-park": 6}
+HISTORY_ATTEMPTS = {"first": 0, "sixth": 5, "seventh": 6}
 
 # K0's native starter entry points keep their names as they move into feature
 # files. Their setup/queue returns were outside the job-controller inventory.
@@ -57,7 +57,10 @@ NATIVE_STARTER_HELPERS = {
 PREFIX_EXAMPLES = {
     "missing_build_supply:": "Base.Plank",
     "missing_tool:": "Base.Hammer",
+    "chef_tool_missing:": "knife",
     "missing_supply:": "Base.ElectronicsScrap",
+    "bodies_carry_items:": "3",
+    "pyre_unsafe:": "area_unloaded",
     "path_blocked:": "door",
     "recovery_exhausted:": "door",
 }
@@ -135,9 +138,63 @@ def compared_reasons(lua, first, stop):
 
 def false_returns(lua, first=0, stop=None):
     for index in lua.find(["return", "false", ","], first, stop):
-        if index + 3 < len(lua.tokens):
+        value = index + 3
+        if value >= len(lua.tokens):
+            continue
+        reason = literal(lua, value)
+        if reason is not None:
+            yield reason
+        # A terminal return can supply its own reason when the helper has none.
+        elif (lua.words[value + 1:value + 2] == ["or"]
+              and lua.words[value + 3:value + 5] == [",", "true"]):
+            fallback = literal(lua, value + 2)
+            if fallback is not None:
+                yield fallback
+
+
+def forwarded_blockers(lua, file):
+    # Only these candidate selectors return (nil, reason, terminal). Elsewhere
+    # the third result may instead mean that a survey is still in progress.
+    if file in {"client/SCProduction.lua", "client/SCGatherWork.lua"}:
+        for index in lua.find(["return", "nil", ","]):
+            if lua.words[index + 4:index + 6] == [",", "true"]:
+                yield literal(lua, index + 3)
+    if file == "client/SCFloorSort.lua":
+        # The pickup succeeds for a completed or absent visual. Its final
+        # fallback is the only failure in this conditional return.
+        for first, stop in function_ranges(lua, ["pickupVisual"]):
+            for index in lua.find(["or"], first, stop):
+                if lua.words[index + 2:index + 5] == [",", "status", "~="]:
+                    yield literal(lua, index + 1)
+    if file == "client/SCChefWork.lua":
+        # Outdoor cooking forwards its third result as the terminal blocker.
+        for first, stop in function_ranges(lua, ["prepareOutdoor"]):
+            for index in lua.find(["return", "nil", ",", "false", ","], first, stop):
+                pos = index + 5
+                if lua.words[pos:pos + 4] == ["outcome", ".", "reason", "or"]:
+                    pos += 4
+                if lua.words[pos + 1:pos + 3] == [",", "true"]:
+                    yield literal(lua, pos)
+        for first, stop in function_ranges(lua, ["outdoorPlan"]):
+            for index in lua.find(["return", "nil", ","], first, stop):
+                pos = index + 3
+                if lua.words[pos:pos + 2] == ["blocker", "or"]:
+                    pos += 2
+                # The three-result survey is still in progress.
+                if lua.words[pos + 1:pos + 2] != [","]:
+                    yield literal(lua, pos)
+        for first, stop in function_ranges(lua, ["chooseRecipe"]):
+            for index in lua.find(["..", "missingTool"], first, stop):
+                prefix = literal(lua, index - 1)
+                if prefix:
+                    for assignment in lua.find(["missingTool", "="], first, stop):
+                        yield prefix + field_literal(lua, (assignment + 2, assignment + 3))
+    # Capacity rejection propagates from these two native starters to the
+    # owner as a terminal blocker. Other native setup errors stay out.
+    if file in {"client/SCFarmWork.lua", "client/SCVehicleUpkeep.lua"}:
+        for index in lua.find(["return", "false", ","]):
             reason = literal(lua, index + 3)
-            if reason is not None:
+            if reason and reason.endswith("_carry_capacity_low"):
                 yield reason
 
 
@@ -266,13 +323,15 @@ def retry_value(lua, ends, span):
         if fields and all(lua.words[index + 1] == "=" for index, _ in fields):
             return {key: retry_value(lua, ends, value)
                     for key, value in named_fields(lua.tokens, ends, first).items()}
-        if fields and all(lua.words[index] == "["
-                          and lua.words[index + 2:index + 4] == ["]", "="]
-                          for index, _ in fields):
-            return {
-                field_literal(lua, (index + 1, index + 2)): retry_value(lua, ends, (index + 4, end))
-                for index, end in fields
-            }
+        if any(lua.words[index] == "[" for index, _ in fields):
+            # A single policy can mix named keys with ["grave-site_area_empty"].
+            result = {}
+            for key, (index, end) in zip(exact_table_keys(lua, fields), fields):
+                if key in result:
+                    raise ValueError(f"duplicate retry field {key}")
+                value = index + (4 if lua.words[index] == "[" else 2)
+                result[key] = retry_value(lua, ends, (value, end))
+            return result
         return [retry_value(lua, ends, member) for member in fields]
     if stop != first + 1:
         raise ValueError(f"expected declarative retry value on line {lua.location(first)}")
@@ -313,8 +372,8 @@ class RuleWitnesses:
     """Find a first-match witness in each rule's reason, type and state domains."""
 
     states = (frozenset(), *(frozenset({name}) for name in (
-        "upkeep preparation", "animal override", "batch waiting", "dressing review",
-        "preservation review", "haul exhausted", "attempt limit", "navigation rearmed",
+        "upkeep preparation", "animal override", "dressing review", "preservation review",
+        "addon kind",
     )))
 
     def __init__(self, rules, policies, storage_reasons):
@@ -356,29 +415,12 @@ class RuleWitnesses:
             return "upkeep preparation" in state
         if name == "storageFullDelay":
             return self.storage_reasons.get(reason, False)
-        if name in {"transientDelay", "hasTransientDelay"}:
-            matched = self.first_match("transient", kind, reason, state)
-            return matched is not None and matched.get("transient") is not False
-        if name == "sortBatchWaiting":
-            return "batch waiting" in state and policy.get("stockBatch") and reason == "haul_cargo_owner_unknown"
+        if name == "addonKind":
+            return "addon kind" in state
         if name == "dressingReview":
             return "dressing review" in state and kind == "wash_dressings"
         if name == "preservationReview":
             return "preservation review" in state and kind == "preserve"
-        if name == "haulScanExhausted":
-            return "haul exhausted" in state
-        if name == "attemptsExhausted":
-            return "attempt limit" in state
-        if name in {"navigationFailure", "navigationRearmed"}:
-            return (name == "navigationFailure" or "navigation rearmed" in state) and (
-                self.first_match("navigation", None, reason, state) is not None
-            )
-        if name == "upkeepSupplyDelay":
-            return self.first_match("upkeep", kind, reason, state) is not None
-        if name == "longRetryBlocksAutomatic":
-            matched = self.first_match("long", kind, reason, state)
-            return (matched is not None and matched.get("lookup") == "longRetryReasons"
-                    and self.long_rule(policy, reason).get("blocksAutoRetry", False))
         raise ValueError(f"retry state check {name!r} has no witness model")
 
     def matches(self, rule, kind, reason, state):
@@ -418,51 +460,18 @@ class RuleWitnesses:
         # outstanding review, an available radio and a preservation batch in
         # its load phase. Special receipt and recovery states have Lua rows.
         state = frozenset({"upkeep preparation"})
-        transient = self.first_match("transient", kind, reason, state)
-        transient_ms = self.rule_delay(transient, kind, reason)
-        floor = 0
-        if transient and transient.get("transient") is False:
-            floor, transient_ms = transient_ms, None
-
+        waiting = self.first_match("waiting", kind, reason, state)
         crowd = self.first_match("crowd", kind, reason, state)
-        attempts = 0 if transient_ms is not None else previous_attempts + 1
-        park_limit = limits["baseJobParkAfterFailures"]
-        if crowd:
-            attempts = previous_attempts
-        elif self.first_match("forcePark", kind, reason, state):
-            attempts = park_limit
-        if attempts >= park_limit:
-            state = state | {"attempt limit"}
-
-        parked, automatic = False, False
-        order_owned = self.first_match("order", kind, reason, state) is not None
-        if not order_owned:
-            parking = self.first_match("parked", kind, reason, state)
-            parked = parking is not None and parking.get("park") == "now"
-            auto_rule = self.first_match("automatic", kind, reason, state)
-            if auto_rule:
-                check = auto_rule.get("autoRetryCheck")
-                if check is None:
-                    automatic = auto_rule["autoRetry"]
-                elif check in {"radioUpdateAvailable", "preserveCanRetry"}:
-                    automatic = True
-                else:
-                    raise ValueError(f"retry automatic check {check!r} has no ordinary model")
-
-        requested = self.first_match("requested", kind, reason, state)
-        delay = max(1000, self.rule_delay(requested, kind, reason) or limits["baseJobRetryMs"])
-        if crowd:
-            # The ordinary rows start without any previous crowd blocks.
+        attempts = previous_attempts
+        if waiting:
+            delay = self.rule_delay(waiting, kind, reason)
+        elif crowd:
             delay = self.rule_delay(crowd, kind, reason)
-        elif transient_ms is not None:
-            delay = max(delay, transient_ms)
-        elif parked and automatic:
-            delay = max(delay, floor, limits["baseJobBlockedRetryMs"])
         else:
-            cap = max(delay, limits["baseJobRetryMaxMs"])
-            backoff = min(cap, delay * (2 ** min(attempts - 1, 16)))
-            delay = max(floor, backoff)
-        return attempts, int(delay), parked, automatic, None if order_owned else not parked or automatic
+            step, cap = limits["baseJobRetryStepMs"], limits["baseJobRetryMaxMs"]
+            attempts = min((cap + step - 1) // step, attempts + 1)
+            delay = min(cap, step * attempts)
+        return attempts, int(delay), False, True, True
 
     def reason_domain(self, reasons):
         # Exact keys are present in the inventory. A fresh string at each
@@ -519,6 +528,7 @@ def retry_model(inventory, lua):
 
     model_fields = {
         "aliasOf", "orderFamily", "upkeepPreparation", "cancelWork", "stockBatch",
+        "assignedRole", "chefOnlyUnlessCleanup",
         "earlyRetryByReason", "retryByReason", "defaultRetryMs", "retryHook",
         "retryHookOwner", "longRetryReasons",
     }
@@ -538,12 +548,18 @@ def retry_limits(lua):
 
 
 def verify_golden_verdicts(path, model, reasons, limits):
+    if limits != {"baseJobRetryStepMs": 60000, "baseJobRetryMaxMs": 600000}:
+        raise ValueError("camp retries must step by one minute and cap at ten minutes")
+    for phase, delay in (("waiting", 60000), ("crowd", 2000)):
+        rules = model.by_phase[phase]
+        if not rules or any(rule.get("delayMs") != delay for rule in rules):
+            raise ValueError(f"camp {phase} rules must use {delay} ms")
     required = set(product(model.canonical_kinds(), reasons, HISTORY_ATTEMPTS))
     present, duplicates = set(), set()
     differences, mismatch_count = [], 0
-    labels = ("attempts", "delay", "parked", "automatic rule",
-              "summary parked", "summary automatic")
-    positions = (0, 1, 2, 3, 6, 7)
+    labels = ("attempts", "delay", "parked", "automatic rule", "early claim", "due claim",
+              "summary parked", "summary automatic", "remaining time", "retry accepted",
+              "retry state", "early priority", "due priority", "haul scans", "blocker", "animal override")
     for line in path.read_text(encoding="utf-8").splitlines():
         key, separator, verdict = line.partition(" -> ")
         fields = tuple(key.split(" | "))
@@ -557,15 +573,21 @@ def verify_golden_verdicts(path, model, reasons, limits):
         if fields not in required:
             continue
         recorded = verdict.split(" | ")
-        if len(recorded) <= max(positions):
-            raise ValueError(f"incomplete retry golden verdict for {key}")
+        if len(recorded) != len(labels):
+            raise ValueError(f"wrong field count in retry golden verdict for {key}")
         kind, reason, history = fields
         attempts, delay, parked, automatic, summary_auto = model.ordinary_verdict(
             kind, reason, HISTORY_ATTEMPTS[history], limits)
-        expected = (attempts, delay, parked, automatic, parked, summary_auto)
+        # The fixture's assigned generalist can claim any job through its
+        # explicit filter. The ordinary priority pass still checks the role.
+        policy = model.policy(kind)
+        priority = not policy.get("chefOnlyUnlessCleanup") and policy.get("assignedRole") in (None, "generalist")
+        state = "running" if policy.get("orderFamily") else "pending"
+        expected = (attempts, delay, parked, automatic, False, True, parked, summary_auto,
+                    delay, True, state, False, priority, int(reason == "haul_scan_changed"), reason, None)
         delta = []
-        for label, position, value in zip(labels, positions, expected):
-            rendered = "-" if value is None else str(value).lower()
+        for position, (label, value) in enumerate(zip(labels, expected)):
+            rendered = "-" if value is None else str(value).lower() if isinstance(value, bool) else str(value)
             if recorded[position] != rendered:
                 delta.append(f"{label} expected {rendered}, recorded {recorded[position]}")
         if delta:
@@ -598,20 +620,49 @@ def collect(root):
     collect_retry_functions(inventory, life, BASE_LIFE, (
         "BaseLife.navigationFailure", "BaseLife.jobAutoRetry", "BaseLife.jobParked",
         "BaseLife.blockJob", "transientJobDelay", "unavailableRadioJob",
-        "operations.retryVerdict",
     ))
 
     animals = load(ANIMAL_WORK)
     collect_retry_functions(inventory, animals, ANIMAL_WORK, ("A.retryDelay",))
-    # Farm work delegates its native animal actions to AnimalWork.
-    owners.update(("AnimalWork", "BaseWork"))
+    # These controllers delegate parts of the update to separate owners.
+    owners.update(("AnimalWork", "AnimalShearing", "ManureWork", "FarmStorage", "BaseWork",
+                   "MedicalVisits", "WorkTransport", "BaseFuel",
+                   "PreserveJar", "PreserveRack", "ChefHeat"))
     for owner in sorted(owners):
         matches = [file for file in files if Path(file).stem == f"SC{owner}"]
         if len(matches) != 1:
             raise ValueError(f"expected one job owner module SC{owner}.lua")
         file = matches[0]
-        for reason in controller_false_returns(load(file), file):
+        lua = load(file)
+        for reason in controller_false_returns(lua, file):
             inventory.add(reason, file)
+        for reason in forwarded_blockers(lua, file):
+            inventory.add(reason, file)
+        for call in (["blockOrder", "(", "order", ","],
+                     ["fail", "(", "actor", ",", "job", ","],
+                     ["pauseAfterFailure", "(", "actor", ",", "job", ","]):
+            for index in lua.find(call):
+                first = index + len(call)
+                # Include conditional values and fallbacks, excluding strings
+                # used solely in a comparison (e.g. burial-body_area_empty).
+                candidates = [first]
+                if call[0] == "blockOrder":
+                    for pos in range(first, len(lua.words)):
+                        if lua.words[pos] in {")", ",", "("}:
+                            break
+                        if lua.words[pos] in {"and", "or"}:
+                            candidates.append(pos + 1)
+                for pos in candidates:
+                    value = literal(lua, pos)
+                    if value and not (pos != first and lua.words[pos + 1] == ".."):
+                        inventory.add(value, file)
+                        if value in PREFIX_EXAMPLES:
+                            inventory.add(value + PREFIX_EXAMPLES[value], file)
+    # These producer suffixes include a zone key or an action/result name.
+    for reason in ("tree_area_empty", "tree_candidates_exhausted", "grave-site_area_empty",
+                   "grave-site_candidates_exhausted", "burial-body_candidates_exhausted",
+                   "production_order_paused", "production_order_cancelled"):
+        inventory.add(reason, "client/SCProduction.lua")
     return inventory.render(), model, retry_limits(load(CONFIG))
 
 

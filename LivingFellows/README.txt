@@ -1,4 +1,4 @@
-Living Fellows 0.27.493 - release
+Living Fellows 0.27.494 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
@@ -28,7 +28,9 @@ TAKE THE OTHERS WITH YOU
   Foragers pick the forage ground around camp in daylight and put the finds
   away by shelf. Medicinal plants need the Herbalist recipe: Park Rangers
   know it, and the Herbalist magazine teaches it.
-  Blocked jobs retry automatically, with manual Retry still available.
+  Blocked camp jobs, gathering and production try again automatically.
+  A job waiting for supplies, space or a free worker checks every minute.
+  Each failed attempt adds one minute up to ten minutes. Cancel remains available.
 - Chicken care: Farmers supply separate feed and water troughs, collect eggs,
   open hutches after dawn and clean them using real supplies.
 - Cattle care: Farmers supply feed and water from marked Farming storage.

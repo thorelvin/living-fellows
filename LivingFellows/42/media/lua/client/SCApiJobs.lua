@@ -168,7 +168,7 @@ local function update(actor, _, job)
             if not cancelled then return true, why end
             recordFinish(job, attempt, "failed")
         else
-            local blocked, why = camp.blockJob(job.id, worker, detail or "addon_job_unavailable", entry.retryMs)
+            local blocked, why = camp.blockJob(job.id, worker, detail or "addon_job_unavailable")
             if not blocked then return true, why end
         end
     end

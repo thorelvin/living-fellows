@@ -113,21 +113,21 @@ assert(#rows > 312, "worker cases did not load")
 local missingFuel = "missing_supply:Base.PetrolCan"
 local missingPump = "base_tire_pump_missing"
 local upkeepPreparationMs = 180000
-local parkedRetries = {
-    { kind = "refuel_generator", reason = missingFuel, retry = false },
-    { kind = "repair", reason = missingFuel, retry = true },
-    { kind = "cook", reason = missingFuel, retry = true },
-    { kind = "cook", reason = "chef_native_action_missing", retry = true },
-    { kind = "cook", reason = "chef_native_queue_rejected", retry = false },
-    { kind = "repair", reason = missingFuel .. ":chef_native_queue_rejected", retry = false },
-    { kind = "generator_service", reason = "generator_service_unloaded", retry = true },
-    { kind = "inflate_tires", reason = missingPump, retry = true,
+local blockedRetries = {
+    { kind = "refuel_generator", reason = missingFuel },
+    { kind = "repair", reason = missingFuel },
+    { kind = "cook", reason = missingFuel },
+    { kind = "cook", reason = "chef_native_action_missing" },
+    { kind = "cook", reason = "chef_native_queue_rejected" },
+    { kind = "repair", reason = missingFuel .. ":chef_native_queue_rejected" },
+    { kind = "generator_service", reason = "generator_service_unloaded" },
+    { kind = "inflate_tires", reason = missingPump,
         target = {}, supplyDelay = upkeepPreparationMs },
-    { kind = "inflate_tires", reason = missingPump, retry = false, target = { stage = "working" } },
-    { kind = "inflate_tires", reason = missingPump, retry = false,
+    { kind = "inflate_tires", reason = missingPump, target = { stage = "working" } },
+    { kind = "inflate_tires", reason = missingPump,
         target = { stage = "selecting", before = 0 } },
 }
-for _, case in ipairs(parkedRetries) do
+for _, case in ipairs(blockedRetries) do
     local ctx = F.new()
     local job = ctx.job(case.kind, { target = case.target })
     job.state, job.attempts, job.blocker = "blocked", 6, case.reason
@@ -135,8 +135,7 @@ for _, case in ipairs(parkedRetries) do
     local supplyDelay = ctx.life.upkeepSupplyRetryMs(job, job.blocker)
     ctx.cleanup()
     local name = case.kind .. "/" .. case.reason
-    assert(retry == case.retry,
-        "parked retry " .. name .. " expected " .. tostring(case.retry) .. ", got " .. tostring(retry))
+    assert(retry, "a blocked job keeps timed retries: " .. name)
     assert(supplyDelay == case.supplyDelay,
         "upkeep preparation retry delay " .. name .. " expected " .. tostring(case.supplyDelay)
             .. ", got " .. tostring(supplyDelay))
@@ -282,5 +281,5 @@ end
 
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_WORKER_LOOP rows=" .. #rows .. " known_gaps=" .. #gaps
-    .. " parked_retry_checks=" .. #parkedRetries
+    .. " blocked_retry_checks=" .. #blockedRetries
     .. " stage_callback_checks=" .. #stageChecks

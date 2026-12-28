@@ -1035,13 +1035,155 @@ local UNCERTAIN_RETRY_MARKERS = {
     "restart_needs_recovery", "fire_spread",
 }
 
+-- A prerequisite can change while the job is idle. It gets a fresh check
+-- every minute and leaves the consecutive failure count alone.
+local WAITING_REASONS = {
+    actor_has_native_action = true, actor_state_busy = true,
+    animal_audit_pending = true, animal_carry_capacity_low = true,
+    animal_cattle_unsafe = true, animal_clean_supplies_missing = true,
+    animal_device_unavailable = true, animal_egg_recovery_pending = true, animal_egg_reserved = true,
+    animal_manure_capacity = true, animal_manure_reserved = true, animal_manure_storage_missing = true,
+    animal_milk_carrier_unavailable = true, animal_milk_container_missing = true,
+    animal_milk_container_unavailable = true, animal_milk_cow_unavailable = true,
+    animal_milk_daily_limit = true, animal_milk_daylight = true, animal_milk_food_storage_missing = true,
+    animal_milk_load_full = true, animal_milk_not_ready = true,
+    animal_milk_resting = true, animal_milk_storage_reserved = true, animal_milk_stressed = true,
+    animal_roost_delayed = true, animal_shear_load_full = true, animal_shear_not_ready = true,
+    animal_shear_stressed = true, animal_shear_tool_unavailable = true, animal_sheep_unsafe = true,
+    animal_soothe_unavailable = true, animal_wool_carrier_unavailable = true, animal_wool_storage_missing = true,
+    animal_work_reserved = true, animal_zone_unavailable = true,
+    area_unloaded = true, bandage_missing = true,
+    barricade_target_gone = true, barricade_target_unloaded = true,
+    base_gasoline_missing = true, base_storage_changed = true,
+    base_storage_deposits_disabled = true, base_storage_unavailable = true,
+    base_storage_unloaded = true, base_storage_withdrawals_disabled = true,
+    base_supply_moved = true, base_supply_reserved = true,
+    base_tire_pump_missing = true, base_wash_sink_missing = true,
+    base_wash_water_missing = true, borrowed_book_reserved = true,
+    borrowed_supply_missing = true, build_inputs_unavailable = true,
+    build_target_unloaded = true, camp_craft_surface_unavailable = true,
+    camp_job_target_gone = true, capacity_unavailable = true,
+    car_above_auto_refuel_threshold = true, car_engine_on = true,
+    car_engine_running = true, car_item_reserved_for_expedition = true,
+    car_moving = true, car_refuel_can_reserved = true,
+    car_refuel_worker_unavailable = true, car_tank_full = true,
+    car_trunk_empty_or_reserved = true, car_trunk_full = true,
+    car_trunk_locked = true, car_trunk_unloaded = true,
+    car_unload_item_owned = true, car_unload_storage_full_or_missing = true,
+    car_unload_worker_capacity = true, car_unloaded = true,
+    chef_carry_capacity_low = true, chef_clean_water_missing = true,
+    chef_cook_clearance_unloaded = true, chef_cook_ground_occupied = true,
+    chef_cook_site_unavailable = true, chef_cook_spot_has_other_fire = true, chef_cook_spot_unloaded = true,
+    chef_cooker_synchronizing = true, chef_cooker_unloaded = true, chef_dry_pasta_missing = true,
+    chef_craft_surface_missing = true, chef_empty_pot_missing = true, chef_fire_fuel_missing = true,
+    chef_fire_ignition_missing = true, chef_fire_recovery_unloaded = true,
+    chef_fire_stones_missing = true, chef_fire_supply_home_unloaded = true,
+    chef_food_storage_unavailable = true, chef_hot_cook_in_progress = true,
+    chef_ingredient_missing = true, chef_native_action_pending = true,
+    chef_other_fire_owned = true, chef_outdoor_heat_unavailable = true,
+    chef_outdoor_night = true, chef_outdoor_rain = true, chef_pasta_requirements_missing = true,
+    chef_player_not_at_camp = true, chef_portion_inputs_missing = true,
+    chef_portion_requirements_missing = true, chef_pot_water_tainted = true,
+    chef_propane_needed = true, chef_recipe_supplies_missing = true, chef_return_source_missing = true,
+    chef_return_storage_missing = true, chef_soup_bowls_missing = true,
+    chef_supply_changed = true, chef_supply_missing = true,
+    chef_thaw_item_missing = true, clean_water_reserved = true,
+    cleaning_busy = true, cleaning_carry_capacity_low = true,
+    cleaning_cleaner_missing = true, cleaning_storage_busy = true,
+    cleaning_supplies_missing = true, cleaning_supply_changed = true,
+    cleaning_supply_reserved = true, cleaning_target_unavailable = true,
+    cleaning_tool_missing = true, cleaning_water_or_bucket_missing = true,
+    corpse_belongings_floor_missing = true, corpse_belongings_floor_unavailable = true,
+    corpse_belongings_unavailable = true, destination_full = true,
+    destination_storage_invalid = true, destination_storage_unloaded = true,
+    dressing_native_owner_busy = true, dressing_stock_missing = true,
+    dressing_storage_missing = true, farm_food_storage_missing = true,
+    farm_output_storage_missing = true, farm_outside_night = true,
+    farm_seed_reserve_changed = true, farm_supply_missing = true,
+    farm_target_unloaded = true, farm_water_carry_capacity_low = true, fire_spread = true,
+    floor_cargo_other_worker = true, floor_source_unloaded = true,
+    floor_stack_return_pending = true, floor_storage_full = true,
+    floor_storage_missing = true, floor_storage_unavailable = true,
+    floor_trash_pile_missing = true, floor_trash_pile_unavailable = true,
+    floor_worker_full = true, forager_needs_daylight = true,
+    forager_rain = true, forager_spot_unloaded = true,
+    forager_storage_full = true, forager_storage_full_or_unavailable = true,
+    forager_tired = true, forager_worker_busy = true,
+    gather_area_empty = true, gather_area_scan_incomplete = true,
+    gather_candidates_temporarily_unavailable = true, gather_item_reserved = true,
+    gather_quota_reserved = true, gather_source_unloaded = true,
+    gather_worker_missing = true, generator_above_auto_refuel_threshold = true,
+    generator_fuel_unavailable = true, generator_full = true,
+    generator_not_running = true, generator_refuel_can_reserved = true,
+    generator_service_unloaded = true, grave_area_empty = true,
+    ["grave-site_area_empty"] = true, no_grave_site_near_body = true,
+    haul_cargo_returned = true, haul_destinations_full = true,
+    log_yard_empty = true, log_yard_full = true,
+    log_yard_rope_missing = true, log_yard_rope_moved = true,
+    log_yard_unloaded = true, log_yard_work_busy = true,
+    lumber_night = true, maintenance_target_unloaded = true,
+    medical_helper_busy = true, medical_supply_protected = true,
+    medical_visit_owner_busy = true, medical_visit_patient_missing = true,
+    missing_fuel = true, missing_lighter = true,
+    no_bandage = true, no_bodies_in_burial_area = true,
+    no_bodies_in_collection_areas = true, no_bodies_near_grave = true,
+    no_bodies_near_open_grave = true, no_bodies_on_pyre = true,
+    no_floor_items = true, no_logs_in_storage = true,
+    no_open_grave = true, no_sortable_supply = true,
+    no_water_for_bandages = true, outdoor_night = true,
+    parking_not_stationary = true, patient_out_of_contact = true,
+    player_build_in_progress = true, preserve_destination_missing = true,
+    preserve_oven_hot = true, preserve_oven_unavailable = true, preserve_oven_unloaded = true,
+    preserve_pantry_full = true, preserve_rack_actor_busy = true,
+    preserve_rack_limit = true, preserve_rack_unloaded = true,
+    preserve_reserve_full = true, preserve_supplies_missing = true,
+    production_area_scan_incomplete = true, production_candidates_waiting = true,
+    production_quota_reserved = true, production_recovery_worker_unloaded = true,
+    production_resting = true, production_source_unloaded = true,
+    production_target_unloaded = true, production_tool_source_unloaded = true,
+    production_tool_storage_unloaded = true, production_worker_busy = true,
+    production_worker_missing = true, radio_work_computer_missing = true,
+    radio_work_locked = true, radio_work_no_power = true,
+    radio_work_radio_missing = true, radio_work_worker_busy = true,
+    raining = true, seat_spot_busy = true,
+    service_cab_reserved = true, skill_reading_too_dark = true,
+    sorted_storage_missing = true, splint_unavailable = true,
+    tool_source_unavailable = true, trader_vehicle_reserved = true,
+    trap_craft_inventory_full = true, trap_craft_materials_changed = true,
+    trap_craft_materials_missing = true, trap_craft_place_unavailable = true, trap_craft_storage_unavailable = true,
+    trap_craft_worker_busy = true, trap_line_knife_missing = true,
+    trapper_bait_missing = true, trapper_knife_missing = true,
+    trapper_site_obstructed = true, trapper_site_unloaded = true, trapper_storage_full_or_unavailable = true,
+    trapper_trap_missing = true, trapper_worker_busy = true,
+    tree_area_empty = true, unsafe_area = true,
+    unsafe_or_busy = true, upkeep_storage_busy = true,
+    upkeep_supply_reserved = true, upkeep_worker_unavailable = true,
+    vehicle_upkeep_empty_water = true, wash_sink_carry_capacity_low = true, wash_source_missing = true,
+    water_source_missing = true, window_spot_busy = true,
+    window_unloaded = true, work_item_already_reserved = true,
+    work_item_building = true, work_item_owned = true,
+    work_item_reserved = true, work_side_busy = true,
+    worker_exhausted = true, worker_overloaded = true,
+    worker_owns_job = true,
+}
+
 Jobs.RETRY_RULES = {
-    { id = "order_owns_retry", phases = { "order" }, policy = "orderFamily" },
+    { id = "waiting_prerequisite", phases = { "waiting" },
+        exact = WAITING_REASONS, delayMs = 60000 },
+    { id = "waiting_supply", phases = { "waiting" },
+        prefix = { "missing_tool:", "missing_build_supply:", "missing_supply:",
+            "bodies_carry_items:", "action_pacing:", "chef_tool_missing:" }, delayMs = 60000 },
+    { id = "waiting_pyre_streaming", phases = { "waiting" },
+        exact = { ["pyre_unsafe:area_unloaded"] = true }, delayMs = 60000 },
+    { id = "confirmed_target_missing", phases = { "targetGone" },
+        exact = { camp_job_target_gone = true } },
     { id = "type_early_delay", phases = { "transient" }, lookup = "earlyRetryByReason" },
     { id = "blocked_work_side", phases = { "transient" },
         exact = { work_side_blocked = true }, delayMs = 180000, transient = true },
     { id = "busy_work_side", phases = { "transient" },
         exact = { work_side_busy = true }, delayMs = 15000, transient = true },
+    { id = "production_wait", phases = { "transient" }, jobType = "production",
+        exact = { lumber_night = true, worker_exhausted = true }, delayMs = 30000, transient = true },
     { id = "empty_upkeep_preparation", phases = { "transient", "requested", "upkeep" },
         policy = "upkeepPreparation", when = "upkeepPreparationReceipt", exact = {
             base_tire_pump_missing = true, base_wash_water_missing = true,
@@ -1051,77 +1193,26 @@ Jobs.RETRY_RULES = {
     { id = "storage_full_delay", phases = { "transient" },
         when = "storageFullDelay", delayMs = 30000, transient = true },
     { id = "type_reason_delay", phases = { "transient" }, lookup = "retryByReason" },
-    -- Count unresolved outcomes toward parking, while keeping the type's
-    -- usual delay as a floor until the worker needs the player's Retry.
+    { id = "addon_default_delay", phases = { "transient" },
+        when = "addonKind", lookup = "defaultRetryMs" },
+    -- An unresolved effect counts as a failure. Keep its classification for
+    -- the work report and for deciding whether an access edit proves anything.
     { id = "uncertain_default_retry", phases = { "transient" }, policy = "defaultRetryMs",
         contains = UNCERTAIN_RETRY_MARKERS, lookup = "defaultRetryMs", transient = false },
-    { id = "type_default_delay", phases = { "transient" }, lookup = "defaultRetryMs" },
     { id = "animal_retry_override", phases = { "blockOverride" }, lookup = "retryHook" },
-    { id = "transient_never_parks", phases = { "parked" }, when = "transientDelay", park = "never" },
-    { id = "sort_batch_wait", phases = { "parked" }, when = "sortBatchWaiting", park = "now" },
-    { id = "dressing_batch_review", phases = { "parked", "manualReview" },
-        when = "dressingReview", park = "now" },
+    { id = "dressing_batch_review", phases = { "manualReview" }, when = "dressingReview" },
     { id = "preservation_batch_review", phases = { "manualReview" },
         jobType = "preserve", when = "preservationReview" },
-    { id = "expired_haul_scan", phases = { "parked" }, when = "haulScanExhausted",
-        exact = { haul_scan_changed = true }, park = "now" },
-    { id = "radio_owner_wait", phases = { "parked", "automatic", "radio" },
-        policy = "cancelWork", policyValue = "radio", exact = { radio_work_unavailable = true },
-        park = "now", autoRetryCheck = "radioUpdateAvailable" },
-    { id = "crowd_pause", phases = { "crowd", "parked" },
-        exact = { ["path_blocked:blocked_dynamic"] = true }, park = "never", delayMs = 2000 },
-    { id = "attempts_exhausted", phases = { "parked" }, when = "attemptsExhausted", park = "now" },
-    { id = "removed_barricade", phases = { "forcePark" }, exact = { barricade_target_gone = true },
-        park = "now" },
-    { id = "rearmed_navigation", phases = { "forcePark" }, when = "navigationRearmed",
-        park = "now", consumeRearm = true },
-    { id = "preservation_phase", phases = { "automatic" }, jobType = "preserve",
-        autoRetryCheck = "preserveCanRetry" },
-    { id = "expired_haul_scan_no_auto_retry", phases = { "automatic" }, when = "haulScanExhausted",
-        exact = { haul_scan_changed = true }, autoRetry = false },
-    { id = "upkeep_preparation_auto_retry", phases = { "automatic" },
-        when = "upkeepSupplyDelay", autoRetry = true },
-    { id = "chef_action_not_created", phases = { "long", "requested", "automatic" },
+    { id = "removed_barricade", phases = { "targetGone" },
+        jobType = "barricade", exact = { barricade_target_gone = true } },
+    { id = "radio_owner_wait", phases = { "radio" },
+        policy = "cancelWork", policyValue = "radio", exact = { radio_work_unavailable = true } },
+    { id = "crowd_pause", phases = { "crowd" },
+        exact = { ["path_blocked:blocked_dynamic"] = true }, delayMs = 2000 },
+    { id = "chef_action_not_created", phases = { "long", "requested" },
         jobType = "cook", exact = { chef_native_action_missing = true }, autoRetry = true },
     { id = "type_long_delay", phases = { "long", "requested" }, lookup = "longRetryReasons",
         delayMs = LONG_RETRY_MS, long = true },
-    -- Keep unresolved effects out of automatic retry, even when the same
-    -- reason would ordinarily be safe to retry for a different job.
-    { id = "uncertain_effect", phases = { "automatic" },
-        contains = UNCERTAIN_RETRY_MARKERS, autoRetry = false },
-    { id = "long_retry_blocks_automatic", phases = { "automatic" },
-        when = "longRetryBlocksAutomatic", autoRetry = false },
-    { id = "generator_service_auto_retry", phases = { "automatic" },
-        exact = { generator_service_retry = true, generator_service_unloaded = true },
-        autoRetry = true },
-    { id = "transient_auto_retry", phases = { "automatic" },
-        when = "hasTransientDelay", autoRetry = true },
-    -- A later ordinary attempt can reselect. These reasons are raised before
-    -- a new effect, or after an exact cargo check settled the last transfer.
-    { id = "ordinary_auto_retry", phases = { "automatic" }, exact = {
-        base_storage_unloaded = true, base_storage_changed = true,
-        base_storage_withdrawals_disabled = true, base_supply_reserved = true,
-        base_supply_moved = true, hauled_item_missing = true,
-        haul_scan_changed = true,
-        build_target_unloaded = true, build_approach_missing = true,
-        carried_supply_unreachable = true,
-        barricade_target_unloaded = true, maintenance_target_unloaded = true,
-        cleaning_target_unavailable = true, cleaning_supplies_missing = true,
-        cleaning_supply_reserved = true,
-        farm_output_storage_missing = true, farm_food_storage_missing = true,
-        floor_zone_missing = true, floor_worker_unavailable = true,
-        floor_source_changed = true, no_floor_items = true,
-        floor_pickup_animation_replaced = true,
-        floor_pickup_animation_failed = true,
-        floor_pickup_animation_rejected = true,
-        chef_supply_missing = true, chef_supply_changed = true,
-        chef_food_storage_unavailable = true, chef_carry_capacity_low = true,
-        chef_craft_surface_missing = true,
-    }, autoRetry = true },
-    { id = "navigation_auto_retry", phases = { "automatic" },
-        when = "navigationFailure", autoRetry = true },
-    { id = "missing_supply_auto_retry", phases = { "automatic" },
-        prefix = { "missing_build_supply:", "missing_tool:", "missing_supply:" }, autoRetry = true },
     { id = "navigation_exact", phases = { "navigation" }, exact = {
         movement_rejected = true, no_interaction_targets = true,
         no_path = true, approach_timeout = true,
@@ -1163,12 +1254,8 @@ function retryChecks.storageFullDelay(_, reason)
     return STORAGE_FULL_REASONS[reason] == true
 end
 
-function retryChecks.transientDelay(_, _, delay)
-    return delay ~= nil
-end
-
-function retryChecks.sortBatchWaiting(job)
-    return SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job)
+function retryChecks.addonKind(job)
+    return Jobs.isAddonKind(job.type)
 end
 
 function retryChecks.dressingReview(job)
@@ -1179,42 +1266,8 @@ function retryChecks.preservationReview(job)
     return type(job.target) == "table" and job.target.phase == "review"
 end
 
-function retryChecks.haulScanExhausted(job)
-    return (tonumber(job.haulScanChanges) or 0) >= 3
-end
-
-function retryChecks.attemptsExhausted(job)
-    return (tonumber(job.attempts) or 0) >= SC.Config.get("baseJobParkAfterFailures")
-end
-
-function retryChecks.navigationRearmed(job, reason)
-    return type(job.navigationRecovery) == "table" and job.navigationRecovery.rearmed
-        and Jobs.navigationRetryReason(reason)
-end
-
 function retryChecks.radioUpdateAvailable()
     return type(SC.RadioWork) == "table" and type(SC.RadioWork.update) == "function"
-end
-
-function retryChecks.preserveCanRetry(job)
-    return job.target.phase ~= "review"
-end
-
-function retryChecks.upkeepSupplyDelay(job, reason)
-    return Jobs.matchRetryRule("upkeep", job, reason) ~= nil
-end
-
-function retryChecks.longRetryBlocksAutomatic(job, reason)
-    local _, denied = Jobs.longRetryFor(job, reason)
-    return denied
-end
-
-function retryChecks.hasTransientDelay(job, reason)
-    return Jobs.retryDelay(job, reason) ~= nil
-end
-
-function retryChecks.navigationFailure(_, reason)
-    return Jobs.navigationRetryReason(reason)
 end
 
 local retryLookups = {}
@@ -1271,6 +1324,18 @@ function Jobs.matchRetryRule(phase, job, reason, policy, context)
     end
 end
 
+-- A failed lookup only proves absence when it read the entire loaded square
+-- and the saved identity was valid. A found object or an inconclusive lookup
+-- breaks the streak even if the owner continues working this pulse.
+function Jobs.resolveJobObject(job, record, unavailable, gone)
+    local object, reason, complete = SC.BaseLife.resolveObject(record)
+    if not object and reason == "object_identity_mismatch" and complete == true then
+        return nil, gone or "camp_job_target_gone"
+    end
+    job.missingTargetChecks = nil
+    return object, not object and unavailable or nil
+end
+
 function Jobs.storageFullReason(reason)
     return STORAGE_FULL_REASONS[reason] ~= nil
 end
@@ -1284,13 +1349,6 @@ function Jobs.retryDelay(job, reason)
     local delay = value or rule and rule.delayMs
     if rule and rule.transient == false then return nil, delay end
     return delay
-end
-
-function Jobs.retryAutomatic(job, reason)
-    local rule = Jobs.matchRetryRule("automatic", job, tostring(reason or ""))
-    if not rule then return false end
-    if rule.autoRetryCheck then return retryChecks[rule.autoRetryCheck](job) end
-    return rule.autoRetry
 end
 
 function Jobs.radioUpdateAvailable()

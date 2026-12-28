@@ -28,6 +28,48 @@ check(Upkeep.queue("inflate_tires", T.car.id, true) == true
     "manual request upgrades the existing job")
 check(select(2, Upkeep.queue("inflate_tires", T.car.id, false))
     == "upkeep_already_queued", "duplicate job is rejected")
+do
+    T.car.unloaded = true
+    local active, why, blocked, complete = Upkeep.update(T.actor, {}, tireJob)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and tireJob.target.stageStartedAt == nil and not SC.BaseFuel.reserved(pump)
+        and T.storage.container.items[1] == pump,
+        "a missing car waits before reserving or withdrawing the tire pump")
+    T.car.unloaded, T.storage.approaching = false, true
+    Upkeep.update(T.actor, {}, tireJob)
+    T.car.unloaded, T.storage.approaching = true, false
+    Upkeep.update(T.actor, {}, tireJob)
+    check(tireJob.target.stage == "returning" and T.storage.container.items[1] == pump
+        and SC.BaseFuel.reserved(pump), "a vanished car prevents a pending pump withdrawal")
+    tireJob.target.finishReason = "car_identity_unavailable" -- pre-update return reason
+    active, why, blocked, complete = Upkeep.update(T.actor, {}, tireJob)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and pump.data.LF_UpkeepJobId == nil and tireJob.target.itemId == nil,
+        "the verified shelf releases its pump reservation before waiting")
+
+    T.car.unloaded = false
+    Upkeep.update(T.actor, {}, tireJob)
+    T.car.unloaded = true
+    Upkeep.update(T.actor, {}, tireJob)
+    check(tireJob.target.stage == "returning" and tireJob.target.finishReason == "car_unloaded"
+        and T.actor.inventory.items[1] == pump and SC.BaseFuel.reserved(pump)
+        and not T.native(), "a vanished car sends the exact borrowed pump home before inflation")
+    T.resetNative()
+    tireJob = SC_REFUEL_TEST.restoreBorrower(tireJob, pump)
+    SC_REFUEL_TEST.deferReturn(true)
+    Upkeep.update(T.actor, {}, tireJob)
+    check(SC.BaseFuel.reserved(pump) and not Upkeep.releaseAffinity(T.actor, tireJob),
+        "a pending return retains the restored pump receipt and worker")
+    SC_REFUEL_TEST.deferReturn(false)
+    active, why, blocked, complete = Upkeep.update(T.actor, {}, tireJob)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and tireJob.target.stage == nil and tireJob.target.finishReason == nil
+        and SC.GameplayUtil.inventoryContains(T.storage.container, pump)
+        and #T.actor.inventory.items == 0 and pump.data.LF_UpkeepJobId == nil
+        and Upkeep.releaseAffinity(T.actor, tireJob) and T.tires[1].current == 20,
+        "a restored pump return frees the worker and keeps the tire job waiting")
+    T.car.unloaded = false
+end
 local okay, reason = Upkeep.update(T.actor, {}, tireJob)
 check(okay and reason == "upkeep_supply_carried"
     and pump.data.LF_UpkeepJobId == tireJob.id,
@@ -65,6 +107,25 @@ check(Upkeep.eligible("wash_vehicle", T.car, true) == true,
 local tinyQueued, tinyJob = Upkeep.queue("wash_vehicle", T.car.id, true)
 check(tinyQueued and tinyJob.priority == 5,
     "manual wash queues a car with a tiny blood fleck")
+do
+    Upkeep.update(T.actor, {}, tinyJob)
+    T.approach()
+    T.car.unloaded = true
+    local active, why, blocked, complete = Upkeep.update(T.actor, {}, tinyJob)
+    check(not active and blocked and not complete and why == "work_action_still_active"
+        and tinyJob.target.stage == "carrying" and SC.BaseFuel.reserved(tainted)
+        and not Upkeep.releaseAffinity(T.actor, tinyJob),
+        "a refused wash approach cancellation keeps the vessel and its worker")
+    T.native().refuseStop = false
+    Upkeep.update(T.actor, {}, tinyJob)
+    check(not T.native() and tinyJob.target.stage == "returning"
+        and SC.BaseFuel.reserved(tainted), "the stopped approach permits the exact vessel return")
+    active, why, blocked, complete = Upkeep.update(T.actor, {}, tinyJob)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and T.waterStorage.container.items[1] == tainted and tainted.fluid.amount == 8,
+        "a stopped approach waits for the car without consuming wash water")
+    T.car.unloaded = false
+end
 Upkeep.update(T.actor, {}, tinyJob)
 Upkeep.update(T.actor, {}, tinyJob)
 T.finish(1)
@@ -114,6 +175,20 @@ check(T.actor.inventory.items[1] == emptyBucket
     and sinkJob.target.sourceKind == "sink"
     and clean.fluid.amount == cleanBefore,
     "clean drinking water stays in storage while an empty bucket is borrowed")
+do
+    T.car.unloaded = true
+    Upkeep.update(T.actor, {}, sinkJob)
+    check(sinkJob.target.stage == "returning" and not T.native()
+        and SC.BaseFuel.reserved(emptyBucket) and T.sink.amount == 10,
+        "a missing car sends the vessel home without drawing sink water")
+    local active, why, blocked, complete = Upkeep.update(T.actor, {}, sinkJob)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and T.waterStorage.container.items[1] == emptyBucket and emptyBucket.fluid.amount == 0
+        and emptyBucket.data.LF_UpkeepJobId == nil,
+        "the wash waits for the car after the vessel returns")
+    T.car.unloaded = false
+    Upkeep.update(T.actor, {}, sinkJob)
+end
 local fillStarted, fillReason = Upkeep.update(T.actor, {}, sinkJob)
 check(fillStarted and fillReason == "wash_sink_fill_started"
     and T.native().kind == "wash_vehicle_fill"
@@ -262,6 +337,48 @@ check(okay and finished and reason == "tire_pressure_uncertain"
         and SC.GameplayUtil.inventoryContains(T.storage.container, pump)
         and pump.data.LF_UpkeepJobId == nil,
     "the job ends, reporting the uncertain reading, once the pump is home")
+
+do
+    T.base.jobs = {}
+    local _, lost = Upkeep.queue("inflate_tires", T.car.id, true)
+    Upkeep.update(T.actor, {}, lost)
+    Upkeep.update(T.actor, {}, lost)
+    T.finish(1)
+    T.resetNative()
+    T.car.unloaded = true
+    Upkeep.update(T.actor, {}, lost)
+    local active, why, blocked, complete = Upkeep.update(T.actor, {}, lost)
+    check(active and not blocked and complete and why == "upkeep_receipt_unreadable"
+        and SC.GameplayUtil.inventoryContains(T.storage.container, pump)
+        and pump.data.LF_UpkeepJobId == nil and T.tires[1].current == 11,
+        "a car lost during tire service does not replay an uncertain native action")
+    T.car.unloaded = false
+end
+
+for _, phase in ipairs({ "working", "uncertain" }) do
+    local lost, spare = T.item(71, "Base.TirePump"), T.item(72, "Base.TirePump")
+    T.base.jobs, T.storage.container.items = {}, { lost, spare }
+    local _, row = Upkeep.queue("inflate_tires", T.car.id, true)
+    Upkeep.update(T.actor, {}, row)
+    Upkeep.update(T.actor, {}, row)
+    T.finish(1)
+    T.car.unloaded = true
+    if phase == "uncertain" then Upkeep.update(T.actor, {}, row) end
+    T.actor.inventory.items = {}
+    -- A deferred native ID rebind must leave the original receipt intact.
+    spare.data.LF_UpkeepJobId = row.id
+    local active, why, blocked, complete = Upkeep.update(T.actor, {}, row)
+    check(not active and blocked and not complete and why == "upkeep_supply_owner_uncertain"
+        and not Upkeep.releaseAffinity(T.actor, row) and row.target.itemId == lost.id,
+        "a conflicting pump marker prevents settlement of the lost service receipt")
+    spare.data.LF_UpkeepJobId = nil
+    active, why, blocked, complete = Upkeep.update(T.actor, {}, row)
+    check(active and complete and not blocked and why == "upkeep_receipt_unreadable"
+        and not row.target.stage and not row.target.itemId and not T.native()
+        and T.storage.container.items[1] == spare and not SC.BaseFuel.reserved(spare),
+        "a conclusively lost pump must not replay service during " .. phase)
+    T.car.unloaded = false
+end
 
 T.car.occupied = true
 check(select(2, Upkeep.eligible("wash_vehicle", T.car, true))

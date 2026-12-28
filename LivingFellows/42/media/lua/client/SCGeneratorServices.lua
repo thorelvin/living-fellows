@@ -167,8 +167,12 @@ end
 
 function G.update(actor,state,job)
     local target=job.target
-    local generator=SC.BaseLife.resolveObject(target)
-    if not U().present(generator) then return false,"generator_service_unloaded",true end
+    local generator, missing=SC.CampJobs.resolveJobObject(job,target,"generator_service_unloaded")
+    if not U().present(generator) then
+        local stopped, reason = G.cancel(actor, job)
+        if not stopped then return true, reason end
+        return false,missing or "generator_service_unloaded",true
+    end
     if target.operation~="start" and target.operation~="stop" and target.operation~="repair" then return false,"generator_service_invalid",true end
     if SC.NativeActions.workKind(actor)=="generator_service" then
         if owned[actor]~=job.id then return false,"generator_service_owner_unknown",true end

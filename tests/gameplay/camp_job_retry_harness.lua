@@ -2,12 +2,8 @@
 local fixture = SC_TEST_RETRY_FIXTURE()
 local Life = fixture.life
 local Jobs = LivingFellows.CampJobs
-local rows, gaps = {}, {}
-local history = { { "first", 0 }, { "sixth", 5 }, { "after-park", 6 } }
-local uncertainMarkers = {
-    "uncertain", "unverified", "unreadable", "outcome_unknown", "receipt",
-    "owner_unknown", "marker", "ambiguous", "chef_native", "restart_needs_recovery", "fire_spread",
-}
+local rows = {}
+local history = { { "first", 0 }, { "sixth", 5 }, { "seventh", 6 } }
 
 local function encode(value)
     if value == nil then return "-" end
@@ -21,14 +17,6 @@ local function serialize(...)
     return table.concat(parts, " | ")
 end
 
-local function uncertain(job)
-    if job.type == "cook" and job.blocker == "chef_native_action_missing" then return false end
-    for _, marker in ipairs(uncertainMarkers) do
-        if string.find(job.blocker or "", marker, 1, true) then return true end
-    end
-    return false
-end
-
 local function observe(kind, reason, label, attempts, options)
     local job = fixture.prepare(kind, reason, attempts, options)
     local key = serialize(kind, options and options.reasonLabel or reason, label)
@@ -36,30 +24,17 @@ local function observe(kind, reason, label, attempts, options)
 
     local now, at = fixture.clock, job.retryAt
     local parked, auto = Life.jobParked(job), Life.jobAutoRetry(job)
-    if parked and auto then
-        local _, floor = Jobs.retryDelay(job, job.blocker)
-        assert(floor == nil, "auto-retrying parked job carries a retry floor: " .. key)
-    end
+    assert(not parked and auto, "blocked jobs always retain timed eligibility: " .. key)
     local summary = fixture.summary()
     local before, due = fixture.claimAt(at - 1), fixture.claimAt(at)
     local priorityBefore, priorityDue = fixture.priorityAt(at - 1), fixture.priorityAt(at)
-    local gap
-    -- Preservation can run outside Review. Gather and production retries
-    -- belong to their parent order. T1 governs other uncertain camp retries.
-    local preserveOutsideReview = kind == "preserve" and job.target.phase ~= "review"
-    local parentOrderOwnsRetry = Jobs.definition(kind).orderFamily ~= nil and job.target.orderId ~= nil
-    if attempts >= 5 and uncertain(job) and (due or job.attempts < 6)
-        and not preserveOutsideReview and not parentOrderOwnsRetry then
-        gap = "T1"
-        gaps[#gaps + 1] = key .. " | " .. gap
-    end
     SC_TEST_CLOCK = now
     local count, delay, blocker, scans = job.attempts, at - now, job.blocker, job.haulScanChanges
     local capture = options and options.captureAnimalReason and encode(fixture.animalReason) or nil
     local retried, result = Life.retryJob(job.id)
     rows[#rows + 1] = key .. " -> " .. serialize(count, delay, parked, auto, before, due,
         summary.parked, summary.autoRetry, summary.retryRemainingMs, retried, result,
-        priorityBefore, priorityDue, scans, blocker, capture, gap)
+        priorityBefore, priorityDue, scans, blocker, capture)
 end
 
 local reasons, types = {}, {}
@@ -87,9 +62,9 @@ local crowdJob = fixture.prepare("sort", dynamic, 0)
 crowdJob.id = "job:retry"
 for hit = 1, 5 do
     assert(fixture.block())
-    local delay = hit <= 3 and 2000 or 180000
-    assert(crowdJob.attempts == 0 and crowdJob.retryAt - fixture.clock == delay,
-        "persistent crowd must slow after three quick retries without counting failures")
+    local delay = hit <= 3 and 2000 or (hit - 3) * 60000
+    assert(crowdJob.attempts == math.max(0, hit - 3) and crowdJob.retryAt - fixture.clock == delay,
+        "persistent crowd must enter the regular cadence after three quick retries")
     assert(not fixture.claimAt(crowdJob.retryAt - 1) and fixture.claimAt(crowdJob.retryAt),
         "sort must offer the same job again when its crowd pause expires")
     fixture.clock = crowdJob.retryAt
@@ -117,9 +92,31 @@ for _, reason in ipairs({ "path_blocked:blocked_static", "path_blocked:door_lock
     for attempts = 0, 2 do
         local job = fixture.prepare("sort", reason, attempts)
         assert(fixture.block() and job.attempts == attempts + 1
-            and job.retryAt - fixture.clock == 10000 * 2 ^ attempts, "ordinary backoff for " .. reason)
+            and job.retryAt - fixture.clock == 60000 * (attempts + 1), "ordinary backoff for " .. reason)
     end
 end
+
+for _, reason in ipairs({ "missing_build_supply:Base.Hammer", "dressing_storage_missing",
+    "animal_device_unavailable", "animal_milk_food_storage_missing", "animal_manure_capacity",
+    "chef_craft_surface_missing", "chef_tool_missing:Base.KitchenKnife", "trap_craft_place_unavailable",
+    "chef_propane_needed", "chef_cook_site_unavailable", "chef_cook_ground_occupied",
+    "chef_cook_spot_has_other_fire", "trapper_site_obstructed",
+    "grave-site_area_empty", "no_grave_site_near_body", "wash_sink_carry_capacity_low",
+    "lumber_night", "raining", "animal_milk_stressed", "worker_exhausted", "work_side_busy" }) do
+    local job = fixture.prepare("sort", reason, 8)
+    assert(fixture.block() and job.attempts == 8 and job.retryAt - fixture.clock == 60000,
+        "waiting must take one minute and preserve eight failures: " .. reason)
+end
+
+local oldWait = fixture.prepare("sort", "destination_full", 8)
+oldWait.id = "job:retry"
+assert(fixture.block())
+oldWait.retryAt = fixture.clock + 600000
+assert(Life.restore(assert(Life.export())))
+local reloadedWait = assert(Life.job(oldWait.id))
+assert(reloadedWait.attempts == 8 and reloadedWait.retryAt == fixture.clock + 60000,
+    "restore must shorten the prior build's long waiting deadline without erasing failures")
+fixture.resetDocument()
 
 for _, kind in ipairs(types) do
     for _, reason in ipairs(reasons) do
@@ -159,7 +156,6 @@ end
 for count = 1, 3 do
     special("sort", "haul_scan_changed", "scan-" .. count, { haulScans = count - 1 }, count - 1)
 end
-special("cook", "chef_supply_missing", "custom-parked-delay", { blockedRetryMs = 240000 })
 special("barricade", "path_blocked:marker_probe", "marker-deny-before-route", {})
 special("radio_work", "radio_work_unavailable", "owner-present", {}, 0)
 special("radio_work", "radio_work_unavailable", "owner-absent", { radioAbsent = true }, 0)
@@ -216,47 +212,77 @@ local long = string.rep("x", 193) .. "missing"
 assert(#long == 200)
 special("refuel_vehicle", long, "long-reason", { reasonLabel = "<200-character:missing>" })
 
--- Observe the real access-change and recovery entry points on parked jobs.
--- The false cases pin which jobs are excluded from route recovery.
+fixture.resetDocument()
+local unstarted = fixture.prepare("camp_craft", "missing_tool:Base.Hammer", 0, { target = { started = false } })
+assert(fixture.block() and Life.job(unstarted.id) == unstarted and Life.jobAutoRetry(unstarted),
+    "a failed craft that has yet to start stays in the queue")
+
+-- The same failed job retries through the cap, gives up its lease each time,
+-- and starts at one minute after verified progress.
+fixture.resetDocument()
+local repeated = fixture.prepare("sort", "no_path", 0)
+for failure = 1, 15 do
+    assert(fixture.block() and Life.jobFor(fixture.worker) == nil, "failure releases the lease")
+    assert(repeated.retryAt - fixture.clock == math.min(failure, 10) * 60000,
+        "linear retry interval " .. failure)
+    assert(not Life.jobParked(repeated), "the cap must never park a job")
+    assert(not fixture.claimAt(repeated.retryAt - 1), "retry cannot start early")
+    fixture.clock = repeated.retryAt
+    assert(fixture.reclaim(fixture.clock) == repeated, "retry remains claimable " .. failure)
+end
+assert(Life.noteJobStorageProgress(repeated.id, fixture.worker))
+assert(fixture.block() and repeated.retryAt - fixture.clock == 60000, "progress resets the interval")
+
 for _, scenario in ipairs({
-    { "barricade", "no_path", nil, "actual-route" },
-    { "radio_work", "radio_work_unavailable", { radioAbsent = true }, "radio-not-route" },
-    { "preserve", "preserve_receipt_unverified", { target = { phase = "review" } }, "review-not-route" },
+    { kind = "barricade", reason = "no_path", wakes = true },
+    { kind = "radio_work", reason = "radio_work_unavailable", options = { radioAbsent = true } },
+    { kind = "preserve", reason = "preserve_receipt_unverified", options = { target = { phase = "review" } } },
+    { kind = "camp_craft", reason = "path_blocked:marker_probe" },
+    { kind = "forage", reason = "path_blocked:marker_probe" },
+    { kind = "trap_supply", reason = "path_blocked:marker_probe" },
 }) do
-    local kind, reason, options, label = scenario[1], scenario[2], scenario[3], scenario[4]
-    local job = fixture.prepare(kind, reason, 5, options)
-    assert(fixture.block(), label)
-    local changed = Life.noteWorkAccessChanged({ x = 100, y = 100, z = 0 })
-    local ran, why = Life.auditJobRecovery()
-    rows[#rows + 1] = serialize(kind, reason, label) .. " -> "
-        .. serialize(changed, ran, why, job.state, job.navigationRecovery and job.navigationRecovery.rearmed)
+    fixture.resetDocument()
+    local job = fixture.prepare(scenario.kind, scenario.reason, 5, scenario.options)
+    assert(fixture.block())
+    local original = job.retryAt
+    assert(Life.noteWorkAccessChanged({ x = 100, y = 100, z = 0 }) == (scenario.wakes == true),
+        "access notifications only wake a related route: " .. scenario.kind)
+    if job.navigationRecovery then job.navigationRecovery.changed = true end
+    assert(not Life.auditJobRecovery() and job.state == "blocked" and job.blocker == scenario.reason,
+        "an old access flag cannot release a blocked job: " .. scenario.kind)
+    assert(job.retryAt == (scenario.wakes and fixture.clock or original),
+        "only a relevant access change can shorten the wait")
+    assert(job.attempts == 6, "an edit does not count as verified work")
 end
 
--- A route reason can also match the unresolved-outcome policy. Neither a
--- fresh access notification nor a saved access change may reopen that job.
-local rejected = {}
-for _, kind in ipairs({ "camp_craft", "forage", "trap_supply" }) do
-    local reason = "path_blocked:marker_probe"
-    local job = fixture.prepare(kind, reason, 5)
-    assert(fixture.block() and Life.jobParked(job) and not Life.jobAutoRetry(job),
-        "expected an uncertain parked route failure for " .. kind)
-    local retryAt = job.retryAt
-    local changed = Life.noteWorkAccessChanged({ x = 100, y = 100, z = 0 })
-    local ran = Life.auditJobRecovery()
-    if changed or ran or job.state ~= "blocked" then
-        rejected[#rejected + 1] = kind .. " access rearmed=" .. tostring(ran)
-    else
-        job.navigationRecovery.changed = true
-        ran = Life.auditJobRecovery()
-        if ran or job.state ~= "blocked" or job.attempts ~= 6 or job.retryAt ~= retryAt or job.blocker ~= reason then
-            rejected[#rejected + 1] = kind .. " saved access change rearmed=" .. tostring(ran)
-        else
-            local retried = Life.retryJob(job.id)
-            assert(retried and job.state == "pending", "manual Retry remains available for " .. kind)
-        end
+-- Exercise the real barricade controller and the cancellation hook. An
+-- incomplete observation breaks the streak, and settlement can defer removal.
+fixture.resetDocument()
+local SC = LivingFellows
+local resolve, cancel = Life.resolveObject, SC.Commands.cancelBaseJob
+local observations = { "gone", "unloaded", "gone", "gone", "gone" }
+local plan = fixture.prepare("barricade", nil, 0)
+local settled = false
+SC.Commands.cancelBaseJob = function() return settled, "test_settlement_pending" end
+for index, observation in ipairs(observations) do
+    Life.resolveObject = function()
+        if observation == "unloaded" then return nil, "object_square_unloaded" end
+        return nil, "object_identity_mismatch", true
+    end
+    local _, reason = fixture.realBarricadeUpdate(fixture.actor, {}, plan)
+    assert(reason == "barricade_target_" .. observation,
+        "loaded absence and an unloaded square must produce different outcomes")
+    settled = index == #observations
+    assert(Life.blockJob(plan.id, fixture.worker, reason))
+    if not settled then
+        assert(Life.job(plan.id) == plan, "one miss, an unloaded square, or unsettled work cannot remove the job")
+        SC_TEST_CLOCK = plan.retryAt
+        assert(Life.claimJob(fixture.worker) == plan)
     end
 end
-assert(#rejected == 0, "uncertain parked route requires manual Retry: " .. table.concat(rejected, ", "))
+assert(Life.job(plan.id) == nil, "two confirmed misses and successful settlement remove the job")
+Life.resolveObject, SC.Commands.cancelBaseJob = resolve, cancel
+fixture.resetDocument()
 
 -- A retry rule may depend on fields that only the real job carries.
 -- Require the attempt count for this rule without changing shipped matching.
@@ -270,27 +296,9 @@ Jobs.matchRetryRule = function(phase, job, reason, ...)
 end
 local summary = fixture.summary()
 Jobs.matchRetryRule = matchRetryRule
-assert(summaryJob.attempts == 6 and summary.attempts == nil and summary.parked
+assert(summaryJob.attempts == 6 and summary.attempts == nil and not summary.parked
     and summary.effectUncertain == true, "summary must classify the uncertain effect using the real job")
 
 table.sort(rows)
-table.sort(gaps)
-local gapRows = table.concat(gaps, "\n")
-if SC_TEST_MATRIX_RAW then
-    SC_TEST_REPORT = "CAMP_JOB_RETRY_GAPS_BEGIN\n" .. gapRows .. "\nCAMP_JOB_RETRY_GAPS_END"
-else
-    local known = string.gsub(assert(SC_TEST_JOB_RETRY_GAPS), "\n$", "")
-    if gapRows ~= known then
-        local expected, observed = {}, {}
-        for row in string.gmatch(known, "[^\r\n]+") do expected[row] = true end
-        for _, row in ipairs(gaps) do
-            assert(expected[row], "new retry gap " .. row)
-            observed[row] = true
-        end
-        for row in pairs(expected) do assert(observed[row], "closed retry gap " .. row) end
-        error("retry gaps are not in canonical order")
-    end
-    SC_TEST_REPORT = "CAMP_JOB_RETRY types=" .. #types .. " reasons=" .. #reasons
-        .. " rows=" .. #rows .. " known_gaps=" .. #gaps
-end
+SC_TEST_REPORT = "CAMP_JOB_RETRY types=" .. #types .. " reasons=" .. #reasons .. " rows=" .. #rows
 SC_TEST_GOLDEN = table.concat(rows, "\n")

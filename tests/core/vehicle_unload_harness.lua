@@ -18,6 +18,13 @@ check(queued and job.type == "unload_vehicle" and job.target.vehicleId == T.car.
     "manual order creates a specific car job")
 check(Unload.queue(T.car.id) == false, "duplicate car job is refused")
 
+local loadedBySqlId = SC.Vehicle.loadedBySqlId
+SC.Vehicle.loadedBySqlId = function() return nil end
+local started, missing, blocked, done = Unload.update(T.actor, T.base, job)
+check(not started and missing == "car_unloaded" and blocked and not done
+        and T.trunk.items[1] == first and #T.inventory.items == 0 and T.visual() ~= "active",
+    "a missing car keeps an ordinary unload order waiting before any trunk work")
+SC.Vehicle.loadedBySqlId = loadedBySqlId
 local working, reason = Unload.update(T.actor, T.base, job)
 check(working and reason == "car_trunk_looting" and T.visual() == "active"
         and T.trunk.items[1] == first,
@@ -58,10 +65,16 @@ check(working and reason == "base_storage_looting"
         and first.data.LF_CarUnloadJob == job.id,
     "active shelf animation retains recovery ownership")
 T.visual("completed")
+SC.Vehicle.loadedBySqlId = function() return nil end
 working, reason = Unload.update(T.actor, T.base, job)
 check(working and reason == "car_item_stored" and T.storage.items[1] == first
         and #T.inventory.items == 0 and first.data.LF_CarUnloadJob == nil,
-    "car moving after pickup does not strand already-carried cargo")
+    "a car leaving the area after pickup does not strand already-carried cargo")
+started, missing, blocked, done = Unload.update(T.actor, T.base, job)
+check(not started and missing == "car_unloaded" and blocked and not done
+        and T.storage.items[1] == first and #T.inventory.items == 0,
+    "the worker waits for the same car after settling cargo")
+SC.Vehicle.loadedBySqlId = loadedBySqlId
 T.visualDeposit(false)
 T.car.stationary = true
 local finished, finishReason, _, complete = Unload.update(T.actor, T.base, job)

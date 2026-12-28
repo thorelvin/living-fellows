@@ -1069,7 +1069,7 @@ local function registerJob(record, definition)
     if not workDefinition.validTime(definition.intervalMs, 30000) then
         return refuse(nil, "intervalMs", "must be a whole number of at least 30000 milliseconds")
     end
-    if not workDefinition.validTime(definition.retryMs, 30000) then
+    if definition.retryMs ~= nil and not workDefinition.validTime(definition.retryMs, 30000) then
         return refuse(nil, "retryMs", "must be a whole number of at least 30000 milliseconds")
     end
     if definition.outdoor ~= nil and type(definition.outdoor) ~= "boolean" then

@@ -258,6 +258,7 @@ local function settleFuel(actor, job, item)
             return false, "car_refuel_no_effect"
         end
         target.stage, target.tankBefore, target.canBefore = "carrying", nil, nil
+        target.actionStartedAt = nil
         target.stageStartedAt = U().nowMs()
         return true, "car_refuel_retry"
     end
@@ -278,6 +279,22 @@ local function dropReceipt(target)
     target.finishReason = nil
 end
 
+-- Older saves used the eligibility failure for a pre-pour return. A started
+-- pour has its own receipt outcomes, which must never authorize a new pour.
+local function waitingForCar(target)
+    return target.finishReason == "car_unloaded"
+        or target.finishReason == "car_identity_unavailable"
+end
+
+local function lostPourReason(target)
+    if target.stage == "refueling" then return "car_refuel_receipt_unreadable" end
+    if target.stage ~= "returning" then return nil end
+    local reason = target.finishReason
+    if reason == "car_refuel_receipt_unreadable" or reason == "car_refuel_conservation_uncertain"
+        or reason == "car_refuel_no_effect" then return reason end
+    if not reason and target.actionStartedAt then return "car_refuel_receipt_unreadable" end
+end
+
 function Refuel.update(actor, baseState, job)
     local target = job.target
     job.assignedId = job.assignedId or U().idOf(actor)
@@ -288,6 +305,21 @@ function Refuel.update(actor, baseState, job)
     end
     local item, carried = itemFor(job, actor)
     local stage = target.stage or "selecting"
+    local vehicle
+    if stage == "selecting" or stage == "carrying" then
+        vehicle = SC.Vehicle and SC.Vehicle.loadedBySqlId(target.vehicleId)
+        if not vehicle then
+            if item then
+                target.stage, target.finishReason = "returning", "car_unloaded"
+                target.stageStartedAt = U().nowMs()
+                return true, "car_refuel_returning_can"
+            elseif not target.sourceStorageId then
+                target.stageStartedAt = nil
+                return false, "car_unloaded", true
+            end
+            -- An outstanding receipt still needs the normal source check.
+        end
+    end
     target.stageStartedAt = tonumber(target.stageStartedAt) or U().nowMs()
     if stage ~= "refueling" and U().nowMs() - target.stageStartedAt > 90000 then
         -- The job is blocked after this return. Start a fresh approach clock
@@ -316,7 +348,8 @@ function Refuel.update(actor, baseState, job)
                     or sourceReason == "fuel_route_unknown" then
                     return true, sourceReason
                 end
-                return true, sourceReason or "car_refuel_fuel_exhausted", false, true
+                target.stageStartedAt = nil
+                return false, sourceReason or "base_gasoline_missing", true
             end
             if not mark(item, job.id) then return false, "car_refuel_can_reserved", true end
             target.sourceStorageId = storage.id
@@ -342,10 +375,17 @@ function Refuel.update(actor, baseState, job)
         if Fuel.sourceState(job) == "unloaded" then
             return false, "base_storage_unloaded", true
         end
-        -- Neither the worker nor the loaded storage holds the can any more
-        -- (the player took it from the worker). Start over with another.
         local stopped, why = Fuel.stopNative(actor, NATIVE_KINDS, "car_refuel_can_lost")
         if stopped ~= true then return false, why, true end
+        local receipt = lostPourReason(target)
+        if receipt then
+            if not Fuel.vehicleSupplyLost(actor, job, Fuel.MARKER) then
+                return false, "car_refuel_can_owner_uncertain", true
+            end
+            dropReceipt(target)
+            return true, receipt, false, true
+        end
+        -- A pre-pour loss can still be replaced.
         dropReceipt(target)
         return true, "car_refuel_can_lost"
     end
@@ -379,7 +419,6 @@ function Refuel.update(actor, baseState, job)
     end
     if stage == "carrying" then
         if not carried then return false, "car_refuel_can_not_carried", true end
-        local vehicle = SC.Vehicle.loadedBySqlId(target.vehicleId)
         local okay, info = Refuel.eligible(vehicle, target.manual == true)
         if not okay or (target.zoneId and info.zoneId ~= target.zoneId) then
             target.stage = "returning"
@@ -411,12 +450,14 @@ function Refuel.update(actor, baseState, job)
             vehicle, info.part, item, job.id)
         if started ~= true then
             target.stage, target.tankBefore, target.canBefore = "carrying", nil, nil
+            target.actionStartedAt = nil
             target.stageStartedAt = U().nowMs()
             return false, reason, true
         end
         return true, "car_refuel_action_started"
     end
     if stage ~= "returning" then return false, "car_refuel_stage_invalid", true end
+    local wait = waitingForCar(target)
     local home, storage, container = Fuel.sourceState(job)
     if home == "removed" then
         -- The player unmarked the can's storage. The worker keeps the can,
@@ -425,6 +466,7 @@ function Refuel.update(actor, baseState, job)
             return false, "car_refuel_marker_uncertain", true
         end
         dropReceipt(target)
+        if wait then return false, "car_unloaded", true end
         return true, "car_refuel_source_removed", false, true
     end
     if home ~= "loaded" then return false, "base_storage_unloaded", true end
@@ -459,8 +501,9 @@ function Refuel.update(actor, baseState, job)
     clearCargo(target)
     local finishReason = target.finishReason
     target.finishReason = nil
+    if wait then return false, "car_unloaded", true end
     if finishReason then return true, finishReason, false, true end
-    local vehicle = SC.Vehicle.loadedBySqlId(target.vehicleId)
+    vehicle = SC.Vehicle.loadedBySqlId(target.vehicleId)
     local okay, info = Refuel.eligible(vehicle, target.manual == true)
     if not okay then return true, info, false, true end
     if not sourceCan(actor) then return true, "car_refuel_fuel_exhausted", false, true end
@@ -474,7 +517,7 @@ function Refuel.releaseAffinity(actor, job)
         return Fuel.workerGone(job) and Refuel.cancel(nil, job) == true or false
     end
     local item, carried = itemFor(job, actor)
-    if carried or job.target.stage == "refueling" or (SC.NativeActions
+    if carried or job.target.stage == "refueling" or (not item and lostPourReason(job.target)) or (SC.NativeActions
         and SC.NativeActions.workKind(actor) == "vehicle_refuel") then
         return false
     end

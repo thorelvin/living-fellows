@@ -530,12 +530,15 @@ local function advance(row, squareLimit)
         if value(row.native, "isFullyStreamed") ~= true then row.complete = false end
         for _, spec in ipairs({ { "getHutchs", row.hutches }, { "getTroughs", row.troughs } }) do
             local objects, okay = read(row.native, spec[1])
-            if not okay or size(objects) > 8 then row.complete = false return done(true) end
+            local count = okay and SC.NativeList.checkedSize(objects)
+            if not count or count > 8 then row.complete = false return done(true) end
             local seen = {}
-            for i = 0, size(objects) - 1 do
+            for i = 0, count - 1 do
                 local object = at(objects, i)
                 if spec[1] == "getHutchs" then object = value(object, "getHutch") end
-                if object and not seen[object] and contains(row, object) then
+                local inside = object and contains(row, object)
+                if inside == nil then row.complete = false return done(true) end
+                if inside and not seen[object] then
                     spec[2][#spec[2] + 1], seen[object] = object, true
                 end
             end
@@ -1268,18 +1271,34 @@ end
 
 -- Effect guards are read-only: scans run in the farm decision, never in a
 -- native action's per-frame update/complete callbacks.
-local function findDevice(target)
+local function findDevice(target, job)
+    local pinned
+    if target.deviceRef then
+        local reason
+        if job then
+            pinned, reason = SC.CampJobs.resolveJobObject(job, target.deviceRef, "animal_device_unavailable")
+        else
+            pinned = SC.BaseLife.resolveObject(target.deviceRef)
+        end
+        if not pinned then return nil, reason or "animal_device_unavailable" end
+    end
     local row = snapshots[target.nativeZoneId]
     local base = SC.BaseLife.active()
     if not row or now() - row.auditedAt > 30000 or row.coverageStamp ~= coverageStamp(base)
-        or not zoneUnchanged(row)
+        or not zoneUnchanged(row) or not row.complete
         or value(row.native, "isFullyStreamed") ~= true then return nil, "animal_audit_pending" end
     if target.operation=="animal_milk" or target.operation=="animal_shear"
         or target.operation=="animal_soothe" then
         local id=target.cowId or target.animalId
         local cow=row.members[id]
         if cow and n(cow,"getAnimalID")==id and contains(row,cow)
-            and SC.BaseLife.withinWorkReach(cow)==true then return cow,row end
+            and SC.BaseLife.withinWorkReach(cow)==true then
+            if job then job.missingTargetChecks = nil end
+            return cow,row
+        end
+        if job and row.deadIds[id] and U().gridSquare(target.x, target.y, target.z) then
+            return nil, "camp_job_target_gone"
+        end
         return nil,target.operation=="animal_soothe" and "animal_soothe_unavailable"
             or target.operation=="animal_shear" and "animal_shear_not_ready" or "animal_milk_cow_unavailable"
     end
@@ -1293,14 +1312,41 @@ local function findDevice(target)
         if object and SC.BaseLife.withinWorkReach(object) then return object,row end
         return nil,"animal_manure_storage_missing"
     end
+    -- An old save may only have the device key. A detached object has
+    -- index -1, but a failed index read or lost access proves no removal.
+    local conclusive = true
     for _, list in ipairs({ row.troughs, row.hutches }) do
         for _, object in ipairs(list) do
-            if key(object) == target.deviceKey and U().squareOf(object)
-                and (n(object,"getObjectIndex") or -1)>=0
-                and contains(row, object) and SC.BaseLife.withinWorkReach(object) == true then return object, row end
+            local deviceKey = key(object)
+            if not deviceKey then
+                conclusive = false
+            elseif (not pinned or pinned == object) and deviceKey == target.deviceKey then
+                local index = n(object, "getObjectIndex")
+                if index ~= -1 then
+                    conclusive = false
+                    if index and index >= 0 and U().squareOf(object)
+                        and contains(row, object) and SC.BaseLife.withinWorkReach(object) == true then
+                        if job then job.missingTargetChecks = nil end
+                        return object, row
+                    end
+                end
+            end
         end
     end
+    if job and not pinned and conclusive and target.deviceKey and U().gridSquare(target.x, target.y, target.z) then
+        return nil, "camp_job_target_gone"
+    end
+    if job then job.missingTargetChecks = nil end
     return nil, "animal_device_unavailable"
+end
+
+function A.pinDevice(target)
+    if target.animalId or target.cowId or target.operation == "animal_manure"
+        or target.operation == "animal_manure_move" then return end
+    local object = findDevice(target)
+    if object and SC.BaseLife.describeObject then
+        target.deviceRef = SC.BaseLife.describeObject(object, true)
+    end
 end
 
 -- A fully checked animal zone may use the same bounded reach as crop fields,
@@ -1362,8 +1408,9 @@ local function fail(actor, job, reason)
     if saved then
         local old = saved.cooldowns[job.target.deviceKey] or { failures = 0 }
         if old.operation~=job.target.operation then old={failures=0} end
-        old.failures = math.min(3, old.failures + 1)
-        old.at, old.untilMs = now(), now() + 15000 * 2 ^ (old.failures - 1)
+        local waiting = SC.CampJobs.matchRetryRule("waiting", job, reason)
+        if not waiting then old.failures = math.min(3, old.failures + 1) end
+        old.at, old.untilMs = now(), now() + (waiting and waiting.delayMs or 15000 * 2 ^ (old.failures - 1))
         old.reason = reason
         old.operation = job.target.operation
         saved.cooldowns[job.target.deviceKey] = old
@@ -1374,15 +1421,15 @@ local function fail(actor, job, reason)
 end
 
 function A.retryDelay(job,reason)
-    if job and job.target and string.sub(job.target.operation or "",1,13)=="animal_manure" then return 180000 end
-    if job and job.target and job.target.operation=="animal_shear"
-        and (reason=="animal_wool_storage_missing" or reason=="animal_shear_tool_unavailable"
-            or reason=="farm_supply_missing") then return 180000 end
-    if job and job.target and job.target.operation=="animal_milk"
-        and (reason=="animal_milk_food_storage_missing" or reason=="animal_milk_container_unavailable"
-            or reason=="farm_food_storage_missing") then return 180000 end
-    local target=job and job.type=="farm" and job.target
-    local doc=target and target.animal and document()
+    local target=job and job.target
+    if type(target)~="table" then return nil end
+    -- Older rows may have an animal operation without the animal flag.
+    -- Share the prerequisite interval, leaving per-device cooldowns intact.
+    if target.animal or type(target.operation)=="string" and string.sub(target.operation,1,7)=="animal_" then
+        local waiting=SC.CampJobs.matchRetryRule("waiting",job,reason)
+        if waiting then return waiting.delayMs end
+    end
+    local doc=job.type=="farm" and target.animal and document()
     local saved=doc and doc.zones[target.nativeZoneId]
     local cooldown=saved and saved.cooldowns and saved.cooldowns[target.deviceKey]
     if type(cooldown)=="table" and cooldown.reason==reason then
@@ -1963,7 +2010,7 @@ function A.updateMilk(actor,baseState,job,runtime,state)
         local completed,why=SC.BaseLife.completeJob(job.id,U().idOf(actor),"cattle_care")
         return completed==true,completed and "farm_job_complete" or why
     end
-    local cow,row=findDevice(target)
+    local cow,row=findDevice(target, job)
     if not cow then
         if row=="animal_audit_pending" then refreshTarget(target) return true,row end
         return fail(actor,job,row)
@@ -2165,7 +2212,7 @@ function A.update(actor, baseState, job, runtime, state)
         local completed, detail = SC.BaseLife.completeJob(job.id, U().idOf(actor), "chicken_care")
         return completed == true, completed and "farm_job_complete" or detail
     end
-    local object, row = findDevice(target)
+    local object, row = findDevice(target, job)
     if not object then
         if row ~= "animal_audit_pending" then return fail(actor, job, row) end
         local _, detail = refreshTarget(target)

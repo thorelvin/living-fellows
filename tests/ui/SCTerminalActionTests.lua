@@ -94,14 +94,19 @@ check(calls==3,"car request enters existing job queue after confirmation")
 send(window,"refuel pickup")
 car={} send(window,"yes")
 check(calls==3,"stale car reference is refused even when its number could be reused")
-local job={id="job-1",type="gather_materials",state="blocked"} base.jobs={job}
-send(window,"retry job job-1") send(window,"yes")
-check(calls==4,"retry uses public job retry API")
-send(window,"retry job job-1") base.jobs={{id="job-1",type=job.type,state="blocked"}} send(window,"yes")
-check(calls==4,"reused job ID cannot redirect the confirmed operation")
-base.jobs={job,{id="job-2",type="gather_materials",state="blocked"}}
-send(window,"retry blocked jobs")
-check(not window.requestTicket and text(window):find("Please name one target",1,true),"ambiguous jobs require a named choice")
+base.jobs = {
+    {id="job-1",type="gather_materials",state="blocked"},
+    {id="job-2",type="production",state="blocked"},
+}
+for _, command in ipairs({"retry job job-1", "retry job job-2", "retry blocked jobs"}) do
+    send(window,command)
+    check(not window.requestTicket and calls==3, "camp work Retry cannot create a confirmation: "..command)
+    send(window,"yes")
+    check(calls==3, "yes cannot dispatch a removed camp-work action")
+end
+local ticket = Actions.prepare(window, {kind="retry_job", query="job-1"})
+check(not ticket and calls==3, "the action dispatcher independently refuses a Retry proposal")
+local beforeRequests = calls
 
 local kate={name="Kate",hurt=true}
 local alice={name="Alice",level=7}
@@ -123,24 +128,24 @@ SC.Medical={ assess=function(actor) return {hurt=actor.hurt} end,
         calls=calls+1 return true
     end }
 send(window,"send medic to Kate")
-check(window.requestTicket and text(window):find("Alice to check Kate",1,true) and calls==4,"proposal identifies patient and skilled helper")
-send(window,"yes") check(calls==5,"medical proposal starts care once")
+check(window.requestTicket and text(window):find("Alice to check Kate",1,true) and calls==beforeRequests,"proposal identifies patient and skilled helper")
+send(window,"yes") check(calls==beforeRequests+1,"medical proposal starts care once")
 send(window,"ask the medic to check Kate") alice.away=true send(window,"yes") alice.away=false
-check(calls==5,"departed expedition medic cannot be remotely redirected")
+check(calls==beforeRequests+1,"departed expedition medic cannot be remotely redirected")
 send(window,"send medic to Kate") available=false send(window,"yes") available=true
-check(calls==5,"changed treatment readiness refuses care")
+check(calls==beforeRequests+1,"changed treatment readiness refuses care")
 send(window,"send medic to Kate")
 records.kate.actor={name="Kate",hurt=true} send(window,"yes") records.kate.actor=kate
-check(calls==5,"a respawned patient needs a fresh confirmation")
+check(calls==beforeRequests+1,"a respawned patient needs a fresh confirmation")
 send(window,"refuel generator")
 local closedTicket=window.requestTicket window:close()
 window=open() send(window,"yes")
-check(calls==5 and Actions.execute(window,closedTicket)==false,"new sessions cannot inherit consent")
+check(calls==beforeRequests+1 and Actions.execute(window,closedTicket)==false,"new sessions cannot inherit consent")
 
 local previousQueue=SC.GeneratorRefuel.queue
 SC.GeneratorRefuel.queue=function() calls=calls+1 error("simulated queue exception") end
 send(window,"refuel generator") send(window,"yes") send(window,"yes")
-check(calls==6 and not window.requestTicket,"throwing callback consumes consent and cannot repeat side effects")
+check(calls==beforeRequests+2 and not window.requestTicket,"throwing callback consumes consent and cannot repeat side effects")
 SC.GeneratorRefuel.queue=previousQueue
 send(window,"refuel generator")
 local nestedTicket=window.requestTicket
@@ -148,10 +153,10 @@ SC.GeneratorRefuel.queue=function()
     check(Actions.execute(window,nestedTicket)==false,"nested callback cannot consume the same ticket twice")
     calls=calls+1 return true
 end
-send(window,"yes") check(calls==7,"nested callback submits exactly once")
+send(window,"yes") check(calls==beforeRequests+3,"nested callback submits exactly once")
 SC.GeneratorRefuel.queue=previousQueue
 inside=false send(window,"refuel generator") inside=true
-check(not window.requestTicket and calls==7,"outside-camp requests cannot create tickets")
+check(not window.requestTicket and calls==beforeRequests+3,"outside-camp requests cannot create tickets")
 window:close()
 
 -- Questions remain read-only; only a fixed set of explicit verbs can propose.

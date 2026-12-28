@@ -303,6 +303,13 @@ function Refuel.update(actor, baseState, job)
     end
     local item, carried = Fuel.itemFor(job, actor)
     local stage = target.stage or "selecting"
+    if stage == "selecting" then
+        local generator, missing = SC.CampJobs.resolveJobObject(job, target, "generator_service_unloaded")
+        if not generator then
+            target.stageStartedAt = nil
+            return false, missing, true
+        end
+    end
     target.stageStartedAt = tonumber(target.stageStartedAt) or U().nowMs()
     if stage ~= "refueling" and U().nowMs() - target.stageStartedAt > 90000 then
         target.stageStartedAt = nil
@@ -329,7 +336,8 @@ function Refuel.update(actor, baseState, job)
                     or sourceReason == "fuel_route_unknown" then
                     return true, sourceReason
                 end
-                return true, sourceReason or "generator_refuel_fuel_exhausted", false, true
+                target.stageStartedAt = nil
+                return false, sourceReason or "generator_fuel_unavailable", true
             end
             if not Fuel.mark(item, job.id) then
                 return false, "generator_refuel_can_reserved", true
@@ -393,11 +401,11 @@ function Refuel.update(actor, baseState, job)
     end
     if stage == "carrying" then
         if not carried then return false, "generator_refuel_can_not_carried", true end
-        local generator, resolveReason = resolve(job)
+        local generator, resolveReason = SC.CampJobs.resolveJobObject(job, target, "generator_service_unloaded")
         local okay, info = Refuel.eligible(generator, true)
         if not okay then
             target.stage, target.stageStartedAt = "returning", U().nowMs()
-            target.finishReason = info or resolveReason
+            target.finishReason = resolveReason or info
             return true, "generator_refuel_returning_can"
         end
         if Fuel.gasAmount(item) <= EPSILON then
@@ -470,8 +478,13 @@ function Refuel.update(actor, baseState, job)
     clearCargo(target)
     local finishReason = target.finishReason
     target.finishReason = nil
-    if finishReason then return true, finishReason, false, true end
-    local generator = resolve(job)
+    if finishReason and finishReason ~= "camp_job_target_gone"
+        and finishReason ~= "generator_service_unloaded" then
+        return true, finishReason, false, true
+    end
+    -- Recheck after settling the can. A streamed-out generator may be back.
+    local generator, missing = SC.CampJobs.resolveJobObject(job, target, "generator_service_unloaded")
+    if not generator and not target.filled then return false, missing, true end
     local okay, info = Refuel.eligible(generator, true)
     if target.filled or not okay then
         target.filled = nil

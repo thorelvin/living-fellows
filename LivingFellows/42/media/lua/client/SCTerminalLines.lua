@@ -111,7 +111,7 @@ Lines.HELP = {
     "  any problems         blocked or stuck jobs",
     "  shortages / alarms   stock targets and camp alerts",
     "  refuel generator / refuel <vehicle name>",
-    "  send medic to <name> / retry job <job ID>",
+    "  send medic to <name>",
     "  Requests need your Y/N confirmation before anything happens.",
     "  You can ask two questions together. Send each action request separately.",
     "  power / weather / time",

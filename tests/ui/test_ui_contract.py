@@ -28,6 +28,37 @@ class TranslationReferences(unittest.TestCase):
         for key in required:
             self.assertTrue(english[key].strip() and english[key] != key, key)
 
+    def test_camp_retry_is_automatic(self):
+        client = PAYLOAD / "42/media/lua/client"
+        surfaces = {
+            "SCUI.lua": (r'retry_(?:job|gather|production)"', r'"cancel_(?:job|gather|production)"'),
+            "SCUIContext.lua": (r'Blueprint_Retry|BaseLife\.retryJob\b', r'Blueprint_Cancel'),
+            "SCTerminalBrain.lua": (r'retry_job"|To retry now:', r'job_retry_minutes'),
+            "SCTerminalActions.lua": (r'retry_job"|BaseLife\.retryJob\b', r'GeneratorRefuel\.queue'),
+        }
+        for name, (removed, remaining) in surfaces.items():
+            with self.subTest(surface=name):
+                source = (client / name).read_text(encoding="utf-8")
+                action = re.search(removed, source)
+                self.assertIsNone(action, f"camp Retry is still available in {name}")
+                self.assertRegex(source, remaining)
+
+    def test_automatic_camp_help(self):
+        english = json.loads((TRANSLATE / "EN/UI.json").read_text(encoding="utf-8"))
+        manual = r"(?i)\b(?:(?:use|press|then|before|or|also|manual) retry(?:ing)?|retry ends the job|retry job)\b"
+        for key, line in english.items():
+            if key.startswith(("UI_SC_Base_", "UI_SC_Feedback_fire_spread_")):
+                self.assertNotRegex(line, manual, key)
+        self.assertIn("Cancel", english["UI_SC_Base_PreserveReview"])
+        for reason in ("barricade_target_gone", "camp_job_target_gone"):
+            self.assertIn("check again", english["UI_SC_Base_Reason_" + reason])
+        for key in ("UI_SC_Loot_Retry", "UI_SC_Expedition_WoodRetryDelivery", "UI_SC_Action_RetryForceOpen"):
+            self.assertIn("Retry", english[key])
+        client = PAYLOAD / "42/media/lua/client"
+        for name in ("SCTerminalKnowledge.lua", "SCTerminalConversation.lua", "SCActionFeedback.lua"):
+            source = (client / name).read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"(?i)press retry|retry ends the job|base tab keeps manual retry|retry job followed by")
+
     def test_home_trip_percent_placeholders_are_valid(self):
         english = json.loads((TRANSLATE / "EN/UI.json").read_text(encoding="utf-8"))
         for key in ("UI_SC_HomeTrip_CarChoice", "UI_SC_HomeTrip_FuelCheck", "UI_SC_HomeTrip_FuelKnown"):

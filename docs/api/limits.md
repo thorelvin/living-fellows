@@ -88,7 +88,7 @@ Shared limits are applied when Living Fellows binds definitions in add-on ID ord
 | Camp jobs per kind and per add-on at once | Up to 3 per kind, 8 per add-on | The next job plan cannot enqueue until there is room. |
 | Camp jobs in one camp | 64 by default | The camp refuses another job at its shared limit. |
 | Camp job target | Depth 2, 64 entries, 189 units per string key or value | An oversized target is refused with `job_plan_target_invalid`. |
-| Camp job planning and retry intervals | At least 30,000 milliseconds each | A shorter interval refuses the definition. |
+| Camp job planning and retry intervals | At least 30,000 milliseconds per supplied interval | A shorter interval refuses the definition. Omit `retryMs` to use the camp schedule. |
 | Steps in a camp job, pose or wait duration and downtime duration | 16 steps, 30,000 milliseconds per pose or wait, 1,200,000 milliseconds for downtime | An oversized plan or activity duration is refused. |
 
 ## Saves, events and tasks

@@ -93,8 +93,13 @@ function Heat.resolve(record)
     if not record then return nil, "chef_cooker_unidentified" end
     local square = Heat.square(record)
     if not square then return nil, "chef_cooker_unloaded" end
-    local object = SC.BaseLife.resolveObject(record)
-    if not object then return nil, "chef_cooker_replaced" end
+    local object, reason, complete = SC.BaseLife.resolveObject(record)
+    if not object then
+        if reason == "object_identity_mismatch" and complete == true then
+            return nil, "chef_cooker_replaced"
+        end
+        return nil, "chef_cooker_synchronizing"
+    end
     local cooker = Heat.onSquare(square, object)
     if not cooker then return nil, "chef_cooker_synchronizing" end
     if cooker.kind ~= record.kind then return nil, "chef_cooker_replaced" end
@@ -292,9 +297,9 @@ end
 
 function Heat.ovenReceipt(base, record)
     local life = SC.BaseLife
-    local object, reason = life.resolveObject(record.station)
+    local object, reason, complete = life.resolveObject(record.station)
     if not object then
-        if reason == "object_identity_mismatch" then Heat.removeOwnedOven(base, record) end
+        if reason == "object_identity_mismatch" and complete == true then Heat.removeOwnedOven(base, record) end
         return nil, reason
     end
     local status = Heat.ovenStatus(object)

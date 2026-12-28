@@ -73,10 +73,27 @@ function Preserve.status()
     return survey and survey.reason
 end
 
+local function resolveStation(job)
+    local target = job.target
+    return SC.CampJobs.resolveJobObject(job, target.station,
+        target.method == "rack" and "preserve_rack_unloaded" or "preserve_oven_unloaded")
+end
+
 function Preserve.claimable(job)
     local target = job.target
-    return target and phases[target.phase] and (target.phase ~= "review" or target.ovenOwned == true)
-        and (target.phase ~= "drying" or gameHours() >= (target.nextCheck or 0))
+    if not target or not phases[target.phase] then return false end
+    if target.phase == "review" and not target.ovenOwned then
+        local current = util().nowMs()
+        if current < (job.retryAt or 0) then return false end
+        local _, reason = resolveStation(job)
+        if SC.CampJobs.matchRetryRule("targetGone", job, reason) then return true end
+        -- A successor may settle a missing station, but the outstanding
+        -- batch stays in review while the station can still be recovered.
+        local check = SC.CampJobs.matchRetryRule("waiting", job, "camp_job_target_gone")
+        job.retryAt = current + check.delayMs
+        return false
+    end
+    return target.phase ~= "drying" or gameHours() >= (target.nextCheck or 0)
 end
 
 function Preserve.mustTendHeat(_, job)
@@ -378,14 +395,6 @@ local function shelf(entry)
     return row, container, object
 end
 
-local function resolveStation(target)
-    local object = life().resolveObject(target.station)
-    if object then return object end
-    if not util().gridSquare(target.station.x, target.station.y, target.station.z) then
-        return nil, target.method == "rack" and "preserve_rack_unloaded" or "preserve_oven_unloaded"
-    end
-end
-
 local function gather(actor, inventory, job, object)
     local target = job.target
     if target.method == "jar" and target.verifiedOven ~= true then
@@ -674,8 +683,9 @@ local function jarUpdate(actor, inventory, state, job, object)
         or (tonumber(call(item, "getPoisonPower")) or 0) > 0
     local cooked = jar.isCooked(item, target.outputType)
     if burned or cooked or unsafe or target.phase == "review" then
-        local room = not heating or util().containerHasRoom(inventory, actor, item)
-        if heating and room then room = send(actor, status.container, inventory, item) end
+        local room, capacityReason = true, nil
+        if heating then room, capacityReason = util().containerHasRoom(inventory, actor, item) end
+        local transferred = not heating or room and send(actor, status.container, inventory, item)
         if target.ovenOwned and status.active then
             local action, why = heat.ownedToggle(actor, object, false, job, target.station,
                 function(done, failure) ovenResult(state, target, false, done, failure) end,
@@ -686,7 +696,8 @@ local function jarUpdate(actor, inventory, state, job, object)
         end
         heat.proveOvenOff(object, job)
         target.ovenOwned = nil
-        if not room then return false, "preserve_transfer_blocked", true end
+        if not room then return false, capacityReason or "capacity_unavailable", true end
+        if not transferred then return false, "preserve_transfer_blocked", true end
         if burned or unsafe or target.phase == "review" then
             return review(job, "jar unsafe or missing before collection")
         end
@@ -775,13 +786,12 @@ function Preserve.update(actor, _, job)
     end
     if not target then return false, "preserve_needs_review", true end
     if not inventory or not phases[target.phase] then return review(job, "invalid job receipt") end
-    if target.phase == "review" and not target.ovenOwned then return false, "preserve_needs_review", true end
     if target.phase == "deliver" then return deliver(actor, inventory, job) end
-    local object, reason = resolveStation(target)
-    if not object then
-        if reason then return false, reason, true end
-        return review(job, "marked workstation was replaced")
+    local object, reason = resolveStation(job)
+    if target.phase == "review" and not target.ovenOwned and reason ~= "camp_job_target_gone" then
+        return false, "preserve_needs_review", true
     end
+    if not object then return false, reason, true end
     if target.phase == "gather" then return gather(actor, inventory, job, object) end
     if target.method == "rack" and SC.PreserveRack then return rackUpdate(actor, inventory, state, job, object) end
     if target.method == "jar" and SC.PreserveJar then return jarUpdate(actor, inventory, state, job, object) end
@@ -813,8 +823,10 @@ end
 function Preserve.cancelJob(job, actorId)
     local target = type(job.target) == "table" and job.target or {}
     if target.ovenOwned then
-        local object, reason = resolveStation(target)
-        if reason then return false, reason end
+        local object, reason, complete = life().resolveObject(target.station)
+        if not object and (reason ~= "object_identity_mismatch" or complete ~= true) then
+            return false, "preserve_oven_unloaded"
+        end
         local oven = object and SC.PreserveJar and SC.PreserveJar.ovenStatus(object)
         if oven and oven.active then return false, "preserve_oven_hot" end
     end

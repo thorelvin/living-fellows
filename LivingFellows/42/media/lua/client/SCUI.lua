@@ -581,6 +581,7 @@ function UI.baseFailureReason(reason, knownOnly)
         no_safe_exit = true,
         barricade_target_unloaded = true,
         barricade_target_gone = true,
+        camp_job_target_gone = true,
         farm_water_plot_unreachable = true,
         forager_storage_visual_unverified = true,
         trap_craft_receipt_unavailable = true,
@@ -1307,9 +1308,6 @@ function UI.baseJobRetryText(job)
             return UI.text("UI_SC_Base_JobRetryMinutes", math.ceil(remaining / 60000))
         end
         return UI.text("UI_SC_Base_JobRetryReady")
-    end
-    if job.parked == true or job.autoRetry == false then
-        return UI.text("UI_SC_Base_JobPaused")
     end
     return UI.text("UI_SC_Base_JobRetryWaiting")
 end
@@ -2064,8 +2062,6 @@ local function runBaseManagementAction(target, action, payload)
             { payload.id, nil, payload.amount }
     elseif action == "cancel_job" then
         method, arguments = SC.BaseLife.cancelJob, { payload.id }
-    elseif action == "retry_job" then
-        method, arguments = SC.BaseLife.retryJob, { payload.id }
     elseif action == "unload_vehicle" and SC.VehicleUnload then
         method, arguments = SC.VehicleUnload.queue, { payload.vehicleId }
     elseif action == "build_blueprint" and SC.ConstructionPlanner then
@@ -2086,8 +2082,6 @@ local function runBaseManagementAction(target, action, payload)
         method, arguments = SC.BaseLife.pauseGatherOrder, { payload.id, "player_paused" }
     elseif action == "resume_gather" then
         method, arguments = SC.BaseLife.resumeGatherOrder, { payload.id }
-    elseif action == "retry_gather" then
-        method, arguments = SC.BaseLife.retryGatherOrder, { payload.id }
     elseif action == "cancel_gather" then
         method, arguments = SC.BaseLife.cancelGatherOrder, { payload.id }
     elseif action == "release_gather_cargo" then
@@ -2110,8 +2104,6 @@ local function runBaseManagementAction(target, action, payload)
         method, arguments = SC.BaseLife.pauseProductionOrder, { payload.id, "player_paused" }
     elseif action == "resume_production" then
         method, arguments = SC.BaseLife.resumeProductionOrder, { payload.id }
-    elseif action == "retry_production" then
-        method, arguments = SC.BaseLife.retryProductionOrder, { payload.id }
     elseif action == "cancel_production" then
         method, arguments = SC.BaseLife.cancelProductionOrder, { payload.id }
     elseif action == "add_production_worker" then
@@ -4377,8 +4369,6 @@ function SCUIDetail:buildBase(panel, row)
         end
         if #stalled > 0 then
             y = self:addSection(panel, y + 4, "UI_SC_Base_Section_Stalled")
-            y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
-                UI.text("UI_SC_Base_StalledHint"))
             for _, job in ipairs(stalled) do
                 if UI._focusAttention == job.id then self.scAttentionScroll = y; UI._focusAttention = nil end
                 local kind = SC.CampJobs.label and SC.CampJobs.label(job.type)
@@ -4417,10 +4407,6 @@ function SCUIDetail:buildBase(panel, row)
                     UI.text(rowKey,
                         worker and (kind .. " (" .. worker .. ")") or kind,
                         blocker))
-                if job.blocker ~= "chef_restart_needs_recovery" then
-                    y = self:addBaseManagementAction(panel, y,
-                        UI.text("UI_SC_Base_RetryJob", kind), "retry_job", { id = job.id })
-                end
                 y = self:addBaseManagementAction(panel, y,
                     UI.text("UI_SC_Base_CancelJob", kind), "cancel_job", { id = job.id },
                     UI.text("UI_SC_Base_CancelJobConfirm", kind))

@@ -1467,7 +1467,10 @@ local function returnBorrowedTool(actor, order, state)
         Disposal.clearToolLoan(order, state, pending.key, borrowed.item)
         state.borrowedTools[pending.key] = nil
         state.toolReturn = nil
-        if pending.blocker then return blockOrder(order, pending.blocker) end
+        if order.state == "blocked" and state.job.target.toolReturnOnly and not state.job.target.productionTools then
+            state.job.target.toolReturnOnly = nil
+            return false, order.blocker or "production_blocked", true
+        end
         if pending.completion then return completeOrder(order, pending.completion) end
         return true, "production_tool_returned"
     end
@@ -1642,6 +1645,31 @@ function Disposal.queueOrderToolReturns(order, completion)
         end
     end
     return pending
+end
+
+-- A blocked order can have a different worker ready to retry before the
+-- borrower gets home. A return-only job survives reload without actorStates.
+-- Off-duty or absent workers keep their receipts but do not hold up others.
+function Disposal.otherToolReturn(order, currentJob)
+    local base = SC.BaseLife.active()
+    for _, job in ipairs(base and base.jobs or {}) do
+        local target = job ~= currentJob and job.type == "production" and job.target
+        if type(target) == "table" and target.orderId == order.id and type(target.productionTools) == "table"
+            and assigned(order, job.assignedId) then
+            local worker = SC.BaseLife.resident(job.assignedId)
+            local actor = worker and worker.duty and SC.BaseLife.workPermitted(job.assignedId, job)
+                and U().resolveActor(job.assignedId)
+            local state = actor and actorStates[actor]
+            local pending = state and state.job == job and state.toolReturn
+            if actor and (target.toolReturnOnly or pending) then
+                for key, loan in pairs(target.productionTools) do
+                    if type(loan) == "table" and loan.workerId == job.assignedId and (loan.stableId or loan.itemId)
+                        and (target.toolReturnOnly or pending.key == key) then return true end
+                end
+            end
+        end
+    end
+    return false
 end
 
 local function cargoOrder(item)
@@ -2712,7 +2740,10 @@ local function digNext(actor, order, state, context, forBurial)
                     order, actor) or nil
             end, context.actorId, false)
         if not candidate then
-            if terminal then return blockOrder(order, "no_bodies_in_burial_area") end
+            if terminal then
+                return blockOrder(order, reason == "burial-body_area_empty"
+                    and "no_bodies_in_burial_area" or reason)
+            end
             return true, reason
         end
         claim(candidate.key, order.id, context.actorId)
@@ -3594,6 +3625,7 @@ function Disposal.nextSource(actor, order, state, context, zone)
                 end
                 pendingReason = pendingReason or reason
             else
+                if reason == purpose .. "_candidates_exhausted" then search.exhausted = true end
                 search.done[source.id] = true
             end
         end
@@ -3602,6 +3634,7 @@ function Disposal.nextSource(actor, order, state, context, zone)
     if pendingReason then return nil, pendingReason, false end
     local carrying = search.carrying
     state.collect = nil
+    if search.exhausted then return nil, "corpse_candidates_exhausted", true end
     if carrying > 0 then return nil, "bodies_carry_items:" .. tostring(carrying), true end
     return nil, "no_bodies_in_collection_areas", true
 end
@@ -3868,9 +3901,10 @@ function Production.validatePyreZone(zone)
 end
 
 function Disposal.squareOnFire(square)
-    if square == nil then return false end
+    if square == nil then return nil end
     local fire, ok = invoke(square, "haveFire")
-    return ok and fire == true
+    if ok and type(fire) == "boolean" then return fire end
+    return nil
 end
 
 -- IsoFire saves its own IsoObject mod data. Tag that exact native fire rather
@@ -3891,19 +3925,25 @@ function Disposal.pyreBurning(zone)
     return false
 end
 
--- Fire on any tile beyond the pyre and its margin is a spreading fire.
-function Disposal.fireSpread(zone)
+-- Keep the watch alarm beyond the configured margin. Before resuming or
+-- lighting, read the entire bounded area and include the first outside ring.
+-- Only an explicit false proves that all required squares were clear.
+function Disposal.fireSpread(zone, beforeStart)
     local margin = math.max(0, math.floor(U().config("productionBurnFireSpreadMargin")))
     local reach = margin + 3
+    local complete = true
     for y = zone.y1 - reach, zone.y2 + reach do
         for x = zone.x1 - reach, zone.x2 + reach do
-            if Disposal.ringDistance(zone, x, y) > margin
-                and Disposal.squareOnFire(U().gridSquare(x, y, zone.z)) then
-                return true
+            local ring = Disposal.ringDistance(zone, x, y)
+            if beforeStart or ring > margin then
+                local burning = Disposal.squareOnFire(U().gridSquare(x, y, zone.z))
+                if burning and ring > 0 then return true end
+                if burning == nil then complete = false end
             end
         end
     end
-    return false
+    if complete then return false end
+    return nil
 end
 
 -- Supplies, weather and bystanders ---------------------------------------------
@@ -4100,8 +4140,7 @@ function Disposal.releaseBurnTarget(state, context)
     if target then releaseClaim(target.key, context.actorId) end
 end
 
--- Fire beyond the pyre: every worker stops (the order blocks), nobody lights
--- anything again until the player presses Retry.
+-- Fire beyond the pyre stops the order until a timed recheck finds it clear.
 function Disposal.fireEmergency(actor, order, state, context)
     local native = natives()
     if state.work and workActive(actor, state.work.kind) then
@@ -4358,6 +4397,12 @@ function Disposal.ignite(actor, order, state, context, zone, target)
         Disposal.releaseBurnTarget(state, context)
         releaseClaim(pyreKey, context.actorId)
         return false, permittedReason or "belongings_changed"
+    end
+    local spread = Disposal.fireSpread(zone, true)
+    if spread ~= false then
+        Disposal.releaseBurnTarget(state, context)
+        releaseClaim(pyreKey, context.actorId)
+        return blockOrder(order, spread and "fire_spread" or "pyre_unsafe:area_unloaded")
     end
     local accepted, reason = U().move(actor, "walk", {
         action = "burn_body", body = target.body,
@@ -5973,6 +6018,13 @@ function Production.update(actor, baseState, job, runtime)
     local state = order and stateFor(actor, order.id)
     if state then
         state.job = job
+        if order.state == "blocked" and state.work then
+            -- Settle any native effect before moving the worker or its tool.
+            local settled, why = Production.cancelActor(actor, order.blocker or "production_blocked")
+            if settled ~= true then return true, why end
+            if job.target.toolReturnOnly then return true, "production_tool_return_pending" end
+            return false, order.blocker or "production_blocked", true
+        end
         local restored, restoreReason = Disposal.restoreToolLoans(actor, order, state, job)
         if restored ~= true then return restored == nil, restoreReason, restored == false end
         if job.target.toolReturnOnly then
@@ -6000,16 +6052,28 @@ function Production.update(actor, baseState, job, runtime)
     if order.state == "cancelled" or order.state == "completed" then
         return idle(false, "production_order_" .. order.state, true)
     end
-    -- A blocked order re-checks its blocker on a bounded cadence (missing
-    -- tool, empty area, no bodies yet) instead of retrying the failed action.
-    -- A fire that spread beyond its pyre waits for the player's Retry.
-    if order.state == "blocked" and order.blocker ~= "fire_spread"
-        and (tonumber(order.retryAt) or 0) <= now()
+    if order.state == "blocked" and state.toolReturn then
+        return idle(returnBorrowedTool(actor, order, state))
+    end
+    if order.state == "blocked" and (tonumber(order.retryAt) or 0) <= now()
         and (job.state ~= "blocked" or (tonumber(job.retryAt) or 0) <= now()) then
+        if Disposal.otherToolReturn(order, job) then
+            -- This is a prerequisite wait. Release this worker without
+            -- charging another failure or delaying the return itself.
+            order.retryAt = now() + U().config("baseJobRetryStepMs")
+            return idle(false, order.blocker or "production_blocked", true)
+        end
+        if order.blocker == "fire_spread" then
+            local zone = zoneFor(order)
+            if not zone or Disposal.fireSpread(zone, true) ~= false then
+                return idle(blockOrder(order, "fire_spread"))
+            end
+        end
         SC.BaseLife.reopenProductionOrder(order.id)
+        Production.retryOrder(order.id)
     end
     if order.state ~= "running" then
-        return idle(false, order.blocker or "production_blocked", false)
+        return idle(false, order.blocker or "production_blocked", true)
     end
     local id = actorId(actor)
     if not assigned(order, id) then return idle(false, "production_worker_not_assigned", true) end
@@ -6037,9 +6101,8 @@ function Production.update(actor, baseState, job, runtime)
         Production.cancelActor(actor, "production_error")
         return blockOrder(order, "production_error")
     end
-    -- A blocked/cancelled attempt must not strand a borrowed shovel in the
-    -- worker's bag. Reopen only long enough to make the verified return trip,
-    -- then restore the original blocker for the management UI.
+    -- A failed attempt still makes its verified return trip. Keep the order
+    -- blocked so a second worker cannot start new work during settlement.
     -- Kahlua does not reliably publish next(); probe with pairs.
     local borrowedKey
     if terminal == true and order.state == "blocked"
@@ -6048,9 +6111,8 @@ function Production.update(actor, baseState, job, runtime)
     end
     if borrowedKey ~= nil then
         local key = borrowedKey
-        SC.BaseLife.reopenProductionOrder(order.id)
         scheduleToolReturn(state, key)
-        state.toolReturn.blocker = reason or order.blocker or "production_blocked"
+        job.target.toolReturnOnly = true
         notePhase(order.id, id, "returning_tool")
         return true, "production_tool_return_pending", false
     end

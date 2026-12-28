@@ -195,14 +195,20 @@ function BaseObjectRef.resolve(reference, context)
     local utility = utilityFor(context)
     local square = utility and utility.gridSquare(reference.x, reference.y, reference.z) or nil
     if not square then return nil, "object_square_unloaded" end
-    local found, matches = nil, 0
-    local complete = utility.squareObjects(square, function(object)
-        local objectId = BaseObjectRef.identity(object, context, false)
+    local objects, read = utility.call(square, "getObjects")
+    local count = read and SC.NativeList.checkedSize(objects)
+    if not count then return nil, "object_identity_mismatch", false end
+    local found, matches, complete = nil, 0, count <= SQUARE_OBJECT_LIMIT
+    for index = 0, math.min(count, SQUARE_OBJECT_LIMIT) - 1 do
+        local object = utility.listGet(objects, index)
+        local objectId, identityReason = BaseObjectRef.identity(object, context, false)
         if objectId == reference.objectId then
             matches = matches + 1
             found = object
+        elseif not objectId and identityReason ~= "object_identity_missing" then
+            complete = false
         end
-    end, SQUARE_OBJECT_LIMIT)
+    end
     if matches == 1 then return found, nil, complete end
     if matches > 1 then return nil, "ambiguous_object_identity" end
     return nil, "object_identity_mismatch", complete

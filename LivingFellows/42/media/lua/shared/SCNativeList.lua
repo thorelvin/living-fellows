@@ -9,21 +9,26 @@ local SC = LivingFellows
 SC.NativeList = SC.NativeList or {}
 local NativeList = SC.NativeList
 
-function NativeList.size(value)
-    if value == nil then return 0 end
+function NativeList.checkedSize(value)
+    if value == nil then return nil end
     local resolved, callback, isNative = SC.Call.resolve(value, "size")
     if resolved then
         SC.Call.traceResolved("size", isNative)
         local called, count = pcall(callback, value)
-        if called and tonumber(count) then
-            return math.max(0, math.floor(tonumber(count)))
+        local size = called and tonumber(count)
+        if size and size >= 0 and size < math.huge then
+            return math.floor(size)
         end
         if not called and SC.Call and type(SC.Call.logEngineFailure) == "function" then
             SC.Call.logEngineFailure("size", count)
         end
-        return 0
+        return nil
     end
-    return type(value) == "table" and #value or 0
+    return type(value) == "table" and #value or nil
+end
+
+function NativeList.size(value)
+    return NativeList.checkedSize(value) or 0
 end
 
 function NativeList.get(value, index)

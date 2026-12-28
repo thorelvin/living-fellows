@@ -320,10 +320,10 @@ now = now + 31000
 check(not Floor.retryReady(actor, job) and job.retryAt > now and job.assignedId == nil
     and waiting.worldItem ~= nil and waiting.modData.LF_FloorSortJob == nil,
     "an unchanged storage wait stays queued without reacquiring a worker or cargo")
-now = now + 31000
+now = job.retryAt
 squares["10:10:0"] = nil
 check(not Floor.retryReady(actor, job) and job.blocker == "floor_source_unloaded"
-    and job.retryAt > now and waiting.worldItem ~= nil,
+    and job.retryAt == now + 60000 and waiting.worldItem ~= nil,
     "an unloaded source remains queued and records its current prerequisite")
 squares["10:10:0"] = source
 destinationEnabled = true

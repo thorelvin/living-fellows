@@ -16,6 +16,8 @@ A timed action is a job the game runs over time. Submit the native action once. 
 
 Use the [writing rules for labels](../api/style.md#job-and-activity-labels) when naming a job or activity in the camp panel.
 
+`intervalMs` controls how often the planner runs. Set `retryMs` to choose a fixed delay after a failed attempt. The example below waits two real minutes between attempts. Both intervals use milliseconds and must be at least 30,000 when supplied. Omit `retryMs` to use the camp schedule. A missing prerequisite gets a fresh check after one minute. An ordinary failure adds a minute to the wait. The third consecutive failure ends an add-on job.
+
 ```lua
 local API = require "LivingFellowsAPI"
 if not API then return end

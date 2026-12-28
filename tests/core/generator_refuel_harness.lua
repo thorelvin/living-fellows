@@ -271,4 +271,17 @@ Refuel.reset()
 check(Refuel.audit() == false and #T.base.jobs == 0,
     "generator beyond the nearby band is left alone")
 
+T.moveGenerator(10, 10)
+local _, missingGenerator = Refuel.queue(T.generator, true)
+check(missingGenerator ~= nil, "a loaded generator can be marked for refueling")
+T.generator.index = -1
+local _, missingReason, terminal = update(missingGenerator)
+check(terminal and missingReason == "camp_job_target_gone" and stored(can),
+    "a missing generator is checked before the worker fetches a can")
+T.generator.index = 1
+T.storage.container.items = {}
+local _, fuelReason, waiting = update(missingGenerator)
+check(waiting and fuelReason == "generator_fuel_unavailable",
+    "the original refuel job waits when its gasoline is gone before the first withdrawal")
+
 print("GENERATOR_REFUEL_PASS checks=" .. tostring(checks))

@@ -254,7 +254,8 @@ function R.update(actor, _, job)
         local cancelled=SC.BaseLife.cancelJob(job.id)
         return true,cancelled and "radio_work_cancelled" or "radio_work_cancelling",false,cancelled==true
     end
-    local object = SC.BaseLife.resolveObject(job.target)
+    local object, missing = SC.CampJobs.resolveJobObject(job, job.target, "radio_work_computer_missing")
+    if not object then return pauseAfterFailure(actor, job, missing) end
     -- Once the result is saved, only keyboard release remains. A stopped pose
     -- or a reload must not start another action before retrying that cleanup.
     if job.target.radioResult then

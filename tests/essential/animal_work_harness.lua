@@ -92,8 +92,8 @@ local job = F.job("animal_feed", 2, 2, candidate)
 check(A.allowsWorkReach(job), "validated camp pen permits bounded travel between camp areas")
 trough.feeder.removed = true
 local removedHandled, removedReason = SC.FarmWork.update(worker, {}, job, {})
-check(not removedHandled and removedReason == "animal_device_unavailable",
-    "removing a trough invalidates its retained world reference")
+check(not removedHandled and removedReason == "camp_job_target_gone",
+    "a complete census on the loaded square confirms the trough is gone")
 trough.feeder.removed = false
 F.container({ feed }) -- unmarked stock beside the trough is not permission
 local handled, reason = SC.FarmWork.update(worker, {}, job, {})
@@ -139,6 +139,66 @@ check(SC.FarmWork.cancelActor(worker, "test_cancel") and feed.container == sourc
 bird.modData.lfOddballGroupId = "story"
 F.clock = F.clock + 1000
 check(A.candidate(F.base) == nil, "Strange Folk animals suppress automatic pen work")
+
+do
+    local pen, _, device = fresh()
+    local target = A.candidate(F.base)
+    local legacy = F.job("animal_water", 2, 2, target)
+    local farmer = F.actor("farmer", 2, 3)
+    local function unavailable(label)
+        legacy.missingTargetChecks = 1
+        local worked, why = SC.FarmWork.update(farmer, {}, legacy, {})
+        check(not worked and why == "animal_device_unavailable" and not legacy.missingTargetChecks,
+            label .. " cannot confirm a device miss: " .. tostring(why))
+    end
+    local reach = SC.BaseLife.withinWorkReach
+    SC.BaseLife.withinWorkReach = function(point) return point ~= device and reach(point) end
+    unavailable("A live trough outside work reach")
+    SC.BaseLife.withinWorkReach = reach
+    local index = device.getObjectIndex
+    device.getObjectIndex = function() return nil end
+    unavailable("An unreadable device index")
+    device.getObjectIndex = index
+
+    local troughs = pen.troughs
+    local function incomplete(label)
+        local _, why = A.candidate(F.base)
+        check(why == "animal_audit_incomplete", label .. " invalidates the device census")
+        local worked, detail = SC.FarmWork.update(farmer, {}, legacy, {})
+        check(not worked and detail == "animal_zone_unavailable", label .. " keeps the old trough job")
+    end
+    pen.troughs = { size = function() return nil end }
+    incomplete("An unreadable trough count")
+    pen.troughs = { size = function() return 1 end, get = function() return nil end }
+    incomplete("An unreadable trough entry")
+    pen.troughs = troughs
+    local hutches = pen.getHutchs
+    pen.getHutchs = function() return { { getHutch = function() return nil end } } end
+    incomplete("An unresolved hutch")
+    pen.getHutchs = hutches
+
+    A.candidate(F.base)
+    local life = SC.BaseLife
+    local describe, resolve = life.describeObject, life.resolveObject
+    life.describeObject, life.resolveObject = F.realBaseLife.describeObject, F.realBaseLife.resolveObject
+    device.data = {}
+    function device:getModData() return self.data end
+    device.square.objects = { device }
+    A.pinDevice(legacy.target)
+    check(legacy.target.deviceRef and legacy.target.deviceRef.objectId == device.data.LF_BaseObjectId,
+        "newly marked devices pin the square object's identity")
+    SC.BaseLife.withinWorkReach = function(point) return point ~= device and reach(point) end
+    unavailable("A pinned trough outside work reach")
+    SC.BaseLife.withinWorkReach = reach
+    local replacement = setmetatable({ data = {} }, { __index = device })
+    pen.troughs, device.square.objects = { replacement, device.feeder }, { replacement }
+    A.candidate(F.base)
+    local worked, why = SC.FarmWork.update(farmer, {}, legacy, {})
+    check(not worked and why == "camp_job_target_gone",
+        "same-tile replacement cannot inherit the pinned trough job")
+    life.describeObject, life.resolveObject = describe, resolve
+end
+
 fresh(2, 1)
 F.base.zones[1].x2 = 2
 candidate=A.candidate(F.base)

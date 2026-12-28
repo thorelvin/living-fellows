@@ -402,7 +402,6 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Client 'SCAnimalWork.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'camp_job_retry_reasons.txt'),
-    (Join-Path $Gameplay 'camp_job_retry_gaps.txt'),
     (Join-Path $Gameplay 'camp_job_retry_harness.lua')) }
 
 @{ Name = 'chef-cooking-and-retirement'; Files = @(Get-ScGameplayFiles) + @(
@@ -471,6 +470,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCVehicleRefuel.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCGeneratorRefuel.lua'),
     (Join-Path $Client 'SCExpeditionFuel.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
@@ -833,6 +833,7 @@ foreach ($campJobMatrix in @('restore', 'zone', 'visual')) {
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCGeneratorRefuel.lua'),
     (Join-Path $Core 'generator_refuel_harness.lua')) }

@@ -1073,26 +1073,74 @@ do
     makeTree(sq(3, 2), 10)
     local order = start(ctx, { operation = "fell_trees", zoneId = ctx.lumber.id, requested = 1,
         settings = { haulLogs = false } })
+    order.attempts = 7
     local _, reason = tick(ctx)
     check(reason == "missing_tool:choptree"
         and SC.BaseLife.productionOrder(order.id).state == "blocked",
         "a missing axe blocks with a readable reason: " .. tostring(reason))
+    local retryAt = order.retryAt
+    check(order.attempts == 7 and retryAt - SC_TEST_CLOCK == 60000
+        and SC.BaseLife.jobFor(ctx.id) == nil,
+        "a blocked production order waits one minute and releases its worker")
+    tick(ctx, nil, nil, 59999)
+    check(SC.BaseLife.productionOrder(order.id).state == "blocked",
+        "a blocked order is ineligible until its deadline")
+    local actorSquare = ctx.actor:getSquare()
+    local _, stillMissing = tick(ctx, nil, nil, 1)
+    check(stillMissing == reason and order.attempts == 7 and order.retryAt - SC_TEST_CLOCK == 60000
+        and ctx.actor:getSquare() == actorSquare,
+        "the due empty-shelf check preserves the failure history without sending the worker to storage")
     local axe = makeItem("Base.Axe", { tags = { choptree = true } })
     ctx.toolsObject.container:AddItem(axe)
-    tick(ctx, nil, nil, 11000)
-    check(SC.BaseLife.productionOrder(order.id).state == "blocked",
-        "a blocked order honours its bounded retry cadence")
+    tick(ctx, nil, nil, 60000)
     for _ = 1, 4 do
         tick(ctx, nil, nil, 21000)
         if axe.container == ctx.actor.inventory then break end
     end
     check(axe.container == ctx.actor.inventory,
         "the axe is fetched through the verified storage withdrawal")
+    check(SC.BaseLife.blockProductionOrder(order.id, "production_test_failure")
+        and order.retryAt - SC_TEST_CLOCK == 480000, "the next failure resumes the saved backoff")
+    check(SC.BaseLife.recordProductionProgress(order.id, 1), "record verified production progress")
+    check(SC.BaseLife.blockProductionOrder(order.id, "production_test_failure")
+        and order.retryAt - SC_TEST_CLOCK == 60000, "verified production progress resets the interval")
 end
 
 -- ---------------------------------------------------------------------------
 -- Lumber areas outside the camp: bounded reach band, admission, night pause
 -- ---------------------------------------------------------------------------
+
+do
+    local ctx = setup()
+    local accepted, order = SC.BaseLife.createGatherOrder({
+        material = "logs", zoneId = ctx.lumber.id, destinationStorageId = ctx.logs.id,
+        requested = 2, workers = { ctx.id },
+    })
+    check(accepted and order.state == "running", "gathering order starts")
+    local nextCandidate = SC.GatherWork.nextCandidate
+    local scans, reason = 0, "gather_area_empty"
+    order.attempts = 5
+    SC.GatherWork.nextCandidate = function()
+        scans = scans + 1
+        return nil, reason, true
+    end
+    tick(ctx)
+    check(scans == 1 and order.state == "blocked" and order.retryAt - SC_TEST_CLOCK == 60000
+        and order.attempts == 5 and SC.BaseLife.jobFor(ctx.id) == nil,
+        "empty gather area schedules a check and frees its worker")
+    tick(ctx, nil, nil, 59999)
+    check(scans == 1, "gathering waits for its order deadline")
+    tick(ctx, nil, nil, 1)
+    check(scans == 2 and order.retryAt - SC_TEST_CLOCK == 60000 and order.attempts == 5,
+        "a due gathering order rechecks an empty area each minute")
+    reason = "gather_candidates_exhausted"
+    check(SC.BaseLife.changeGatherDestination(order.id, ctx.planks.id),
+        "edit the blocked gathering destination")
+    tick(ctx)
+    SC.GatherWork.nextCandidate = nextCandidate
+    check(scans == 3 and order.retryAt - SC_TEST_CLOCK == 360000 and order.attempts == 6,
+        "an edited gathering order tries immediately and preserves its failure count")
+end
 
 local function outsideLumber(ctx)
     for x = 7, 42 do
@@ -1278,7 +1326,7 @@ do
             and SC.BaseLife.productionCounters().treesFelled == 0,
         "camp scheduling does not start outdoor felling at night")
     hour = 9
-    tick(ctx, nil, nil, 31000)
+    tick(ctx, nil, nil, order.retryAt - SC_TEST_CLOCK)
     getGameTime = previousGameTime
     check(SC.NativeActions.workKind(ctx.actor) == "chop_tree", "felling resumes in daylight")
 end
@@ -3053,15 +3101,60 @@ do
     check(spreadReason == "fire_spread" and SC.BaseLife.productionOrder(order.id).state == "blocked",
         "fire beyond the pyre stops the order: " .. tostring(spreadReason))
     check(spoke("burn.fire_spread"), "the worker shouts a fire warning")
-    tick(ctx, nil, nil, 31000)
-    tick(ctx, nil, nil, 31000)
+    sq(21, 1).fire = false
+    local firstCheck = order.retryAt
+    tick(ctx, nil, nil, firstCheck - SC_TEST_CLOCK)
     check(SC.BaseLife.productionOrder(order.id).state == "blocked"
-        and SC.BaseLife.productionOrder(order.id).blocker == "fire_spread",
-        "a spreading fire never re-opens the order on its own")
+        and SC.BaseLife.productionOrder(order.id).blocker == "fire_spread"
+        and order.retryAt == firstCheck + 60000 and order.attempts == 0 and current(ctx.actor) == nil,
+        "a timed retry cannot relight an extinguished pyre while fire still burns outside it")
     sq(26, 1).fire, sq(21, 1).fire = false, false
-    check(SC.BaseLife.retryProductionOrder(order.id) == true
-        and SC.BaseLife.productionOrder(order.id).state == "running",
-        "the player's Retry re-opens it")
+    local function stillBlocked(label)
+        local due = order.retryAt
+        tick(ctx, nil, nil, due - SC_TEST_CLOCK)
+        check(order.state == "blocked" and order.blocker == "fire_spread" and order.retryAt == due + 60000
+            and order.attempts == 0 and current(ctx.actor) == nil, label .. " keeps the pyre paused")
+    end
+    local edgeKey = squareKey(26, 6, 0)
+    local edge = squares[edgeKey]
+    squares[edgeKey] = nil
+    stillBlocked("An unloaded corner of the fire check")
+    squares[edgeKey] = edge
+    local read = edge.haveFire
+    edge.haveFire = function() return nil end
+    stillBlocked("An unreadable fire state at the outer edge")
+    edge.haveFire = read
+    sq(23, 1).fire = true
+    check(SC.Production._voiceForTests().fireSpread(pyre) == false,
+        "the ongoing fire watch keeps its configured alarm margin")
+    stillBlocked("A fire one tile outside the marked pyre")
+    sq(23, 1).fire, sq(27, 1).fire = false, true
+    tick(ctx, nil, nil, order.retryAt - SC_TEST_CLOCK)
+    check(order.blocker ~= "fire_spread", "the next timed retry reopens a clear pyre within the bounded area")
+end
+
+do
+    local ctx = setup()
+    local pyre = outsidePyre()
+    ctx.actor.inventory:AddItem(makeLighter())
+    ctx.actor.inventory:AddItem(makePetrol(1))
+    makeBody(sq(21, 1))
+    local order = start(ctx, { operation = "burn_bodies", zoneId = pyre.id, requested = 1 })
+    local edge = sq(26, 1)
+    local read = edge.haveFire
+    edge.haveFire = function() return nil end
+    tick(ctx)
+    check(order.state == "blocked" and order.blocker == "pyre_unsafe:area_unloaded"
+        and current(ctx.actor) == nil, "an unreadable fire check prevents a fresh ignition")
+    edge.haveFire = read
+    sq(23, 1).fire = true
+    tick(ctx, nil, nil, order.retryAt - SC_TEST_CLOCK)
+    check(order.state == "blocked" and order.blocker == "fire_spread"
+        and current(ctx.actor) == nil, "returning from another blocker cannot bypass the fire check")
+    sq(23, 1).fire = false
+    local _, why = tick(ctx, nil, nil, order.retryAt - SC_TEST_CLOCK)
+    check(why == "production_burning" and current(ctx.actor) ~= nil,
+        "a fully observed clear pyre can light again: " .. tostring(why))
 end
 
 do
@@ -3321,9 +3414,61 @@ do
     next = savedNext
     descriptor.update = originalUpdate
     check(called == true and handled == true and reason == "production_tool_return_pending"
-            and SC.BaseLife.productionOrder(order.id).state == "running",
-        "a terminal block with a borrowed tool schedules its return without next(): "
+            and SC.BaseLife.productionOrder(order.id).state == "blocked",
+        "a terminal block schedules the borrowed tool return without reopening the order: "
             .. tostring(handled) .. " " .. tostring(reason))
+end
+
+-- The order runs out of logs after the first worker borrows a real saw.
+-- The second worker has a separate saw and would otherwise start at once.
+for _, offDuty in ipairs({ false, true }) do
+    local ctx = setup({ workers = 2 })
+    local other = ctx.actors[2]
+    local otherId = other.modData.SC_Id
+    local saw = makeItem("Base.Saw", { tags = { saw = true } })
+    ctx.toolsObject.container:AddItem(saw)
+    other.inventory:AddItem(makeItem("Base.Saw", { tags = { saw = true } }))
+    local order = start(ctx, { operation = "saw_planks", sourceStorageId = ctx.logs.id,
+        destinationStorageId = ctx.planks.id, requested = 3, workers = { ctx.id, otherId } })
+    order.attempts = 3
+    local returning = tickUntil(ctx, function(value) return value == "production_tool_return_pending" end, 12)
+    local borrower = SC.BaseLife.jobFor(ctx.id)
+    check(returning and borrower and borrower.target.toolReturnOnly
+        and order.blocker == "no_logs_in_storage" and saw.container == ctx.actor.inventory
+        and SC.Production.toolReserved(saw), "the blocked sawyer retains a physical return after an empty shelf")
+    local log = makeItem("Base.Log")
+    ctx.logsObject.container:AddItem(log)
+    check(SC.BaseLife.noteWorkAccessChanged(ctx.logs), "restocking advances this saw order's deadline")
+    local function waitForReturn(label)
+        tick(ctx, nil, other, math.max(1000, order.retryAt - SC_TEST_CLOCK))
+        check(order.state == "blocked" and order.blocker == "no_logs_in_storage"
+            and order.attempts == 3 and order.retryAt == SC_TEST_CLOCK + 60000
+            and not SC.BaseLife.jobFor(otherId) and log.container == ctx.logsObject.container
+            and SC.Production.toolReserved(saw) and current(other) == nil,
+            label .. " keeps the other sawyer free until the exact tool returns")
+    end
+    waitForReturn("An expedited retry")
+    local saved = SC.BaseLife.export()
+    SC.BaseWork.reset()
+    SC.Production.reset()
+    check(SC.BaseLife.restore(saved), "the outstanding return survives a work reset and reload")
+    order = SC.BaseLife.productionOrder(order.id)
+    waitForReturn("A restored retry")
+    if offDuty then
+        check(SC.BaseLife.setDuty(ctx.id, false), "the player can take the borrower off duty")
+    else
+        for _ = 1, 10 do
+            tick(ctx)
+            if saw.container == ctx.toolsObject.container then break end
+        end
+        check(saw.container == ctx.toolsObject.container and not SC.Production.toolReserved(saw)
+            and order.state == "blocked" and not SC.BaseLife.jobFor(ctx.id),
+            "the borrower can repay the exact saw during the order wait")
+    end
+    tick(ctx, nil, other, order.retryAt - SC_TEST_CLOCK)
+    check(order.state == "running" and not order.blocker and SC.BaseLife.jobFor(otherId)
+        and (not offDuty or saw.container == ctx.actor.inventory and SC.Production.toolReserved(saw)),
+        "a settled or off-duty return permits independent work without losing custody")
 end
 
 do
@@ -4752,13 +4897,20 @@ do
 
     local accepted, plan = SC.BaseLife.enqueueBarricadePlan(window, "same")
     check(accepted == true, "a barricade plan queues: " .. tostring(plan))
-    SC.BaseLife.blockJob(plan.id, nil, "barricade_target_gone")
-    local blockedPlan = SC.BaseLife.job(plan.id)
-    check(SC.BaseLife.jobParked(blockedPlan) and not SC.BaseLife.jobAutoRetry(blockedPlan),
-        "a window that is gone stops pulling workers off other jobs")
-    SC.BaseLife.blockJob(plan.id, nil, "barricade_target_unloaded")
-    check(SC.BaseLife.jobAutoRetry(SC.BaseLife.job(plan.id)),
-        "an unloaded window is retried once its tile can load again")
+    windowSquare.objects = {}
+    local _, absent = SC.BaseWork.reconcileBarricadeJob(plan, nil)
+    check(absent == "barricade_target_gone" and SC.BaseLife.blockJob(plan.id, nil, absent)
+        and SC.BaseLife.job(plan.id), "one loaded miss retains the barricade job")
+    squares[squareKey(3, -3, 0)] = nil
+    local _, waiting = SC.BaseWork.reconcileBarricadeJob(plan, nil)
+    check(waiting == "barricade_target_unloaded" and SC.BaseLife.blockJob(plan.id, nil, waiting)
+        and SC.BaseLife.jobAutoRetry(plan), "an unloaded square waits and clears the earlier miss")
+    squares[squareKey(3, -3, 0)] = windowSquare
+    local _, missing = SC.BaseWork.reconcileBarricadeJob(plan, nil)
+    check(SC.BaseLife.blockJob(plan.id, nil, missing) and SC.BaseLife.job(plan.id),
+        "one loaded miss after streaming out still retains the job")
+    check(SC.BaseLife.blockJob(plan.id, nil, missing) and SC.BaseLife.job(plan.id) == nil,
+        "a second consecutive loaded miss removes the barricade job")
 end
 
 -- ---------------------------------------------------------------------------
@@ -5031,8 +5183,7 @@ end
             .. tostring(reason) .. "/" .. tostring(saved and saved.blocker))
 end)()
 
--- Recover one old parked route once; repeated loads and unrelated stock
--- mutations do not restart expensive failures or discard exact floor cargo.
+-- Reload, unrelated stock changes and local access edits preserve exact cargo.
 do
     local ctx = setup()
     SC.BaseLife.beginZone("sorting_floor", sq(5, 5))
@@ -5044,33 +5195,18 @@ do
         target = { zoneId = zone.id, x = 5, y = 5, z = 0,
             floorCargo = { zoneId = zone.id, itemId = cargo.nativeId, x = 5, y = 5, z = 0 } } })
     job.state, job.blocker, job.attempts = "blocked", "movement_rejected", 6
-    local claim = job.target.floorCargo
-    check(queued and SC.BaseLife.auditJobRecovery() == true and job.state == "pending"
-            and job.target.floorCargo == claim and job.assignedId == ctx.id,
-        "one legacy recovery rearms the route without changing cargo or worker")
-    SC.BaseLife.blockJob(job.id, nil, "movement_rejected")
-    check(SC.BaseLife.jobParked(job) and job.attempts == 6,
-        "one failed recovery parks immediately rather than starting six more attempts")
-    local exported = SC.BaseLife.export()
-    check(SC.BaseLife.restore(exported), "the saved recovery generation restores")
+    check(queued and SC.BaseLife.restore(SC.BaseLife.export()), "the legacy parked route loads")
     job = SC.BaseLife.job(job.id)
+    local deadline = job.retryAt
+    check(deadline > SC_TEST_CLOCK and not SC.BaseLife.jobParked(job)
+        and job.target.floorCargo.itemId == cargo.nativeId and job.assignedId == ctx.id,
+        "migration schedules the same exact route and cargo")
     SC.BaseLife.noteWorkOwnershipMutation()
-    check(SC.BaseLife.auditJobRecovery() == false and job.state == "blocked"
-            and job.target.floorCargo.itemId == cargo.nativeId and job.assignedId == ctx.id,
-        "reload and unrelated inventory work do not revive a parked route")
     check(SC.BaseLife.noteWorkAccessChanged({ x = -11, y = -11, z = 0 }) == false
-            and SC.BaseLife.auditJobRecovery() == false,
-        "a remote access change leaves this route parked")
-    check(SC.BaseLife.noteWorkAccessChanged(sq(5, 5)) == true,
-        "changing the failed destination grants one new opportunity")
-    local unloaded = sq(5, 5)
-    squares[squareKey(5, 5, 0)] = nil
-    check(SC.BaseLife.auditJobRecovery() == false and job.state == "blocked",
-        "a queued recovery waits while its source square is unloaded")
-    squares[squareKey(5, 5, 0)] = unloaded
-    check(SC.BaseLife.auditJobRecovery() == true and job.state == "pending"
-            and job.target.floorCargo.itemId == cargo.nativeId,
-        "a relevant loaded access change rearms the same exact receipt")
+        and job.retryAt == deadline, "unrelated changes keep the scheduled deadline")
+    check(SC.BaseLife.noteWorkAccessChanged(sq(5, 5)) == true
+        and job.retryAt == SC_TEST_CLOCK and job.target.floorCargo.itemId == cargo.nativeId,
+        "a local access edit wakes the same receipt")
 end
 
 -- Search every bounded slice before saying a tool is missing. Axes can

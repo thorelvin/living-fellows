@@ -23,6 +23,10 @@ local private={care=true,care_check=true,comfort=true,worth=true,remember=true,c
     recall=true,notes=true,whoami=true,session_kindness=true,session_role=true,chat_grief=true}
 -- Intent changes must name the exact input and explain its replacement.
 local changes={
+    ["retry blocked jobs"]={intent="blocked",statusOnly=true,
+        reason="Camp retries are automatic. Show blocked work and the retry time."},
+    ["retry job job-1"]={intent="jobs",statusOnly=true,
+        reason="The old manual command now reads job status without proposing an action."},
     ["what do you mean"]={intent="fallback",reason="No previous reply to explain; the old food intent was spurious."},
     ["how much fuel does it have"]={intent="followup_clarify",reason="No antecedent; ask which generator or vehicle."},
     ["scan radio channels"]={intent="guide",reason="Explain the checked mounted-radio scanner instead of survival odds."},
@@ -38,8 +42,14 @@ for _,suite in ipairs({"rows","holdoutA","holdoutB","holdoutC"}) do
         local session=B.newSession({operator="Thor",random=function() return 1 end})
         local actual=B.parse(session,raw,world,{cache={}})
         if source=="existing" then
+            local allowed=changes[raw]
+            if allowed and allowed.statusOnly then
+                -- Even a return to the historical request intent is a regression.
+                assert(not allowed.seen and expected=="=request" and actual==allowed.intent,
+                    "expected one read-only camp status for "..raw)
+                allowed.seen=true
+            end
             if actual~=expected:sub(2) then
-                local allowed=changes[raw]
                 if not allowed or allowed.intent~=actual then
                     changed=changed+1
                     local public=not private[expected:sub(2)] and not private[actual]
@@ -87,6 +97,9 @@ for _,suite in ipairs({"rows","holdoutA","holdoutB","holdoutC"}) do
     for id,s in pairs(stats) do
         if s.fit<s.n then print(string.format("EMMA_CORPUS_INTENT %s %s %d/%d wrong=%d",suite,id,s.fit,s.n,s.wrong)) end
     end
+end
+for input,change in pairs(changes) do
+    if change.statusOnly then assert(change.seen,"missing camp command example: "..input) end
 end
 SC_TEST_REPORT=(SC_TEST_REPORT or "").."\n"..table.concat(summary,"\n")
 assert(#failed==0,"EMMA corpus thresholds failed: "..table.concat(failed,", ").."\n"..table.concat(diagnostics,"\n"))

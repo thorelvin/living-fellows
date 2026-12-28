@@ -281,11 +281,13 @@ function Gather.nextCandidate(order, actor)
 end
 
 local function cancelVisual(actor, reason)
-    actorVisuals[actor] = nil
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function" then
-        SC.Call.checked("gather-work", "cancel-visual",
+        local called, settled, why = SC.Call.checked("gather-work", "cancel-visual",
             SC.NativeActions.cancelVisual, actor, reason or "gather_cancelled")
+        if not called or settled == false then return false, why or settled end
     end
+    actorVisuals[actor] = nil
+    return true
 end
 
 local function runVisual(actor, receipt, kind, context)
@@ -533,10 +535,16 @@ function Gather.update(actor, state, job)
     if order.state == "cancelled" or order.state == "completed" then
         return false, "gather_order_" .. order.state, true
     end
-    if order.state == "blocked" and (job.state ~= "blocked" or job.retryAt <= now()) then
-        order.state, order.blocker, order.updatedAt = "running", nil, now()
+    if order.state == "blocked" and (tonumber(order.retryAt) or 0) <= now()
+        and (job.state ~= "blocked" or job.retryAt <= now()) then
+        local resumed, reason = SC.BaseLife.retryGatherOrder(order.id)
+        if not resumed then SC.BaseLife.blockGatherOrder(order.id, reason) end
     end
-    if order.state ~= "running" then return false, order.blocker or "gather_blocked", false end
+    if order.state ~= "running" then
+        local released, why = Gather.cancelActor(actor, order.blocker or "gather_blocked")
+        if released ~= true then return true, why end
+        return false, order.blocker or "gather_blocked", true
+    end
 
     local id = actorId(actor)
     local permitted = false
@@ -556,7 +564,9 @@ function Gather.update(actor, state, job)
             return updateCarried(actor, order, receipt)
         end
         if receipt.phase == "quarantined" then
-            return false, receipt.blocker or "work_receipt_quarantined", true
+            local reason = receipt.blocker or "work_receipt_quarantined"
+            SC.BaseLife.blockGatherOrder(order.id, reason)
+            return false, reason, true
         end
     end
 
@@ -584,8 +594,8 @@ function Gather.retryOrder(orderId)
 end
 
 function Gather.cancelActor(actor, reason)
-    cancelVisual(actor, reason)
-    actorVisuals[actor] = nil
+    local released, why = cancelVisual(actor, reason)
+    if released ~= true then return false, why end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
         SC.Call.checkedUnless("gather-work", "cancel-gather-path", false,
             SC.Navigation.cancel, actor, reason or "gather_cancelled")

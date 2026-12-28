@@ -1596,13 +1596,9 @@ function BaseWork.reconcileBuildJob(job, actorId)
     return false, "build_not_present"
 end
 
--- Only an unloaded tile can come back by waiting. A loaded tile without the object
--- means the window or door is gone or was replaced, and retrying cannot change that.
 local function barricadeTargetObject(job)
-    local object, reason = SC.BaseLife.resolveObject(job.target)
-    if object then return object end
-    return nil, reason == "object_square_unloaded"
-        and "barricade_target_unloaded" or "barricade_target_gone"
+    return SC.CampJobs.resolveJobObject(job, job.target,
+        "barricade_target_unloaded", "barricade_target_gone")
 end
 
 function BaseWork.reconcileBarricadeJob(job, actorId)
@@ -2471,7 +2467,7 @@ end
 function BaseWork.updateBarricadeJob(actor, _, job)
     local alreadyFull = BaseWork.reconcileBarricadeJob(job, actorId(actor))
     if alreadyFull == true then return true, "barricade_already_full" end
-    if type(job.target) ~= "table" then return false, "barricade_target_gone", true end
+    if type(job.target) ~= "table" then return false, "barricade_target_unloaded", true end
     local object, targetReason = barricadeTargetObject(job)
     if not object then return false, targetReason, true end
     if not SC.Commands or type(SC.Commands.issue) ~= "function" then
@@ -2571,12 +2567,12 @@ function BaseWork.updateCleaningJob(actor, state, job, player, runtime)
     if state.cleanFailureReason then return abort(state.cleanFailureReason) end
     local target = type(job.target) == "table" and U().gridSquare(
         job.target.x, job.target.y, job.target.z) or nil
-    local stained = target and select(1, U().call(target, "haveStains")) == true
+    local stained, stainRead = U().call(target, "haveStains")
     local nativeActive = SC.NativeActions
         and type(SC.NativeActions.isWorkActive) == "function"
         and SC.NativeActions.isWorkActive(actor) == true
     local quiet = SC.Downtime and SC.Downtime.peek and SC.Downtime.peek(actor) or nil
-    if not stained and not nativeActive then
+    if stainRead and stained == false and not nativeActive then
         if quiet and quiet.active and quiet.active.kind == "clean_base" then
             -- Native completion removes the stain before Downtime has settled
             -- its action owner and restored the worker's hands. Finish that
@@ -2593,13 +2589,12 @@ function BaseWork.updateCleaningJob(actor, state, job, player, runtime)
             return returned == nil, returnReason or "cleaning_return_pending",
                 returned == false
         end
-        if not target then return abort("cleaning_target_unavailable") end
         SC.BaseLife.completeJob(job.id, actorId(actor),
             state.cleanStartedAt and "cleaned" or "already_clean")
         state.cleanStartedAt = nil
         return true, "cleaned", false, true
     end
-    if not target then return abort("cleaning_target_unavailable") end
+    if not stainRead then return abort("cleaning_target_unavailable") end
     if not SC.Downtime or type(SC.Downtime.update) ~= "function" then
         return abort("cleaning_unavailable")
     end
@@ -3519,13 +3514,7 @@ function BaseWork.update(actor, player, runtime)
                 return true, why or "floor_visual_release_pending"
             end
         end
-        if entry and entry.unstartedCraft
-            and not job.target.settle and not job.target.started then
-            local cancelled, why = SC.BaseLife.cancelJob(job.id)
-            if cancelled then state.jobId = nil end
-            return true, why or reason
-        end
-        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, SC.BaseLife.REQUESTED_RETRY)
+        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason)
         if not blocked and entry and entry.pauseOnBlock then
             if blockReason ~= "camp_job_changed_during_pause" then
                 SC.BaseLife.touchJob(job.id, id)

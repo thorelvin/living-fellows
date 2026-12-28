@@ -852,8 +852,9 @@ Vehicle and fuel receipts wait for their registered owners when recovery is unav
 
 Active field, farm, cooking, dressings, floor sorting and medical work waits for the owner that can recover its claim.
 
-Full sorting destinations retry after 30 seconds unless the configured or requested delay is longer.
-That 30-second rule covers every job type, and other shared rules answer some reasons before any per-type table. A per-type retry entry must therefore name a reason no shared rule answers first. The job-type matrix sets each entry to a probe value and fails if the computed delay ignores it.
+The shared camp retry rules give missing prerequisites a one-minute recheck and keep the prior failure count. Failed attempts add a minute each time up to ten minutes. Confirmed progress resets the count. A floor sorter runs a bounded source and capacity probe before claiming more work.
+
+Camp work owners report an exact target miss only after a conclusive read. Two consecutive misses invoke ordinary cancellation and custody settlement before the job leaves the queue.
 
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
@@ -893,32 +894,22 @@ The add-on planner enqueues namespaced kinds from its sealed registry. Those job
 
 ### Camp job retries
 
-`SCCampJobs.RETRY_RULES` declares precedence for each retry decision. The
-first applicable rule in that phase wins. The phases keep delay selection,
-automatic eligibility, and player review independent so they can describe
-different outcomes for the same failure. Owner hooks inspect saved work only
-where that phase needs them.
+`SCBaseLife` schedules ordinary failures at one-minute increments up to ten
+minutes, using the wall-clock milliseconds from `SCGameplayUtil.nowMs`.
+Verified deposits, build stages and order progress reset the count. The
+camp job registry keeps three short crowd pauses. A blocked order owns its
+deadline. An add-on may set a fixed `retryMs` in its job definition.
+Otherwise it uses the camp schedule. A third consecutive failed attempt
+ends the add-on job in either case.
+Claiming accepts one timed retry per runtime frame and spaces admissions by
+at least 100 ms, including when several deadlines pass while the game is
+paused. Busy or unavailable owners still gate their own work.
 
-`baseJobRetryMs` sets the default first delay (10 seconds).
-`baseJobRetryMaxMs` caps ordinary backoff (10 minutes).
-`baseJobParkAfterFailures` sets the ordinary parking threshold (six failures).
-`baseJobBlockedRetryMs` sets the minimum delay for a parked job that can
-still retry automatically (three minutes). A type rule or outstanding native
-action may use a different delay.
-
-A parked job has exhausted its normal attempts or is waiting for an owner or
-review. It is automatically claimable only if its policy allows automatic
-retry and the saved delay is due. Camp status and EMMA describe eligibility
-and the remaining delay from the same rules. An actual work-access change
-can rearm a navigation failure. Orders keep ownership of their own retry
-decisions, and preservation keeps automatic retries outside Review.
-Manual Retry can refuse a missing owner or settle a batch in review through
-cancellation.
-
-Uncertain standalone camp crafting, forage and trap-supply failures use
-ordinary parking with at least their usual one-minute delay between
-attempts. Only Trap jobs use the trap retry table to classify an otherwise
-unhandled field result.
+An existing access-change notification can advance a related deadline.
+Older blocked rows without a saved deadline from this policy are staggered
+on load. Barricades use the existing loaded-square identity lookup.
+Two consecutive complete misses send the job through normal cancellation
+settlement. Uncertainty and incomplete lookups cannot count as a miss.
 
 ## Core boundaries
 

@@ -187,7 +187,7 @@ local ordinary,ordinaryWhy=A.candidate(F.base)
 check(ordinary and ordinary.operation=="animal_milk" and not ordinary.urgent,
     "ordinary milk job can wait below welfare threshold: op="..tostring(ordinary and ordinary.operation).." reason="..tostring(ordinaryWhy))
 local queued=F.job("animal_milk",2,2,ordinary) queued.priority=3
-queued.state,queued.blocker,queued.retryAt="blocked","animal_milk_food_storage_missing",F.clock+180000
+queued.state,queued.blocker,queued.retryAt="blocked","animal_milk_food_storage_missing",F.clock+60000
 data.quantity=8
 check(A.candidate(F.base)==nil and queued.priority==5 and queued.target.urgent and queued.retryAt==F.clock,
     "a waiting milk job upgrades at the live welfare threshold and reconsiders full storage without creating a duplicate")
@@ -289,12 +289,41 @@ check(A.milkDestination(deliveryActor,bucket)==nil,"full stores do not masquerad
 local moved,why=A.deliverMilk(deliveryActor,{},job,deliveryState)
 check(not moved and why=="animal_milk_food_storage_missing" and bucket:getContainer()==deliveryActor.inventory,
     "ordinary full storage preserves the exact carried container")
+do
+    -- Drive the actual milk delivery blocker through a leased camp job.
+    local fixture,life=SC.BaseLife,F.realBaseLife
+    SC.BaseLife=life
+    life.reset()
+    local owner=deliveryActor.id
+    check(life.create(F.square(4,4),"Milk camp") and life.assign(owner,"farmer",true),
+        "create a camp for the milk retry")
+    local added,row=life.enqueueJob({type="farm",target=job.target,assignedId=owner})
+    check(added and life.claimJob(owner)==row,"the farmer leases the milk job")
+    row.attempts=7
+    check(life.blockJob(row.id,owner,why) and row.state=="blocked" and row.reservedBy==nil
+        and row.blocker==why and row.attempts==7 and row.retryAt==F.clock+60000
+        and not life.jobRetryDue(row,F.clock+59999) and life.jobRetryDue(row,F.clock+60000),
+        "full milk storage releases the worker for one minute without adding a failure")
+    life.reset()
+    SC.BaseLife=fixture
+    check(bucket:getContainer()==deliveryActor.inventory and SC.FarmWork.isItemProtected(bucket),
+        "the storage wait keeps the exact milk vessel protected")
+end
 receipt.milk.urgent=true
 moved,why=A.deliverMilk(deliveryActor,{},job,deliveryState)
 check(not moved and bucket:getContainer()==sourceItems and receipt.phase=="recovery"
     and receipt.milk.staged and SC.FarmWork.isItemProtected(bucket),
     "urgent milk is physically staged and protected in its exact Farming source")
-check(A.retryDelay(job,"animal_milk_food_storage_missing")==180000,"full storage retries after three minutes")
+check(A.retryDelay(job,"animal_milk_food_storage_missing")==60000,"full milk storage uses the shared minute")
+for _,spec in ipairs({{"animal_manure","animal_manure_storage_missing"},
+    {"animal_manure_move","animal_manure_capacity"},{"animal_shear","animal_wool_storage_missing"},
+    {"animal_shear","animal_shear_tool_unavailable"},{"animal_milk","animal_milk_container_unavailable"}}) do
+    local animalJob={type="farm",target={operation=spec[1]}}
+    local _,delay=SC.CampJobs.matchRetryRule("blockOverride",animalJob,spec[2])
+    check(delay==60000,"animal prerequisite uses the shared minute for "..spec[2])
+end
+check(A.retryDelay({type="farm",target={operation="animal_manure"}},"animal_manure_changed")==nil,
+    "a changed manure item does not invent a prerequisite delay")
 -- Rebuild only runtime state: the actual item and its fluid are not recreated.
 local state={}
 moved,why=A.updateMilk(deliveryActor,{},job,{},state)

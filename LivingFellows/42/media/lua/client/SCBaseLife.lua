@@ -262,6 +262,46 @@ local function now()
     return utility and utility.nowMs and utility.nowMs() or math.floor(os.clock() * 1000)
 end
 
+local DYNAMIC_BLOCK_LIMIT = 4
+
+-- Only the definition owner can set a fixed delay. Stock jobs use the
+-- shared schedule even when their policy has a transient delay hint.
+function operations.addonRetryDelay(job)
+    if SC.CampJobs.isAddonKind(job.type) then
+        return SC.CampJobs.definition(job.type).defaultRetryMs
+    end
+end
+
+-- Retry deadlines use the same wall clock as camp work leases. Admission also
+-- limits overdue work after a pause or a burst of failures.
+function operations.scheduleWorkRetry(row, reason, policyJob)
+    local waiting = SC.CampJobs.matchRetryRule("waiting", policyJob or row, reason)
+    local step = U().config("baseJobRetryStepMs")
+    local maximum = U().config("baseJobRetryMaxMs")
+    local wait
+    local crowd = SC.CampJobs.matchRetryRule("crowd", policyJob or row, reason)
+    if waiting then
+        wait = waiting.delayMs
+    else
+        row.dynamicBlocks = crowd and math.min(DYNAMIC_BLOCK_LIMIT, (row.dynamicBlocks or 0) + 1) or nil
+        if crowd and row.dynamicBlocks < DYNAMIC_BLOCK_LIMIT then
+            wait = crowd.delayMs
+        else
+            row.attempts = math.min(math.ceil(maximum / step), (row.attempts or 0) + 1)
+            wait = math.min(maximum, step * row.attempts)
+        end
+    end
+    row.retryAt = now() + (operations.addonRetryDelay(policyJob or row) or wait)
+    row.retryScheduled = true
+end
+
+function operations.retryAdmission(current)
+    local frame = SC.Runtime and SC.Runtime.frameSerial and SC.Runtime.frameSerial()
+    return (type(isGamePaused) ~= "function" or not isGamePaused())
+        and current >= (operations.nextRetryAdmission or 0)
+        and (frame == nil or frame ~= operations.lastRetryFrame), frame
+end
+
 local function finite(value, fallback)
     value = tonumber(value)
     if value == nil or value ~= value or value == math.huge or value == -math.huge then
@@ -549,7 +589,6 @@ end
 
 -- After three short pauses, use the ordinary long retry interval until the
 -- route clears. This budget travels with the job across claims and reloads.
-local DYNAMIC_BLOCK_LIMIT = 4
 
 local function normalizeJob(source)
     if type(source) ~= "table" or not validId(source.id, "job:") then return nil end
@@ -604,6 +643,8 @@ local function normalizeJob(source)
             and cleanText(source.blocker, "blocked", 160) or nil,
         attempts = integer(source.attempts, 0, 0, 1000),
         dynamicBlocks = dynamicBlocks > 0 and dynamicBlocks or nil,
+        retryScheduled = source.retryScheduled == true or nil,
+        missingTargetChecks = integer(source.missingTargetChecks, 0, 0, 2),
         haulScanChanges = integer(source.haulScanChanges, 0, 0, 3),
         navigationRecovery = stableCopy(source.navigationRecovery, 3, { count = 32 }),
         fullAlertSpoken = source.fullAlertSpoken == true,
@@ -614,8 +655,8 @@ local function normalizeJob(source)
 end
 
 -- The maintenance audit once queued barricades with coordinates and no object
--- identity. Those can never resolve, and six failed tries park them for good, so
--- a saved one takes the identity of the target it was queued for and starts over.
+-- identity. A saved one takes the identity of the target it was queued for
+-- and starts over.
 -- With no such target left it can never run, and the caller drops it.
 function operations.adoptMaintenanceIdentity(job, targets)
     local target = job.target
@@ -681,6 +722,11 @@ local function normalizeWorkOrder(source)
         destinationZoneId = destinationZoneId,
         requested = requested,
         delivered = delivered,
+        attempts = integer(source.attempts, 0, 0, 1000),
+        dynamicBlocks = source.dynamicBlocks
+            and integer(source.dynamicBlocks, 0, 0, DYNAMIC_BLOCK_LIMIT) or nil,
+        retryAt = math.max(0, finite(source.retryAt, 0)),
+        retryScheduled = source.retryScheduled == true or nil,
         workers = workers,
         state = state,
         blocker = source.blocker ~= nil and cleanText(source.blocker, "blocked", 160) or nil,
@@ -885,6 +931,11 @@ local function normalizeProductionOrder(source)
         destinationZoneId = destinationZoneId,
         requested = requested,
         completed = completed,
+        attempts = integer(source.attempts, 0, 0, 1000),
+        dynamicBlocks = source.dynamicBlocks
+            and integer(source.dynamicBlocks, 0, 0, DYNAMIC_BLOCK_LIMIT) or nil,
+        retryAt = math.max(0, finite(source.retryAt, 0)),
+        retryScheduled = source.retryScheduled == true or nil,
         workers = workers,
         state = state,
         blocker = source.blocker ~= nil and cleanText(source.blocker, "blocked", 160) or nil,
@@ -3196,11 +3247,22 @@ function BaseLife.removeWorkReceipt(id)
     return true
 end
 
+function operations.wakeOrder(base, order, current)
+    order.retryAt = current
+    for _, job in ipairs(base.jobs) do
+        if job.state == "blocked" and job.target and job.target.orderId == order.id
+            and SC.CampJobs.definition(job.type).orderFamily then
+            job.retryAt = current
+        end
+    end
+end
+
 function BaseLife.blockGatherOrder(id, reason)
     local order = workOrderIn(activeBase(), id)
     if not order or orderIsTerminal(order) then return false, "unknown_work_order" end
     order.state, order.blocker, order.updatedAt = "blocked",
         cleanText(reason, "gather_blocked", 160), now()
+    operations.scheduleWorkRetry(order, order.blocker, { type = "gather_materials" })
     return true, order
 end
 
@@ -3398,10 +3460,16 @@ function BaseLife.changeGatherDestination(id, storageId)
     if not order or orderIsTerminal(order) then return false, "unknown_work_order" end
     local storage = gatheringStorage(base, storageId)
     if not storage then return false, "invalid_gather_destination" end
+    if storage.id == order.destinationStorageId then return true, order end
     if not BaseLife.resolveContainer(storage) then return false, "destination_storage_unloaded" end
     interruptGatherWorkers(order, "gather_destination_changed")
     order.destinationStorageId, order.destinationZoneId = storage.id, nil
-    order.updatedAt, order.blocker = now(), nil
+    order.updatedAt = now()
+    if order.state == "blocked" then
+        operations.wakeOrder(base, order, order.updatedAt)
+    else
+        order.blocker = nil
+    end
     for _, receipt in ipairs(workFor(base).receipts) do
         if receipt.orderId == id and not receiptIsTerminal(receipt) then
             receipt.destinationStorageId = storage.id
@@ -3473,6 +3541,7 @@ function BaseLife.accountGatherDelivery(orderId, receiptId)
     end
     receipt.accounted, receipt.updatedAt = true, now()
     order.delivered = math.min(order.requested, order.delivered + 1)
+    order.attempts, order.retryAt, order.dynamicBlocks = 0, 0, nil
     order.updatedAt, order.blocker = now(), nil
     if order.delivered >= order.requested then
         order.state, order.completedAt = "completed", now()
@@ -4451,8 +4520,7 @@ function BaseLife.blockProductionOrder(id, reason)
     if not order or orderIsTerminal(order) then return false, "unknown_production_order" end
     order.state, order.blocker, order.updatedAt = "blocked",
         cleanText(reason, "production_blocked", 160), now()
-    -- Runtime-only cadence: a restored blocked order re-checks at once.
-    order.retryAt = now() + math.max(1000, U().config("productionBlockedRetryMs"))
+    operations.scheduleWorkRetry(order, order.blocker, { type = "production" })
     bumpWorkConsistencyRevision()
     return true, order
 end
@@ -4591,7 +4659,10 @@ function BaseLife.recordProductionProgress(id, amount)
     local previous = order.completed
     order.completed = math.min(order.requested, order.completed + amount)
     order.updatedAt, order.blocker = now(), nil
-    if order.completed ~= previous then bumpWorkConsistencyRevision() end
+    if order.completed ~= previous then
+        order.attempts, order.retryAt, order.dynamicBlocks = 0, 0, nil
+        bumpWorkConsistencyRevision()
+    end
     return true, order
 end
 
@@ -5182,6 +5253,7 @@ function BaseLife.advanceBuildStage(id, actorId)
         return BaseLife.completeJob(id, actorId, "built")
     end
     job.stageIndex = job.stageIndex + 1
+    job.attempts, job.dynamicBlocks, job.missingTargetChecks = 0, nil, nil
     job.recipeId = stages[job.stageIndex]
     job.state, job.reservedBy, job.leaseUntil = "pending", nil, 0
     job.blocker, job.retryAt, job.updatedAt = nil, 0, now()
@@ -5605,6 +5677,8 @@ local function jobScore(actorId, job, settlementId)
         and SC.BaseWatch.isLeaderId(actorId)
         and BaseLife.outdoorJob(job) then return -math.huge end
     local policy = SC.CampJobs.definition(job.type)
+    if SC.CampJobs.matchRetryRule("radio", job, job.blocker, policy)
+        and not SC.CampJobs.radioUpdateAvailable() then return -math.huge end
     if policy.claimMethod then
         local claim, owner = SC.CampJobs.resolveMethod(policy.owner, policy.claimMethod, true)
         if (not owner and not claim) or not claim(job) then return -math.huge end
@@ -5629,11 +5703,8 @@ local function jobScore(actorId, job, settlementId)
         local order = orderForJob(activeBase(), job)
         local toolReturnOnly = policy.allowsToolReturn and type(job.target) == "table"
             and job.target.toolReturnOnly == true and type(job.target.productionTools) == "table"
-        -- A blocked production order reopens itself once its job retry is
-        -- due, so its job stays claimable exactly like a blocked gather job.
         if not order or (not toolReturnOnly and order.state ~= "running"
-            and not (policy.orderFamily == "production" and order.state == "blocked"
-                and (tonumber(order.retryAt) or 0) <= now())) then
+            and not (order.state == "blocked" and (tonumber(order.retryAt) or 0) <= now())) then
             return -math.huge
         end
         local assigned = false
@@ -5691,6 +5762,7 @@ function BaseLife.priorityWorkFor(actorId)
     if not base or not resident or resident.duty ~= true
         or (ensure().restrictions[actorId] and ensure().restrictions[actorId] ~= "watch") then return nil end
     local best, bestScore
+    local admitRetry = operations.retryAdmission(current)
     for _, job in ipairs(base.jobs) do
         local assigned = job.assignedId == actorId or job.reservedBy == actorId
         local door=SC.AnimalWork and SC.AnimalWork.doorJob(job)
@@ -5700,7 +5772,9 @@ function BaseLife.priorityWorkFor(actorId)
         local due = job.state == "pending" or ((job.state == "reserved" or job.state == "active")
                 and job.reservedBy == actorId and job.leaseUntil > current)
             or BaseLife.jobRetryDue(job, current)
-        if (assigned or door or milk) and wanted and due then
+        local order = orderOwnedJob(job) and orderForJob(base, job)
+        local retry = job.state == "blocked" or job.state == "pending" and order and order.state == "blocked"
+        if (assigned or door or milk) and wanted and due and (not retry or admitRetry) then
             local score = jobScore(actorId, job)
             if score > -math.huge and (not bestScore or score > bestScore) then
                 best, bestScore = job, score
@@ -5759,18 +5833,18 @@ function BaseLife.claimJob(actorId, accept)
             releaseExpiredJob(job)
         end
     end
-    local best, bestScore
+    local best, bestScore, bestRetry
+    local admitRetry, frame = operations.retryAdmission(current)
     for _, job in ipairs(base.jobs) do
         local policy = SC.CampJobs.definition(job.type)
         local waiting = SC.CampJobs.waitsForOwner(job, "releaseAffinity", true)
             or (policy.floorStorage and SC.CampJobs.waitsForOwner(job, "update", true))
-        -- Older saves may already have parked a farm job after repeated
-        -- streaming/supply failures. Migrate it on the next work scan.
-        if not waiting and job.state == "blocked" and (job.attempts or 0) > 0
-            and operations.retryVerdict(job, job.blocker, "delay") then
-            job.attempts, job.retryAt, job.updatedAt = 0, current, current
-        end
-        if (job.state == "pending" or BaseLife.jobRetryDue(job, current))
+        local order = orderOwnedJob(job) and orderForJob(base, job)
+        local toolReturn = policy.allowsToolReturn and type(job.target) == "table"
+            and job.target.toolReturnOnly and job.target.productionTools
+        local retry = job.state == "blocked" or not toolReturn and order and order.state == "blocked"
+        if (not retry or admitRetry)
+            and (job.state == "pending" or BaseLife.jobRetryDue(job, current))
             and not waiting
             and (accept==nil or accept(job)==true) then
             -- A restored or expired unload may still name its first worker.
@@ -5790,11 +5864,14 @@ function BaseLife.claimJob(actorId, accept)
                 or (score == bestScore and tostring(job.id) < tostring(best.id)))
                 and (not policy.floorStorage or job.state ~= "blocked" or not SC.FloorSort
                     or not SC.FloorSort.retryReady or SC.FloorSort.retryReady(actor, job)) then
-                best, bestScore = job, score
+                best, bestScore, bestRetry = job, score, retry
             end
         end
     end
     if not best or bestScore == -math.huge then return nil, "no_base_job" end
+    if bestRetry then
+        operations.nextRetryAdmission, operations.lastRetryFrame = current + 100, frame
+    end
     best.state, best.reservedBy = "reserved", actorId
     best.leaseUntil = current + (U().config("baseJobLeaseMs"))
     best.updatedAt, best.blocker = current, nil
@@ -5923,7 +6000,7 @@ function BaseLife.releaseUnleasedStackJobs(actorId, reason)
     return true, nil, retainedCargo
 end
 
-function BaseLife.blockJob(id, actorId, reason, retryMs)
+function BaseLife.blockJob(id, actorId, reason)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
@@ -5941,6 +6018,19 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")
         if stopped ~= true then return false, why end
     end
+    local blocker = cleanText(reason, "blocked", 160)
+    if SC.CampJobs.matchRetryRule("targetGone", job, blocker, policy) then
+        job.missingTargetChecks = math.min(2, (job.missingTargetChecks or 0) + 1)
+        if job.missingTargetChecks == 2 then
+            -- Settle with the lease still attached so owner hooks can find
+            -- the exact action, return trip or cargo before removing the row.
+            job.blocker = blocker
+            local cancelled = BaseLife.cancelJob(id, "failed", blocker)
+            if cancelled then return true, job end
+        end
+    else
+        job.missingTargetChecks = nil
+    end
     -- Keep the worker for the report: a playtest log said a barricade timed
     -- out twice but not whose approach failed.
     local worker = actorId or job.reservedBy
@@ -5950,13 +6040,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
         fuelWork.releaseAffinity(U().resolveActor(worker), job)
     end
     job.state, job.reservedBy, job.leaseUntil = "blocked", nil, 0
-    job.blocker = cleanText(reason, "blocked", 160)
-    local blocker = job.blocker
-    -- The worker requests policy timing after the reason has been saved.
-    -- Numeric overrides and direct calls without a delay retain their meaning.
-    if retryMs == BaseLife.REQUESTED_RETRY then
-        retryMs = BaseLife.requestedRetryMs(job, blocker, policy)
-    end
+    job.blocker = blocker
     job.haulScanChanges = job.blocker == "haul_scan_changed"
         and math.min(3, (tonumber(job.haulScanChanges) or 0) + 1) or 0
     local storageFull = SC.CampJobs.storageFullReason(job.blocker)
@@ -5986,50 +6070,23 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
             if U().say(speaker, line) then job.fullAlertSpoken = true end
         end
     end
-    local transientDelay, _, _, _, _, _, _, retryFloor = operations.retryVerdict(job, blocker, "delay")
-    local _, animalDelay = SC.CampJobs.matchRetryRule("blockOverride", job, blocker, policy)
-    if animalDelay then
-        retryMs = animalDelay
-        if not retryFloor then transientDelay = animalDelay end
-    end
+    local waiting = SC.CampJobs.matchRetryRule("waiting", job, blocker, policy)
     -- Storage-full and missing-floor warnings above already said their piece.
     local crowd = SC.CampJobs.matchRetryRule("crowd", job, blocker, policy)
-    if worker ~= nil and not storageFull and not transientDelay and not crowd
+    if worker ~= nil and not storageFull and not waiting and not crowd
         and not (policy.floorStorage and (job.blocker == "floor_storage_missing"
             or job.blocker == "floor_trash_pile_missing"))
         and SC.WorkVoice and type(SC.WorkVoice.jobEvent) == "function" then
         pcall(SC.WorkVoice.jobEvent, "blocked", job, worker)
     end
     job.updatedAt = now()
-    if crowd then
-        job.dynamicBlocks = math.min(DYNAMIC_BLOCK_LIMIT, (job.dynamicBlocks or 0) + 1)
-        local delay = job.dynamicBlocks < DYNAMIC_BLOCK_LIMIT and crowd.delayMs
-            or U().config("baseJobBlockedRetryMs")
-        job.retryAt = job.updatedAt + delay
+    local order = orderOwnedJob(job) and orderForJob(activeBase(), job)
+    if order and order.state == "blocked" and not job.target.toolReturnOnly then
+        job.retryAt, job.retryScheduled = order.retryAt, true
     else
-        job.dynamicBlocks = nil
-        job.attempts = transientDelay and 0 or (job.attempts or 0) + 1
-        -- Nothing a worker does can bring the object back, so stop pulling them off
-        -- other work to look. The player can still retry or cancel it.
-        local _, _, parkNow, _, _, rearmed = operations.retryVerdict(job, job.blocker, "forcePark")
-        if parkNow then
-            job.attempts = U().config("baseJobParkAfterFailures")
-        end
-        if rearmed then job.navigationRecovery.rearmed = nil end
-        if BaseLife.noteJobNavigationFailure then BaseLife.noteJobNavigationFailure(job, worker) end
-        -- Safe ordinary work gets one attempt per longer pause after exhausting
-        -- its initial failure budget. Keep the attempt count across reloads.
-        local delay = math.max(1000, integer(retryMs, U().config("baseJobRetryMs")))
-        if transientDelay then
-            job.retryAt = now() + math.max(delay, transientDelay)
-        elseif operations.parkedJobAutoRetries(job) then
-            job.retryAt = now() + math.max(delay, U().config("baseJobBlockedRetryMs"))
-        else
-            local cap = math.max(delay, U().config("baseJobRetryMaxMs"))
-            local backoff = math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
-            job.retryAt = now() + math.max(retryFloor or 0, backoff)
-        end
+        operations.scheduleWorkRetry(job, blocker)
     end
+    if not crowd then BaseLife.noteJobNavigationFailure(job, worker) end
     if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
         SC.Diagnostics.report("base-job", job.id,
             "blocked " .. tostring(job.type), worker ~= nil
@@ -6045,6 +6102,7 @@ function BaseLife.noteJobStorageProgress(id, actorId)
     local job = BaseLife.job(id)
     if not job or job.reservedBy ~= actorId then return false, "job_not_owned" end
     job.fullAlertSpoken = false
+    job.attempts, job.missingTargetChecks = 0, nil
     job.haulScanChanges = 0
     job.dynamicBlocks = nil
     return true
@@ -6317,13 +6375,12 @@ function BaseLife.retryJob(id)
         return BaseLife.retryProductionOrder(job.target.orderId)
     end
     if job.state ~= "blocked" then return false, "job_not_blocked" end
-    local _, _, _, _, _, _, radioRefusal = operations.retryVerdict(job, job.blocker, "manualRadio")
-    if radioRefusal then return false, job.blocker end
+    if SC.CampJobs.matchRetryRule("radio", job, job.blocker)
+        and not SC.CampJobs.radioUpdateAvailable() then return false, job.blocker end
     if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
         return false, "base_work_cancel_unavailable"
     end
-    local _, _, _, _, _, _, review = operations.retryVerdict(job, job.blocker, "manualReview")
-    if review then
+    if SC.CampJobs.matchRetryRule("manualReview", job, job.blocker) then
         -- Let cancellation settle the exact receipt without replaying native work.
         return BaseLife.cancelJob(id)
     end
@@ -6332,7 +6389,7 @@ function BaseLife.retryJob(id)
     end
     job.state, job.retryAt, job.blocker = "pending", 0, nil
     job.attempts, job.haulScanChanges, job.updatedAt = 0, 0, now()
-    job.dynamicBlocks = nil
+    job.dynamicBlocks, job.missingTargetChecks = nil, nil
     if type(job.navigationRecovery) == "table" then
         job.navigationRecovery.generation, job.navigationRecovery.changed = 1, false
         job.navigationRecovery.rearmed = nil
@@ -6343,97 +6400,24 @@ function BaseLife.retryJob(id)
     return true, job
 end
 
--- Repeated failures exhaust the initial quick attempts. Safe ordinary work
--- remains paused until its saved retryAt; other blockers need player review.
--- Gather and production jobs follow their order's own retry, pause and
--- cancel controls instead.
--- Retry decisions use the saved blocker. Choose the caller's phase so a
--- simple delay or automatic-retry read does not inspect unrelated owners.
-function operations.retryVerdict(job, reason, phase)
-    if phase == "delay" then
-        local delay, retryFloor = transientJobDelay(job, reason)
-        return delay, delay ~= nil, false, false, false, nil, nil, retryFloor
-    end
-    if phase == "forcePark" then
-        local rule = SC.CampJobs.matchRetryRule("forcePark", job, reason)
-        return nil, false, rule ~= nil, false, false, rule and rule.consumeRearm
-    end
-    if phase == "manualRadio" then
-        local unavailable = SC.CampJobs.matchRetryRule("radio", job, reason) ~= nil
-            and not SC.CampJobs.radioUpdateAvailable()
-        return nil, false, false, false, false, nil, unavailable
-    end
-    if phase == "manualReview" then
-        local review = SC.CampJobs.matchRetryRule("manualReview", job, reason) ~= nil
-        return nil, false, false, false, false, nil, review
-    end
-    if type(job) ~= "table" or job.state ~= "blocked"
-        or SC.CampJobs.matchRetryRule("order", job, reason) then
-        return nil, false, false, false, false
-    end
-    if phase == "automatic" then
-        return nil, false, false, SC.CampJobs.retryAutomatic(job, reason), false
-    end
-
-    local delay, retryFloor = transientJobDelay(job, reason)
-    local rule = SC.CampJobs.matchRetryRule("parked", job, reason, nil, delay)
-    local parked = rule ~= nil and rule.park == "now"
-    if phase == "navigationRecovery" then
-        -- Renewed access does not verify an uncertain outcome.
-        return delay, delay ~= nil, false, false, parked, nil,
-            parked and retryFloor == nil and SC.CampJobs.navigationRetryReason(reason)
-    end
-    local automatic = parked and phase ~= "parked" and SC.CampJobs.retryAutomatic(job, reason)
-    return delay, delay ~= nil, false, automatic, parked
-end
-
-function operations.parkedJobAutoRetries(job)
-    local _, _, _, automatic = operations.retryVerdict(job, job.blocker)
-    return automatic
-end
-
-function BaseLife.jobParked(job)
-    local _, _, _, _, parked = operations.retryVerdict(job, type(job) == "table" and job.blocker, "parked")
-    return parked
+function BaseLife.jobParked(_)
+    return false
 end
 
 function BaseLife.jobAutoRetry(job)
-    local _, _, _, automatic = operations.retryVerdict(job, type(job) == "table" and job.blocker, "automatic")
-    return automatic
+    return BaseLife.jobRetryDue(job)
 end
 
 function BaseLife.jobRetryDue(job, current)
-    if type(job) ~= "table" or job.state ~= "blocked" then return false end
-    -- Summary readers need retry eligibility even while the saved pause is
-    -- still counting down. Claim readers also supply the current clock.
-    if current ~= nil and not (job.retryAt <= current) then return false end
-    local _, _, _, automatic, parked = operations.retryVerdict(job, job.blocker)
-    return not parked or automatic
+    return type(job) == "table" and job.state == "blocked"
+        and (current == nil or (tonumber(job.retryAt) or 0) <= current)
 end
-
--- A recovery generation is saved on the job, not inferred from the release or
--- a session clock. Reloading or moving unrelated stock never rearms a failure.
-BaseLife._navigationRecoveryCursor = 0
-BaseLife._navigationRecoveryChecks = setmetatable({}, { __mode = "k" })
 
 function BaseLife.navigationRecoveryGoal(target, zone)
     local point = type(target) == "table" and target.x ~= nil and target.y ~= nil
         and position(target) or nil
     return point or zone and { x = math.floor((zone.x1 + zone.x2) / 2),
         y = math.floor((zone.y1 + zone.y2) / 2), z = zone.z }
-end
-
-function BaseLife.navigationRecoverySignature(recovery, goal, actor)
-    if not goal or not SC.Topology or type(SC.Topology.localSignature) ~= "function" then return nil end
-    local parts = {}
-    for _, point in ipairs({ goal, recovery.source }) do
-        local square = point and U().gridSquare(point.x, point.y, point.z)
-        if not square then return nil end
-        local okay, value = pcall(SC.Topology.localSignature, actor, square)
-        if not okay then return nil end
-        parts[#parts + 1] = tostring(value)
-    end
-    return table.concat(parts, "|")
 end
 
 function BaseLife.navigationFailure(reason)
@@ -6444,13 +6428,11 @@ function BaseLife.noteJobNavigationFailure(job, workerId)
     if not BaseLife.navigationFailure(job and job.blocker) then return end
     local recovery = type(job.navigationRecovery) == "table" and job.navigationRecovery or {}
     job.navigationRecovery = recovery
-    recovery.generation, recovery.changed = 1, false
     local actor = workerId and U().resolveActor and U().resolveActor(workerId)
     local nav = actor and SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(actor)
     recovery.source = actor and position(actor) or recovery.source
     recovery.goal = nav and nav.goalSquare and position(nav.goalSquare)
         or BaseLife.navigationRecoveryGoal(job.target) or recovery.goal
-    recovery.signature = BaseLife.navigationRecoverySignature(recovery, recovery.goal, actor)
 end
 
 function BaseLife.noteWorkAccessChanged(subject)
@@ -6460,26 +6442,40 @@ function BaseLife.noteWorkAccessChanged(subject)
         x = math.floor((subject.x1 + subject.x2) / 2),
         y = math.floor((subject.y1 + subject.y2) / 2), z = subject.z,
     } or position(subject)
-    local changed = false
-    for _, job in ipairs(base.jobs or {}) do
-        local _, _, _, _, _, _, recoverable = operations.retryVerdict(job, job.blocker, "navigationRecovery")
-        if recoverable then
-            local recovery = type(job.navigationRecovery) == "table" and job.navigationRecovery or {}
+    local changed, current = false, now()
+    for _, job in ipairs(base.jobs) do
+        if job.state == "blocked" then
             local target = type(job.target) == "table" and job.target or {}
+            local recovery = job.navigationRecovery or {}
             local zone = target.zoneId and findById(base.zones, target.zoneId)
             local goal = recovery.goal or BaseLife.navigationRecoveryGoal(target, zone)
             local source = recovery.source or goal
-            local nearby = point and source and goal and point.z == goal.z
+            local nearby = BaseLife.navigationFailure(job.blocker) and point and source and goal
+                and point.z == goal.z
                 and point.x >= math.min(source.x, goal.x) - 2
                 and point.x <= math.max(source.x, goal.x) + 2
                 and point.y >= math.min(source.y, goal.y) - 2
                 and point.y <= math.max(source.y, goal.y) + 2
             local matchingStorage = type(subject) == "table" and subject.category
                 and (subject.category == target.floorCategory
-                    or subject.category == target.destinationCategory)
-            if nearby or matchingStorage then
-                job.navigationRecovery = recovery
-                recovery.changed, changed = true, true
+                    or subject.category == target.destinationCategory
+                    or subject.id and (subject.id == target.storageId
+                        or subject.id == target.sourceStorageId or subject.id == target.destinationStorageId))
+            local _, uncertain = transientJobDelay(job, job.blocker)
+            if not uncertain and (nearby or matchingStorage) and not operations.addonRetryDelay(job) then
+                job.retryAt, changed = current, true
+            end
+        end
+    end
+    if type(subject) == "table" and subject.id then
+        for _, orders in ipairs({ workFor(base).orders, productionFor(base).orders }) do
+            for _, order in ipairs(orders) do
+                if order.state == "blocked" and (subject.id == order.destinationStorageId
+                    or subject.id == order.sourceStorageId or subject.id == order.zoneId
+                    or subject.id == order.destinationZoneId or subject.id == order.sourceZoneId) then
+                    operations.wakeOrder(base, order, current)
+                    changed = true
+                end
             end
         end
     end
@@ -6498,7 +6494,7 @@ end
 
 function BaseLife.auditJobRecovery()
     local base = activeBase()
-    if not base or #base.jobs == 0 then return false, "no_parked_navigation_job" end
+    if not base or #base.jobs == 0 then return false, "no_expired_job" end
     BaseLife._goneWorkerCursor = (BaseLife._goneWorkerCursor or 0) % #base.jobs + 1
     local index = BaseLife._goneWorkerCursor
     local candidate = base.jobs[index]
@@ -6513,57 +6509,7 @@ function BaseLife.auditJobRecovery()
         bumpWorkConsistencyRevision()
         return true, "expired_job_worker_gone"
     end
-    -- Check one candidate per maintenance pulse. No routes or inventories are
-    -- searched here; the job's ordinary controller owns its one retry.
-    for _ = 1, #base.jobs do
-        BaseLife._navigationRecoveryCursor = BaseLife._navigationRecoveryCursor % #base.jobs + 1
-        local job = base.jobs[BaseLife._navigationRecoveryCursor]
-        local _, _, _, _, _, _, recoverable = operations.retryVerdict(job, job.blocker, "navigationRecovery")
-        if recoverable and not SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
-            local recovery = type(job.navigationRecovery) == "table" and job.navigationRecovery or {}
-            job.navigationRecovery = recovery
-            local target = type(job.target) == "table" and job.target or {}
-            local zone = target.zoneId and findById(base.zones, target.zoneId)
-            local goal = recovery.goal or BaseLife.navigationRecoveryGoal(target, zone)
-            local claim = type(target.floorCargo) == "table" and target.floorCargo
-            local owner = job.assignedId and U().resolveActor and U().resolveActor(job.assignedId)
-            if (tonumber(recovery.generation) or 0) >= 1 and recovery.changed ~= true then
-                local checks = BaseLife._navigationRecoveryChecks
-                if now() >= (checks[job] or 0) then
-                    checks[job] = now() + 5000
-                    local signature = BaseLife.navigationRecoverySignature(recovery, goal, owner)
-                    if recovery.signature and signature and recovery.signature ~= signature then
-                        recovery.changed = true
-                    end
-                    if signature then recovery.signature = signature end
-                end
-                if recovery.changed ~= true then return false, "navigation_job_waiting_for_access_change" end
-            end
-            local _, _, _, automatic = operations.retryVerdict(job, job.blocker, "automatic")
-            if automatic and recovery.changed ~= true and (tonumber(job.retryAt) or 0) > 0 then
-                -- A legacy recovery generation must not bypass a saved timed
-                -- pause or reset its exhausted attempt count. claimJob owns
-                -- this due retry; an observed access change may still rearm it.
-                return false, BaseLife.jobRetryDue(job, now()) and "navigation_job_retry_due"
-                    or "navigation_job_waiting_for_retry"
-            end
-            if not goal or not U().gridSquare(goal.x, goal.y, goal.z)
-                or SC.CampJobs.definition(job.type).floorStorage and not zone
-                or claim and (not owner or not U().gridSquare(claim.x, claim.y, claim.z))
-                or job.assignedId and not owner then
-                return false, "navigation_job_recovery_unloaded"
-            end
-            -- Consume this generation/change before dispatch; another failure
-            -- may park it again, but never starts a new six-attempt loop on load.
-            recovery.generation, recovery.changed = 1, false
-            recovery.goal = goal
-            recovery.signature = BaseLife.navigationRecoverySignature(recovery, goal, owner)
-            local retried, reason = BaseLife.retryJob(job.id)
-            if retried then recovery.rearmed = true end
-            return retried == true, retried and "navigation_job_rearmed" or reason
-        end
-    end
-    return false, "no_parked_navigation_job"
+    return false, "no_expired_job"
 end
 
 function BaseLife.assign(actorId, role, duty)
@@ -7117,23 +7063,24 @@ function BaseLife.summary()
                 result.jobs.active = result.jobs.active + 1
             elseif job.state == "blocked" then result.jobs.blocked = result.jobs.blocked + 1 end
             if job.state ~= "completed" and job.state ~= "cancelled" then
-                local autoRetry
-                if not orderOwnedJob(job) then
-                    autoRetry = BaseLife.jobRetryDue(job)
-                end
-                local parked = BaseLife.jobParked(job)
+                local order = orderOwnedJob(job) and orderForJob(base, job)
+                local orderBlocked = order and order.state == "blocked"
+                local state = orderBlocked and job.state == "pending" and "blocked" or job.state
+                local blocker = job.blocker or orderBlocked and order.blocker or nil
+                local autoRetry = state == "blocked"
                 local effectUncertain
-                if parked then
-                    local rule = SC.CampJobs.matchRetryRule("transient", job, job.blocker or "blocked")
+                if autoRetry then
+                    local rule = SC.CampJobs.matchRetryRule("transient", job, blocker or "blocked")
                     effectUncertain = rule ~= nil and rule.transient == false
                 end
                 result.rows[#result.rows + 1] = {
-                    id = job.id, type = job.type, priority = job.priority, state = job.state,
-                    reservedBy = job.reservedBy, blocker = job.blocker,
-                    assignedId = job.assignedId, parked = parked, effectUncertain = effectUncertain,
+                    id = job.id, type = job.type, priority = job.priority, state = state,
+                    reservedBy = job.reservedBy, blocker = blocker,
+                    assignedId = job.assignedId, parked = false, effectUncertain = effectUncertain,
                     autoRetry = autoRetry,
                     retryRemainingMs = autoRetry
-                        and math.max(0, (tonumber(job.retryAt) or 0) - now()) or nil,
+                        and math.max(0, math.max(tonumber(job.retryAt) or 0,
+                            orderBlocked and (tonumber(order.retryAt) or 0) or 0) - now()) or nil,
                     kind = job.buildKind, planId = job.planId, target = job.target,
                     stageIndex = job.stageIndex,
                     stageCount = type(job.stages) == "table" and #job.stages or 0,
@@ -7878,6 +7825,7 @@ end
 function BaseLife.restore(source)
     local priorRestrictions = document and document.restrictions
     if source == nil then
+        operations.nextRetryAdmission, operations.lastRetryFrame = nil, nil
         operations.jobCustodyCommitted = false
         document, draftZone = emptyDocument(), nil
         operations.reset()
@@ -7899,6 +7847,27 @@ function BaseLife.restore(source)
     if not normalized or type(candidate) ~= "table" then
         return restoreFailure("$.baseLife", normalized and "normalization failed" or candidate)
     end
+    local current = now()
+    local families = { false, { type = "gather_materials" }, { type = "production" } }
+    for _, base in pairs(candidate.bases) do
+        local offset = 0
+        for family, rows in ipairs({ base.jobs, workFor(base).orders, productionFor(base).orders }) do
+            for _, row in ipairs(rows) do
+                if row.state == "blocked" then
+                    local policyJob = families[family] or row
+                    local fixed = operations.addonRetryDelay(policyJob)
+                    if not row.retryScheduled then
+                        offset = offset + 1000
+                        row.retryAt = fixed and math.max(current + offset, row.retryAt or 0) or current + offset
+                        row.retryScheduled = true
+                    end
+                    local waiting = not fixed and SC.CampJobs.matchRetryRule("waiting", policyJob, row.blocker)
+                    if waiting then row.retryAt = math.min(row.retryAt, current + waiting.delayMs) end
+                end
+            end
+        end
+    end
+    operations.nextRetryAdmission, operations.lastRetryFrame = nil, nil
     operations.jobCustodyCommitted = false
     document = candidate
     residentAudit.reset(document.residents)
@@ -7917,6 +7886,7 @@ function BaseLife.restore(source)
 end
 
 function BaseLife.reset()
+    operations.nextRetryAdmission, operations.lastRetryFrame = nil, nil
     operations.jobCustodyCommitted = false
     document, draftZone = emptyDocument(), nil
     operations.reset()

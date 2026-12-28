@@ -685,8 +685,7 @@ You can also ask EMMA to do a few practical things from a camp computer:
 - `refuel generator` or `refuel <vehicle name>` queues the existing refuel job.
 - `send medic to <name>` proposes an available companion with the highest
   First Aid skill who can currently reach and treat that person.
-- `retry job <job ID>` retries one blocked job through the normal Retry path.
-  EMMA includes the job ID and automatic retry countdown in blocked-work reports.
+- EMMA includes the automatic retry countdown in blocked-work reports. Manage or cancel the work from the Base tab.
 
 She names the target and asks `[Y/N]`. Type `y` or `yes`, then press Enter
 to submit it; `n` or `no` cancels. Another question or menu selection cancels

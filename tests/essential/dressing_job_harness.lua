@@ -597,13 +597,13 @@ do
         check(priorBase.restore(priorBase.export()), 'the parked wash ledger survives a save round-trip')
         camp, job = priorBase.active(), priorBase.job(job.id)
         batch = job.target.dressingBatch
-        check(W.needsReview(job) and priorBase.jobParked(job) and job.assignedId == actor.id
+        check(W.needsReview(job) and priorBase.jobAutoRetry(job) and job.assignedId == actor.id
             and batch.ids[1] == unavailableId and batch.ids[2] == 0,
-            'restoration keeps the original owner, exact unresolved identity and parked status')
+            'restoration keeps the original owner, exact unresolved identity and timed retry')
         check(not priorBase.claimJob(other.id, function(candidate) return candidate == job end),
             'a different resident cannot take the protected wash receipt')
         local retried, retryReason = priorBase.retryJob(job.id)
-        check(not retried and retryReason == 'dressing_wash_uncertain' and priorBase.jobParked(job),
+        check(not retried and retryReason == 'dressing_wash_uncertain' and priorBase.jobAutoRetry(job),
             'an explicit retry cannot clear the visible blocker or reassign the unresolved receipt')
         other.inventory:Remove(unavailable)
         source.container:AddItem(unavailable)

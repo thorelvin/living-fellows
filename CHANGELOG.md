@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.494 - Jobs try again by themselves
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp jobs, gathering and production check every minute while waiting for supplies, storage space, daylight, weather or an available worker. A failed attempt adds a minute to the wait up to ten minutes. Verified progress resets that count.
+- The Base tab and camp computer show when work can try again. Camp work Retry actions are gone, including the right-click plan option. You can still cancel camp work.
+- When two checks confirm a work target is gone, the job leaves the queue after its worker settles any tools or cargo. Unloaded targets wait. Old blocked jobs resume on a staggered schedule after loading.
+- Add-on jobs keep their three-attempt limit. Authors can set a fixed retry interval or leave it out to use the camp schedule.
+
 ## 0.27.493 - Add-on API
 
 Bridge protocol 42.22-isocompanion-41.

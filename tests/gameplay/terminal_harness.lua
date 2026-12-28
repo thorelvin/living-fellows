@@ -1030,7 +1030,7 @@ do
         "low health without observed wounds does not invent a bandage or medical task")
     for _,pair in ipairs({{"refuel generator","refuel_generator"},{"refuel pickup","refuel_vehicle"},
         {"can you please refuel the generator","refuel_generator"},
-        {"send medic to Ann","medic"},{"ask the medic to check Ann","medic"},{"retry job job-4","retry_job"}}) do
+        {"send medic to Ann","medic"},{"ask the medic to check Ann","medic"}}) do
         reply=Brain.respond(session(),pair[1],world)
         check(reply.proposal and reply.proposal.kind==pair[2],"explicit request becomes a fixed proposal: "..pair[1])
         local outside=fixtureWorld({camp=function() return {configured=true,inside=false} end})
@@ -1038,8 +1038,12 @@ do
     end
     reply=Brain.respond(session(),"refuel carson",world)
     check(reply.proposal.query=="carson","vehicle names that begin with car are not truncated as generic nouns")
-    reply=Brain.respond(session(),"retry job:123",world)
-    check(reply.proposal.query=="job:123","literal job IDs remain intact without a separate job prefix")
+    for _, phrase in ipairs({"retry job:123", "retry job job-4", "retry gathering", "retry production"}) do
+        check(not Brain.respond(session(), phrase, world).proposal,
+            "the camp computer cannot propose a Retry request: " .. phrase)
+    end
+    check(not has(Brain.respond(session(), "any problems", world), "To retry now"),
+        "blocked-work reports omit the old Retry command")
 end
 do
     local outside=fixtureWorld({camp=function() return {configured=false,inside=false} end})

@@ -125,6 +125,21 @@ local function run(ctx, job, count)
     end
     return false, reason
 end
+do
+    local ctx = scene()
+    local square = ctx.actor.square
+    ctx.storageObject.container:AddItem(vessel("Base.Bucket", { Water = 0.95, Bleach = 0.05 }, 1))
+    local job = queue(ctx)
+    check(SC.BaseLife.claimJob(SC.GameplayUtil.idOf(ctx.actor)) == job,
+        "the marked stain is eligible before removal")
+    local read = square.haveStains
+    square.haveStains = function() error("unreadable stain state") end
+    local _, reason, terminal = SC.BaseWork.updateCleaningJob(ctx.actor, {}, job)
+    check(terminal and reason == "cleaning_target_unavailable" and SC.BaseLife.job(job.id) == job,
+        "an unreadable stain cannot settle the cleaning job")
+    square.haveStains, square.stained = read, false
+    check(run(ctx, job) and native.starts == 0, "an already-clean square settles without a supply trip")
+end
 for _, cleaner in ipairs({ "Bleach", "CleaningLiquid" }) do
     for _, water in ipairs({ "Water", "TaintedWater" }) do
         local ctx = scene()
@@ -371,7 +386,7 @@ do
     native.pending = nil
     local completed, why = run(ctx, job)
     check(completed == false and why == "cleaning_mixture_transfer_unverified"
-        and not SC.BaseLife.jobAutoRetry(job) and native.starts == 1,
+        and SC.BaseLife.jobAutoRetry(job) and native.starts == 1,
         "contradictory donor/bucket changes stop for reconciliation without replay")
 end
 do

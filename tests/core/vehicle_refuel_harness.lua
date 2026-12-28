@@ -44,6 +44,53 @@ check(Refuel.queue(T.car.id, true) == true and job.priority == 5
     and job.target.manual == true and #T.base.jobs == 1,
     "manual command upgrades the existing chore")
 
+do
+    T.car.unloaded = true
+    local active, why, blocked, complete = update(job)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and job.target.stageStartedAt == nil and not SC.BaseFuel.reserved(can)
+        and T.storage.container.items[1] == can,
+        "a missing car waits before reserving or withdrawing fuel")
+    T.car.unloaded, T.storage.approaching = false, true
+    update(job)
+    check(SC.BaseFuel.reserved(can) and T.storage.container.items[1] == can,
+        "the approaching worker has reserved the exact can on its shelf")
+    T.car.unloaded, T.storage.approaching = true, false
+    update(job)
+    check(job.target.stage == "returning" and T.storage.container.items[1] == can
+        and SC.BaseFuel.reserved(can), "a vanished car prevents a pending fuel withdrawal")
+    job.target.finishReason = "car_identity_unavailable" -- pre-update return reason
+    active, why, blocked, complete = update(job)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and can.data.LF_RefuelJobId == nil and job.target.itemId == nil,
+        "the verified shelf releases its fuel reservation before waiting")
+
+    T.car.unloaded = false
+    update(job)
+    T.car.unloaded = true
+    update(job)
+    check(job.target.stage == "returning" and job.target.finishReason == "car_unloaded"
+        and T.actor.inventory.items[1] == can and SC.BaseFuel.reserved(can)
+        and not T.nativeActive(), "a vanished car sends the exact borrowed can home before pouring")
+    T.resetNative()
+    job = T.restoreBorrower(job, can)
+    local shelf = T.storage.container
+    T.storage.container = nil
+    active, why, blocked, complete = update(job)
+    check(not active and blocked and not complete and why == "base_storage_unloaded"
+        and SC.BaseFuel.reserved(can) and not Refuel.releaseAffinity(T.actor, job),
+        "an unloaded shelf retains the restored fuel receipt and worker")
+    T.storage.container = shelf
+    active, why, blocked, complete = update(job)
+    check(not active and blocked and not complete and why == "car_unloaded"
+        and job.target.stage == nil and job.target.finishReason == nil
+        and T.storage.container.items[1] == can and #T.actor.inventory.items == 0
+        and can.data.LF_RefuelJobId == nil and Refuel.releaseAffinity(T.actor, job)
+        and T.part.current == 20 and can.fluid.amount == 12,
+        "a restored pre-pour return frees the worker and keeps the refuel job waiting")
+    T.car.unloaded = false
+end
+
 local working, reason = update(job)
 check(working and reason == "car_refuel_can_carried"
     and T.actor.inventory.items[1] == can
@@ -175,6 +222,90 @@ working, reason, _, finished = update(uncertain)
 check(working and finished and reason == "car_refuel_conservation_uncertain"
     and stored(can) and can.data.LF_RefuelJobId == nil and T.part.current == 18,
     "the job ends, reporting the uncertain reading, once the can is home")
+
+do
+    T.base.jobs = {}
+    local _, started = Refuel.queue(T.car.id, true)
+    update(started)
+    update(started)
+    T.finishAction(1)
+    T.resetNative()
+    T.car.unloaded = true
+    update(started)
+    local active, why, blocked, complete = update(started)
+    check(active and not blocked and complete and why == "car_refuel_receipt_unreadable"
+        and stored(can) and not SC.BaseFuel.reserved(can)
+        and can.fluid.amount == 5 and T.part.current == 19,
+        "a car lost after a pour never authorizes a second pour")
+    T.car.unloaded = false
+    T.base.jobs = {}
+    local _, verified = Refuel.queue(T.car.id, true)
+    update(verified)
+    update(verified)
+    T.finishAction(1)
+    update(verified)
+    T.car.unloaded = true
+    active, why, blocked, complete = update(verified)
+    check(active and not blocked and complete and why == "car_identity_unavailable"
+        and stored(can) and not SC.BaseFuel.reserved(can)
+        and can.fluid.amount == 4 and T.part.current == 20,
+        "a car lost after a verified pour does not restart the completed work")
+    T.car.unloaded = false
+end
+
+for _, phase in ipairs({ "refueling", "uncertain", "verified" }) do
+    local lost, spare = T.item(71, 8), T.item(72, 9)
+    T.base.jobs, T.storage.container.items = {}, { lost, spare }
+    local _, row = Refuel.queue(T.car.id, true)
+    update(row)
+    update(row)
+    T.finishAction(1)
+    if phase == "verified" then update(row) end
+    T.car.unloaded = true
+    if phase == "uncertain" then update(row) end
+    T.actor.inventory.items = {} -- the player took the partially used can
+    local shelf = T.storage.container
+    T.storage.container = nil
+    local active, why, blocked, complete = update(row)
+    check(not active and blocked and not complete and why == "base_storage_unloaded"
+        and row.target.itemId == lost.id, "a missing shelf cannot settle a lost pour")
+    T.storage.container = shelf
+    T.actor.inventory.unreadable = true
+    active, why, blocked, complete = update(row)
+    check(not active and blocked and not complete and why == "car_refuel_can_owner_uncertain"
+        and not Refuel.releaseAffinity(T.actor, row) and row.target.itemId == lost.id,
+        "an unreadable borrower cannot settle a lost pour")
+    T.actor.inventory.unreadable = nil
+    local bag = T.item(73, 0)
+    bag.nested = { items = { lost }, getItems = T.getItems }
+    T.actor.inventory.items = { bag }
+    active, why, blocked, complete = update(row)
+    check(not active and blocked and not complete and why == "car_refuel_can_owner_uncertain"
+        and row.target.itemId == lost.id, "a nested can prevents proof of a lost pour")
+    bag.nested, bag.className = nil, "InventoryContainer"
+    active, why, blocked, complete = update(row)
+    check(not active and blocked and not complete and why == "car_refuel_can_owner_uncertain"
+        and row.target.itemId == lost.id, "an unreadable bag cannot settle a lost pour")
+    local unmarked = T.item(74, 0)
+    function unmarked:hasModData() return false end
+    local modData, reads = SC.GameplayUtil.modData, 0
+    SC.GameplayUtil.modData = function(item)
+        if item == unmarked then reads = reads + 1 end
+        return modData(item)
+    end
+    T.actor.inventory.items = { unmarked }
+    local absent = SC.BaseFuel.vehicleSupplyLost(T.actor, row, SC.BaseFuel.MARKER)
+    SC.GameplayUtil.modData = modData
+    check(absent and reads == 0, "a loss check skips metadata on an unmarked item")
+    T.actor.inventory.items = {}
+    active, why, blocked, complete = update(row)
+    check(active and complete and not blocked and why == "car_refuel_receipt_unreadable"
+        and not row.target.stage and not row.target.itemId and not T.nativeActive()
+        and T.storage.container.items[1] == spare and not SC.BaseFuel.reserved(spare)
+        and spare.fluid.amount == 9 and lost.fluid.amount == 7,
+        "a conclusively lost can must not replay a pour during " .. phase)
+    T.car.unloaded = false
+end
 
 -- Cancelling mid-pour never waits on readings that do not add up.
 T.base.jobs = {}

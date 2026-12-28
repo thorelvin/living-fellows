@@ -471,6 +471,8 @@ function Unload.update(actor, baseState, job)
         -- verified deposit. Keep their lease and exact recovery marker.
         return moved == true, reason or "car_item_delivery_pending"
     end
+    -- Settle marked cargo above even when the car has left the loaded area.
+    if not vehicle then return false, "car_unloaded", true end
     if not eligible then return false, info, true end
     if info.zoneId ~= target.zoneId then
         return false, "car_parking_area_changed", true

@@ -282,29 +282,45 @@ do
     }
     local other = { getModData = function() return otherData end }
     local another = { getModData = function() return {} end }
-    local square = { target, other, another }
+    local objects = { target, other, another }
+    local square = { getObjects = function() return objects end }
     local context = { utility = {
         call = function(object, method)
             calls[method] = (calls[method] or 0) + 1
             return object[method](object), true
         end,
         gridSquare = function() return square end,
-        squareObjects = function(objects, visit)
-            for _, object in ipairs(objects) do visit(object) end
-        end,
+        listGet = SC.GameplayUtil.listGet,
     } }
     local marked = ref.describe(target, context)
     check(marked and marked.objectSignature == "IsoObject|fixtures_storage_01_0|crate"
         and calls.getModData == 1 and calls.getName == 1 and calls.getType == 1,
         "describing a native object reads its identity, sprite name and container type once")
     calls = {}
-    check(ref.resolve(marked, context) == target and calls.getModData == #square,
+    local found, reason, complete = ref.resolve(marked, context)
+    check(found == target and reason == nil and complete == true
+        and calls.getObjects == 1 and calls.getModData == #objects,
         "a unique persistent identity reads each square object's mod data once")
     calls = {}
     otherData[ref.OBJECT_ID_KEY] = targetData[ref.OBJECT_ID_KEY]
-    local found, reason = ref.resolve(marked, context)
-    check(not found and reason == "ambiguous_object_identity" and calls.getModData == #square,
+    found, reason = ref.resolve(marked, context)
+    check(not found and reason == "ambiguous_object_identity"
+        and calls.getObjects == 1 and calls.getModData == #objects,
         "a matching first object never hides another object with the same persistent ID")
+
+    -- Only a complete scan can confirm absence for the retry policy.
+    objects = { another }
+    found, reason, complete = ref.resolve(marked, context)
+    check(not found and reason == "object_identity_mismatch" and complete == true,
+        "an unmarked object is readable evidence that the marked object is missing")
+    objects = { { getModData = function() return nil end } }
+    found, reason, complete = ref.resolve(marked, context)
+    check(not found and reason == "object_identity_mismatch" and complete == false,
+        "unreadable mod data cannot prove a marked object is missing")
+    objects = { size = function() return nil end }
+    found, reason, complete = ref.resolve(marked, context)
+    check(not found and reason == "object_identity_mismatch" and complete == false,
+        "an unreadable object list cannot prove a marked object is missing")
 end
 
 do

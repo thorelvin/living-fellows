@@ -359,6 +359,32 @@ squares["104:100:0"], oven.active = ovenSquare, false
 assert(Life.retryJob(hotReview.id) and Life.job(hotReview.id) == nil,
     "PR08 once its oven is loaded and off, retry safely ends the same review")
 
+-- A rack removed from its loaded square needs two consecutive reads.
+local removedRack = enqueue("review")
+local rackSquare, rackKey = rack:getSquare(), "100:100:0"
+local readRack = rackSquare.getObjects
+assert(not Preserve.claimable(removedRack) and removedRack.retryAt > SC.GameplayUtil.nowMs(),
+    "a live rack in review keeps its batch out of the worker queue")
+for index, reason in ipairs({ "camp_job_target_gone", "preserve_needs_review",
+    "camp_job_target_gone", "preserve_needs_review", "camp_job_target_gone", "camp_job_target_gone" }) do
+    squares[rackKey] = rackSquare
+    if index == 2 then squares[rackKey] = nil end
+    rackSquare.getObjects = function()
+        if index == 4 then return { size = function() error("object list unavailable") end } end
+        return {}
+    end
+    if index == 1 then
+        removedRack.retryAt = SC.GameplayUtil.nowMs()
+        assert(Preserve.claimable(removedRack), "a missing review rack is eligible for settlement")
+    end
+    local _, observed, terminal = Preserve.update(actor, nil, removedRack)
+    assert(terminal and observed == reason and Life.blockJob(removedRack.id, nil, observed),
+        "review rack check " .. index .. " returned " .. tostring(observed))
+    assert((Life.job(removedRack.id) == nil) == (index == 6),
+        "only consecutive complete absence removes a preservation batch")
+end
+rackSquare.getObjects, squares[rackKey] = readRack, rackSquare
+
 -- PR06: abandoning the camp does not wait for a drying rack.
 assert(Life.job(holder.id) == holder and holder.target.phase == "drying")
 local abandoned, abandonWhy = Life.abandon()

@@ -184,18 +184,59 @@ do
     local blocked = enqueue("sort", alive, { stockBatch = { owner = alive,
         ids = { 80 }, sourceId = "storage:1", destinationId = "storage:2", phase = "deposit" } })
     blocked.state, blocked.blocker, blocked.attempts, blocked.retryAt =
-        "blocked", "haul_cargo_owner_unknown", 1, 0
+        "blocked", "haul_cargo_owner_unknown", 6, 0
     local fresh = enqueue("sort", nil)
     check(B.restore(B.export()), "round-trip the legacy blocked receipt before scheduling")
     blocked, fresh = B.job(blocked.id), B.job(fresh.id)
-    check(blocked.target.stockBatch.ids[1] == 80 and B.jobParked(blocked)
-            and not B.jobAutoRetry(blocked) and not B.claimJob(alive),
-        "a blocked receipt stays parked after reload and cannot be assigned as new work")
-    check(B.claimJob(second) == fresh, "another available resident can claim fresh sorting")
-    check(B.retryJob(blocked.id) and B.claimJob(alive) == blocked
-            and blocked.target.stockBatch.ids[1] == 80,
-        "explicit Retry reopens the original exact receipt without inventing an identity")
+    check(blocked.target.stockBatch.ids[1] == 80 and not B.jobParked(blocked)
+            and B.jobAutoRetry(blocked) and blocked.retryAt > SC.GameplayUtil.nowMs(),
+        "a legacy parked receipt gets a future retry with the same exact cargo")
+    check(B.claimJob(second) == fresh, "fresh sorting is available during the retry wait")
+    SC_TEST_CLOCK = blocked.retryAt
+    check(B.claimJob(alive) == blocked and blocked.target.stockBatch.ids[1] == 80,
+        "the same resident reclaims the exact receipt automatically")
     f.registry[second] = nil
+end
+do
+    local base = camp()
+    local workers = { alive }
+    for index = 2, 8 do
+        local id = "sc-retry-worker-" .. index
+        workers[index] = id
+        f.registry[id] = f.actor(id, 2, 3, {})
+        check(B.assign(id, "generalist", true), "assign a worker to the retry backlog")
+    end
+    for _, id in ipairs(workers) do
+        local job = enqueue("build", id)
+        check(B.blockJob(job.id, nil, "no_path"), "block each job in the same frame")
+    end
+    local saved = B.export()
+    for _, job in ipairs(saved.bases[saved.activeBaseId].jobs) do
+        job.retryAt, job.retryScheduled, job.attempts = 0, nil, 6
+    end
+    check(B.restore(saved), "load a backlog from the legacy parking policy")
+    base = B.active()
+    local previous = SC_TEST_CLOCK
+    for _, job in ipairs(base.jobs) do
+        check(job.retryAt > previous, "legacy retry deadlines are staggered")
+        previous = job.retryAt
+    end
+    local originalRuntime, originalPause = SC.Runtime, isGamePaused
+    local frame = 1
+    SC.Runtime = { frameSerial = function() return frame end }
+    SC_TEST_CLOCK = base.jobs[#base.jobs].retryAt + 60000
+    isGamePaused = function() return true end
+    check(B.claimJob(alive) == nil, "an expired wall-clock deadline waits for unpause")
+    isGamePaused = function() return false end
+    for index, id in ipairs(workers) do
+        check(B.claimJob(id) ~= nil, "one overdue job can wake in each frame")
+        if workers[index + 1] then
+            SC_TEST_CLOCK = SC_TEST_CLOCK + 200
+            check(B.claimJob(workers[index + 1]) == nil, "a second retry waits even in a long frame")
+        end
+        frame = frame + 1
+    end
+    SC.Runtime, isGamePaused = originalRuntime, originalPause
 end
 do
     local oldBase, oldNav, util = SC.BaseLife, SC.Navigation, SC.GameplayUtil

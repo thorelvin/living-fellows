@@ -667,6 +667,20 @@ local function dropReceipt(target)
     clearTarget(target)
     target.finishReason = nil
 end
+-- Both the current and older pre-service return reasons permit a later check.
+-- Uncertain pressure, water and blood readings remain final receipt outcomes.
+local function waitingForCar(target)
+    return target.finishReason == "car_unloaded"
+        or target.finishReason == "car_identity_unavailable"
+end
+local function lostServiceReason(target)
+    if target.stage == "working" then return "upkeep_receipt_unreadable" end
+    if target.stage ~= "returning" then return nil end
+    local reason = target.finishReason
+    if reason == "upkeep_receipt_unreadable" or reason == "tire_pressure_uncertain"
+        or reason == "wash_receipt_unreadable" or reason == "wash_consumption_uncertain"
+        or reason == "upkeep_no_effect" then return reason end
+end
 local function settle(job, item, vehicle)
     local target = job.target
     if not vehicle or target.before == nil then return false, "upkeep_receipt_unreadable" end
@@ -710,6 +724,24 @@ function Upkeep.update(actor, baseState, job)
     states[actor] = job.id
     local item, carried = itemFor(job, actor)
     local stage = target.stage or "selecting"
+    local vehicle = SC.Vehicle and SC.Vehicle.loadedBySqlId(target.vehicleId)
+    if not vehicle and (stage == "selecting" or stage == "carrying"
+        or stage == "seeking_water") then
+        if item then
+            if stage == "carrying" and job.type == "wash_vehicle" then
+                local stopped, why = SC.BaseFuel.stopNative(actor,
+                    { vehicle_area_approach = true }, "upkeep_interrupted")
+                if stopped ~= true then return false, why, true end
+            end
+            target.stage, target.finishReason = "returning", "car_unloaded"
+            target.stageStartedAt = U().nowMs()
+            return true, "upkeep_returning_supply"
+        elseif not target.sourceStorageId then
+            target.stageStartedAt = nil
+            return false, "car_unloaded", true
+        end
+        -- An outstanding receipt still needs the normal source check.
+    end
     target.stageStartedAt = tonumber(target.stageStartedAt) or U().nowMs()
     if stage ~= "working" and stage ~= "filling_water"
         and U().nowMs() - target.stageStartedAt > 90000 then
@@ -782,15 +814,21 @@ function Upkeep.update(actor, baseState, job)
         if SC.BaseFuel.sourceState(job) == "unloaded" then
             return false, "base_storage_unloaded", true
         end
-        -- Neither the worker nor the loaded storage holds the supply any more
-        -- (the player took it from the worker). Start over with another.
         local stopped, why = SC.BaseFuel.stopNative(actor, NATIVE_KINDS,
             "upkeep_supply_lost")
         if stopped ~= true then return false, why, true end
+        local receipt = lostServiceReason(target)
+        if receipt then
+            if not SC.BaseFuel.vehicleSupplyLost(actor, job, MARKER) then
+                return false, "upkeep_supply_owner_uncertain", true
+            end
+            dropReceipt(target)
+            return true, receipt, false, true
+        end
+        -- A pre-service loss can still be replaced.
         dropReceipt(target)
         return true, "upkeep_supply_lost"
     end
-    local vehicle = SC.Vehicle and SC.Vehicle.loadedBySqlId(target.vehicleId)
     if stage == "seeking_water" then
         if not carried then return false, "upkeep_supply_not_carried", true end
         local source, searchReason = findCleanSink(actor, baseState)
@@ -968,12 +1006,14 @@ function Upkeep.update(actor, baseState, job)
         return true, "upkeep_action_started"
     end
     if stage ~= "returning" then return false, "upkeep_stage_invalid", true end
+    local wait = waitingForCar(target)
     local home, storage, container = SC.BaseFuel.sourceState(job)
     if home == "removed" then
         -- The player unmarked the supply's storage. The worker keeps it,
         -- unreserved, and ordinary camp hauling decides where it goes.
         if not clearMark(item, job.id) then return false, "upkeep_marker_uncertain", true end
         dropReceipt(target)
+        if wait then return false, "car_unloaded", true end
         return true, "upkeep_source_removed", false, true
     end
     if home ~= "loaded" then return false, "base_storage_unloaded", true end
@@ -1003,6 +1043,7 @@ function Upkeep.update(actor, baseState, job)
     local finishReason = target.finishReason
     target.finishReason = nil
     clearTarget(target)
+    if wait then return false, "car_unloaded", true end
     if finishReason == "wash_water_exhausted" then
         local nextStorage, _, _, reason = supply(job.type, actor)
         if nextStorage then return true, "upkeep_next_water_container" end
@@ -1021,7 +1062,7 @@ function Upkeep.releaseAffinity(actor, job)
         return SC.BaseFuel.workerGone(job) and Upkeep.cancel(nil, job) == true or false
     end
     local item, carried = itemFor(job, actor)
-    if carried or job.target.stage == "working" or (SC.NativeActions
+    if carried or job.target.stage == "working" or (not item and lostServiceReason(job.target)) or (SC.NativeActions
         and NATIVE_KINDS[SC.NativeActions.workKind(actor) or ""]) then
         return false
     end

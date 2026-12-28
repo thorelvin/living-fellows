@@ -3633,7 +3633,7 @@ At least one item must move. Repeat a type to transfer multiple items. A save ca
 - `name` — Name
 - `outdoor` — optional boolean, marks the entire job as outdoor work
 - `plan` — function(CampSnapshot): JobPlan or nil
-- `retryMs` — integer, at least 30000
+- `retryMs` — optional integer, at least 30000. Fixed delay in milliseconds between attempts. Omit to use the camp schedule. The third consecutive failure ends the job.
 
 ### `JobHandle`
 

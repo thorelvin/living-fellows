@@ -6,7 +6,8 @@ SC_TEST_LOCAL_CAPTURES = { ["SCBaseWork.lua"] = "workerStages" }
 function SC_TEST_RETRY_FIXTURE()
     local SC = LivingFellows
     local Life, Work, Jobs = SC.BaseLife, SC.BaseWork, SC.CampJobs
-    local F = { life = Life, clock = 100000, worker = "retry-worker" }
+    local F = { life = Life, clock = 100000, worker = "retry-worker",
+        realBarricadeUpdate = Work.updateBarricadeJob }
     local scratch = assert(SC_TEST_CAPTURED_LOCALS.SCBaseWork)
     local function yes() return true end
     local function noop() end
@@ -51,6 +52,7 @@ function SC_TEST_RETRY_FIXTURE()
     function actor:getSquare() return square end
     actor.getCurrentSquare = actor.getSquare
     function actor:isDead() return false end
+    F.actor = actor
     local record = { actor = actor, id = F.worker, recruited = true }
     SC.Registry = {
         idOf = function(value) return value and value.id end,
@@ -96,7 +98,6 @@ function SC_TEST_RETRY_FIXTURE()
         options = options or {}
         F.reason, F.terminal = reason, options.terminal ~= false
         F.captureAnimalReason, F.animalReason = options.captureAnimalReason, nil
-        SC.Config._setForTests("baseJobBlockedRetryMs", options.blockedRetryMs)
         SC.RadioWork = options.radioAbsent ~= true and radio or nil
         local target = { x = 100, y = 100, z = 0, started = true }
         for key, value in pairs(options.target or {}) do target[key] = value end

@@ -336,6 +336,43 @@ function Fuel.itemFor(job, actor)
     return nil
 end
 
+-- A failed exact lookup after a vehicle action is not proof of loss. The
+-- worker or shelf may hold a nested item, or a restored ID may still be
+-- awaiting rebind. Only a complete bounded read of both ends can close it.
+function Fuel.vehicleSupplyLost(actor, job, key)
+    local home, _, source = Fuel.sourceState(job)
+    local inventory = U().inventory(actor)
+    if home ~= "loaded" or not inventory or job.target.itemId == nil then return false end
+    local function absent(root, remaining)
+        local containers, seen = { root }, { [root] = true }
+        for _, container in ipairs(containers) do
+            local count = tonumber(call(call(container, "getItems"), "size"))
+            if not count or count < 0 or count > remaining then return false end
+            local items = U().inventoryItems(container, remaining)
+            if #items ~= count then return false end
+            remaining = remaining - count
+            for _, item in ipairs(items) do
+                local id = call(item, "getID")
+                if id == nil or tostring(id) == tostring(job.target.itemId) then return false end
+                -- Reading getModData on an unmarked item can allocate a table.
+                if call(item, "hasModData") ~= false then
+                    local data = U().modData(item)
+                    if type(data) ~= "table" or data[key] == job.id then return false end
+                end
+                local nested = U().containedInventory(item)
+                if not nested and (U().instanceOf(item, "InventoryContainer")
+                    or call(item, "getCategory") == "Container") then return false end
+                if nested and not seen[nested] then
+                    if #containers >= 25 then return false end
+                    seen[nested], containers[#containers + 1] = true, nested
+                end
+            end
+        end
+        return true
+    end
+    return absent(inventory, 1024) and absent(source, 4096)
+end
+
 SC.Lifecycle.on("actor-retired-items", "base-fuel", function(actor)
     return Fuel.prepareActorRetirement(actor)
 end, { order = 10 })

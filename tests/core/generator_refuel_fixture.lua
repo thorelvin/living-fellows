@@ -87,8 +87,9 @@ SC.BaseLife = {
             objectSignature = "generator", x = square.x, y = square.y, z = square.z }
     end,
     resolveObject = function(reference)
-        if reference.objectId == "object:1" and generator.index >= 0 then
-            return generator
+        if reference.objectId == "object:1" then
+            if generator.index >= 0 then return generator end
+            return nil, "object_identity_mismatch", true
         end
         return reference == storage and storage or nil
     end,

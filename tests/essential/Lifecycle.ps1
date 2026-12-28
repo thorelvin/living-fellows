@@ -487,6 +487,7 @@ $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions
     'SCNativeActions.lua', 'SCActionSupervisor.lua', 'SCActor.lua', 'SCGameplayUtil.lua',
     'SCLocomotion.lua', 'SCVehicle.lua') | ForEach-Object { Join-Path $Client $_ }
 @{ Name = 'actor-action-isolation'; Files = @($lifecycleOwnerFiles) + @(
+    (Join-Path $Shared 'SCCampJobs.lua')
     (Join-Path $Client 'SCAnimalWork.lua')
     (Join-Path $Client 'SCManureWork.lua')
     (Join-Path $Essential 'lifecycle_harness.lua')) }

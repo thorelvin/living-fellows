@@ -406,11 +406,8 @@ for _, recovery in ipairs({
             and row.assignedId == worker and row.reservedBy == nil, "blocked wash keeps its exact batch")
         SC_TEST_CLOCK = job.retryAt + 1
         local resumed, why = Life.claimJob(worker)
-        if recovery.receipt then
-            assert(not resumed and job.state == "blocked", "wash under review stays parked")
-        else
-            assert(resumed == row and resumed.target.dressingBatch == batch, "the medic resumes the same batch")
-        end
+        assert(resumed == row and resumed.target.dressingBatch == batch,
+            "the medic resumes the same exact batch, including when it needs review")
         return resumed, why
     end)
 end
@@ -442,7 +439,7 @@ for _, kind in ipairs(keys(fuelOwners)) do
         function() return Life.blockJob(job.id, worker, "matrix_unrecognized") end)
 end
 for _, kind in ipairs({"inflate_tires", "wash_vehicle"}) do
-    observe(kind, "blockJob", "upkeep-receipt-keeps-long-retry", {receipt = "fuel"}, function()
+    observe(kind, "blockJob", "upkeep-receipt-uses-camp-backoff", {receipt = "fuel"}, function()
         return Life.blockJob(job.id, worker, "upkeep_supply_route_unreachable", 3600000)
     end)
 end
@@ -505,7 +502,7 @@ do
     local recovered = assert(Life.job(targeted.id))
     assert(recovered.type == "sort" and recovered.singleItemTransfer == true
         and recovered.state == "blocked" and recovered.assignedId == worker
-        and recovered.reservedBy == nil and recovered.retryAt == 8000
+        and recovered.reservedBy == nil and recovered.retryAt == SC_TEST_CLOCK + 1000
         and recovered.target.sourceCategory == "general" and recovered.target.destinationCategory == "tools",
         "cold Haul restore preserves job identity, targeted transfer and lease recovery")
     local batch = recovered.target.stockBatch
@@ -1001,8 +998,8 @@ for _, kind in ipairs({"sort", "sort_floor"}) do
     for _, reason in ipairs({"destination_full", "haul_destinations_full"}) do
         setup(kind)
         local blocked, row = Life.blockJob(job.id, worker, reason)
-        assert(blocked and row.retryAt == SC_TEST_CLOCK + 30000,
-            kind .. " retries a full destination after thirty seconds")
+        assert(blocked and row.retryAt == SC_TEST_CLOCK + 60000,
+            kind .. " checks a full destination after one minute")
     end
 end
 

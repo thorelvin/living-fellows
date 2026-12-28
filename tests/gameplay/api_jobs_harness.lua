@@ -85,7 +85,8 @@ check(not plannable.jobs.define(specification), "duplicate kind before seal is r
 for i = 1, 3 do
     assert(plannable.jobs.define({
         name = "cap" .. i, label = "keeping busy", affinity = { generalist = 1 },
-        intervalMs = 30000, retryMs = 30000, limit = 3, plan = function() return nil end,
+        intervalMs = 30000, retryMs = i == 3 and 180000 or i == 1 and 30000 or nil,
+        limit = 3, plan = function() return nil end,
     }))
 end
 assert(broken.jobs.define({
@@ -278,7 +279,7 @@ for failure = 1, 3 do
     check(SC.BaseWork.update(worker, nil, runtime), "worker settles the exact failed pose attempt")
     if failure < 3 then
         check(Life.job(testFailure.id) == testFailure and testFailure.state == "blocked"
-            and testFailure.target.failures == failure and testFailure.retryAt >= SC_TEST_CLOCK + 30000
+            and testFailure.target.failures == failure and testFailure.retryAt == SC_TEST_CLOCK + 30000
             and testFailure.blocker == "native_actions_unavailable",
             "failed execution leaves the configured retry delay and counts the failure once: " .. tostring(testFailure.blocker))
         check(#delivered == 1, "intermediate retries do not send a terminal finish")
@@ -523,6 +524,45 @@ do
     check(not okay and reason == "pose_not_found", "a missing pose has its own admission refusal")
     okay, reason = Life.enqueueJob(rawJob(kind, { [17] = { "wait", 100 } }))
     check(not okay and reason == "work_steps_limit_reached", "the admission reports the exact step-count limit")
+end
+
+do
+    local accepted, job = Life.enqueueJob(rawJob(".perimeter:cap2", { { "pose", "work_hands", 200 } }))
+    check(accepted, "a job definition can omit retryMs")
+    SC.GameplayUtil.move = function(subject, mode, intent)
+        if subject == worker and intent.action == "api_work_hands" then return false, "fixture_pose_refused" end
+        return oldMove(subject, mode, intent)
+    end
+    for failure = 1, 3 do
+        assert(SC.BaseWork.update(worker, nil, runtime))
+        if failure < 3 then
+            check(job.state == "blocked" and job.target.failures == failure
+                and job.retryAt == SC_TEST_CLOCK + failure * 60000,
+                "omitted retryMs uses the camp schedule on failure " .. failure)
+            SC_TEST_CLOCK = job.retryAt + 1
+        else
+            check(Life.job(job.id) == nil, "the third failure still ends an add-on job without retryMs")
+        end
+    end
+    SC.GameplayUtil.move = oldMove
+
+    local ok, fixed = Life.enqueueJob(rawJob(".perimeter:cap3", { { "wait", 100 } }))
+    assert(ok and Life.blockJob(fixed.id, nil, "worker_exhausted"))
+    local deadline = SC_TEST_CLOCK + 180000
+    check(fixed.retryAt == deadline, "explicit retryMs takes precedence over a prerequisite check")
+    assert(Life.restore(assert(Life.export())))
+    check(Life.job(fixed.id).retryAt == deadline, "restoring an add-on job keeps its explicit deadline")
+    assert(Life.cancelJob(fixed.id))
+
+    local _, ordinary = Life.enqueueJob(rawJob(".perimeter:cap2", { { "wait", 100 } }))
+    local _, timed = Life.enqueueJob(rawJob(".perimeter:cap3", { { "wait", 100 } }))
+    assert(Life.blockJob(ordinary.id, nil, "no_path"))
+    assert(Life.blockJob(timed.id, nil, "no_path"))
+    assert(ordinary.retryAt > SC_TEST_CLOCK and Life.noteWorkAccessChanged(workerCamp))
+    check(ordinary.retryAt == SC_TEST_CLOCK and timed.retryAt == deadline,
+        "restored access wakes only the job with no explicit retryMs")
+    assert(Life.cancelJob(ordinary.id))
+    assert(Life.cancelJob(timed.id))
 end
 
 for index = 1, 8 do

@@ -522,4 +522,21 @@ for _,case in ipairs({
     check(realBaseLife.completeJob(restoredStack.id),"remove the settled fixture row")
     owner:Remove(borrowed)
 end
+
+do
+    check(realBaseLife.beginZone("log_yard", sq) and realBaseLife.finishZone(sq, "Input check yard"),
+        "mark the loaded square as a real log yard")
+    local logs, logIds = loose(), {}
+    for _, item in ipairs(logs) do logIds[#logIds + 1] = U.itemStableId(item, true) end
+    local accepted, job = realBaseLife.enqueueJob({ type = "stack_logs",
+        target = { x = 3, y = 3, z = 0, stage = "preparing", logs = logIds } })
+    check(accepted, "enqueue a stack with four exact inputs")
+    for _, item in ipairs(logs) do item:getModData().LF_LogYardBundle = job.id end
+    table.remove(sq.worldItems, 4)
+    local handled, reason, _, complete = Yard.update(worker("yard-missing-log"), {}, job)
+    check(handled and reason == "log_yard_inputs_changed" and complete and job.target.logs == nil,
+        "a missing pinned log releases the surviving claims and ends the stack: " .. tostring(reason))
+    check(realBaseLife.completeJob(job.id, nil, reason) and realBaseLife.job(job.id) == nil,
+        "normal stack completion removes the settled row")
+end
 print("LOG_YARD_PASS checks="..checks.." nativeCrafts="..nativeCrafts)

@@ -6,7 +6,7 @@ local car, actor, storage = T.car, T.actor, T.storage
 function actor:getX() return self.square.x + 0.5 end
 function actor:getY() return self.square.y + 0.5 end
 local second = { id = "water:1", category = "water", reserve = 0,
-    container = { items = {} } }
+    container = { items = {}, getItems = T.getItems } }
 local sink = { square = actor.square, amount = 10 }
 function sink:getSquare() return self.square end
 function sink:isWaterSource() return true end
@@ -75,7 +75,11 @@ SC.NativeActions.finishWork = function()
     native = nil
     return true
 end
-SC.NativeActions.cancelWork = function() native = nil return true end
+SC.NativeActions.cancelWork = function()
+    if native and native.refuseStop then return false, "work_action_still_active" end
+    native = nil
+    return true
+end
 
 local function item(id, kind, amount, tainted)
     local result = { id = id, kind = kind, data = {} }
@@ -100,6 +104,9 @@ SC_UPKEEP_TEST = {
     car = car, actor = actor, storage = storage, waterStorage = second,
     base = T.base, tires = tires, blood = blood, item = item, sink = sink,
     native = function() return native end,
+    approach = function()
+        native = { kind = "vehicle_area_approach", active = true, refuseStop = true }
+    end,
     finish = function(delta)
         if not native then return end
         if native.kind == "inflate_tires" then

@@ -1,3 +1,0 @@
--- SPDX-License-Identifier: MIT
-SC_TEST_JOB_RETRY_GAPS = [[
-]]

@@ -430,12 +430,27 @@ do
     check(B.restore(B.export()), "a parked unavailable radio shift survives restoration")
     job = B.job(keepId)
     f.clock = job.retryAt + 1
-    check(job.state == "blocked" and job.target.radioHours == 1.25 and B.jobParked(job)
-        and not B.jobAutoRetry(job) and B.claimJob(actor.id) == nil and not B.retryJob(keepId),
+    check(job.state == "blocked" and job.target.radioHours == 1.25 and not B.jobParked(job)
+        and B.jobAutoRetry(job) and B.claimJob(actor.id) == nil and not B.retryJob(keepId),
         "the saved shift waits without repeatedly tying up a worker while Radio Work is unavailable")
     SC.RadioWork = R
     check(B.claimJob(actor.id) == job and job.target.radioHours == 1.25 and rolls == priorRolls,
         "the same shift queues automatically when Radio Work returns")
+    local resolve = B.resolveObject
+    for attempt = 1, 2 do
+        B.resolveObject = function() return nil, "object_identity_mismatch", true end
+        local _, reason, terminal = R.update(actor, {}, job)
+        B.resolveObject = resolve
+        check(reason == "camp_job_target_gone" and terminal and B.blockJob(job.id, actor.id, reason),
+            "a loaded missing computer reports a confirmed miss after pausing the shift")
+        if attempt == 1 then
+            check(B.job(job.id) == job, "a single miss retains the radio shift")
+            f.clock = job.retryAt + 1
+            check(B.claimJob(actor.id) == job, "the radio shift makes its second check automatically")
+        end
+    end
+    check(B.job(job.id) == nil and not R.owns(actor, pc),
+        "two confirmed misses remove the radio shift with its keyboard released")
     U.move = oldMovement
 end
 

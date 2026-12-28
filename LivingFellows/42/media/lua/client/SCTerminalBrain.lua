@@ -1564,7 +1564,6 @@ function H.blocked(session, reply, turn, world)
             reason = rows[index].reason or "reason unknown" })
         local row = rows[index]
         addJobRetry(reply, row)
-        if row.id then add(reply, "    To retry now: retry job " .. tostring(row.id)) end
     end
 end
 
@@ -2127,13 +2126,6 @@ function Brain.parse(session, raw, world, turn)
         if fuel == "car" or fuel == "vehicle" then fuel = ""
         else fuel = fuel:gsub("^car%s+", ""):gsub("^vehicle%s+", "") end
         return "request", { kind = "refuel_vehicle", query = fuel }
-    end
-    local retry = request:match("^retry%s+(.+)$")
-    if retry then
-        retry = retry:gsub("^the%s+", "")
-        if retry == "blocked jobs" or retry == "blocked job" or retry == "jobs" or retry == "job" then retry = ""
-        else retry = retry:gsub("^blocked%s+", ""):gsub("^jobs?%s+", "") end
-        return "request", { kind = "retry_job", query = retry }
     end
     local patient = request:match("^ask%s+the%s+medic%s+to%s+check%s+(.+)$")
         or request:match("^ask%s+a%s+medic%s+to%s+check%s+(.+)$")

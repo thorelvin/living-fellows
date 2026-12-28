@@ -150,8 +150,8 @@ blocked.retryRemainingMs = 0
 assert(UI.baseJobRetryText(blocked) == "UI_SC_Base_JobRetryReady",
     "due work waits for a worker rather than claiming a fresh delay")
 blocked.autoRetry = false
-assert(UI.baseJobRetryText(blocked) == "UI_SC_Base_JobPaused",
-    "manual-only jobs must never promise an automatic retry")
+assert(UI.baseJobRetryText(blocked) == "UI_SC_Base_JobRetryWaiting",
+    "a row without a deadline uses the existing waiting text")
 blocked.state = "pending"
 assert(UI.baseJobRetryText(blocked) == nil, "pending work has no stale blocked countdown")
 
@@ -159,9 +159,11 @@ local baseRows = {
     { id = "sort", type = "sort_floor", state = "blocked", parked = true,
         autoRetry = true, retryRemainingMs = 180000,
         blocker = "floor_storage_full", target = { floorCategory = "food" } },
-    { id = "fire", type = "burn_corpses", state = "blocked",
-        autoRetry = false, blocker = "fire_spread" },
-    { id = "chef", type = "production", state = "blocked", autoRetry = false,
+    { id = "fire", type = "production", state = "blocked",
+        autoRetry = true, retryRemainingMs = 60000, blocker = "fire_spread" },
+    { id = "gather", type = "gather_materials", state = "blocked", autoRetry = true,
+        retryRemainingMs = 60000, blocker = "gather_area_empty" },
+    { id = "chef", type = "cook", state = "blocked", autoRetry = false,
         blocker = "chef_restart_needs_recovery" },
     { id = "drying", type = "preserve", state = "pending", target = { phase = "drying" } },
     { id = "jar", type = "preserve", state = "blocked", autoRetry = true, retryRemainingMs = 30000,
@@ -190,21 +192,23 @@ local visible = table.concat(information, "\n")
 assert(string.find(visible,
     "UI_SC_Base_FloorStorageFull:food — UI_SC_Base_JobRetryMinutes:3", 1, true),
     "specialized floor-storage reasons retain their automatic retry countdown")
-assert(string.find(visible, "UI_SC_Base_Reason_fire_spread — UI_SC_Base_JobPaused", 1, true),
-    "fire-spread work shows the manual-check state")
+assert(string.find(visible, "UI_SC_Base_Reason_fire_spread — UI_SC_Base_JobRetryMinutes:1", 1, true),
+    "fire-spread work shows the scheduled safety recheck")
 assert(not string.find(visible,
     "UI_SC_Base_ChefRestartRecovery — UI_SC_Base_JobPaused", 1, true),
     "uncertain Chef receipts keep their specific recovery instruction without a retry promise")
-local manualRetries = {}
+local cancelled = {}
 for _, action in ipairs(actions) do
-    if action.action == "retry_job" then manualRetries[action.id] = true end
+    assert(action.action ~= "retry_job" and action.action ~= "retry_gather"
+        and action.action ~= "retry_production", "no camp Retry action may render")
+    if action.action == "cancel_job" then cancelled[action.id] = true end
 end
-assert(manualRetries.sort and manualRetries.fire and not manualRetries.chef,
-    "Retry now remains available while uncertain Chef receipts retain recovery controls")
+assert(cancelled.sort and cancelled.fire and cancelled.gather and cancelled.chef and cancelled.jar,
+    "Cancel remains available for blocked camp work")
 assert(string.find(visible, "UI_SC_Base_PreserveProgress:UI_SC_Base_PreserveDrying", 1, true),
     "a passive drying batch has a player-facing progress row without a worker")
-assert(string.find(visible, "UI_SC_Base_PreserveReserveFull", 1, true) and manualRetries.jar,
-    "a full preservation reserve gives an exact blocker and retains Retry now")
+assert(string.find(visible, "UI_SC_Base_PreserveReserveFull", 1, true) and cancelled.jar,
+    "a full preservation reserve gives an exact blocker and retains Cancel")
 assert(not string.find(visible, "UI_SC_Base_PreserveProgress:UI_SC_Base_PreserveReady", 1, true),
     "a blocked batch shows its blocker without a second progress row")
 

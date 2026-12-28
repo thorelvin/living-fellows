@@ -403,7 +403,7 @@ function W.update(actor,baseState,job,runtime,state)
     if target.shearCancelled or target.shearUncertain then
         return finish(actor,baseState,job,state,target.shearUncertain and "animal_shear_uncertain" or nil)
     end
-    local animal,row=C().findDevice(target)
+    local animal,row=C().findDevice(target,job)
     if not animal then
         if row=="animal_audit_pending" then C().refresh(target) return true,row end
         return C().fail(actor,job,row)

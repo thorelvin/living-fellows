@@ -1716,7 +1716,7 @@ local Descriptor = {
                 outdoor = "optional boolean, marks the entire job as outdoor work",
                 intervalMs = "integer, at least 30000",
                 limit = "integer, 1–3 open jobs of this kind, 8 total per add-on",
-                retryMs = "integer, at least 30000",
+                retryMs = "optional integer, at least 30000. Fixed delay in milliseconds between attempts. Omit to use the camp schedule. The third consecutive failure ends the job.",
                 plan = "function(CampSnapshot): JobPlan or nil",
                 finish = "optional function(JobRun, WorkOutcome), called on the deferred delivery slice",
             },

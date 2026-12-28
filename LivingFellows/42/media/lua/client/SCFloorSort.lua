@@ -577,7 +577,12 @@ function Floor.retryReady(actor, job)
         if not selected then
             if scanReason == "floor_empty" then return true end
             if storageWait[scanReason] then job.blocker = scanReason end
-            job.retryAt = current + (scanReason == "floor_scan_pending" and 1000 or 5000)
+            if scanReason == "floor_scan_pending" then
+                job.retryAt = current + 1000 -- continue the same bounded pass
+            else
+                local waiting = SC.CampJobs.matchRetryRule("waiting", job, job.blocker)
+                job.retryAt = current + (waiting and waiting.delayMs or 60000)
+            end
             return false
         end
         local chosen, category, why = destination(actor, selected.item, job)

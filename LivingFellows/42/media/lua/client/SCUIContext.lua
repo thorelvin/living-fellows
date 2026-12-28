@@ -1227,15 +1227,14 @@ local function buildBlueprint(_, id, player)
         or SC.ConstructionPlanner.reasonText(reason))
 end
 
-local function manageBlueprint(_, action, id, player)
+local function cancelBlueprint(_, id, player)
     if SC.BaseWatch and SC.BaseWatch.isRemote
         and SC.BaseWatch.isRemote(type(getSpecificPlayer) == "function"
             and getSpecificPlayer(0) or player) then
         planNote(player, text("UI_SC_BaseWatch_RadioOnly"))
         return
     end
-    local method = action == "retry" and SC.BaseLife.retryJob or SC.BaseLife.cancelJob
-    local okay, reason = method(id)
+    local okay, reason = SC.BaseLife.cancelJob(id)
     planNote(player, okay and text("UI_SC_Base_ActionAccepted")
         or SC.ConstructionPlanner.reasonText(reason))
     if SC.BaseVisuals then SC.BaseVisuals.refresh() end
@@ -1641,13 +1640,9 @@ local function addBaseMenu(context, square, containerTarget, barricadeTarget, pl
                 planMenu:addOption(text("UI_SC_Base_Blueprint_Build"), nil,
                     buildBlueprint, job.id, player)
             end
-            if job.state == "blocked" then
-                planMenu:addOption(text("UI_SC_Base_Blueprint_Retry"), nil,
-                    manageBlueprint, "retry", job.id, player)
-            end
             if job.state ~= "manual" then
                 planMenu:addOption(text("UI_SC_Base_Blueprint_Cancel"), nil,
-                    manageBlueprint, "cancel", job.id, player)
+                    cancelBlueprint, job.id, player)
             end
         end
     end

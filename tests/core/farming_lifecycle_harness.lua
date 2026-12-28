@@ -26,6 +26,21 @@ local function can(id, amount)
     return F.item("Base.WateredCan", id, { fluidAmount = amount, fluidCapacity = 8 })
 end
 
+do
+    fresh()
+    local worker = F.actor("worker-removed-plot", 0, 1)
+    local job = F.job("water", 1, 1, { id = "job:removed-plot", actorId = worker.id, uses = 2 })
+    F.square(1, 1)
+    local _, reason, terminal = FarmWork.update(worker, {}, job, {})
+    check(terminal and reason == "camp_job_target_gone", "a loaded empty plot confirms the crop is gone")
+    local system = CFarmingSystem.instance
+    local lookup = system.getLuaObjectOnSquare
+    system.getLuaObjectOnSquare = function() error("fixture: plot lookup could not read") end
+    local _, uncertain, retry = FarmWork.update(worker, {}, job, {})
+    system.getLuaObjectOnSquare = lookup
+    check(retry and uncertain == "farm_target_unloaded", "a failed crop read cannot confirm absence")
+end
+
 -- LF-01/LF-02: active ownership survives audits and a pending return cannot settle the job.
 fresh()
 local actor = F.actor("worker-a", 0, 1)

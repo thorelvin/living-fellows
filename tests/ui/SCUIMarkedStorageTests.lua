@@ -38,9 +38,20 @@ mark("compartment", "general", { object("comp-id", "counter") }, true, "comp-id"
 mark("unloaded", "general", nil, false, "unloaded-id")
 mark("legacy", "general", {}, false, nil)
 mark("ambiguous", "general", { object("dup-id"), object("dup-id") }, false, "dup-id")
-local crowded = {}
-for index = 1, 64 do crowded[index] = object("other-" .. index) end
+local full, crowded, beyondLimit = {}, {}, 0
+for index = 1, 64 do
+    full[index] = object("other-" .. index)
+    crowded[index] = full[index]
+end
+mark("atLimit", "general", full, false, "absent-id")
+crowded[65] = object("capped-id", "crate")
+local getData = crowded[65].getModData
+crowded[65].getModData = function()
+    beyondLimit = beyondLimit + 1
+    return getData()
+end
 mark("capped", "general", crowded, false, "capped-id")
+mark("unreadable", "general", { { getModData = function() return nil end } }, false, "unknown-id")
 mark("milk", "milk", { object("milk-id") }, false, "milk-id")
 mark("manure", "manure", { object("manure-id") }, false, "manure-id")
 mark("milkGone", "milk", {}, false, "milk-gone-id")
@@ -70,8 +81,9 @@ function detail:addBasePolicySelector(_, y) return y end
 function detail:addBaseToggle(_, y) return y end
 assert(scans == 0)
 detail:buildBase({}, nil)
-local expected = { gone = true, compartment = true, milk = true, manure = true, milkGone = true }
+local expected = { gone = true, compartment = true, atLimit = true, milk = true, manure = true, milkGone = true }
 for _, row in ipairs(rows) do
     assert(missing[row.id] == (expected[row.id] == true), "unexpected warning state for " .. row.id)
 end
-assert(scans == 8, "each loaded identified square is inspected once when the Base page is built")
+assert(scans == 10, "each loaded identified square is inspected once when the Base page is built")
+assert(beyondLimit == 0, "the Base page never inspects the 65th object")

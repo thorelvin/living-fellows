@@ -233,9 +233,10 @@ local queued,retryJob=base.enqueueJob({type="sort",priority=2})
 f.check(queued,"retry-cap scenario has an ordinary sorting job")
 for attempt=1,3 do
     f.check(base.blockJob(retryJob.id,nil,"haul_scan_changed"),"changing scan records its bounded retry")
-    f.check(base.jobAutoRetry(retryJob)==(attempt<3),"only the first two changed scans rearm automatically")
+    f.check(base.jobAutoRetry(retryJob) and retryJob.attempts == attempt,
+        "changed scans use the same increasing retry interval")
 end
-f.check(base.jobParked(retryJob),"a third changed scan parks instead of looping forever")
+f.check(not base.jobParked(retryJob),"a third changed scan still has a scheduled retry")
 f.check(base.retryJob(retryJob.id) and retryJob.haulScanChanges==0,"manual Retry resets the scan retry allowance")
 retryJob.haulScanChanges,retryJob.reservedBy=2,actor.id
 f.check(base.noteJobStorageProgress(retryJob.id,actor.id) and retryJob.haulScanChanges==0,
