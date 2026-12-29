@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.500 - Meals and urgent thirst
+
+Bridge protocol 42.22-isocompanion-41.
+
+- A thirsty companion can finish picking up a meal from camp storage, including a tin and its opener, even when no clean water is nearby.
+- If the companion is still looking for food, an urgent drink takes priority. Danger and new orders can still interrupt the pickup.
+- Companions can put a borrowed can opener or knife back on the shelf even when they are still thirsty.
+
 ## 0.27.499 - Story settings
 
 Bridge protocol 42.22-isocompanion-41.

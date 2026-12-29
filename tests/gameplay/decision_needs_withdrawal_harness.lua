@@ -70,7 +70,10 @@ local function setup(drink, field)
     }
     ISTimedActionQueue = {
         getTimedActionQueue = function() return queue end,
-        add = function(action) queue.current, queue.queue[1] = action, action end,
+        add = function(action)
+            c.pickups = (c.pickups or 0) + 1
+            queue.current, queue.queue[1] = action, action
+        end,
     }
     c.commands.order = field and "follow" or "base_duty"
     c.stats = { HUNGER = drink and 0.2 or 0.90, THIRST = drink and 0.90 or 0.2, FATIGUE = 0.2 }
@@ -96,6 +99,7 @@ local function setup(drink, field)
     end)
     c:spy("GameplayUtil.transferItemVerified", function(from, to, exact)
         assert(from == bin and to == bag and from.items[1] == exact)
+        c.transfers = (c.transfers or 0) + 1
         table.remove(from.items, 1)
         to.items[#to.items + 1] = exact
         return true
@@ -178,6 +182,62 @@ for _, scenario in ipairs({
     end)
 end
 
+-- Both needs share one withdrawal slot. Drive real Decision beats through
+-- the queued visual, completed result, exact transfer and consumption request.
+for _, row in ipairs({
+    { name = "just below emergency thirst", thirst = 0.749 },
+    { name = "emergency thirst boundary", thirst = 0.75 },
+    { name = "both needs urgent", thirst = 0.90 },
+    { name = "thirst rises before completion", thirst = 0.749, rise = true },
+    { name = "missing shelf before the meal", thirst = 0.90, missing = true },
+    { name = "only water available", thirst = 0.90, water = true },
+    { name = "drink before retrieving the meal", thirst = 0.90, water = true, both = true },
+}) do
+    case(row.name, function()
+        local c = setup(row.water, false)
+        c.stats.THIRST, c.stats.HUNGER = row.thirst, 0.90
+        local info = needs.assess(c.actor, c.runtime)
+        assert(info.hungerEmergency and info.thirstEmergency == (row.thirst >= 0.75),
+            "unexpected emergency flags")
+        local extra, missingReads = nil, 0
+        if row.both then
+            extra = supplyItem(false)
+            c.bin.items[2] = extra
+        end
+        if row.missing then
+            local good = SC.BaseLife.storageRows(nil, true)[1]
+            local missing = { x = 0, y = 0, z = 0, category = "fresh_food" }
+            c:set("BaseLife.storageRows", { missing, good })
+            c:spy("BaseLife.resolveContainer", function(storage)
+                if storage == missing then missingReads = missingReads + 1; return nil end
+                assert(storage == good)
+                return c.bin
+            end)
+        end
+        local function pickup(action, count)
+            local visual = c:startPickup()
+            assert(encounter.peek(c.actor).supply.item == c.item, "picked the wrong supply")
+            c:assertHeld(visual)
+            if row.rise then c.stats.THIRST = 0.75 end
+            c:completePickup(visual)
+            c:step()
+            assert(c.consumption and c.consumption.action == action and c.consumption.item == c.item,
+                "the exact transferred item did not reach " .. action)
+            assert(c.pickups == count and c.transfers == count and not c.queue.current,
+                "pickup repeated during overlapping needs")
+        end
+        pickup(row.water and "drink_item" or "eat_food", 1)
+        assert(not row.missing or missingReads > 0, "unavailable shelf was not read")
+        if extra then
+            assert(c.bin:contains(extra) and #c.bag.items == 1)
+            -- The fixture records requests, so apply the drink's effect after verifying it.
+            c.stats.THIRST, c.item, c.consumption = 0.20, extra, nil
+            pickup("eat_food", 2)
+            assert(#c.bag.items == 2 and #c.bin.items == 0)
+        end
+    end)
+end
+
 for _, key in ipairs({ "needs_tin_food", "needs_tin_opener" }) do
     case(key, function()
         local c = setup(false, false)
@@ -219,6 +279,19 @@ for _, scenario in ipairs(interrupts) do
     end)
 end
 
+for _, scenario in ipairs(interrupts) do
+    case("mixed needs interrupted by " .. scenario[1], function()
+        local c = setup(false, false)
+        c.stats.THIRST = 0.90
+        local visual = c:startPickup()
+        c:assertHeld(visual)
+        scenario[2](c)
+        c:step()
+        assert(visual.scCancelled and c.queue.current ~= visual and c.bin:contains(c.item) and not c.transfers,
+            "mixed needs ignored " .. scenario[1])
+    end)
+end
+
 for _, drink in ipairs({ false, true }) do
     for _, kind in ipairs({ "unrelated visual", "build_hammer", "force_crowbar" }) do
         case(kind .. (drink and " during emergency thirst" or " during emergency hunger"), function()
@@ -236,6 +309,26 @@ for _, drink in ipairs({ false, true }) do
     end
 end
 
+for _, phase in ipairs({ "active", "completed" }) do
+    case("fresh meal request during a foreign " .. phase .. " pickup", function()
+        local c = setup(false, false)
+        local token = c:startOtherPickup()
+        if phase == "completed" then
+            c.queue:removeFromQueue(token)
+            token.scCompleted = true
+        end
+        local status, reason = c:take("needs_food_2")
+        local supply = encounter.peek(c.actor).supply
+        assert(status ~= "taken" and not c.transfers and c.bin:contains(c.item) and not c.bag:contains(c.item),
+            "fresh request transferred stock with a foreign pickup")
+        assert(native.visualToken(c.actor, "loot_container") == token and not token.scCancelled and c.pickups == 1,
+            "fresh request disturbed a foreign pickup")
+        assert(not (supply and supply.visualToken) and not encounter.hasReservedMeal(c.actor, "needs_food_2"),
+            "fresh request adopted a foreign pickup")
+        assert(status == "in_progress" and reason == "camp_supply_action_wait", "foreign action did not wait")
+    end)
+end
+
 local function replacePickup(c)
     local original = c:startPickup()
     assert(native.cancelVisualOwned(c.actor, original, "fixture_replaced"))
@@ -247,8 +340,33 @@ end
 case("stale withdrawal cannot protect the replacement visual", function()
     local c = setup(false, false)
     local replacement = replacePickup(c)
+    assert(not encounter.hasReservedMeal(c.actor, "needs_food_2"), "wrong token protected a meal")
     c:step()
     assert(replacement.scCancelled, "same-name replacement inherited Needs protection")
+end)
+
+case("displaced borrower cannot protect a replacement with an approach token", function()
+    local c = setup(false, false)
+    local visual = c:startPickup()
+    c.queue:removeFromQueue(visual)
+    visual.scCompleted = true
+    c.atShelf = false
+    c:set("Navigation.requestAny", true, "approaching")
+    assert(c:take("needs_food_2") == "in_progress")
+    local supply = encounter.peek(c.actor).supply
+    assert(supply.approachToken and supply.visualToken == visual and supply.phase == "visual"
+        and encounter.hasReservedMeal(c.actor, supply.key), "expected a pending visual on the return route")
+    native.clearVisual(c.actor)
+    local replacement = c:startOtherPickup()
+    assert(replacement ~= visual and native.visualToken(c.actor, "loot_container") == replacement)
+    assert(not encounter.hasReservedMeal(c.actor, supply.key), "return route hid the replaced pickup")
+end)
+
+case("water is not a reserved meal", function()
+    local c = setup(true, false)
+    c:startPickup()
+    assert(encounter.peek(c.actor).supply.key == "needs_water")
+    assert(not encounter.hasReservedMeal(c.actor, "needs_water"), "water was treated as a meal")
 end)
 
 case("stale withdrawal cannot claim the replacement result", function()
@@ -290,6 +408,115 @@ case("emergency hunger keeps the ordinary shelf approach", function()
     c.atShelf = true
     c:startPickup()
 end)
+
+case("mixed needs retain the accepted approach", function()
+    local c = setup(false, false)
+    c.atShelf, c.stats.THIRST = false, 0.90
+    local first, routes = nil, 0
+    c:spy("Navigation.requestAny", function(_, _, _, intent)
+        assert(intent.item == c.item and intent.approachToken)
+        first, routes = first or intent.approachToken, routes + 1
+        assert(first == intent.approachToken, "water discarded the accepted meal route")
+        return true, "approaching"
+    end)
+    for _ = 1, 4 do c:step() end
+    assert(routes >= 2 and encounter.hasReservedMeal(c.actor, "needs_food_2"),
+        "lost accepted approach while thirsty")
+    c.atShelf = true
+    c:completePickup(c:startPickup())
+end)
+
+local function reserveForOther(c)
+    c.atShelf = false
+    c:set("Navigation.requestAny", true, "approaching")
+    local status = encounter.takePlayerSupply(c.player, "held_meal",
+        function(candidate) return candidate == c.item end)
+    assert(status == "in_progress" and encounter.peek(c.player).supply.item == c.item,
+        "other borrower did not reserve the shelf")
+end
+
+case("unreserved food search yields to new emergency water", function()
+    local c = setup(false, false)
+    reserveForOther(c)
+    local function update()
+        c.current = c.current + 130
+        return needs.update(c.actor, c.player, c.runtime)
+    end
+    update()
+    local handled, reason = update()
+    local state = encounter.peek(c.actor)
+    assert(handled and reason == "camp_supply_reserved" and not state.supply and state.supplySearches.needs_food_2,
+        "expected an unreserved food search")
+    local water = supplyItem(true)
+    c.bag.items[1], c.stats.THIRST = water, 0.90
+    update()
+    assert(c.consumption and c.consumption.item == water and c.consumption.action == "drink_item",
+        "a waiting food search blocked emergency water")
+    assert(not c.transfers and not c.pickups and encounter.peek(c.player).supply.item == c.item)
+    encounter.cancelPlayerSupply(c.player)
+end)
+
+case("waiting for a busy queue is not an accepted meal", function()
+    local c = setup(false, false)
+    c:set("GameplayUtil.move", false, "queue_busy")
+    for _ = 1, 4 do c:step() end
+    local supply = assert(encounter.peek(c.actor).supply)
+    assert(supply.key == "needs_food_2" and not supply.approachToken and not supply.visualToken)
+    assert(not encounter.hasReservedMeal(c.actor, supply.key), "busy queue protected a meal")
+end)
+
+case("expired and reassigned shelf cannot protect a pending meal", function()
+    local c = setup(false, false)
+    local visual = c:startPickup()
+    local supply = encounter.peek(c.actor).supply
+    assert(encounter.hasReservedMeal(c.actor, "needs_food_2"), "active meal was not protected")
+    assert(not encounter.hasReservedMeal(c.actor, "needs_food_1")
+        and not encounter.hasReservedMeal(c.actor, "needs_tin_2.5"), "wrong meal key protected")
+    c.current = c.current + SC.Config.get("campStorageReservationMs") + 1
+    assert(not encounter.hasReservedMeal(c.actor, supply.key), "expired reservation protected a meal")
+    reserveForOther(c)
+    assert(encounter.peek(c.actor).supply == supply and native.visualToken(c.actor, "loot_container") == visual)
+    assert(not encounter.hasReservedMeal(c.actor, supply.key), "other borrower's lease protected a meal")
+    c.stats.THIRST = 0.90
+    c.queue:removeFromQueue(visual)
+    visual.scCompleted = true
+    c:step()
+    assert(not c.transfers and c.bin:contains(c.item) and encounter.peek(c.player).supply.item == c.item,
+        "lost lease transferred stock or cancelled the sibling withdrawal")
+    encounter.cancelPlayerSupply(c.player)
+end)
+
+for _, changed in ipairs({ "removed", "replaced" }) do
+    case(changed .. " marked shelf before claim", function()
+        local c = setup(false, false)
+        c.stats.THIRST = 0.90
+        local visual = c:startPickup()
+        local other = supplyItem(false)
+        local replacement = changed == "replaced" and inventory(c.shelf, { other }) or nil
+        -- A detached shelf can still report its own item and parent. Only
+        -- resolution of the player's storage marker shows the actual change.
+        c:set("BaseLife.resolveContainer", replacement)
+        c.queue:removeFromQueue(visual)
+        visual.scCompleted = true
+        c:step()
+        assert(not c.transfers and #c.bag.items == 0 and c.bin:contains(c.item)
+            and (not replacement or replacement:contains(other)),
+            "old visual transferred from a lost or replacement shelf")
+    end)
+    case(changed .. " stock before claim", function()
+        local c = setup(false, false)
+        c.stats.THIRST = 0.90
+        local visual = c:startPickup()
+        local replacement = changed == "replaced" and supplyItem(false) or nil
+        c.bin.items[1] = replacement
+        assert(not encounter.hasReservedMeal(c.actor, "needs_food_2"), "lost stock protected a meal")
+        c.queue:removeFromQueue(visual)
+        visual.scCompleted = true
+        c:step()
+        assert(not c.transfers and #c.bag.items == 0 and c.bin.items[1] == replacement,
+            "old visual took missing or replacement stock")
+    end)
+end
 
 local function windowApproach(c)
     local actor = c.actor

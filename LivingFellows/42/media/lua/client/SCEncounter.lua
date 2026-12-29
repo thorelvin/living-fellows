@@ -451,6 +451,23 @@ function Encounter.ownsNeedsWithdrawal(actor, owner, name, record)
         and supply.visualToken ~= nil and supplyVisualToken(actor) == supply.visualToken
 end
 
+-- A search cursor or a busy queue without an accepted action must
+-- still yield to water. Only the borrower's current request can finish.
+function Encounter.hasReservedMeal(actor, key)
+    local state = states[actor]
+    local supply = state and state.supply
+    if not supply or supply.key ~= key or not needsSupplyKey(key) or key == "needs_water" then return false end
+    -- A displaced borrower can be walking back to the shelf while a
+    -- pickup result is pending. The original action still has to match.
+    if supply.phase == "visual" then
+        if not Encounter.ownsNeedsWithdrawal(actor, "visual", "loot_container") then return false end
+    elseif not supply.approachToken then
+        return false
+    end
+    local lease = pruneReservation(supply.container, now())
+    return lease ~= nil and lease.actor == actor and supplyStillPresent(supply)
+end
+
 local function releasePlayerSupply(actor, state)
     state = state or (actor and states[actor])
     local supply = state and state.supply or nil
@@ -887,6 +904,9 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
             supply.phase = nil
         end
     else
+        -- The dispatcher can report success for an earlier loot action.
+        -- A fresh withdrawal may only claim the action it just started.
+        local previous = needsSupplyKey(supply.key) and supplyVisualToken(actor)
         local animated, animationReason = utility.move(actor, "walk", {
             action = "loot_container",
             container = supply.container,
@@ -894,6 +914,9 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
             item = supply.item,
             campStorage = true,
         })
+        if previous and previous == supplyVisualToken(actor) then
+            return "in_progress", "camp_supply_action_wait"
+        end
         if not animated then
             -- A prior verified loot animation may still own the native queue.
             -- Keep the reservation and retry rather than dropping the order.

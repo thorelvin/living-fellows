@@ -1732,6 +1732,11 @@ local function fetchFromCamp(actor, key, predicate, snapshot, searchOptions)
     end
     for key,value in pairs(searchOptions or {}) do options[key]=value end
     local status, reason, phase, storage = SC.Encounter.takePlayerSupply(actor, key, predicate, options)
+    -- Remember the precise request, including the tool chosen for a tin.
+    -- Encounter checks the live reservation again before the next decision.
+    local state = states[actor]
+    state.mealSupplyKey = key ~= "needs_water" and not options.locateOnly
+        and status == "in_progress" and phase ~= "searching" and key or nil
     return status == "taken" or status == "in_progress", reason or status,status,phase,storage
 end
 
@@ -1770,6 +1775,31 @@ function Tins.releaseReturn(actor,state,reason)
     end
     state.tinReturn=nil
     return true
+end
+
+-- A loan ends with a deposit. BaseWork checks access again before it moves
+-- the tool. Keep the matching pose alive while Needs waits for that result.
+function Needs.ownsTinReturn(actor, owner, name)
+    if owner ~= "visual" or name ~= "loot_container" then return false end
+    local state = states[actor]
+    local task = state and state.tinReturn
+    local visual = task and task.storageTransferVisual
+    if not visual or task.failure or visual.take ~= false or visual.actor ~= actor
+        or not visual.token or not task.container or visual.destination ~= task.container
+        or not visual.item or visual.item ~= state.tinTool or not visual.source
+        or not visual.storage then return false end
+    local native = SC.NativeActions
+    if not native or not native.visualToken or native.visualToken(actor, name) ~= visual.token then
+        return false
+    end
+    local data = U().modData(actor)
+    if visual.commandSerial ~= (data and data.SC_CommandSerial) then return false end
+    local saved = hygieneRecord(actor)
+    local loan = saved and saved.tinLoan
+    return loan ~= nil and loan.sourceId ~= nil and loan.sourceId == visual.storage.id
+        and loan.itemId ~= nil and loan.itemId == U().itemStableId(visual.item, false)
+        and U().call(visual.item, "getContainer") == visual.source
+        and SC.PersonalItems.ownedBy(visual.item, actor) == true
 end
 
 function Tins.returnLoan(actor,state)
@@ -2304,8 +2334,14 @@ function Needs.update(actor, player, runtime, options)
     -- Returning here left one that was thirsty and hungry starving beside its
     -- own food whenever no clean water (or no reachable sink) was in range.
     local thirstReason
-    if assessment.thirsty and (routine or thirstEmergency(assessment))
-        and not (state.foodPending and assessment.hungry and not thirstEmergency(assessment)) then
+    -- An urgent drink can interrupt a food search. Let a reserved meal
+    -- reach its normal transfer checks before asking for the same slot.
+    local urgentDrink = thirstEmergency(assessment)
+    local finishingMeal = assessment.thirsty and state.foodPending and assessment.hungry
+        and (not urgentDrink or (routine or hungerEmergency(assessment))
+            and SC.Encounter and SC.Encounter.hasReservedMeal
+            and SC.Encounter.hasReservedMeal(actor, state.mealSupplyKey))
+    if assessment.thirsty and (routine or urgentDrink) and not finishingMeal then
         state.selectedNeed="thirst"
         local safeWater = consumable(isSafeWaterItem)
         local water, pending = firstInventoryItem(actor, "water", safeWater)

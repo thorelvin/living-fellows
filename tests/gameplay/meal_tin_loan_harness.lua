@@ -130,6 +130,8 @@ local function fixture(carried)
     SC.Registry.reset()
     serial = serial + 1
     local x, y = -46 + ((serial - 1) % 7) * 16, 2 + math.floor((serial - 1) / 7) * 16
+    -- The fixture cell ends at y = 55. Continue on unused rows below zero.
+    if y > 55 then y = 50 - y end
     LosUtil.openGround(x, y, 10)
     local actor = F.actor("sc-meal-borrower-" .. serial, x, y, { inventory = F.inventory(carried) })
     local record = assert(SC.Registry.register(actor, { recruited = true, state = { order = { current = "base_duty" } } }))
@@ -471,6 +473,131 @@ for _, replaced in ipairs({ "tin", "opener" }) do
     check(actor.opening and (replaced == "tin" and actor.opening.item == replacement
         or replaced == "opener" and actor.openingTool == replacement),
         "removed nested " .. replaced .. " is replaced immediately without staging the stale item")
+end
+
+-- Let both withdrawals take multiple beats with no clean water in reach.
+-- The tool and the tin have distinct keys and exact custody receipts.
+SC.NativeHabitActions.tinSurface = function(actor) return actor.square end
+for _, kind in ipairs({ "opener", "knife" }) do
+    local sealed = tin()
+    local tool = kind == "opener" and opener()
+        or F.item("Base.KitchenKnife", "Weapon", { tags = { ["base:sharpknife"] = true } })
+    local actor, saved, x, y = fixture()
+    actor.hunger, actor.thirst = 0.90, 0.90
+    local tools = stock(x + 2, y, "tools", { tool })
+    local meals = stock(x, y + 2, "food", { sealed })
+    local toolKey = "needs_tin_" .. kind
+    local mealKey = kind == "opener" and "needs_tin_2.5" or "needs_tin_4"
+    local info = assess(actor)
+    check(info.hungerEmergency and info.thirstEmergency, kind .. " starts with both needs urgent")
+    local pickups, exact = 0, true
+    for _ = 1, 30 do
+        advance(actor)
+        if actor.opening then break end
+        if actor.approach then actor.square = actor.approach end
+        if actor.visual then
+            pickups = pickups + 1
+            local supply = SC.Encounter.peek(actor).supply
+            local expected = pickups == 1 and toolKey or mealKey
+            exact = exact and supply and supply.key == expected
+                and actor.visual.item == (pickups == 1 and tool or sealed)
+                and actor.visual.container == (pickups == 1 and tools.container or meals.container)
+            actor.visual.complete = true
+        end
+    end
+    check(exact and pickups == 2, kind .. " retrieves the tool and the tin exactly once under emergency thirst")
+    check(saved.tinLoan and saved.tinLoan.sourceId == tools.row.id and tool:getContainer() == actor.inventory
+        and sealed:getContainer() == actor.inventory, kind .. " has exact loan and tin custody")
+    check(actor.opening and actor.opening.item == sealed and actor.openingTool == tool,
+        kind .. " opens the retrieved tin under emergency thirst")
+end
+
+-- A return uses BaseWork's deposit token, not an Encounter withdrawal.
+-- Model the two phases reported by the native queue to the real Decision poll.
+SC.NativeActions.activityStatus = function(actor)
+    if not actor.visual then return "none" end
+    return actor.visual.complete and "result_pending" or "active", "visual", "loot_container"
+end
+SC.NativeActions.interruptOwnedActivity = function(actor, reason)
+    actor.interrupted = reason
+    actor.visual.scCancelled = true
+    return SC.NativeActions.cancelVisualOwned(actor, actor.visual)
+end
+
+local function dryReturn()
+    local actor, saved, shelf, sealed, tool = borrow()
+    actor.thirst = .90
+    eatFirstTin(actor, sealed)
+    actor.hunger, F.clock = .25, F.clock + 10000
+    Needs.updateRates(actor, runtime(actor))
+    untilReady(actor, function() return actor.visual ~= nil end)
+    local info = assess(actor)
+    assert(info.tinReturnDue and info.thirstEmergency and not info.hungry
+        and actor.visual.item == tool and actor.visual.container == shelf.container,
+        "expected the return of the opener after eating without water")
+    return actor, saved, shelf, tool, actor.visual
+end
+
+local function pollReturn(actor, snapshot, medical)
+    return SC.Decision._holdOwnedActivityOrPacingForTests(actor, F.player, snapshot or quiet,
+        medical or {}, assess(actor), duty, {}, F.clock, runtime(actor))
+end
+
+do
+    local actor, saved, shelf, tool, token = dryReturn()
+    local held, _, transfer = pollReturn(actor)
+    check(held and transfer and actor.visual == token and not actor.interrupted and not token.scCancelled,
+        "emergency thirst must not interrupt the active opener return")
+    if actor.visual == token then
+        local state = Needs.peek(actor)
+        local task = state.tinReturn
+        local visual = task.storageTransferVisual
+        local function owns()
+            return Needs.ownsTinReturn(actor, "visual", "loot_container")
+        end
+        local function reject(object, key, value, reason)
+            local prior = object[key]
+            object[key] = value
+            check(not owns(), "return must reject " .. reason)
+            object[key] = prior
+        end
+        check(owns() and not Needs.ownsTinReturn(actor, "traversal", "loot_container")
+            and not Needs.ownsTinReturn(actor, "visual", "read_book"), "only the exact return action is protected")
+        reject(actor, "visual", { item = tool, container = shelf.container }, "a foreign visual token")
+        reject(U.modData(actor), "SC_CommandSerial", (visual.commandSerial or 0) + 1, "a new command")
+        reject(task, "failure", "interrupted", "a failing return")
+        reject(visual, "take", true, "a withdrawal")
+        reject(visual, "actor", F.player, "another actor")
+        reject(visual, "destination", F.inventory(), "a different destination")
+        reject(visual, "source", F.inventory(), "a different source")
+        reject(state, "tinTool", opener(), "a different tool")
+        reject(saved.tinLoan, "itemId", "other-item", "a changed item receipt")
+        reject(saved.tinLoan, "sourceId", "other-shelf", "a changed shelf receipt")
+        reject(saved, "tinLoan", nil, "a missing receipt")
+        actor.inventory:Remove(tool)
+        local other = F.inventory()
+        other:AddItem(tool)
+        reject(visual, "source", other, "a source no longer carried by the borrower")
+        other:Remove(tool)
+        actor.inventory:AddItem(tool)
+        check(owns() and actor.visual == token and not actor.interrupted, "ownership checks leave the return intact")
+        token.complete = true
+        check(not pollReturn(actor) and actor.visual == token and not actor.interrupted,
+            "the completed return must reach Needs without cancellation")
+        local _, reason = advance(actor)
+        check(reason == "base_supply_returned" and not actor.visual and not token.scCancelled
+            and tool:getContainer() == shelf.container and saved.tinLoan == nil
+            and tool:getModData().LF_MealTinLoan == nil, "one completed return settles the exact loan")
+    end
+end
+
+for _, danger in ipairs({ "contact", "bleeding" }) do
+    local actor, saved, shelf, tool, token = dryReturn()
+    local snapshot = danger == "contact" and { immediateCount = 1 } or quiet
+    local medical = danger == "bleeding" and { bleedingCount = 1 } or {}
+    check(not pollReturn(actor, snapshot, medical) and actor.interrupted == "survival_priority"
+        and token.scCancelled and not actor.visual and saved.tinLoan and tool:getContainer() == actor.inventory
+        and not shelf.container:contains(tool), danger .. " still interrupts the opener return and preserves the loan")
 end
 
 if #failures > 0 then error(table.concat(failures, "\n")) end
