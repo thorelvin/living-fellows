@@ -17,8 +17,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-ApiTestBen
 Enable **LF API Test Bench** alongside Living Fellows in a disposable save.
 
 In a new world, **Bench: with Robin** turns off intrusive thoughts.
-**Bench: on your own** turns off companion diaries. The ordinary **On your
-own** answer leaves both stories out.
+**Bench: on your own** turns off companion diaries. In Solo setup, open
+**Story** beside the starting location to pick a bench story. Keeping the
+default **Normal play** leaves both stories out. If the game asks in the
+world instead, **On your own** leaves them out too.
 
 ## Use
 

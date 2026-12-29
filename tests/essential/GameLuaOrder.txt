@@ -374,6 +374,7 @@ livingfellows/42/media/lua/client/scplaceclearing.lua
 livingfellows/42/media/lua/client/scplaceprotection.lua
 livingfellows/42/media/lua/client/scplacedsites.lua
 livingfellows/42/media/lua/client/scscenarioui.lua
+livingfellows/42/media/lua/client/scscenariosetup.lua
 livingfellows/42/media/lua/client/scsupport.lua
 livingfellows/42/media/lua/client/scuinotebook.lua
 livingfellows/42/media/lua/client/scuibounds.lua

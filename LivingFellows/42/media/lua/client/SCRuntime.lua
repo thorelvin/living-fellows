@@ -2165,6 +2165,7 @@ function runtime.start()
     if ready and SC.ApiHost and SC.ApiHost.hasAddons() then
         SC.ApiHost.startRuntime(SC.Scheduler, SC.Performance)
     end
+    if SC.ScenarioSetup then SC.Diagnostics.guard("story-setup", nil, SC.ScenarioSetup.apply, ready) end
     if SC.Lifecycle and SC.Lifecycle.has("game.ready") then
         SC.Lifecycle.notify("game.ready", {})
     end

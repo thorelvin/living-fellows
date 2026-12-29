@@ -138,11 +138,12 @@ function F.wheel(x, y, amount)
     return false
 end
 -- True when some window took the key, so no key binding sees it.
-function F.key(key)
+function F.key(key, releaseOnly)
     for index = #F.manager, 1, -1 do
         local element = F.manager[index]
         if element.visible and element.wantKeys and element.owner.isKeyConsumed
             and element.owner:isKeyConsumed(key) then
+            if not releaseOnly and element.owner.onKeyPress then element.owner:onKeyPress(key) end
             if element.owner.onKeyRelease then element.owner:onKeyRelease(key) end
             return true
         end
@@ -161,6 +162,7 @@ function F.frame()
 end
 
 UIManager = {
+    isModalVisible = function() return F.modal == true end,
     AddUI = function(element) F.manager[#F.manager + 1] = element end,
     RemoveElement = function(element)
         for index = #F.manager, 1, -1 do
@@ -173,6 +175,7 @@ UIManager = {
 }
 
 -- Screen, fonts, keys, sounds ------------------------------------------------------
+OnScreenKeyboard = { IsVisible = function() return F.keyboard == true end }
 UIFont = { Small = "small", Medium = "medium", Large = "large" }
 function getTextManager()
     local font = { getLineHeight = function() return F.line end }
@@ -183,7 +186,8 @@ function getTextManager()
         MeasureStringX = function(_, name, text) return #text * (name == UIFont.Large and F.letter * 2 or F.letter) end,
     }
 end
-Keyboard = { KEY_ESCAPE = 1, KEY_F2 = 60, KEY_E = 18, KEY_TAB = 15, KEY_PRIOR = 201, KEY_NEXT = 209 }
+Keyboard = { KEY_ESCAPE = 1, KEY_F2 = 60, KEY_E = 18, KEY_TAB = 15, KEY_PRIOR = 201, KEY_NEXT = 209,
+    KEY_UP = 200, KEY_DOWN = 208, KEY_RETURN = 28 }
 KeybindId = { MAIN_MENU = "Main Menu" }
 F.menuKey = Keyboard.KEY_ESCAPE
 function getCore()
@@ -231,6 +235,33 @@ function menu:onGainJoypadFocus() end
 function menu:onLoseJoypadFocus() end
 function menu:onJoypadButtonReleased() end
 function menu:getJoypadNavigateStartDelay() return 250 end
+function menu:getCurrentFocusForController() return self.mapSpawnSelect end
+-- The setup dialog sits above the map. Count any input that reaches it.
+function F.setupMap()
+    local map = ISPanel:new(0, 0, F.screen.width, F.screen.height)
+    map:initialise()
+    map:instantiate()
+    map:addToUIManager()
+    map:setWantKeyEvents(true)
+    map.leaks = 0
+    function map:leak() self.leaks = self.leaks + 1 return true end
+    map.onMouseDown, map.onMouseUp, map.onMouseWheel = map.leak, map.leak, map.leak
+    map.onRightMouseDown, map.onRightMouseUp = map.leak, map.leak
+    function map:isKeyConsumed(key) return true end
+    map.onKeyRelease, map.onJoypadDown = map.leak, map.leak
+    local function entry()
+        return {
+            isReallyVisible = function() return map:isReallyVisible() end,
+            isFocused = function(self) return self.focused end,
+            focus = function(self) self.focused = true end,
+            unfocus = function(self) self.focused = false end,
+        }
+    end
+    map.textEntry, map.seedPanel = entry(), { seedTextBox = entry() }
+    menu.mapSpawnSelect, menu.inGame = map, false
+    menu:setVisible(true)
+    return map
+end
 ISUIHandler = { setVisibleAllUI = function(visible)
     if visible then
         for _, element in ipairs(hidden) do element.owner:setVisible(true) end

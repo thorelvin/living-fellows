@@ -16,6 +16,11 @@ local function check(value, message)
     checks = checks + 1
     assert(value, "api scenarios check " .. tostring(checks) .. ": " .. message)
 end
+local function count(map)
+    local total = 0
+    for _ in pairs(map) do total = total + 1 end
+    return total
+end
 local function logged(fragment)
     return table.concat(logs, "\n"):find(fragment, 1, true) ~= nil
 end
@@ -170,6 +175,10 @@ local function saved()
     return store and store.scenario
 end
 
+check(#S.preview() == 0, "without the registration host the menu has no stories")
+S.bindPreview(Host.previewScenarios)
+check(#S.preview() == 0, "no declarations give no preview")
+
 -- Definitions.
 local one = assert(API.addon({ id = "sc.one", name = "Stories one", version = "1", api = "1.0" }))
 local two = assert(API.addon({ id = "sc.two", name = "Stories two", version = "1", api = "1.0" }))
@@ -238,6 +247,7 @@ local authored = story("old_friends", { people = {
     person("beverly", { how = "walk_in" }), person("roy"), person("dot"),
 } })
 check(one.scenarios.define(authored) == true, "a story with four people queues")
+check(#S.preview() == 1, "preview sees the first registration and leaves registration open")
 authored.label = "Changed"
 authored.people[1].key = "changed"
 refused(story("old_friends"), "name", "scenario_name_taken")
@@ -261,6 +271,9 @@ for index = 3, 6 do
         first = { people = { person("a"), person("b"), person("c"), person("d") },
             content = switches, run = rememberStart }
         second.content = { households = false, bandits = true }
+    elseif index == 4 then
+        second.label = { translate = "UI_LFSetupName" }
+        second.description = { translate = "UI_LFSetupDescription" }
     end
     check(handle.scenarios.define(story("first", first)) == true
         and handle.scenarios.define(story("second", second)) == true, "add-on " .. index .. " queues two")
@@ -271,6 +284,39 @@ local heard = {}
 for name, handle in pairs({ one = one, two = two }) do
     check(handle.events.on("scenario.started", function(event) heard[#heard + 1] = { to = name, event = event } end),
         "a 1.0 add-on can listen for scenario.started")
+end
+
+-- Preview the registration copies before the bridge or a world exists.
+local menuRows, previousBridge
+do
+    local ui, before = getTextOrNull, #logs
+    previousBridge = SCBridge
+    local catalog = { UI_LFSetupName = "Safe house", UI_LFSetupDescription = "Through the back door." }
+    local function translate(key) return catalog[key] end
+    getTextOrNull = nil
+    check(S.preview()[8].id == "sc.x5:first", "a missing catalog leaves translated stories for the in-world offer")
+    getTextOrNull = function(key) return key end
+    check(S.preview()[8].id == "sc.x5:first", "the menu never shows raw translation keys")
+    getTextOrNull = function() return string.rep("x", 49) end
+    check(S.preview()[8].id == "sc.x5:first", "the menu skips an overlong translation")
+    getTextOrNull = translate
+    limit = 1
+    local stale = S.preview()
+    check(#stale == 8 and stale[1].id == "sc.one:old_friends" and stale[2].id == "sc.one:quiet"
+        and stale[3].id == "sc.two:pair" and stale[4].id == "sc.two:hurt" and stale[5].id == "sc.x3:first"
+        and stale[6].id == "sc.x3:second" and stale[7].id == "sc.x4:first" and stale[8].id == "sc.x4:second",
+        "the menu lists eight qualified declarations before world validation")
+    check(stale[1].label == "Old friends" and stale[1].people == 4 and stale[1].reason == nil
+        and stale[2].run == nil and stale[8].label == catalog.UI_LFSetupName
+        and stale[8].description == catalog.UI_LFSetupDescription, "preview resolves menu text without evaluating Sandbox limits")
+    stale[1].label, stale[5].content[1] = "Changed", "changed"
+    menuRows = S.preview()
+    check(menuRows[1].label == "Old friends" and table.concat(menuRows[5].content, ",") == table.concat(names, ",")
+        and table.concat(menuRows[6].content, ",") == "households", "preview returns fresh rows and ordered restrictions")
+    check(#logs == before and count(modData) == 0 and #order == 0 and #heard == 0 and startedWith == nil
+        and not tickets, "preview runs no story, reserves nobody and writes nothing")
+    limit, getTextOrNull = 16, ui
+    SCBridge = { addonEnglishText = translate, addonLocaleText = translate }
 end
 
 SC.State = { active = false }
@@ -339,11 +385,6 @@ local function joined()
     local rows = {}
     for _, row in pairs(people) do rows[row.key] = row end
     return rows
-end
-local function count(map)
-    local total = 0
-    for _ in pairs(map) do total = total + 1 end
-    return total
 end
 
 -- The offer, the owner's two handles, and a fresh copy of the actual
@@ -804,12 +845,79 @@ for _, damaged in ipairs({ { version = 2, state = "chosen" }, { version = 1, sta
         people = { { key = "ada", state = "waiting" }, { key = "ada", state = "waiting" } } } }) do
     world({ modData = { LF_AddonsV1 = { schema = 1, addons = {}, scenario = damaged } } })
     pulse(2)
-    check(select(2, state(one)) == "not_offered" and saved() == damaged and #tickets == 0 and not S.offer(),
+    check(not S.applySetup(menuRows, nil) and select(2, state(one)) == "not_offered" and saved() == damaged and #tickets == 0 and not S.offer(),
         "an unreadable record is left alone and nothing is asked")
 end
 world({ modData = { LF_AddonsV1 = { schema = 9, addons = {} } } })
 check(select(2, state(one)) == "not_offered" and modData.LF_AddonsV1.schema == 9 and saved() == nil,
     "neither is anything asked when the add-on store is unreadable")
+
+-- Commit only the answer to this start's question. After the seal one
+-- declaration is refused, so the remaining stories have changed positions.
+do
+    world()
+    check(S.applySetup(menuRows, nil) and saved().state == "none" and not S.offer() and #order == 0,
+        "Normal saves no story through the regular choice")
+    reload()
+    check(not S.applySetup(menuRows, "sc.one:quiet") and saved().state == "none", "Normal survives a cold start")
+    world()
+    check(S.applySetup(menuRows, "sc.one:quiet") and state(one) == "quiet" and #order == 1
+        and quietCurrent[1] == "quiet" and quietCurrent[2] == "chosen", "the owner sees the committed story in its callback")
+    pulse()
+    check(#heard == 1 and heard[1].to == "one" and heard[1].event.name == "quiet", "setup delivers one story event")
+    reload()
+    pulse()
+    check(not S.applySetup(menuRows, nil) and state(one) == "quiet" and #order == 0 and #heard == 0,
+        "a saved answer cannot be replaced or run twice")
+    world()
+    check(S.applySetup(menuRows, "sc.x4:second") and saved().id == "sc.x4:second",
+        "a translated story can move in the list without changing its ID")
+    world()
+    startedWith = nil
+    check(S.applySetup(menuRows, "sc.x3:first") and startedWith == false and saved().content.emma == false
+        and #saved().people == 4 and count(tickets) == 0, "setup activates the bound restrictions and queues the right party")
+
+    local function reject(rows, id, reason, message)
+        local accepted, code = S.applySetup(rows, id)
+        check(accepted == false and code == reason and saved().state == "waiting" and S.offer()
+            and #order == 0 and #heard == 0 and count(tickets) == 0 and not S.blocks("emma"), message)
+    end
+    world()
+    reload()
+    reject(menuRows, "sc.one:quiet", "scenario_not_waiting", "an earlier saved question stays available in-world")
+    world({ document = { companions = {} } })
+    check(not S.applySetup(menuRows, nil) and saved() == nil, "setup does not create a question in an existing world")
+    world()
+    reject(menuRows, "sc.two:hurt", "scenario_not_found", "a story refused at the seal cannot start")
+    world()
+    reject(menuRows, "sc.x5:first", "scenario_not_found", "a story first listed at the seal cannot start from setup")
+    world()
+    limit = 3
+    reject(menuRows, "sc.x3:first", "companion_limit_reached", "setup rechecks the final companion limit")
+    check(not S.applySetup(menuRows, nil) and S.choose(nil), "setup is spent after a refusal and the fallback still works")
+    world()
+    refuseWrites = true
+    reject(menuRows, "sc.one:quiet", "save_storage_unavailable", "a failed write leaves the story unstarted")
+    world()
+    local field = Host.save.field("scenario", { depth = 4, entries = 64 })
+    S.bindHost(field, function() return false end)
+    reject(menuRows, "sc.one:quiet", "scenario_not_found", "a missing owner cannot start from setup")
+    S.bindHost(field, Host.peopleOwnerPresent)
+
+    local function changed(name, edit)
+        world()
+        local rows = assert(SC.StableValue.copyStrict(menuRows))
+        edit(rows[5], rows)
+        reject(rows, "sc.x3:first", "scenario_not_found", "setup rejects a changed " .. name)
+    end
+    changed("label", function(row) row.label = "Someone else" end)
+    changed("description", function(row) row.description = "Different plans." end)
+    changed("party size", function(row) row.people = 2 end)
+    changed("restriction", function(row) row.content[1] = "households" end)
+    changed("restriction count", function(row) row.content[13] = "emma" end)
+    changed("row shape", function(row) row.other = true end)
+    changed("list with duplicate ID", function(row, rows) rows[1] = row end)
+end
 
 -- The add-on debug menu's Offer the story choice again (0.27.477).
 local debugMode = false
@@ -843,6 +951,8 @@ local function recordOf(wanted)
     for _, candidate in ipairs(Host.ordered()) do if candidate.id == wanted then return candidate end end
 end
 Host.disable(recordOf("sc.one"), "scenarios", "test")
+check(not S.applySetup(menuRows, "sc.one:quiet") and saved().state == "waiting" and #order == 0,
+    "disabling the owner after setup leaves the in-world choice open")
 offer = S.offer()
 check(#offer == 6 and offer[1].id == "sc.two:pair" and S.choose("sc.one:quiet") == false,
     "a disabled add-on's stories are neither listed nor picked")
@@ -861,5 +971,6 @@ debugMode = false
 world()
 check(saved() == nil, "and a new world without stories keeps no record")
 
+SCBridge = previousBridge
 print = realPrint
 print("API_SCENARIOS_PASS checks=" .. checks)

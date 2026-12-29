@@ -14,15 +14,19 @@ In your listener, check `event.name` and the saved stage. The finish arrives onc
 
 ## Offer a choice at the start
 
-Register your story with `lf.scenarios.define` at file load. Living Fellows first offers the choice after the world loads, if the world has no Living Fellows save data and is within its first game hour. The game pauses while the player chooses a story or declines. If the player quits without answering, the question returns on reload.
+Register your story with `lf.scenarios.define` at file load. In a supported new Solo game, the player can open **Story** beside the starting location. **Normal play** is the default. The preview shows how many people join and which settings the story turns off. It leaves the player's starting location alone.
 
-Use `lf.scenarios.current()` to recover the saved choice. `scenario.started` reports when all the starting arrivals have settled, including any failures. Track each arrival by its named person key.
+Living Fellows rechecks the story and the final companion limit when the world starts. In `game.ready`, read both results of `lf.scenarios.current()`. A chosen story gives its name and `chosen` to its owner. **Normal play** gives `nil, "none"` and the player can go straight into the game.
+
+If setup couldn't offer the choice or the story no longer fits, the game can pause to ask in the world. A new question requires an available story and a world within its first game hour with no Living Fellows save data. The state is then `waiting`. Use the story's optional `run` for work that should happen once, whenever the player chooses it. A saved answer wins on reload. An unanswered question can return.
+
+Listen for `scenario.started` to learn when all the starting arrivals have settled, including any failures. Track each arrival by its named person key.
 
 To pause random Living Fellows households during the opening, add `content = { households = false }` to the definition. Your own family can still arrive if the player's Sandbox settings and the house allow it. Later, `lf.content.set("households", true)` hands that choice back to the player. Check the return value before continuing. Reading `lf.content.get("households")` can still give `false` if the player turned households off.
 
 Only the chosen story's owner can change these settings. The world remembers later changes. Removing the story restores normal play until the story returns. See [the twelve settings and EMMA warning](../api/story-starts.md#pause-features-for-the-chosen-story) before disabling the terminal.
 
-Keep an in-world route to the story if players should be able to start it in an existing save. See [The Notebook](../api/quests.md), [Story starts](../api/story-starts.md) and [The Last Nurse](../../addons/examples/the-last-nurse).
+For a story that can begin in an existing save, give the player a way to start it in the world. [The Last Nurse](../../addons/examples/the-last-nurse) requests Sarah’s visit at `game.ready`. She walks in without adding a story to the starting-location screen. See [The Notebook](../api/quests.md) and [Story starts](../api/story-starts.md).
 
 ## Update a note in three stages
 

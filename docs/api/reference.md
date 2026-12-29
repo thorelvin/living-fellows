@@ -2943,7 +2943,7 @@ Snapshot at the time of the call. The world's answer is saved.
 
 **Detail**
 
-Allows two story starts per add-on and eight overall. A new world with a choice waits for an answer, which is saved before the optional callback runs. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.
+Allows two story starts per add-on and eight overall. Solo setup previews stories. The new world checks the choice again and saves it before the optional callback runs. At game.ready you can read the accepted choice or see that the in-world question is still waiting. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.
 
 **When it answers**
 

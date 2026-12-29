@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.502 - Choose a story when starting a world
+
+Bridge protocol 42.22-isocompanion-41.
+
+- In Solo, choose a story beside your starting location or keep Normal play. You can see who would join you and which camp features the story would turn off before you decide.
+- Your choice applies only to the new world you start. If setup cannot offer the stories, you can still choose in the world.
+
 ## 0.27.500 - Meals and urgent thirst
 
 Bridge protocol 42.22-isocompanion-41.

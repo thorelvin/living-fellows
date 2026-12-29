@@ -30,7 +30,7 @@ local SPOT_REACH, SPOT_SQUARES, SPOT_CHECKS = 6, 160, 4
 local LABEL_BYTES, DESCRIPTION_BYTES = 48, 400
 
 local entries, byId = {}, {}
-local store, ownerPresent
+local store, ownerPresent, previewRows, setupQuestion
 -- This world's record, or nil: never asked. unsaved: a change the store has
 -- not taken yet.
 local record, unsaved
@@ -144,6 +144,16 @@ function Scenarios.bindHost(answers, present)
     SC.Config.bindStoryFilter(Scenarios.blocks)
 end
 
+-- Setup reads the registered declarations before the world exists. The
+-- player can still change the companion limit in Custom Sandbox.
+function Scenarios.bindPreview(provider)
+    previewRows = provider
+end
+
+function Scenarios.preview()
+    return previewRows and previewRows(MAX_LISTED) or {}
+end
+
 -- Once a session, after the world's saved data is read.
 function Scenarios.start()
     Scenarios.reset()
@@ -156,7 +166,15 @@ function Scenarios.start()
     end
     if #listed() == 0 or not isNewWorld() then return end
     local question = { version = VERSION, state = "waiting" }
-    if write(question) then record = question end
+    if write(question) then record, setupQuestion = question, question end
+end
+
+local function offerRow(entry)
+    return {
+        id = entry.id, people = #entry.people, content = SC.Config.storyList(entry.content),
+        label = SC.AddonText.resolve(entry.label, LABEL_BYTES),
+        description = SC.AddonText.resolve(entry.description, DESCRIPTION_BYTES),
+    }
 end
 
 -- The stories to choose from now, in add-on load order, or nil when there is
@@ -165,12 +183,9 @@ function Scenarios.offer()
     if not record or record.state ~= "waiting" then return nil end
     local rows, limit = {}, U().config("maxCompanions")
     for index, entry in ipairs(listed()) do
-        rows[index] = {
-            id = entry.id, people = #entry.people, content = SC.Config.storyList(entry.content),
-            label = SC.AddonText.resolve(entry.label, LABEL_BYTES),
-            description = SC.AddonText.resolve(entry.description, DESCRIPTION_BYTES),
-            reason = #entry.people > limit and "companion_limit_reached" or nil,
-        }
+        local row = offerRow(entry)
+        if #entry.people > limit then row.reason = "companion_limit_reached" end
+        rows[index] = row
     end
     if #rows > 0 then return rows end
 end
@@ -271,6 +286,50 @@ function Scenarios.choose(id)
     -- in the add-on's own part doesn't take the people away.
     if entry.run then entry.run({ name = entry.name }) end
     return true
+end
+
+-- A rejected definition can move later choices up the list at the seal.
+-- Compare the selected ID and every fact shown to the player, not its index.
+local function sameStory(row, entry)
+    local current = offerRow(entry)
+    if not current.label or not current.description
+        or row.label ~= current.label or row.description ~= current.description or row.people ~= current.people
+        or type(row.content) ~= "table" or getmetatable(row.content) ~= nil
+        or not SC.StableValue.denseArray(row.content, "content", nil, #current.content, #current.content) then
+        return false
+    end
+    for field in pairs(row) do if current[field] == nil then return false end end
+    for index, name in ipairs(current.content) do
+        if row.content[index] ~= name then return false end
+    end
+    return true
+end
+
+-- Only the question created on this start may consume a setup answer.
+-- An earlier world's saved question stays available to the in-world picker.
+function Scenarios.applySetup(rows, id)
+    if not setupQuestion or record ~= setupQuestion then return false, "scenario_not_waiting" end
+    setupQuestion = nil
+    if type(rows) ~= "table" or getmetatable(rows) ~= nil
+        or not SC.StableValue.denseArray(rows, "rows", nil, MAX_LISTED, 1) then
+        return false, "scenario_not_found"
+    end
+    if id ~= nil then
+        local entry = byId[id]
+        if not entry or not entry.enabled() or not ownerPresent or ownerPresent(entry.owner) ~= true then
+            return false, "scenario_not_found"
+        end
+        local selected
+        for _, row in ipairs(rows) do
+            if type(row) ~= "table" or getmetatable(row) ~= nil then return false, "scenario_not_found" end
+            if row.id == id then
+                if selected then return false, "scenario_not_found" end
+                selected = row
+            end
+        end
+        if not selected or not sameStory(selected, entry) then return false, "scenario_not_found" end
+    end
+    return Scenarios.choose(id)
 end
 
 -- The add-on debug menu's Offer the story choice again: this world asks once
@@ -440,6 +499,7 @@ function Scenarios.pulse()
 end
 
 function Scenarios.reset()
+    setupQuestion = nil
     record, unsaved, retryAt, spotsUsed = nil, false, -math.huge, {}
 end
 

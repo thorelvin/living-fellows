@@ -489,4 +489,220 @@ begin()
 check(state() == "none", "and it can be chosen")
 UI.reset()
 
+-- The Solo setup dialog edits an answer for the caller. The map remains
+-- visible underneath. None of the running world's services are available.
+local function setupChecks()
+    limit = 3
+    session(nil)
+    local offers = S.offer()
+    local prior = saved
+    local function unavailable() error("setup consulted a running world") end
+    local current, offer, choose = S.current, S.offer, S.choose
+    local speed, change, specific = getGameSpeed, setGameSpeed, getSpecificPlayer
+    S.current, S.offer, S.choose = unavailable, unavailable, unavailable
+    getGameSpeed, setGameSpeed, getSpecificPlayer = unavailable, unavailable, unavailable
+    local confirmed, cancelled, id = 0, 0, nil
+    local function confirm(value)
+        assert(not UI.setupWindow(), "confirmation before dismissal")
+        confirmed, id = confirmed + 1, value
+    end
+    local function cancel()
+        assert(not UI.setupWindow(), "cancellation before dismissal")
+        cancelled = cancelled + 1
+    end
+    local function show(selected, joypad)
+        return UI.openSetup(offers, selected, confirm, cancel, joypad)
+    end
+    local function click(button)
+        return F.click(button:getAbsoluteX() + button:getWidth() / 2, button:getAbsoluteY() + button:getHeight() / 2)
+    end
+    check(not show() and not UI.setupWindow(), "setup only opens over the new game map")
+    local map = F.setupMap()
+    check(not UI.openSetup({}, nil, confirm, cancel), "nothing to ask without stories")
+    map.textEntry:focus()
+    check(show() and not show(NURSE) and #F.manager == 2 and not window(), "setup opens once above the map")
+    local dialog = UI.setupWindow()
+    F.frame()
+    check(dialog.javaObject.alwaysOnTop and F.top == dialog.javaObject and not map.textEntry:isFocused(),
+        "the draft takes input from a focused save name")
+    check(dialog.lfList.selected == 1 and dialog:picked().id == nil and dialog:picked().label == "Normal play"
+        and dialog:picked().description == "Start at your chosen location without a story."
+        and not dialog:picked().status and dialog.lfButton.enable, "normal play is first and preselected without a warning")
+    check(drawn("You can change your choice before you start.") and drawn("Choose") and drawn("Cancel")
+        and not drawn("You only choose once.") and not drawn("Begin"), "setup does not claim to start the world")
+    check(#offers == 8 and not offers[1].settings and not offers[1].detail and not offers[1].lines
+        and offers[1].id == FRIENDS, "preview layout leaves the caller's offers unchanged")
+    check(F.click(2, 2) and F.rightClick(2, 2) and F.wheel(2, 2, 1) and F.key(Keyboard.KEY_E)
+        and map.leaks == 0 and confirmed == 0 and cancelled == 0, "background input never reaches the map")
+    check(F.key(Keyboard.KEY_RETURN, true) and F.key(Keyboard.KEY_ESCAPE, true)
+        and UI.setupWindow() == dialog and map.leaks == 0, "releasing an opening key alone cannot choose or cancel")
+    check(F.key(Keyboard.KEY_DOWN) and dialog:picked().id == FRIENDS and confirmed == 0 and cancelled == 0,
+        "Down only previews the next story")
+    F.frame()
+    local parts = {}
+    for _, part in ipairs(dialog:picked().detail) do parts[#parts + 1] = part.text end
+    check(table.concat(parts, " ") == FULL and drawn(OFF .. " More below."),
+        "setup preserves the people, all settings, service loss and visible warning")
+    check(F.key(Keyboard.KEY_NEXT) and dialog.lfDetail:getYScroll() < 0
+        and F.key(Keyboard.KEY_PRIOR) and dialog.lfDetail:getYScroll() == 0, "setup pages details in both directions")
+    check(F.key(Keyboard.KEY_UP) and dialog:picked().id == nil and confirmed == 0, "Up only previews normal play")
+    check(F.key(Keyboard.KEY_RETURN) and not UI.setupWindow() and confirmed == 1 and id == nil
+        and map.leaks == 0 and map.textEntry:isFocused(), "Return confirms normal play once and restores the save name")
+    dialog:answer()
+    dialog:cancel()
+    check(confirmed == 1 and cancelled == 0, "an old setup button cannot answer again")
+    map.textEntry:unfocus()
+    map.seedPanel.seedTextBox:focus()
+    assert(show(NURSE))
+    dialog = UI.setupWindow()
+    F.frame()
+    check(dialog.lfList.selected == 3 and dialog:picked().id == NURSE and not map.seedPanel.seedTextBox:isFocused(),
+        "setup preselects the caller's draft and takes focus from the seed")
+    F.key(Keyboard.KEY_UP)
+    check(F.key(Keyboard.KEY_ESCAPE) and not UI.setupWindow() and confirmed == 1 and cancelled == 1 and map.leaks == 0
+        and map.seedPanel.seedTextBox:isFocused(), "Escape cancels without replacing the prior draft and restores the seed")
+    map.seedPanel.seedTextBox:unfocus()
+    assert(show("removed:missing"))
+    dialog = UI.setupWindow()
+    F.frame()
+    check(dialog:picked().id == nil, "a vanished draft falls back to normal play")
+    local choices = dialog.lfList
+    local x = choices:getAbsoluteX() + 32
+    local y = choices:getAbsoluteY() + choices.items[1].height + choices.items[2].height / 2
+    check(F.click(x, y) and dialog:picked().id == FRIENDS and confirmed == 1, "a mouse pick only previews")
+    check(click(dialog.lfButton) and not UI.setupWindow() and confirmed == 2 and id == FRIENDS and cancelled == 1,
+        "Choose confirms the selected qualified id")
+    assert(show(CROWD))
+    dialog = UI.setupWindow()
+    F.frame()
+    check(not dialog.lfButton.enable and F.key(Keyboard.KEY_RETURN) and click(dialog.lfButton)
+        and UI.setupWindow() == dialog and confirmed == 2, "a disabled story cannot be confirmed")
+    check(click(dialog.lfCancel) and cancelled == 2 and id == FRIENDS, "Cancel keeps the previous answer")
+
+    translated = { UI_SC_Story_Normal = "Normaal", UI_SC_Story_NormalText = "Zonder verhaal",
+        UI_SC_Story_Setup = "Kies een verhaal", UI_SC_Story_Choose = "Kiezen", UI_btn_cancel = "Annuleren" }
+    assert(show())
+    F.frame()
+    check(drawn("Normaal") and drawn("Zonder verhaal") and drawn("Kies een verhaal") and drawn("Kiezen")
+        and drawn("Annuleren"), "setup uses translated labels, controls and guidance")
+    UI.dismissSetup()
+    translated = {}
+    assert(show(offers[8].id))
+    dialog = UI.setupWindow()
+    for _ = 1, 36 do F.frame() end
+    check(dialog:picked().id == offers[8].id and dialog.lfList:getYScroll() < 0,
+        "the last preselected row scrolls into reach")
+    F.line, F.letter, F.screen = 54, 25, { width = 1280, height = 720 }
+    F.frame()
+    local plan = dialog.lfPlan
+    check(dialog:picked() and dialog:picked().id == offers[8].id and #dialog.javaObject.controls == 4
+        and plan.detail.height >= F.line and plan.footer.width > 0
+        and plan.x + 14 + plan.footer.width < dialog.lfCancel:getAbsoluteX()
+        and dialog.lfCancel:getAbsoluteX() + dialog.lfCancel:getWidth() < dialog.lfButton:getAbsoluteX(),
+        "large-font resize keeps the draft, warning and both buttons apart")
+    F.line, F.letter, F.screen = 15, 7, { width = 1280, height = 480 }
+    UI.dismissSetup()
+    check(not UI.setupWindow() and confirmed == 2 and cancelled == 2, "silent dismissal sends no answer")
+
+    pad.player, pad.inMainMenu, pad.focus = nil, true, map
+    updateJoypadFocus(pad)
+    assert(show(nil, pad))
+    dialog = UI.setupWindow()
+    check(pad.focus == dialog and dialog.lfButton.isJoypad and dialog.lfCancel.isJoypad,
+        "setup owns the menu controller and shows both buttons")
+    onJoypadDeactivate(0)
+    F.frame()
+    check(not pad.focus and not dialog.lfButton.isJoypad, "a deactivated menu pad stays released")
+    onJoypadReactivate(0)
+    check(pad.focus == map, "the stock menu reactivates over the underlying map")
+    F.frame()
+    check(pad.focus == dialog and dialog.lfButton.isJoypad and dialog.lfCancel.isJoypad,
+        "the story picker takes back a reactivated map controller")
+    local child = ISPanel:new(0, 0, 12, 12)
+    child:initialise()
+    child:instantiate()
+    map:addChild(child)
+    pad.focus = child
+    updateJoypadFocus(pad)
+    F.modal = true
+    F.frame()
+    check(pad.focus == child, "a higher modal prevents gamepad capture")
+    F.modal, F.keyboard = false, true
+    F.frame()
+    check(pad.focus == child, "the on-screen keyboard prevents gamepad capture")
+    F.keyboard = false
+    F.frame()
+    check(pad.focus == dialog, "the picker recovers focus from the map list")
+    pad.focus = other
+    updateJoypadFocus(pad)
+    F.frame()
+    check(pad.focus == other, "a different focused panel keeps the controller")
+    pad.focus = map
+    updateJoypadFocus(pad)
+    F.frame()
+    map:removeChild(child)
+    press(Joypad.DPadDown)
+    press(Joypad.DPadRight)
+    check(dialog:picked().id == FRIENDS and dialog.lfDetail:getYScroll() < 0 and confirmed == 2,
+        "the gamepad previews and scrolls a setup story")
+    press(Joypad.DPadLeft)
+    press(Joypad.DPadUp)
+    check(dialog.lfDetail:getYScroll() == 0 and dialog:picked().id == nil, "the gamepad can return to normal play")
+    press(Joypad.BButton)
+    check(pad.focus == map and not UI.setupWindow() and cancelled == 3 and confirmed == 2 and map.leaks == 0,
+        "B cancels once and restores the map controller")
+    assert(show(NURSE))
+    press(Joypad.AButton)
+    check(id == NURSE and confirmed == 3 and cancelled == 3 and pad.focus == map and not UI.setupWindow(),
+        "a detected menu controller confirms with A and returns to the map")
+    assert(show(FRIENDS))
+    dialog = UI.setupWindow()
+    map:setVisible(false)
+    F.frame()
+    check(not UI.setupWindow() and pad.focus == nil and confirmed == 3 and cancelled == 3,
+        "leaving the map silently drops the dialog and its focus")
+    dialog:answer()
+    map:setVisible(true)
+    assert(show(FRIENDS))
+    MainScreen.instance.mapSpawnSelect = nil
+    UI.setupWindow():answer()
+    check(not UI.setupWindow() and confirmed == 3 and cancelled == 3, "a stale map cannot commit before the next render")
+    map:removeFromUIManager()
+    pad.inMainMenu = false
+    MainScreen.instance.inGame = true
+    MainScreen.instance:setVisible(false)
+    getGameSpeed, setGameSpeed, getSpecificPlayer = speed, change, specific
+    S.current, S.offer, S.choose = current, offer, choose
+    check(saved == prior and state() == "waiting" and #ran == 0 and #F.speeds == 0 and #F.manager == 0,
+        "setup never answers the running world, starts a callback or changes speed")
+end
+setupChecks()
+
+-- A choice can become unavailable after the player edits Sandbox options.
+limit = 2
+session(nil)
+UI.explainRejection(CROWD)
+UI.update()
+F.frame()
+local retry = "Your story couldn't start. Choose another story or start on your own."
+check(drawn(retry) and window():picked() and window():picked().id == CROWD and not window().lfButton.enable
+    and detailText():find("This story brings 4 people. Your companion limit is 2.", 1, true),
+    "the fallback immediately explains the disabled draft")
+window():answer()
+check(state() == "waiting" and #ran == 0, "an explanation cannot start the refused story")
+session(nil)
+UI.explainRejection(FRIENDS)
+UI.update()
+F.frame()
+check(drawn(retry) and not window():picked() and not window().lfButton.enable,
+    "a changed but eligible draft must be chosen again")
+session(nil)
+UI.explainRejection("removed:other")
+UI.update()
+F.frame()
+check(drawn(retry) and not window():picked(), "a removed story cannot select its old row")
+open()
+check(not drawn(retry) and not window():picked(), "the fallback hint cannot cross into the next world")
+UI.reset()
+
 print("scenario_ui_harness: " .. tostring(checks) .. " checks passed")

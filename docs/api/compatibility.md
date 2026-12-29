@@ -37,7 +37,7 @@ A placed recruit stays with the party when the add-on is removed. An unplaced re
 - **Placed Folk.** Unrecruited people retire once unseen. Recruits stay. Recorded stages and endings are saved. A Folk who already died cannot appear again.
 - **Groups.** Unrecruited household and camp members depart once unseen. Joined people stay. The world keeps the record of a group that already formed.
 - **Escorts and standoffs.** Active records are saved with the strangers. Reload resumes them without their callback closures. When the add-on is absent, the hold ends quietly and the strangers leave once unseen.
-- **Story starts.** Missing choices disappear before selection. A saved choice remains afterward. People who already joined stay. Unsettled arrivals can fail after one game day.
+- **Story starts.** A story removed between Solo setup and world creation cannot start. The player can choose in the world if other stories are available. A saved answer remains even if its owner is absent. People who already joined stay. Unsettled arrivals can fail after one game day.
 - **Notebook entries.** Entries stay in the save and are hidden while their owner is absent. Re-enable the same ID to read them again.
 - **Item receipts.** Committed and recovering receipts survive reload and removal. Check the receipt before repeating an exchange.
 - **Moves, conversation state and watched places.** These last for the session. Reopen or recreate them when needed and save your own story stage.

@@ -1434,6 +1434,25 @@ function Host.hasAddons()
     return hasAddons
 end
 
+-- Setup runs before the seal. Return only copied display rows, in the
+-- same owner and declaration order used for binding the stories later.
+function Host.previewScenarios(maximum)
+    local rows = {}
+    for _, id in ipairs(sortedIds()) do
+        local record = records[id]
+        if not Host.disabledReason(record, "scenarios") then
+            for _, entry in ipairs(record.scenarioDefinitions or {}) do
+                local row = SC.ApiScenarioDefinitions.preview(entry)
+                if row then
+                    rows[#rows + 1] = row
+                    if #rows == maximum then return rows end
+                end
+            end
+        end
+    end
+    return rows
+end
+
 function Host.peopleOwnerPresent(owner)
     if not sealed then return nil end
     local record = records[owner]

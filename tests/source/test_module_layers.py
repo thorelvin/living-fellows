@@ -560,6 +560,9 @@ def api_layer_errors(files, layers, scans, target_for):
                 if here != "api" and there == "api":
                     allowed = (filename in API_COMPOSITION and owner == "<file>" if required
                                else (filename, owner) in API_BIND_POINTS)
+                    # The Solo menu can read declarations before a world exists.
+                    if not required and filename == "client/SCBootstrap.lua" and owner == "installStoryMenu":
+                        allowed = slot == "ApiHost" and member == "previewScenarios"
                     if not required and filename == "client/SCSupport.lua" and owner == "support.summary":
                         allowed = (slot == "API" and member is None
                                    or slot == "ApiHost" and member in {None, "appendSupportSummary"})

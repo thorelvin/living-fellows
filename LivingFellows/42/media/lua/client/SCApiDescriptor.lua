@@ -488,7 +488,7 @@ local Descriptor = {
                 "scenario_limit_reached",
                 "text_key_not_found",
             },
-            detail = "Allows two story starts per add-on and eight overall. A new world with a choice waits for an answer, which is saved before the optional callback runs. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.",
+            detail = "Allows two story starts per add-on and eight overall. Solo setup previews stories. The new world checks the choice again and saves it before the optional callback runs. At game.ready you can read the accepted choice or see that the in-world question is still waiting. Pending arrivals retry for one game day. Joined companions stay after the owner is removed.",
             when = "Queued until the world starts.",
             lifetime = "Registered for the session. The world's choice and pending arrivals are saved.",
         },

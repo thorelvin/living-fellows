@@ -1552,6 +1552,12 @@ foreach ($exampleName in $exampleSources.Keys) {
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCScenarioUI.lua'),
     (Join-Path $ProjectRoot 'tests/ui/scenario_ui_harness.lua')) }
+@{ Name = 'scenario-setup'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $ProjectRoot 'tests/ui/scenario_setup_fixture.lua'),
+    (Join-Path $Client 'SCScenarioSetup.lua'),
+    (Join-Path $ProjectRoot 'tests/ui/scenario_setup_harness.lua')) }
 @{ Name = 'people-escort-locks'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

@@ -297,6 +297,7 @@ require "SCAddonDialogue"
 require "SCAddonScenes"
 require "SCAddonDialogueUI"
 require "SCScenarioUI"
+require "SCScenarioSetup"
 require "SCAddonDebug"
 require "SCAddonDialogueTopics"
 require "SCSupport"
@@ -725,6 +726,7 @@ local function onSave()
 end
 
 local function onInitGlobalModData(isNewGame)
+    if SC.ScenarioSetup then SC.Diagnostics.guard("story-setup", nil, SC.ScenarioSetup.bindWorld, isNewGame) end
     if SC.ApiHost then
         if SC.ApiHost.bindCampWork and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindCampWork(SC.CampJobs, SC.BaseLife, SC.WorkSteps)
@@ -795,6 +797,15 @@ local function onInitGlobalModData(isNewGame)
     end
 end
 
+local function installStoryMenu()
+    SC.Scenarios.bindPreview(SC.ApiHost.previewScenarios)
+    SC.ScenarioSetup.install()
+end
+
+local function refreshStoryMenu()
+    if SC.ScenarioSetup then SC.Diagnostics.guard("story-setup", nil, installStoryMenu) end
+end
+
 local function onMainMenuEnter()
     if SC.PowerNight then SC.PowerNight.reset() end
     if SC.HandoverUI then SC.HandoverUI.installResume() end
@@ -810,6 +821,7 @@ local function onMainMenuEnter()
     if SC.TerminalLocks then SC.TerminalLocks.reset() end
     if SC.DoorProtection then SC.DoorProtection.reset() end
     SC.Runtime.onMainMenuEnter()
+    refreshStoryMenu()
     if SC.GridControl then SC.GridControl.reset() end
     if SC.GridRadio then SC.GridRadio.reset() end
 end
@@ -847,6 +859,16 @@ local lifecycleDefinitions = {
         callback = onSave, name = "OnSave" },
     { event = function() return Events and Events.OnMainMenuEnter end,
         callback = onMainMenuEnter, name = "OnMainMenuEnter" },
+    { event = function() return Events and Events.OnResetLua end,
+        callback = refreshStoryMenu, name = "OnResetLua", optional = true },
+    { event = function() return Events and Events.OnInitWorld end,
+        callback = function()
+            if SC.ScenarioSetup then SC.ScenarioSetup.initWorld() end
+        end, name = "OnInitWorld", optional = true },
+    { event = function() return Events and Events.OnKeyPressed end,
+        callback = function(key)
+            if SC.ScenarioSetup then SC.Diagnostics.guard("story-setup", nil, SC.ScenarioSetup.key, key) end
+        end, name = "OnKeyPressed", optional = true },
     { event = function() return Events and Events.LoadGridsquare end,
         callback = onSquareLoaded, name = "LoadGridsquare" },
     { event = function() return Events and Events.OnNewFire end,
@@ -1035,6 +1057,7 @@ function bootstrap.remove()
     installed = false
     cleanupPending = false
     lifecycleOwned = {}
+    if SC.ScenarioSetup then SC.Diagnostics.guard("story-setup", nil, SC.ScenarioSetup.reset) end
     SC.Modules.bootstrap = nil
     return true, ""
 end

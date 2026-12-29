@@ -112,6 +112,27 @@ local function define(record, value)
     return true
 end
 
+-- The menu can load before the native translation bridge. A missing
+-- catalog leaves the story for the in-world offer, never a raw key.
+local function menuText(value, maximum)
+    if type(value) == "string" then return value end
+    local key = SC.StableValue.addonTextKey(value)
+    if key and type(getTextOrNull) == "function" then
+        local okay, text = pcall(getTextOrNull, key)
+        if okay and text ~= key and SC.StableValue.isAddonText(text, maximum) then return text end
+    end
+end
+
+function Definitions.preview(entry)
+    local label = menuText(entry.label, LABEL_BYTES)
+    local description = menuText(entry.description, DESCRIPTION_BYTES)
+    if not label or not description then return nil end
+    return {
+        id = entry.id, label = label, description = description, people = #entry.people,
+        content = SC.Config.storyList(entry.content),
+    }
+end
+
 -- The owner reads its scenario by the plain name it defined; another
 -- add-on's reads as the full ID.
 local function current(record)

@@ -2,7 +2,7 @@
 
 # Story starts
 
-Define a story start while Lua loads. Living Fellows asks once in a world that has no Living Fellows save document and is within one game hour of its own starting time. The question returns after reload if the player has yet to choose.
+Define a story start while Lua loads. Give the player a short label and a description that explains the premise and any location the story depends on. The player keeps their usual starting location.
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -25,9 +25,29 @@ assert(lf.scenarios.define {
 })
 ```
 
-The answer is saved before an optional `run({ name = ... })` callback. Use that callback for one-time work and `lf.scenarios.current()` to read the answer later. The owner sees the local name and other add-ons see the qualified ID. An unanswered question reads `waiting`.
+## When the player chooses
 
-Bring up to four starting companions. The default `how = "appear"` uses a safe square near the player. `"walk_in"` uses a walk-in arrival. A story above the player's companion limit is listed with an explanation and cannot be chosen. Pending people retry for one in-game day, across reloads.
+When a story is available to preview, players can open **Story** beside the starting location in a new Solo game. This works in Apocalypse, Outbreak, Rising, Extinction and Custom Sandbox. **Normal play** is selected by default. Players can preview the description, the number of people joining and the settings the story turns off. **Choose** changes the selection for this start. **Cancel** keeps the previous selection. Previewing a story runs no callback and creates no people.
+
+Custom Sandbox settings come later. When the new world starts, Living Fellows checks that the selected story still belongs to an active add-on, matches the preview and fits the final companion limit. It never substitutes a different story. An accepted **Normal play** answer leaves the world without a story and skips the in-world question.
+
+If setup could not offer a choice or the selected story fails its final check, the game can pause to ask in the world. A new question requires at least one available story, no previous Living Fellows save document and a world within its first game hour. A saved answer takes precedence. If the player quits with the question still open, it returns on reload when stories are available.
+
+## What your add-on sees
+
+Living Fellows saves the answer before calling the chosen story's optional `run({ name = ... })`. Use that callback for one-time work. An accepted setup choice runs it before `game.ready`. An in-world choice runs it when the player answers. Loading a saved answer does not repeat it.
+
+Read both results of `lf.scenarios.current()` in `game.ready` and on reload.
+
+| Second result | First result and meaning |
+| --- | --- |
+| `chosen` | The owner gets its local story name. Other add-ons get the qualified ID. |
+| `none` | `nil`. The player kept **Normal play** or chose **On your own** in the world. |
+| `waiting` | `nil`. The world still needs an answer. |
+| `not_offered` | `nil`. There is no current offer or saved answer to show. |
+| `api_unavailable` | `nil`. The handle or story service is unavailable. |
+
+Bring up to four starting companions. The default `how = "appear"` uses a safe square near the player. `"walk_in"` uses a walk-in arrival. The in-world picker explains why a story above the player's companion limit cannot be chosen. Pending people retry for one in-game day, across reloads.
 
 Listen for the owner-only `scenario.started` after all the arrivals settle. Use the person keys with `lf.people.find` when you need an ID again. People who joined stay when you remove the add-on. The saved answer remains.
 

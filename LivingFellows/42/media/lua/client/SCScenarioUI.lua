@@ -9,6 +9,9 @@
 -- keys and the gamepad. Only the key for the game's own menu passes (Start
 -- on a gamepad), so the player can always leave; without an answer the
 -- question comes back with the window, or at the next load.
+--
+-- In Solo setup the same controls edit a tentative choice. Normal play is
+-- first. Closing this dialog never answers the in-world question.
 require "ISUI/ISPanel"
 require "ISUI/ISPanelJoypad"
 require "ISUI/ISScrollingListBox"
@@ -30,7 +33,7 @@ local COLORS = {
     picked = { .43, .53, .36 },
 }
 
-local window
+local window, setup, rejectedId
 -- The answer could not be written: not asked again until the next load, so
 -- nobody is held in a paused world.
 local gaveUp = false
@@ -137,17 +140,23 @@ local function layoutDetail(row, width, line, measure)
 end
 
 -- The box keeps one size whichever row is picked.
-function UI.layout(rows, titleHeight, line, measure, screenWidth, screenHeight)
+function UI.layout(rows, titleHeight, line, measure, screenWidth, screenHeight, inSetup)
     local wrap = SC.UIFormat.wrap
     local width = math.min(screenWidth - MARGIN, math.max(WIDTH, line * LINES_WIDE))
-    local top = PAD + titleHeight + GAP + line + PAD
+    local hint = inSetup and U().text("UI_SC_Story_Setup", "You can change your choice before you start.")
+        or rejectedId and U().text("UI_SC_Story_Recheck", "Your story couldn't start. Choose another story or start on your own.")
+        or U().text("UI_SC_Story_Once", "You only choose once.")
+    local hints = wrap(hint, width - PAD * 2, measure)
+    local top = PAD + titleHeight + GAP + #hints * line + PAD
     local listWidth = math.floor((width - PAD * 3) * LIST_SHARE)
     local detailX = PAD * 2 + listWidth
     local detailWidth = width - detailX - PAD
-    local begin = U().text("UI_SC_Story_Begin", "Begin")
+    local begin = inSetup and U().text("UI_SC_Story_Choose", "Choose") or U().text("UI_SC_Story_Begin", "Begin")
+    local cancel = inSetup and U().text("UI_btn_cancel", "Cancel")
     local more = U().text("UI_SC_Story_More", "More below.")
     local buttonWidth = math.max(120, measure(begin) + line * 3)
-    local footerWidth = width - PAD * 3 - buttonWidth
+    local cancelWidth = cancel and math.max(120, measure(cancel) + line * 3) or 0
+    local footerWidth = width - PAD * 3 - buttonWidth - (cancel and cancelWidth + GAP or 0)
     local buttonHeight, footer = line + BUTTON_PAD * 2, 0
     local listed, told = 0, 0
     for _, row in ipairs(rows) do
@@ -165,11 +174,12 @@ function UI.layout(rows, titleHeight, line, measure, screenWidth, screenHeight)
     local height = top + body + PAD * 2 + footer
     return {
         x = math.floor((screenWidth - width) / 2), y = math.floor((screenHeight - height) / 2),
-        width = width, height = height, titleHeight = titleHeight,
+        width = width, height = height, titleHeight = titleHeight, hints = hints,
         list = { x = PAD, y = top, width = listWidth, height = body },
         detail = { x = detailX, y = top, width = detailWidth, height = body },
         footer = { y = height - PAD - footer, height = footer, width = footerWidth },
         button = { y = height - PAD - buttonHeight, height = buttonHeight, width = buttonWidth, title = begin },
+        cancel = cancel and { width = cancelWidth, title = cancel },
     }
 end
 
@@ -240,19 +250,21 @@ function Window:enableButton()
     self.lfButton:setEnable(row ~= nil and not row.reason)
 end
 
--- Draws these rows afresh for the screen as it is now, with nothing picked,
--- so an answer always takes two steps.
-function Window:build(rows)
+-- The in-world question never preselects an answer. If final settings
+-- ruled out the draft, show that disabled row's reason immediately.
+function Window:build(rows, selected)
     if self.lfList then self:removeChild(self.lfList) end
     if self.lfDetail then self:removeChild(self.lfDetail) end
     if self.lfButton then self:removeChild(self.lfButton) end
+    if self.lfCancel then self:removeChild(self.lfCancel) end
     local core, line = getCore(), lineHeight()
     self:setWidth(core:getScreenWidth())
     self:setHeight(core:getScreenHeight())
     local title = U().text("UI_SC_Story_Title", "How does your story start?")
     local font = UIFont.Large
     if getTextManager():MeasureStringX(font, title) > self:getWidth() - MARGIN - PAD * 2 then font = UIFont.Small end
-    local plan = UI.layout(rows, getTextManager():getFontHeight(font), line, measureSmall, self:getWidth(), self:getHeight())
+    local plan = UI.layout(rows, getTextManager():getFontHeight(font), line, measureSmall,
+        self:getWidth(), self:getHeight(), self.lfMap ~= nil)
     plan.title, plan.font = title, font
     self.lfRows, self.lfPlan = rows, plan
 
@@ -261,7 +273,13 @@ function Window:build(rows)
     list:instantiate()
     list.drawBorder, list.doDrawItem = true, drawRow
     for _, row in ipairs(rows) do list:addItem(row.label, row).height = row.height end
-    list.selected = -1
+    if not self.lfMap and rejectedId then
+        for index, row in ipairs(rows) do
+            if row.id == rejectedId and row.reason then selected = index break end
+        end
+    end
+    list.selected = selected or -1
+    if selected then list:ensureVisible(selected) end
     list:setOnMouseDownFunction(self, Window.enableButton)
     self:addChild(list)
 
@@ -269,11 +287,19 @@ function Window:build(rows)
     self:addChild(self.lfDetail)
     local width = plan.button.width
     local button = ISButton:new(plan.x + plan.width - PAD - width, plan.y + plan.button.y, width, plan.button.height,
-        plan.button.title, self, Window.answer)
+        plan.button.title, self, self.answer)
     button:initialise()
     self:addChild(button)
     self.lfList, self.lfButton = list, button
     if self.joyfocus then self:setISButtonForA(button) end
+    if plan.cancel then
+        local cancel = ISButton:new(plan.x + plan.width - PAD - width - GAP - plan.cancel.width,
+            plan.y + plan.button.y, plan.cancel.width, plan.button.height, plan.cancel.title, self, self.cancel)
+        cancel:initialise()
+        self:addChild(cancel)
+        self.lfCancel = cancel
+        if self.joyfocus then self:setISButtonForB(cancel) end
+    end
     self:enableButton()
 end
 
@@ -300,8 +326,12 @@ function Window:prerender()
     if not menuOpen() and getGameSpeed() ~= 0 then setGameSpeed(0) end
     local pad = JoypadState.players[1]
     if pad and pad.focus == nil then setJoypadFocus(0, self) end
+    self:drawStory()
+end
+
+function Window:drawStory()
     if self:getWidth() ~= getCore():getScreenWidth() or self:getHeight() ~= getCore():getScreenHeight() then
-        self:build(self.lfRows)
+        self:build(self.lfRows, self.lfMap and self.lfList.selected)
     end
     local plan, line, row = self.lfPlan, lineHeight(), self:picked()
     local back, edge = COLORS.background, COLORS.border
@@ -309,8 +339,9 @@ function Window:prerender()
     self:drawRect(plan.x, plan.y, plan.width, plan.height, 1, back[1], back[2], back[3])
     self:drawRectBorder(plan.x, plan.y, plan.width, plan.height, 1, edge[1], edge[2], edge[3])
     draw(self, plan.title, plan.x + PAD, plan.y + PAD, COLORS.title, plan.font)
-    draw(self, U().text("UI_SC_Story_Once", "You only choose once."), plan.x + PAD,
-        plan.y + PAD + plan.titleHeight + GAP, COLORS.dim)
+    for index, hint in ipairs(plan.hints) do
+        draw(self, hint, plan.x + PAD, plan.y + PAD + plan.titleHeight + GAP + (index - 1) * line, COLORS.dim)
+    end
     local detail = plan.detail
     local x, y = plan.x + detail.x, plan.y + detail.y
     self:drawRectBorder(x, y, detail.width, detail.height, 1, edge[1], edge[2], edge[3])
@@ -344,11 +375,13 @@ end
 function Window:onGainJoypadFocus(joypadData)
     ISPanelJoypad.onGainJoypadFocus(self, joypadData)
     self:setISButtonForA(self.lfButton)
+    if self.lfCancel then self:setISButtonForB(self.lfCancel) end
 end
 
 function Window:onLoseJoypadFocus(joypadData)
     ISPanelJoypad.onLoseJoypadFocus(self, joypadData)
     self:clearISButtonA()
+    if self.lfCancel then self:clearISButtonB() end
 end
 
 function Window:onJoypadDirUp() self.lfList:onJoypadDirUp() end
@@ -366,11 +399,136 @@ function Window:onJoypadDown(button, joypadData)
     end
 end
 
+-- The Solo picker owns only a draft. Keep its lifecycle and input separate
+-- from the running game's clock, player, scenario state and pause menu.
+local Setup = Window:derive("LFScenarioSetup")
+
+local function setupMap()
+    local menu = MainScreen and MainScreen.instance
+    local map = menu and not menu.inGame and menu.mapSpawnSelect
+    if map and map:isReallyVisible() then return map end
+end
+
+function UI.setupWindow() return setup end
+
+function UI.dismissSetup()
+    local closing = setup
+    if not closing then return end
+    setup = nil
+    closing:setVisible(false)
+    closing:removeFromUIManager()
+    local same = closing.lfMap == setupMap()
+    local pad = closing.lfPad
+    if pad and pad.focus == closing then
+        pad.focus = same and closing.lfPrevious or nil
+        updateJoypadFocus(pad)
+    end
+    local entry = closing.lfEntry
+    if same and entry and entry:isReallyVisible() then entry:focus() end
+end
+
+function Setup:answer()
+    if setup ~= self then return end
+    if self.lfMap ~= setupMap() then return UI.dismissSetup() end
+    local row = self:picked()
+    if not row or row.reason then return end
+    UI.dismissSetup()
+    self.lfConfirm(row.id)
+end
+
+function Setup:cancel()
+    if setup ~= self then return end
+    if self.lfMap ~= setupMap() then return UI.dismissSetup() end
+    UI.dismissSetup()
+    self.lfBack()
+end
+
+function Setup:takePad(pad)
+    if not pad or pad.focus == self then return end
+    -- MainScreen gives the map list focus again on a controller reconnect.
+    -- Retake only the underlying map, never a dialog above us.
+    if pad.focus and not pad:isFocusOnElementOrDescendant(self.lfMap) then return end
+    if not pad.focus and not pad.isActive then return end
+    if UIManager.isModalVisible() or OnScreenKeyboard.IsVisible() then return end
+    self.lfPad, self.lfPrevious = pad, pad.focus
+    pad.focus = self
+    updateJoypadFocus(pad)
+end
+
+function Setup:prerender()
+    if setup ~= self then return end
+    if self.lfMap ~= setupMap() then return UI.dismissSetup() end
+    self:takePad(JoypadState.getMainMenuJoypad())
+    self:drawStory()
+end
+
+function Setup:isKeyConsumed(key) return true end
+
+-- A release from the shortcut that opened the picker cannot confirm it.
+function Setup:onKeyPress(key)
+    self.lfKey, self.lfPressedRow = key, self:picked()
+end
+
+function Setup:onKeyRelease(key)
+    if setup ~= self or self.lfKey ~= key then return end
+    self.lfKey = nil
+    if key == Keyboard.KEY_ESCAPE then return self.lfCancel:forceClick() end
+    if key == Keyboard.KEY_RETURN and self.lfPressedRow == self:picked() then return self.lfButton:forceClick() end
+    if key == Keyboard.KEY_UP then self:onJoypadDirUp() end
+    if key == Keyboard.KEY_DOWN then self:onJoypadDirDown() end
+    if key == Keyboard.KEY_PRIOR then page(self.lfDetail, -1) end
+    if key == Keyboard.KEY_NEXT then page(self.lfDetail, 1) end
+end
+
+function Setup:onJoypadDown(button, joypadData)
+    if button == Joypad.AButton then return self.lfButton:forceClick() end
+    if button == Joypad.BButton then return self.lfCancel:forceClick() end
+end
+
+function UI.openSetup(rows, selectedId, onConfirm, onCancel, joypadData)
+    local map = setupMap()
+    if not map or setup or window or not rows or #rows == 0 then return false end
+    local choices = { {
+        label = U().text("UI_SC_Story_Normal", "Normal play"),
+        description = U().text("UI_SC_Story_NormalText", "Start at your chosen location without a story."),
+    } }
+    local selected = 1
+    for _, offer in ipairs(rows) do
+        local row = { id = offer.id, label = offer.label, description = offer.description,
+            people = offer.people, content = offer.content, reason = offer.reason }
+        describeStory(row)
+        choices[#choices + 1] = row
+        if selectedId == row.id then selected = #choices end
+    end
+    local created = Setup:new(0, 0, getCore():getScreenWidth(), getCore():getScreenHeight())
+    created.lfMap, created.lfConfirm, created.lfBack = map, onConfirm, onCancel
+    created:initialise()
+    created:instantiate()
+    created:build(choices, selected)
+    local name, seed = map.textEntry, map.seedPanel and map.seedPanel.seedTextBox
+    if name and name:isFocused() then created.lfEntry = name
+    elseif seed and seed:isFocused() then created.lfEntry = seed end
+    if created.lfEntry then created.lfEntry:unfocus() end
+    created:addToUIManager()
+    created:setAlwaysOnTop(true)
+    created:setWantKeyEvents(true)
+    created:bringToTop()
+    setup = created
+    created:takePad(joypadData or JoypadState.getMainMenuJoypad())
+    return true
+end
+
+-- Keep this hint local to the current question. A removed or changed
+-- story must not select an eligible row, even if its ID was reused.
+function UI.explainRejection(id)
+    rejectedId = id
+end
+
 function UI.window() return window end
 
 -- Once a second from the runtime, only while the world is running.
 function UI.update()
-    if window or gaveUp or not waiting() then return end
+    if setup or window or gaveUp or not waiting() then return end
     local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
     if not player or U().isDead(player) or U().call(player, "isAsleep") == true then return end
     local rows = currentRows()
@@ -392,6 +550,7 @@ end
 
 -- Takes the window away and starts the clock, unless the game's menu holds it.
 function UI.dismiss()
+    rejectedId = nil
     if not window then return end
     local closing = window
     window = nil
@@ -403,6 +562,7 @@ function UI.dismiss()
 end
 
 function UI.reset()
+    UI.dismissSetup()
     UI.dismiss()
     gaveUp = false
 end
