@@ -49,14 +49,19 @@ local function people(count)
     for index = 1, count do list[index] = { key = "p" .. index } end
     return list
 end
-local function story(owner, name, label, description, count)
+local function story(owner, name, label, description, count, content)
     local id = owner .. ":" .. name
-    assert(S.define({ id = id, name = name, label = label, description = description, people = people(count),
+    assert(S.define({ id = id, name = name, label = label, description = description, people = people(count), content = content,
         enabled = function() return not off[id] end, run = function(context) ran[#ran + 1] = context.name end }))
     return id
 end
-local FRIENDS = story("a.one", "friends", "Old Friends", LONG, 2)
-local NURSE = story("a.one", "nurse", "The Last Nurse", "She kept the clinic open.", 1)
+local FRIENDS = story("a.one", "friends", "Old Friends", LONG, 2, {
+    strangeFolk = false, survivors = false, firstMeeting = false, households = false,
+    bandits = false, emma = false, lockedComputers = false, rareComputers = false, diaries = false,
+    nicknames = false, famousNames = false, intrusiveThoughts = false,
+})
+local NURSE = story("a.one", "nurse", "The Last Nurse", "She kept the clinic open.", 1,
+    { nicknames = false, households = false, bandits = false })
 local CROWD = story("b.two", "crowd", "The whole street", "Everybody made it out.", 4)
 local QUIET = story("b.two", "quiet", "A quiet start, just you and the radio you never sold", "Only you.", 0)
 
@@ -95,12 +100,27 @@ local function drawn(text)
     for _, entry in ipairs(F.drawn) do if entry.text == text then return entry end end
 end
 local function detailText()
-    local plan, parts = window().lfPlan, {}
+    local panel, parts = window().lfDetail, {}
     for _, entry in ipairs(F.drawn) do
-        if entry.text and entry.owner == window() and entry.x > plan.x + plan.detail.x then parts[#parts + 1] = entry.text end
+        if entry.text and entry.owner == panel then
+            local y = entry.y - panel:getAbsoluteY()
+            if y >= 0 and y + F.line <= panel:getHeight() then parts[#parts + 1] = entry.text end
+        end
     end
     return table.concat(parts, " ")
 end
+local OFF = "EMMA is off at the start."
+local MAY = "EMMA may turn off later."
+local HEADING = "This story turns off these settings at the start"
+local ALL = "Strange Folk encounters Spawn independent survivors Guarantee a first meeting Spawn new survivor households "
+    .. "Spawn bandit camps Enable EMMA Chance of a locked computer Unusual computers Companions keep private diaries "
+    .. "Companion nicknames Rare famous namesakes Rare intrusive-thought banter"
+local PART = "Spawn new survivor households Spawn bandit camps Companion nicknames"
+local LATER = "The story can change which features it turns off as you play. Anything you turned off stays off."
+local LOSS = "Without EMMA, the whole terminal is unavailable. You lose camp reports and help, radio watch controls, "
+    .. "Power Night, computer maintenance, file and lock recovery and grid radio actions. Camp jobs continue and your "
+    .. "saved computer data stays intact."
+local FULL = LONG .. " 2 people join you. " .. HEADING .. " " .. ALL .. " " .. LATER .. " " .. LOSS
 
 -- When it opens ---------------------------------------------------------------------
 session(nil)
@@ -131,14 +151,20 @@ check(first.lfList.selected == -1 and detailText() == "" and first.lfButton.enab
     "nothing is picked for the player")
 check(begin() and window() == first and state() == "waiting", "Begin does nothing before a pick")
 pick(1)
-check(first.lfList.selected == 1 and detailText() == LONG .. " 2 people join you." and first.lfButton.enable == true,
+check(first.lfList.selected == 1 and detailText():find(LONG .. " 2 people join you.", 1, true) == 1 and first.lfButton.enable == true,
     "a picked story shows its description and who joins: " .. detailText())
+check(detailText() == FULL, "all twelve Sandbox labels in order, the player's control and the full terminal warning")
+check(drawn(OFF) and not drawn(MAY), "EMMA starts disabled beside Begin")
 pick(2)
-check(detailText() == "She kept the clinic open. 1 person joins you.", "one person: " .. detailText())
+check(detailText() == "She kept the clinic open. 1 person joins you. " .. HEADING .. " " .. PART .. " " .. LATER .. " " .. LOSS,
+    "one person, only the three initial switches and the full possible loss")
+check(drawn(MAY) and not drawn(OFF), "a possible later change is distinct from an initial EMMA restriction")
 pick(4)
-check(detailText() == "Only you.", "a story without people says nothing about them: " .. detailText())
+check(detailText() == "Only you. " .. LATER .. " " .. LOSS and drawn(MAY),
+    "a story without people or initial switches still warns of later changes")
 pick(5)
-check(detailText() == "Nobody comes with you. Who you meet is up to the road.", "the choice without a story: " .. detailText())
+check(detailText() == "Nobody comes with you. Who you meet is up to the road." and not drawn(MAY) and not drawn(OFF),
+    "the choice without a story has no restrictions")
 check(state() == "waiting" and saved.state == "waiting" and #ran == 0 and F.speed == 0, "picking is not answering")
 
 -- Everything inside the box, nothing over anything else.
@@ -152,9 +178,16 @@ local function fits(rows, screenWidth, screenHeight, line, letter)
     if list.x + list.width >= detail.x or detail.x + detail.width > plan.width then return false, "the columns overlap" end
     if detail.y + detail.height > button.y or button.y + button.height > plan.height then return false, "the button is covered" end
     for _, row in ipairs(rows) do
-        if (#row.text + #row.note) * line > detail.height - 14 then return false, "a description runs over: " .. row.label end
-        for _, text in ipairs(row.text) do
-            if measure(text) > detail.width then return false, "a line is too wide: " .. text end
+        local bottom = 0
+        for _, part in ipairs(row.detail) do
+            if measure(part.text) > detail.width - 28 - 18 then return false, "a line is too wide: " .. part.text end
+            if part.y < bottom then return false, "two lines overlap: " .. part.text end
+            bottom = part.y + line
+        end
+        if row.detailHeight ~= bottom + 14 then return false, "the last line cannot scroll into view" end
+        if #row.more * line > plan.footer.height then return false, "the warning leaves the footer" end
+        for _, text in ipairs(row.more) do
+            if measure(text) > plan.footer.width then return false, "the warning runs into Begin" end
         end
         for _, text in ipairs(row.lines) do
             if measure(text) > list.width then return false, "a label is too wide: " .. text end
@@ -169,11 +202,10 @@ okay, plan = fits(first.lfRows, 1920, 1080, 30, 14)
 check(okay and plan.width == 1260, "a larger font makes a wider box: " .. tostring(okay and plan.width or plan))
 okay, plan = fits(first.lfRows, 1280, 800, 54, 25)
 check(okay, "the largest font on a small screen: " .. tostring(plan))
-check(first.lfRows[1].text[#first.lfRows[1].text]:sub(-3) == "..." and #first.lfRows[1].note > 0,
-    "a description that can't fit is cut, the line about the people is not")
+check(first.lfRows[1].detailHeight > plan.detail.height, "a long story can scroll on a small screen")
 okay, plan = fits(first.lfRows, 1280, 720, 15, 7)
 check(okay and #first.lfRows[4].lines == 2 and first.lfRows[4].height == 2 * 15 + 14, "a long label takes two lines")
-check(table.concat(first.lfRows[1].text, " ") == LONG, "a description that fits keeps every word")
+check(first.lfRows[1].detailHeight <= plan.detail.height, "the ordinary screen shows the complete warning at once")
 
 -- Input: nothing gets past it but the key for the game's menu --------------------------
 check(F.click(5, 5) and F.click(1270, 700) and F.rightClick(640, 5) and F.wheel(5, 700, 1),
@@ -202,7 +234,7 @@ check(F.speed == 0 and window() == first and first.lfList.selected == 1, "the wi
 F.screen = { width = 1920, height = 1080 }
 F.frame()
 check(first:getWidth() == 1920 and first.lfPlan.x == 580 and first.lfList:getAbsoluteX() == 580 + 14
-    and #element().controls == 2, "it follows the screen's size, with one list and one button")
+    and #element().controls == 3, "it follows the screen's size, with one list, one detail and one button")
 F.screen = { width = 1280, height = 720 }
 F.frame()
 
@@ -238,7 +270,7 @@ open()
 local crowded = drawn("The whole street")
 check(crowded.color[1] < .6 and drawn("Old Friends").color[1] > .8, "a story over the limit is grey, one at the limit is not")
 pick(3)
-check(detailText() == "Everybody made it out. This story brings 4 people. Your companion limit is 2."
+check(detailText() == "Everybody made it out. This story brings 4 people. Your companion limit is 2. " .. LATER .. " " .. LOSS
     and window().lfButton.enable == false, "it can be read, with the reason: " .. detailText())
 check(begin() and window() ~= nil and state() == "waiting", "but not picked")
 window():answer()
@@ -254,7 +286,7 @@ off[FRIENDS] = true
 begin()
 F.frame()
 check(window() ~= nil and #window().lfList.items == 4 and window().lfRows[1].id == NURSE and window().lfList.selected == -1
-    and #element().controls == 2 and state() == "waiting" and #ran == 0, "a story that is gone leaves the list")
+    and #element().controls == 3 and state() == "waiting" and #ran == 0, "a story that is gone leaves the list")
 off[NURSE], off[CROWD], off[QUIET] = true, true, true
 F.frame()
 check(window() == nil and F.speed == 1, "without any story left the window goes")
@@ -290,19 +322,77 @@ F.pressMenuKey()
 -- In the player's language.
 translated = { UI_SC_Story_Title = "Titel", UI_SC_Story_Once = "Einmal", UI_SC_Story_None = "Allein",
     UI_SC_Story_NoneText = "Niemand", UI_SC_Story_Begin = "Los", UI_SC_Story_OnePerson = "Einer",
-    UI_SC_Story_People = "Es sind %1", UI_SC_Story_OverLimit = "%1 von %2" }
+    UI_SC_Story_People = "Es sind %1", UI_SC_Story_OverLimit = "%1 von %2",
+    UI_SC_Story_Off = "Aus", UI_SC_Story_Later = "Spaeter", UI_SC_Story_EmmaOff = "Terminal aus",
+    UI_SC_Story_EmmaLater = "Vielleicht", UI_SC_Story_EmmaLoss = "Kein Terminal",
+    Sandbox_LivingFellows_HouseholdSpawnsEnabled = "Haushalte", Sandbox_LivingFellows_BanditCampsEnabled = "Lager",
+    Sandbox_LivingFellows_NicknamesEnabled = "Spitznamen" }
 limit = 3
 open()
 check(drawn("Titel") and drawn("Einmal") and drawn("Allein") and drawn("Los"), "the window's own text is translated")
 pick(1)
-check(detailText() == LONG .. " Es sind 2", "with the number of people: " .. detailText())
+check(detailText():find(LONG .. " Es sind 2 Aus ", 1, true) == 1 and drawn("Terminal aus"),
+    "with the number of people and the current terminal warning")
 pick(2)
-check(detailText() == "She kept the clinic open. Einer", "one person")
+check(detailText() == "She kept the clinic open. Einer Aus Haushalte Lager Spitznamen Spaeter Kein Terminal"
+    and drawn("Vielleicht"), "the story uses translated Sandbox labels and the possible terminal warning")
 pick(3)
-check(detailText() == "Everybody made it out. 4 von 3", "and both numbers of the limit: " .. detailText())
+check(detailText() == "Everybody made it out. 4 von 3 Spaeter Kein Terminal", "and both numbers of the limit: " .. detailText())
 pick(5)
 check(detailText() == "Niemand", "and the choice without a story")
 translated, limit = {}, 16
+
+-- Read through a long story at the largest font. Check complete lines that
+-- were actually in view across frames, not just the layout's strings.
+F.line, F.letter, F.screen = 54, 25, { width = 1280, height = 720 }
+local small = open()
+pick(1)
+local panel = small.lfDetail
+local function footer()
+    local parts = {}
+    for _, entry in ipairs(F.drawn) do
+        if entry.owner == small and entry.text and entry.y >= small.lfPlan.y + small.lfPlan.footer.y then
+            parts[#parts + 1] = entry.text
+        end
+    end
+    return table.concat(parts, " ")
+end
+check(panel:getScrollHeight() > panel:getHeight() and footer() == OFF .. " More below.",
+    "a short screen keeps the warning visible and points to more below")
+check(small.lfButton.enable and drawn("Begin"), "scrolling never gates Begin")
+F.menuKey = Keyboard.KEY_NEXT
+check(not F.key(Keyboard.KEY_NEXT) and panel:getYScroll() == 0, "a remapped menu key cannot scroll the story")
+F.menuKey = Keyboard.KEY_ESCAPE
+check(F.key(Keyboard.KEY_NEXT) and panel:getYScroll() < 0 and F.key(Keyboard.KEY_PRIOR) and panel:getYScroll() == 0,
+    "Page Down and Page Up move the details both ways")
+local function readAll()
+    local seen, words = {}, {}
+    for _ = 1, 100 do
+        F.frame()
+        for _, entry in ipairs(F.drawn) do
+            if entry.text and entry.owner == panel then
+                local y = entry.y - panel:getAbsoluteY()
+                local at = y - panel:getYScroll()
+                if not entry.clip or entry.clip.top ~= 0 or entry.clip.bottom ~= panel:getHeight()
+                    or entry.clip.left ~= 0 or entry.clip.right ~= panel:getWidth() then return "unclipped" end
+                if y >= 0 and y + F.line <= panel:getHeight() and not seen[at] then
+                    seen[at], words[#words + 1] = true, entry.text
+                end
+            end
+        end
+        if panel.javaObject.clip then return "clip leaked" end
+        if panel:getScrollHeight() + panel:getYScroll() <= panel:getHeight() then return table.concat(words, " ") end
+        if not F.wheel(panel:getAbsoluteX() + 20, panel:getAbsoluteY() + 20, 1) then return "wheel leaked" end
+    end
+    return "stuck"
+end
+check(readAll() == FULL, "the wheel reveals every line with clipping and no missing words")
+check(footer() == OFF and state() == "waiting", "the warning stays at the bottom and the scroll hint goes")
+pick(2)
+check(panel:getYScroll() == 0 and detailText():find("She kept", 1, true) == 1, "a new pick starts at its own description")
+pick(1)
+check(begin() and S.current() == FRIENDS, "Begin keeps its usual single click even when the details can scroll")
+F.line, F.letter, F.screen = 15, 7, { width = 1280, height = 720 }
 
 -- A gamepad: the game's own JoyPadSetup drives it, in a paused game -----------------------
 UI.reset()
@@ -332,6 +422,17 @@ check(window() == padded and state() == "waiting", "A does nothing before a pick
 press(Joypad.DPadDown)
 check(padded.lfList.selected == 1 and padded.lfButton.enable == true and detailText():sub(1, 13) == "Three friends",
     "down picks the first story")
+F.screen = { width = 1280, height = 480 }
+F.frame()
+press(Joypad.DPadDown)
+press(Joypad.DPadRight)
+check(padded.lfDetail:getYScroll() < 0 and detailText():find(LOSS, 1, true) and state() == "waiting",
+    "gamepad right reveals the terminal services without answering")
+press(Joypad.DPadLeft)
+check(padded.lfDetail:getYScroll() == 0 and padded.lfList.selected == 1, "gamepad left returns to the description")
+F.screen = { width = 1280, height = 720 }
+F.frame()
+press(Joypad.DPadDown)
 press(Joypad.DPadDown)
 press(Joypad.DPadUp)
 press(Joypad.DPadUp)

@@ -76,6 +76,26 @@ check(N.setEnabled(PN.player,PN.pc,false),"explicit schedule control")
 PN.at(44.1) N.pulse() check(not N.active(),"disabled night remains silent")
 N.setEnabled(PN.player,PN.pc,true) N.pulse()
 check(N.active() and #tv.lines>before,"next evening runs automatically")
+do
+    local prior,blocked=SC.Scenarios,true
+    SC.Scenarios={blocks=function(key) return key=="emma" and blocked end}
+    local oldCount,oldXp=#tv.lines,one.xp
+    local tape=PN.mediaRow("story-tape","Retail-VHS")
+    local held={carried=true,getMediaData=function() return tape end}
+    check(not N.computerAccess(PN.player,PN.pc) and not N.copy(PN.player,PN.pc,held)
+        and not N.setEnabled(PN.player,PN.pc,false),"story blocks archive access and retained maintenance")
+    PN.at(44.15) N.pulse()
+    check(not N.active() and not N.mayJoin(one) and #tv.lines==oldCount,
+        "story suspends a running broadcast")
+    local archive=N.snapshot()
+    check(archive.enabled and archive.tv==snap.tv and #archive.library==7 and held.carried,
+        "the saved schedule, channels and recordings remain unchanged")
+    blocked=false
+    N.pulse()
+    check(N.active() and #tv.lines==oldCount+1 and one.xp==oldXp and N.computerAccess(PN.player,PN.pc),
+        "the scheduled broadcast resumes without repeating lessons")
+    SC.Scenarios=prior
+end
 -- Learning survives the old 2048-line cache being discarded on actor rebuild.
 local ledger=PN.stores[N.KEY]
 local saved=ledger.viewers[one.id]

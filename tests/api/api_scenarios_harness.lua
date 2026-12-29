@@ -212,6 +212,24 @@ refused(story("x", { people = { person("lowell", { how = "radio" }) } }), "peopl
 refused(story("x", { people = { person("lowell", { recruited = false }) } }), "people[1].recruited")
 refused(story("x", { people = { person("lowell", { relationship = { trust = 51 } }) } }), "people[1].relationship.trust")
 
+local names = {
+    "strangeFolk", "survivors", "firstMeeting", "households", "bandits", "emma",
+    "lockedComputers", "rareComputers", "diaries", "nicknames", "famousNames", "intrusiveThoughts",
+}
+local switches = {}
+for _, name in ipairs(names) do switches[name] = false end
+local contentOwner, startedWith
+local function rememberStart() startedWith = contentOwner.content.get("emma") end
+refused(story("x", { content = "all" }), "content")
+refused(story("x", { content = { [1] = false } }), "content")
+refused(story("x", { content = setmetatable({}, {}) }), "content")
+refused(story("x", { content = { ghosts = false } }), "content.ghosts")
+refused(story("x", { content = { bandits = 0 } }), "content.bandits")
+refused(story("x", { content = { emma = "false" } }), "content.emma")
+local valid, invalid, issue = one.definitions.validate("scenarios", story("draft", { content = { typo = true } }))
+check(valid == false and invalid == "scenario_invalid" and issue == "content.typo", "the draft identifies a bad switch")
+check(one.definitions.validate("scenarios", story("draft", { content = switches })), "all twelve switches validate")
+
 local order = {}
 local quietContext, quietCurrent, runFails
 local authored = story("old_friends", { people = {
@@ -237,8 +255,16 @@ check(two.scenarios.define(story("hurt", { people = { person("ada", { health = 5
     "a value only the game's data can check queues")
 for index = 3, 6 do
     local handle = assert(API.addon({ id = "sc.x" .. index, name = "Stories " .. index, version = "1", api = "1.0" }))
-    check(handle.scenarios.define(story("first", { people = { person("solo") } })) == true
-        and handle.scenarios.define(story("second")) == true, "add-on " .. index .. " queues two")
+    local first, second = { people = { person("solo") } }, {}
+    if index == 3 then
+        contentOwner = handle
+        first = { people = { person("a"), person("b"), person("c"), person("d") },
+            content = switches, run = rememberStart }
+        second.content = { households = false, bandits = true }
+    end
+    check(handle.scenarios.define(story("first", first)) == true
+        and handle.scenarios.define(story("second", second)) == true, "add-on " .. index .. " queues two")
+    if index == 3 then switches.emma = true end
 end
 
 local heard = {}
@@ -252,6 +278,8 @@ check(Host.seal(), "the add-ons seal")
 S.bindHost(Host.save.field("scenario", { depth = 4, entries = 64 }), Host.peopleOwnerPresent)
 local none, why = one.scenarios.current()
 check(none == nil and why == "api_unavailable", "current waits for the world")
+check(select(2, one.content.get("emma")) == "api_unavailable"
+    and select(2, one.content.set("emma", true)) == "api_unavailable", "content waits for the world")
 SC.State.active = true
 refused(story("late"), nil, "api_sealed")
 check(logged("2 of 2 definitions ready") and logged("1 of 2 definitions ready, refused: scenarios hurt"
@@ -317,6 +345,113 @@ local function count(map)
     for _ in pairs(map) do total = total + 1 end
     return total
 end
+
+-- The offer, the owner's two handles, and a fresh copy of the actual
+-- scenario save field. Only the terminal services are stand-ins here.
+local function contentCases()
+    local get, set = contentOwner.content.get, contentOwner.content.set
+    local settings = {
+        strangeFolk = "oddballsEnabled",
+        survivors = "productionEncounterEnabled",
+        firstMeeting = "firstMeetingEnabled",
+        households = "factionEnabled",
+        bandits = "banditFactionEnabled",
+        diaries = "diaryEnabled",
+        nicknames = "nicknamesEnabled",
+        famousNames = "famousNamesakes",
+        intrusiveThoughts = "intrusiveThoughtsEnabled",
+    }
+    local computers = { emma = true, lockedComputers = true, rareComputers = true }
+    SC.EmmaAccess = { enabled = function() return computers.emma end }
+    SC.TerminalSystem = { lockPercent = function() return computers.lockedComputers and 40 or 0 end }
+    SC.TerminalPersonaDiscovery = { level = function() return computers.rareComputers and 2 or 1 end }
+    local function configure(name, value)
+        if settings[name] then SC.Config._setForTests(settings[name], value) else computers[name] = value end
+    end
+    local function denied(owner, code)
+        local got, whyRead = owner.content.get("diaries")
+        local wrote, whyWrite = owner.content.set("diaries", false)
+        check(got == nil and whyRead == code and wrote == false and whyWrite == code, "both calls refuse " .. code)
+    end
+    for _, name in ipairs(names) do configure(name, true) end
+    world()
+    denied(contentOwner, "scenario_not_chosen")
+    local offered = S.offer()
+    check(#offered[1].content == 0 and #offered[4].content == 12, "only the story with restrictions lists them")
+    for index, name in ipairs(names) do
+        check(offered[4].content[index] == name and not S.blocks(name), name .. " shown without activation")
+    end
+    offered[4].content[1] = "changed"
+    check(S.offer()[4].content[1] == "strangeFolk", "fresh offer ignores changes to the previous list")
+    check(S.choose(nil) and SC.Config.get("diaryEnabled"), "no story activates no restrictions")
+    denied(contentOwner, "scenario_not_chosen")
+    world()
+    refuseWrites = true
+    check(not S.choose("sc.x3:first") and not S.blocks("emma") and startedWith == nil, "failed choice has no effect")
+    refuseWrites = false
+    check(S.choose("sc.x3:first") and startedWith == false, "run sees the initial choice")
+    denied(one, "scenario_not_chosen")
+    local value, why = get("ghosts")
+    check(value == nil and why == "content_name_invalid", "do not guess an unknown setting")
+    check(select(2, set("ghosts", false)) == "content_name_invalid"
+        and select(2, get({})) == "content_name_invalid", "validate both names")
+    check(select(2, set("emma", 0)) == "content_value_invalid" and select(2, set("emma")) == "content_value_invalid",
+        "only a boolean can change a switch")
+    check(not SC.Config.get("diaryEnabled") and not SC.Config.get("nicknamesEnabled")
+        and not SC.Config.get("famousNamesakes") and not SC.Config.get("intrusiveThoughtsEnabled"),
+        "LF dialogue, diary and name readers see the suspension")
+    check(SC.Config.get("oddballsEnabled") and SC.Config.get("productionEncounterEnabled")
+        and SC.Config.get("firstMeetingEnabled") and SC.Config.get("factionEnabled")
+        and SC.Config.get("banditFactionEnabled") and SC.Config.blocksArrival(true) and SC.Config.blocksArrival(false),
+        "the story blocks both LF arrival paths while authored arrivals still see player settings")
+    for _, name in ipairs(names) do
+        local on, failure = get(name)
+        check(on == false and failure == nil and S.blocks(name) and saved().content[name] == false,
+            name .. " off is a value, not an error")
+    end
+    pulse(12)
+    check(count(people) == 4 and saved().told and #saved().people == 4, "the story still brings its full party")
+    refuseWrites = true
+    check(select(2, set("emma", true)) == "save_storage_unavailable"
+        and get("emma") == false and saved().content.emma == false, "failed release keeps EMMA off")
+    refuseWrites = false
+    for _, name in ipairs(names) do
+        configure(name, false)
+        check(set(name, true) and get(name) == false and not S.blocks(name) and saved().content[name] == nil,
+            name .. " respects the player's veto")
+        configure(name, true)
+        check(get(name) == true, name .. " follows a new player setting")
+    end
+    refuseWrites = true
+    check(select(2, set("diaries", false)) == "save_storage_unavailable" and get("diaries")
+        and saved().content.diaries == nil, "failed suspension leaves diaries on")
+    refuseWrites = false
+    check(set("diaries", false) and set("bandits", false) and set("lockedComputers", false), "save three runtime changes")
+    check(set("diaries", false) and not get("diaries"), "repeating a choice is harmless")
+    reload()
+    check(not get("diaries") and not get("bandits") and not get("lockedComputers")
+        and get("emma") and get("rareComputers") and get("nicknames"), "saved choices override story defaults")
+    check(count(people) == 4 and #tickets == 4 and saved().told, "continued story keeps all four actors")
+    local field = Host.save.field("scenario", { depth = 4, entries = 64 })
+    S.bindHost(field, function() return false end)
+    check(not S.blocks("diaries") and SC.Config.get("diaryEnabled")
+        and not SC.Config.blocksArrival(true) and not SC.Config.blocksArrival(false),
+        "a missing owner releases settings immediately")
+    reload()
+    denied(contentOwner, "scenario_not_chosen")
+    check(saved().content.diaries == false and not S.blocks("bandits"), "a save with the owner away retains the choices")
+    S.bindHost(field, Host.peopleOwnerPresent)
+    reload()
+    check(S.blocks("bandits") and not get("diaries") and get("emma"), "returning owner recovers the saved choices")
+    world()
+    check(S.choose("sc.x3:second") and get("bandits") and not get("households") and get("emma"), "second story has separate defaults")
+    check(#saved().people == 0 and count(saved().content) == 1, "only restrictions are saved")
+    world()
+    check(S.choose("sc.x3:first") and not get("emma") and not get("nicknames"), "new world starts from the original definition")
+    SC.Config._resetForTests()
+    SC.EmmaAccess, SC.TerminalSystem, SC.TerminalPersonaDiscovery = nil, nil, nil
+end
+contentCases()
 
 -- When the question is asked.
 local function asked(options)
@@ -645,6 +780,21 @@ pulse(4)
 check(#heard == 1 and heard[1].event.people[1].outcome == "spawned"
     and heard[1].event.people[2].reason == "spawn_invalid", "a person an update took out of the story has failed")
 
+-- A saved answer predating the new switches is never reinterpreted.
+world({ modData = chosen("sc.x3:first", {}), document = {} })
+check(not S.blocks("emma") and saved().content == nil, "no restrictions are invented for an old choice")
+local unregistered = chosen("sc.x3:removed", {})
+unregistered.LF_AddonsV1.scenario.content = { emma = false }
+world({ modData = unregistered, document = {} })
+check(not S.blocks("emma") and saved().content.emma == false, "an absent story releases its settings")
+for _, bad in ipairs({ "no", { emma = true }, { [1] = false }, { other = false } }) do
+    local broken = chosen("sc.x3:first", {})
+    broken.LF_AddonsV1.scenario.content = bad
+    world({ modData = broken, document = {} })
+    check(not S.blocks("emma") and select(2, state(one)) == "not_offered"
+        and saved().content == bad, "never apply or replace malformed settings")
+end
+
 -- A record this version can't read stays as it is.
 for _, damaged in ipairs({ { version = 2, state = "chosen" }, { version = 1, state = "asked" }, "chosen",
     { version = 1, state = "chosen", id = "sc.two:pair", at = 2, people = { { key = "ada", state = "arriving" } } },
@@ -697,6 +847,11 @@ offer = S.offer()
 check(#offer == 6 and offer[1].id == "sc.two:pair" and S.choose("sc.one:quiet") == false,
     "a disabled add-on's stories are neither listed nor picked")
 check(select(2, one.scenarios.current()) == "api_unavailable", "and it can't read the answer")
+check(S.choose("sc.x3:first") and S.blocks("emma"), "story active before disabling")
+Host.disable(recordOf("sc.x3"), "scenarios", "test")
+check(not S.blocks("emma") and select(2, contentOwner.content.get("emma")) == "api_unavailable"
+    and saved().content.emma == false, "scope disable pauses without clearing the choice")
+world()
 for index = 3, 6 do Host.disable(recordOf("sc.x" .. index), "scenarios", "test") end
 Host.disable(recordOf("sc.two"), "scenarios", "test")
 check(S.offer() == nil and select(2, S.current()) == "not_offered" and F.wants(),

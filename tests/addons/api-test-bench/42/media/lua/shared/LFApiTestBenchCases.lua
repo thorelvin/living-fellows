@@ -187,6 +187,8 @@ row { id = "API.addon", plan = "all", loadRow = true, run = function(t)
         t.check(type(handle.people.moveTo) == "function" and type(handle.people.moveStatus) == "function"
             and type(handle.people.stopMove) == "function" and type(handle.folk.setStage) == "function"
             and type(handle.folk.leave) == "function", "missing stranger or Folk calls")
+        t.check(type(handle.content.get) == "function" and type(handle.content.set) == "function",
+            "missing story settings calls")
     end
     t.note("two add-ons registered, eight bad definitions and a late one refused")
 end }
@@ -506,8 +508,10 @@ row { id = "lf.scenarios.define", plan = "all", loadRow = true, run = function(t
     C.loaded(t, "scenarios.define")
     C.loaded(t, "scenarios.define:alone")
     C.refusedAtLoad(t, "scenarios.define:bad", "scenario_invalid", "description")
+    C.refusedAtLoad(t, "scenarios.define:field:bad", "scenario_invalid", "content.unknown")
+    C.refusedAtLoad(t, "scenarios.define:value:bad", "scenario_invalid", "content.diaries")
     C.refusedAtLoad(t, "scenarios.define:again", "scenario_limit_reached", "name")
-    t.note("queued a story with Robin Bench and one without people; one without a description and a third refused")
+    t.note("two stories queued, missing description, unknown setting, wrong type and third story refused")
 end }
 
 row { id = "lf.scenarios.current", plan = "all", loadRow = true, run = function(t)
@@ -526,6 +530,49 @@ row { id = "lf.scenarios.current", plan = "all", loadRow = true, run = function(
     t.note(state == "waiting" and "this new world is waiting for the player's answer"
         or state == "none" and "the player started this world without a story"
         or "this world was never asked: only a brand-new one is")
+end }
+
+-- Old saves, an unanswered question and another add-on's story all deny
+-- access. A disabled feature reads false. A refused read returns nil.
+function C.ownStory()
+    local name, state = lf.scenarios.current()
+    return state == "chosen" and (name == "bench_alone" or name == "bench_story")
+end
+
+row { id = "lf.content.get", plan = "all", loadRow = true, run = function(t)
+    local foreign, refusal = lf2.content.get("diaries")
+    t.check(foreign == nil and refusal == "scenario_not_chosen", "second add-on read the story's settings")
+    local value, why = lf.content.get("diaries")
+    if not C.ownStory() then
+        t.check(value == nil and why == "scenario_not_chosen", "read without the chosen story")
+        return t.note("neither add-on owns this world's story, both reads refused")
+    end
+    t.check(type(value) == "boolean" and why == nil, "could not read diaries: " .. tostring(why))
+    local bad, reason = lf.content.get("unknown")
+    t.check(bad == nil and reason == "content_name_invalid", "unknown setting was readable")
+    t.note("diaries = " .. tostring(value) .. ", second add-on and unknown setting refused")
+end }
+
+row { id = "lf.content.set", plan = "all", loadRow = true, run = function(t)
+    local foreign, refusal = lf2.content.set("nicknames", false)
+    t.check(foreign == false and refusal == "scenario_not_chosen", "second add-on could change nicknames")
+    if not C.ownStory() then
+        local changed, reason = lf.content.set("nicknames", false)
+        t.check(changed == false and reason == "scenario_not_chosen", "write without the chosen story")
+        return t.note("neither add-on owns this world's story, both writes refused")
+    end
+    C.refused(t, "unknown switch", "content_name_invalid", nil, lf.content.set("unknown", false))
+    C.refused(t, "non-boolean switch", "content_value_invalid", nil, lf.content.set("nicknames", "off"))
+    local before = lf.content.get("nicknames")
+    t.check(type(before) == "boolean", "could not read nicknames")
+    -- Never release an existing restriction just to run a check.
+    if not before then return t.note("nicknames already off, checked the refusals and left them off") end
+    local off = lf.content.set("nicknames", false)
+    local during = lf.content.get("nicknames")
+    local released = lf.content.set("nicknames", true)
+    t.check(off == true and during == false and released == true and lf.content.get("nicknames") == before,
+        "could not suspend nicknames and restore the player's choice")
+    t.note("nicknames suspended and restored, second add-on and invalid changes refused")
 end }
 
 -- The world stands still while LF's window asks, so a bench running in the

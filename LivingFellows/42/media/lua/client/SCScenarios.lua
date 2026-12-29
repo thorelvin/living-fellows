@@ -14,6 +14,7 @@
 -- other:
 --   { version = 1, state = "waiting" | "none" }
 --   { version = 1, state = "chosen", id, at = world age in hours, told,
+--     content = { setting = false, ... },
 --     people = { { key, state = "waiting" | "arriving" | "joined" | "failed",
 --                  request, id, reason } } }
 local SC = LivingFellows
@@ -95,6 +96,12 @@ local function readable(value)
     if value.state ~= "chosen" or not SC.StableValue.isAddonKind(value.id)
         or not SC.StableValue.isFinite(value.at) or value.at < 0
         or value.told ~= nil and value.told ~= true or type(value.people) ~= "table" then return false end
+    if value.content ~= nil then
+        if type(value.content) ~= "table" or getmetatable(value.content) ~= nil then return false end
+        for name, enabled in pairs(value.content) do
+            if not SC.Config.storyFields[name] or enabled ~= false then return false end
+        end
+    end
     local count, keys = 0, {}
     for index, person in pairs(value.people) do
         count = count + 1
@@ -134,6 +141,7 @@ end
 -- when the add-on is missing or disabled.
 function Scenarios.bindHost(answers, present)
     store, ownerPresent = answers, present
+    SC.Config.bindStoryFilter(Scenarios.blocks)
 end
 
 -- Once a session, after the world's saved data is read.
@@ -158,7 +166,7 @@ function Scenarios.offer()
     local rows, limit = {}, U().config("maxCompanions")
     for index, entry in ipairs(listed()) do
         rows[index] = {
-            id = entry.id, people = #entry.people,
+            id = entry.id, people = #entry.people, content = SC.Config.storyList(entry.content),
             label = SC.AddonText.resolve(entry.label, LABEL_BYTES),
             description = SC.AddonText.resolve(entry.description, DESCRIPTION_BYTES),
             reason = #entry.people > limit and "companion_limit_reached" or nil,
@@ -176,6 +184,67 @@ function Scenarios.current()
     return nil, record.state
 end
 
+-- Only a matching, live story can restrict this world. Check presence on
+-- every affected read, including after a callback has disabled its owner.
+local function selected()
+    if not record or record.state ~= "chosen" then return nil end
+    local entry = byId[record.id]
+    if not entry or not entry.enabled() then return nil end
+    if ownerPresent and ownerPresent(entry.owner) ~= true then return nil end
+    return entry
+end
+
+function Scenarios.blocks(name)
+    if not record or not record.content or record.content[name] ~= false then return false end
+    return selected() ~= nil
+end
+
+local function contentOwner(owner, name)
+    local entry = selected()
+    if not entry or owner ~= entry.owner then return false, "scenario_not_chosen" end
+    if type(name) ~= "string" or not SC.Config.storyFields[name] then return false, "content_name_invalid" end
+    return true
+end
+
+-- Report the effective switch. Actual arrivals and terminal actions can
+-- have additional requirements, such as available space or a drawer.
+function Scenarios.getContent(owner, name)
+    local allowed, reason = contentOwner(owner, name)
+    if not allowed then return nil, reason end
+    if record.content and record.content[name] == false then return false end
+    if name == "strangeFolk" then return SC.Config.get("oddballsEnabled") == true end
+    if name == "survivors" then return SC.Config.get("productionEncounterEnabled") == true end
+    if name == "firstMeeting" then return SC.Config.get("firstMeetingEnabled") == true end
+    if name == "households" then return SC.Config.get("factionEnabled") == true end
+    if name == "bandits" then return SC.Config.get("banditFactionEnabled") == true end
+    if name == "diaries" then return SC.Config.get("diaryEnabled") == true end
+    if name == "nicknames" then return SC.Config.get("nicknamesEnabled") == true end
+    if name == "famousNames" then return SC.Config.get("famousNamesakes") == true end
+    if name == "intrusiveThoughts" then return SC.Config.get("intrusiveThoughtsEnabled") == true end
+    if name == "emma" and SC.EmmaAccess then return SC.EmmaAccess.enabled() end
+    if name == "lockedComputers" and SC.TerminalSystem then return SC.TerminalSystem.lockPercent() > 0 end
+    if name == "rareComputers" and SC.TerminalPersonaDiscovery then return SC.TerminalPersonaDiscovery.level() ~= 1 end
+    return nil, "api_unavailable"
+end
+
+-- A true value releases a restriction. Persist a separate copy first so
+-- a refused write cannot change either the current world or future loads.
+function Scenarios.setContent(owner, name, enabled)
+    local allowed, reason = contentOwner(owner, name)
+    if not allowed then return false, reason end
+    if type(enabled) ~= "boolean" then return false, "content_value_invalid" end
+    local prior = record.content or {}
+    if (prior[name] ~= false) == enabled then return true end
+    local content, answer = {}, {}
+    for key, value in pairs(prior) do content[key] = value end
+    if enabled then content[name] = nil else content[name] = false end
+    for key, value in pairs(record) do answer[key] = value end
+    answer.content = content
+    if not write(answer) then return false, "save_storage_unavailable" end
+    record.content = content
+    return true
+end
+
 -- The player's answer: a story's full ID, or nil for no story.
 function Scenarios.choose(id)
     if not record or record.state ~= "waiting" then return false, "scenario_not_waiting" end
@@ -189,6 +258,10 @@ function Scenarios.choose(id)
     if not entry or not entry.enabled() then return false, "scenario_not_found" end
     if #entry.people > U().config("maxCompanions") then return false, "companion_limit_reached" end
     local answer = { version = VERSION, state = "chosen", id = id, at = worldHours() or 0, people = {} }
+    if entry.content then
+        answer.content = {}
+        for key, value in pairs(entry.content) do answer.content[key] = value end
+    end
     for index, person in ipairs(entry.people) do
         answer.people[index] = { key = person.key, state = "waiting" }
     end

@@ -50,7 +50,7 @@ API_FEATURE_MEMBERS = {
     "client/SCAddonDebug.lua": {"bindRows"},
     "client/SCUIAddonList.lua": {"bindRows"},
     "client/SCExternalNpcs.lua": {"define", "status"},
-    "client/SCScenarios.lua": {"define", "current"},
+    "client/SCScenarios.lua": {"define", "current", "getContent", "setContent"},
     "client/SCQuests.lua": {"available", "bindHost", "ownerChanged"},
     "client/SCNotes.lua": {"define", "bindHost", "reference", "createKey", "readAt"},
     "client/SCCompanionAdjust.lua": {"adjust"},

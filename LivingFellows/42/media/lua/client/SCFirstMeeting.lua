@@ -26,9 +26,11 @@ local function history()
     for _,r in ipairs(SC.Registry.records()) do if r.recruited or r.factionId then return true end end
     return SC.Persistence and SC.Persistence.hasWorldHistory and SC.Persistence.hasWorldHistory() or false
 end
-function F.pending() return enabled() and (state.phase=="seeking" or state.phase=="approaching") end
+function F.pending()
+    return enabled() and (state.phase=="approaching" or (state.phase=="seeking" and not SC.Config.blocksArrival(true)))
+end
 function F.wants()
-    if not enabled() then return false end
+    if not enabled() or SC.Config.blocksArrival(true) then return false end
     if state.phase=="new" then
         -- An add-on's story start comes first (SCScenarios).
         if SC.Scenarios and SC.Scenarios.keepsVisitorAway() then return false end

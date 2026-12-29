@@ -439,6 +439,18 @@ local committed, why = Diary.commitWrite(mara, lateNight.diary)
 check(not committed and why == "calendar_day_changed" and Item.read(maraBook).entryCount == 1
     and #writer.candidates == 1, "crossing midnight rejects the stale draft and keeps the experience")
 
+-- The story can disable writing after a page has been drafted.
+do
+    local activity = assert(tryWrite(mara))
+    SC.Config.bindStoryFilter(function(name) return name == "diaries" end)
+    local wrote, refusal = Diary.commitWrite(mara, activity.diary)
+    check(not wrote and refusal == "diaries_disabled" and Item.read(maraBook).entryCount == 1
+        and #writer.candidates == 1, "a paused diary keeps its pages and unwritten experience")
+    SC.Config.bindStoryFilter(nil)
+    check(select(2, Diary.commitWrite(mara, activity.diary)) == "stale_diary_plan",
+        "a cancelled page cannot be committed later")
+end
+
 -- Interruption and a missing pen leave no page.
 local interrupted = tryWrite(mara)
 check(interrupted ~= nil, "a fresh draft is prepared after midnight")

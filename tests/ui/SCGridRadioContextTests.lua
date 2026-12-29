@@ -67,6 +67,12 @@ local disabled=menuFor({radio})
 check(not find(disabled,"radio.grid") and find(disabled,"radio.return"),
     "the sandbox switch hides EMMA and keeps the equipped companion radio orders")
 SandboxVars.LivingFellows.EmmaEnabled=true
+local previousScenario=SC.Scenarios
+SC.Scenarios={blocks=function(key) return key=="emma" end}
+local suspended=menuFor({radio})
+check(not find(suspended,"radio.grid") and find(suspended,"radio.return") and find(suspended,"radio.progress"),
+    "story hides only the grid contact and keeps ordinary radio orders")
+SC.Scenarios=previousScenario
 local routine=menuFor({radio})
 check(find(routine,"radio.grid") and find(routine,"radio.progress") and find(routine,"radio.return")
     and not find(routine,"radio.progress",true) and not find(routine,"radio.return",true),

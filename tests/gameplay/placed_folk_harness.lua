@@ -245,6 +245,10 @@ P.pulse(player, clock)
 check(P.waitingReason(A) == "home_in_camp" and lastReport(A).detail == "home_in_camp", "a home in the camp waits")
 SC.BaseLife = nil
 
+-- A story blocks all LF arrivals. The player's own setting still vetoes
+-- the add-on. With that setting back on the authored Folk may appear.
+local scenarios = SC.Scenarios
+SC.Scenarios = { blocks = function() return true end }
 -- Strange Folk off: nothing activates.
 SC.Config._setForTests("oddballsEnabled", false)
 tick(20000)
@@ -318,6 +322,9 @@ local after = O.export()
 check(after.pending == nil and type(after.seeded[A]) == "table" and after.seeded[A].groupId == group.id
     and group.oddball.spawned == true and group.members[1].actorId == "sc-placed-1",
     "the placed Folk is seeded with one body")
+check(SC.Scenarios.blocks("strangeFolk") and ambientEligible(O.definition(R), 10, 0, 2),
+    "the story veto permits both placed and random authored Folk")
+SC.Scenarios = scenarios
 check(after.lastSeedDay == nil, "a placed Folk never starts the encounter-days timer")
 check(O.placedReady(A) == false and O.placedWaiting(A) == false,
     "once seeded it is never ready again and no longer reserves its house")

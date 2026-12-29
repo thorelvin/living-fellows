@@ -114,6 +114,15 @@ do
         local state = SC.Commands.peek(record.actor)
         state.recruited, state.personality = true, "practical"
     end
+    local _, _, exchange = banter._socialForTests()
+    party.exchange = { kind = "intrusive", first = actor, second = other, nextAt = clock + 100,
+        replyTopic = "banter.intrusive.reply", expiresAt = clock + 2000 }
+    SC.Config.bindStoryFilter(function(name) return name == "intrusiveThoughts" end)
+    local spoken, reason, busy = exchange(records, clock)
+    check(not spoken and not busy and reason == "intrusive_disabled" and not party.exchange,
+        "a story can stop a queued intrusive reply without holding up normal speech")
+    SC.Config.bindStoryFilter(nil)
+    check(select(2, exchange(records, clock + 200)) == "no_exchange", "a suppressed reply is not replayed")
     local priorToken, priorHash = SC.ActionSupervisor.current, utility.stableHash
     local priorEmit = D.emitResolved
     SC.ActionSupervisor.current = function() return { owner="downtime", action="read" } end

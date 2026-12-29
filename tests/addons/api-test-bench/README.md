@@ -1,6 +1,6 @@
 # LF API Test Bench
 
-This test add-on runs 134 checks on Living Fellows API 1.0. Each row shows
+This test add-on runs 136 checks on Living Fellows API 1.0. Each row shows
 PASS, FAIL, SKIP or WAIT and a reason. Checks include queued and bound
 definitions, calls refused at file load and event payloads. The bench checks
 that both add-ons have the paper note, building search, placement and manual
@@ -15,6 +15,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-ApiTestBen
 ```
 
 Enable **LF API Test Bench** alongside Living Fellows in a disposable save.
+
+In a new world, **Bench: with Robin** turns off intrusive thoughts.
+**Bench: on your own** turns off companion diaries. The ordinary **On your
+own** answer leaves both stories out.
 
 ## Use
 
@@ -53,6 +57,12 @@ in. Starting inside should be silent. Each crossing needs a callback and
 an event with the same position and the right person. The second add-on
 should hear neither event.
 
+The two story settings rows check that only the chosen story can read or
+change settings. With a bench story selected, the bench briefly turns
+nicknames off and releases them again if they were on. It leaves existing
+restrictions in place. In an older world or without a bench story, both
+add-ons should get `scenario_not_chosen`.
+
 Some rows fill in from normal play: camp jobs and downtime need an active camp,
 trip events need a trip, and Quinn Bench is a Strange Folk the bench adds while
 it is installed. The rows for `folk.setStage` and `folk.leave` test refusals
@@ -72,6 +82,8 @@ remove one. The hands-on row asks you to open **More > Notebook** and let go of
 ## Checks
 
 - `tests\api\AddonHarness.ps1 -Suite` boots the bench in stock Kahlua through
-  install, removal and reinstall (`tests\api\bench_checks.lua`).
+  install, removal and reinstall (`tests\api\bench_checks.lua`). The kit
+  saves a later nickname restriction alongside the diary setting. Your
+  settings apply while the story is absent. Both restrictions return with it.
 - `scripts\Invoke-LiveSandboxTests.ps1 -ApiBenchProbe` runs it in the real game
   with every opt-in ticked and judges every row.

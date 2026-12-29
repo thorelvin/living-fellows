@@ -107,6 +107,7 @@ listener. A missing timer alone cannot distinguish delivery from cancellation.
 | Group and member history | `groups.get(name)` |
 | Notebook entries | `quests.get(name)` |
 | Story start choice and saved arrival records | `scenarios.current()` for the choice and `people.find(key)` for a named person |
+| Selected story’s last content choices | `content.get(name)` for each effective setting. A missing story leaves player settings in effect. |
 | First reading of a note | `notes.readAt(name)` |
 
 The save also keeps add-on data, companion memories and which ones have been told.

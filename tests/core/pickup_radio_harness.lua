@@ -15,6 +15,26 @@ for _,source in ipairs({caller,station}) do
         check(noHooks(),"temporary listener released")
     end
 end
+do
+    local original,window=SC.Scenarios,SC.Terminal.window
+    SC.Terminal.window={object=F.callerPC,player=F.player,system={locked=false}}
+    check(E.activeReceiver(F.player)==station.receiver,"the active terminal owns its station")
+    local blocked=true
+    SC.Scenarios={blocks=function(key) return blocked and key=="emma" end}
+    local before=F.transmissions
+    check(not E.station(F.player,F.callerPC),"the story blocks a new player station")
+    check(not E.activeReceiver(F.player),"a suspended computer cannot listen for the player")
+    check(not E.ready(station) and not R.exchange(station,driver,"held","request")
+        and F.transmissions==before,"a retained player endpoint cannot transmit during suspension")
+    check(E.ready(caller) and E.ready(camp) and R.exchange(caller,camp,"held","request")
+        and F.transmissions==before+2,"handhelds and the ordinary camp relay remain usable")
+    blocked=false
+    local resumed=E.station(F.player,F.callerPC)
+    check(resumed and E.activeReceiver(F.player)==station.receiver and R.exchange(resumed,driver,"held","request"),
+        "restored terminal access issues a working station endpoint")
+    E.release(resumed)
+    SC.Scenarios,SC.Terminal.window=original,window
+end
 for _,fault in ipairs({"wrongGuid","wrongCodes","wrongDevice","distorted"}) do
     F[fault]=true
     check(not R.exchange(caller,driver,"request-1","cancel"),"uncorrelated reception cannot acknowledge: "..fault)

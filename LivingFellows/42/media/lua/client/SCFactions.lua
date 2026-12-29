@@ -2045,12 +2045,20 @@ function Factions.createAddonGroup(house, template, spawns)
         { template = template, spawns = spawns })
 end
 
--- A daily roll's group: the add-on's waiting one when it is still
--- ready on the rolled day, otherwise LF's own of this archetype.
+local function storyBlocks(name)
+    return SC.Scenarios and SC.Scenarios.blocks and SC.Scenarios.blocks(name)
+end
+
+-- An add-on can become unavailable while the search yields. Only fall
+-- back to LF's own group if the current story still allows it.
 local function createRolledGroup(house, count, archetype, addonId, day)
     local addons = SC.AddonGroups
     local template = addonId and addons and addons.template(addonId)
     if template and addons.ready(template, day) then return Factions.createAddonGroup(house, template) end
+    local camp = archetype == "bandit_camp"
+    if storyBlocks(camp and "bandits" or "households") then
+        return nil, camp and "bandit_factions_disabled" or "factions_disabled"
+    end
     return createGroup(house, count, false, archetype)
 end
 
@@ -4496,7 +4504,11 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
 end
 
 function Factions.productionPulse(player)
-    if U().config("factionEnabled") ~= true then return false, "factions_disabled" end
+    if U().config("factionEnabled") ~= true
+        or productionHouseSearch and not productionHouseSearch.addon and storyBlocks("households") then
+        productionHouseSearch = nil
+        return false, "factions_disabled"
+    end
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" then
         return false, "actor_provider_unavailable"
     end
@@ -4538,6 +4550,9 @@ function Factions.productionPulse(player)
         return false, "faction_spawn_cooldown"
     end
     if day == lastProductionCheckDay then return false, "daily_roll_already_made" end
+    -- A waiting add-on household is made first (user, 2026-12-24).
+    local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day)
+    if not template and storyBlocks("households") then return false, "factions_disabled" end
     lastProductionCheckDay = day
     if random(100) >= (U().config("factionDailySpawnChancePercent")) then
         return false, "daily_roll_missed"
@@ -4545,8 +4560,6 @@ function Factions.productionPulse(player)
     local minimum = U().config("factionMemberMin")
     local maximum = U().config("factionMemberMax")
     local memberCount = minimum + random(maximum - minimum + 1)
-    -- A waiting add-on household is made first (user, 2026-12-24).
-    local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, origin = origin,
     }, nil)
@@ -4571,7 +4584,8 @@ end
 Factions._banditMemberCountForTests = banditMemberCount
 
 function Factions.banditProductionPulse(player)
-    if U().config("banditFactionEnabled") ~= true then
+    if U().config("banditFactionEnabled") ~= true
+        or banditHouseSearch and not banditHouseSearch.addon and storyBlocks("bandits") then
         banditHouseSearch = nil
         return false, "bandit_factions_disabled"
     end
@@ -4611,13 +4625,14 @@ function Factions.banditProductionPulse(player)
         return false, "bandit_spawn_cooldown"
     end
     if day == lastBanditCheckDay then return false, "bandit_daily_roll_already_made" end
+    -- A waiting add-on camp is made first (user, 2026-12-25).
+    local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day, "bandits")
+    if not template and storyBlocks("bandits") then return false, "bandit_factions_disabled" end
     lastBanditCheckDay = day
     if random(100) >= (U().config("banditFactionDailySpawnChancePercent")) then
         return false, "bandit_daily_roll_missed"
     end
     local memberCount = banditMemberCount(day)
-    -- A waiting add-on camp is made first (user, 2026-12-25).
-    local template = SC.AddonGroups and SC.AddonGroups.nextRandom(day, "bandits")
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, archetype = "bandit_camp", origin = productionCampOrigin(player),
         minimumDistance = U().config("banditFactionSpawnMinDistance"),

@@ -85,6 +85,7 @@ local function current(object,rt,unpowered)
         and call(rt.item,"getDeviceData")==rt.data and (unpowered or call(rt.data,"getIsTurnedOn")==true)
 end
 function R.ready(window)
+    if SC.EmmaAccess and not SC.EmmaAccess.enabled() then return nil,SC.EmmaAccess.disabledText() end
     if window and SC.EmmaJump and SC.EmmaJump.active(window.player,window.object) then return nil,"Borrowed power cannot run the radio desk." end
     if not window or window.closed or SC.Terminal.window~=window or not window.system or window.system.locked
         or type(getSpecificPlayer)~="function" or getSpecificPlayer(0)~=window.player
@@ -167,6 +168,7 @@ function R.onDeviceText(guid,codes,x,y,z,text,device)
     local object=owners[device]
     local rt=object and tracked[object]
     if rt then
+        if SC.EmmaAccess and not SC.EmmaAccess.enabled() then return end
         -- The actual native device, not matching coordinates, owns reception.
         if device==rt.receiver and current(object,rt) then
             local n=call(rt.data,"getChannel")

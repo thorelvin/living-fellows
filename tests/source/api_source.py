@@ -138,6 +138,8 @@ CALLS = {
     "player.hurt": ("SCAddonPlayer", "Player.hurt"),
     "scenarios.define": ("SCApiScenarioDefinitions", "define Definitions.copy"),
     "scenarios.current": ("SCApiScenarioDefinitions", "current"),
+    "content.get": ("SCScenarios", "Scenarios.getContent contentOwner"),
+    "content.set": ("SCScenarios", "Scenarios.setContent contentOwner"),
     "save.data": ("LivingFellowsAPI", "saveData"),
     "jobs.define": ("LivingFellowsAPI", "registerJob"),
     "downtime.define": ("LivingFellowsAPI", "registerDowntime"),
@@ -205,6 +207,12 @@ def check_api_source(project: Path, declarations):
             raise ValueError(f"{name}: missing fields {sorted(accepted - declared)}, "
                              f"extra fields {sorted(declared - accepted)}")
 
+    switches = re.findall(r'"(\w+)"', literal_table("SCConfig", "storyNames"))
+    if (len(switches) != 12 or len(set(switches)) != len(switches)
+            or switches != declarations["records", "ContentKey"].get("values")
+            or set(switches) != set(declarations["records", "StoryContent"].get("fields", {}))):
+        raise ValueError("ContentKey and StoryContent must match the twelve ordered story settings")
+
     ready = source("SCApiEvents").split("local function addReadyFacts(", 1)[1].split("\nend", 1)[0]
     if set(re.findall(r"\bdata\.(\w+)\s*=", ready)) != set(declarations["events", "game.ready"]["fields"]):
         raise ValueError("game.ready: the public payload fields differ from the event copier")
@@ -235,6 +243,8 @@ def check_api_source(project: Path, declarations):
     for call, (module, methods) in CALLS.items():
         area, method = call.split(".")
         found = codes(module, methods, area if method == "moveTo" else None)
+        if area == "content":
+            found.update(codes("SCApiScenarioDefinitions", f"story {method}Content"))
         if call in {"folk.setStage", "folk.leave"}:
             found.update(codes("SCApiFolk", f"Api.{method} resolve"))
         wrapper = WRAPPERS.get(area)

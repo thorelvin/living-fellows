@@ -182,4 +182,41 @@ assert(O.approachPreparation(id) == nil and calls.guard == 0 and calls.scene == 
     "added Folk entered a stock scene guard or zombie clearing path")
 assert(O.definition(stockId).identity.forename == "Kevin", "added Folk altered the stock pool definition")
 
+-- Repeat the real random arrival at the same mixed site in a fresh
+-- world. The story leaves only the registered add-on ticket in the pool.
+local scenarios = SC.Scenarios
+SC.Scenarios = { blocks = function() return true end }
+F.reset()
+O.reset()
+function ZombRand(count)
+    calls.draw = calls.draw + 1
+    assert(count == 1, "the story removes the stock ticket from a mixed Folk pool")
+    return 0
+end
+local added, nextGroup = O.pulse(player, SC_TEST_CLOCK)
+assert(added and calls.draw == 2 and F.group(nextGroup).oddball.id == id, "the story permits the authored random Folk")
+assert(pollSpawn(player) and pollSpawn(player) and calls.spawn == 2, "the authored Folk reaches its body under the veto")
+assert(O.pulseGroup(F.group(nextGroup), player, SC_TEST_CLOCK) == true, "an existing Folk still runs")
+-- Yield with both candidates discovered, then suspend the stock one
+-- before drawing. This exercises the final check on a retained ticket.
+F.reset()
+O.reset()
+local sampled, houseAt = 0, F.oddballHouseAt
+F.oddballHouseAt = function(...)
+    sampled = sampled + 1
+    return houseAt(...)
+end
+SC.Scenarios.blocks = function(name) return name == "households" end
+local _, _, pending = O.pulse(player, SC_TEST_CLOCK, function() return sampled < 2 and 1 or 0 end)
+F.oddballHouseAt = houseAt
+assert(pending == true and calls.draw == 2, "the ordinary mixed pool yields after discovering both candidates")
+SC.Scenarios.blocks = function(name) return name == "strangeFolk" end
+function ZombRand(count)
+    calls.draw = calls.draw + 1
+    assert(count == 5 - calls.draw, "the retained stock ticket is drawn first and then excluded")
+    return 0
+end
+added, nextGroup = O.pulse(player, SC_TEST_CLOCK)
+assert(added and calls.draw == 4 and F.group(nextGroup).oddball.id == id, "a stale LF ticket cannot seed a stock Folk")
+SC.Scenarios = scenarios
 SC_TEST_REPORT = "FOLK_REGISTRATION_PASS stock=82 admitted=32 cap=32 pool=stock_and_added native_spawn=committed guard=0"

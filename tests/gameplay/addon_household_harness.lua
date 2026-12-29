@@ -260,6 +260,11 @@ check(select(2, G.ready(G.template(SHORT))) == "first_day_not_reached", "before 
 check(P.reserves({ x1 = 200, y1 = 200, x2 = 206, y2 = 205 }) == true
     and P.reserves({ x1 = 400, y1 = 400, x2 = 404, y2 = 404 }) == false, "the placed household's building is reserved")
 
+-- The story has suspended every LF population. The player's own veto
+-- still blocks new arrivals, including an add-on's. Restoring the player's
+-- setting allows authored arrivals while the story remains in force.
+local scenarios = SC.Scenarios
+SC.Scenarios = { blocks = function() return true end }
 -- Households off: nobody comes.
 SC.Config._setForTests("factionEnabled", false)
 check(select(2, G.ready(G.template(P1))) == "households_disabled" and G.nextRandom(10) == nil,
@@ -591,13 +596,25 @@ F.pollHouseSearch = function()
     return "complete", nextHouse
 end
 moveTo(1900.5, 1900.5)
-hours = 8 * 24
+hours = 7 * 24
 -- At capacity the roll's household waits for room; the add-on's stays waiting.
 for index = 1, 14 do living[index] = {} end
 local made, why = F.productionPulse(player)
 check(not made and why == "native_actor_capacity_reached" and G.status(R1).state == "waiting",
     "at capacity the add-on household waits")
 living = {}
+-- An unavailable template used to fall back to LF's household after a
+-- search yielded. A story veto must cover that fallback as well.
+searchStatus = "pending"
+-- The capacity refusal used the roll, so try the next day.
+hours = 8 * 24
+check(select(2, F.productionPulse(player)) == "house_searching", "the waiting household starts a search")
+G.bindOwnerCheck(function(owner) return owner ~= "kin.a" end)
+searchStatus = "complete"
+made, why = F.productionPulse(player)
+check(not made and why == "factions_disabled" and F.count("barricaded_household") == 0,
+    "a suspended roll cannot fall back to LF when the household owner disappears")
+G.bindOwnerCheck(function() return true end)
 -- The search yields: the waiting add-on household is remembered across it.
 hours = 9 * 24
 searchStatus = "pending"
@@ -612,9 +629,25 @@ check(randomGroup.name ~= nil and randomGroup.name ~= "" and randomGroup.members
     "without a label LF names it; the fourth is a resident")
 check(G.status(R1).state == "active" and G.status(R1).home.x == 2003, "it reads active, its home the house")
 check(G.status(LATE).state == "waiting", "the later household still waits")
+check(SC.Scenarios.blocks("households") and G.status(P1).state == "active"
+    and G.status(R1).state == "active", "placed and random authored households arrive under the story veto")
+-- No eligible add-on household. No daily roll or search while suspended.
+hours, nextHouse = 16 * 24, ownHouse
+SC.Scenarios.blocks = function(name) return name == "households" end
+check(select(2, F.productionPulse(player)) == "factions_disabled" and F.count("barricaded_household") == 1,
+    "the household switch prevents a fresh LF arrival")
+SC.Scenarios.blocks = function(name) return name == "bandits" end
+searchStatus = "pending"
+check(select(2, F.productionPulse(player)) == "house_searching", "the same day is still available")
+SC.Scenarios.blocks = function(name) return name == "households" end
+check(select(2, F.productionPulse(player)) == "factions_disabled" and F.count("barricaded_household") == 1,
+    "the household switch cancels a pending LF search")
+SC.Scenarios = scenarios
+searchStatus = "complete"
+check(select(2, F.productionPulse(player)) == "daily_roll_already_made",
+    "resuming does not revive an abandoned search or repeat the roll")
 -- The next roll: nothing ready, LF's own.
 hours = 17 * 24
-nextHouse = ownHouse
 made, why = F.productionPulse(player)
 local own = made and F.group(why)
 check(own and own.addon == nil and G.status(LATE).state == "waiting",

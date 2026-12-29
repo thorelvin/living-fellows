@@ -18,6 +18,10 @@ Register your story with `lf.scenarios.define` at file load. Living Fellows firs
 
 Use `lf.scenarios.current()` to recover the saved choice. `scenario.started` reports when all the starting arrivals have settled, including any failures. Track each arrival by its named person key.
 
+To pause random Living Fellows households during the opening, add `content = { households = false }` to the definition. Your own family can still arrive if the player's Sandbox settings and the house allow it. Later, `lf.content.set("households", true)` hands that choice back to the player. Check the return value before continuing. Reading `lf.content.get("households")` can still give `false` if the player turned households off.
+
+Only the chosen story's owner can change these settings. The world remembers later changes. Removing the story restores normal play until the story returns. See [the twelve settings and EMMA warning](../api/story-starts.md#pause-features-for-the-chosen-story) before disabling the terminal.
+
 Keep an in-world route to the story if players should be able to start it in an existing save. See [The Notebook](../api/quests.md), [Story starts](../api/story-starts.md) and [The Last Nurse](../../addons/examples/the-last-nurse).
 
 ## Update a note in three stages

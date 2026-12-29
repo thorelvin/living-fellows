@@ -59,11 +59,16 @@ local function tokens(seed)
     return result
 end
 
+function System.lockPercent()
+    local scenarios = SC.Scenarios
+    if scenarios and type(scenarios.blocks) == "function" and scenarios.blocks("lockedComputers") then return 0 end
+    local options = SandboxVars and SandboxVars.LivingFellows or {}
+    return integer(options.LockedComputerPercent, 0, 100) or System.LOCK_PERCENT
+end
+
 function System.create(seed, kind, insideCamp, legacy, identity, brand)
     seed = integer(seed, 1, 2147483646) or 1
-    local options=SandboxVars and SandboxVars.LivingFellows or {}
-    local percent=integer(options.LockedComputerPercent,0,100) or System.LOCK_PERCENT
-    local locked=not insideCamp and not legacy and seed % 100 < percent
+    local locked = not insideCamp and not legacy and seed % 100 < System.lockPercent()
     return { schema = 1, fresh = not legacy and true or nil, seed = seed, identity = identity or ("pc:" .. seed),
         archive = SC.TerminalFiles.choose(kind, seed, brand).id,
         theme = SC.TerminalPresentation.themeFor(seed),

@@ -263,8 +263,29 @@ F.pollHouseSearch = function()
     if searchStatus == "pending" then return "pending", nil, "house_searching", { job = true } end
     return "complete", nextHouse
 end
--- kin.a's camps are not ready (its add-on is off): the roll makes LF's own.
+-- A story may change while the search yields. Losing an add-on owner
+-- must not silently switch to the LF camp while bandits are suspended.
+local scenarios = SC.Scenarios
+SC.Scenarios = { blocks = function(name) return name == "bandits" end }
+hours, searchStatus = 8 * 24, "pending"
+check(select(2, F.banditProductionPulse(player)) == "house_searching", "an authored camp can search")
 G.bindOwnerCheck(function(owner) return owner ~= "kin.a" end)
+searchStatus = "complete"
+check(select(2, F.banditProductionPulse(player)) == "bandit_factions_disabled" and F.count("bandit_camp") == 0,
+    "a suspended camp cannot fall back to LF when the owner disappears")
+hours = 9 * 24
+check(select(2, F.banditProductionPulse(player)) == "bandit_factions_disabled", "no new LF camp while suppressed")
+SC.Scenarios.blocks = function(name) return name == "households" end
+searchStatus = "pending"
+check(select(2, F.banditProductionPulse(player)) == "house_searching", "the camp roll is still available today")
+SC.Scenarios.blocks = function(name) return name == "bandits" end
+check(select(2, F.banditProductionPulse(player)) == "bandit_factions_disabled" and F.count("bandit_camp") == 0,
+    "the story veto stops a pending LF camp search")
+SC.Scenarios = scenarios
+searchStatus = "complete"
+check(select(2, F.banditProductionPulse(player)) == "bandit_daily_roll_already_made",
+    "resuming neither revives the abandoned camp search nor repeats the roll")
+-- kin.a's camps are not ready (its add-on is off): the roll makes LF's own.
 hours = 10 * 24
 local made, why = F.banditProductionPulse(player)
 local own = made and F.group(why)
@@ -274,6 +295,8 @@ hours = 11 * 24
 made, why = F.banditProductionPulse(player)
 check(not made and why == "bandit_camp_cap_reached", "LF's camp is at the limit")
 
+-- Keep the story's veto on through both placed and random authored camps.
+SC.Scenarios = { blocks = function() return true end }
 -- Placed ---------------------------------------------------------------------
 
 moveTo(190.5, 190.5)
@@ -427,6 +450,9 @@ check(driftLead and (has(driftLead, "Base.DoubleBarrelShotgun") or has(driftLead
 check(pursuitLeash(drifters) == 24, "a random add-on camp chases LF's 24 m")
 check(F.count("bandit_camp") == 1, "a random add-on camp counts toward the limit")
 
+check(SC.Scenarios.blocks("bandits") and G.status(R1).state == "active",
+    "the story veto still permits a random authored camp")
+SC.Scenarios = scenarios
 -- Let go: LF's story sends the second away.
 local driftMember = drifters.members[2]
 driftMember.banditLeaving, driftMember.hibernated, driftMember.snapshot = true, true, {}

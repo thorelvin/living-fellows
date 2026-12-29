@@ -271,6 +271,26 @@ do
     UI.input(w,"",watch);T.now=T.now+600;w:prerender()
     check(w.radioPage=="recruit" and w.radioWorkView.operator=="Tess Nolan",
         "the custom display retains the assigned username and progress")
+    do
+        local prior,stops,channel=SC.Scenarios,0,pc.device.channel
+        local notebook=pc.data.movableData[R.KEY]
+        local receipt=notebook.log[1]
+        SC.RadioWork.stop=function() stops=stops+1 return true end
+        SC.RadioWork.message=function() return "stopped" end
+        SC.Scenarios={blocks=function(key) return key=="emma" end}
+        local ready,why=R.ready(w)
+        check(not ready and why=="This story has turned off EMMA." and not R.tune(w,94000)
+            and pc.device.channel==channel,"a suspended radio desk refuses retained controls")
+        UI.input(w,"",{radioAction="work_stop"})
+        check(stops==0 and active.status=="working","story blocks a watch change without cancelling the camp job")
+        hook("g","c",100,100,0,"while suspended",pc.receiver)
+        check(notebook.log[1]==receipt,"suspension leaves the saved radio notebook untouched")
+        SC.Scenarios=prior
+        check(R.ready(w) and pc.data.movableData[R.KEY]==notebook,"the same radio desk resumes")
+        UI.input(w,"",{radioAction="work_stop"})
+        check(stops==1,"a fresh watch change can reach the same camp job after resuming")
+        w:prerender()
+    end
     local before=snapshots
     w:prerender();w:prerender()
     check(snapshots==before,"drawing the SDR reuses a throttled snapshot")

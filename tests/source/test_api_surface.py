@@ -38,7 +38,7 @@ home_claimed home_in_camp home_no_clear_square home_protected home_safehouse inv
 items_missing move_refused not_in_building note_not_ready nothing_to_protect order_refused
 pending person_busy person_too_far place_claimed place_in_camp place_protected place_safehouse
 place_unloaded player_nearby player_too_far player_too_hurt quest_finished receipt_conflict
-room_has_no_door standoff_busy addon_callback_failed dialogue_value_missing timer_limit
+room_has_no_door standoff_busy addon_callback_failed dialogue_value_missing timer_limit scenario_not_chosen
 """.split())
 VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 PERSONALITY_MOOD = "personalityMoods.brave.steady"
@@ -187,11 +187,16 @@ def check_naming(declarations):
     if declarations.get(("records", "DefinitionKind"), {}).get("values") != definition_kinds:
         raise ValueError("DefinitionKind must enumerate every definition handle")
 
+    # These keys are the exact, case-sensitive field names used in a draft.
+    content_keys = declarations.get(("records", "ContentKey"), {}).get("values")
+    if not isinstance(content_keys, list) or sorted(content_keys) != sorted(fields("StoryContent")):
+        raise ValueError("ContentKey must enumerate every StoryContent field exactly once")
+
     for (kind, name), entry in declarations.items():
         values = entry.get("values")
         if values is not None and (not isinstance(values, list) or not values
                 or any(not isinstance(value, str) or not value
-                       or (name != "DefinitionKind" and value != value.lower()) for value in values)
+                       or (name not in {"DefinitionKind", "ContentKey"} and value != value.lower()) for value in values)
                 or len(set(values)) != len(values)):
             raise ValueError(f"{name}: enum values must be lowercase and unique")
         reasons = entry.get("reasons")

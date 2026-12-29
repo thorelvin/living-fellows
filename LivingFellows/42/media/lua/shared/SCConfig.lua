@@ -2190,7 +2190,46 @@ function SC.Config.setBanditCampRate(rate)
     banditCampRate = rate
 end
 
+-- Story restrictions never write to sandbox settings. The order also fixes
+-- the disclosure order on the story selection screen.
+local storyNames = {
+    "strangeFolk", "survivors", "firstMeeting", "households", "bandits", "emma",
+    "lockedComputers", "rareComputers", "diaries", "nicknames", "famousNames", "intrusiveThoughts",
+}
+local storyFields = {}
+for _, name in ipairs(storyNames) do storyFields[name] = true end
+SC.Config.storyFields = readonly(storyFields, "SC.Config.storyFields")
+
+function SC.Config.storyList(values)
+    local list = {}
+    if values then
+        for _, name in ipairs(storyNames) do
+            if values[name] == false then list[#list + 1] = name end
+        end
+    end
+    return list
+end
+
+-- These settings have no separate authored spawn path. Population settings
+-- stay readable as chosen by the player, even when a story pauses LF arrivals.
+local storyOptions = {
+    diaryEnabled = "diaries", nicknamesEnabled = "nicknames",
+    famousNamesakes = "famousNames", intrusiveThoughtsEnabled = "intrusiveThoughts",
+}
+local storyBlocks
+function SC.Config.bindStoryFilter(blocks)
+    storyBlocks = blocks
+end
+
+-- Keep first meetings independent of ordinary survivor encounters.
+-- Both paths use the same filter, including a search already in progress.
+function SC.Config.blocksArrival(first)
+    return storyBlocks and storyBlocks(first and "firstMeeting" or "survivors") or false
+end
+
 local function effectiveValue(key)
+    local choice = storyBlocks and storyOptions[key]
+    if choice and storyBlocks(choice) then return false end
     key = key == "circuitBreakerFailures" and "circuitBreakerErrors" or key
     local overrides = SC.Config._testOverrides
     if overrides ~= nil and overrides[key] ~= nil then return overrides[key] end

@@ -48,6 +48,12 @@ See [Timing and recovery](timing.md) for call order and saved state.
 
 `CompanionHandle`
 
+### `lf.content`
+
+**Type**
+
+`ContentHandle`
+
 ### `lf.definitions`
 
 **Type**
@@ -666,6 +672,67 @@ Starts now. Reports on a later update. The native injury is accepted before retu
 **How long it lasts**
 
 Saved with the world. An accepted injury can be resumed after reload.
+
+### `lf.content.get`
+
+**Arguments**
+
+- `name:ContentKey`
+
+**Returns**
+
+- `enabled:boolean|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `scenario_not_chosen`
+- `content_name_invalid`
+
+**Detail**
+
+Only the chosen story's owner may read a switch. False means the player or the story turned it off. A refused read returns nil and a reason. Each switch is independent. Other requirements such as a working terminal or room to arrive still apply.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call.
+
+### `lf.content.set`
+
+**Arguments**
+
+- `name:ContentKey`
+- `enabled:boolean`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `scenario_not_chosen`
+- `content_name_invalid`
+- `content_value_invalid`
+- `save_storage_unavailable`
+
+**Detail**
+
+Only the chosen story's owner may change a switch. False suspends the feature. True releases it to the player's setting. Turning off arrivals keeps existing people and does not stop authored arrivals. Turning off EMMA closes the terminal, including radio controls. A failed write leaves the previous choice in effect.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. If the story is absent or disabled, player settings apply until it returns.
 
 ### `lf.definitions.get`
 
@@ -3232,6 +3299,7 @@ Session only. The displayed line and API cooldown are transient.
 - `behaviors` — BehaviorHandle
 - `camp` — CampHandle
 - `companions` — CompanionHandle
+- `content` — ContentHandle
 - `dialogue` — DialogueHandle
 - `downtime` — DowntimeHandle
 - `events` — EventHandle
@@ -3444,6 +3512,30 @@ Reports a clear's ending and counts.
 **Detail**
 
 Set say or dialogue for stop talk. A conversation holds the route until it closes. Wait and emote start afterward.
+
+### `ContentHandle`
+
+**Fields**
+
+- `get` — function
+- `set` — function
+
+### `ContentKey`
+
+**Values**
+
+- `strangeFolk`
+- `survivors`
+- `firstMeeting`
+- `households`
+- `bandits`
+- `emma`
+- `lockedComputers`
+- `rareComputers`
+- `diaries`
+- `nicknames`
+- `famousNames`
+- `intrusiveThoughts`
 
 ### `DefinitionHandle`
 
@@ -4806,6 +4898,7 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 
 **Fields**
 
+- `content` — optional StoryContent, applied only when this story is chosen
 - `description` — Text, up to 400 UTF-8 bytes
 - `label` — Label
 - `name` — Name
@@ -4955,6 +5048,23 @@ Map up to 64 exact native perk IDs to whole levels from 0 to 5.
 - `said`
 - `opened`
 - `skipped`
+
+### `StoryContent`
+
+**Fields**
+
+- `bandits` — optional boolean, false suspends new LF bandit camps
+- `diaries` — optional boolean, false suspends new diary writing
+- `emma` — optional boolean, false suspends all terminal services
+- `famousNames` — optional boolean, false suspends new famous names and recognition
+- `firstMeeting` — optional boolean, false suspends the first visitor
+- `households` — optional boolean, false suspends new LF households
+- `intrusiveThoughts` — optional boolean, false suspends intrusive thoughts
+- `lockedComputers` — optional boolean, false suspends ordinary locks on newly opened computers
+- `nicknames` — optional boolean, false suspends nickname features
+- `rareComputers` — optional boolean, false suspends discovery of new unusual computers
+- `strangeFolk` — optional boolean, false suspends new LF Strange Folk
+- `survivors` — optional boolean, false suspends random LF survivor encounters
 
 ### `SupplyDefinition`
 

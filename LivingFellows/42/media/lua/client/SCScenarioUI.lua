@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- The window that asks how a brand-new world begins (lf.scenarios):
 -- one row per add-on story and a last one for no story, the picked row's
--- description beside them, and one button that answers for good.
+-- description and settings beside them, and one button that answers for good.
 --
 -- It opens from the runtime's one-second task, which stands still while the
 -- game is paused, so it comes after the game's own Survival Guide is closed.
@@ -9,6 +9,7 @@
 -- keys and the gamepad. Only the key for the game's own menu passes (Start
 -- on a gamepad), so the player can always leave; without an answer the
 -- question comes back with the window, or at the next load.
+require "ISUI/ISPanel"
 require "ISUI/ISPanelJoypad"
 require "ISUI/ISScrollingListBox"
 require "ISUI/ISButton"
@@ -66,12 +67,46 @@ local function peopleLine(row)
     return U().text("UI_SC_Story_People", count .. " people join you.", count)
 end
 
+-- Use the player's own Sandbox labels. A story supplies keys, never the
+-- warning or a translation of what a switch does.
+local SETTINGS = {
+    strangeFolk = { "Sandbox_LivingFellows_OddballsEnabled", "Strange Folk encounters" },
+    survivors = { "Sandbox_LivingFellows_EncountersEnabled", "Spawn independent survivors" },
+    firstMeeting = { "Sandbox_LivingFellows_FirstMeetingEnabled", "Guarantee a first meeting" },
+    households = { "Sandbox_LivingFellows_HouseholdSpawnsEnabled", "Spawn new survivor households" },
+    bandits = { "Sandbox_LivingFellows_BanditCampsEnabled", "Spawn bandit camps" },
+    emma = { "Sandbox_LivingFellows_EmmaEnabled", "Enable EMMA" },
+    lockedComputers = { "Sandbox_LivingFellows_LockedComputerPercent", "Chance of a locked computer" },
+    rareComputers = { "Sandbox_LivingFellows_RareComputers", "Unusual computers" },
+    diaries = { "Sandbox_LivingFellows_DiariesEnabled", "Companions keep private diaries" },
+    nicknames = { "Sandbox_LivingFellows_NicknamesEnabled", "Companion nicknames" },
+    famousNames = { "Sandbox_LivingFellows_FamousNamesakes", "Rare famous namesakes" },
+    intrusiveThoughts = { "Sandbox_LivingFellows_IntrusiveThoughtsEnabled", "Rare intrusive-thought banter" },
+}
+
+local function describeStory(row)
+    row.joins, row.settings = peopleLine(row), {}
+    local off = false
+    for _, key in ipairs(row.content or {}) do
+        local label = SETTINGS[key]
+        row.settings[#row.settings + 1] = U().text(label[1], label[2])
+        if key == "emma" then off = true end
+    end
+    if #row.settings > 0 then
+        row.heading = U().text("UI_SC_Story_Off", "This story turns off these settings at the start")
+    end
+    row.later = U().text("UI_SC_Story_Later", "The story can change which features it turns off as you play. Anything you turned off stays off.")
+    row.status = off and U().text("UI_SC_Story_EmmaOff", "EMMA is off at the start.")
+        or U().text("UI_SC_Story_EmmaLater", "EMMA may turn off later.")
+    row.loss = U().text("UI_SC_Story_EmmaLoss", "Without EMMA, the whole terminal is unavailable. You lose camp reports and help, radio watch controls, Power Night, computer maintenance, file and lock recovery and grid radio actions. Camp jobs continue and your saved computer data stays intact.")
+end
+
 -- The stories to choose from and the row without one, or nil when there is
 -- nothing to ask.
 local function currentRows()
     local rows = SC.Scenarios.offer()
     if not rows then return nil end
-    for _, row in ipairs(rows) do row.joins = peopleLine(row) end
+    for _, row in ipairs(rows) do describeStory(row) end
     rows[#rows + 1] = {
         label = U().text("UI_SC_Story_None", "On your own"),
         description = U().text("UI_SC_Story_NoneText", "Nobody comes with you. Who you meet is up to the road."),
@@ -79,10 +114,29 @@ local function currentRows()
     return rows
 end
 
--- Where everything goes on a screen, from the box's corner: list, detail and
--- button as { x, y, width, height }. Fills each row's lines (its label),
--- height, text (its description) and note (its line about the people). The box keeps
--- one size whichever row is picked.
+-- Keep every line, even at the largest font. The detail scrolls separately
+-- from the choices. The short EMMA warning always stays beside Begin.
+local function layoutDetail(row, width, line, measure)
+    local y = PAD
+    row.detail = {}
+    local function paragraph(value, color, gap)
+        if not value then return end
+        y = y + gap
+        for _, text in ipairs(SC.UIFormat.wrap(value, width, measure)) do
+            row.detail[#row.detail + 1] = { text = text, color = color, y = y }
+            y = y + line
+        end
+    end
+    paragraph(row.description, COLORS.text, 0)
+    paragraph(row.joins, row.reason and COLORS.over or COLORS.dim, GAP)
+    paragraph(row.heading, COLORS.title, PAD)
+    for _, setting in ipairs(row.settings or {}) do paragraph(setting, COLORS.text, 0) end
+    paragraph(row.later, COLORS.dim, PAD)
+    paragraph(row.loss, COLORS.over, GAP)
+    row.detailHeight = y + PAD
+end
+
+-- The box keeps one size whichever row is picked.
 function UI.layout(rows, titleHeight, line, measure, screenWidth, screenHeight)
     local wrap = SC.UIFormat.wrap
     local width = math.min(screenWidth - MARGIN, math.max(WIDTH, line * LINES_WIDE))
@@ -90,34 +144,32 @@ function UI.layout(rows, titleHeight, line, measure, screenWidth, screenHeight)
     local listWidth = math.floor((width - PAD * 3) * LIST_SHARE)
     local detailX = PAD * 2 + listWidth
     local detailWidth = width - detailX - PAD
-    local buttonHeight = line + BUTTON_PAD * 2
+    local begin = U().text("UI_SC_Story_Begin", "Begin")
+    local more = U().text("UI_SC_Story_More", "More below.")
+    local buttonWidth = math.max(120, measure(begin) + line * 3)
+    local footerWidth = width - PAD * 3 - buttonWidth
+    local buttonHeight, footer = line + BUTTON_PAD * 2, 0
     local listed, told = 0, 0
     for _, row in ipairs(rows) do
         row.lines = wrap(row.label, listWidth - ROW_PAD * 2 - SCROLL, measure)
         row.height = #row.lines * line + ROW_PAD * 2
-        row.text = wrap(row.description, detailWidth - PAD * 2, measure)
-        row.note = row.joins and wrap(row.joins, detailWidth - PAD * 2, measure) or {}
+        layoutDetail(row, detailWidth - PAD * 2 - SCROLL, line, measure)
+        row.summary = row.status and wrap(row.status, footerWidth, measure) or {}
+        row.more = wrap(row.status and row.status .. " " .. more or more, footerWidth, measure)
+        footer = math.max(footer, #row.more * line, buttonHeight)
         listed = listed + row.height
-        told = math.max(told, (#row.text + #row.note) * line + (#row.note > 0 and GAP or 0) + PAD * 2)
+        told = math.max(told, row.detailHeight)
     end
-    local room = screenHeight - MARGIN - top - PAD * 2 - buttonHeight
+    local room = screenHeight - MARGIN - top - PAD * 2 - footer
     local body = math.min(room, math.max(listed, told, LINES_TALL * line))
-    -- Only with the largest fonts on a small screen: the description gives
-    -- way, never the line about the people.
-    for _, row in ipairs(rows) do
-        local fitting = math.floor((body - PAD * 2 - GAP) / line) - #row.note
-        if #row.text > fitting then
-            for index = #row.text, math.max(1, fitting) + 1, -1 do row.text[index] = nil end
-            row.text[#row.text] = row.text[#row.text] .. "..."
-        end
-    end
-    local height = top + body + PAD * 2 + buttonHeight
+    local height = top + body + PAD * 2 + footer
     return {
         x = math.floor((screenWidth - width) / 2), y = math.floor((screenHeight - height) / 2),
         width = width, height = height, titleHeight = titleHeight,
         list = { x = PAD, y = top, width = listWidth, height = body },
         detail = { x = detailX, y = top, width = detailWidth, height = body },
-        button = { y = height - PAD - buttonHeight, height = buttonHeight },
+        footer = { y = height - PAD - footer, height = footer, width = footerWidth },
+        button = { y = height - PAD - buttonHeight, height = buttonHeight, width = buttonWidth, title = begin },
     }
 end
 
@@ -148,6 +200,31 @@ local function drawRow(list, y, item)
     return y + item.height
 end
 
+local function detailPanel(plan)
+    local box = plan.detail
+    local panel = ISPanel:new(plan.x + box.x, plan.y + box.y, box.width, box.height)
+    panel:initialise()
+    panel:instantiate()
+    panel:noBackground()
+    panel:addScrollBars()
+    panel.vscroll.doRepaintStencil = true
+    function panel:prerender()
+        self:setStencilRect(0, 0, self:getWidth(), self:getHeight())
+    end
+    function panel:render()
+        if self.lfRow then
+            for _, part in ipairs(self.lfRow.detail) do draw(self, part.text, PAD, part.y, part.color) end
+        end
+        self:clearStencilRect()
+    end
+    function panel:onMouseWheel(delta)
+        local line = lineHeight()
+        self:setYScroll(self:getYScroll() - delta * math.max(line, math.min(3 * line, self:getHeight() - line)))
+        return true
+    end
+    return panel
+end
+
 -- Covers the whole screen, so nothing behind it takes a click.
 local Window = ISPanelJoypad:derive("LFScenarioWindow")
 
@@ -157,6 +234,9 @@ end
 
 function Window:enableButton()
     local row = self:picked()
+    self.lfDetail.lfRow = row
+    self.lfDetail:setScrollHeight(row and row.detailHeight or 0)
+    self.lfDetail:setYScroll(0)
     self.lfButton:setEnable(row ~= nil and not row.reason)
 end
 
@@ -164,12 +244,16 @@ end
 -- so an answer always takes two steps.
 function Window:build(rows)
     if self.lfList then self:removeChild(self.lfList) end
+    if self.lfDetail then self:removeChild(self.lfDetail) end
     if self.lfButton then self:removeChild(self.lfButton) end
     local core, line = getCore(), lineHeight()
     self:setWidth(core:getScreenWidth())
     self:setHeight(core:getScreenHeight())
-    local plan = UI.layout(rows, getTextManager():getFontHeight(UIFont.Large), line, measureSmall,
-        self:getWidth(), self:getHeight())
+    local title = U().text("UI_SC_Story_Title", "How does your story start?")
+    local font = UIFont.Large
+    if getTextManager():MeasureStringX(font, title) > self:getWidth() - MARGIN - PAD * 2 then font = UIFont.Small end
+    local plan = UI.layout(rows, getTextManager():getFontHeight(font), line, measureSmall, self:getWidth(), self:getHeight())
+    plan.title, plan.font = title, font
     self.lfRows, self.lfPlan = rows, plan
 
     local list = ISScrollingListBox:new(plan.x + plan.list.x, plan.y + plan.list.y, plan.list.width, plan.list.height)
@@ -181,10 +265,11 @@ function Window:build(rows)
     list:setOnMouseDownFunction(self, Window.enableButton)
     self:addChild(list)
 
-    local title = U().text("UI_SC_Story_Begin", "Begin")
-    local width = math.max(120, measureSmall(title) + line * 3)
+    self.lfDetail = detailPanel(plan)
+    self:addChild(self.lfDetail)
+    local width = plan.button.width
     local button = ISButton:new(plan.x + plan.width - PAD - width, plan.y + plan.button.y, width, plan.button.height,
-        title, self, Window.answer)
+        plan.button.title, self, Window.answer)
     button:initialise()
     self:addChild(button)
     self.lfList, self.lfButton = list, button
@@ -223,19 +308,18 @@ function Window:prerender()
     self:drawRect(0, 0, self:getWidth(), self:getHeight(), .6, 0, 0, 0)
     self:drawRect(plan.x, plan.y, plan.width, plan.height, 1, back[1], back[2], back[3])
     self:drawRectBorder(plan.x, plan.y, plan.width, plan.height, 1, edge[1], edge[2], edge[3])
-    draw(self, U().text("UI_SC_Story_Title", "How does your story start?"), plan.x + PAD, plan.y + PAD,
-        COLORS.title, UIFont.Large)
+    draw(self, plan.title, plan.x + PAD, plan.y + PAD, COLORS.title, plan.font)
     draw(self, U().text("UI_SC_Story_Once", "You only choose once."), plan.x + PAD,
         plan.y + PAD + plan.titleHeight + GAP, COLORS.dim)
     local detail = plan.detail
     local x, y = plan.x + detail.x, plan.y + detail.y
     self:drawRectBorder(x, y, detail.width, detail.height, 1, edge[1], edge[2], edge[3])
     if not row then return end
-    x, y = x + PAD, y + PAD
-    for index, text in ipairs(row.text) do draw(self, text, x, y + (index - 1) * line, COLORS.text) end
-    y = y + #row.text * line + GAP
-    for index, text in ipairs(row.note) do
-        draw(self, text, x, y + (index - 1) * line, row.reason and COLORS.over or COLORS.dim)
+    local more = row.detailHeight + self.lfDetail:getYScroll() > detail.height
+    local summary = more and row.more or row.summary
+    y = plan.y + plan.footer.y + math.floor((plan.footer.height - #summary * line) / 2)
+    for index, text in ipairs(summary) do
+        draw(self, text, plan.x + PAD, y + (index - 1) * line, COLORS.title)
     end
 end
 
@@ -244,6 +328,17 @@ function Window:onMouseWheel() return true end
 
 function Window:isKeyConsumed(key)
     return not opensMenu(key)
+end
+
+local function page(panel, direction)
+    local step = math.max(lineHeight(), panel:getHeight() - lineHeight())
+    panel:setYScroll(panel:getYScroll() - direction * step)
+end
+
+function Window:onKeyRelease(key)
+    if opensMenu(key) then return end
+    if key == Keyboard.KEY_PRIOR then page(self.lfDetail, -1) end
+    if key == Keyboard.KEY_NEXT then page(self.lfDetail, 1) end
 end
 
 function Window:onGainJoypadFocus(joypadData)
@@ -258,6 +353,8 @@ end
 
 function Window:onJoypadDirUp() self.lfList:onJoypadDirUp() end
 function Window:onJoypadDirDown() self.lfList:onJoypadDirDown() end
+function Window:onJoypadDirLeft() page(self.lfDetail, -1) end
+function Window:onJoypadDirRight() page(self.lfDetail, 1) end
 
 function Window:onJoypadDown(button, joypadData)
     if button == Joypad.AButton then return self.lfButton:forceClick() end

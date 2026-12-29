@@ -1620,6 +1620,7 @@ function Diary.commitWrite(actor, plan)
         return false, "stale_diary_plan"
     end
     transient.plan = nil
+    if U().config("diaryEnabled") ~= true then return false, "diaries_disabled" end
     local writer = ensure().writers[plan.writerId]
     if not activeDiarist(writer) or writer.id ~= id then return false, "writer_inactive" end
     if not aliveActor(actor) or not isRecruited(actor) then return false, "author_unavailable" end

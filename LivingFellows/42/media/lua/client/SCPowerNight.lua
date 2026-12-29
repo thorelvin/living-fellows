@@ -134,6 +134,7 @@ function N.discover(player,computer)
     return true
 end
 function N.computerAccess(player,computer)
+    if not SC.EmmaAccess.enabled() then return false end
     if not player or not computer or call(player,"isDead")==true or not U().present(computer)
         or not U().near(player,computer,3) or not SC.TerminalHardware.powered(computer) then return false end
     if SC.EmmaJump and SC.EmmaJump.active(player,computer) then return false end
@@ -168,6 +169,7 @@ function N.isArchive(object)
     return s and s.frequencies[medium]~=nil and call(data,"getChannel")==s.frequencies[medium],medium
 end
 function N.active()
+    if not SC.EmmaAccess.enabled() then return false end
     local s,c=state(),clock()
     return s and s.discovered==true and s.enabled==true and c and c.tod>=20 and c.tod<21
         and N.gridOn() and not (SC.Handover and SC.Handover.isPaused()) or false
@@ -347,8 +349,10 @@ end
 function N.pulse()
     local s,c=state(),clock()
     if not s or not c or not s.discovered then return end
-    if not channels.tv then register("tv",s) end
-    if not channels.radio then register("radio",s) end
+    if SC.EmmaAccess.enabled() then
+        if not channels.tv then register("tv",s) end
+        if not channels.radio then register("radio",s) end
+    end
     if not N.active() then received,audience=setmetatable({}, {__mode="k"}),setmetatable({}, {__mode="k"}) lastMinute=nil return end
     local night=lineup(s,c)
     local api=type(getZomboidRadio)=="function" and getZomboidRadio()

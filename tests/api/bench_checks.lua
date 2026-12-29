@@ -26,6 +26,10 @@ if phase == "removed" then
     save()
     check(ModData.get("LF_AddonsV1").scenario.id == "lf-test.bench:bench_alone",
         "removing the add-on changed the chosen story")
+    local kept = ModData.get("LF_AddonsV1").scenario.content
+    check(kept and kept.diaries == false and kept.nicknames == false, "removing the story lost its saved switches")
+    check(SC.Config.get("diaryEnabled") == true and SC.Config.get("nicknamesEnabled") == true,
+        "the absent story still blocks the player's settings")
     local rows = ModData.get("LF_AddonsV1").quests
     check(rows and #rows == 1 and rows[1].name == "bench-entry" and rows[1].state == "done",
         "removing the bench lost its notebook entry")
@@ -38,9 +42,10 @@ local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.apiAsked == "1.0" and SC.API.version == "1.0" and SC.API.supports(B.apiAsked),
     "the bench did not register for API 1.0")
-check(#B.rows == 134 and #B.eventOrder == 30 and B.cases["lf.groups.invite"].loadRow
+check(#B.rows == 136 and #B.eventOrder == 30 and B.cases["lf.groups.invite"].loadRow
+    and B.cases["lf.content.get"].loadRow and B.cases["lf.content.set"].loadRow
     and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
-    "expected 134 bench rows including all 30 event rows, invitations and both definition status checks")
+    "expected 136 bench rows including all 30 events, invitations, settings and definition status checks")
 for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
     "lf.people.stopScene", "lf.companions.remember", "event scene.finished", "lf.people.moveTo",
     "lf.people.moveStatus", "lf.people.stopMove", "lf.folk.setStage", "lf.folk.leave",
@@ -50,6 +55,14 @@ end
 check(B.lf.isActive() and B.lf2.isActive(), "a bench handle is not active")
 check(type(SC_ADDON_KIT_EVENTS) == "function", "the event scheduler is missing")
 SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
+
+local function contentRows()
+    for _, id in ipairs({ "lf.content.get", "lf.content.set" }) do
+        check(B.runOne(id), "could not queue " .. id)
+        B.onTick()
+        check(not B.busy() and B.status(id) == "pass", id .. " failed: " .. tostring(B.results[id].detail))
+    end
+end
 
 if phase == "restored" then
     local token = ModData.get(checkpoint)
@@ -62,6 +75,12 @@ if phase == "restored" then
     local story, state = B.lf.scenarios.current()
     check(SC_ADDON_KIT_STORY[1] == "lf-test.bench:bench_alone" and story == "bench_alone" and state == "chosen" and B.storyRan == nil and SC.Scenarios.offer() == nil,
         "the story chosen before the add-on was removed reads " .. tostring(story) .. ", " .. tostring(state))
+    check(B.lf.content.get("diaries") == false and B.lf.content.get("nicknames") == false,
+        "the returning story lost its initial or later switch")
+    contentRows()
+    check(B.lf.content.get("nicknames") == false, "the bench released an existing restriction on reload")
+    check(B.lf.content.set("nicknames", true) == true and B.lf.content.get("nicknames") == true
+        and B.lf.content.get("diaries") == false, "releasing one switch should leave the other in place")
     local entry = B.questAtReady
     local atPublish = SC_ADDON_KIT_QUEST and SC_ADDON_KIT_QUEST[1]
     check(entry and entry.state == "done" and entry.steps[1].done and SC.Quests.hasVisible()
@@ -106,6 +125,8 @@ local rows = SC.Scenarios.offer()
 check(SC_ADDON_KIT_STORY and SC_ADDON_KIT_STORY[2] == "waiting", "the question was not open at game.ready")
 check(select(2, B.lf.scenarios.current()) == "waiting" and rows and #rows == 2
     and rows[1].label == "Bench: with Robin" and rows[1].people == 1, "a new world did not wait for a story")
+check(table.concat(rows[1].content, ",") == "intrusiveThoughts" and table.concat(rows[2].content, ",") == "diaries",
+    "each story should announce only its own disabled options")
 
 -- The rows that need no game world, through the bench's own runner.
 B.runLoadRows()
@@ -123,7 +144,7 @@ for _, id in ipairs(B.rows) do
         passed = passed + 1
     end
 end
-check(passed == 44, "expected all 44 load rows, got " .. passed)
+check(passed == 46, "expected all 46 load rows, got " .. passed)
 
 -- The kit runs no game clock. Drive the three world-time rows and the real
 -- event scheduler across the deadline, then restore the kit clock.
@@ -236,6 +257,12 @@ check(pulses == 1, "the runtime never pulsed notebook notices")
 -- A story without people, answered as the window does.
 check(SC.Scenarios.choose(B.id .. ":bench_alone") == true and B.storyRan and B.storyRan.name == "bench_alone"
     and B.lf.scenarios.current() == "bench_alone", "the bench story was not chosen")
+check(B.lf.content.get("diaries") == false and B.lf.content.get("nicknames") == true,
+    "the story's initial switches did not match its definition")
+contentRows()
+check(B.lf.content.get("nicknames") == true, "the bench did not restore the player's setting")
+check(B.lf.content.set("nicknames", false) == true and B.lf.content.get("nicknames") == false,
+    "could not save the story's later change")
 
 -- The bench's own row for the window, which only a running game reaches.
 local function windowRow(state)

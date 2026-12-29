@@ -932,7 +932,7 @@ function spawn.attempt(player, profile, runtime, source)
     end
     if type(SC.Actor.beginSpawn) ~= "function" then
         local actor,result=SC.Actor.spawn(square,profile)
-        if actor and spawnSource=="production" and SC.role("recruitArrival") then SC.role("recruitArrival").spawned(actor) end
+        if actor and first then SC.role("recruitArrival").spawned(actor) end
         return actor,result
     end
     local ticket, result = SC.Actor.beginSpawn(square, profile)
@@ -940,6 +940,7 @@ function spawn.attempt(player, profile, runtime, source)
     pendingSpawn = {
         ticket = ticket,
         source = spawnSource,
+        firstMeeting = first,
         startedAt = nowMs(),
     }
     local status, detail = spawn.pollPending()
@@ -952,6 +953,12 @@ function spawn.pollPending()
     if pendingSpawn == nil then return "idle", "no spawn request is pending" end
     if pendingSpawn.safety then
         local job=pendingSpawn
+        -- Only uncommitted production searches can be suspended. A native
+        -- ticket must still be polled to completion after a story change.
+        if SC.Config.blocksArrival(job.firstMeeting) then
+            pendingSpawn=nil
+            return "idle","production encounters disabled",job.source
+        end
         local status,detail=SC.SpawnSafety.step(job.safety)
         if status=="pending" then return "pending",detail,job.source end
         if status~="ready" or not safeSquare(job.square,job.player,true,true) then
@@ -1052,6 +1059,7 @@ function spawn.productionPulse(player, runtime, current)
     end
     if pendingSpawn then return false,"spawn_pending" end
     local first=SC.role("recruitArrival") and SC.role("recruitArrival").wants() or false
+    if SC.Config.blocksArrival(first) then return false, "production encounters disabled" end
     if first then
         local ready,why=SC.role("recruitArrival").ready(current)
         if not ready then return false,why end

@@ -52,4 +52,13 @@ settings.EmmaEnabled=true
 check(D.locked(container),"turning EMMA back on restores the interlock")
 D.refresh(page,"buttonsAdded")
 check(button.onclick==nil and button.onMouseUp==D.blockedPointer,"the inventory button is interlocked again")
+local scenarios=SC.Scenarios
+SC.Scenarios={blocks=function(key) return key=="emma" end}
+D.refresh(page,"buttonsAdded")
+check(not D.locked(container) and button.onclick==click and button.onMouseUp==inherited,
+    "story suspension does not keep the player's desk locked")
+SC.Scenarios=scenarios
+D.refresh(page,"buttonsAdded")
+check(D.locked(container) and not state.lock.drawer.open and not state.lock.drawer.forced and button.onclick==nil,
+    "removing the story restores the saved lock")
 SC_TEST_REPORT="EMMA_DRAWER_ACCESS_PASS checks="..T.checks

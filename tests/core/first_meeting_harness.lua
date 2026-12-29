@@ -71,6 +71,10 @@ check(SC.Spawn.chooseSquare(player,{},true)==indoor,"ordinary encounters retain 
 local outdoor=SC.Spawn.chooseSquare(player,{},true,true)
 check(outdoor and outdoor~=indoor and outdoor:getRoom()==nil,"first arrivals choose outside an unfamiliar house")
 SC.Encounter.chooseSpawnSquare=function() return square(60,0,0) end
+local scenarios=SC.Scenarios
+local hidden={survivors=true}
+SC.Scenarios={keepsVisitorAway=function() return false end}
+SC.Config.bindStoryFilter(function(name) return hidden[name]==true end)
 SC.Spawn.reset();F.reset()
 SC.Spawn.productionPulse(player,{active=true},0)
 zombies={character(61,0,0,"zombie"),character(85,0,0,"zombie"),character(91,0,0,"zombie"),character(61,0,1,"zombie")}
@@ -81,6 +85,8 @@ for i=1,80 do clock=60000+i*100;status,detail=SC.Spawn.pollPending();if status==
 check(status=="spawned" and spawned==1,"bounded safety slices complete the real spawn path: "..tostring(status)..":"..tostring(detail))
 check(zombies[1].removed and zombies[2].removed and not zombies[3].removed and not zombies[4].removed,"first arrival clears thirty metres on its own floor only")
 check(F.export().attempts==1 and F.export().phase=="approaching","first meeting retains its attempt and actor identity")
+hidden.firstMeeting=true
+check(F.pending(),"a story cannot cancel the visitor already approaching")
 F.approach(actor,player,{threatCount=1});check(moved==0,"a threat keeps normal survival AI in charge")
 F.approach(actor,player,{});check(moved==1,"first survivor approaches rather than wandering away")
 check(lastGoal==player:getCurrentSquare(),"opaque walls do not strand the visitor at a blind twelve-metre circle")
@@ -107,6 +113,8 @@ local waiting=F.export();F.reset();check(F.restore(waiting) and F.export().phase
 age=1.9;F.pulse();check(F.export().phase=="waiting","the visitor waits up to two game hours")
 age=2;F.pulse();handled,why=F.approach(actor,player,{})
 check(F.export().phase=="done" and handled==nil and why==nil,"after two game hours the visitor returns to its own routine")
+SC.Config.bindStoryFilter(nil)
+SC.Scenarios=scenarios
 age=0;check(F.restore(waiting),"the waiting receipt can be recovered")
 F.recruited();local receipt=F.export();F.reset();check(F.restore(receipt) and not F.wants(),"recruitment stays finished across reload")
 local bad=F.export();bad.rearms=3
@@ -125,6 +133,60 @@ F.reset();check(not F.wants(),"sandbox switch disables the guarantee")
 SC.Config.refreshSandbox({LivingFellows={EncountersEnabled=false,FirstMeetingEnabled=true}})
 check(not F.wants(),"independent encounters off also disables the guarantee")
 SC.Config.refreshSandbox({LivingFellows={EncountersEnabled=true,FirstMeetingEnabled=true}})
+-- New arrivals can be suspended between safety slices. A native ticket
+-- already issued belongs to a real person and still needs its receipt.
+SC.Scenarios={keepsVisitorAway=function() return false end}
+SC.Config.bindStoryFilter(function(name) return hidden[name]==true end)
+local function begin()
+    rows,zombies={},{}
+    clock,hour,age=0,10,0
+    SC.Spawn.reset();F.reset()
+    SC.Spawn.productionPulse(player,{active=true},clock)
+    clock=60000
+    SC.Spawn.productionPulse(player,{active=true},clock)
+end
+begin()
+check(not F.wants() and F.export().phase=="new" and SC.Spawn.pendingReservationCount()==0,
+    "both story switches together keep a fresh world free of arrivals")
+hidden.firstMeeting=false
+check(F.wants() and F.pending(),"releasing only the first meeting still admits the guaranteed visitor")
+hidden.firstMeeting=true
+check(not F.wants() and not F.pending() and F.export().phase=="seeking",
+    "the first meeting switch also pauses an existing search")
+hidden.firstMeeting=false
+begin()
+check(SC.Spawn.pendingReservationCount()==1 and F.export().attempts==1,"first meeting safety is pending")
+hidden.firstMeeting=true
+check(SC.Spawn.pollPending()=="idle" and SC.Spawn.pendingReservationCount()==0 and spawned==1,
+    "first meeting safety stops before another slice when the story changes")
+-- Neither a blocked search nor the first meeting suspension spends
+-- the ordinary cooldown. Retrying on this same tick must be possible.
+begin()
+local blocked,reason=SC.Spawn.productionPulse(player,{active=true},clock)
+check(not blocked and reason=="production encounters disabled" and spawned==1
+    and SC.Spawn.pendingReservationCount()==0 and SC.Config.get("productionEncounterEnabled")==true,
+    "a story suppresses random survivors without changing the player setting")
+hidden.survivors=false
+local recovering={active=false,disabledReason="bridge exposure pending"}
+local started,pending=SC.Spawn.productionPulse(player,recovering,clock)
+check(not started and pending=="spawn_pending" and recovering.active and not recovering.disabledReason
+    and SC.Spawn.pendingReservationCount()==1 and F.export().attempts==0,
+    "random survivor safety can run independently of the first meeting")
+hidden.survivors=true
+check(SC.Spawn.pollPending()=="idle" and SC.Spawn.pendingReservationCount()==0 and spawned==1,
+    "random survivor safety stops before another slice when the story changes")
+hidden.firstMeeting=false
+begin()
+local poll=SC.Actor.pollSpawn
+SC.Actor.pollSpawn=function() return nil,"spawn_pending" end
+for i=1,80 do clock=60000+i*100;status=SC.Spawn.pollPending();if spawned>1 then break end end
+check(spawned==2 and status=="pending","first visitor has a native ticket")
+hidden.firstMeeting=true
+SC.Actor.pollSpawn=poll
+check(SC.Spawn.pollPending()=="spawned" and F.export().actorId==actor.id and F.pending(),
+    "an accepted native visitor finishes even after suspension")
+SC.Config.bindStoryFilter(nil)
+SC.Scenarios=scenarios
 local function protected(flag)
     local zombie=character(61,0,0,"zombie");zombie[flag]=true
     if flag=="target" then zombie.target=player end

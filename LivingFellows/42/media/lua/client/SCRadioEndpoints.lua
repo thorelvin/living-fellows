@@ -238,6 +238,7 @@ function R.restoreAttachment(actor,item,saved)
 end
 
 function R.station(player,computer)
+    if SC.EmmaAccess and not SC.EmmaAccess.enabled() then return nil,"Station unavailable." end
     if SC.EmmaJump and SC.EmmaJump.active(player,computer) then return nil,"Borrowed power cannot run the station radio." end
     if not SC.Terminal.near(player,computer) or not (SC.Terminal.normalPowered or SC.Terminal.powered)(computer) then return nil,"Station unavailable." end
     local state=SC.TerminalHardware.state(computer,false)
@@ -259,6 +260,9 @@ function R.validate(player,source)
         if R.carried(player,source.item)~=source.item
             or SC.ControlUtil.call(source.item,"getDeviceData")~=source.data then return false,"radio_not_equipped" end
         return true,"radio_ready"
+    end
+    if source.kind=="station" and SC.EmmaAccess and not SC.EmmaAccess.enabled() then
+        return false,"station_unavailable"
     end
     if source.kind=="camp_station" then
         local base=SC.BaseLife and SC.BaseLife.active()
@@ -340,6 +344,7 @@ function R.link(a,b)
     return ax~=nil and bx~=nil and (ax-bx)^2+(ay-by)^2<=(math.min(first,last)*.9)^2
 end
 function R.activeReceiver(player)
+    if SC.EmmaAccess and not SC.EmmaAccess.enabled() then return nil end
     local window=SC.Terminal and SC.Terminal.window
     if window and not window.closed and window.player==player and not window.system.locked
         and SC.Terminal.near(player,window.object) then return SC.TerminalHardware.receiver(window.object) end

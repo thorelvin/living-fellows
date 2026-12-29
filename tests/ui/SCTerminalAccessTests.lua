@@ -72,4 +72,41 @@ T.check(Terminal.open(player, computer) and Terminal.window.system.identity == i
     "re-enabling resumes the same computer record")
 T.check(not Actions.execute(Terminal.window, confirm), "re-enabling cannot revive an old confirmation")
 Terminal.window:close()
+-- The same gate applies to live menus, queued effects and an already open
+-- computer. Switching stories must not change Sandbox Options or the PC.
+local scenarios, blocked = SC.Scenarios, {}
+SC.Scenarios = {}
+T.check(Access.enabled(), "an unbound story service keeps the player's setting")
+SC.Scenarios.blocks = function(key) return blocked[key] == true end
+blocked.lockedComputers, blocked.rareComputers = true, true
+T.check(Terminal.open(player, computer), "computer discovery switches do not block EMMA")
+window = Terminal.window
+window:flush()
+local ticket = Actions.prepare(window, { kind = "factory_reset" })
+local queued, _, maintenance = SC.TerminalServices.install(player, computer, effect)
+T.check(ticket and queued and maintenance:isValid(), "maintenance is ready before suspension")
+blocked.emma = true
+T.check(not Access.enabled() and Access.disabledText() == "This story has turned off EMMA.",
+    "story suspension names the story")
+T.check(not Terminal.fillWorldObjectContextMenu(0, menu, { computer }, player)
+    and #menu.options == 1 and not Terminal.use(player, computer), "story hides and refuses computer use")
+T.check(not maintenance:isValid() and not SC.TerminalServices.install(player, computer, effect),
+    "story stops new and queued maintenance")
+maintenance:perform()
+T.check(not installed and not Actions.execute(window, ticket), "story prevents delayed effects")
+window:update()
+T.check(window.closed and not Terminal.window and not window.entry.focused and not Terminal.open(player, computer),
+    "story closes the terminal and blocks reopening")
+T.check(Terminal.readMemory(computer).operator == "Casey", "story suspension preserves saved computer memory")
+settings.EmmaEnabled = false
+T.check(Access.disabledText() == "EMMA is disabled in Sandbox Options.", "the player veto takes precedence")
+blocked.emma = false
+T.check(not Access.enabled() and not Terminal.open(player, computer) and settings.EmmaEnabled == false,
+    "a story cannot grant access past a player veto")
+settings.EmmaEnabled = true
+blocked.emma = true
+SC.Scenarios = scenarios
+T.check(Access.enabled() and Terminal.open(player, computer) and Terminal.window.system.identity == identity
+    and not Actions.execute(Terminal.window, ticket), "removing a story restores the same computer without reviving a ticket")
+Terminal.window:close()
 SC_TEST_REPORT = "EMMA_SANDBOX_ACCESS_PASS checks=" .. T.checks

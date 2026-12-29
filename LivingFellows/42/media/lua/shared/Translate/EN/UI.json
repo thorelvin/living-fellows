@@ -2557,6 +2557,7 @@
     "UI_SC_Diary_Close": "Close",
     "UI_SC_Terminal_Use": "Use computer",
     "UI_SC_Terminal_Disabled": "EMMA is disabled in Sandbox Options.",
+    "UI_SC_Terminal_StoryDisabled": "This story has turned off EMMA.",
     "UI_SC_Terminal_NoPower": "The screen is dark. This computer has no power.",
     "UI_SC_Terminal_Placeholder": "Type to EMMA. Enter sends, Esc leaves.",
     "UI_SC_Nickname_Give": "Give nickname...",
@@ -3136,5 +3137,11 @@
     "UI_SC_Story_Begin": "Begin",
     "UI_SC_Story_OnePerson": "1 person joins you.",
     "UI_SC_Story_People": "%1 people join you.",
-    "UI_SC_Story_OverLimit": "This story brings %1 people. Your companion limit is %2."
+    "UI_SC_Story_OverLimit": "This story brings %1 people. Your companion limit is %2.",
+    "UI_SC_Story_Off": "This story turns off these settings at the start",
+    "UI_SC_Story_Later": "The story can change which features it turns off as you play. Anything you turned off stays off.",
+    "UI_SC_Story_EmmaOff": "EMMA is off at the start.",
+    "UI_SC_Story_EmmaLater": "EMMA may turn off later.",
+    "UI_SC_Story_EmmaLoss": "Without EMMA, the whole terminal is unavailable. You lose camp reports and help, radio watch controls, Power Night, computer maintenance, file and lock recovery and grid radio actions. Camp jobs continue and your saved computer data stays intact.",
+    "UI_SC_Story_More": "More below."
 }

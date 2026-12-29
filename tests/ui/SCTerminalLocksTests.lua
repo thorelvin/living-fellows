@@ -64,6 +64,28 @@ SandboxVars.LivingFellows.ClassicLocksOnly=false
 SandboxVars.LivingFellows.LockedComputerPercent=0
 check(not S.create(1,"office",false,false,"none").locked,"zero percent creates no new locks")
 SandboxVars.LivingFellows.LockedComputerPercent=100
+do
+    local previous,blocked=SC.Scenarios,{rareComputers=true}
+    SC.Scenarios={blocks=function(key) return blocked[key] end}
+    local settings=SandboxVars.LivingFellows
+    settings.LockedComputerPercent=37
+    local old=S.create(36,"office",false,false,"ordinary")
+    check(S.lockPercent()==37 and old.locked and not S.create(37,"office",false,false,"boundary").locked,
+        "ordinary lock frequency is independent of unusual computers")
+    blocked.lockedComputers=true
+    local unlocked=S.create(1,"office",false,false,"unlocked")
+    check(S.lockPercent()==0 and not unlocked.locked and not unlocked.lock and settings.LockedComputerPercent==37,
+        "a story can suppress new ordinary locks without writing the player setting")
+    check(S.normalize(old).locked and old.lock.kind=="pending","an existing lock survives story suspension")
+    blocked.lockedComputers=false
+    check(S.lockPercent()==37 and S.create(36,"office",false,false,"next").locked and not S.normalize(unlocked).locked,
+        "restoring lock frequency leaves visited machines alone")
+    settings.LockedComputerPercent=0
+    check(S.lockPercent()==0 and not S.create(1,"office",false,false,"veto").locked,
+        "a zero lock frequency cannot be overridden by a story")
+    settings.LockedComputerPercent=100
+    SC.Scenarios=previous
+end
 local remembered=0
 for _,profile in ipairs(SC.TerminalFiles.all()) do for skill=0,10 do
     local state=S.create(1,profile.kind,false,false,"archive:"..profile.id..":"..skill)

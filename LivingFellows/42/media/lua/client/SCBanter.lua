@@ -1975,6 +1975,11 @@ local sceneHost
 local function exchangePulse(records, current)
     local exchange = party.exchange
     if type(exchange) ~= "table" then return false, "no_exchange", false end
+    if exchange.kind == "intrusive" and U().config("intrusiveThoughtsEnabled") == false then
+        releaseExchangePositions(exchange, "intrusive_disabled")
+        party.exchange = nil
+        return false, "intrusive_disabled", false
+    end
     if exchange.generalized and SC.Scenes then
         local spoken, reason, busy = SC.Scenes.advance(exchange, records, current, sceneHost())
         if not busy then party.exchange = nil end

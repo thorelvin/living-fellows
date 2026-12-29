@@ -287,7 +287,11 @@ local function companionName(companionId)
     return companionId
 end
 
+-- A story may suspend nicknames between opening a menu and accepting
+-- a name. Give, Clear and the text box all resolve the record again.
 local function nicknameRecord(row)
+    if SC.Config and type(SC.Config.get) == "function"
+        and SC.Config.get("nicknamesEnabled") == false then return nil end
     if type(row) ~= "table" or type(row.id) ~= "string"
         or not SC.Registry or type(SC.Registry.byId) ~= "function" then return nil end
     local ok, record = pcall(SC.Registry.byId, row.id)
@@ -373,8 +377,6 @@ local function clearNicknameFromContext(_target, row)
 end
 
 local function addNicknameActions(menu, row, player)
-    if SC.Config and type(SC.Config.get) == "function"
-        and SC.Config.get("nicknamesEnabled") == false then return end
     if not SC.Names or type(SC.Names.setNickname) ~= "function" then return end
     local record = nicknameRecord(row)
     if not record then return end

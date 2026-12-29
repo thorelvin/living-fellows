@@ -11,7 +11,7 @@ local Definitions = {}
 SC.ApiScenarioDefinitions = Definitions
 
 local PER_ADDON, MAX_PEOPLE, LABEL_BYTES, DESCRIPTION_BYTES = 2, 4, 48, 400
-local FIELDS = { name = true, label = true, description = true, people = true, run = true }
+local FIELDS = { name = true, label = true, description = true, people = true, run = true, content = true }
 local PERSON_FIELDS = {
     key = true, how = true, identity = true, appearance = true, health = true, needs = true,
     kit = true, skills = true, weapon = true, relationship = true,
@@ -40,6 +40,25 @@ function Definitions.copy(host, record, value)
     end
     if value.run ~= nil and type(value.run) ~= "function" then return refuse(nil, "run", "must be a function") end
     entry.run = value.run
+
+    if value.content ~= nil then
+        if type(value.content) ~= "table" or getmetatable(value.content) ~= nil then
+            return refuse(nil, "content", "must be a plain table")
+        end
+        -- An early-loading add-on can check a draft before the normal
+        -- shared-file pass reaches the sandbox catalog.
+        if not SC.Config or not SC.Config.storyFields then require "SCConfig" end
+        local invalid = host.unexpectedField(value.content, SC.Config.storyFields)
+        if invalid then
+            local path = invalid == "definition" and value.content[invalid] == nil and "content" or "content." .. invalid
+            return refuse(nil, path, "is not a story setting")
+        end
+        entry.content = {}
+        for name, enabled in pairs(value.content) do
+            if type(enabled) ~= "boolean" then return refuse(nil, "content." .. name, "must be true or false") end
+            if not enabled then entry.content[name] = false end
+        end
+    end
 
     if value.people ~= nil then
         local function badList(path, rule) return nil, path, rule end
@@ -108,6 +127,26 @@ local function current(record)
     return id, state
 end
 
+local function story(record)
+    local host = SC.ApiHost
+    if not host.isActive(record) or host.disabledReason(record, "scenarios") or not SC.Scenarios then
+        return nil, "api_unavailable"
+    end
+    return SC.Scenarios
+end
+
+local function getContent(record, name)
+    local scenarios, reason = story(record)
+    if not scenarios then return nil, reason end
+    return scenarios.getContent(record.id, name)
+end
+
+local function setContent(record, name, enabled)
+    local scenarios, reason = story(record)
+    if not scenarios then return false, reason end
+    return scenarios.setContent(record.id, name, enabled)
+end
+
 local refusals = {
     scenario_name_taken = "is already registered",
     scenario_limit_reached = "allows up to eight scenarios across add-ons",
@@ -124,7 +163,7 @@ local function bind(record)
         local run = entry.run
         local accepted, reason, path = scenarios.define({
             id = entry.id, owner = record.id, name = entry.name, label = entry.label,
-            description = entry.description, people = entry.people,
+            description = entry.description, people = entry.people, content = entry.content,
             enabled = function() return not host.disabledReason(record, "scenarios") end,
             run = run and function(context) return host.guard(record, "scenarios", "scenario.run", run, context) end,
         })
@@ -143,6 +182,10 @@ if SC.ApiHost and type(SC.ApiHost.bindAtSeal) == "function" then
 end
 
 function Definitions.install(handle, record)
+    handle.content = {
+        get = function(name) return getContent(record, name) end,
+        set = function(name, enabled) return setContent(record, name, enabled) end,
+    }
     handle.scenarios = {
         define = function(definition) return define(record, definition) end,
         current = function() return current(record) end,

@@ -192,7 +192,9 @@ function Probe.step(H, current, check, result, setPhase)
                 return fail("compat", "compatibility add-ons or Support rows missing")
             end
         end
-        check("api_bench_loaded", B.apiAsked == "1.0" and B.lf ~= nil and B.lf2 ~= nil, "the bench runs API 1.0; " .. #B.rows .. " rows")
+        check("api_bench_loaded", B.apiAsked == "1.0" and B.lf ~= nil and B.lf2 ~= nil and #B.rows == 136
+            and B.cases["lf.content.get"] ~= nil and B.cases["lf.content.set"] ~= nil,
+            "the bench runs API 1.0 with story settings, " .. #B.rows .. " rows")
         local dropped, load = makeRoom(player)
         print("SC_API_BENCH|setup|made room: removed " .. dropped .. " items, now " .. load)
         local camp = B.lf.camp.get()

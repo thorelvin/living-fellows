@@ -25,10 +25,14 @@ for _, field in ipairs({ "X", "Y", "Width", "Height", "ScrollHeight", "YScroll" 
     Element["get" .. field] = function(self) return self[key] end
 end
 for _, name in ipairs({ "setAnchorLeft", "setAnchorRight", "setAnchorTop", "setAnchorBottom",
-    "setWantExtraMouseEvents", "setForceCursorVisible", "setStencilRect", "clearStencilRect", "repaintStencilRect",
+    "setWantExtraMouseEvents", "setForceCursorVisible", "repaintStencilRect",
     "setScrollWithParent", "DrawTexture", "DrawTextureColor", "DrawTextureScaled", "DrawTextureScaledAspect" }) do
     Element[name] = function() end
 end
+function Element:setStencilRect(x, y, width, height)
+    self.clip = { top = y, bottom = y + height, left = x, right = x + width }
+end
+function Element:clearStencilRect() self.clip = nil end
 function Element:getXScroll() return 0 end
 function Element:setWantKeyEvents(value) self.wantKeys = value end
 function Element:setConsumeMouseEvents(value) self.consume = value end
@@ -60,7 +64,7 @@ end
 function Element:isMouseOver() return self.visible and self:isPointOver(F.mouse.x, F.mouse.y) end
 function Element:DrawText(font, text, x, y, r, g, b)
     F.drawn[#F.drawn + 1] = { owner = self.owner, text = text, font = font, x = self:getAbsoluteX() + x,
-        y = self:getAbsoluteY() + self.yScroll + y, color = { r, g, b } }
+        y = self:getAbsoluteY() + self.yScroll + y, color = { r, g, b }, clip = self.clip }
 end
 function Element:DrawTextCentre(font, text, x, y) self:DrawText(font, text, x, y) end
 function Element:DrawTextureScaledColor(_, x, y, width, height, r, g, b, a)
@@ -138,7 +142,10 @@ function F.key(key)
     for index = #F.manager, 1, -1 do
         local element = F.manager[index]
         if element.visible and element.wantKeys and element.owner.isKeyConsumed
-            and element.owner:isKeyConsumed(key) then return true end
+            and element.owner:isKeyConsumed(key) then
+            if element.owner.onKeyRelease then element.owner:onKeyRelease(key) end
+            return true
+        end
     end
     return false
 end
@@ -176,7 +183,7 @@ function getTextManager()
         MeasureStringX = function(_, name, text) return #text * (name == UIFont.Large and F.letter * 2 or F.letter) end,
     }
 end
-Keyboard = { KEY_ESCAPE = 1, KEY_F2 = 60, KEY_E = 18, KEY_TAB = 15 }
+Keyboard = { KEY_ESCAPE = 1, KEY_F2 = 60, KEY_E = 18, KEY_TAB = 15, KEY_PRIOR = 201, KEY_NEXT = 209 }
 KeybindId = { MAIN_MENU = "Main Menu" }
 F.menuKey = Keyboard.KEY_ESCAPE
 function getCore()

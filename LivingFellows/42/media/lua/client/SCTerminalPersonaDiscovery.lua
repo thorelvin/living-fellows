@@ -78,7 +78,12 @@ function D.remember(id)
         ledger.persona.met[id]=true ledger.persona.lastAt=ledger.persona.boots
     end
 end
+local function storyBlocks()
+    local scenarios=SC.Scenarios
+    return scenarios and type(scenarios.blocks)=="function" and scenarios.blocks("rareComputers")
+end
 function D.level()
+    if storyBlocks() then return 1 end
     local option=SandboxVars and SandboxVars.LivingFellows and SandboxVars.LivingFellows.RareComputers
     return (option==1 or option==3) and option or 2
 end
@@ -91,7 +96,7 @@ local function atCamp(player,object)
 end
 local function override(deep)
     local config=type(SCConfig)=="table" and SCConfig or SC.Config
-    if type(config)~="table" or read(isDebugEnabled)~=true then return nil end
+    if type(config)~="table" or read(isDebugEnabled)~=true or storyBlocks() then return nil end
     local id=config.debugPersona
     if id=="deep" then id=deep and "duty" or nil end
     if id and SC.TerminalPersonaData[id] then return id,config end

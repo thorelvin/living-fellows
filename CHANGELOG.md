@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.499 - Story settings
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The story choice shows which Living Fellows features each story turns off and explains how losing EMMA affects your camp.
+- A story can pause new encounters, diary writing and other features. People already in the world stay. Camp jobs and saved computer data carry on when EMMA is off.
+- Your Sandbox settings always take priority. If you remove a story, those settings apply again. Bring it back to the same world to resume its saved choices.
+
 ## 0.27.498 - Story walks and watched places
 
 Bridge protocol 42.22-isocompanion-41.

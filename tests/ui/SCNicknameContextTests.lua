@@ -25,6 +25,14 @@ local row = { id = subject.id, actor = subject }
 local button = { internal = "OK", parent = {
     entry = { getText = function() return "Doc" end },
 } }
+local priorConfig = SC.Config
+SC.Config = { get = function(key) return key ~= "nicknamesEnabled" end }
+local retained = { text = "Scout" }
+T.records[subject.id].nickname = retained
+SC.UIContext.onNicknameTextBox(nil, button, row, T.doctor)
+T.check(T.records[subject.id].nickname == retained and sharedCalls == 0,
+    "disabling nicknames leaves the existing name intact when a stale prompt is submitted")
+SC.Config = priorConfig
 subject.asleep = true
 SC.UIContext.onNicknameTextBox(nil, button, row, T.doctor)
 T.check(T.records[subject.id].nickname.text == "Doc" and subject.lastSpeech == nil

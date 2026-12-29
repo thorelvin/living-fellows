@@ -90,6 +90,27 @@ SandboxVars.LivingFellows.EmmaEnabled=true
 receive()
 check(R.lastReport(player)==nil,"re-enabling does not acknowledge the discarded reply")
 R.reset() calls={}
+do
+    local prior,blocked=SC.Scenarios,false
+    SC.Scenarios={blocks=function(key) return key=="emma" and blocked end}
+    check(R.request(player,handset),"begin a grid report before story suspension")
+    sent=calls[2]
+    local priorContacts=contacts
+    blocked=true
+    local okay,reason=R.request(player,handset)
+    check(not okay and reason=="This story has turned off EMMA." and contacts==priorContacts and #calls==2,
+        "story blocks new grid radio transmissions")
+    receive()
+    check(R.lastReport(player)==nil,"story suppresses a pending grid response")
+    blocked=false
+    receive()
+    check(R.lastReport(player)==nil and R.request(player,handset) and #calls==4,
+        "restored grid access requires a fresh transmission")
+    sent=calls[4] receive()
+    check(R.lastReport(player)==sent.text,"fresh grid reply after the story resumes")
+    SC.Scenarios=prior
+end
+R.reset() calls={}
 check(R.request(player,handset),"a subsequent contact is independent")
 sent=calls[2] T.now=T.now+15001 receive()
 check(R.lastReport(player)==nil,"late native events cannot acknowledge expired contacts")

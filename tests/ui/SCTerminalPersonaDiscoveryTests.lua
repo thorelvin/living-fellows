@@ -97,6 +97,33 @@ check(D.settle(state(123),player,underground,false),"deep guarantee is the delib
 book(30,{}) SandboxVars.LivingFellows.RareComputers=1
 check(not D.settle(state(123),player,underground,false),"Off also suppresses deep guarantee")
 SandboxVars.LivingFellows.RareComputers=2
+do
+    local prior,blocked=SC.Scenarios,{rareComputers=true}
+    SC.Scenarios={blocks=function(key) return blocked[key] end}
+    local options=SandboxVars.LivingFellows
+    options.RareComputers=3
+    book(0,{})
+    local ordinary=state(123)
+    local probes=finds
+    check(D.level()==1 and not D.settle(ordinary,player,underground,false) and finds==probes
+        and not raw.persona.met.duty and ordinary.locked and options.RareComputers==3,
+        "story stops unusual computers even at a guaranteed site and leaves ordinary locks alone")
+    blocked.rareComputers=false
+    blocked.lockedComputers=true
+    local unusual=state(123)
+    check(D.level()==3 and not unusual.locked and D.settle(unusual,player,underground,false)
+        and unusual.lock.persona.id=="duty","ordinary lock suspension leaves unusual computers available")
+    check(not D.settle(ordinary,player,underground,false) and ordinary.lock.kind=="pending",
+        "resuming does not reroll an ordinary computer")
+    blocked.rareComputers=true
+    check(not D.settle(unusual,player,underground,false) and unusual.lock.persona.id=="duty" and raw.persona.met.duty,
+        "suspending does not remove a discovered personality")
+    options.RareComputers=1
+    blocked.rareComputers=false
+    check(D.level()==1,"the player can keep unusual computers off")
+    options.RareComputers=2
+    SC.Scenarios=prior
+end
 -- Natural uniqueness and spacing survive serialized ledger copies/reloads.
 book(0,{}) local found,last={},nil
 for i=1,1200 do
@@ -120,6 +147,14 @@ check(malformed.persona.boots==15 and malformed.persona.lastAt==15 and malformed
     "world ledger normalizes bounded numbers and only three boolean identities")
 -- Debug IDs deliberately bypass dates/rarity, but cannot invent a deep site or drawer.
 isDebugEnabled=function() return true end SandboxVars.LivingFellows.RareComputers=1 day=0
+do
+    local prior=SC.Scenarios
+    SC.Scenarios={blocks=function(key) return key=="rareComputers" end}
+    SCConfig.debugPersona="ellis" book()
+    check(not D.settle(state(),player,pc,false) and SCConfig.debugPersona=="ellis",
+        "debug discovery cannot consume a pending override during story suspension")
+    SC.Scenarios=prior
+end
 for _,id in ipairs(P.ORDER) do
     SCConfig.debugPersona=id book()
     local s=state()

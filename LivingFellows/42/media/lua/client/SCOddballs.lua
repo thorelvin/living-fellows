@@ -4162,8 +4162,9 @@ function Oddballs.activatePlaced(id, site)
     return group
 end
 
-local function ambientEligible(definition, currentDay, firstDay, freeSlots)
-    return definition.placed == nil and state.seeded[definition.id] == nil
+local function ambientEligible(definition, currentDay, firstDay, freeSlots, stockBlocked)
+    return (not stockBlocked or addonBehaviors[definition.id] ~= nil)
+        and definition.placed == nil and state.seeded[definition.id] == nil
         and state.retired[definition.id] == nil
         and (definition.kind ~= "rival_pair" or freeSlots >= 2)
         and currentDay >= firstDay + (definition.firstEligibleOffsetDays or 0)
@@ -4377,6 +4378,10 @@ function Oddballs.pulse(player, current, remainingBudget)
         pulse.candidates, pulse.found = {}, {}
         pulse.index, pulse.definitionIndex, pulse.phase = 1, 1, "vehicle"
     end
+    -- Read the story once per slice, including the final draw from an
+    -- earlier pool. Existing people and placed arrivals run independently.
+    local stockBlocked = SC.Scenarios and SC.Scenarios.blocks and SC.Scenarios.blocks("strangeFolk")
+    if stockBlocked and addedCount == 0 then return finish(false, "oddballs_disabled") end
     local px, py, pz = pulse.px, pulse.py, pulse.pz
     local minimum, maximum = pulse.minimum, pulse.maximum
     local freeSlots, currentDay, firstDay = pulse.freeSlots, pulse.currentDay, pulse.firstDay
@@ -4389,7 +4394,7 @@ function Oddballs.pulse(player, current, remainingBudget)
         -- finding a car must not give it priority over every other encounter.
         local carDefinition = byDispatch.vehicleSearch
         local behavior = behaviorForDefinition(carDefinition)
-        if carDefinition and ambientEligible(carDefinition, currentDay, firstDay, freeSlots)
+        if carDefinition and ambientEligible(carDefinition, currentDay, firstDay, freeSlots, stockBlocked)
             and behavior and type(behavior.siteFor) == "function" then
             local site = behavior.siteFor(player, false, minimum, maximum)
             if site and tonumber(site.carSqlId) then
@@ -4403,7 +4408,7 @@ function Oddballs.pulse(player, current, remainingBudget)
         if roadside and type(roadside.siteFor) == "function" then
             for _, definition in ipairs(definitions) do
                 if definition.roadsideOutcome
-                    and ambientEligible(definition, currentDay, firstDay, freeSlots) then
+                    and ambientEligible(definition, currentDay, firstDay, freeSlots, stockBlocked) then
                     pulse.roadsideDefinitions[#pulse.roadsideDefinitions + 1] = definition
                 end
             end
@@ -4479,7 +4484,7 @@ function Oddballs.pulse(player, current, remainingBudget)
                     if not backgroundAvailable(remainingBudget) then return backgroundPending() end
                     local definition = definitions[pulse.definitionIndex]
                     if not definition.roadsideOutcome and not pulse.found[definition.id]
-                        and ambientEligible(definition, currentDay, firstDay, freeSlots) then
+                        and ambientEligible(definition, currentDay, firstDay, freeSlots, stockBlocked) then
                         local site = ambientSiteFor(square, player, definition,
                             name, building, visitedBuildings)
                         if site then
@@ -4502,7 +4507,7 @@ function Oddballs.pulse(player, current, remainingBudget)
             or math.random(#pulse.candidates)
         local choice = table.remove(pulse.candidates, index)
         local definition, site = byId[choice.id], nil
-        if definition and ambientEligible(definition, worldDay(), firstDay, freeSlots) then
+        if definition and ambientEligible(definition, worldDay(), firstDay, freeSlots, stockBlocked) then
             local behavior = choice.carSqlId and behaviorForDefinition(definition)
             if behavior and type(behavior.siteFor) == "function" then
                 local fresh = behavior.siteFor(player, false, minimum, maximum,
