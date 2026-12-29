@@ -62,6 +62,26 @@ An add-on can add context-menu interactions through `lf.interactions.define`. Th
 
 Removing an add-on keeps its recruited companions and their source IDs. Its unplaced pending requests fail and its unrecruited strangers depart when unseen. A save section preserves your add-on state while removed.
 
+## Send a story character to a new spot
+
+Use `lf.people.moveTo(id, target, onFinished)` for your own loaded, unrecruited
+stranger or Strange Folk character. Give a square such as `{ x = 10620, y = 9800, z = 0 }`
+or the same [route](reference.md#companionroute) you would give a companion.
+Make sure the first square is loaded and clear. Someone in danger, on an escort,
+in a scene or in the middle of a trade may have to finish first.
+
+Read `lf.people.moveStatus(handle)` for progress, or use `lf.people.stopMove(handle)`
+to interrupt the walk. Companion and story handles work only with the family of
+calls that issued them. A conversation pauses the walk. The person can defend
+themselves along the way. Listen for `move.reached` at a stop and `move.finished`
+at the end. A loop has no final stop.
+
+Only `arrived` replaces the saved destination. A stranger stays there past their
+usual departure time. A Folk character keeps their home and its contents,
+and starts their ordinary route from the new spot. To send them away permanently,
+use `lf.people.leave(id)` for a stranger or `lf.folk.leave(name)` for Folk.
+After loading, check your saved story stage before you restart any unfinished walk.
+
 ## Companion commands and interrupted actions
 
 A command to a companion ends what they are doing. This includes changing a setting such as scavenging. Protected treatment, driving and survival actions can refuse an order or delay it. A timed action or behavior ended before it begins receives no `stop`, `complete` or `perform` callback. Offer it again if the work is still needed.

@@ -2,11 +2,13 @@
 
 Use `lf.companions.moveTo` to send a companion to a point. Pass a route when the story needs several stops, waits or a line on arrival. Start with one stop in a safe, reachable place and give the player room to change their mind.
 
+For your own unrecruited stranger or Strange Folk character, use [`lf.people.moveTo`](../api/people.md#send-a-story-character-to-a-new-spot). Someone you send to the garage will pause if you talk to them, then continue. They keep the last destination they reached after a reload. You can start an unfinished walk again.
+
 Use `lf.people.escort` when the player should guide one of your add-on's strangers. Both must be on foot inside the destination circle for arrival. A route stop or escort destination can have a line or a conversation.
 
 ## Check the ending
 
-An accepted walk or escort returns a handle, a value you use to check or stop that attempt. Wait for `arrived` before advancing the story. If you miss the event, read `lf.companions.moveStatus` or `lf.people.escortStatus` with the handle. Short walks can still fail with `move_timed_out` if the companion cannot reach the point in time, for example in a crowded camp.
+An accepted walk or escort returns a handle, a value you use to check or stop that attempt. Wait for `arrived` before advancing the story. If you miss the event, read `lf.companions.moveStatus`, `lf.people.moveStatus` or `lf.people.escortStatus` with the handle. Short walks can still fail with `move_timed_out` if the companion cannot reach the point in time, for example in a crowded camp.
 
 Update your own stage before calling `stopMove` or `stopEscort`. The finish callback may run during the stop call.
 

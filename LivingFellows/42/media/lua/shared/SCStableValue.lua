@@ -8,6 +8,22 @@ SC.StableValue = SC.StableValue or {}
 
 local StableValue = SC.StableValue
 
+-- A completed walk keeps only its final tile. Session handles, routes and
+-- callbacks never become part of an actor or Folk save.
+function StableValue.copyMovePost(post)
+    if type(post) ~= "table" then return nil end
+    for key in pairs(post) do
+        if key ~= "x" and key ~= "y" and key ~= "z" then return nil end
+    end
+    local function coordinate(value, lower, upper)
+        return type(value) == "number" and value >= lower and value <= upper and value % 1 == 0
+    end
+    if coordinate(post.x, -1000000, 1000000) and coordinate(post.y, -1000000, 1000000)
+        and coordinate(post.z, -32, 31) then
+        return { x = post.x, y = post.y, z = post.z }
+    end
+end
+
 function StableValue.isAddonKind(value)
     if type(value) ~= "string" or #value < 5 or #value > 96 then return false end
     local separator = string.find(value, ":", 1, true)

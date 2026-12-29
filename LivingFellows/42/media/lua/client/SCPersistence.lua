@@ -1984,6 +1984,7 @@ function persistence.captureRecord(record, vehicleState, options)
         addonAdjustments = adjustmentLedger,
         key = personKey,
         personStayUntil = personSource and record.personStayUntil or nil,
+        personPost = personSource and record.personPost and SC.StableValue.copyMovePost(record.personPost) or nil,
         personRecruitGuarded = personSource and record.personRecruitGuarded or nil,
         personLeaving = personSource and record.personLeaving or nil,
         personGreeting = personSource and record.personGreeting or nil,
@@ -3875,6 +3876,10 @@ local function validateRecord(id, source, merchantId)
         or source.personStayUntil < 0 or not personSource or source.factionId ~= nil) then
         return nil, "invalid stranger stay"
     end
+    if source.personPost ~= nil and (not personSource or source.recruited ~= false
+        or source.personLeaving or standoff or not SC.StableValue.copyMovePost(source.personPost)) then
+        return nil, "invalid stranger post"
+    end
     if source.personRecruitGuarded ~= nil and (source.personStayUntil == nil
         or type(source.personRecruitGuarded) ~= "boolean") then
         return nil, "invalid stranger recruitment policy"
@@ -5360,6 +5365,7 @@ function persistence.restoreAt(saved, square)
         source = saved.source,
         key = saved.key,
         personStayUntil = saved.personStayUntil,
+        personPost = saved.personPost,
         personRecruitGuarded = saved.personRecruitGuarded,
         personLeaving = saved.personLeaving,
         personGreeting = saved.personGreeting,

@@ -68,6 +68,7 @@ standoff can run the callback before it returns.
 | --- | --- | --- | --- | --- |
 | `people.spawn` | Request number | `spawn.finished`. No callback. | `people.spawnStatus(request)` or `people.find(key)` for a named person. | Pending requests, retained results and named people. A pending request can fail if the person did not make it into the save. |
 | `companions.moveTo` | Handle | `move.finished` and optional callback. | `companions.moveStatus(handle)` | Session only, including recent endings. |
+| `people.moveTo` | Handle | `move.finished` and optional callback. | `people.moveStatus(handle)` | The last completed destination stays. Walks, handles and callbacks end at reload. |
 | `people.playScene` | Handle | `scene.finished` and optional callback. | `people.sceneStatus(handle)` | Session only, including recent endings. |
 | `people.escort` | Handle | `escort.finished` and optional callback. | `people.escortStatus(handle)` | Active escort and retained endings. An active record can read `pending` while the person loads. The callback is gone. |
 | `people.standoff` | Handle | `standoff.finished` and optional callback. | `people.standoffStatus(handle)` | Active standoff and retained endings. An active record can read `pending` while the people load. The callback is gone. |
@@ -84,7 +85,13 @@ request a stranger in a room, use `people.spawn` with `how = "appear"` and
 `spawnStatus` apply. Use `groups.place(name, id)` for a group defined with
 `spawn = "manual"`.
 
-Walks, scenes and clearings keep up to 32 endings per add-on until reload.
+An accepted `folk.leave(name)` request survives reload. Until the person can
+leave unseen, `folk.get(name)` still reads `active`. A departure reports
+`person.left` with `addon_leave` and the saved state becomes `left`. Check the
+state after loading. A death can interrupt the departure.
+
+Companion walks, story walks, scenes and clearings each keep up to 32 endings
+per add-on until reload.
 Escorts and standoffs keep up to 32 each per add-on, with 320 endings shared
 across the world. Use your own saved story stage when a handle no longer resolves.
 
@@ -116,8 +123,8 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 
 | If you may have missed | Read |
 | --- | --- |
-| `move.reached` | `companions.moveStatus(handle)` |
-| `person.died`, `person.left` | `people.find(key)`, whose second value is `died` or `left` |
+| `move.reached` | `companions.moveStatus(handle)` or `people.moveStatus(handle)` on the handle that started the walk |
+| `person.died`, `person.left` | `people.find(key)` for a keyed stranger, or `folk.get(name)` for Strange Folk |
 | `companion.recruited` | `companions.get(id)`, or `companions.list()` |
 | `companion.died`, `companion.left` | `people.find(key)` for a person you brought in, `companions.get(id)` for others, nil once they are gone |
 | `note.read` | `notes.readAt(name)`, the saved world hour of the first observed reading |
@@ -127,10 +134,10 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |
 | `relationship.changed`, `order.changed` | `companions.get(id)` |
 
-`dialogue.closed`, `place.entered`, `job.started`, `job.finished`,
+`dialogue.closed`, `place.entered`, `place.left`, `job.started`, `job.finished`,
 `activity.started`, `activity.finished`, `trip.departed` and `trip.returned` can't
-be read back. Save progress in the choice's `run`, or in the `onEnter` callback of the
-watch, which doesn't go through the queue.
+be read back. Save progress in the choice's `run`, or in the watch's `onEnter` or `onLeave`
+callback. Recreate watches after loading. The first sample is silent.
 
 Keep the original person ID, receipt, storage choice and item lists in your saved story. The
 example reads the exchange status and repeats the same request when safe. A

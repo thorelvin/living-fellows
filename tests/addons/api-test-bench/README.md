@@ -1,6 +1,6 @@
 # LF API Test Bench
 
-This test add-on runs 128 checks on Living Fellows API 1.0. Each row shows
+This test add-on runs 134 checks on Living Fellows API 1.0. Each row shows
 PASS, FAIL, SKIP or WAIT and a reason. Checks include queued and bound
 definitions, calls refused at file load and event payloads. The bench checks
 that both add-ons have the paper note, building search, placement and manual
@@ -45,9 +45,19 @@ An idle behavior gets a turn only when the companion has no looting or shelving
 of their own, so that row asks you to untick Scavenge when safe on Avery's
 panel.
 
+Morgan walks to a nearby square before the escort. The bench checks the
+arrival against the callback, the event and the move status, then stops a
+second walk. The second add-on cannot see or stop Morgan's walk.
+For the watch row, start inside the circle, walk out, pause and step back
+in. Starting inside should be silent. Each crossing needs a callback and
+an event with the same position and the right person. The second add-on
+should hear neither event.
+
 Some rows fill in from normal play: camp jobs and downtime need an active camp,
 trip events need a trip, and Quinn Bench is a Strange Folk the bench adds while
-it is installed. To test the save round trip, press Run all, save, quit, load
+it is installed. The rows for `folk.setStage` and `folk.leave` test refusals
+so Quinn keeps the same story stage and stays in the world.
+To test the save round trip, press Run all, save, quit, load
 the game and press Run all again.
 
 Two author tools have no row, because they aren't calls: start the game with

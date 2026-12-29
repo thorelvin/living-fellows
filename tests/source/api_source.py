@@ -79,7 +79,10 @@ FIELDS = {
 # Public call to implementation and the helpers whose refusal codes it forwards.
 # The Api wrappers are added below wherever method names agree.
 CALLS = {
-    "companions.moveTo": ("SCCompanionControl", "Control.moveTo companion"),
+    "companions.moveTo": ("SCCompanionControl", "Control.moveTo companion controlOrder"),
+    "people.moveTo": ("SCCompanionControl", "Control.moveTo ownPerson"),
+    "people.moveStatus": ("SCCompanionControl", "Control.moveStatus"),
+    "people.stopMove": ("SCCompanionControl", "Control.stopMove"),
     "companions.moveStatus": ("SCCompanionControl", "Control.moveStatus"),
     "companions.stopMove": ("SCCompanionControl", "Control.stopMove"),
     "companions.order": ("SCCompanionControl", "Control.order companion"),
@@ -125,7 +128,9 @@ CALLS = {
     "groups.checkSite": ("SCAddonGroups", "Groups.checkSite"),
     "groups.invite": ("SCAddonGroups", "Groups.invite"),
     "groups.place": ("SCAddonGroups", "Groups.place"),
-    "folk.get": ("SCApiFolk", "Api.get"),
+    "folk.get": ("SCApiFolk", "Api.get resolve"),
+    "folk.setStage": ("SCAddonFolk", "AddonFolk.setStage subject"),
+    "folk.leave": ("SCAddonFolk", "AddonFolk.leave subject"),
     "folk.define": ("LivingFellowsAPI", "registerFolk"),
     "npcs.define": ("SCApiNpcDefinitions", "define Definitions.copy"),
     "npcs.status": ("SCApiNpcDefinitions", "status"),
@@ -204,7 +209,7 @@ def check_api_source(project: Path, declarations):
     if set(re.findall(r"\bdata\.(\w+)\s*=", ready)) != set(declarations["events", "game.ready"]["fields"]):
         raise ValueError("game.ready: the public payload fields differ from the event copier")
 
-    def codes(module, names):
+    def codes(module, names, move_area=None):
         code = source(module)
         chunks = {}
         matches = list(FUNCTION.finditer(code))
@@ -217,6 +222,10 @@ def check_api_source(project: Path, declarations):
             if name not in chunks:
                 raise ValueError(f"{module}: missing refusal source {name}")
             body = chunks[name]
+            if move_area and name == "Control.moveTo":
+                # Both surfaces share this validator. Select only this caller's refusal.
+                body = re.sub(r'\bpeople and ' + CODE + r' or ' + CODE,
+                              lambda m: '"' + m[1 if move_area == "people" else 2] + '"', body)
             found.update(re.findall(r"\breturn\s+(?:nil|false|refused)\s*,\s*" + CODE, body))
             found.update(re.findall(r"\breturn\s+refuse\(\s*" + CODE, body))
             found.update(re.findall(r"\bfieldFailure\([^()\n]*?,\s*(?:false|nil)\s*,\s*" + CODE, body))
@@ -224,9 +233,13 @@ def check_api_source(project: Path, declarations):
         return found
 
     for call, (module, methods) in CALLS.items():
-        found = codes(module, methods)
         area, method = call.split(".")
+        found = codes(module, methods, area if method == "moveTo" else None)
+        if call in {"folk.setStage", "folk.leave"}:
+            found.update(codes("SCApiFolk", f"Api.{method} resolve"))
         wrapper = WRAPPERS.get(area)
+        if call in {"people.moveTo", "people.moveStatus", "people.stopMove"}:
+            wrapper = WRAPPERS["companions"]
         if wrapper and call != "companions.adjust":
             found.update(codes(wrapper[0], f"{wrapper[1]}.{method}"))
         if call in LOOKUPS:

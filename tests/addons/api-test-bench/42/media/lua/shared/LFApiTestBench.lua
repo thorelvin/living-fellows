@@ -140,7 +140,7 @@ B.eventOrder = {
     "spawn.finished", "person.left", "person.died", "trip.departed", "trip.returned",
     "job.started", "job.finished", "activity.started", "activity.finished", "folk.met", "folk.recruited",
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
-    "place.entered", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
+    "place.entered", "place.left", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
     "scenario.started", "quest.dropped", "timer.finished",
 }
 B.eventSpec = {
@@ -187,8 +187,10 @@ B.eventSpec = {
         hint = "Run all moves the bench companion." },
     ["escort.finished"] = { need = { id = S, handle = S, outcome = S },
         may = { reason = S, talk = S, talkReason = S }, hint = "Run all escorts the bench stranger." },
-    ["place.entered"] = { need = { handle = S, x = N, y = N, z = N },
+    ["place.entered"] = { need = { handle = S, who = S, x = N, y = N, z = N }, may = { id = S },
         hint = "After Run all, walk out of the marked circle and back in." },
+    ["place.left"] = { need = { handle = S, who = S, x = N, y = N, z = N }, may = { id = S },
+        hint = "After Run all, walk out of the marked circle." },
     ["clear.finished"] = { need = { handle = S, outcome = S, removed = N, left = N },
         may = { reason = S }, hint = "Tick 'Clear zombies' before Run all." },
     ["dialogue.closed"] = { need = { id = S, name = S, reason = S },
@@ -219,6 +221,24 @@ local function payloadProblem(spec, payload)
     end
 end
 
+function B.placeProblem(name, payload)
+    local problem = payloadProblem(B.eventSpec[name], payload)
+    if problem then return problem end
+    if payload.handle == "" then return "empty watch handle" end
+    for _, field in ipairs({ "x", "y", "z" }) do
+        local n = payload[field]
+        if not (math.abs(n) <= 1000000 and math.floor(n) == n) then return "invalid " .. field end
+    end
+    if payload.z < -32 or payload.z > 31 then return "invalid z" end
+    if payload.who == "player" then
+        if payload.id ~= nil then return "player has an id" end
+    elseif payload.who == "companion" or payload.who == "person" then
+        if not payload.id or not string.match(payload.id, "^sc%-.+") then return "missing person id" end
+    else
+        return "unexpected who " .. payload.who
+    end
+end
+
 local function timerProblem(payload)
     local due = B.saved and B.saved.alarmDue
     if payload.name ~= "bench-alarm" or type(due) ~= "number" then return "unexpected timer" end
@@ -239,7 +259,12 @@ function B.noteEvent(name, payload)
         B.events[name] = event
     end
     event.count = event.count + 1
-    local problem = payloadProblem(spec, payload)
+    local problem
+    if name == "place.left" or name == "place.entered" then
+        problem = B.placeProblem(name, payload)
+    else
+        problem = payloadProblem(spec, payload)
+    end
     if name == "timer.finished" then
         problem = problem or timerProblem(payload)
         if problem then

@@ -146,11 +146,31 @@ function Strangers.greet(id)
     end
 end
 
+local function moving(id)
+    local control = SC.CompanionControl
+    return control and control.movingPerson and control.movingPerson(id)
+end
+
+-- A later departure needs a fresh continuous interval out of sight.
+-- The visitor may have been seen again during the assignment.
+function Strangers.beginAssignment(id)
+    local state = settings[id]
+    if state then state.unseenAt = nil end
+    if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(id) end
+end
+
+function Strangers.canMove(record)
+    local state = settings[record.id]
+    return Strangers.is(record) and not terminal[record.id] and not record.personLeaving
+        and not (state and (state.removalActor or state.checking))
+        and not (ownerPresent and ownerPresent(record.source) == false)
+end
+
 function Strangers.canRecruit(record)
     if not Strangers.is(record) then return true end
     if ownerPresent and ownerPresent(record.source) == false then return false end
     local state = settings[record.id]
-    if terminal[record.id] or state and state.removalActor or record.personLeaving == true
+    if terminal[record.id] or state and state.removalActor or record.personLeaving == true or moving(record.id)
         or record.runtime and record.runtime.removalPending then return false end
     -- A robber in an add-on's standoff is not recruited.
     if SC.AddonStandoff and SC.AddonStandoff.holds(record) then return false end
@@ -198,7 +218,7 @@ local function folkSource(record, group)
     end
     local folk = group and group.oddball and group.oddball.id
     local owner = Strangers.folkOwner(folk)
-    if owner then return owner, folk end
+    if owner then return owner, folk, group.oddball.addonLeaving ~= nil end
     -- An unrecruited member of an add-on household (lf.groups.define).
     local household = group and type(group.addon) == "table" and group.addon.id
     owner = Strangers.folkOwner(household)
@@ -229,11 +249,13 @@ function Strangers.get(id)
     return snapshot
 end
 
+-- Report departure from the same membership that proved ownership.
+-- The actor index can resolve a member before record.factionId is set.
 function Strangers.source(record)
     if type(record) ~= "table" then return nil end
-    local owner, folk = folkSource(record)
+    local owner, folk, leaving = folkSource(record)
     local source = customOwner(record.source) and record.source or owner
-    return source, folk
+    return source, folk, leaving
 end
 
 local function stageTerminal(record, source, reason)
@@ -281,6 +303,7 @@ end
 local function departureReason(record)
     if ownerPresent and ownerPresent(record.source) == false then return "addon_missing" end
     if record.personLeaving == true then return "addon_leave" end
+    if record.personPost or moving(record.id) then return nil end
     local hour = worldHour()
     if hour and hour >= record.personStayUntil then return "stay_ended" end
 end
@@ -355,11 +378,13 @@ function Strangers.leave(owner, id)
     if terminal[record.id] or record.runtime and record.runtime.removalPending then
         return nil, "person_unavailable"
     end
-    if talking(record) or SC.AddonScenes and SC.AddonScenes.hasPerson(id) then return nil, "person_busy" end
+    if moving(id) or talking(record) or SC.AddonScenes and SC.AddonScenes.hasPerson(id) then
+        return nil, "person_busy"
+    end
     -- A standoff's robbers may be sent off only once it has ended.
     if SC.AddonStandoff and SC.AddonStandoff.blocksLeave(record) then return nil, "person_busy" end
-    record.personLeaving = true
-    if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
+    if not record.personLeaving then Strangers.beginAssignment(id) end
+    record.personLeaving, record.personPost = true, nil
     return true
 end
 
@@ -388,6 +413,7 @@ function Strangers.recruited(record)
         settings[record.id] = nil
         currentBindings[record.id] = nil
         record.personStayUntil, record.personRecruitGuarded, record.personLeaving = nil, nil, nil
+        record.personPost = nil
         record.personGreeting, record.personRefusal = nil, nil
         if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
     end

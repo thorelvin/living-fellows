@@ -60,9 +60,9 @@ local function admits(record, owner)
     if not strangers then return false end
     -- isFolk also covers ordinary household and camp members. Only a
     -- real Folk definition supplies the second value from source.
-    local source, folk = strangers.source(record)
+    local source, folk, leaving = strangers.source(record)
     if source ~= owner then return false end
-    if folk then return strangers.folkOwner(folk) == owner end
+    if folk then return not leaving and strangers.folkOwner(folk) == owner end
     return strangers.is(record)
 end
 

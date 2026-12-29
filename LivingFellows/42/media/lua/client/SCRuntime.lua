@@ -1380,7 +1380,6 @@ local function registerTasks()
                 if SC.Notes and SC.Notes.hasDefinitions() then guard("notes", nil, SC.Notes.pulse) end
                 if SC.ScenarioUI then guard("scenario-window", nil, SC.ScenarioUI.update) end
                 if SC.CompanionControl then guard("companion-control", nil, SC.CompanionControl.pulse) end
-                if SC.Places then guard("places", nil, SC.Places.pulse, current) end
                 if SC.PreparedPlaces and SC.PreparedPlaces.hasOrders() then
                     guard("prepared-places", nil, SC.PreparedPlaces.pulse, current)
                 end
@@ -1399,7 +1398,13 @@ local function registerTasks()
                 if SC.BuildingControls then guard("building-controls", nil, SC.BuildingControls.pulse, budget) end
                 return true
             end },
-        -- An add-on's zombie clear: one bounded pass in small steps, only while one runs.
+        { name = "place-watches", intervalMs = 1000, priority = 21, lane = "background",
+            fixedInterval = true, continuations = true, enabled = function()
+                return SC.Places ~= nil and SC.Places.watchCount() > 0
+            end,
+            run = function(current, remaining)
+                return SC.Places.pulse(current, backgroundBudget(remaining))
+            end },
         -- An add-on's conversation: its close checks and the person's hold, only while one runs.
         -- Never more than a second late, so LF's five-second hold cannot lapse under load.
         { name = "addon-dialogue", intervalMs = 250, priority = 21, lane = "background", fixedInterval = true,

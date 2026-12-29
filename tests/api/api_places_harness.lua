@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- API 1.0 step Q4c through the public facade, with all calls available:
--- lf.places.watch / unwatch with the owner-only place.entered event, and
+-- lf.places.watch / unwatch with the owner-only place.entered and place.left events, and
 -- lf.places.describe. The street lookup and building rooms are fakes here
 -- with the shapes SCFactions.describeLocation and
 -- SCExpeditionPlaces.describeBuilding return.
@@ -48,9 +48,13 @@ check(type(one.places) == "table" and type(one.places.watch) == "function"
     and type(one.places.unwatch) == "function" and type(one.places.describe) == "function",
     "a 1.0 add-on has lf.places.watch, unwatch and describe")
 local heardOne, heardTwo = {}, {}
+local leftOne, leftTwo = {}, {}
 check(one.events.on("place.entered", function(data) heardOne[#heardOne + 1] = data end)
     and two.events.on("place.entered", function(data) heardTwo[#heardTwo + 1] = data end),
     "a 1.0 add-on can listen to place.entered")
+check(one.events.on("place.left", function(data) leftOne[#leftOne + 1] = data end)
+    and two.events.on("place.left", function(data) leftTwo[#leftTwo + 1] = data end),
+    "an add-on can listen to place.left")
 
 SC.State = SC.State or {}
 SC.State.active = false
@@ -85,7 +89,15 @@ end
 local function field(result, reason, path)
     return result[1] == nil and result[2] == reason and result[3] == path
 end
-local function pulse() Places.pulse(clock) end
+local function pulse()
+    for _ = 1, 100 do
+        local ok, _, more = Places.pulse(clock)
+        assert(ok)
+        if not more then return end
+        drain()
+    end
+    error("watch did not finish its sample")
+end
 
 -- Inspect exactly one selected square without looking at neighboring levels or
 -- creating a missing one. An engine read can fail without saying anything about
@@ -178,12 +190,16 @@ local areaCases = {
     { { x1 = 1, y1 = 1, x2 = 202, y2 = 3 }, "area.x2" }, { { x1 = 1, y1 = 1, x2 = 3, y2 = 202 }, "area.y2" },
     { { x1 = 1, y1 = 1, x2 = 3 }, "area.y2" }, { { x1 = 1, y1 = 1.5, x2 = 3, y2 = 3 }, "area.y1" },
     { { x = 1, y = 1, radius = 3, z = 0.5 }, "area.z" },
+    { { x = 1, y = 1, radius = 3, who = "person" }, "area.who" },
+    { { x1 = 1, y1 = 1, x2 = 2, y2 = 2, who = false }, "area.who" },
 }
 for _, case in ipairs(areaCases) do
     check(field({ one.places.watch(case[1]) }, "place_invalid", case[2]), "a bad area names " .. case[2])
 end
 check(field({ one.places.watch({ x = 1, y = 1, radius = 3 }, 7) }, "place_invalid", "onEnter"),
     "a callback that is not a function is refused")
+check(field({ one.places.watch({ x = 1, y = 1, radius = 3 }, nil, false) }, "place_invalid", "onLeave"),
+    "an invalid leave callback is refused")
 check(Places.watchCount() == 0, "a bad watch is not kept")
 local wide = one.places.watch({ x1 = 1, y1 = 1, x2 = 201, y2 = 201 })
 local round = one.places.watch({ x = 1, y = 1, radius = 100, z = -32 })
@@ -206,12 +222,17 @@ check(#heardOne == 1 and heardOne[1].handle == house and heardOne[1].x == 10 and
     "place.entered reports the same entry")
 local keys = 0
 for _ in pairs(heardOne[1]) do keys = keys + 1 end
-check(keys == 4, "place.entered carries handle, x, y and z only")
+check(keys == 5 and heardOne[1].who == "player" and entries[1].who == "player" and not entries[1].id,
+    "the default crossing reports the player without a person ID")
 check(#heardTwo == 0, "another add-on never hears it")
 pulse(); pulse()
 check(#entries == 1, "staying inside does not fire again")
 standAt(20.5, 20.5)
 pulse()
+drain()
+check(#leftOne == 1 and #leftTwo == 0 and leftOne[1].handle == house and leftOne[1].who == "player"
+    and not leftOne[1].id and leftOne[1].x == 20 and leftOne[1].y == 20 and #entries == 1,
+    "the exit event reports the first outside square only to its owner")
 standAt(11.5, 10.5)
 pulse()
 check(#entries == 2, "leaving and coming back fires again")
@@ -273,8 +294,51 @@ pulse()
 check(setInside == 1, "a dead player enters nothing")
 player.dead = nil
 pulse()
-check(setInside == 2, "the entry counts once the player is back")
+check(setInside == 1, "first sight after death is silent")
+standAt(70.5, 70.5); pulse()
+standAt(60.5, 60.5); pulse()
+check(setInside == 2, "a new crossing after the gap counts")
 one.places.unwatch(inside)
+
+do
+    local left, snapshots = 0, 0
+    local original = SC.Registry.snapshot
+    SC.Registry.snapshot = function() snapshots = snapshots + 1; return original() end
+    local handle = one.places.watch({ x = 60, y = 60, radius = 2, who = "player" }, nil, function(event)
+        if event.x == 72 and event.who == "player" and not event.id then left = left + 1 end
+    end)
+    playerGone = true; pulse()
+    playerGone = false; standAt(72.5, 60.5); pulse()
+    check(left == 0, "disappearance and first sight outside are silent")
+    standAt(60.5, 60.5); pulse()
+    player.dead = true; standAt(72.5, 60.5); pulse()
+    player.dead = nil; pulse()
+    check(left == 0, "death cannot produce an exit on the next observation")
+    standAt(60.5, 60.5); pulse()
+    player = { x = 72.5, y = 60.5, z = 0 }; pulse()
+    check(left == 0, "another player body cannot inherit a crossing")
+    standAt(60.5, 60.5); pulse()
+    standAt(72.5, 60.5); pulse(); pulse()
+    check(left == 1 and snapshots == 0, "a leave-only player watch avoids all roster reads")
+    local prior = player
+    player = { px = 60.5, level = 0, floor = {},
+        getSquare = function(self) return self.floor end,
+        getX = function(self) return self.px end, getY = function() return 60.5 end,
+        getZ = function(self) return self.level end }
+    pulse()
+    player.floor = nil; player.px = 72.5; pulse()
+    player.floor = {}; pulse()
+    player.px = 60.5; pulse()
+    player.level = nil; player.px = 72.5; pulse()
+    player.level = 0; pulse()
+    check(left == 1, "a player without a square or readable level cannot leave")
+    player.px = 60.5; pulse()
+    player.px = 72.5; pulse()
+    check(left == 2, "an observed player exit still counts after a missing square")
+    player = prior
+    one.places.unwatch(handle)
+    SC.Registry.snapshot = original
+end
 
 -- unwatch refusals.
 local mine = one.places.watch({ x = 80, y = 80, radius = 2 })
@@ -298,6 +362,219 @@ one.places.unwatch(again)
 for index = 2, 64 do one.places.unwatch(many[index]) end
 two.places.unwatch(theirs)
 check(Places.watchCount() == 0, "every watch is gone")
+
+-- The real registry, stranger classification and restored escort binding
+-- run against test bodies and a small affiliation directory.
+local function register(id, recruited, source, group)
+    local actor = { __class = "IsoSurvivor", data = {}, x = 110, y = 100, z = 0, square = {} }
+    function actor:getModData() return self.data end
+    return assert(SC.Registry.register(actor, { id = id, recruited = recruited, source = source,
+        key = source and "visitor", factionId = group and "faction-" .. id,
+        personStayUntil = source and not group and not recruited and 50 or nil }))
+end
+
+local function forgetEvents()
+    drain()
+    heardOne, heardTwo, leftOne, leftTwo = {}, {}, {}, {}
+end
+
+local function crossings()
+    forgetEvents()
+    local registry, escort, strangers = SC.Registry, SC.PeopleEscort, SC.PeopleStrangers
+    local directory = {}
+    SC.Factions.affiliation = function(record) return directory[record.id] end
+    local function group(id, definition, source)
+        local record = register(id, false, source, true)
+        directory[id] = { group = definition, member = { actorId = id, alive = true } }
+        return record
+    end
+    local visitor = register("sc-visitor", false, "pl.one")
+    local other = register("sc-other", false, "pl.two")
+    local mate = register("sc-mate", true, "pl.one")
+    local folk = group("sc-folk", { oddball = { id = "pl.one:walker" } })
+    local foreign = group("sc-foreign", { oddball = { id = "pl.two:vendor" } })
+    local home = group("sc-home", { addon = { id = "pl.one:house" } })
+    local bandit = group("sc-bandit", { addon = { id = "pl.one:bandits" } })
+    group("sc-mismatch", { oddball = { id = "pl.two:another" } }, "pl.one")
+    group("sc-builtin", { oddball = { id = "builtin" } })
+    group("sc-sleeping", { oddball = { id = "pl.one:asleep" } })
+    directory["sc-sleeping"].member.hibernated = true
+    check(strangers.isFolk(home) and strangers.isFolk(bandit) and not select(2, strangers.source(home))
+        and select(2, strangers.source(folk)) == "pl.one:walker", "a source alone does not prove Folk identity")
+    local entered, left = {}, {}
+    local area = { x1 = 100, y1 = 100, x2 = 101, y2 = 101, z = 0, who = "people" }
+    local watch = assert(one.places.watch(area, function(event)
+        entered[#entered + 1] = event.id
+        event.id, event.who, event.x = "sc-mutated", "player", -1
+    end, function(event) left[#left + 1] = event end))
+    local theirs = assert(two.places.watch(area))
+    area.who, area.x1 = "companions", 500
+    local team = assert(one.places.watch({ x = 100, y = 100, radius = 2, who = "companions" }))
+    playerGone = true
+    pulse()
+    local priorEndings = SC.AddonEndings
+    SC.AddonEndings = { get = function() return nil end }
+    visitor.recruited, visitor.personStayUntil = true, nil
+    assert(escort.bindRestored(visitor, { handle = "esc", key = visitor.key, source = "pl.one", phase = "escort" }))
+    check(escort.isEscorted(visitor), "the visitor has an active escort")
+    for _, record in ipairs(registry.snapshot()) do record.actor.x = 100.7 end
+    pulse(); pulse()
+    check(#entered == 2 and entered[1] == folk.id and entered[2] == visitor.id and #heardOne == 0,
+        "only genuine Folk and the author's escorted stranger call back before event delivery")
+    drain()
+    local keys = 0
+    for _ in pairs(heardOne[1] or {}) do keys = keys + 1 end
+    check(#heardOne == 3 and keys == 6 and heardOne[1].id == folk.id and heardOne[1].x == 100
+        and heardOne[1].who == "person" and heardOne[1].handle == watch and heardOne[2].id == visitor.id
+        and heardOne[2].who == "person" and heardOne[3].handle == team and heardOne[3].id == mate.id
+        and heardOne[3].who == "companion", "payload copies identify each person and exclude escorts from companions")
+    check(#heardTwo == 2 and heardTwo[1].handle == theirs and heardTwo[1].id == foreign.id
+        and heardTwo[2].id == other.id, "a second author hears only their own people")
+    escort.reset()
+    visitor.recruited, visitor.personStayUntil = false, 80
+    visitor.actor.x, folk.actor.z, other.actor.x, mate.actor.x = 105.6, 1.1, 108.4, 110.1
+    pulse(); drain()
+    check(#left == 2 and left[1].id == folk.id and left[1].z == 1 and left[2].id == visitor.id
+        and left[2].x == 105 and left[2].who == "person", "a floor exit and escort release preserve real crossings")
+    check(#leftOne == 3 and leftOne[3].who == "companion" and leftOne[3].id == mate.id
+        and #leftTwo == 1 and leftTwo[1].id == other.id, "exit reports keep owner and category")
+    forgetEvents()
+
+    local newcomer = register("sc-arriving", false, "pl.one")
+    newcomer.actor.x = 100.3
+    pulse()
+    visitor.recruited, visitor.actor.x = true, 100.5
+    mate.actor.dead, mate.actor.x = true, 100.5
+    newcomer.actor.square, newcomer.actor.x = nil, 110
+    folk.runtime.inactive, folk.actor.z = true, 0
+    other.runtime.removalPending, other.actor.x = true, 100.5
+    pulse()
+    visitor.recruited, visitor.actor.x = false, 110
+    mate.actor.dead, newcomer.actor.square = nil, {}
+    folk.runtime.inactive, other.runtime.removalPending = nil, nil
+    pulse()
+    local id = newcomer.id
+    assert(registry.unregister(newcomer.actor))
+    newcomer = register(id, false, "pl.one")
+    newcomer.actor.x = 100.3
+    pulse()
+    newcomer.actor.z = 0 / 0; pulse()
+    newcomer.actor.z, newcomer.actor.x = 0, 110; pulse()
+    drain()
+    check(#heardOne + #heardTwo + #leftOne + #leftTwo == 0 and #entered == 2 and #left == 2,
+        "first sight, replacement, changed role, inactive, removal, death and unreadable samples all reseed silently")
+    newcomer.actor.x = 100.4
+    pulse(); drain()
+    check(#heardOne == 1 and heardOne[1].id == id, "a replacement can cross after its own baseline")
+    Places.reset()
+    forgetEvents()
+    local renewed = assert(one.places.watch({ x = 100, y = 100, radius = 2, who = "people" }))
+    pulse(); drain()
+    check(renewed ~= watch and select(2, one.places.unwatch(watch)) == "watch_not_found"
+        and #heardOne + #leftOne == 0, "recreating watches after reload cannot invent an arrival")
+    one.places.unwatch(renewed)
+    for _, record in ipairs(registry.snapshot()) do assert(registry.unregister(record.actor)) end
+    playerGone, SC.AddonEndings, SC.Factions.affiliation = false, priorEndings, nil
+end
+crossings()
+
+-- Overlapping watches can produce more crossings than the 256-event
+-- shared queue holds. Pause delivery, then let it catch up one slice at
+-- a time. The actors move back out before the first batch has drained.
+local function burst()
+    forgetEvents()
+    local oldScheduler, enabled, wakes = SC.Scheduler, false, 0
+    SC.Scheduler = { setEnabled = function(task, on)
+        assert(task == "place-watches")
+        enabled, wakes = on, wakes + 1
+    end }
+    local actors, watches, visits = {}, {}, {}
+    for i = 1, 5 do actors[i] = register("sc-burst-" .. i, true).actor end
+    local zone = { x = 100, y = 100, radius = 1, who = "companions" }
+    local function note(data) visits[#visits + 1] = data end
+    for i = 1, 64 do watches[i] = assert(one.places.watch(zone, note, note)) end
+    check(enabled and wakes == 1, "only the first watch wakes the task")
+    local dropped = Host.events.dropped()
+    pulse()
+    check(#visits == 0, "the shared initial observation is silent")
+    for _, actor in ipairs(actors) do actor.x = 100.5 end
+    local remaining = 3
+    local ok, _, more = Places.pulse(clock, function() remaining = remaining - 1; return remaining end)
+    check(ok and more and #visits == 0, "continued sampling respects a spent frame budget")
+    for i = 1, 15 do
+        ok, _, more = Places.pulse(clock)
+        assert(ok and more and #visits == i * 16, "at most 16 direct callbacks per slice")
+    end
+    for _, actor in ipairs(actors) do actor.x = 110 end
+    ok, _, more = Places.pulse(clock)
+    check(ok and more and #visits == 240 and #heardOne == 0,
+        "a full delivery backlog pauses new reports without evicting earlier events")
+    for _ = 1, 40 do
+        delivered(nil, 100)
+        if more then ok, _, more = Places.pulse(clock) end
+        if not more then break end
+    end
+    drain()
+    check(not more and #visits == 320 and #heardOne == 320 and #heardTwo == 0
+        and Host.events.dropped() == dropped, "all 320 original entries reach only their owner without overflow")
+    local function complete(events, offset, x)
+        for i = 1, 320 do
+            local handle = watches[math.floor((i - 1) / 5) + 1]
+            local id = "sc-burst-" .. tostring((i - 1) % 5 + 1)
+            for _, row in ipairs({ events[i], visits[offset + i] }) do
+                if row.handle ~= handle or row.id ~= id or row.x ~= x or row.y ~= 100 or row.z ~= 0
+                    or row.who ~= "companion" then return false end
+            end
+        end
+        return true
+    end
+    check(complete(heardOne, 0, 100), "the original crossing positions and order survive continuation")
+    pulse(); drain()
+    check(#visits == 640 and #leftOne == 320 and #leftTwo == 0 and complete(leftOne, 320, 110)
+        and Host.events.dropped() == dropped, "the next observation delivers every exit exactly once")
+    for _, actor in ipairs(actors) do actor.x = 100.5 end
+    check(select(3, Places.pulse(clock)) == true and #visits == 656, "a fresh crossing can pause mid-watch")
+    Places.reset()
+    pulse(); drain()
+    check(not enabled and wakes == 2 and #visits == 656 and #heardOne == 336,
+        "reset drops the continuation, while events already sent use the ordinary queue")
+    forgetEvents()
+    local cancel, called = nil, 0
+    cancel = assert(one.places.watch(zone, nil, function()
+        called = called + 1
+        one.places.unwatch(cancel)
+    end))
+    pulse()
+    for _, actor in ipairs(actors) do actor.x = 111 end
+    pulse(); drain()
+    check(called == 1 and #leftOne == 1 and leftOne[1].id == "sc-burst-1" and not enabled,
+        "a self-cancelled leave fires once and stops the remaining actors")
+    for _, actor in ipairs(actors) do assert(SC.Registry.unregister(actor)) end
+    SC.Scheduler = oldScheduler
+end
+burst()
+
+-- Invalid identity combinations cannot reach a listener through the bus.
+forgetEvents()
+SC.Lifecycle.publishPlaceEntered("pl.one", "bad", 1, 2, 3, "player", "sc-wrong")
+SC.Lifecycle.publishPlaceEntered("pl.one", "bad", 1, 2, 3, "companion")
+SC.Lifecycle.publishPlaceLeft("pl.one", "bad", 1, 2, 3, "person", "unknown")
+SC.Lifecycle.publishPlaceLeft("pl.one", "bad", 1, 2, 3, "people", "sc-person")
+drain()
+check(#heardOne + #leftOne == 0, "event validation refuses malformed person and player payloads")
+do
+    local count = 0
+    local spot = one.places.watch({ x = 72, y = 60, radius = 1 }, nil, function() count = count + 1 end)
+    standAt(80.5, 60.5); pulse()
+    assert(one.events.off("place.left"))
+    assert(one.events.on("place.left", function(data) leftOne[#leftOne + 1] = data end))
+    drain()
+    check(count == 1 and #leftOne == 0, "a queued exit cannot reach a replacement listener")
+    standAt(72.5, 60.5); pulse()
+    standAt(80.5, 60.5); pulse(); drain()
+    check(count == 2 and #leftOne == 1, "the next exit reaches the replacement listener")
+    assert(one.places.unwatch(spot))
+end
 
 -- Callbacks run after every check: one that unwatches another stops it, one
 -- that watches the same spot does not fire for the entry under way.
@@ -323,6 +600,12 @@ local silent = three.places.watch({ x = 5, y = 5, radius = 1 }, function() quiet
 standAt(5.5, 5.5); pulse()
 check(quiet == 1, "a callback runs without a place.entered listener")
 three.places.unwatch(silent)
+local leaveFailure = three.places.watch({ x = 5, y = 5, radius = 1 }, nil, function()
+    error("fixture leave failure")
+end)
+standAt(0.5, 0.5); pulse()
+check(recordOf("pl.three").errors.places == 1, "leave errors count against places even without a listener")
+three.places.unwatch(leaveFailure)
 local recordTwo = recordOf("pl.two")
 local failing = two.places.watch({ x = 7, y = 7, radius = 1 }, function() error("fixture place failure") end)
 two.places.watch({ x = 200, y = 200, radius = 1 })

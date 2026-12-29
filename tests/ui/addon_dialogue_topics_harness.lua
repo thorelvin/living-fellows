@@ -446,6 +446,14 @@ do
         "a Folk's affiliation yields both its owner and definition")
     check(labels(Dialogue.topics(folk.id, "menu")) == labels(walkerMenu) and Strangers.is(walker),
         "a real Folk and an owned stranger keep the same author's topics")
+    group.oddball.addonLeaving = folk.id
+    check(#Dialogue.topics(folk.id, "menu") == 0, "a departing Folk has no story topics")
+    local factionId = folk.factionId
+    folk.factionId = nil
+    check(#Dialogue.topics(folk.id, "menu") == 0, "indexed membership also blocks a departing Folk's topics")
+    group.oddball.addonLeaving = nil
+    check(labels(Dialogue.topics(folk.id, "menu")) == labels(walkerMenu), "an indexed active Folk keeps its topics")
+    folk.factionId = factionId
 end
 local function folkLabels()
     local out = {}

@@ -37,20 +37,25 @@ function Api.prepareStatus(record, name)
     return prepared.status(record.id, name)
 end
 
-function Api.watch(record, area, onEnter)
-    local places = SC.Places
-    if not active(record) or not places then return nil, "api_unavailable" end
-    local callback
-    if onEnter ~= nil then
-        if type(onEnter) ~= "function" then
-            return Host.fieldFailure(record.id, nil, "place_invalid", "onEnter", "must be a function")
-        end
-        -- Errors count against the add-on like any other callback.
-        callback = function(payload)
-            Host.guard(record, "places", "watch", onEnter, payload)
+local function guarded(record, callback)
+    if callback then
+        return function(payload)
+            Host.guard(record, "places", "watch", callback, payload)
         end
     end
-    local handle, reason, path, rule = places.watch(record.id, area, callback)
+end
+
+function Api.watch(record, area, onEnter, onLeave)
+    local places = SC.Places
+    if not active(record) or not places then return nil, "api_unavailable" end
+    if onEnter ~= nil and type(onEnter) ~= "function" then
+        return Host.fieldFailure(record.id, nil, "place_invalid", "onEnter", "must be a function")
+    end
+    if onLeave ~= nil and type(onLeave) ~= "function" then
+        return Host.fieldFailure(record.id, nil, "place_invalid", "onLeave", "must be a function")
+    end
+    local handle, reason, path, rule = places.watch(record.id, area,
+        guarded(record, onEnter), guarded(record, onLeave), Host.events and Host.events.canQueuePlace)
     if handle then return handle end
     if path then return Host.fieldFailure(record.id, nil, reason, path, rule) end
     return nil, reason

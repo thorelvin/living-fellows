@@ -232,6 +232,7 @@ function Escort.start(owner, id, target, onFinished)
     local record = type(id) == "string" and SC.Registry and SC.Registry.byId(id) or nil
     if not record or record.source ~= owner then return nil, "person_not_found" end
     if Escort.isEscorted(record) or SC.AddonStandoff and SC.AddonStandoff.holds(record)
+        or SC.CompanionControl and SC.CompanionControl.movingPerson and SC.CompanionControl.movingPerson(id)
         or SC.AddonScenes and SC.AddonScenes.hasPerson(id) then
         return nil, "person_busy"
     end
@@ -252,6 +253,7 @@ function Escort.start(owner, id, target, onFinished)
     if not commands or not commands.beginEscort or commands.beginEscort(actor, player) ~= true then
         return nil, "escort_refused"
     end
+    record.personPost = nil
     if not prefix then prefix = "lf-escort:" .. tostring(math.floor(U().nowMs())) .. ":" end
     serial = SC.AddonEndings.nextSerial("escort", prefix, serial, byHandle)
     local row = {

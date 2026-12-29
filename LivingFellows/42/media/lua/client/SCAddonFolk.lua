@@ -8,9 +8,31 @@ local START_TRIAL = ":recruitment_trial"
 local TALK_RADIUS = 6
 local GREETING_RETRY_MS = 2000
 
+-- Author callbacks can call back into LF before their result has committed.
+-- Recruitment summaries may project a new group around the same story.
+local deciding = setmetatable({}, { __mode = "k" })
+
+function AddonFolk.busy(group)
+    return group and deciding[group.oddball] == true
+end
+
+local function decide(story, fn, ...)
+    if deciding[story] then return false end
+    deciding[story] = true
+    local called, ok, result, detail = pcall(fn, ...)
+    deciding[story] = nil
+    if not called then error(ok, 0) end
+    return ok, result, detail
+end
+
+local function moving(id)
+    local control = SC.CompanionControl
+    return control and control.movingPerson and control.movingPerson(id)
+end
+
 local function activeStory(group, id)
     local story = SC.OddballKit.story(group, id)
-    if not story or group.lifecycle == "destroyed" then return nil end
+    if not story or story.addonLeaving or group.lifecycle == "destroyed" then return nil end
     local recruitment = group.recruitment
     local status = recruitment and recruitment.status
     if status == "trial" or status == "joined" or status == "dead" then return nil end
@@ -199,20 +221,25 @@ function AddonFolk.binder(guard, conversations)
         for _, choice in ipairs(definition.menu) do choices[choice.id] = choice end
         local nextGreeting = setmetatable({}, { __mode = "k" })
         local behavior = { siteFor = moves.siteFor }
-        local checkingRecruitment = setmetatable({}, { __mode = "k" })
 
         local function allows(choice, story, group)
             if not choice.enabled then return true end
-            local ok, available = guard(record, "folk", id .. "." .. choice.id .. ".enabled",
+            local ok, available = decide(story, guard, record, "folk", id .. "." .. choice.id .. ".enabled",
                 choice.enabled, snapshot(story), context(group))
             return ok and available == true
         end
 
         function behavior.intentFor(actor, player, perception, group)
+            if group.oddball.addonLeaving and group.oddball.addonLeaving == SC.Registry.idOf(actor) then
+                return { mode = "folk_leave" }
+            end
             if activeStory(group, id) then return moves.intentFor(actor, player, perception, group) end
         end
 
         function behavior.update(actor, player, runtime, intent, group)
+            if group.oddball.addonLeaving and group.oddball.addonLeaving == SC.Registry.idOf(actor) then
+                return SC.BanditCaptivity.walkAway(actor, player, "person_leave")
+            end
             if not activeStory(group, id) then return false, "folk_inactive" end
             return moves.update(actor, player, runtime, intent, group)
         end
@@ -221,17 +248,16 @@ function AddonFolk.binder(guard, conversations)
             local story = activeStory(group, id)
             if not story or not definition.canRecruit or SC.FolkExchange.blocked(group) then return false end
             local companion, actor = recruitmentPerson(group, id)
-            if not companion or checkingRecruitment[story] then return false end
+            if not companion or AddonFolk.busy(group) or moving(companion.id) then return false end
             local arguments = snapshot(story)
             arguments.person = companion.id
-            checkingRecruitment[story] = true
-            local ok, allowed = guard(record, "folk", id .. ".canRecruit", definition.canRecruit, arguments)
-            checkingRecruitment[story] = nil
+            local ok, allowed = decide(story, guard, record, "folk", id .. ".canRecruit",
+                definition.canRecruit, arguments)
             if not ok or allowed ~= true or activeStory(group, id) ~= story or SC.FolkExchange.blocked(group) then
                 return false
             end
             local current, currentActor = recruitmentPerson(group, id)
-            return current == companion and currentActor == actor
+            return current == companion and currentActor == actor and not moving(companion.id)
         end
 
         -- A conversation choice is listed while its conversation is
@@ -288,7 +314,7 @@ function AddonFolk.binder(guard, conversations)
                 SC.Oddballs.markMet(group, "faction", actor)
                 return true
             end
-            local ok, raw = guard(record, "folk", id .. "." .. choice.id .. ".choose",
+            local ok, raw = decide(story, guard, record, "folk", id .. "." .. choice.id .. ".choose",
                 choice.choose, snapshot(story), context(group))
             if not ok then return false, raw, false, "folk_choice_callback_failed" end
             local result, reason, path = SC.FolkDefinition.choiceResult(raw, definition.lines, resolveNote)
@@ -297,7 +323,7 @@ function AddonFolk.binder(guard, conversations)
                 return false, reason or "folk_choice_declined", false, path
             end
             local spoke
-            local accepted, detail = exchange.run(group, actor, player, result, result.say and function()
+            local accepted, detail = decide(story, exchange.run, group, actor, player, result, result.say and function()
                 local spoken, reason = speak(id, result.say, definition.lines[result.say], story, actor)
                 spoke = spoken == true
                 return spoken, reason
@@ -346,6 +372,92 @@ local LEFT = { left = true, addon_missing = true }
 
 local function savedId(value)
     return type(value) == "string" and value ~= "" and value or nil
+end
+
+-- Require the same unrecruited person in one authoritative location. A
+-- faction member ID alone survives even a lost or quarantined actor save.
+local function ownedActor(group, member, actorId, finishing)
+    local record = SC.Registry.byId(actorId)
+    local pending = SC.Persistence.isPending(actorId)
+    local restore = SC.Persistence.pendingRestoreStatus(actorId)
+    if member.waking or member.spawnQueued or restore == "quarantined"
+        or restore == "spawn_pending" then return false end
+    if record then
+        local actor = record.actor
+        local affiliation = actor and SC.Factions.affiliation(record)
+        local retry = finishing and record.runtime and record.runtime.removalPending
+        return not pending and not member.hibernated and record.id == actorId
+            and record.recruited == false and record.factionId == group.id
+            and affiliation and affiliation.group == group and affiliation.member == member
+            and SC.Registry.idOf(actor) == actorId and not SC.GameplayUtil.isDead(actor)
+            and (retry or SC.Registry.isActive(actor, actorId)
+                and not (record.runtime and record.runtime.removalPending)), actor
+    end
+    if pending then
+        return not member.hibernated and SC.Persistence.pendingFactionPosition(actorId, group.id) ~= nil
+    end
+    local saved = member.hibernated and member.snapshot
+    local position = saved and saved.position
+    return position and saved.id == actorId and saved.factionId == group.id
+        and saved.recruited == false and SC.Factions.retainsActor(actorId)
+        and SC.StableValue.isFinite(position.x) and SC.StableValue.isFinite(position.y)
+        and SC.StableValue.isFinite(position.z)
+end
+
+local function subject(id, leaving, finishing)
+    local saved = SC.Oddballs.folkRecord(id)
+    if not saved then return nil, "folk_not_found" end
+    local group = saved.group
+    local story = group and group.oddball
+    local member = group and group.members and group.members[1]
+    local actorId = member and member.actorId
+    local recruitment = group and group.recruitment
+    local status = recruitment and recruitment.status
+    if not saved.appeared or saved.ended or not story or not story.spawned or story.id ~= id
+        or not SC.Factions.isActiveGroup(group) or not SC.Factions.memberIsPresent(member)
+        or group.members[2] or not SC.Registry.isValidId(actorId)
+        or story.addonActorId and story.addonActorId ~= actorId
+        or status == "trial" or status == "joined" or status == "dead"
+        or recruitment and recruitment.joinedActorId then return nil, "folk_unavailable" end
+    if finishing then
+        if group ~= finishing or story.addonLeaving ~= actorId then return nil, "folk_unavailable" end
+    elseif story.addonLeaving then return nil, "folk_busy" end
+    local matches, actor = ownedActor(group, member, actorId, finishing)
+    if not matches then return nil, "folk_unavailable" end
+    if leaving and (status == "candidate" or AddonFolk.busy(group) or moving(actorId)
+        or SC.FolkExchange.blocked(group) or SC.Trade.hasPendingActor(actorId)
+        or SC.AddonScenes.hasPerson(actorId)
+        or SC.AddonDialogue.inPlayerConversation(actorId, actor)
+        or SC.Expedition.isMemberId(actorId) or SC.HomeTrip.isMemberId(actorId)
+        or SC.Vehicle.contains(actorId)) then return nil, "folk_busy" end
+    return story, actorId, group
+end
+
+-- Movement owns its own admission checks, including a route already underway.
+function AddonFolk.movementSubject(id, actorId)
+    local story, person, group = subject(id)
+    if not story then return nil, person end
+    if person == actorId then return group end
+    return nil, "folk_unavailable"
+end
+
+function AddonFolk.setStage(id, stage)
+    local story, reason = subject(id)
+    if not story then return false, reason end
+    if not SC.FolkDefinition.validStage(stage) then return false, "folk_stage_invalid" end
+    story.stage = stage
+    return true
+end
+
+function AddonFolk.leave(id)
+    local story, actorId = subject(id, true)
+    if not story then return false, actorId end
+    story.addonLeaving = actorId
+    return true
+end
+
+function AddonFolk.readyToLeave(group)
+    return subject(group.oddball.id, true, group) ~= nil
 end
 
 function AddonFolk.status(id)

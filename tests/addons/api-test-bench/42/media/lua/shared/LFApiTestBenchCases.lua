@@ -184,6 +184,9 @@ row { id = "API.addon", plan = "all", loadRow = true, run = function(t)
         t.check(type(handle.places.find) == "function" and type(handle.places.prepare) == "function"
             and type(handle.places.prepareStatus) == "function" and type(handle.groups.place) == "function",
             "missing building or group calls")
+        t.check(type(handle.people.moveTo) == "function" and type(handle.people.moveStatus) == "function"
+            and type(handle.people.stopMove) == "function" and type(handle.folk.setStage) == "function"
+            and type(handle.folk.leave) == "function", "missing stranger or Folk calls")
     end
     t.note("two add-ons registered, eight bad definitions and a late one refused")
 end }
@@ -233,6 +236,8 @@ row { id = "lf.events.on", plan = "all", loadRow = true, run = function(t)
     C.refusedAtLoad(t, "events.on:unknown", "event_not_public")
     C.refusedAtLoad(t, "events.on:callback", "event_callback_invalid")
     C.loaded(t, "events.on2:order.changed")
+    C.loaded(t, "events.on2:place.entered")
+    C.loaded(t, "events.on2:place.left")
     t.note(#B.eventOrder .. " events subscribed, an unknown event and a bad callback refused")
 end }
 
@@ -348,6 +353,33 @@ row { id = "lf.folk.get", plan = "all", loadRow = true, run = function(t)
     C.refused(t, "folk.get(nobody)", "folk_not_found", nil, lf.folk.get("nobody"))
     C.refused(t, "folk.get with a full ID", "folk_not_found", nil, lf.folk.get(B.id .. ":quinn"))
     t.note("Quinn Bench is " .. status.state .. " (stage " .. status.stage .. "); unknown names refused")
+end }
+
+-- Keep both named Folk available for the player's own tests. A refusal must
+-- leave the person's story exactly where it was.
+row { id = "lf.folk.setStage", plan = "all", loadRow = true, run = function(t)
+    local before = lf.folk.get("quinn")
+    C.refused(t, "another add-on's Quinn", "folk_not_found", nil, lf2.folk.setStage("quinn", "bench"))
+    C.refused(t, "a missing character", "folk_not_found", nil, lf.folk.setStage("nobody", "bench"))
+    local changed, why = lf.folk.setStage("quinn", string.rep("x", 65))
+    t.check(changed == false and (before.state == "active" and (why == "folk_stage_invalid"
+        or why == "folk_busy" or why == "folk_unavailable") or before.state ~= "active" and why == "folk_unavailable"),
+        "an overlong stage for " .. before.state .. " Quinn returned " .. tostring(why))
+    local after = lf.folk.get("quinn")
+    t.check(after.stage == before.stage and after.state == before.state, "a refusal changed Quinn")
+    t.note("foreign and missing names refused. Overlong stage for " .. before.state .. " Quinn: " .. why)
+end }
+
+row { id = "lf.folk.leave", plan = "all", loadRow = true, run = function(t)
+    local before = lf.folk.get("quinn")
+    C.refused(t, "another add-on's Quinn", "folk_not_found", nil, lf2.folk.leave("quinn"))
+    C.refused(t, "a missing character", "folk_not_found", nil, lf.folk.leave("nobody"))
+    if before.state == "waiting" then
+        C.refused(t, "waiting Quinn", "folk_unavailable", nil, lf.folk.leave("quinn"))
+    end
+    local after = lf.folk.get("quinn")
+    t.check(after.stage == before.stage and after.state == before.state, "a refusal sent Quinn away")
+    t.note("foreign and missing names refused. Quinn remains " .. after.state)
 end }
 
 row { id = "lf.folk.define where.at", plan = "all", loadRow = true, run = function(t)
@@ -966,6 +998,74 @@ end }
 
 -- The bench stranger -----------------------------------------------------------
 
+function C.strangerMove(t)
+    local id = B.personId("stranger")
+    local move = { id = id, calls = 0 }
+    local handle, why = C.retry(t, 20000, BUSY, function()
+        local person = lf.people.get(id)
+        t.check(person and person.x and person.y and person.z, "the stranger has no position")
+        local x, y, z = math.floor(person.x), math.floor(person.y), math.floor(person.z)
+        local spot = C.clearLine(x, y, z, 3, 5)
+        t.check(spot ~= nil, "no free square 3 to 5 m from the stranger in a straight line")
+        return lf.people.moveTo(id, spot, function(payload)
+            move.calls = move.calls + 1
+            move.finished = payload
+        end)
+    end)
+    t.check(handle ~= nil, "the stranger's move refused: " .. tostring(why))
+    move.handle = handle
+    local state, reason, point, round = lf.people.moveStatus(handle)
+    t.check(state == "pending" and not reason and point == 1 and round == 1, "no pending first point")
+    return move
+end
+
+function C.strangerResult(t, move, outcome, reason)
+    local event = t.waitFor(function() return B.findEvent("move.finished", { handle = move.handle }) end,
+        8000, "the stranger's move.finished")
+    t.check(move.calls == 1 and move.finished, "expected exactly one completion callback")
+    for _, result in ipairs({ move.finished, event }) do
+        t.check(result.id == move.id and result.handle == move.handle and result.outcome == outcome
+            and result.reason == reason, "unexpected move result " .. B.describe(result))
+    end
+end
+
+row { id = "lf.people.moveTo", plan = "all", needs = "stranger", timeoutMs = 90000, run = function(t)
+    local id = B.personId("stranger")
+    B.strangerMove = nil
+    C.refused(t, "a fractional point", "move_invalid", "target.x",
+        lf.people.moveTo(id, { x = 1.5, y = 1, z = 0 }))
+    C.refused(t, "another add-on's stranger", "person_not_found", nil,
+        lf2.people.moveTo(id, { x = 1, y = 1, z = 0 }))
+    local move = C.strangerMove(t)
+    C.refused(t, "foreign stop", "move_not_found", nil, lf2.people.stopMove(move.handle))
+    C.refused(t, "companion stop", "move_not_found", nil, lf.companions.stopMove(move.handle))
+    t.waitFor(function() return move.finished end, 60000, "the stranger to arrive")
+    C.strangerResult(t, move, "arrived")
+    B.strangerMove = move.handle
+    t.note("Morgan arrived. The callback and event agree. Only the owning add-on could stop the walk.")
+end }
+
+row { id = "lf.people.moveStatus", plan = "all", needs = "stranger", run = function(t)
+    local handle = B.strangerMove
+    if not handle then t.skip("needs the stranger's moveTo row first") end
+    local state, reason, point, round = lf.people.moveStatus(handle)
+    t.check(state == "arrived" and not reason and point == 1 and round == 1, "no completed first point")
+    C.refused(t, "another add-on's move", "move_not_found", nil, lf2.people.moveStatus(handle))
+    C.refused(t, "the companion journal", "move_not_found", nil, lf.companions.moveStatus(handle))
+    t.note("pending, then arrived at the first point. Only the stranger's own journal remembers the move.")
+end }
+
+row { id = "lf.people.stopMove", plan = "all", needs = "stranger", timeoutMs = 35000, run = function(t)
+    local move = C.strangerMove(t)
+    local stopped, why = lf.people.stopMove(move.handle)
+    t.check(stopped == true and move.calls == 1, "stopMove failed or missed the callback: " .. tostring(why))
+    local state, reason = lf.people.moveStatus(move.handle)
+    t.check(state == "interrupted" and reason == "move_stopped", "the stranger's move was not interrupted")
+    C.refused(t, "stopping twice", "move_not_found", nil, lf.people.stopMove(move.handle))
+    C.strangerResult(t, move, "interrupted", "move_stopped")
+    t.note("Morgan stopped. The callback, event and journal agree. A second stop was refused.")
+end }
+
 row { id = "lf.people.escort", plan = "all", needs = "stranger", timeoutMs = 120000, run = function(t)
     local id = B.personId("stranger")
     local x, y, z = C.position(B.player())
@@ -1222,18 +1322,44 @@ end }
 
 row { id = "lf.places.watch", plan = "all", needs = "player", run = function(t)
     local x, y, z = C.position(B.player())
+    local area = { x = x, y = y, z = z, radius = 3 }
     C.refused(t, "a 500 m circle", "place_invalid", "area.radius", lf.places.watch({ x = x, y = y, radius = 500 }))
+    C.refused(t, "a singular person scope", "place_invalid", "area.who",
+        lf.places.watch({ x = x, y = y, radius = 3, who = "person" }))
+    C.refused(t, "a bad leave callback", "place_invalid", "onLeave", lf.places.watch(area, nil, true))
+    t.check(not B.placeLeak, "the second add-on heard " .. tostring(B.placeLeak))
     if B.watch then lf.places.unwatch(B.watch) end
-    local id = t.case.id
-    local handle, why = lf.places.watch({ x = x, y = y, z = z, radius = 3 }, function(payload)
-        local event = B.findEvent("place.entered", { handle = payload.handle })
-        B.set(id, "pass", "you stepped back in at " .. payload.x .. "," .. payload.y
-            .. (event and "; place.entered agrees" or ""))
-    end)
+    local id, proof = t.case.id, {}
+    B.watchProof = proof
+    local function crossing(key, queued, payload)
+        if proof ~= B.watchProof or proof.done or proof.failed then return end
+        if queued and payload.handle ~= proof.handle then return end
+        local problem = B.placeProblem("place." .. key, payload)
+        local slot = queued and key .. "Event" or key
+        local direct = proof[key]
+        if problem or payload.who ~= "player" or payload.handle ~= proof.handle
+            or proof[slot] or key == "entered" and not proof[queued and "leftEvent" or "left"]
+            or queued and (not direct or payload.x ~= direct.x or payload.y ~= direct.y or payload.z ~= direct.z) then
+            proof.failed = true
+            B.set(id, "fail", problem or ("unexpected " .. slot .. " " .. B.describe(payload)))
+            return
+        end
+        proof[slot] = payload
+        if proof.enteredEvent and not B.placeLeak then
+            proof.done = true
+            B.set(id, "pass", "you stepped out and back in. Both callbacks and both owner events agree.")
+        end
+    end
+    local handle, why = lf.places.watch(area,
+        function(payload) crossing("entered", false, payload) end,
+        function(payload) crossing("left", false, payload) end)
     t.check(handle ~= nil, "watch refused: " .. tostring(why))
-    B.watch = handle
+    B.watch, proof.handle = handle, handle
+    C.refused(t, "another add-on's watch", "watch_not_found", nil, lf2.places.unwatch(handle))
+    C.watch("place.left", function(payload) crossing("left", true, payload) end)
+    C.watch("place.entered", function(payload) crossing("entered", true, payload) end)
     t.arm("YOUR TURN: walk more than 3 m from where you stood (" .. x .. "," .. y .. ") and come back")
-    C.assist("place", { x = x, y = y, z = z, radius = 3 })
+    C.assist("place", area)
 end }
 
 row { id = "lf.dialogue.open", plan = "all", needs = "hand", timeoutMs = 60000, run = function(t)

@@ -2430,6 +2430,49 @@ do
     getGameTime = previousTime
 end
 
+-- A finished walk survives an expired ordinary stay, including the
+-- pending snapshot and the native actor's second capture after reload.
+do
+    local previous = SC.PeopleStrangers
+    local id = "sc-visitor-post"
+    SC.PeopleStrangers = { is = function(candidate) return candidate.id == id end }
+    local visitor = makeActor(square)
+    local at = { x = 25, y = 30, z = 0 }
+    local record = assert(SC.Registry.register(visitor, {
+        id = id, recruited = false, source = "test.post", key = "visitor", personStayUntil = 0,
+        personPost = at, identity = { forename = "Ed", surname = "Moss", gender = "male" },
+    }))
+    at.x = 99
+    check(record.personPost and record.personPost.x == 25 and SC.Commands.restore(visitor, record),
+        "registered visitor owns the completed tile")
+    local P = SC.Persistence
+    local saved = assert(P.captureRecord(record))
+    check(saved.personPost and saved.personPost.x == 25 and saved.personPost ~= record.personPost
+        and saved.personStayUntil == 0, "saved post is detached and keeps visitor provenance")
+    local post = saved.personPost
+    for _, bad in ipairs({ false, { x = 25, y = 30 }, { x = 25, y = 1.5, z = 0 },
+        { x = 25, y = 30, z = 32 }, { x = 25, y = 30, z = 0, handle = "unfinished" } }) do
+        saved.personPost = bad
+        check(not P._validateRecordForTests(id, saved), "a malformed visitor post cannot load")
+    end
+    saved.personPost, saved.personLeaving = post, true
+    check(not P._validateRecordForTests(id, saved), "an accepted departure cannot keep a post")
+    saved.personLeaving = nil
+    assert(SC.Actor.remove(visitor))
+    P.reset()
+    local pending = assert(P._validateRecordForTests(id, saved))
+    post.x = 98
+    check(pending.personPost.x == 25 and pending.personPost.y == 30, "pending visitor retains own post")
+    local restored = assert(P.restoreAt(pending, square))
+    local same = SC.Registry.byId(id)
+    check(same and same.actor == restored and restored ~= visitor and not same.recruited and same.personPost
+        and same.personPost.x == 25 and same.personStayUntil == 0, "new actor carries the completed post")
+    local again = assert(P.captureRecord(same))
+    check(again.personPost and again.personPost.y == 30 and again.personPost.z == 0, "visitor can save again")
+    assert(SC.Actor.remove(restored))
+    SC.PeopleStrangers = previous
+end
+
 -- API 1.4 lf.people.leave: a stranger walking away saves and loads still
 -- leaving, so a reload never brings them back to stay. This group does not
 -- load SCPeopleStrangers; a stand-in says which record is an add-on stranger.

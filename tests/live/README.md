@@ -544,34 +544,28 @@ joining `recruited` with the companion's ID (`folk.recruited` names the same
 ID); the companion keeps the perk levels, and trust is at least 37. Last, the
 player dismisses them, and they must read `left` with the same companion ID.
 
-`-ApiBenchProbe` runs the API test bench (`tests\addons\api-test-bench`,
-0.27.465) in the real game. The run copies the bench into the sandbox mods as
-`LFApiTestBench` and loads it after Living Fellows and before the harness, so
-it opens the 1.4 preview first. The probe empties the clone's overloaded
-player to worn clothes, bags too (the seed saves were played with an unlimited
-weight mod; the comb exchange needs room, the heavy load drains health, and a
-dropped pile would give the camp minutes of floor sorting), steps 6 m outside the camp
-when the player starts inside it (inside, stay is camp duty and idle behaviors
-wait behind camp work), ticks all four opt-in tests (the fourth protects a
-building 14 to 40 m away and releases it) and presses Run all. It plays the player's part as the bench asks: it steps 8 m
-out of the watched circle and back, picks lines with the conversation window's
-own buttons, picks the bench topic under Check in on the companion's Talk tab
-and on the stranger's right-click menu (from 2 to 3 m away on a clear line),
-and clicks "Bench
-check" and "Bench: hold here" on the companion's real right-click menu. For
-the idle behavior it issues `set_scavenge` off, the command the panel's
-Scavenge when safe tick sends, since an add-on behavior scores just below the
-companion's own looting and shelving. It waits up to six
-more minutes for the sandbox camp's residents to take the bench job and
-activity, then presses Finish. Every row must pass. The only rows allowed to
-skip are a planned 1.4 step, the preview row, and these sandbox cases: the
-first save round trip, no camp, and reanimation turned off. The run's events
-must include each one the bench produces. Each row prints as
-`SC_API_BENCH|row|STATUS|id|detail`, each kept event as `SC_API_BENCH|event|`,
-and once a second, when it changes, the bench companion's order, activity,
-action owner and where its comb is as `SC_API_BENCH|trace|`. Give the run
-`-TimeoutSeconds 2700`: the camp part alone can take fifteen minutes, and the
-harness default (300 s) stops it halfway.
+`-ApiBenchProbe` loads the API 1.0 test bench from `tests/addons/api-test-bench` in
+the disposable game as `LFApiTestBench`, after Living Fellows and before the harness.
+It removes the test player's excess load to make room for trades and keep the
+camp free of floor sorting. It steps outside the camp for idle work, enables
+the optional tests and presses **Run all**.
+
+Use a broad open site. Leave room for the stranger's two short walks and an
+eight-metre trip out of the watched circle and back. The player must receive
+both crossing callbacks and both matching events. The probe uses the dialogue
+buttons, the companion's Talk tab and the stranger's context menu. It turns
+off Scavenge when safe so the companion can try the add-on's idle behavior.
+
+Allow six minutes for the camp job and up to fifteen minutes after that for
+downtime. The probe presses **Finish** and checks every row. A first save,
+a missing camp, disabled reanimation or a world that predates the story
+choice can make specific rows inapplicable. The driver checks each allowed
+reason. Check the story window separately in a new world.
+
+Rows print as `SC_API_BENCH|row|STATUS|id|detail`. Events have the prefix
+`SC_API_BENCH|event|`. The `SC_API_BENCH|trace|` lines track changes to
+the companion's order, activity, action owner and comb. Give the run
+`-TimeoutSeconds 2700` so the camp work has time to complete.
 
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager

@@ -1,9 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- Add-on control of a companion through LF's own entry points: built-in
--- orders, stock emotes and supervised moves. Each leg of a move is a normal
--- move_to command; this module only watches the accepted command until it
--- arrives, is replaced or gives up, then holds at the stop and gives the next
--- leg. Handles last one session and are never saved.
+-- Companions use move_to orders. Strangers and Folk walk through their own
+-- behavior updates, without joining the player. Both share the route, stop
+-- and event rules. Only a completed destination survives a reload.
 
 local SC = LivingFellows
 local Control = {}
@@ -38,7 +36,7 @@ local rules = {
 }
 
 local active, byActor, byHandle = {}, setmetatable({}, { __mode = "k" }), {}
-local journals = {}
+local journals, peopleJournals, byPerson = {}, {}, {}
 local prefix, serial = nil, 0
 
 local function U() return SC.GameplayUtil end
@@ -92,10 +90,11 @@ local function person(id)
     return actor, record
 end
 
-local function danger(actor, record)
+local function danger(actor, record, people)
     local senses = SC.Senses
     local snapshot = senses and senses.cached and senses.cached(actor, record.runtime)
-    return type(snapshot) == "table" and (tonumber(snapshot.threatCount) or 0) > 0
+    return type(snapshot) == "table" and ((tonumber(snapshot.threatCount) or 0) > 0
+        or people and snapshot.humanThreat ~= nil)
 end
 
 function Control.busy(actor)
@@ -242,21 +241,94 @@ local function legLimit(actor, point)
     return math.min(TIME_MAX_MS, TIME_BASE_MS + TIME_PER_METER_MS * meters)
 end
 
-function Control.moveTo(owner, id, target, onFinished)
+function Control.movingPerson(id)
+    return byPerson[id] ~= nil
+end
+
+-- The second result of source distinguishes a Folk character from a
+-- household or camp member. A recruited former Folk belongs to the player.
+local function ownPerson(owner, id)
+    local registry, strangers = SC.Registry, SC.PeopleStrangers
+    local record = registry and registry.isValidId(id) and registry.byId(id)
+    if not record or not strangers then return nil, "person_not_found" end
+    local source, folk = strangers.source(record)
+    if source ~= owner then return nil, "person_not_found" end
+    if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then return nil, "person_busy" end
+    if record.recruited then return nil, "person_not_found" end
+    local group
+    if folk then
+        if strangers.folkOwner(folk) ~= owner then return nil, "person_not_found" end
+        if not SC.AddonFolk or not SC.AddonFolk.movementSubject then return nil, "person_unavailable" end
+        local reason
+        group, reason = SC.AddonFolk.movementSubject(folk, id)
+        if not group then return nil, reason == "folk_busy" and "person_busy" or "person_unavailable" end
+        if group.standing == "Hostile" or group.lifecycle == "hostile" or group.permanentHostility then
+            return nil, "person_unavailable"
+        end
+        if group.recruitment and group.recruitment.status == "candidate"
+            or SC.FolkExchange and SC.FolkExchange.blocked(group) or SC.AddonFolk.busy(group) then
+            return nil, "person_busy"
+        end
+    elseif not strangers.is(record) then
+        return nil, "person_not_found"
+    elseif not strangers.canMove(record) or SC.AddonStandoff and SC.AddonStandoff.holds(record) then
+        return nil, "person_busy"
+    end
+    local actor = record.actor
+    if not actor or not registry.isActive(actor, id) or U().isDead(actor) or not U().squareOf(actor)
+        or unavailable(id) or SC.HomeTrip and SC.HomeTrip.isMemberId and SC.HomeTrip.isMemberId(id)
+        or record.runtime and record.runtime.removalPending then
+        return nil, "person_unavailable"
+    end
+    local known, vehicle = SC.Call.method(actor, "getVehicle")
+    if known and vehicle then return nil, "person_unavailable" end
+    if SC.Trade and SC.Trade.hasPendingActor and SC.Trade.hasPendingActor(id) then return nil, "person_busy" end
+    return actor, record, group
+end
+
+local function talking(move)
+    return SC.AddonDialogue and SC.AddonDialogue.inPlayerConversation(move.id, move.actor)
+end
+
+local function controlOrder(commands, id, actor, first, player)
+    local called, accepted, reason = pcall(commands.issue, id, "move_to",
+        { x = first.x, y = first.y, z = first.z }, player)
+    if not called then return nil, "move_refused" end
+    if accepted ~= true then
+        if reason == "invalid_destination" then return nil, "destination_invalid" end
+        if type(reason) == "string" and string.sub(reason, 1, 13) == "action_owned:" then
+            return nil, "companion_busy"
+        end
+        return nil, "move_refused"
+    end
+    if reason == "base_order_pending" then
+        commands.dropPendingOrder(actor, "move_to")
+        return nil, "companion_busy"
+    end
+    local state = commands.peek(actor)
+    if type(state) ~= "table" or state.order ~= "move_to" then return nil, "move_refused" end
+    return state
+end
+
+function Control.moveTo(owner, id, target, onFinished, people)
     local route, path, rule = checkTarget(target, owner)
     if not route then return nil, "move_invalid", path, rule end
     if onFinished ~= nil and type(onFinished) ~= "function" then
         return nil, "move_invalid", "onFinished", "must be a function"
     end
-    local actor, record = companion(id)
+    local actor, record, group
+    if people then actor, record, group = ownPerson(owner, id)
+    else actor, record = companion(id) end
     if not actor then return nil, record end
     local commands = SC.Commands
     local state = commands and commands.peek(actor)
-    if type(state) ~= "table" then return nil, "companion_unavailable" end
-    if byActor[actor] or inScene(id) or #active >= ACTIVE_LIMIT or not REPLACEABLE[state.order] then
-        return nil, "companion_busy"
+    if type(state) ~= "table" then return nil, people and "person_unavailable" or "companion_unavailable" end
+    if byActor[actor] or byPerson[id] or inScene(id) or #active >= ACTIVE_LIMIT
+        or not people and not REPLACEABLE[state.order]
+        or people and SC.ActionSupervisor and SC.ActionSupervisor.peekOwner(actor) ~= nil then
+        return nil, people and "person_busy" or "companion_busy"
     end
-    if danger(actor, record) then return nil, "danger_nearby" end
+    if danger(actor, record, people) then return nil, "danger_nearby" end
     -- The first point must be loaded and free. Later points the game has
     -- loaded must be free; the rest are checked when their leg starts.
     local utility = U()
@@ -271,24 +343,13 @@ function Control.moveTo(owner, id, target, onFinished)
     local player = localPlayer()
     if not player then return nil, "api_unavailable" end
     local first = route.points[1]
-    local called, accepted, reason = pcall(commands.issue, id, "move_to",
-        { x = first.x, y = first.y, z = first.z }, player)
-    if not called then return nil, "move_refused" end
-    if accepted ~= true then
-        if reason == "invalid_destination" then return nil, "destination_invalid" end
-        -- An action an order cannot stop holds them (treatment, a chore's
-        -- last moment): busy, as a camp worker who cannot stop yet is.
-        if type(reason) == "string" and string.sub(reason, 1, 13) == "action_owned:" then
-            return nil, "companion_busy"
-        end
-        return nil, "move_refused"
+    if not people then
+        local why
+        state, why = controlOrder(commands, id, actor, first, player)
+        if not state then return nil, why end
+    elseif not group then
+        SC.PeopleStrangers.beginAssignment(id)
     end
-    if reason == "base_order_pending" then
-        commands.dropPendingOrder(actor, "move_to")
-        return nil, "companion_busy"
-    end
-    state = commands.peek(actor)
-    if type(state) ~= "table" or state.order ~= "move_to" then return nil, "move_refused" end
     local now = utility.playMs()
     if not prefix then prefix = "lf-move:" .. tostring(math.floor(utility.nowMs())) .. ":" end
     serial = serial + 1
@@ -296,29 +357,34 @@ function Control.moveTo(owner, id, target, onFinished)
     local move = {
         handle = handle, owner = owner, id = id, actor = actor, points = route.points, loop = route.loop,
         index = 1, round = 1, phase = "walking", serial = state.commandSerial,
+        people = people == true, group = group, record = people and record or nil,
         key = utility.squareKey(square), deadline = now + legLimit(actor, first), judgedAt = now, onFinished = onFinished,
     }
     active[#active + 1] = move
     byActor[actor], byHandle[handle] = move, move
+    if people then byPerson[id] = move end
     return handle
 end
 
 -- State, reason, then the point (walking to or holding at) and the round.
-function Control.moveStatus(owner, handle)
+function Control.moveStatus(owner, handle, people)
     if type(handle) ~= "string" then return nil, "move_not_found" end
     local move = byHandle[handle]
-    if move and move.owner == owner then return "pending", nil, move.index, move.round end
-    local journal = journals[owner]
+    if move and move.owner == owner and move.people == (people == true) then
+        return "pending", nil, move.index, move.round
+    end
+    local journal = (people and peopleJournals or journals)[owner]
     local row = journal and journal.rows[handle]
     if row then return row.state, row.reason, row.point, row.round end
     return nil, "move_not_found"
 end
 
 local function remember(move, outcome, reason)
-    local journal = journals[move.owner]
+    local history = move.people and peopleJournals or journals
+    local journal = history[move.owner]
     if not journal then
         journal = { rows = {}, order = {} }
-        journals[move.owner] = journal
+        history[move.owner] = journal
     end
     journal.rows[move.handle] = { state = outcome, reason = reason, point = move.index, round = move.round }
     journal.order[#journal.order + 1] = move.handle
@@ -327,8 +393,54 @@ local function remember(move, outcome, reason)
     end
 end
 
+-- A native lease may have been replaced by defense or another task.
+-- Cancel only the leg we actually requested.
+local function stopPersonLeg(move)
+    if not move.requested then return end
+    move.requested = nil
+    local nav = SC.Navigation
+    local route = nav and nav.status and nav.status(move.actor)
+    if route and route.action == "walk_to_square" and route.target == move.key and nav.cancel then
+        nav.cancel(move.actor, "move_stopped")
+    end
+end
+
+local function atPoint(actor, point)
+    local x, y, z = U().position(actor)
+    return x ~= nil and math.floor(x) == point.x and math.floor(y) == point.y
+        and z ~= nil and math.abs(z - point.z) <= 0.05
+end
+
+-- Only the actor's ordinary encounter or Folk update drives navigation.
+-- Combat, a conversation and a scene keep their existing priority.
+function Control.updatePerson(actor, snapshot, group)
+    local move = byActor[actor]
+    if not move or not move.people or move.group ~= group or move.disabled then return nil end
+    if snapshot and ((snapshot.threatCount or 0) > 0 or snapshot.humanThreat ~= nil) then return nil end
+    local state = SC.Commands.peek(actor)
+    if not state or state.commandSerial ~= move.serial or SC.Registry.byId(move.id) ~= move.record then return nil end
+    if talking(move) then
+        stopPersonLeg(move)
+        return true, "person_holding"
+    end
+    local point = move.points[move.index]
+    if move.phase == "starting" or atPoint(actor, point) then
+        stopPersonLeg(move)
+        U().stop(actor)
+        return true, "person_holding"
+    end
+    local square = U().gridSquare(point.x, point.y, point.z)
+    if not square then return true, "person_holding" end
+    move.requested = true
+    local okay, status = SC.Navigation.request(actor, square, "walk", {
+        action = "walk_to_square", snapshot = snapshot, orderedFloor = point.z, requireSameSquare = true,
+    })
+    return okay == true, status or "person_holding"
+end
+
 -- Only the add-on's own move is stopped. A newer order has a newer serial.
 local function stopIfOwned(move)
+    if move.people then return stopPersonLeg(move) end
     local commands = SC.Commands
     local state = commands and commands.peek(move.actor)
     if type(state) ~= "table" or state.commandSerial ~= move.serial or state.order ~= "move_to" then return end
@@ -342,6 +454,7 @@ local function issueLeg(move)
     local square = utility.gridSquare(point.x, point.y, point.z)
     if not square then return nil, "not_loaded" end
     if not utility.isSquareFree(square) then return nil, "blocked" end
+    if move.people then return move.held, utility.squareKey(square) end
     local called, accepted, reason = pcall(commands.issue, move.id, "move_to",
         { x = point.x, y = point.y, z = point.z }, localPlayer())
     if not called then return nil, "error" end
@@ -371,6 +484,7 @@ local function reach(move, now, held)
             talk, talkReason = "skipped", "api_unavailable"
         end
     end
+    if byHandle[move.handle] ~= move then return end
     move.talking = talk == "opened" or nil
     if SC.Lifecycle then
         SC.Lifecycle.publishMoveReached(move.owner, move.id, move.handle, move.index, move.round, talk, talkReason)
@@ -378,19 +492,24 @@ local function reach(move, now, held)
 end
 
 local function walk(move, now, actor, state)
-    local decision = SC.Decision
+    local decision = not move.people and SC.Decision
     local arrived, held
     if decision and decision.arrivedMoveSerial then arrived, held = decision.arrivedMoveSerial(actor) end
+    if move.people and atPoint(actor, move.points[move.index]) then
+        stopPersonLeg(move)
+        arrived = move.serial
+    end
     if arrived == move.serial then
         reach(move, now, held or move.serial)
         return
     end
-    if state.commandSerial ~= move.serial or state.order ~= "move_to" then
+    if state.commandSerial ~= move.serial or not move.people and state.order ~= "move_to" then
         return "interrupted", "order_changed"
     end
     local navigation = SC.Navigation
     local route = navigation and navigation.status and navigation.status(actor)
-    if type(route) == "table" and route.phase == "failed" and route.target == move.key then
+    if type(route) == "table" and route.phase == "failed" and route.target == move.key
+        and (not move.people or move.requested and route.action == "walk_to_square") then
         return "failed", "no_path", true
     end
     if now >= move.deadline then return "failed", "move_timed_out", true end
@@ -450,15 +569,41 @@ local function judge(move, now)
     if move.disabled then return "interrupted", "addon_disabled", true end
     local registry, actor = SC.Registry, move.actor
     local record = registry.byId(move.id)
-    if not record or record.actor ~= actor or not registry.isActive(actor, move.id) or U().isDead(actor) then
+    if move.people then
+        local current, entry, group = ownPerson(move.owner, move.id)
+        if current ~= actor or entry ~= move.record or group ~= move.group then
+            return "interrupted", "person_lost", true
+        end
+    elseif not record or record.actor ~= actor or not registry.isActive(actor, move.id) or U().isDead(actor) then
         return "interrupted", "companion_lost"
     end
     local state = SC.Commands.peek(actor)
-    if type(state) ~= "table" then return "interrupted", "companion_lost" end
+    if type(state) ~= "table" then return "interrupted", move.people and "person_lost" or "companion_lost", true end
     local passed = now - move.judgedAt
     move.judgedAt = now
     -- A talk on the way stops the leg's clock.
-    if move.phase == "walking" and SC.Positioning and SC.Positioning.activeConversation(actor) then
+    if move.people then
+        if state.commandSerial ~= move.serial then return "interrupted", "order_changed", true end
+        if talking(move) then
+            stopPersonLeg(move)
+            move.deadline = move.deadline + passed
+            if move.holdUntil then move.holdUntil = move.holdUntil + passed end
+            if move.returnBy then move.returnBy = move.returnBy + passed end
+            return
+        end
+        if move.phase == "holding" and not atPoint(actor, move.points[move.index]) then
+            -- Return from a fight before continuing. A blocked return is
+            -- bounded just like a walk to the original point.
+            move.returnBy = move.returnBy or now + legLimit(actor, move.points[move.index])
+            if now >= move.returnBy then return "failed", "move_timed_out", true end
+            return
+        end
+        move.returnBy = nil
+        if danger(actor, record, true) then
+            if move.phase ~= "holding" and now >= move.deadline then return "failed", "move_timed_out", true end
+            return
+        end
+    elseif move.phase == "walking" and SC.Positioning and SC.Positioning.activeConversation(actor) then
         move.deadline = move.deadline + passed
     end
     -- A stop with no wait goes straight on to the next leg in the same pulse.
@@ -467,7 +612,7 @@ local function judge(move, now)
         if move.phase == "walking" then outcome, reason, stop, waiting = walk(move, now, actor, state)
         elseif move.phase == "holding" then outcome, reason, stop, waiting = hold(move, now, actor, record, state)
         else return start(move, now, actor, record, state) end
-        if outcome or waiting then return outcome, reason, stop end
+        if byHandle[move.handle] ~= move or outcome or waiting then return outcome, reason, stop end
     end
 end
 
@@ -478,6 +623,15 @@ local function finish(move, outcome, reason, stop)
     end
     if byActor[move.actor] == move then byActor[move.actor] = nil end
     byHandle[move.handle] = nil
+    if move.people then
+        byPerson[move.id] = nil
+        if outcome == "arrived" then
+            local point = move.points[move.index]
+            local post = { x = point.x, y = point.y, z = point.z }
+            if move.group then move.group.oddball.movePost = post
+            else move.record.personPost = post end
+        end
+    end
     remember(move, outcome, reason)
     if stop then stopIfOwned(move) end
     if SC.Lifecycle then
@@ -510,16 +664,16 @@ end
 -- Ends the add-on's own active move at once: the status reads interrupted,
 -- the companion stays if the move is still its order, and the callback runs
 -- before this returns.
-function Control.stopMove(owner, handle)
+function Control.stopMove(owner, handle, people)
     local move = type(handle) == "string" and byHandle[handle] or nil
-    if not move or move.owner ~= owner then return false, "move_not_found" end
+    if not move or move.owner ~= owner or move.people ~= (people == true) then return false, "move_not_found" end
     return finish(move, "interrupted", "move_stopped", true)
 end
 
 -- A disabled add-on's moves end on the next pulse; their callbacks never run.
-function Control.dropOwner(owner)
+function Control.dropOwner(owner, people)
     for _, move in ipairs(active) do
-        if move.owner == owner then
+        if move.owner == owner and move.people == (people == true) then
             move.disabled, move.onFinished = true, nil
         end
     end
@@ -527,7 +681,7 @@ end
 
 function Control.reset()
     active, byActor, byHandle = {}, setmetatable({}, { __mode = "k" }), {}
-    journals, prefix, serial = {}, nil, 0
+    journals, peopleJournals, byPerson, prefix = {}, {}, {}, nil
 end
 
 function Control.activeCount()

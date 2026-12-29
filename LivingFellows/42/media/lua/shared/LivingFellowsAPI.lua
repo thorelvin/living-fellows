@@ -422,6 +422,7 @@ local publicCatalog = {
         ["person.left"] = true,
         ["place.entered"] = true,
         ["place.found"] = true,
+        ["place.left"] = true,
         ["quest.dropped"] = true,
         ["relationship.changed"] = true,
         ["scenario.started"] = true,
@@ -810,7 +811,7 @@ end
 
 local function placesHandle(record)
     return {
-        watch = function(area, onEnter) return placesCall(record, "watch", nil, area, onEnter) end,
+        watch = function(area, onEnter, onLeave) return placesCall(record, "watch", nil, area, onEnter, onLeave) end,
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
         inspect = function(point) return placesCall(record, "inspect", nil, point) end,
@@ -915,12 +916,17 @@ local function controlCall(record, name, refused, ...)
     return refused, "api_unavailable"
 end
 
-local function addCompanionControl(companions, record)
-    companions.moveTo = function(id, target, onFinished)
-        return controlCall(record, "moveTo", nil, id, target, onFinished)
+-- The handle fixes the scope. Extra arguments from a caller cannot change it.
+local function addMoves(surface, record, people)
+    surface.moveTo = function(id, target, onFinished)
+        return controlCall(record, "moveTo", nil, id, target, onFinished, people)
     end
-    companions.moveStatus = function(handle) return controlCall(record, "moveStatus", nil, handle) end
-    companions.stopMove = function(handle) return controlCall(record, "stopMove", false, handle) end
+    surface.moveStatus = function(handle) return controlCall(record, "moveStatus", nil, handle, people) end
+    surface.stopMove = function(handle) return controlCall(record, "stopMove", false, handle, people) end
+end
+
+local function addCompanionControl(companions, record)
+    addMoves(companions, record, false)
     companions.order = function(id, name) return controlCall(record, "order", false, id, name) end
     companions.emote = function(id, name) return controlCall(record, "emote", false, id, name) end
     companions.remember = function(id, text) return controlCall(record, "remember", false, id, text) end
@@ -1380,6 +1386,14 @@ function API.addon(definition)
     handle.dialogue = dialogueHandle(record)
     handle.player = playerHandle(record)
     handle.folk.get = function(name) return folkGet(record, name) end
+    handle.folk.setStage = function(name, stage)
+        if SC.ApiFolk then return SC.ApiFolk.setStage(record, name, stage) end
+        return false, "api_unavailable"
+    end
+    handle.folk.leave = function(name)
+        if SC.ApiFolk then return SC.ApiFolk.leave(record, name) end
+        return false, "api_unavailable"
+    end
     handle.groups = {
         define = function(specification) return registerGroup(record, specification) end,
         get = function(name) return groupGet(record, name) end,
@@ -1406,6 +1420,7 @@ function API.addon(definition)
     SC.ApiPersonDefinitions13.install(handle, record)
     SC.ApiWorkDefinitions.install(handle, record)
     addEscorts(handle.people, record)
+    addMoves(handle.people, record, true)
     Definitions.install(record, handle)
     return handle
 end

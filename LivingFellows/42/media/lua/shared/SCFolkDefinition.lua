@@ -74,6 +74,10 @@ local function fitsLegacyText(value, limit, printable)
     return not highSurrogate
 end
 
+function Definition.validStage(value)
+    return fitsLegacyText(value, 64, false)
+end
+
 local function copyList(value, path, limit, minimum, convert)
     if not plain(value) then return reject(path, "must be a dense array") end
     local okay, count, field, rule = Stable.denseArray(value, path, reject, limit, minimum)
@@ -522,7 +526,7 @@ function Definition.choiceResult(value, lines, resolveNote)
     if not fieldsFit(value, resultFields) then return nil, "folk_choice_invalid" end
     local say, stage = value.say, value.stage
     if say ~= nil and (not Stable.isAddonName(say) or not lines or not lines[say]) then return nil, "folk_choice_invalid" end
-    if stage ~= nil and not fitsLegacyText(stage, 64, false) then return nil, "folk_choice_invalid" end
+    if stage ~= nil and not Definition.validStage(stage) then return nil, "folk_choice_invalid" end
     local ask, give
     if value.ask ~= nil then
         local _, path

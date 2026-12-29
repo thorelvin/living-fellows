@@ -57,6 +57,21 @@ When `canRecruit(story)` returns `true`, the encounter can proceed through Livin
 
 `folk.met` queues once when the group is first discovered through contact. `folk.recruited` queues after `companion.recruited` when the recruit joins permanently. Both events include the qualified ID for add-on Folk and `"builtin"` for stock Folk. The recruitment payload also includes the stable `companion` ID. [Folk events](reference.md#folkmet)
 
+## Change the stage or end a visit
+
+After Lynn has appeared, a timer or another encounter can call
+`lf.folk.setStage("lynn", "shop_closed")` even while the player is away.
+Use a nonblank stage of at most 64 UTF-8 bytes. Read the result through
+`lf.folk.get("lynn").stage`. A missing or foreign name returns `folk_not_found`.
+Recruitment, death and permanent departure end your control.
+
+To end the encounter permanently, call `lf.folk.leave("lynn")`. If the answer
+is `folk_busy`, let any conversation, scene, walk, trip, recruitment or trade
+finish. An accepted request survives reload. Lynn can still be visible and
+`active` while she leaves. A second request during departure returns `folk_busy`.
+Wait for `person.left` with reason `addon_leave`, or check for `state = "left"`
+on the saved record. Handle `dead` separately if she dies first.
+
 The encounter's stage is saved with the world. After the add-on is removed, a Folk group awaiting recruitment leaves once the player can no longer see it and any recovery has settled. Permanent recruits stay with the party. Re-enable the add-on with the same ID to register its encounter and restore any separate last-saved add-on data. [Compatibility and saves](compatibility.md)
 
 Run `scripts/Test-Addon.ps1 -AddonRoot <path-to-addon>` against the folder containing `42/mod.info`. Check the report for refused registrations, missing assets and text errors. Test the final choices and recruitment in a cloned save. [Writing companion dialogue](style.md)

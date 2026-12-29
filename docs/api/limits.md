@@ -64,10 +64,11 @@ Shared limits are applied when Living Fellows binds definitions in add-on ID ord
 | Finished spawn requests worldwide | 64 retained results | The oldest finished request is dropped. Named people can still be read by key. |
 | Spawn kit, clothes and body visuals | 20 kit entries, 24 clothing entries, 8 body visuals | An oversized list refuses the request. |
 | Folk kit, line cues and lines per cue | 8 kit entries, 16 cues, 4 lines per cue | An oversized list refuses the definition. |
+| Strange Folk story stage | 64 bytes | Use a nonblank stage. `folk.setStage` refuses an invalid value with `folk_stage_invalid`. |
 | Folk route points and wait per stop | 2 to 16 points, up to 600 seconds per stop | The definition is refused if the route exceeds the limits. |
-| Walks active at once | 32 worldwide | Another move is refused with `companion_busy`. |
+| Walks active at once | 32 worldwide | Companion and story walks share the limit. The next walk returns `companion_busy` or `person_busy`. |
 | Stops per walking route and wait per stop | 16 stops, 600 seconds per stop | The route is refused with `move_invalid`. |
-| Recent walk, scene and clear endings per add-on | 32 for each action | The oldest ending of that action is dropped. |
+| Recent walk, scene and clear endings per add-on | 32 for each action | Companion walks and story walks each have their own history. The oldest ending of that action is dropped. |
 | Scenes active at once, people and beats per scene | 4 active, 4 people and 32 beats per scene | Another active scene is refused with `scene_limit_reached`. An oversized scene is refused with `scene_invalid`. |
 | Wait in a scene beat | 0.5 to 60 seconds when supplied | A wait outside the range refuses the scene. |
 | Escort and standoff endings per kind per add-on and worldwide | 32 of each per add-on, 320 combined worldwide | The oldest ending in the full set is dropped. |

@@ -23,7 +23,7 @@ local ALLOWED_SKIPS = {
 -- Events the run itself must produce.
 local REQUIRED_EVENTS = {
     "game.ready", "companion.recruited", "order.changed", "spawn.finished", "relationship.changed",
-    "inventory.transferred", "move.reached", "move.finished", "escort.finished", "place.entered",
+    "inventory.transferred", "move.reached", "move.finished", "escort.finished", "place.entered", "place.left",
     "clear.finished", "dialogue.closed", "standoff.finished", "quest.dropped", "timer.finished",
 }
 local HANDS_ON = { "lf.dialogue.open", "lf.dialogue topic", "lf.interactions (menu)", "lf.orders (menu)",
@@ -317,8 +317,15 @@ end
 function Probe.assist(SC, B, s, assist, current, player)
     local kind = assist.kind
     if kind == "place" then
-        local area = assist.area
+        local area, proof = assist.area, B.watchProof
         if not assist.out then
+            if not proof or proof.failed or proof.left or proof.entered or proof.leftEvent or proof.enteredEvent
+                or B.placeLeak or B.status("lf.places.watch") ~= "wait" then
+                B.set("lf.places.watch", "fail", "unexpected crossing before the player moved")
+                return "initial watch sample failed"
+            end
+            if current - assist.at < 1500 then return nil end
+            proof.silent = true
             local x, y, z = area.x, area.y, area.z
             for _, offset in ipairs({ { 8, 0 }, { -8, 0 }, { 0, 8 }, { 0, -8 } }) do
                 local square = squareAt(x + offset[1], y + offset[2], z)
@@ -328,14 +335,25 @@ function Probe.assist(SC, B, s, assist, current, player)
                     return nil
                 end
             end
+            B.set("lf.places.watch", "fail", "no free square 8 m out")
             return "no free square 8 m out"
         end
-        if not assist.back and current - assist.outAt > 2500 then
+        if not assist.back and (proof.leftEvent or proof.failed or current - assist.outAt > 8000) then
+            if not proof.leftEvent then
+                proof.failed = true
+                B.set("lf.places.watch", "fail", "no matching place.left before returning")
+            end
             teleport(player, area.x, area.y, area.z)
             assist.back, assist.backAt = true, current
             return nil
         end
         if assist.back and (B.status("lf.places.watch") ~= "wait" or current - assist.backAt > 8000) then
+            if not proof.done and not proof.failed then
+                proof.failed = true
+                B.set("lf.places.watch", "fail", "no matching place.entered after returning")
+            end
+            print("SC_API_BENCH|crossing|silent=" .. tostring(proof.silent) .. "|handle=" .. tostring(proof.handle)
+                .. "|left=" .. B.describe(proof.leftEvent) .. "|entered=" .. B.describe(proof.enteredEvent))
             return "stepped out 8 m and back in: " .. tostring(B.status("lf.places.watch"))
         end
         return nil
@@ -614,6 +632,10 @@ end
 
 function Probe.judge(B, check)
     local passed, failed, skipped = 0, 0, 0
+    local proof = B.watchProof
+    check("api_bench_crossing", proof and proof.silent and proof.done and not proof.failed and not B.placeLeak
+        and proof.leftEvent and proof.enteredEvent and B.status("lf.places.watch") == "pass",
+        "silent start, leave and enter with matching owner events. Foreign delivery " .. tostring(B.placeLeak))
     for _, id in ipairs(B.rows) do
         local case, row = B.cases[id], B.results[id]
         print("SC_API_BENCH|row|" .. string.upper(row.status ~= "" and row.status or "not_run") .. "|" .. id

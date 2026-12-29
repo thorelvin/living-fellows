@@ -98,6 +98,10 @@ local hooks = {
         if fn then Lifecycle.on("place.entered", "api", fn)
         else Lifecycle.off("place.entered", "api") end
     end,
+    ["place.left"] = function(fn)
+        if fn then Lifecycle.on("place.left", "api", fn)
+        else Lifecycle.off("place.left", "api") end
+    end,
     ["place.found"] = function(fn)
         if fn then Lifecycle.on("place.found", "api", fn)
         else Lifecycle.off("place.found", "api") end
@@ -377,7 +381,13 @@ local function copyPlace(source, found)
     end
     local handle = source.handle
     if type(handle) ~= "string" or #handle == 0 or #handle > 64 then return end
-    return { handle = handle, x = x, y = y, z = z }
+    local who = source.who
+    if who == "player" then
+        if source.id ~= nil then return end
+    elseif (who ~= "companion" and who ~= "person") or not id(source.id) then
+        return
+    end
+    return { handle = handle, x = x, y = y, z = z, who = who, id = source.id }
 end
 
 local function copyReached(source)
@@ -405,7 +415,7 @@ local function copyPayload(name, source)
     if name == "inventory.transferred" then return copyTransfer(source) end
     if name == "move.finished" then return copyMove(source) end
     if name == "move.reached" then return copyReached(source) end
-    if name == "place.entered" then return copyPlace(source) end
+    if name == "place.entered" or name == "place.left" then return copyPlace(source) end
     if name == "place.found" then return copyPlace(source, true) end
     if name == "escort.finished" then return copyEscort(source) end
     if name == "scene.finished" then return copyScene(source) end
@@ -473,6 +483,14 @@ local function dropOldest()
         head = head == 1 and capacity or head - 1
         ring[head], count = kept[index], count + 1
     end
+end
+
+-- A watch can resume on another frame. Leave a delivery slice of spare
+-- capacity and never make a callback without an event listener wait for it.
+function Events.canQueuePlace(owner, entering)
+    if count < capacity - frameLimit then return true end
+    local channel = listeners[entering and "place.entered" or "place.left"]
+    return not channel or not channel.byId[owner]
 end
 
 local function push(entry)

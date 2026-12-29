@@ -384,6 +384,110 @@ do
     Factions.reset()
     check(not Factions.retainsActor(saved.id), "world reset drops sleeping faction identities")
     registry[saved.id] = nil
+
+    -- A posted Folk can be far from the house. Hibernate beside the daily
+    -- route, reload, then wake near that tile only after it leaves sight.
+    local home = sleeping.groups["faction-transaction-a"]
+    local homeAnchor = home.house.anchor
+    local post = { x = 303, y = 2, z = 0 }
+    home.archetype = "oddball_resident"
+    home.oddball = { id = "walk.test:member", stage = "met", spawned = true,
+        movePost = post, site = { kind = "resident", anchor = homeAnchor, spawn = homeAnchor } }
+    check(Factions.restore(sleeping), "a posted resident restores independently of the original house")
+    group = Factions.group(home.id)
+    member, saved = group.members[1], group.members[1].snapshot
+    post.z = 32
+    check(not Factions.restore(sleeping) and Factions.group(home.id) == group,
+        "an invalid saved post cannot replace a healthy group")
+    post.z = 0
+    native = actor(saved.id, 2, 2, { recruited = false })
+    local wake = makeSquare(302, 2, 0)
+    native.square, member.hibernated, member.snapshot = wake, false, nil
+    registry[saved.id] = { id = saved.id, actor = native, factionId = group.id, runtime = {} }
+    player.worldX, player.worldY = 2, 2
+    local missing = SC.Oddballs.isMissingAddon
+    SC.Oddballs.isMissingAddon = function() return false end
+    for _ = 1, 12 do f.clock = f.clock + 3000; Factions.pulse(player, f.clock) end
+    check(member.hibernated and group.oddball.site.wake and group.oddball.site.wake.x == 302
+        and group.oddball.movePost.x == 303 and group.house.anchor.x == 2,
+        "the moved resident sleeps by actor distance with a distinct post and wake tile")
+    local carried = assert(Factions.export())
+    check(Factions.restore(carried), "the moved resident survives a cold load")
+    group = Factions.group(home.id)
+    member, saved = group.members[1], group.members[1].snapshot
+    check(Factions._chooseMemberSquareForTests(group, 1) == wake, "the wake uses the actual tile away from home")
+    SC.GameplayUtil.canSee = function() return true end
+    player.worldX, player.worldY = 300, 2
+    local before = initialized
+    for _ = 1, 8 do f.clock = f.clock + 1000; Factions.pulse(player, f.clock) end
+    check(initialized == before and member.hibernated, "a visible relocated wake waits")
+    SC.GameplayUtil.canSee = function() return false end
+    for _ = 1, 8 do f.clock = f.clock + 1000; Factions.pulse(player, f.clock) end
+    check(registry[saved.id] and registry[saved.id].actor.square == wake and finished == 2
+        and not member.hibernated and group.oddball.movePost.x == 303,
+        "a hidden relocated wake restores the same visitor without returning home")
+    -- The first walk may be interrupted before it ever earns a post. A
+    -- detached actor stays subject to the usual distance/visibility checks.
+    -- Preserve only the verified wake tile, including across a cold load.
+    local originalControl, originalRecover = SC.CompanionControl, Actor.recover
+    local gridSquare, senses = SC.GameplayUtil.gridSquare, SC.Senses.snapshot
+    local recoveries, lostTile = 0, makeSquare(307, 2, 0)
+    local live = registry[saved.id]
+    live.factionId, native = group.id, live.actor
+    group.oddball.movePost = nil
+    live.runtime.lastStablePosition = { x = 307, y = 2, z = 0 }
+    native.square = lostTile
+    function native:getCurrentSquare() return nil end
+    SC.Senses.snapshot = function() return { valid = false } end
+    SC.GameplayUtil.gridSquare = function(x, y, z)
+        if x == 307 and y == 2 then return nil end
+        return gridSquare(x, y, z)
+    end
+    Actor.recover = function() recoveries = recoveries + 1; return true end
+    -- Stale native coordinates can still say "home" after the square
+    -- unloads. Neither a departure nor a walk may recover there on that basis.
+    native.worldX, player.worldX = 7, 7
+    check(Factions._chooseMemberSquareForTests(group, 1) ~= nil, "the original recovery square is available")
+    group.oddball.addonLeaving = saved.id
+    check(not Factions.handleMissingSquare(live, player) and recoveries == 0,
+        "a pending departure cannot recover at the house")
+    group.oddball.addonLeaving = nil
+    SC.CompanionControl = { movingPerson = function(subject) return subject == saved.id end }
+    check(not Factions.handleMissingSquare(live, player) and recoveries == 0,
+        "a detached walker still near the player cannot recover at home or hibernate")
+    native.worldX = nil
+    check(Factions.handleMissingSquare(live, player) and recoveries == 0 and member.hibernated
+        and group.oddball.site.wake and group.oddball.site.wake.x == 307 and not group.oddball.movePost,
+        "a distant first walk keeps only the stable wake tile")
+    SC.CompanionControl, Actor.recover = originalControl, originalRecover
+    SC.GameplayUtil.gridSquare, SC.Senses.snapshot = gridSquare, senses
+    local interrupted = assert(Factions.export())
+    local last = interrupted.groups[group.id].oddball.site.wake
+    last.y = 2.5
+    check(not Factions.restore(interrupted) and Factions.group(group.id) == group,
+        "a malformed wake without a completed post cannot load")
+    last.y = 2
+    check(Factions.restore(interrupted), "a first walk can restore with only a wake tile")
+    group = Factions.group(home.id)
+    member, saved = group.members[1], group.members[1].snapshot
+    check(Factions._chooseMemberSquareForTests(group, 1) == lostTile,
+        "an unfinished walk wakes at the saved tile after reload")
+    player.worldX, player.worldY = 305, 2
+    SC.GameplayUtil.canSee = function() return true end
+    before = initialized
+    for _ = 1, 8 do f.clock = f.clock + 1000; Factions.pulse(player, f.clock) end
+    check(initialized == before and member.hibernated and group.oddball.site.wake,
+        "a visible unfinished wake waits without consuming its tile")
+    local captures = 0
+    SC.Persistence.captureRecord = function() captures = captures + 1; return nil, "unexpected_capture" end
+    SC.GameplayUtil.canSee = function() return false end
+    for _ = 1, 8 do f.clock = f.clock + 1000; Factions.pulse(player, f.clock) end
+    check(captures == 0 and registry[saved.id] and registry[saved.id].actor.square == lostTile and finished == 3
+        and not member.hibernated and not group.oddball.site.wake and not group.oddball.movePost,
+        "the interrupted wake consumes its tile without assigning a post")
+    SC.Oddballs.isMissingAddon = missing
+    Factions.reset()
+    registry[saved.id] = nil
     SC.Senses.snapshot, SC.Senses.isCompleteObservation = originalSenses, originalComplete
     Actor.remove, SC.GameplayUtil.canSee = originalRemove, originalCanSee
     player.worldX, player.worldY = originalX, originalY

@@ -51,7 +51,7 @@ SC.Navigation = {
         assert(movementMode == "walk", "a route walks")
         if navRefuse then return false, "no_path" end
         requests[#requests + 1] = { target = target, action = intent.action, arrival = intent.arrivalDistance,
-            engine = intent.engineRoute }
+            engine = intent.engineRoute, exact = intent.requireSameSquare }
         if navArrived then return true, "arrived" end
         return true, "path_searching"
     end,
@@ -429,5 +429,31 @@ local climbing = newStyle({ { x = 52, y = 52, z = 1 }, { x = 60, y = 60, z = 0 }
 local climbActor = {}
 place(climbActor, 52, 52, 0.6)
 check(select(2, step(climbing, climbActor, group)) ~= "folk_route_arrived", "partway up the stairs does not")
+
+-- A completed walk changes the post even if the previous round was
+-- interrupted for less than the route's normal five-second resume gap.
+do
+    local moved = newStyle(nil, { from = 8, to = 18 })
+    local visitor = {}
+    hour = 12
+    place(visitor, 54, 50)
+    step(moved, visitor, group)
+    check(last().target == squares["56:50:0"], "initial daily leg heads to stop two")
+    group.oddball.movePost = { x = 60, y = 57, z = 0 }
+    place(visitor, 60, 57)
+    step(moved, visitor, group)
+    check(last().target == squares["56:56:0"], "a short assignment restarts at the nearest authored stop")
+    hour = 22
+    place(visitor, 55, 50)
+    step(moved, visitor, group)
+    check(last().target == squares["60:57:0"] and last().action == "faction_home" and home.x == 50,
+        "off duty returns to the completed post without moving the old home")
+    local calls = #requests
+    place(visitor, 59, 57)
+    step(moved, visitor, group)
+    check(#requests == calls + 1 and last().target == squares["60:57:0"] and last().exact and last().engine,
+        "next to the new post still means one more step on the route pathfinder")
+    group.oddball.movePost = nil
+end
 
 SC_TEST_REPORT = "FOLK_ROUTE_PASS checks=" .. passed

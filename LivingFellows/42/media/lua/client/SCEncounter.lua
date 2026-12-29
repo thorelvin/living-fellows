@@ -3894,6 +3894,14 @@ local function neutralUpdate(actor, player, rootRuntime, snapshot, state)
     end
     if player and playerDistance > (utility.config("encounterDespawnRadius"))
         and not playerCanSee and not debugProtected then
+        -- A directed visitor can be far from the player while defending
+        -- itself. Its own departure policy still owns removal.
+        local control, id = SC.CompanionControl, utility.idOf(actor)
+        local record = id and SC.Registry and SC.Registry.byId(id)
+        if record and (record.personPost or control and control.movingPerson and control.movingPerson(id)) then
+            return seekCover(actor, snapshot, snapshot and (snapshot.immediateCount or 0) > 0
+                and "retreat" or "seek_cover")
+        end
         local debugDescription = debugActor and type(spawnService.debugDescription) == "function"
             and spawnService.debugDescription(actor, player) or nil
         local actorService = SC.Actor
@@ -4014,6 +4022,10 @@ function Encounter.update(actor, player, runtime)
         if SC.BanditCaptivity and SC.BanditCaptivity.walkAway then
             return SC.BanditCaptivity.walkAway(actor, player, "person_leave")
         end
+    end
+    if SC.CompanionControl and SC.CompanionControl.updatePerson then
+        local moving, reason = SC.CompanionControl.updatePerson(actor, snapshot)
+        if moving ~= nil then return moving, reason end
     end
     if SC.People and SC.People.holdNeutral then
         local holding, reason = SC.People.holdNeutral(actor, commands, snapshot)

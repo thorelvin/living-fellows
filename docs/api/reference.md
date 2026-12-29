@@ -1002,6 +1002,68 @@ Final when the call returns.
 
 Snapshot at the time of the call. The saved story stage and terminal state are readable when the definition is present.
 
+### `lf.folk.leave`
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `folk_not_found`
+- `folk_unavailable`
+- `folk_busy`
+
+**Detail**
+
+Request permanent departure for your active, unrecruited Strange Folk character from any distance. Wait for a busy character to finish their current interaction or trip. A repeat request while leaving returns folk_busy.
+
+**When it answers**
+
+Starts now. Reports on a later update. The character leaves when unseen. Watch person.left for addon_leave.
+
+**How long it lasts**
+
+Saved with the world. The pending request survives loading. The final state and stage remain readable with lf.folk.get.
+
+### `lf.folk.setStage`
+
+**Arguments**
+
+- `name:Name`
+- `stage:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `folk_not_found`
+- `folk_stage_invalid`
+- `folk_unavailable`
+- `folk_busy`
+
+**Detail**
+
+Change the story stage of your own active Strange Folk character after their first appearance. They can be away from the player. Use a nonempty stage of at most 64 bytes. Recruitment, death and departure end control.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Saved with the world. Read the stage with lf.folk.get.
+
 ### `lf.groups.checkSite`
 
 **Arguments**
@@ -1671,6 +1733,73 @@ Starts now. Reports on a later update. The stranger leaves when unseen. Read per
 
 Saved with the world. Departure is saved with the person.
 
+### `lf.people.moveStatus`
+
+**Arguments**
+
+- `handle:string`
+
+**Returns**
+
+- `outcome:MoveOutcome|nil`
+- `reason?:string`
+- `point?:number`
+- `round?:number`
+
+**Reasons**
+
+- `api_unavailable`
+- `move_not_found`
+
+**Detail**
+
+Point and round start at one. An ended walk can report order_changed, person_lost, addon_disabled, move_stopped, no_path or move_timed_out. Companion handles belong to a separate list.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Pending move or one of the last 32 session endings.
+
+### `lf.people.moveTo`
+
+**Arguments**
+
+- `id:string`
+- `target:ExactMapPoint|CompanionRoute`
+- `onFinished?:function(MoveFinished)`
+
+**Returns**
+
+- `handle:string|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `person_not_found`
+- `person_unavailable`
+- `move_invalid`
+- `person_busy`
+- `danger_nearby`
+- `destination_invalid`
+- `move_refused`
+
+**Detail**
+
+Send one of your loaded, unrecruited strangers or Strange Folk to a point or along a route. They pause for conversations and can defend themselves. A completed route leaves them at its final destination. Daily routes start from there.
+
+**When it answers**
+
+Starts now. Reports on a later update. About once per second. Read the callback, move.finished or moveStatus.
+
+**How long it lasts**
+
+Session only. A completed destination is saved with the world. Start an interrupted walk again after loading.
+
 ### `lf.people.playScene`
 
 **Arguments**
@@ -1967,6 +2096,34 @@ The finish callback runs before the call returns. escort.finished is queued for 
 **How long it lasts**
 
 Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
+
+### `lf.people.stopMove`
+
+**Arguments**
+
+- `handle:string`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `move_not_found`
+
+**Detail**
+
+Stop a walk that your add-on started for this person. Stopping does not save an unfinished destination.
+
+**When it answers**
+
+The finish callback runs before the call returns. move.finished is queued for later delivery.
+
+**How long it lasts**
+
+Session only. The last 32 endings are readable.
 
 ### `lf.people.stopScene`
 
@@ -2371,6 +2528,7 @@ Session only. Removes the watch for the rest of the session.
 
 - `area:WatchCircle|WatchBox`
 - `onEnter?:function(PlaceEntered)`
+- `onLeave?:function(PlaceLeft)`
 
 **Returns**
 
@@ -2386,11 +2544,11 @@ Session only. Removes the watch for the rest of the session.
 
 **Detail**
 
-Watches the local player enter from outside. Starting inside waits for the next entry. Each add-on can watch 64 places.
+Watch the player, companions or your own strangers and Strange Folk. An escort counts as one of your people. First observations are silent. Loading, death and disappearance do not count as crossings. Up to 64 watches per add-on.
 
 **When it answers**
 
-Starts now. Reports on a later update. Enters on a check about once a second via the callback and place.entered.
+Starts now. Reports on a later update. Checks about once a second. Confirmed crossings reach the matching callback and place.entered or place.left.
 
 **How long it lasts**
 
@@ -3641,6 +3799,8 @@ A placed Folk waits for the player to approach its loaded home, then looks for a
 
 - `define` — function
 - `get` — function
+- `leave` — function
+- `setStage` — function
 
 ### `FolkLines`
 
@@ -4197,12 +4357,19 @@ Context holds the menu location and at for a ground target. Define up to four or
 - `find` — function
 - `get` — function
 - `leave` — function
+- `moveStatus` — function
+- `moveTo` — function
+- `playScene` — function
+- `say` — function
+- `sceneStatus` — function
 - `setCanRecruit` — function
 - `spawn` — function
 - `spawnStatus` — function
 - `standoff` — function
 - `standoffStatus` — function
 - `stopEscort` — function
+- `stopMove` — function
+- `stopScene` — function
 - `stopStandoff` — function
 
 ### `PersonAppearance`
@@ -4329,13 +4496,15 @@ A loaded ranged weapon receives a full native magazine or tube and a chambered r
 **Fields**
 
 - `handle` — string, owner-scoped handle
+- `id` — stable person ID, omitted for the player
+- `who` — player, companion or person
 - `x` — whole map x coordinate
 - `y` — whole map y coordinate
 - `z` — whole map level
 
 **Detail**
 
-Reports entry to a watched area.
+The observed position just inside the watched area.
 
 ### `PlaceHandle`
 
@@ -4365,6 +4534,21 @@ Reports entry to a watched area.
 - `fire_station`
 - `building`
 - `outdoors`
+
+### `PlaceLeft`
+
+**Fields**
+
+- `handle` — string, owner-scoped handle
+- `id` — stable person ID, omitted for the player
+- `who` — player, companion or person
+- `x` — whole map x coordinate
+- `y` — whole map y coordinate
+- `z` — whole map level
+
+**Detail**
+
+The observed position just outside the watched area.
 
 ### `PlacePreparation`
 
@@ -4944,6 +5128,7 @@ Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The per
 
 **Fields**
 
+- `who` — optional player (default), companions or people
 - `x1` — whole first x coordinate
 - `x2` — whole last x coordinate, at most 200 more than x1
 - `y1` — whole first y coordinate
@@ -4955,6 +5140,7 @@ Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The per
 **Fields**
 
 - `radius` — metres from 1 to 100, measured from the square centre
+- `who` — optional player (default), companions or people
 - `x` — whole map coordinate from -1000000 to 1000000
 - `y` — whole map coordinate from -1000000 to 1000000
 - `z` — optional map level, omit for all floors
@@ -6072,7 +6258,7 @@ Reports the first reading of a note in this world. Use notes.readAt to recover a
 - `at` — real-time milliseconds
 - `id` — exact person ID
 - `key` — optional local Name
-- `reason` — stay_ended or addon_missing
+- `reason` — stay_ended, addon_missing, addon_leave, captured or departed
 - `source` — creating add-on ID
 
 ### `place.entered`
@@ -6083,10 +6269,18 @@ Reports the first reading of a note in this world. Use notes.readAt to recover a
 - `x`
 - `y`
 - `z`
+- `who`
+- `id`
+
+**Optional**
+
+- `id`
 
 **Fields**
 
 - `handle` — string, owner-scoped handle
+- `id` — stable person ID, omitted for the player
+- `who` — player, companion or person
 - `x` — whole map x coordinate
 - `y` — whole map y coordinate
 - `z` — whole map level
@@ -6097,7 +6291,7 @@ Reports the first reading of a note in this world. Use notes.readAt to recover a
 
 **Detail**
 
-Reports entry to a watched area.
+The observed position just inside the watched area.
 
 ### `place.found`
 
@@ -6124,6 +6318,38 @@ Reports entry to a watched area.
 **Detail**
 
 Reports the first sighting within six metres of a prepared note, item or body square, including the saved square of a body omitted in a world without zombies. Blood squares count when there are no note, item or body squares to find. It is checked about once a second. Read places.prepareStatus after a missed event or reload.
+
+### `place.left`
+
+**Payload**
+
+- `handle`
+- `x`
+- `y`
+- `z`
+- `who`
+- `id`
+
+**Optional**
+
+- `id`
+
+**Fields**
+
+- `handle` — string, owner-scoped handle
+- `id` — stable person ID, omitted for the player
+- `who` — player, companion or person
+- `x` — whole map x coordinate
+- `y` — whole map y coordinate
+- `z` — whole map level
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+The observed position just outside the watched area.
 
 ### `quest.dropped`
 

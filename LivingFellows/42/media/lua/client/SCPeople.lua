@@ -657,15 +657,16 @@ function People.holdNeutral(actor, commands, snapshot)
     local utility, id = U(), SC.Registry.idOf(actor)
     local record = id and SC.Registry.byId(id)
     local strangers = SC.PeopleStrangers
-    if not record or record.actor ~= actor or not strangers or not strangers.is(record)
-        or type(commands) ~= "table" or commands.order ~= "stay" or type(commands.anchor) ~= "table" then
-        return nil
-    end
+    if not record or record.actor ~= actor or not strangers or not strangers.is(record) then return nil end
+    local anchor = record.personPost or (type(commands) == "table" and commands.order == "stay" and commands.anchor)
+    if type(anchor) ~= "table" then return nil end
     if snapshot and ((snapshot.threatCount or 0) > 0 or snapshot.humanThreat ~= nil) then return nil end
-    local anchor = commands.anchor
     local x, y, z = tonumber(anchor.x), tonumber(anchor.y), tonumber(anchor.z) or 0
     local square = x and y and utility.gridSquare(math.floor(x), math.floor(y), math.floor(z))
-    if not square then return nil end
+    if not square then
+        if record.personPost then return true, "person_holding" end
+        return nil
+    end
     if utility.sameSquare(utility.squareOf(actor), square) then
         utility.stop(actor)
         return true, "person_holding"
@@ -673,6 +674,7 @@ function People.holdNeutral(actor, commands, snapshot)
     if not SC.Navigation or not SC.Navigation.request then return nil end
     local okay, status = SC.Navigation.request(actor, square, "walk", {
         action = "walk_to_square", snapshot = snapshot, orderedFloor = math.floor(z),
+        requireSameSquare = record.personPost ~= nil or nil,
     })
     return okay == true, status or "person_returning"
 end

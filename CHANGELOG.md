@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.498 - Story walks and watched places
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Story authors can send their own strangers and Strange Folk on walks. They pause to talk, can defend themselves and keep their last completed destination after a reload.
+- Add-ons can change a Strange Folk character's story stage after they appear, even from a distance. A requested departure waits until the character is out of sight.
+- A story can notice the player, companions or its own people entering or leaving a place. Loading a save, losing sight of someone or a death never counts as crossing a boundary.
+
 ## 0.27.497 - Story timers and household conversations
 
 Bridge protocol 42.22-isocompanion-41.

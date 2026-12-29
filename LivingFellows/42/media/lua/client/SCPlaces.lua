@@ -1,8 +1,7 @@
 -- SPDX-License-Identifier: MIT
--- Places for add-ons: watched spots that call back when the player steps in
--- from outside, and a spot described in words from the map's street data and
--- the rooms of the building there. Watches last one session and are never
--- saved; add-ons set them again when the game is ready.
+-- Places for add-ons: confirmed crossings and a spot described in words
+-- from streets and rooms. Watches last one session. Add-ons set them
+-- again when the game is ready.
 
 local SC = LivingFellows
 local Places = {}
@@ -13,7 +12,8 @@ local WATCHES_PER_OWNER, RADIUS_MAX, SIDE_MAX = 64, 100, 200
 local NEAR_STREET_M = 20
 local CACHE_LIMIT = 128
 local rules = {
-    area = "must be a plain table: x, y and radius, or x1, y1, x2 and y2, with an optional z",
+    area = "must be a plain table: x, y and radius, or x1, y1, x2 and y2, with optional z and who",
+    who = "must be player, companions or people",
     coordinate = "must be a whole map coordinate",
     level = "must be a whole map level from -32 to 31",
     radius = "must be a number of meters from 1 to 100",
@@ -35,6 +35,7 @@ local DIRECTIONS = {
 }
 
 local watches, byHandle, counts = {}, {}, {}
+local scopes, pending = {}, nil
 local prefix, serial = nil, 0
 local cache, cacheOrder = {}, {}
 
@@ -59,10 +60,13 @@ local function checkArea(area)
     if not plain(area) then return nil, "area", rules.area end
     local circle = area.radius ~= nil
     for key in pairs(area) do
-        local allowed = key == "z"
+        local allowed = key == "z" or key == "who"
             or circle and (key == "x" or key == "y" or key == "radius")
             or not circle and (key == "x1" or key == "y1" or key == "x2" or key == "y2")
         if not allowed then return nil, "area", rules.area end
+    end
+    if area.who ~= nil and area.who ~= "player" and area.who ~= "companions" and area.who ~= "people" then
+        return nil, "area.who", rules.who
     end
     if area.z ~= nil and not whole(area.z, -32, 31) then return nil, "area.z", rules.level end
     if circle then
@@ -91,37 +95,100 @@ local function inside(area, x, y, z)
     return x >= area.x1 and x < area.x2 + 1 and y >= area.y1 and y < area.y2 + 1
 end
 
-local function playerPosition()
-    local player = localPlayer()
-    if not player or U().isDead(player) then return nil end
-    return U().position(player)
+local function wake(on)
+    local scheduler = SC.Scheduler
+    if scheduler and scheduler.setEnabled then scheduler.setEnabled("place-watches", on) end
 end
 
--- A watch set while the player is already inside fires the next time they enter.
-function Places.watch(owner, area, onEnter)
+-- Keep the unrounded position for the shape test. A missing square or
+-- unreadable level is a gap in observation, never a move to ground level.
+local function observe(list, actor, who, id)
+    local u = U()
+    if not actor or u.isDead(actor) then return end
+    if (id or u.hasMethod(actor, "getSquare") or u.hasMethod(actor, "getCurrentSquare"))
+        and not u.squareOf(actor) then return end
+    local x, y, z
+    if type(actor) == "table" and actor.x ~= nil then
+        x, y, z = actor.x, actor.y, actor.z
+    else
+        x = u.call(actor, "getX")
+        y = u.call(actor, "getY")
+        z = u.call(actor, "getZ")
+    end
+    local finite = SC.StableValue.isFinite
+    if not finite(x) or not finite(y) or not finite(z) or math.abs(math.floor(x)) > 1000000
+        or math.abs(math.floor(y)) > 1000000 or z < -32 or z >= 32 then return end
+    local point = { actor = actor, who = who, id = id, x = x, y = y, z = z }
+    list[#list + 1] = point
+    list[id or "player"] = point
+end
+
+local function personScope(owner)
+    if type(owner) == "string" then return "people:" .. owner end
+end
+
+-- Escorts retain their original owner while temporarily recruited. A
+-- household or bandit can have an add-on source without being Strange Folk.
+local function scopeOf(record)
+    if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
+        return personScope(record.source)
+    end
+    if record.recruited == true then return "companions" end
+    local strangers = SC.PeopleStrangers
+    if not strangers or record.recruited ~= false then return nil end
+    local owner, folk = strangers.source(record)
+    if folk then
+        if strangers.folkOwner(folk) == owner then return personScope(owner) end
+    elseif strangers.is(record) then
+        return personScope(owner)
+    end
+end
+
+-- Seed the player immediately. Multiple people watches share their first
+-- scheduled observation instead of scanning the roster during registration.
+function Places.watch(owner, area, onEnter, onLeave, canQueue)
     local copy, path, rule = checkArea(area)
     if not copy then return nil, "place_invalid", path, rule end
     if onEnter ~= nil and type(onEnter) ~= "function" then
         return nil, "place_invalid", "onEnter", "must be a function"
     end
+    if onLeave ~= nil and type(onLeave) ~= "function" then
+        return nil, "place_invalid", "onLeave", "must be a function"
+    end
     if (counts[owner] or 0) >= WATCHES_PER_OWNER then return nil, "watch_limit_reached" end
     if not prefix then prefix = "lf-place:" .. tostring(math.floor(U().nowMs())) .. ":" end
     serial = serial + 1
     local handle = prefix .. tostring(serial)
-    local x, y, z = playerPosition()
-    local watch = { handle = handle, owner = owner, area = copy, onEnter = onEnter,
-        inside = x ~= nil and inside(copy, x, y, z or 0) }
+    local scope = area.who == "people" and personScope(owner) or area.who or "player"
+    local watch = { handle = handle, owner = owner, area = copy, scope = scope,
+        onEnter = onEnter, onLeave = onLeave, canQueue = canQueue, previous = {} }
+    if scope == "player" then observe(watch.previous, localPlayer(), "player") end
+    scopes[scope] = (scopes[scope] or 0) + 1
     watches[#watches + 1] = watch
     byHandle[handle] = watch
     counts[owner] = (counts[owner] or 0) + 1
+    if #watches == 1 then wake(true) end
     return handle
 end
 
 local function drop(index, watch)
+    -- A callback can remove itself or a later watch mid-pass. Preserve
+    -- iteration order only when the live list is about to shift.
+    if pending and pending.watches == watches then
+        local copy = {}
+        for i, entry in ipairs(watches) do copy[i] = entry end
+        watches = copy
+    end
     table.remove(watches, index)
+    scopes[watch.scope] = scopes[watch.scope] - 1
+    if scopes[watch.scope] == 0 then scopes[watch.scope] = nil end
     byHandle[watch.handle] = nil
     counts[watch.owner] = (counts[watch.owner] or 1) - 1
     if counts[watch.owner] <= 0 then counts[watch.owner] = nil end
+    if #watches == 0 then
+        pending = nil
+        wake(false)
+    end
 end
 
 function Places.unwatch(owner, handle)
@@ -136,28 +203,83 @@ function Places.unwatch(owner, handle)
     return false, "watch_not_found"
 end
 
--- Runs on the existing one-second services slice. Every watch is a few
--- arithmetic checks; callbacks run after all of them, so a callback that
--- watches or unwatches cannot skip another watch.
-function Places.pulse()
-    if #watches == 0 then return true end
-    local x, y, z = playerPosition()
-    if x == nil then return true end
-    z = z or 0
-    local entered = {}
-    for _, watch in ipairs(watches) do
-        local now = inside(watch.area, x, y, z)
-        if now and not watch.inside then entered[#entered + 1] = watch end
-        watch.inside = now
+local function beginPass()
+    local groups = {}
+    if scopes.player then
+        groups.player = {}
+        observe(groups.player, localPlayer(), "player")
     end
-    local px, py, pz = math.floor(x), math.floor(y), math.floor(z)
-    for _, watch in ipairs(entered) do
-        if byHandle[watch.handle] == watch then
-            if SC.Lifecycle then SC.Lifecycle.publishPlaceEntered(watch.owner, watch.handle, px, py, pz) end
-            if watch.onEnter then pcall(watch.onEnter, { handle = watch.handle, x = px, y = py, z = pz }) end
+    local roster
+    if #watches > (scopes.player or 0) then roster = SC.Registry.snapshot() end
+    return { watches = watches, last = #watches, groups = groups, roster = roster,
+        record = 1, watch = 1, point = 1 }
+end
+
+local function sample(groups, record)
+    if not record.actor or record.runtime and record.runtime.removalPending
+        or not SC.Registry.isActive(record.actor, record.id) then return end
+    local scope = scopeOf(record)
+    if not scope or not scopes[scope] then return end
+    local list = groups[scope] or {}
+    groups[scope] = list
+    observe(list, record.actor, scope == "companions" and "companion" or "person", record.id)
+end
+
+local function report(watch, point, entering)
+    local x, y, z = math.floor(point.x), math.floor(point.y), math.floor(point.z)
+    local callback = watch.onLeave
+    if entering then
+        if SC.Lifecycle then
+            SC.Lifecycle.publishPlaceEntered(watch.owner, watch.handle, x, y, z, point.who, point.id)
+        end
+        callback = watch.onEnter
+    elseif SC.Lifecycle then
+        SC.Lifecycle.publishPlaceLeft(watch.owner, watch.handle, x, y, z, point.who, point.id)
+    end
+    if callback then
+        pcall(callback, { handle = watch.handle, x = x, y = y, z = z, who = point.who, id = point.id })
+    end
+end
+
+-- Sample each actor once before any callbacks. For a burst keep the cursor
+-- and shared observations, never a second queue of every matching pair.
+local empty = {}
+function Places.pulse(_, budget)
+    if #watches == 0 then return true end
+    if budget and budget() <= 0 then return true, nil, true end
+    pending = pending or beginPass()
+    local pass, sent = pending, 0
+    for step = 1, 128 do
+        if pending ~= pass then return true end
+        if sent == 16 or step > 1 and budget and budget() <= 0 then break end
+        local record = pass.roster and pass.roster[pass.record]
+        if record then
+            sample(pass.groups, record)
+            pass.record = pass.record + 1
+        elseif pass.watch > pass.last then
+            pending = nil
+            return true
+        else
+            local watch = pass.watches[pass.watch]
+            local points = pass.groups[watch.scope] or empty
+            local point = points[pass.point]
+            if not point or byHandle[watch.handle] ~= watch then
+                watch.previous = points
+                pass.watch, pass.point = pass.watch + 1, 1
+            else
+                local prior = watch.previous[point.id or "player"]
+                local entering = inside(watch.area, point.x, point.y, point.z)
+                if prior and prior.actor == point.actor
+                    and entering ~= inside(watch.area, prior.x, prior.y, prior.z) then
+                    if watch.canQueue and not watch.canQueue(watch.owner, entering) then break end
+                    sent = sent + 1
+                    report(watch, point, entering)
+                end
+                pass.point = pass.point + 1
+            end
         end
     end
-    return true
+    return true, nil, true
 end
 
 -- A disabled add-on's watches end at once.
@@ -284,7 +406,8 @@ end
 
 function Places.reset()
     watches, byHandle, counts = {}, {}, {}
-    prefix, serial = nil, 0
+    scopes, pending, prefix = {}, nil, nil
+    wake(false)
     cache, cacheOrder = {}, {}
 end
 

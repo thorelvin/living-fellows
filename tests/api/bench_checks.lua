@@ -38,11 +38,13 @@ local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.apiAsked == "1.0" and SC.API.version == "1.0" and SC.API.supports(B.apiAsked),
     "the bench did not register for API 1.0")
-check(#B.rows == 128 and B.cases["lf.groups.invite"].loadRow
+check(#B.rows == 134 and #B.eventOrder == 30 and B.cases["lf.groups.invite"].loadRow
     and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
-    "expected 128 bench rows including invitations and both definition status checks")
+    "expected 134 bench rows including all 30 event rows, invitations and both definition status checks")
 for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
-    "lf.people.stopScene", "lf.companions.remember", "event scene.finished" }) do
+    "lf.people.stopScene", "lf.companions.remember", "event scene.finished", "lf.people.moveTo",
+    "lf.people.moveStatus", "lf.people.stopMove", "lf.folk.setStage", "lf.folk.leave",
+    "event place.entered", "event place.left" }) do
     check(B.cases[id] ~= nil, "story bench row missing: " .. id)
 end
 check(B.lf.isActive() and B.lf2.isActive(), "a bench handle is not active")
@@ -121,7 +123,7 @@ for _, id in ipairs(B.rows) do
         passed = passed + 1
     end
 end
-check(passed == 42, "expected all 42 load rows, got " .. passed)
+check(passed == 44, "expected all 44 load rows, got " .. passed)
 
 -- The kit runs no game clock. Drive the three world-time rows and the real
 -- event scheduler across the deadline, then restore the kit clock.
@@ -151,6 +153,64 @@ do
     check(alarm.count == 1 and not alarm.bad and B.saved.alarmDue == nil,
         "unexpected timer delivery after cancellation or completion")
     getGameTime = gameTime
+end
+
+-- Use the real bench row and queued events. The kit supplies only the player
+-- position. It checks non-player shapes separately without reporting sightings.
+do
+    local original = getSpecificPlayer
+    local player = { x = 11.5, y = 14.5, z = 0 }
+    function player:isDead() return false end
+    function player:getX() return self.x end
+    function player:getY() return self.y end
+    function player:getZ() return self.z end
+    getSpecificPlayer = function() return player end
+    local function pulse()
+        SC.Places.pulse(getTimestampMs())
+        SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
+    end
+    check(B.runOne("lf.places.watch"), "could not queue the player watch")
+    B.onTick()
+    local proof = B.watchProof
+    pulse()
+    check(proof and not proof.left and not proof.entered and not B.events["place.left"]
+        and not B.events["place.entered"] and B.status("lf.places.watch") == "wait", "starting inside was not silent")
+    player.x = 19.5
+    pulse()
+    check(proof.left and proof.leftEvent and proof.leftEvent.x == 19 and not proof.entered
+        and B.status("lf.places.watch") == "wait", "the leave callback and event must precede entry")
+    player.x = 11.5
+    pulse()
+    check(proof.done and proof.entered and proof.enteredEvent.x == 11 and not B.placeLeak
+        and B.status("lf.places.watch") == "pass", "missing matched owner crossings")
+    check(B.runOne("lf.places.unwatch"), "could not queue unwatch")
+    B.onTick()
+    player.x = 22.5
+    pulse()
+    check(B.status("lf.places.unwatch") == "pass" and B.events["place.left"].count == 1
+        and B.events["place.entered"].count == 1, "cancelled watch reported another crossing")
+    getSpecificPlayer = original
+
+    for _, name in ipairs({ "place.entered", "place.left" }) do
+        local payload = { handle = proof.handle, x = 20, y = 14, z = 0, id = "sc-123", who = "person" }
+        check(not B.placeProblem(name, payload), name .. " rejected a person")
+        payload.who = "companion"
+        check(not B.placeProblem(name, payload), name .. " rejected a companion")
+        payload.who = "player"
+        check(B.placeProblem(name, payload), name .. " accepted a player with a person id")
+        payload.who, payload.id = "companion", nil
+        check(B.placeProblem(name, payload), name .. " accepted a companion without an id")
+        payload.who = "person"
+        check(B.placeProblem(name, payload), name .. " accepted a person without an id")
+        payload.who = "people"
+        check(B.placeProblem(name, payload), name .. " accepted a plural scope in the payload")
+    end
+    local move, reason = B.lf.people.moveTo("sc-missing", { x = 11, y = 14, z = 0 })
+    check(not move and reason == "person_not_found", "missing stranger admitted")
+    local status, absent = B.lf.people.moveStatus("lf-move:0:0")
+    check(not status and absent == "move_not_found", "unknown stranger move found")
+    local stopped, why = B.lf.people.stopMove("lf-move:0:0")
+    check(stopped == false and why == "move_not_found", "unknown stranger move stopped")
 end
 
 local benchEntry = B.lf.quests.get("bench-entry")

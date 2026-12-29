@@ -47,6 +47,12 @@ record("events.on:unknown", lf.events.on("no.such.event", function() end))
 record("events.on:callback", lf.events.on("game.ready", 5))
 if lf2 then
     record("events.on2:order.changed", lf2.events.on("order.changed", function() B.heard2 = true end))
+    for _, name in ipairs({ "place.entered", "place.left" }) do
+        record("events.on2:" .. name, lf2.events.on(name, function()
+            B.placeLeak = name
+            B.set("lf.places.watch", "fail", name .. " reached the second add-on")
+        end))
+    end
 end
 
 -- Tasks -----------------------------------------------------------------

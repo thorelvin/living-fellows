@@ -2,6 +2,8 @@
 
 Use `lf.places.describe` when your add-on needs words for a spot. The result's `text` can be absent outdoors when street details are unavailable. Use `lf.places.watch` to notice the player entering a circle or box on the chosen floor. If a watch starts with the player inside, it waits for them to leave and enter again. Recreate watches after reload. Record important visits in `onEnter`, which runs separately from the queued `place.entered` event.
 
+For an exit, pass `onLeave` as the third argument or listen for `place.left`. You can also [watch companions or your story characters](../api/places.md#watch-an-entrance-or-exit). If a character dies or the area unloads, the watch stays silent.
+
 ## Make an arrival safer
 
 Use `lf.places.clear` for a small arrival area. Clearing is best effort. Living Fellows leaves zombies the player can see or that are chasing. Read the result and make the story work if the player finds the place unsafe.

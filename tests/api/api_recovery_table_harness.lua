@@ -151,6 +151,30 @@ case("companions.moveTo", function()
     command.order = "follow"
 end)
 
+-- | `people.moveTo` | Handle | `move.finished` and optional callback. | `people.moveStatus(handle)` | The last completed destination stays. Walks, handles and callbacks end at reload. |
+case("people.moveTo", function()
+    local visitor = person("sc-recovery-visitor", owner, "visitor")
+    local function start(x)
+        local handle = assert(lf.people.moveTo(visitor.id, { x = x, y = 0, z = 0 }))
+        assert(lf.people.moveStatus(handle) == "pending")
+        local outcome, why = lf.companions.moveStatus(handle)
+        assert(not outcome and why == "move_not_found")
+        return handle
+    end
+    local done = start(3)
+    visitor.actor.square = U.gridSquare(3, 0, 0)
+    Move.pulse()
+    assert(lf.people.moveStatus(done) == "arrived")
+    local pending = start(4)
+    Move.reset()
+    for _, handle in ipairs({ done, pending }) do
+        local state, reason = lf.people.moveStatus(handle)
+        assert(state == nil and reason == "move_not_found")
+    end
+    local post = visitor.personPost
+    assert(post and post.x == 3 and post.y == 0 and post.z == 0)
+end)
+
 -- | `people.playScene` | Handle | `scene.finished` and optional callback. | `people.sceneStatus(handle)` | Session only, including recent endings. |
 case("people.playScene", function()
     local function start()
@@ -414,6 +438,6 @@ case("groups.place", function()
     assert(not accepted and reason == "group_already_created")
 end)
 
-assert(checks == 11, "each recovery row ran")
+assert(checks == 12, "each recovery row ran")
 SC_TEST_REPORT = "API_RECOVERY_TABLE_PASS cases=" .. tostring(checks)
 end

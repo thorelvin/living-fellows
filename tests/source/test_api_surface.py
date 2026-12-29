@@ -33,7 +33,7 @@ REFUSAL = re.compile(
 # Outcomes a call can report alongside ordinary registration and validation refusals.
 ACTION_REASONS = frozenset("""
 building_too_large clear_busy companion_busy companion_too_far danger_nearby dialogue_busy
-emote_refused escort_refused exchange_busy exchange_failed group_already_created home_burned
+emote_refused escort_refused exchange_busy exchange_failed folk_busy group_already_created home_burned
 home_claimed home_in_camp home_no_clear_square home_protected home_safehouse inventory_full
 items_missing move_refused not_in_building note_not_ready nothing_to_protect order_refused
 pending person_busy person_too_far place_claimed place_in_camp place_protected place_safehouse

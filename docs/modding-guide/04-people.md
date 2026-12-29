@@ -6,7 +6,7 @@ A **companion** has joined the player's party. Read their current state with `lf
 
 Use `lf.people.spawn` for a stranger your add-on requests while the game is running. Give the person a stable key such as `courier`. The call returns a request number when it accepts the arrival. Pass that number to `lf.people.spawnStatus` for the outcome. `lf.people.find(key)` can return the person's ID while the request is pending. Check `lf.people.get(id)` for a current person, and plan for the saved fates `died` and `left`.
 
-**Strange Folk** are encounters defined before the save loads. Living Fellows handles when they appear, how their menu choices work and whether they can join. Use a placed Folk definition if the person belongs at a particular home. Check `lf.folk.get(name)` to tell a waiting encounter from one that already ended.
+**Strange Folk** are encounters defined before the save loads. Living Fellows handles when they appear, how their menu choices work and whether they can join. Use a placed Folk definition if the person belongs at a particular home. Check `lf.folk.get(name)` to tell a waiting encounter from one that already ended. You can [change their stage or arrange their departure](../api/strange-folk.md#change-the-stage-or-end-a-visit) from a distance.
 
 Start with one person and decide how the player can leave the meeting. Then decide whether the person can join. Use [Bringing people into Living Fellows](../api/people.md), [Strange Folk](../api/strange-folk.md) and [Placed Folk](../api/placed-people.md) for the three sets of options.
 

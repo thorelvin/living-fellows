@@ -106,6 +106,8 @@ def check_limits(project):
             *literal("SCFolkDefinition", r'#beats > @'),
             *literal("SCFolkDefinition", r'copyList\(value\[beat\], "lines\." \.\. beat, @,'),
         ),
+        "Strange Folk story stage": literal(
+            "SCFolkDefinition", r'function Definition\.validStage\(value\)\n +return fitsLegacyText\(value, @, false\)'),
         "Folk route points and wait per stop": (
             *literal("SCFolkDefinition", r'copyList\(value\.points, "route\.points", @, @,')[::-1],
             *literal("SCFolkDefinition", r'point.wait <= @'),

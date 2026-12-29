@@ -1568,6 +1568,25 @@ local function reservedSpawnPositions(group, excludeEntry)
     return reserved
 end
 
+-- A visit can be far from its original house. A first walk interrupted by
+-- hibernation keeps a wake tile, without turning it into a permanent post.
+local function usesActorPosition(group, member)
+    local story = group.oddball
+    if type(story) ~= "table" or not story.site then return false end
+    if story.site.kind == "roamer" or story.movePost then return true end
+    if story.site.wake and SC.StableValue.isAddonKind(story.id) then return true end
+    local id, control = member and member.actorId, SC.CompanionControl
+    if not id then return false end
+    if story.addonLeaving == id or control and control.movingPerson and control.movingPerson(id) then return true end
+    -- After waking away from home the first walk is over. Do not put the
+    -- body straight back to sleep beside the player on the way home.
+    if not member.hibernated and SC.StableValue.isAddonKind(story.id) then
+        local record = SC.Registry.byId(id)
+        return record and record.actor and U().distance(record.actor, group.house.anchor) > U().config("factionWakeDistance")
+    end
+    return false
+end
+
 local function chooseMemberSquare(group, memberIndex, excludeEntry, offset)
     local interior = group and group.house and group.house.interior or {}
     if #interior == 0 then return nil, nil, "house_has_no_safe_spawn_square" end
@@ -1600,10 +1619,11 @@ local function chooseMemberSquare(group, memberIndex, excludeEntry, offset)
         -- collapse several cultists or an upstairs sniper onto one tile.
         return nil, nil, "oddball_member_post_unavailable"
     end
-    if story and story.site and story.site.kind == "roamer"
-        and group.members and group.members[memberIndex]
-        and group.members[memberIndex].hibernated == true then
-        local position = story.site.wake
+    if story and story.site and (story.movePost
+        or member and member.hibernated == true and usesActorPosition(group, member)) then
+        -- A displaced resident's home remains protected. Wake where the
+        -- actor was last seen, not at an unrelated square in the old house.
+        local position = member and member.hibernated and story.site.wake or story.movePost
         local key = type(position) == "table" and spawnPositionKey(position) or nil
         local square = key and not reserved[key]
             and U().gridSquare(position.x, position.y, position.z or 0) or nil
@@ -2358,6 +2378,11 @@ local function pollSpawn(player)
             pcall(SC.Persistence.noteStablePosition, record)
         end
         member.speechColorKey = record and record.speechColorKey or member.speechColorKey
+        local story = group and group.oddball
+        if entry.snapshot and story and story.site and story.site.kind ~= "roamer"
+            and story.site.wake and SC.StableValue.isAddonKind(story.id) then
+            story.site.wake = nil
+        end
         member.hibernated = false
         member.waking = false
         member.spawnQueued = false
@@ -3447,7 +3472,8 @@ function Factions.retireOddballMembers(group, reason)
     end
 
     clearGroupSpawnQueue(group)
-    local leaving = reason == "addon_missing" and SC.PeopleStrangers and {} or nil
+    local requested = reason == "left" and group.oddball.addonLeaving ~= nil
+    local leaving = (requested or reason == "addon_missing") and SC.PeopleStrangers and {} or nil
     for _, member in ipairs(group.members or {}) do
         local actorId = member.actorId
         if actorId then
@@ -3469,7 +3495,7 @@ function Factions.retireOddballMembers(group, reason)
     if SC.Oddballs and type(SC.Oddballs.retire) == "function" then
         SC.Oddballs.retire(group, reason or "evacuated")
     end
-    if leaving then SC.PeopleStrangers.noteFolkLeft(group, leaving) end
+    if leaving then SC.PeopleStrangers.noteFolkLeft(group, leaving, requested and "addon_leave" or nil) end
     return true, reason or "evacuated"
 end
 
@@ -3888,8 +3914,7 @@ local function hibernateMember(group, member, player, allowDetachedRecovery)
         return false, "member_not_safe_to_hibernate"
     end
     local wakePosition
-    if type(group.oddball) == "table" and group.oddball.site
-        and group.oddball.site.kind == "roamer" then
+    if usesActorPosition(group, member) then
         local x, y, z
         if detachedSafe then
             local stable = record.runtime.lastStablePosition
@@ -4047,6 +4072,14 @@ local function removeAddonActors(group, player, prefix, inSight)
     return true
 end
 
+function Factions.retireAddonOddball(group, player)
+    if not group or groups[group.id] ~= group or not group.oddball
+        or not SC.AddonFolk.readyToLeave(group) then return false, "oddball_group_unavailable" end
+    local removed, reason = removeAddonActors(group, player, "oddball")
+    if not removed then return false, reason end
+    return Factions.retireOddballMembers(group, "left")
+end
+
 function Factions.retireMissingOddball(group, player)
     if not SC.Oddballs or not SC.Oddballs.isMissingAddon(group) or groups[group.id] ~= group then
         return false, "oddball_group_unavailable"
@@ -4106,8 +4139,7 @@ local function wakeMember(group, member, player)
     if memberIndex == nil then return false, "faction_member_unavailable" end
     local square = chooseMemberSquare(group, memberIndex)
     if not square then return false, "house_unloaded" end
-    if type(group.oddball) == "table" and group.oddball.site
-        and group.oddball.site.kind == "roamer" then
+    if usesActorPosition(group, member) then
         if not U().canSee or U().canSee(player, square) ~= false then
             return false, "roamer_wake_square_visible"
         end
@@ -4306,8 +4338,7 @@ function Factions.handleMissingSquare(record, player)
             if SC.BanditRaidParty and SC.BanditRaidParty.includes(group, member) then
                 return Factions.hibernateNightBandit(group, member, player, true)
             end
-            if type(group.oddball) == "table" and group.oddball.site
-                and group.oddball.site.kind == "roamer" then
+            if usesActorPosition(group, member) then
                 return hibernateMember(group, member, player, true)
             end
             local square = chooseMemberSquare(group, index)
@@ -4387,20 +4418,23 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
         if not Factions.isActiveGroup(group) then return end
     end
     if disperseExpiredBanditCamp(group) then return end
+    -- An accepted departure keeps its exact actor or snapshot. The Folk
+    -- pulse below checks all viewers before retirement. Ordinary hibernation
+    -- checks only the first player, and wake may recreate a lost actor.
+    if group.oddball and group.oddball.addonLeaving then return end
     if storyHook(group.oddball, "ownsLifecycle", group.oddball) == true then return end
     local departed = authoredMemberDeparted(group)
     -- Old saves already in the body scene have no departure flag. Keep their
     -- story pulsing, but never recreate the living passenger beside her body.
     local reference = group.house.anchor
-    if type(group.oddball) == "table" and group.oddball.site
-        and group.oddball.site.kind == "roamer" then
-        local member = group.members and group.members[1]
+    local member = group.members and group.members[1]
+    if usesActorPosition(group, member) then
         local record = member and member.actorId and SC.Registry.byId(member.actorId)
         if record and record.actor then
             local x, y, z = U().position(record.actor)
             reference = x and { x = x, y = y, z = z or 0 } or nil
         else
-            reference = group.oddball.site.wake or group.oddball.site.spawn
+            reference = group.oddball.site.wake or group.oddball.movePost or group.oddball.site.spawn
         end
         if not reference then return end
     end
@@ -5313,6 +5347,22 @@ local function validGroup(source, id, path)
             and not (rules and rules.siteKind ~= nil and rules.siteKind == kind) then
             return restoreFailure(path .. ".oddball.site.kind", "invalid site kind for " .. story.id)
         end
+        if story.addonActorId ~= nil and (not SC.StableValue.isAddonKind(story.id)
+            or not SC.Registry.isValidId(story.addonActorId)) then
+            return restoreFailure(path .. ".oddball.addonActorId", "invalid add-on person")
+        end
+        if story.addonLeaving ~= nil then
+            local member = type(source.members) == "table" and source.members[1]
+            local state = type(source.recruitment) == "table" and source.recruitment.status
+            if not SC.StableValue.isAddonKind(story.id) or story.spawned ~= true
+                or not Factions.isActiveGroup(source) or not Factions.memberIsPresent(member)
+                or source.members[2] or not SC.Registry.isValidId(story.addonLeaving)
+                or story.addonLeaving ~= member.actorId
+                or story.addonActorId and story.addonActorId ~= story.addonLeaving
+                or state == "candidate" or state == "trial" or state == "joined" or state == "dead" then
+                return restoreFailure(path .. ".oddball.addonLeaving", "invalid add-on departure")
+            end
+        end
         if story.roomGuardElapsedMs ~= nil
             and (not finiteNumber(story.roomGuardElapsedMs)
                 or story.roomGuardElapsedMs < 0
@@ -5326,6 +5376,14 @@ local function validGroup(source, id, path)
         siteOkay, siteReason = validPosition(story.site.spawn,
             path .. ".oddball.site.spawn", false)
         if not siteOkay then return false, siteReason end
+        if story.movePost ~= nil and (not SC.StableValue.isAddonKind(story.id)
+            or not SC.StableValue.copyMovePost(story.movePost)) then
+            return restoreFailure(path .. ".oddball.movePost", "invalid Folk post")
+        end
+        if story.site.wake ~= nil and SC.StableValue.isAddonKind(story.id)
+            and not SC.StableValue.copyMovePost(story.site.wake) then
+            return restoreFailure(path .. ".oddball.site.wake", "invalid Folk wake tile")
+        end
         -- Encounter site fields that are a single position when present
         -- (SC.Oddballs.siteFields, position = true).
         for _, entry in ipairs(SC.Oddballs and type(SC.Oddballs.siteFields) == "function"

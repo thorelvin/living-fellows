@@ -304,6 +304,7 @@ local function checkPerson(owner, id, seen)
     local actor = record.actor
     if not actor or U().isDead(actor) then return nil, "person_not_found" end
     if byPerson[id] or record.personLeaving == true or SC.AddonScenes and SC.AddonScenes.hasPerson(id)
+        or SC.CompanionControl and SC.CompanionControl.movingPerson and SC.CompanionControl.movingPerson(id)
         or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
         return nil, "person_busy"
     end
@@ -363,6 +364,7 @@ function Standoff.start(owner, ids, demand, onFinished)
     for index, record in ipairs(records) do
         scene.members[index] = { key = record.id, actorId = record.id, role = index == 1 and "leader" or "robber" }
         byPerson[record.id] = scene
+        record.personPost = nil
         if SC.People and SC.People.cancelNeutralArrival then SC.People.cancelNeutralArrival(record.id) end
     end
     scenes[handle] = scene

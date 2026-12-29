@@ -18,4 +18,21 @@ The first `prepare` or `groups.place` holds the building for its add-on. An orde
 
 For a person, `lf.people.spawn` accepts `at = { place = id, room = "bedroom" }` with `how = "appear"`. Omit `room` to use any room. The building must be loaded and have a clear, reachable square the player cannot see within 30 metres horizontally. If the search finds no such square, the arrival returns `square_unsafe`. A group declared with `spawn = "manual"` waits for `lf.groups.place(name, id)` before it can appear. Its members also need clear, reachable squares out of sight. Before the group is created, the add-on can replace a home that has become blocked for it or whose building ID no longer resolves. A successful replacement moves the group's reservation to the new home.
 
+## Watch an entrance or exit
+
+Pass a circle or box to `lf.places.watch(area, onEnter, onLeave)`. Both callbacks
+are optional. The default watches the player. Set `who = "companions"` on the
+area to watch recruited companions or `who = "people"` for your own strangers
+and Strange Folk. An escorted stranger stays in the latter group.
+
+The events `place.entered` and `place.left` and their callbacks give the watch
+handle, observed square and `who`. Read `"player"`, `"companion"` or `"person"`.
+The last two also give the person's stable `id`. Use that ID to distinguish two
+people passing through the same doorway.
+
+The first observation is silent, even for someone already inside. A crossing
+requires observations on opposite sides of the boundary. A quick visit between
+samples can go unnoticed. Loading, death or losing the actor does not report an
+exit. Recreate watches after loading and cancel finished ones with `lf.places.unwatch(handle)`.
+
 For signatures and recovery, see the [reference](reference.md#lfplacesfind), the [guide example](../modding-guide/07-places.md) and [timing and recovery](timing.md#recover-after-a-missed-event-or-reload).

@@ -155,11 +155,19 @@ check(SC.AddonFolk.status("t.folk:none") == nil, "no record, no status")
 local one = assert(API.addon({ id = "t.folk", name = "One", version = "1", api = "1.0" }))
 local two = assert(API.addon({ id = "u.folk", name = "Two", version = "1", api = "1.0" }))
 check(type(one.folk.get) == "function", "the handle exposes folk.get")
+local function refused(addon, name, why)
+    local ok, detail = addon.folk.setStage(name, "changed")
+    check(ok == false and detail == why, "setStage refuses " .. why)
+    ok, detail = addon.folk.leave(name)
+    check(ok == false and detail == why, "leave refuses " .. why)
+end
+refused(one, "case", "api_unavailable")
 local value, reason = one.folk.get("case")
 check(value == nil and reason == "api_unavailable", "before the add-ons seal: api_unavailable")
 SC.State = SC.State or {}
 SC.State.active = false
 check(Host.seal(), "the add-ons seal")
+refused(one, "case", "api_unavailable")
 value, reason = one.folk.get("case")
 check(value == nil and reason == "api_unavailable", "before the world is running: api_unavailable")
 SC.State.active = true
@@ -181,21 +189,28 @@ check(asked[1] == "t.folk:sleeping_it_off" and #asked == 1,
     "a built-in Folk's ID is only ever looked up under the add-on's own prefix")
 value, reason = one.folk.get()
 check(value == nil and reason == "folk_not_found", "no name")
+refused(one, nil, "folk_not_found")
+refused(one, "t.folk:case", "folk_not_found")
+refused(one, "sleeping_it_off", "folk_not_found")
+refused(two, "case", "folk_not_found")
 
 local recordOne
 for _, record in ipairs(Host.ordered()) do
     if record.id == "t.folk" then recordOne = record end
 end
 Host.disable(recordOne, "folk", "test")
+refused(one, "case", "api_unavailable")
 value, reason = one.folk.get("case")
 check(value == nil and reason == "api_unavailable", "a disabled Folk area: api_unavailable")
 local api = SC.ApiFolk
 SC.ApiFolk = nil
+refused(two, "case", "api_unavailable")
 value, reason = two.folk.get("case")
 check(value == nil and reason == "api_unavailable", "without SCApiFolk: api_unavailable")
 SC.ApiFolk = api
 local folk = SC.AddonFolk
 SC.AddonFolk = nil
+refused(two, "case", "api_unavailable")
 value, reason = two.folk.get("case")
 check(value == nil and reason == "api_unavailable", "without SCAddonFolk: api_unavailable")
 SC.AddonFolk = folk

@@ -94,8 +94,11 @@ Lifecycle.contracts = {
         payload = { "id", "handle", "point", "round", "talk", "talkReason" },
         senders = { "SCLifecycle.Lifecycle.publishMoveReached" } },
     ["place.entered"] = { kind = "notify", public = true, audience = "owner",
-        payload = { "handle", "x", "y", "z" },
+        payload = { "handle", "x", "y", "z", "who", "id" },
         senders = { "SCLifecycle.Lifecycle.publishPlaceEntered" } },
+    ["place.left"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "handle", "x", "y", "z", "who", "id" },
+        senders = { "SCLifecycle.Lifecycle.publishPlaceLeft" } },
     ["place.found"] = { kind = "notify", public = true, audience = "owner",
         payload = { "name", "x", "y", "z", "gameHour" },
         senders = { "SCLifecycle.Lifecycle.publishPlaceFound" } },
@@ -333,9 +336,17 @@ function Lifecycle.publishTimerFinished(owner, name, hoursLate)
     end
 end
 
-function Lifecycle.publishPlaceEntered(owner, handle, x, y, z)
+function Lifecycle.publishPlaceEntered(owner, handle, x, y, z, who, id)
     if Lifecycle.has("place.entered") then
-        Lifecycle.notify("place.entered", { handle = handle, x = x, y = y, z = z }, { owner = owner })
+        Lifecycle.notify("place.entered", { handle = handle, x = x, y = y, z = z, who = who, id = id },
+            { owner = owner })
+    end
+end
+
+function Lifecycle.publishPlaceLeft(owner, handle, x, y, z, who, id)
+    if Lifecycle.has("place.left") then
+        Lifecycle.notify("place.left", { handle = handle, x = x, y = y, z = z, who = who, id = id },
+            { owner = owner })
     end
 end
 

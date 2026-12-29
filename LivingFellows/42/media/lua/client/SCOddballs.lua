@@ -3411,8 +3411,8 @@ local function sceneViewers(player)
     local viewers = {}
     if player and not U().isDead(player) then viewers[1] = player end
     if type(getSpecificPlayer) == "function" then
-        local count = type(getNumActivePlayers) == "function" and getNumActivePlayers() or 1
-        for index = 0, math.min(4, count) - 1 do
+        -- Local player slots may have gaps after someone drops out.
+        for index = 0, 3 do
             local other = getSpecificPlayer(index)
             if other and other ~= player and not U().isDead(other) then
                 viewers[#viewers + 1] = other
@@ -3507,6 +3507,20 @@ function Oddballs.pulseGroup(group, player, current, remainingBudget)
         return false, "not_an_oddball", false
     end
     current = tonumber(current) or U().nowMs()
+    if group.oddball.addonLeaving then
+        if not backgroundAvailable(remainingBudget) then return backgroundPending() end
+        groupPulses[group] = nil
+        if not player or not SC.AddonFolk.readyToLeave(group) then
+            unseenOrphans[group] = nil
+            return false, "folk_busy", false
+        end
+        local since, ready = U().unseenDepartureDelay(orphanSeen(group, player), unseenOrphans[group], current)
+        unseenOrphans[group] = since
+        if not ready then return false, "folk_busy", false end
+        local removed, reason = SC.Factions.retireAddonOddball(group, player)
+        if removed then unseenOrphans[group] = nil end
+        return removed, reason, false
+    end
     local pulse = groupPulses[group]
     if not pulse or pulse.state ~= state or pulse.player ~= player
         or pulse.phase == "members" and pulse.members ~= group.members then
@@ -3938,6 +3952,10 @@ function Oddballs.spawned(group, actor)
     end
     if state.pending and state.pending.groupId == group.id then state.pending = nil end
     story.spawned = true
+    if SC.StableValue.isAddonKind(story.id) and not story.addonActorId then
+        local member = group.members and group.members[1]
+        story.addonActorId = member and member.actorId or nil
+    end
     if usesRoomGuard(story) then roomGuard("register", group, nil, U().nowMs()) end
     if actor == nil then return true, story.id end
     local actorId = U().idOf(actor)
@@ -3998,6 +4016,7 @@ function Oddballs.retire(group, reason)
     if not story then return false, "not_an_oddball" end
     if usesRoomGuard(story) then roomGuard("release", group.id) end
     callModule(group, "onRetire", group, reason)
+    story.addonLeaving = nil
     pendingSetups[group.id] = nil
     if not missingAddonId(story.id) or state.retired[story.id] == nil then
         state.retired[story.id] = tostring(reason or "resolved")

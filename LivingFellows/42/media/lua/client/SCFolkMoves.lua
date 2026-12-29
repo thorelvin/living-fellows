@@ -68,7 +68,8 @@ local function holdPost(actor, post, settings, exactSquare, engine)
     end
     if exactSquare then
         return nav.request(actor, square, "walk", {
-            action = "faction_home", requireSameSquare = true, arrivalDistance = 0.5 })
+            action = "faction_home", requireSameSquare = true, arrivalDistance = 0.5,
+            engineRoute = engine == true or nil })
     end
     return nav.request(actor, square, "walk", { action = "faction_home", arrivalDistance = 1.5,
         engineRoute = engine == true or nil })
@@ -249,7 +250,7 @@ local function skipPoint(actor, post, state, settings, index, reason, now)
     if state.skips < count then return true, reason end
     -- No point usable: hold the home for a while, then start again.
     state.skips, state.restUntil = 0, now + ROUTE_REST_MS
-    return holdPost(actor, post, settings, false, true)
+    return holdPost(actor, post, settings, state.movePost ~= nil, true)
 end
 
 -- A stop: play its emote (retried briefly, as an add-on's moveTo stop does),
@@ -282,25 +283,25 @@ local function arriveAt(actor, player, state, settings, index, point, x, y, z, n
     return true, "folk_route_arrived"
 end
 
-local function routeUpdate(actor, player, post, states, settings)
+local function routeUpdate(actor, player, post, states, settings, moved)
     local route = settings.route
     if not post or not route then return true, settings.missingReason end
     local utility = SC.GameplayUtil
     local now = utility.nowMs()
     if not onHours(route.hours) then
         states[actor] = nil
-        return holdPost(actor, post, settings, false, true)
+        return holdPost(actor, post, settings, moved ~= nil, true)
     end
     local state = states[actor]
     if state and state.restUntil and now < state.restUntil then
         state.seenAt = now
-        return holdPost(actor, post, settings, false, true)
+        return holdPost(actor, post, settings, moved ~= nil, true)
     end
     local x, y, z = utility.position(actor)
     if x == nil then return false, "folk_position_unavailable" end
     local points = route.points
     if not state or state.restUntil or now - state.seenAt > ROUTE_RESUME_GAP_MS then
-        state = { index = nearestPoint(points, x, y, z), skips = 0, failures = 0 }
+        state = { index = nearestPoint(points, x, y, z), skips = 0, failures = 0, movePost = moved }
         states[actor] = state
     end
     state.seenAt = now
@@ -392,8 +393,24 @@ function FolkMoves.style(name, options)
         end,
         update = function(actor, player, runtime, intent, group)
             if not intent or intent.mode ~= settings.mode then return false end
-            local post = postFor(group)
-            if style.route then return routeUpdate(actor, player, post, states, settings) end
+            local control = SC.CompanionControl
+            if control and control.updatePerson then
+                local moving, reason = control.updatePerson(actor, runtime and runtime.snapshot, group)
+                if moving ~= nil then
+                    if states then states[actor] = nil end
+                    return moving, reason
+                end
+            end
+            -- A walk changes the post, never the house or the authored stops.
+            -- Restart the round from the nearest stop, even for a short walk.
+            local moved = group and group.oddball and group.oddball.movePost
+            local post = moved or postFor(group)
+            if style.route then
+                local state = states[actor]
+                if state and state.movePost ~= moved then states[actor] = nil end
+                return routeUpdate(actor, player, post, states, settings, moved)
+            end
+            if moved then return holdPost(actor, post, settings, true) end
             if states then return loopUpdate(actor, post, states, settings) end
             return holdPost(actor, post, settings)
         end,
