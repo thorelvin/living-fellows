@@ -705,4 +705,172 @@ open()
 check(not drawn(retry) and not window():picked(), "the fallback hint cannot cross into the next world")
 UI.reset()
 
+-- A site is a localized label on an offer. Its geometry stays outside the UI.
+local function siteChecks()
+    local house = "North Muldraugh, two-storey house"
+    local travel = "You may travel briefly to this house while we check it. If you can't start there, you'll return to your regular starting location."
+    local function details(row)
+        local lines = {}
+        for _, part in ipairs(row.detail) do lines[#lines + 1] = part.text end
+        return table.concat(lines, " ")
+    end
+    session(nil)
+    local offers = S.offer()
+    offers[2].site = house
+    translated[house] = "This label was already translated"
+    F.screen = { width = 960, height = 360 }
+    local map = F.setupMap()
+    local answer
+    assert(UI.openSetup(offers, NURSE, function(id) answer = id end, function() end))
+    F.frame()
+    local dialog = UI.setupWindow()
+    local row = dialog:picked()
+    check(row.site == house and not offers[2].travel and not offers[2].detail, "the setup copies the site without editing the offer")
+    check(details(row):find("1 person joins you. " .. house .. " " .. travel, 1, true)
+        and row.travel == travel, "the chosen house has its own travel and fallback paragraph")
+    check(not dialog.lfRows[1].site and not dialog.lfRows[1].travel and not dialog.lfRows[2].travel,
+        "normal play and site-free stories promise no travel")
+    check(row.detailHeight > dialog.lfDetail:getHeight() and F.key(Keyboard.KEY_NEXT)
+        and dialog.lfDetail:getYScroll() < 0 and dialog.lfButton.enable, "a low screen can page the site and still choose")
+    check(F.key(Keyboard.KEY_RETURN) and answer == NURSE and not UI.setupWindow(), "the site keeps the original story ID")
+    map:removeFromUIManager()
+    MainScreen.instance.mapSpawnSelect = nil
+    MainScreen.instance.inGame = true
+    MainScreen.instance:setVisible(false)
+    F.screen = { width = 1280, height = 720 }
+    local offer, reason = S.offer
+    S.offer = function()
+        return { { id = NURSE, people = 1, label = "The Last Nurse", description = "She kept the clinic open.",
+            site = house, reason = reason } }
+    end
+    UI.update()
+    pick(1)
+    check(window().lfButton.enable and detailText():find(house .. " " .. travel, 1, true),
+        "the in-world offer also explains travel and the regular starting location")
+    local scenarios = {
+        { "home_not_a_house", "This house or room is missing from the map." },
+        { "site_interrupted", "The house check was interrupted." },
+        { "home_unloaded", "The whole house couldn't be loaded." },
+        { "site_occupied", "This house is occupied or reserved." },
+        { "home_protected", "This house is occupied or reserved." },
+        { "site_explored", "There are signs of activity in this house." },
+        { "site_stash", "There are signs of activity in this house." },
+        { "site_barricaded", "There's no clear starting spot or safe way out." },
+        { "home_inaccessible", "There's no clear starting spot or safe way out." },
+        { "site_toxic", "It's dangerous inside this house." },
+        { "site_unsafe", "We couldn't confirm that this house is safe." },
+        { "site_claim_probe_limit", "We couldn't confirm that this house is safe." },
+        { "home_unknown", "We couldn't confirm that this house is safe." },
+    }
+    for _, sample in ipairs(scenarios) do
+        UI.dismiss()
+        reason = sample[1]
+        UI.explainRejection(NURSE)
+        UI.update()
+        F.frame()
+        local message = sample[2] .. " Choose another story or normal play."
+        check(window():picked().joins == message and not window().lfButton.enable and detailText():find(message, 1, true),
+            "a refused house explains " .. reason)
+        window():answer()
+        check(state() == "waiting" and #ran == 0, "the refused house cannot be confirmed")
+    end
+    UI.dismiss()
+    reason = "companion_limit_reached"
+    UI.explainRejection(NURSE)
+    UI.update()
+    F.frame()
+    check(window():picked().joins:find("Your companion limit is", 1, true), "a site does not hide the capacity reason")
+    S.offer, translated[house] = offer, nil
+    UI.reset()
+end
+
+local function coverChecks()
+    session(nil)
+    local heading = "Checking the house..."
+    local returning = "Returning to your starting location..."
+    local house = "North Muldraugh, two-storey house"
+    local function checkScreen(panel)
+        local bottom, dark, lines = 0, false, 0
+        for _, item in ipairs(F.drawn) do
+            if item.owner == panel then
+                if item.text then
+                    local width = getTextManager():MeasureStringX(item.font, item.text)
+                    check(item.x >= 0 and item.x + width <= F.screen.width and item.y >= bottom, "cover text fits without overlap")
+                    bottom, lines = item.y + getTextManager():getFontHeight(item.font), lines + 1
+                elseif item.x == 0 and item.y == 0 and item.width == F.screen.width and item.height == F.screen.height
+                    and item.alpha == 1 and item.color[1] < .2 and item.color[2] < .2 and item.color[3] < .2 then
+                    dark = true
+                end
+            end
+        end
+        check(dark and lines > 0 and bottom <= F.screen.height and panel:getWidth() == F.screen.width
+            and panel:getHeight() == F.screen.height, "the dark cover fills the whole screen")
+    end
+    local speed, change, specific, current = getGameSpeed, setGameSpeed, getSpecificPlayer, S.current
+    local function forbidden() error("the cover must leave the clock, player and running story alone") end
+    getGameSpeed, setGameSpeed, getSpecificPlayer, S.current = forbidden, forbidden, forbidden, forbidden
+    UI.returning()
+    UI.hideSite()
+    check(#F.manager == 0, "there is no return cover without a site check")
+    UI.showSite(house)
+    UI.update()
+    F.frame()
+    check(#F.manager == 1 and not window() and F.manager[1].alwaysOnTop and F.top == F.manager[1],
+        "the cover alone is above the running world")
+    local panel = F.manager[1].owner
+    check(drawn(heading) and drawn(house) and panel.activeWhilePaused, "the cover identifies the house during the check")
+    checkScreen(panel)
+    check(F.click(1, 1) and F.rightClick(1279, 719) and F.wheel(40, 40, 1), "the cover blocks all clicks and world zoom")
+    F.menuKey = Keyboard.KEY_TAB
+    check(F.key(Keyboard.KEY_E) and not F.key(Keyboard.KEY_ESCAPE) and not F.key(Keyboard.KEY_TAB), "Escape and the bound menu key pass")
+    F.menuKey = Keyboard.KEY_ESCAPE
+    UI.showSite("Another location")
+    F.frame()
+    check(#F.manager == 1 and F.manager[1].owner == panel and drawn("Another location") and not drawn(house),
+        "a replacement check reuses the panel and refreshes its name")
+    F.screen = { width = 720, height = 320 }
+    F.line, F.letter = 32, 16
+    UI.showSite("A long location name beyond the old church road")
+    F.frame()
+    checkScreen(panel)
+    UI.returning()
+    F.frame()
+    check(drawn(returning) and not drawn(heading) and #F.drawn == 2, "the return replaces both the checking text and the destination")
+    checkScreen(panel)
+    translated.UI_SC_Story_SiteReturning = "Returning now"
+    UI.returning()
+    F.frame()
+    check(drawn("Returning now"), "the cover uses translated text")
+    F.screen = { width = 480, height = 320 }
+    translated.UI_SC_Story_SiteReturning = "We are returning to the starting point you picked"
+    UI.returning()
+    F.frame()
+    local parts = {}
+    for _, part in ipairs(F.drawn) do if part.text then parts[#parts + 1] = part.text end end
+    check(#parts > 1 and table.concat(parts, " ") == translated.UI_SC_Story_SiteReturning,
+        "a long translated heading wraps on a narrow screen")
+    checkScreen(panel)
+    translated.UI_SC_Story_SiteReturning = nil
+    getGameSpeed, setGameSpeed, getSpecificPlayer, S.current = speed, change, specific, current
+    check(#F.speeds == 0 and F.speed == 1 and state() == "waiting" and #ran == 0, "the cover leaves world state untouched")
+    F.pressMenuKey()
+    check(MainScreen.instance:isVisible() and not panel:isVisible(), "the stock menu can hide the cover")
+    F.pressMenuKey()
+    check(not MainScreen.instance:isVisible() and panel:isVisible(), "the cover survives returning from the menu")
+    F.line, F.letter = 15, 7
+    F.screen = { width = 1280, height = 720 }
+    local speedCalls = #F.speeds
+    UI.hideSite()
+    UI.hideSite()
+    check(#F.manager == 0 and #F.speeds == speedCalls, "closing a cover twice leaves input and time alone")
+    UI.update()
+    check(window() and window().lfList.selected == -1, "the waiting story window can return after the cover closes")
+    UI.dismiss()
+    UI.showSite(house)
+    UI.reset()
+    check(#F.manager == 0 and not window(), "reset removes an unfinished cover")
+end
+siteChecks()
+coverChecks()
+
 print("scenario_ui_harness: " .. tostring(checks) .. " checks passed")

@@ -130,7 +130,9 @@ second.events.on("game.ready", function() started[#started + 1] = "second" end)
 serials = {}
 local priorReady = events.dropped()
 bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = 1 })
+assert(not events.readyPending(), "unrelated orders do not hold a site check")
 bus.notify("game.ready", {})
+assert(events.readyPending(), "a queued game.ready holds the player at the ordinary start")
 for serial = 2, 700 do
     bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = serial })
 end
@@ -150,12 +152,14 @@ end)
 bus.notify("game.ready", {})
 installed(0, 3)
 assert(table.concat(started, ",") == "first", "the frame ends after one listener")
+assert(events.readyPending(), "a second listener still needs the original position")
 for serial = 1, 300 do
     bus.notify("order.changed", { companion = "sc-2", order = "follow", serial = serial })
 end
 current = slow
 installed(0, 3)
 assert(table.concat(started, ",") == "first,second", "a half-delivered game.ready is kept")
+assert(not events.readyPending(), "release the player after game.ready despite remaining events")
 for _ = 1, 20 do installed(0, 3) end
 assert(#serials == 255 and serials[255] == 300)
 assert(first.events.off("game.ready") and second.events.off("game.ready"))

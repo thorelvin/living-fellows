@@ -4904,6 +4904,7 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 - `name` — Name
 - `people` — optional ScenarioPerson[], 0 to 4, default empty
 - `run` — optional function(ScenarioContext), called once after the choice is saved
+- `site` — optional ScenarioSite for a fresh Solo start. Only appear is allowed. The choice stays waiting through game.ready and the loaded house check.
 
 ### `ScenarioHandle`
 
@@ -4926,6 +4927,16 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 - `relationship` — optional StartingRelationship
 - `skills` — optional StartingSkills
 - `weapon` — optional PersonSpawnWeapon
+
+### `ScenarioSite`
+
+**Fields**
+
+- `approach` — ExactMapPoint outdoors on level 0, 8 to 24 squares from the house. Used only if the house needs to load.
+- `at` — ExactMapPoint inside that room, on the ground floor or higher
+- `building` — exact lf.places building ID for a house up to 40 squares wide and deep
+- `label` — Label shown with the story before play
+- `room` — room type at the anchor, up to 64 UTF-8 bytes, case insensitive
 
 ### `ScenarioState`
 

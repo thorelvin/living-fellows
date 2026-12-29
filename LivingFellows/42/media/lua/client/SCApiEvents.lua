@@ -485,6 +485,15 @@ local function dropOldest()
     end
 end
 
+-- A location-dependent start leaves the player at the ordinary spawn
+-- through the last game.ready delivery, including a split delivery.
+function Events.readyPending()
+    for offset = 0, count - 1 do
+        if ring[(head + offset - 1) % capacity + 1].name == "game.ready" then return true end
+    end
+    return false
+end
+
 -- A watch can resume on another frame. Leave a delivery slice of spare
 -- capacity and never make a callback without an event listener wait for it.
 function Events.canQueuePlace(owner, entering)

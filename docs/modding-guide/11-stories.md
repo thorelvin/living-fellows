@@ -14,13 +14,17 @@ In your listener, check `event.name` and the saved stage. The finish arrives onc
 
 ## Offer a choice at the start
 
-Register your story with `lf.scenarios.define` at file load. In a supported new Solo game, the player can open **Story** beside the starting location. **Normal play** is the default. The preview shows how many people join and which settings the story turns off. It leaves the player's starting location alone.
+Register your story with `lf.scenarios.define` at file load. Follow the [writing rules](../api/style.md) for its label and description. In a supported new Solo game, the player can open **Story** beside the starting location. **Normal play** is the default. The preview shows how many people join and which settings the story turns off.
 
-Living Fellows rechecks the story and the final companion limit when the world starts. In `game.ready`, read both results of `lf.scenarios.current()`. A chosen story gives its name and `chosen` to its owner. **Normal play** gives `nil, "none"` and the player can go straight into the game.
+Living Fellows rechecks the story and the final companion limit when the world starts. In `game.ready`, read both results of `lf.scenarios.current()`. An ordinary story accepted from Solo setup keeps the usual starting location. The owner gets its local story name and `"chosen"`. If you supplied `run`, it ran before `game.ready`. **Normal play** gives `nil, "none"`.
 
-If setup couldn't offer the choice or the story no longer fits, the game can pause to ask in the world. A new question requires an available story and a world within its first game hour with no Living Fellows save data. The state is then `waiting`. Use the story's optional `run` for work that should happen once, whenever the player chooses it. A saved answer wins on reload. An unanswered question can return.
+If setup couldn't offer the choice or the story no longer fits, the game can pause to ask in the world. A new question requires an available story and a world within its first game hour with no Living Fellows save data. The state is then `waiting`. An ordinary story chosen here runs its opening when the player answers.
 
-Listen for `scenario.started` to learn when all the starting arrivals have settled, including any failures. Track each arrival by its named person key.
+If the story needs a particular room, [add a required house](../api/story-starts.md#require-a-house). The player sees the place name before choosing. The game must load the house to check for enough space and a safe way out. In `game.ready` you'll still see `nil, "waiting"`. Use `how = "appear"` for these companions and keep their keys free. Living Fellows calls `run` once the player reaches the approved room and the answer is saved.
+
+Each house story gets one try when the world is new. If the check fails or the player reloads during the trip, the game tries to take them back to their usual start. Once back, they can choose another available story or **On your own**.
+
+Listen for `scenario.started` to learn when all the starting arrivals have settled, including any failures. Read each person's `key` and `outcome` in `event.people`. A saved answer wins on reload. The opening callback doesn't repeat.
 
 To pause random Living Fellows households during the opening, add `content = { households = false }` to the definition. Your own family can still arrive if the player's Sandbox settings and the house allow it. Later, `lf.content.set("households", true)` hands that choice back to the player. Check the return value before continuing. Reading `lf.content.get("households")` can still give `false` if the player turned households off.
 

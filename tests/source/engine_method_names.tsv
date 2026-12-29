@@ -126,6 +126,7 @@ clearVariable	jar
 contains	jar
 containsLocation	jar
 containsRecursive	jar
+containsXYZ	jar
 countUses	jar
 createFluidSample	jar
 createRandomDeadBody	jar

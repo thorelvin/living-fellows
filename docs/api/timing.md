@@ -8,12 +8,14 @@ registration and binds definitions in add-on ID order. It then restores world an
 add-on data before publishing `game.ready`. Start ordinary game actions from
 that event or later.
 
-The [story start](story-starts.md) the player sees in Solo setup is a preview.
-When the new world accepts the choice, Living Fellows saves the answer and
-calls the selected story's optional `run` before publishing `game.ready`.
-Read `lf.scenarios.current()` in that listener. A saved answer wins on reload.
-If the world still needs to ask, the state is `waiting` and `run` can come
-later. Wait for `scenario.started` to learn how the starting arrivals turned out.
+The [story start](story-starts.md) in Solo setup is a preview. An ordinary
+choice accepted at world start is saved and runs its optional `run` before
+`game.ready`. Read `lf.scenarios.current()` in that listener. A story that
+needs a particular house stays `waiting` through `game.ready`. Living Fellows
+checks the loaded house and moves the player to the accepted room before
+saving that choice and calling `run`. A question left for the in-world picker
+also waits for an answer. A saved answer wins on reload. Wait for
+`scenario.started` to learn how the starting arrivals turned out.
 
 Check definitions from file load onward, including when the handle
 is inactive. In `game.ready`, the example sends refused or disabled rows and

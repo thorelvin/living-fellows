@@ -497,6 +497,10 @@ function People.spawn(request, onFinish, public, noteOwner)
         if request.owner == "builtin" or not SC.StableValue.isAddonName(request.key) then
             return nil, "spawn_invalid", "key"
         end
+        if public and SC.Scenarios and SC.Scenarios.reservesPerson
+            and SC.Scenarios.reservesPerson(request.owner, request.key) then
+            return nil, "spawn_key_taken", "key"
+        end
         key = request.owner .. ":" .. request.key
     end
     if not SC.Actor or not SC.Actor.checkBridge or SC.Actor.checkBridge(false) ~= true then

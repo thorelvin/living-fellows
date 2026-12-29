@@ -10,7 +10,7 @@ If only the Talk topic was refused at the seal, the report counts the conversati
 
 With the game's debug mode on, a failed Lua call opens the game's debugger and stops the game, including a failure caught by `pcall` or Living Fellows. Use the debug toolstrip or the debugger's toggle key to turn that off. The copied report still counts the failure.
 
-While the game's debug entries are visible, right-click the ground and open **Living Fellows add-ons**. Try a random Folk or group nearby, inspect its status or show its home coordinates. **Remove and start over** can reset a placed encounter. People who have joined, are on trial or are prisoners are protected from that reset. The menu can also offer the story choice again in a debug world.
+While the game's debug entries are visible, right-click the ground and open **Living Fellows add-ons**. Try a random Folk or group nearby, inspect its status or show its home coordinates. **Remove and start over** can reset a placed encounter. People who have joined, are on trial or are prisoners are protected from that reset. The menu can also offer the story choice again in a debug world. Start a fresh world to test a story that requires a house.
 
 ## Run the author kit
 

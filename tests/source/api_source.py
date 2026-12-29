@@ -60,6 +60,7 @@ FIELDS = {
     "GroupPlacement": ("SCGroupDefinition", "whereFields"),
     "NpcDefinition": ("SCApiNpcDefinitions", "FIELDS"),
     "ScenarioDefinition": ("SCApiScenarioDefinitions", "FIELDS"),
+    "ScenarioSite": ("SCApiScenarioDefinitions", "SITE_FIELDS"),
     "ScenarioPerson": ("SCApiScenarioDefinitions", "PERSON_FIELDS"),
     "QuestEntry": ("SCQuests", "fields"),
     "NoteDefinition": ("SCApiNotes", "fields"),

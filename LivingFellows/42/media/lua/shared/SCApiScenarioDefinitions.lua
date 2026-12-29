@@ -11,11 +11,66 @@ local Definitions = {}
 SC.ApiScenarioDefinitions = Definitions
 
 local PER_ADDON, MAX_PEOPLE, LABEL_BYTES, DESCRIPTION_BYTES = 2, 4, 48, 400
-local FIELDS = { name = true, label = true, description = true, people = true, run = true, content = true }
+local FIELDS = { name = true, label = true, description = true, people = true, run = true, content = true, site = true }
 local PERSON_FIELDS = {
     key = true, how = true, identity = true, appearance = true, health = true, needs = true,
     kit = true, skills = true, weapon = true, relationship = true,
 }
+
+local SITE_FIELDS = { label = true, building = true, room = true, at = true, approach = true }
+
+-- The shared script also runs before a cell or the client modules exist.
+-- Validate the shape here. Only the loaded room can settle admission.
+local function siteDefinition(host, raw, text, refuse)
+    if type(raw) ~= "table" or getmetatable(raw) ~= nil then
+        return refuse(nil, "site", "must be a plain table")
+    end
+    local extra = host.unexpectedField(raw, SITE_FIELDS)
+    if extra then
+        return refuse(nil, extra == "definition" and raw[extra] == nil and "site" or "site." .. extra,
+            "is not a story location field")
+    end
+    local label, why, rule = text(raw.label, LABEL_BYTES, "site.label")
+    if not label then return refuse(why, "site.label", rule) end
+    local id = raw.building
+    if type(id) ~= "string" or #id > 32 then
+        return refuse(nil, "site.building", "must be a building ID from lf.places")
+    end
+    local x, y, right, bottom = string.match(id, "^(%d+):(%d+):(%d+):(%d+)$")
+    x, y, right, bottom = tonumber(x), tonumber(y), tonumber(right), tonumber(bottom)
+    if not x or right <= x or bottom <= y or right - x > 40 or bottom - y > 40
+        or right > 30000 or bottom > 30000 or table.concat({ x, y, right, bottom }, ":") ~= id then
+        return refuse(nil, "site.building", "must be a building ID from lf.places")
+    end
+    if not SC.StableValue.isAddonText(raw.room, 64) or not string.find(raw.room, "%S") then
+        return refuse(nil, "site.room", "must name a room type in this building")
+    end
+    local copy = { label = label, building = id, room = string.lower(raw.room) }
+    for _, name in ipairs({ "at", "approach" }) do
+        local point, part = SC.GroupDefinition.copyPoint(raw[name])
+        if not point then
+            return refuse(nil, "site." .. name .. (part and "." .. part or ""), "must give a whole map point with x, y and z")
+        end
+        copy[name] = point
+    end
+    local at, road = copy.at, copy.approach
+    if at.x < x or at.y < y or at.x >= right or at.y >= bottom then
+        return refuse(nil, "site.at", "must identify an indoor square of this building")
+    end
+    if at.z < 0 then return refuse(nil, "site.at.z", "must be on the ground floor or above") end
+    if road.z ~= 0 then return refuse(nil, "site.approach.z", "must be at ground level") end
+    local gap = math.max(x - road.x, y - road.y, road.x - right + 1, road.y - bottom + 1)
+    if gap < 8 or gap > 24 then
+        return refuse(nil, "site.approach", "must be outdoors, 8 to 24 squares from the building")
+    end
+    return copy
+end
+
+function Definitions.siteKey(site)
+    if not site then return end
+    local at, road = site.at, site.approach
+    return table.concat({ site.building, at.x, at.y, at.z, road.x, road.y, site.room }, ":")
+end
 
 function Definitions.copy(host, record, value)
     local function refuse(code, path, rule)
@@ -40,6 +95,11 @@ function Definitions.copy(host, record, value)
     end
     if value.run ~= nil and type(value.run) ~= "function" then return refuse(nil, "run", "must be a function") end
     entry.run = value.run
+    if value.site ~= nil then
+        local site, why, path, rule = siteDefinition(host, value.site, text, refuse)
+        if not site then return nil, why, path, rule end
+        entry.site = site
+    end
 
     if value.content ~= nil then
         if type(value.content) ~= "table" or getmetatable(value.content) ~= nil then
@@ -80,6 +140,9 @@ function Definitions.copy(host, record, value)
             if keys[raw.key] then return refuse(nil, path .. ".key", "is already used in this scenario") end
             if raw.how ~= nil and raw.how ~= "appear" and raw.how ~= "walk_in" then
                 return refuse(nil, path .. ".how", "must be appear or walk_in")
+            end
+            if entry.site and raw.how == "walk_in" then
+                return refuse(nil, path .. ".how", "must be appear at a required story location")
             end
             keys[raw.key] = true
             person.key, person.how = raw.key, raw.how or "appear"
@@ -126,10 +189,11 @@ end
 function Definitions.preview(entry)
     local label = menuText(entry.label, LABEL_BYTES)
     local description = menuText(entry.description, DESCRIPTION_BYTES)
-    if not label or not description then return nil end
+    local site = entry.site and menuText(entry.site.label, LABEL_BYTES)
+    if not label or not description or entry.site and not site then return nil end
     return {
         id = entry.id, label = label, description = description, people = #entry.people,
-        content = SC.Config.storyList(entry.content),
+        content = SC.Config.storyList(entry.content), site = site, siteKey = Definitions.siteKey(entry.site),
     }
 end
 
@@ -184,7 +248,8 @@ local function bind(record)
         local run = entry.run
         local accepted, reason, path = scenarios.define({
             id = entry.id, owner = record.id, name = entry.name, label = entry.label,
-            description = entry.description, people = entry.people, content = entry.content,
+            description = entry.description, people = entry.people, content = entry.content, site = entry.site,
+            siteKey = Definitions.siteKey(entry.site),
             enabled = function() return not host.disabledReason(record, "scenarios") end,
             run = run and function(context) return host.guard(record, "scenarios", "scenario.run", run, context) end,
         })

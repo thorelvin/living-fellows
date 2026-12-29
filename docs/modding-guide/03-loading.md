@@ -20,7 +20,7 @@ Living Fellows seals registration during `OnInitGlobalModData`, after the Lua fo
 
 Living Fellows restores saved data before it sends [`game.ready`](18-reference.md#gameready). Start ordinary world actions in that listener or later. Read `lf.definitions.list()` there to check what bound. A ready conversation can still report a refusal for its Talk topic.
 
-If the player chose a [story start](11-stories.md#offer-a-choice-at-the-start) in Solo setup, the world checks that choice before `game.ready`. The chosen story's opening callback can run before your listener. Read `lf.scenarios.current()` there to find out which answer the world accepted.
+If the player chose a [story start](11-stories.md#offer-a-choice-at-the-start) in Solo setup, read `lf.scenarios.current()` at `game.ready`. An ordinary story may already have run its opening. A story that requires a particular house still reads `waiting`. Use that story's `run` for the opening and wait for `scenario.started` to check who arrived.
 
 ## What lasts
 

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.503 - Begin a story at a particular house
+
+Bridge protocol 42.22-isocompanion-41.
+
+- A story can tell you which house it needs before you choose it. Living Fellows checks the room, space for everyone and a way out.
+- If the house is occupied, missing or unsafe, you can see why and choose another story or play on your own. The check leaves the house and its contents alone.
+
 ## 0.27.502 - Choose a story when starting a world
 
 Bridge protocol 42.22-isocompanion-41.

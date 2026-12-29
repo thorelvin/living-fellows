@@ -26,13 +26,15 @@ local function logged(fragment)
 end
 
 -- The map: one floor, a closed room x 0..6, y 0..6 around the player at
--- 3,3, and open ground outside it.
-local ROOM = 6
+-- 3,3, and open ground outside it. The site-specific cases also stream
+-- an upstairs room, first with and then without the surrounding loaded tiles.
+local ROOM, upstairs = 6, false
 local cell, squares = {}, {}
 local function indoors(x, y) return x >= 0 and x <= ROOM and y >= 0 and y <= ROOM end
 function cell:getGridSquare(x, y, z)
     local key = x .. ":" .. y .. ":" .. z
-    if z ~= 0 or math.abs(x) > 60 or math.abs(y) > 60 then return nil end
+    if z ~= 0 and not (upstairs and z == 1 and (upstairs == "loaded" or indoors(x, y))) then return nil end
+    if math.abs(x) > 60 or math.abs(y) > 60 then return nil end
     if not squares[key] then
         local square = { x = x, y = y, z = z, movers = {}, seen = indoors(x, y) }
         function square:getX() return self.x end
@@ -78,11 +80,11 @@ U.config = function(key)
 end
 
 local player = { x = 3, y = 3 }
-function player:getSquare() return cell:getGridSquare(self.x, self.y, 0) end
+function player:getSquare() return cell:getGridSquare(self.x, self.y, self:getZ()) end
 player.getCurrentSquare = player.getSquare
 function player:getX() return self.x end
 function player:getY() return self.y end
-function player:getZ() return 0 end
+function player:getZ() return self.z or 0 end
 function player:getPlayerNum() return 0 end
 function player:getVehicle() return self.vehicle end
 function getSpecificPlayer(index) if index == 0 then return player end end
@@ -239,6 +241,123 @@ local valid, invalid, issue = one.definitions.validate("scenarios", story("draft
 check(valid == false and invalid == "scenario_invalid" and issue == "content.typo", "the draft identifies a bad switch")
 check(one.definitions.validate("scenarios", story("draft", { content = switches })), "all twelve switches validate")
 
+-- A location is a declaration. Drafting and previewing one need no loaded map.
+do
+    local definitions, owner = SC.ApiScenarioDefinitions, { id = "sc.one" }
+    local oldCell, oldPlayer, reads = getCell, getSpecificPlayer, 0
+    local function unavailable() reads = reads + 1 end
+    getCell, getSpecificPlayer = unavailable, unavailable
+    local function home()
+        return { label = "Upstairs", building = "10744:9407:10754:9417", room = "BedRoom",
+            at = { x = 10748, y = 9414, z = 1 }, approach = { x = 10748, y = 9436, z = 0 } }
+    end
+    local function invalidSite(site, path, guests)
+        local draft = story("home", { site = site, people = guests })
+        local ok, why, field = one.definitions.validate("scenarios", draft)
+        check(ok == false and why == "scenario_invalid" and field == path,
+            "invalid location draft at " .. path .. ", got " .. tostring(why) .. " at " .. tostring(field))
+        refused(draft, path)
+    end
+    local function bad(field, value, path)
+        local site = home()
+        site[field] = value
+        invalidSite(site, path or "site." .. field)
+    end
+    invalidSite(false, "site")
+    invalidSite(setmetatable(home(), {}), "site")
+    bad(1, "unknown", "site")
+    bad("definition", true)
+    bad("radius", 1)
+    bad("label", nil)
+    bad("label", string.rep("a", 49))
+    bad("label", { translate = "UI_Home", extra = true })
+    bad("building", nil)
+    bad("building", 1)
+    for _, id in ipairs({ "near", "10744:9407:10754", "010744:9407:10754:9417", "8:1:8:4", "1:8:4:8",
+        "10744:9407:10785:9417", "10744:9407:10754:9448", "29980:1:30001:3", "1:29980:3:30001",
+        "10744:9407:10754:9417:0", string.rep("9", 33) }) do
+        bad("building", id)
+    end
+    bad("room", nil)
+    bad("room", "   ")
+    bad("room", "bed\nroom")
+    bad("room", string.rep("r", 65))
+    for _, name in ipairs({ "at", "approach" }) do
+        bad(name, nil)
+        bad(name, setmetatable(home()[name], {}))
+        bad(name, { x = 10748, y = home()[name].y, z = 0, other = true })
+        for _, coordinate in ipairs({ "x", "y", "z" }) do
+            local site = home()
+            site[name][coordinate] = 1.5
+            invalidSite(site, "site." .. name .. "." .. coordinate)
+        end
+    end
+    bad("at", { x = 10743, y = 9414, z = 1 })
+    bad("at", { x = 10748, y = 9406, z = 1 })
+    bad("at", { x = 10754, y = 9414, z = 1 })
+    bad("at", { x = 10748, y = 9417, z = 1 })
+    bad("at", { x = 10748, y = 9414, z = -1 }, "site.at.z")
+    bad("at", { x = 10748, y = 9414, z = 32 }, "site.at.z")
+    bad("approach", { x = 10748, y = 9436, z = 1 }, "site.approach.z")
+    bad("approach", { x = 10737, y = 9414, z = 0 })
+    bad("approach", { x = 10748, y = 9423, z = 0 })
+    bad("approach", { x = 10778, y = 9414, z = 0 })
+    bad("approach", { x = 10748, y = 9382, z = 0 })
+    invalidSite(home(), "people[2].how", { person("a"), person("b", { how = "walk_in" }) })
+
+    local bridge, ui = SCBridge, getTextOrNull
+    SCBridge = { addonEnglishText = function() return nil end }
+    local missing = home()
+    missing.label = { translate = "UI_TestHome" }
+    local translated = story("home", { site = missing })
+    check(one.definitions.validate("scenarios", translated), "a draft never looks up the English site label")
+    refused(translated, "site.label", "text_key_not_found")
+    local before = #logs
+    SCBridge, getTextOrNull = nil, nil
+    local site = home()
+    site.label = { translate = "UI_TestHome" }
+    local draft = story("home", { site = site, people = { person("a"), person("b", { how = "appear" }) } })
+    check(one.definitions.validate("scenarios", draft), "a site draft validates without a map or catalog")
+    local entry = definitions.copy(Host, owner, draft)
+    check(entry and entry.site and entry.site.room == "bedroom" and site.room == "BedRoom"
+        and entry.people[1].how == "appear" and entry.people[2].how == "appear", "a required room is copied and normalized")
+    check(entry.translationChecks and #entry.translationChecks == 1 and entry.translationChecks[1].path == "site.label"
+        and entry.translationChecks[1].maximumBytes == 48, "a pending site translation retains its field and limit")
+    site.at.z, site.approach.y, site.label.translate = 0, 9424, "Changed"
+    local key = "10744:9407:10754:9417:10748:9414:1:10748:9436:bedroom"
+    check(definitions.siteKey(entry.site) == key and entry.site.label.translate == "UI_TestHome",
+        "the site copy owns both positions and the label")
+    check(definitions.preview(entry) == nil, "a missing location catalog hides this preview")
+    getTextOrNull = function(name) return name end
+    check(definitions.preview(entry) == nil, "a raw location key stays out of the menu")
+    getTextOrNull = function() return string.rep("a", 49) end
+    check(definitions.preview(entry) == nil, "an overlong location translation stays out of the menu")
+    getTextOrNull = function(name) if name == "UI_TestHome" then return "Upstairs" end end
+    local row = definitions.preview(entry)
+    check(row and row.site == "Upstairs" and row.siteKey == key and row.people == 2
+        and row.id == "sc.one:home" and row.at == nil and row.approach == nil, "a preview carries the location label and key")
+    row.site, row.siteKey = "Changed", "elsewhere"
+    local again = definitions.preview(entry)
+    check(again.site == "Upstairs" and again.siteKey == key, "a preview cannot change the declaration")
+    SCBridge, getTextOrNull = bridge, ui
+
+    local edge = home()
+    edge.label, edge.room = string.rep("A", 48), string.rep("r", 64)
+    edge.building = "29960:29960:30000:30000"
+    edge.at = { x = 29960, y = 29960, z = 0 }
+    edge.approach = { x = 29952, y = 29952, z = 0 }
+    check(one.definitions.validate("scenarios", story("edge", { site = edge })), "the near corner and gap eight are valid")
+    edge.building = "100:100:140:140"
+    edge.at = { x = 139, y = 139, z = 31 }
+    edge.approach = { x = 163, y = 163, z = 0 }
+    check(one.definitions.validate("scenarios", story("edge", { site = edge })), "the last indoor tile and gap 24 are valid")
+    local plain = definitions.preview(definitions.copy(Host, owner, story("plain")))
+    check(plain and plain.site == nil and plain.siteKey == nil, "ordinary previews keep no location fields")
+    check(#logs == before and #S.preview() == 0, "copying and previewing locations never log or register them")
+    getCell, getSpecificPlayer = oldCell, oldPlayer
+    check(reads == 0, "the site declaration and preview never query a player or cell")
+end
+
 local order = {}
 local quietContext, quietCurrent, runFails
 local authored = story("old_friends", { people = {
@@ -263,6 +382,12 @@ check(two.scenarios.define(story("pair", { people = { person("ada"), person("sam
 end })) == true, "another add-on's story queues")
 check(two.scenarios.define(story("hurt", { people = { person("ada", { health = 5 }) } })) == true,
     "a value only the game's data can check queues")
+local siteOwner, siteStart, siteEvent
+local function startSite(context)
+    local name, state = siteOwner.scenarios.current()
+    siteStart = { name = name, state = state, context = context.name, saved = saved().state,
+        calls = siteStart and siteStart.calls + 1 or 1 }
+end
 for index = 3, 6 do
     local handle = assert(API.addon({ id = "sc.x" .. index, name = "Stories " .. index, version = "1", api = "1.0" }))
     local first, second = { people = { person("solo") } }, {}
@@ -272,12 +397,22 @@ for index = 3, 6 do
             content = switches, run = rememberStart }
         second.content = { households = false, bandits = true }
     elseif index == 4 then
+        siteOwner = handle
+        first = { site = { label = "Upstairs", building = "0:0:7:7", room = "BedRoom",
+            at = { x = 3, y = 3, z = 1 }, approach = { x = 3, y = 15, z = 0 } },
+            people = { person("a"), person("b"), person("c"), person("d") },
+            content = {}, run = startSite }
+        for _, name in ipairs(names) do first.content[name] = false end
+        assert(handle.events.on("scenario.started", function(event)
+            if event.name == "first" then siteEvent = { event = event, calls = siteEvent and siteEvent.calls + 1 or 1 } end
+        end))
         second.label = { translate = "UI_LFSetupName" }
         second.description = { translate = "UI_LFSetupDescription" }
     end
     check(handle.scenarios.define(story("first", first)) == true
         and handle.scenarios.define(story("second", second)) == true, "add-on " .. index .. " queues two")
     if index == 3 then switches.emma = true end
+    if index == 4 then first.site.label, first.site.at.x, first.site.approach.y = "Changed", 1, 19 end
 end
 
 local heard = {}
@@ -945,6 +1080,217 @@ check(S.debugOffer() == true and S.choose(nil) == true and saved().state == "non
 world({ modData = { LF_AddonsV1 = { schema = 9, addons = {} } } })
 check(select(2, S.debugOffer()) == "save_storage_unavailable" and not S.offer(), "not when the answer couldn't be saved")
 
+-- Only the physical check is substituted. Registration, persistence,
+-- scenario commitment, person requests and delivery use the real modules.
+local function siteCases()
+    local id, pending, denied, resume, explained = "sc.x4:first"
+    local begins, recoveries, resets = 0, 0, 0
+    local admission, ui = SC.StoryAdmission, SC.ScenarioUI
+    SC.ScenarioUI = { explainRejection = function(which) explained = which end }
+    SC.StoryAdmission = {
+        begin = function(entry, commit, reject)
+            begins = begins + 1
+            if denied then return false, denied end
+            assert(not pending)
+            pending = { entry = entry, commit = commit, reject = reject }
+            return true
+        end,
+        recover = function(reject)
+            recoveries = recoveries + 1
+            if resume then reject(id, resume) end
+        end,
+        busy = function() return pending ~= nil end,
+        reset = function() resets, pending = resets + 1, nil end,
+    }
+    local function row()
+        for _, item in ipairs(S.offer() or {}) do if item.id == id then return item end end
+    end
+    local function plan()
+        return { people = { { x = 2, y = 3, z = 1 }, { x = 3, y = 2, z = 1 },
+            { x = 4, y = 3, z = 1 }, { x = 3, y = 4, z = 1 } } }
+    end
+    local function waiting()
+        return saved().state == "waiting" and select(2, state(siteOwner)) == "waiting"
+            and not siteStart and not siteEvent and not S.blocks("emma") and #tickets == 0
+    end
+    world()
+    local live = row()
+    check(live and live.site == "Upstairs" and live.siteKey == "0:0:7:7:3:3:1:3:15:bedroom"
+        and live.siteKey == menuRows[7].siteKey and menuRows[7].site == live.site and not live.reason,
+        "the bound offer retains the original house, approach and translated label")
+    for _, name in ipairs({ "site", "siteKey" }) do
+        world()
+        local rows = assert(SC.StableValue.copyStrict(menuRows))
+        rows[7][name] = "different"
+        local accepted, why = S.applySetup(rows, id)
+        check(not accepted and why == "scenario_not_found" and waiting() and begins == 0,
+            "setup rejects changed " .. name .. " before moving")
+    end
+    world()
+    denied = "home_not_a_house"
+    local ok, why = S.choose(id)
+    check(not ok and why == denied and explained == id and row().reason == denied and waiting(),
+        "an immediate refusal explains and blocks the house")
+    denied, explained = nil, nil
+    check(not S.choose(id) and begins == 1 and S.choose(nil), "a blocked site cannot loop and normal play still works")
+
+    world()
+    check(S.applySetup(menuRows, id) and pending and pending.entry.id == id and pending.entry.site.at.x == 3
+        and pending.entry.site.approach.y == 15 and pending.entry.site.room == "bedroom",
+        "the actual queued entry owns both copied site positions")
+    pulse(2)
+    check(waiting() and S.offer() == nil and S.keepsVisitorAway(), "an inspection publishes no offer, answer, people or switches")
+    check(select(2, siteOwner.content.get("emma")) == "scenario_not_chosen"
+        and select(2, siteOwner.content.set("emma", true)) == "scenario_not_chosen",
+        "no content control is active during the house check")
+    check(select(2, S.choose(nil)) == "scenario_not_waiting" and not S.choose(id)
+        and select(2, S.debugOffer()) == "story_starting" and not S.applySetup(menuRows, nil)
+        and begins == 2 and waiting(), "a running inspection cannot be replaced by another choice")
+    pending.reject(id, "site_unsafe")
+    pending = nil
+    check(explained == id and row().reason == "site_unsafe" and not S.choose(id)
+        and waiting() and S.choose("sc.one:quiet"), "a refused inspection leaves other stories usable")
+
+    world()
+    local before = begins
+    reload()
+    check(recoveries == 1 and row().reason == "site_interrupted" and select(2, S.choose(id)) == "site_interrupted"
+        and begins == before and waiting(), "a saved question never starts a new site transfer")
+    world({ document = { companions = {} } })
+    check(S.debugOffer() and row().reason == "site_interrupted" and not S.choose(id)
+        and begins == before and waiting(), "a debug question in an existing world cannot move anyone")
+    world()
+    assert(S.choose(id))
+    resume, explained = "site_explored", nil
+    local resetBefore = resets
+    reload()
+    check(not pending and resets == resetBefore + 1 and recoveries == 2 and explained == id
+        and row().reason == resume and not S.choose(id) and waiting(), "reset releases the prior check and recovery explains the saved refusal")
+    resume = nil
+
+    world()
+    assert(S.choose(id))
+    pending.reject(id, "site_interrupted", true)
+    pending = nil
+    check(waiting() and not S.offer() and not S.choose(nil) and not S.debugOffer(),
+        "an unresolved return keeps the picker closed even after inspection stops")
+
+    local field = Host.save.field("scenario", { depth = 4, entries = 64 })
+    local function refusedCommit(label, reason, edit)
+        world()
+        assert(S.choose(id))
+        local entry, approved = pending.entry, plan()
+        local disabled = edit(entry, approved)
+        local accepted, code = pending.commit(approved)
+        if disabled then disabled.disabled.scenarios = nil end
+        refuseWrites, limit = false, 16
+        S.bindHost(field, Host.peopleOwnerPresent)
+        pending = nil
+        check(not accepted and code == reason and waiting(), "site commit rechecks " .. label)
+    end
+    refusedCommit("enabled", "scenario_not_found", function(entry)
+        for _, owner in ipairs(Host.ordered()) do
+            if owner.id == entry.owner then
+                Host.disable(owner, "scenarios", "test")
+                return owner
+            end
+        end
+    end)
+    refusedCommit("owner", "scenario_not_found", function() S.bindHost(field, function() return false end) end)
+    refusedCommit("companion limit", "companion_limit_reached", function() limit = 3 end)
+    refusedCommit("storage", "save_storage_unavailable", function() refuseWrites = true end)
+    refusedCommit("missing plan", "site_unsafe", function(_, p) p.people = nil end)
+    refusedCommit("missing post", "site_unsafe", function(_, p) p.people[4] = nil end)
+    refusedCommit("extra post", "site_unsafe", function(_, p) p.people[5] = { x = 2, y = 4, z = 1 } end)
+    refusedCommit("whole coordinates", "site_unsafe", function(_, p) p.people[4].x = 3.5 end)
+
+    -- Another arrival can claim a key after the question but before the site commits.
+    world()
+    assert(S.choose(id))
+    local request = assert(siteOwner.people.spawn(person("d", { how = "appear",
+        recruited = true, at = { x = 2, y = 3, z = 0 } })))
+    P.pulse()
+    local already = P.find("sc.x4", "d")
+    check(already and P.spawnStatus(request) == "spawned" and joined().d.id == already,
+        "the owner's other arrival really holds the last party key")
+    local used, reason = pending.commit(plan())
+    pending = nil
+    check(not used and reason == "spawn_key_taken" and saved().state == "waiting" and not siteStart
+        and not S.blocks("emma") and #tickets == 1 and P.find("sc.x4", "d") == already,
+        "a claimed key refuses the site without adopting or replacing an existing person")
+
+    world()
+    upstairs, player.z = "loaded", 1
+    assert(S.choose(id))
+    local accepted, approved = pending.commit, plan()
+    check(accepted(approved) and siteStart and siteStart.calls == 1 and siteStart.name == "first"
+        and siteStart.state == "chosen" and siteStart.context == "first" and siteStart.saved == "chosen",
+        "the site callback sees the saved, committed answer exactly once")
+    pending = nil
+    approved.people[1].x = 6
+    check(not accepted(plan()) and siteStart.calls == 1 and not siteEvent and #tickets == 0,
+        "the commit is single-use and arrivals wait for a pulse")
+    local function protected()
+        local handle, code, path = siteOwner.people.spawn(person("d", { how = "appear",
+            recruited = true, at = { x = 5, y = 3, z = 1 } }))
+        return not handle and code == "spawn_key_taken" and path == "key" and #tickets == 0
+    end
+    check(protected() and not S.reservesPerson("sc.one", "d") and not S.reservesPerson("sc.x4", "other"),
+        "the public spawn call cannot claim an owner's pending site key")
+    local record = assert(field.read())
+    check(record.site == true and #record.people == 4 and record.people[1].at.x == 2
+        and count(record.content) == 12 and S.blocks("emma"), "all four nested posts and twelve restrictions fit the real field")
+    local original = assert(SC.StableValue.copyStrict(modData))
+    local square = cell:getGridSquare(2, 3, 1)
+    square.solid = true
+    pulse()
+    check(#tickets == 0 and saved().people[1].reason == "square_unsafe" and saved().people[1].at.x == 2,
+        "a blocked saved post waits without falling back near the player")
+    reload()
+    check(recoveries == 2 and S.current() == id and not S.offer() and siteStart.calls == 1,
+        "a committed site does not repeat admission or its callback")
+    check(protected(), "the key remains reserved after reload before arrivals")
+    upstairs, square.solid = true, false
+    pulse(1, 5000)
+    check(#tickets == 0 and saved().people[1].reason == "square_unsafe",
+        "an incomplete three-tile radius around the upstairs post cannot admit a person")
+    upstairs = "loaded"
+    pulse(12, 5000)
+    check(#tickets == 4 and count(people) == 4 and siteEvent and siteEvent.calls == 1 and #siteEvent.event.people == 4
+        and saved().told and not walked[1], "the exact party arrives with one event and no walk-ins")
+    check(not S.reservesPerson("sc.x4", "d"), "the registry owns each key after joining")
+    for index, at in ipairs(plan().people) do
+        local person = saved().people[index]
+        local actor = joined()[person.key].actor
+        check(actor.square == cell:getGridSquare(at.x, at.y, at.z) and person.at.x == at.x
+            and person.at.y == at.y and person.at.z == at.z and person.state == "joined",
+            "the person retains the precise upstairs tile " .. index)
+    end
+    reload()
+    pulse(2)
+    check(siteStart.calls == 1 and siteEvent.calls == 1 and #tickets == 4 and saved().told,
+        "the site event and people stay settled after another cold load")
+
+    local function malformed(label, change)
+        local copy = assert(SC.StableValue.copyStrict(original))
+        local answer = copy.LF_AddonsV1.scenario
+        change(answer, answer.people[4].at)
+        world({ modData = copy, document = {} })
+        pulse(4)
+        check(select(2, S.current()) == "not_offered" and #tickets == 0 and saved() == answer
+            and not S.blocks("emma"), "damaged site record stays untouched with " .. label)
+    end
+    malformed("a missing post", function(answer) answer.people[4].at = nil end)
+    malformed("a non-table post", function(answer) answer.people[4].at = "north" end)
+    malformed("a fractional coordinate", function(_, at) at.y = 2.5 end)
+    malformed("an invalid floor", function(_, at) at.z = 32 end)
+    malformed("an unexpected key", function(_, at) at.spare = true end)
+    malformed("no site marker", function(answer) answer.site = nil end)
+    malformed("a malformed site marker", function(answer) answer.site = 1 end)
+    upstairs, player.z, SC.StoryAdmission, SC.ScenarioUI = false, nil, admission, ui
+end
+siteCases()
+
 -- A disabled add-on's stories are not listed; with none left, no question.
 world()
 local function recordOf(wanted)
@@ -967,6 +1313,17 @@ Host.disable(recordOf("sc.two"), "scenarios", "test")
 check(S.offer() == nil and select(2, S.current()) == "not_offered" and F.wants(),
     "with no story left there is no question, and the first visitor doesn't wait")
 check(S.count() == 0 and select(2, S.debugOffer()) == "no_stories", "nor from the debug menu")
+do
+    F.reset()
+    local original, restoring = SC.StoryAdmission, true
+    SC.StoryAdmission = { busy = function() return restoring end, reset = function() end,
+        recover = function(refuse) refuse(nil, "site_interrupted", true) end }
+    check(not F.wants(), "a first visitor waits during a return even without a story owner")
+    restoring = false
+    S.start()
+    check(not F.wants(), "a first visitor waits if recovery must resume later")
+    SC.StoryAdmission = original
+end
 debugMode = false
 world()
 check(saved() == nil, "and a new world without stories keeps no record")

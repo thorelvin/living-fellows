@@ -33,7 +33,7 @@ local COLORS = {
     picked = { .43, .53, .36 },
 }
 
-local window, setup, rejectedId
+local window, setup, rejectedId, cover
 -- The answer could not be written: not asked again until the next load, so
 -- nobody is held in a paused world.
 local gaveUp = false
@@ -56,10 +56,32 @@ local function opensMenu(key)
     return core:isKey(KeybindId.MAIN_MENU, key) == true
 end
 
+local function siteRefusal(reason)
+    if reason == "home_not_a_house" or reason == "home_has_no_ground_floor" then
+        return U().text("UI_SC_Story_SiteMissing", "This house or room is missing from the map. Choose another story or normal play.")
+    elseif reason == "site_interrupted" then
+        return U().text("UI_SC_Story_SiteInterrupted", "The house check was interrupted. Choose another story or normal play.")
+    elseif reason == "home_unloaded" then
+        return U().text("UI_SC_Story_SiteUnloaded", "The whole house couldn't be loaded. Choose another story or normal play.")
+    elseif reason == "site_occupied" or reason == "site_claimed" or reason == "home_claimed"
+        or reason == "home_in_camp" or reason == "home_safehouse" or reason == "home_protected" then
+        return U().text("UI_SC_Story_SiteTaken", "This house is occupied or reserved. Choose another story or normal play.")
+    elseif reason == "site_visited" or reason == "site_explored" or reason == "site_special"
+        or reason == "site_stash" or reason == "site_remains" then
+        return U().text("UI_SC_Story_SiteDisturbed", "There are signs of activity in this house. Choose another story or normal play.")
+    elseif reason == "home_inaccessible" or reason == "home_no_clear_square" or reason == "site_barricaded" then
+        return U().text("UI_SC_Story_SiteBlocked", "There's no clear starting spot or safe way out. Choose another story or normal play.")
+    elseif reason == "site_fire" or reason == "home_burned" or reason == "site_toxic" then
+        return U().text("UI_SC_Story_SiteDanger", "It's dangerous inside this house. Choose another story or normal play.")
+    end
+    return U().text("UI_SC_Story_SiteUnsafe", "We couldn't confirm that this house is safe. Choose another story or normal play.")
+end
+
 -- What stands under a story's description: how many join, or why it can't be
 -- picked. A story without people has no such line.
 local function peopleLine(row)
     local count = tostring(row.people)
+    if row.reason and row.reason ~= "companion_limit_reached" then return siteRefusal(row.reason) end
     if row.reason then
         local limit = tostring(U().config("maxCompanions"))
         return U().text("UI_SC_Story_OverLimit", "This story brings " .. count .. " people. Your companion limit is "
@@ -89,6 +111,9 @@ local SETTINGS = {
 
 local function describeStory(row)
     row.joins, row.settings = peopleLine(row), {}
+    if row.site then
+        row.travel = U().text("UI_SC_Story_SiteTravel", "You may travel briefly to this house while we check it. If you can't start there, you'll return to your regular starting location.")
+    end
     local off = false
     for _, key in ipairs(row.content or {}) do
         local label = SETTINGS[key]
@@ -132,6 +157,8 @@ local function layoutDetail(row, width, line, measure)
     end
     paragraph(row.description, COLORS.text, 0)
     paragraph(row.joins, row.reason and COLORS.over or COLORS.dim, GAP)
+    paragraph(row.site, COLORS.title, PAD)
+    paragraph(row.travel, COLORS.dim, GAP)
     paragraph(row.heading, COLORS.title, PAD)
     for _, setting in ipairs(row.settings or {}) do paragraph(setting, COLORS.text, 0) end
     paragraph(row.later, COLORS.dim, PAD)
@@ -495,7 +522,7 @@ function UI.openSetup(rows, selectedId, onConfirm, onCancel, joypadData)
     local selected = 1
     for _, offer in ipairs(rows) do
         local row = { id = offer.id, label = offer.label, description = offer.description,
-            people = offer.people, content = offer.content, reason = offer.reason }
+            people = offer.people, content = offer.content, reason = offer.reason, site = offer.site }
         describeStory(row)
         choices[#choices + 1] = row
         if selectedId == row.id then selected = #choices end
@@ -524,10 +551,91 @@ function UI.explainRejection(id)
     rejectedId = id
 end
 
+-- The site check owns the clock and the player. This panel only covers the
+-- world and its controls while leaving the game's own menu available.
+local Cover = ISPanel:derive("LFScenarioSiteCover")
+
+function Cover:isKeyConsumed(key)
+    return not menuOpen() and key ~= Keyboard.KEY_ESCAPE and not opensMenu(key)
+end
+
+function Cover:onMouseWheel() return not menuOpen() end
+Cover.onMouseDown, Cover.onMouseUp = Cover.onMouseWheel, Cover.onMouseWheel
+Cover.onRightMouseDown, Cover.onRightMouseUp = Cover.onMouseWheel, Cover.onMouseWheel
+
+local function coverText(panel, width, height, line)
+    local text = getTextManager()
+    local available = math.max(1, width - MARGIN)
+    local font = UIFont.Large
+    if text:MeasureStringX(font, panel.lfHeading) > available then font = UIFont.Small end
+    local parts, y = {}, 0
+    local function add(value, color)
+        local function measure(s) return text:MeasureStringX(font, s) end
+        for _, part in ipairs(SC.UIFormat.wrap(value, available, measure)) do
+            parts[#parts + 1] = { text = part, font = font, color = color,
+                x = math.floor((width - measure(part)) / 2), y = y }
+            y = y + text:getFontHeight(font)
+        end
+    end
+    add(panel.lfHeading, COLORS.title)
+    if panel.lfSite then
+        font, y = UIFont.Small, y + PAD
+        add(panel.lfSite, COLORS.text)
+    end
+    panel.lfParts, panel.lfLine, panel.lfTop = parts, line, math.floor((height - y) / 2)
+end
+
+function Cover:prerender()
+    if cover ~= self or menuOpen() then return end
+    local width, height = getCore():getScreenWidth(), getCore():getScreenHeight()
+    if width ~= self:getWidth() or height ~= self:getHeight() then
+        self:setWidth(width)
+        self:setHeight(height)
+        self.lfParts = nil
+    end
+    local line = lineHeight()
+    if not self.lfParts or self.lfLine ~= line then coverText(self, width, height, line) end
+    local back = COLORS.background
+    self:drawRect(0, 0, width, height, 1, back[1], back[2], back[3])
+    for _, part in ipairs(self.lfParts) do
+        draw(self, part.text, part.x, self.lfTop + part.y, part.color, part.font)
+    end
+end
+
+function UI.showSite(name)
+    if not cover then
+        cover = Cover:new(0, 0, getCore():getScreenWidth(), getCore():getScreenHeight())
+        cover.activeWhilePaused = true
+        cover:initialise()
+        cover:instantiate()
+        cover:addToUIManager()
+        cover:setAlwaysOnTop(true)
+        cover:setWantKeyEvents(true)
+        cover:bringToTop()
+    end
+    cover.lfHeading = U().text("UI_SC_Story_SiteChecking", "Checking the house...")
+    cover.lfSite, cover.lfParts = name, nil
+end
+
+function UI.returning()
+    if not cover then return end
+    cover.lfHeading = U().text("UI_SC_Story_SiteReturning", "Returning to your starting location...")
+    cover.lfSite, cover.lfParts = nil, nil
+end
+
+function UI.hideSite()
+    if not cover then return end
+    local closing = cover
+    cover = nil
+    closing:setVisible(false)
+    closing:removeFromUIManager()
+end
+
 function UI.window() return window end
 
 -- Once a second from the runtime, only while the world is running.
 function UI.update()
+    if cover then return end
     if setup or window or gaveUp or not waiting() then return end
     local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
     if not player or U().isDead(player) or U().call(player, "isAsleep") == true then return end
@@ -562,6 +670,7 @@ function UI.dismiss()
 end
 
 function UI.reset()
+    UI.hideSite()
     UI.dismissSetup()
     UI.dismiss()
     gaveUp = false

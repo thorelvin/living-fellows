@@ -2,7 +2,7 @@
 
 # Story starts
 
-Define a story start while Lua loads. Give the player a short label and a description that explains the premise and any location the story depends on. The player keeps their usual starting location.
+Define a story start while Lua loads. Give it a short label and describe what awaits the player. By default the player keeps their usual starting location. If your opening needs a particular room, you can [require a house](#require-a-house).
 
 ```lua
 local API = require "LivingFellowsAPI"
@@ -33,9 +33,41 @@ Custom Sandbox settings come later. When the new world starts, Living Fellows ch
 
 If setup could not offer a choice or the selected story fails its final check, the game can pause to ask in the world. A new question requires at least one available story, no previous Living Fellows save document and a world within its first game hour. A saved answer takes precedence. If the player quits with the question still open, it returns on reload when stories are available.
 
+## Require a house
+
+Suppose the opening needs an upstairs bedroom in north Muldraugh. Add this field alongside `people` in the definition above.
+
+```lua
+site = {
+    label = "Upstairs in north Muldraugh",
+    building = "10744:9407:10754:9417",
+    room = "bedroom",
+    at = { x = 10748, y = 9414, z = 1 },
+    approach = { x = 10748, y = 9436, z = 0 },
+},
+```
+
+The preview shows the place name and warns the player that they may travel briefly while the game checks the house. Follow the [writing rules](style.md) for `label`. Keep it within 48 UTF-8 bytes.
+
+Use [`lf.places.find`](places.md) in a test world to get the building ID. Copy it exactly. Use the map's room name in `room` (up to 64 UTF-8 bytes) and a square inside it in `at`. This identifies which bedroom you mean. Living Fellows chooses clear standing positions in that room. Use whole coordinates at ground level or above.
+
+Pick a clear outdoor `approach` at ground level, 8 to 24 squares from the building. If the house still needs to load, the game takes the player to this spot. The preview cannot tell you whether the house will be available.
+
+Living Fellows checks the exact building, room and floor. The room needs connected spaces for the player and each companion, plus one spare. There must be a way out through a door. An upstairs start also needs usable stairs. A missing or partly loaded house, a blocked route, danger, occupants, a reservation or signs of earlier activity can rule it out. The check leaves the contents in place. It never substitutes another house.
+
+The game checks each story's required house at most once, during the session that creates the world. If the check fails, the player returns to their regular start and can choose another available story or **On your own**. If that square is blocked, the game can use a clear square next to it in the same room, provided the way between them is open.
+
+If the player reloads during the trip, Living Fellows tries to take them back to the original start, even without the story add-on. If Living Fellows cannot confirm a safe return, it keeps the return details for a later load. A saved unanswered question can still offer ordinary stories. A reload cannot start a new house check.
+
 ## What your add-on sees
 
-Living Fellows saves the answer before calling the chosen story's optional `run({ name = ... })`. Use that callback for one-time work. An accepted setup choice runs it before `game.ready`. An in-world choice runs it when the player answers. Loading a saved answer does not repeat it.
+Living Fellows saves the answer before calling the chosen story's optional `run({ name = ... })`. Use it for one-time work. Loading a saved answer does not repeat it.
+
+| Choice | Order on a successful start |
+| --- | --- |
+| Ordinary story chosen in Solo setup | `run`, then `game.ready`, then `scenario.started` |
+| Required house | `game.ready` while waiting, then `run` after arrival in the room, then `scenario.started` |
+| Ordinary story chosen in the world | `game.ready`, then `run` when the player answers, then `scenario.started` |
 
 Read both results of `lf.scenarios.current()` in `game.ready` and on reload.
 
@@ -43,13 +75,17 @@ Read both results of `lf.scenarios.current()` in `game.ready` and on reload.
 | --- | --- |
 | `chosen` | The owner gets its local story name. Other add-ons get the qualified ID. |
 | `none` | `nil`. The player kept **Normal play** or chose **On your own** in the world. |
-| `waiting` | `nil`. The world still needs an answer. |
+| `waiting` | `nil`. The world still needs an answer or a house check is pending. |
 | `not_offered` | `nil`. There is no current offer or saved answer to show. |
 | `api_unavailable` | `nil`. The handle or story service is unavailable. |
 
-Bring up to four starting companions. The default `how = "appear"` uses a safe square near the player. `"walk_in"` uses a walk-in arrival. The in-world picker explains why a story above the player's companion limit cannot be chosen. Pending people retry for one in-game day, across reloads.
+Bring up to four starting companions. The in-world picker explains why a story above the player's companion limit cannot be chosen. For an ordinary start, the default `how = "appear"` uses a safe square near the player. Use `"walk_in"` for a walk-in arrival.
 
-Listen for the owner-only `scenario.started` after all the arrivals settle. Use the person keys with `lf.people.find` when you need an ID again. People who joined stay when you remove the add-on. The saved answer remains.
+With `site`, omit `how` or use `"appear"` for everyone. Keep each person's key free in your add-on. If you spawn someone with that key in `game.ready`, the house story cannot start. Once the game accepts the house, it reserves each pending arrival's key. Calling `lf.people.spawn` with that key in `run` fails with `spawn_key_taken`. Other add-ons can use the same key.
+
+The save keeps the accepted room positions for pending companions. If a spot becomes unsafe, the companion waits for it even if the player moves away. For both kinds of start, Living Fellows can retry pending arrivals for one game day, across reloads.
+
+Listen for the owner-only `scenario.started` after all arrivals settle. Read each person's `key` and `outcome` in `event.people`. A successful arrival gives `"spawned"` and an `id`. A failure gives `"failed"` and a `reason`. Use `lf.people.find(key)` when you need an ID again. People who joined stay when you remove the add-on. The saved answer remains.
 
 ## Pause features for the chosen story
 

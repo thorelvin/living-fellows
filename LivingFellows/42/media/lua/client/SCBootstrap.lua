@@ -137,6 +137,9 @@ require "SCAddonGroups"
 require "SCPlaceBuildings"
 require "SCPreparedPlaces"
 require "SCScenarios"
+require "SCStorySiteSafety"
+require "SCStorySites"
+require "SCStoryAdmission"
 require "SCQuests"
 require "SCNotes"
 require "SCOddballGordon"
@@ -753,7 +756,12 @@ local function onInitGlobalModData(isNewGame)
             if SC.PlacedSites then SC.PlacedSites.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
             if SC.AddonGroups then SC.AddonGroups.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent) end
         end
-        if SC.Scenarios and SC.ApiHost.save and SC.ApiHost.hasAddons() then
+        -- Keep the read-only path to a pending return even if the world
+        -- lost its last add-on during an interrupted location check.
+        if SC.StoryAdmission and SC.ApiHost.events then
+            SC.StoryAdmission.bindReady(SC.ApiHost.events.readyPending)
+        end
+        if SC.Scenarios and SC.ApiHost.save then
             SC.Scenarios.bindHost(SC.ApiHost.save.field("scenario", { depth = 4, entries = 64 }),
                 SC.ApiHost.peopleOwnerPresent)
         end

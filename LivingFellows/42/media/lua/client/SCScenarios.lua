@@ -14,9 +14,9 @@
 -- other:
 --   { version = 1, state = "waiting" | "none" }
 --   { version = 1, state = "chosen", id, at = world age in hours, told,
---     content = { setting = false, ... },
+--     content = { setting = false, ... }, site = true for fixed posts,
 --     people = { { key, state = "waiting" | "arriving" | "joined" | "failed",
---                  request, id, reason } } }
+--                  request, id, reason, at = optional assigned square } } }
 local SC = LivingFellows
 local Scenarios = {}
 SC.Scenarios = Scenarios
@@ -33,7 +33,8 @@ local entries, byId = {}, {}
 local store, ownerPresent, previewRows, setupQuestion
 -- This world's record, or nil: never asked. unsaved: a change the store has
 -- not taken yet.
-local record, unsaved
+local record, unsaved, fresh, returnPending
+local declined = {}
 local retryAt, spotsUsed = -math.huge, {}
 
 -- Refusals another try can't change.
@@ -95,6 +96,7 @@ local function readable(value)
     if value.state == "waiting" or value.state == "none" then return true end
     if value.state ~= "chosen" or not SC.StableValue.isAddonKind(value.id)
         or not SC.StableValue.isFinite(value.at) or value.at < 0
+        or value.site ~= nil and value.site ~= true
         or value.told ~= nil and value.told ~= true or type(value.people) ~= "table" then return false end
     if value.content ~= nil then
         if type(value.content) ~= "table" or getmetatable(value.content) ~= nil then return false end
@@ -107,6 +109,8 @@ local function readable(value)
         count = count + 1
         if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > MAX_PEOPLE
             or type(person) ~= "table" or not SC.StableValue.isAddonName(person.key) or keys[person.key]
+            or (person.at ~= nil) ~= (value.site == true)
+            or person.at ~= nil and not SC.StableValue.copyMovePost(person.at)
             or not personStates[person.state]
             or person.state == "arriving" and type(person.request) ~= "number"
             or person.state == "joined" and not SC.Registry.isValidId(person.id)
@@ -154,6 +158,17 @@ function Scenarios.preview()
     return previewRows and previewRows(MAX_LISTED) or {}
 end
 
+local function checking()
+    return returnPending or SC.StoryAdmission and SC.StoryAdmission.busy()
+end
+
+local function reject(id, reason, pending)
+    returnPending = pending
+    if not id then return end
+    declined[id] = reason or "site_unsafe"
+    if SC.ScenarioUI then SC.ScenarioUI.explainRejection(id) end
+end
+
 -- Once a session, after the world's saved data is read.
 function Scenarios.start()
     Scenarios.reset()
@@ -161,12 +176,17 @@ function Scenarios.start()
     local saved, failure = store.read()
     if failure then report("story start unavailable", failure) return end
     if saved ~= nil then
-        if readable(saved) then record = saved else report("story start record unreadable", type(saved) == "table" and saved.version) end
+        if readable(saved) then
+            record = saved
+            if record.state == "waiting" and SC.StoryAdmission then SC.StoryAdmission.recover(reject) end
+        else
+            report("story start record unreadable", type(saved) == "table" and saved.version)
+        end
         return
     end
     if #listed() == 0 or not isNewWorld() then return end
     local question = { version = VERSION, state = "waiting" }
-    if write(question) then record, setupQuestion = question, question end
+    if write(question) then record, setupQuestion, fresh = question, question, true end
 end
 
 local function offerRow(entry)
@@ -174,16 +194,19 @@ local function offerRow(entry)
         id = entry.id, people = #entry.people, content = SC.Config.storyList(entry.content),
         label = SC.AddonText.resolve(entry.label, LABEL_BYTES),
         description = SC.AddonText.resolve(entry.description, DESCRIPTION_BYTES),
+        site = entry.site and SC.AddonText.resolve(entry.site.label, LABEL_BYTES),
+        siteKey = entry.siteKey,
     }
 end
 
 -- The stories to choose from now, in add-on load order, or nil when there is
 -- nothing to ask. A row with a reason is shown but can't be picked.
 function Scenarios.offer()
-    if not record or record.state ~= "waiting" then return nil end
+    if not record or record.state ~= "waiting" or checking() then return nil end
     local rows, limit = {}, U().config("maxCompanions")
     for index, entry in ipairs(listed()) do
         local row = offerRow(entry)
+        if entry.site then row.reason = declined[entry.id] or (not fresh and "site_interrupted" or nil) end
         if #entry.people > limit then row.reason = "companion_limit_reached" end
         rows[index] = row
     end
@@ -260,9 +283,60 @@ function Scenarios.setContent(owner, name, enabled)
     return true
 end
 
--- The player's answer: a story's full ID, or nil for no story.
-function Scenarios.choose(id)
+local function prevented(entry)
+    if not entry or not entry.enabled() then return "scenario_not_found" end
+    if #entry.people > U().config("maxCompanions") then return "companion_limit_reached" end
+    if entry.site then
+        if not fresh then return "site_interrupted" end
+        if not ownerPresent or ownerPresent(entry.owner) ~= true then return "scenario_not_found" end
+        return declined[entry.id]
+    end
+end
+
+-- Only after arriving at the approved room can a site write an answer.
+-- Keep the assigned posts across interruptions and subsequent arrival retries.
+local function commit(entry, plan)
     if not record or record.state ~= "waiting" then return false, "scenario_not_waiting" end
+    local reason = prevented(entry)
+    if reason then return false, reason end
+    if entry.site and (type(plan) ~= "table" or type(plan.people) ~= "table"
+        or #plan.people ~= #entry.people) then return false, "site_unsafe" end
+    local answer = { version = VERSION, state = "chosen", id = entry.id, at = worldHours() or 0, people = {} }
+    if entry.site then answer.site = true end
+    if entry.content then
+        answer.content = {}
+        for key, value in pairs(entry.content) do answer.content[key] = value end
+    end
+    for index, person in ipairs(entry.people) do
+        local at = plan and SC.StableValue.copyMovePost(plan.people[index])
+        if plan and not at then return false, "site_unsafe" end
+        if plan and SC.People.find(entry.owner, person.key) then return false, "spawn_key_taken" end
+        answer.people[index] = { key = person.key, state = "waiting", at = at }
+    end
+    if not write(answer) then return false, "save_storage_unavailable" end
+    record = answer
+    -- current() already reads the answer. A failure in the add-on's own
+    -- part doesn't take the people away or cause a second attempt.
+    if entry.run then entry.run({ name = entry.name }) end
+    return true
+end
+
+-- A fixed opening can only join its own assigned arrivals. An author may
+-- spawn other people in run(), but cannot reuse an outstanding post's key.
+function Scenarios.reservesPerson(owner, key)
+    if not record or not record.site or record.told or not key then return false end
+    local entry = byId[record.id]
+    if not entry or entry.owner ~= owner then return false end
+    for _, person in ipairs(record.people) do
+        if person.key == key then return person.state == "waiting" or person.state == "arriving" end
+    end
+    return false
+end
+
+-- The player's answer: a story's full ID, or nil for no story. A site
+-- request dismisses the picker, but remains waiting during inspection.
+function Scenarios.choose(id)
+    if not record or record.state ~= "waiting" or checking() then return false, "scenario_not_waiting" end
     if id == nil then
         local answer = { version = VERSION, state = "none" }
         if not write(answer) then return false, "save_storage_unavailable" end
@@ -270,21 +344,11 @@ function Scenarios.choose(id)
         return true
     end
     local entry = byId[id]
-    if not entry or not entry.enabled() then return false, "scenario_not_found" end
-    if #entry.people > U().config("maxCompanions") then return false, "companion_limit_reached" end
-    local answer = { version = VERSION, state = "chosen", id = id, at = worldHours() or 0, people = {} }
-    if entry.content then
-        answer.content = {}
-        for key, value in pairs(entry.content) do answer.content[key] = value end
-    end
-    for index, person in ipairs(entry.people) do
-        answer.people[index] = { key = person.key, state = "waiting" }
-    end
-    if not write(answer) then return false, "save_storage_unavailable" end
-    record = answer
-    -- After the answer is written, so current() already reads it. A failure
-    -- in the add-on's own part doesn't take the people away.
-    if entry.run then entry.run({ name = entry.name }) end
+    if not entry or not entry.site then return commit(entry) end
+    local reason = prevented(entry)
+    if reason then return false, reason end
+    local ok, why = SC.StoryAdmission.begin(entry, function(plan) return commit(entry, plan) end, reject)
+    if not ok then reject(id, why) return false, why end
     return true
 end
 
@@ -293,6 +357,7 @@ end
 local function sameStory(row, entry)
     local current = offerRow(entry)
     if not current.label or not current.description
+        or row.site ~= current.site or row.siteKey ~= current.siteKey
         or row.label ~= current.label or row.description ~= current.description or row.people ~= current.people
         or type(row.content) ~= "table" or getmetatable(row.content) ~= nil
         or not SC.StableValue.denseArray(row.content, "content", nil, #current.content, #current.content) then
@@ -336,6 +401,7 @@ end
 -- more. People who already came stay; the same story chosen again finds them.
 function Scenarios.debugOffer()
     if not U().debugMode() then return false, "debug_mode_required" end
+    if checking() then return false, "story_starting" end
     if #listed() == 0 then return false, "no_stories" end
     for _, person in ipairs(record and record.people or {}) do
         if person.state == "waiting" or person.state == "arriving" then return false, "story_starting" end
@@ -354,7 +420,7 @@ function Scenarios.count() return #listed() end
 -- first of them to join ends the visit for good (FirstMeeting.recruited).
 function Scenarios.keepsVisitorAway()
     if not record then return false end
-    if record.state == "waiting" then return #listed() > 0 end
+    if record.state == "waiting" then return checking() or #listed() > 0 end
     for _, person in ipairs(record.people or {}) do
         if person.state == "waiting" or person.state == "arriving" then return true end
     end
@@ -424,7 +490,16 @@ local function refused(person, reason)
 end
 
 local function bring(person, owner, definition, player)
-    local at, blocked = spotNear(player)
+    local at, blocked = person.at
+    if at then
+        if definition.how ~= "appear" then return refused(person, "spawn_invalid") end
+        local square = U().gridSquare(at.x, at.y, at.z)
+        if not square or not U().isClearActorSpawnSquare(square) or not SC.SpawnSafety.checkArrival(square) then
+            return refused(person, "square_unsafe")
+        end
+    else
+        at, blocked = spotNear(player)
+    end
     if not at then return refused(person, blocked) end
     local handle, reason = SC.People.spawn({
         owner = owner, key = person.key, how = definition.how, at = at, recruited = true,
@@ -499,7 +574,8 @@ function Scenarios.pulse()
 end
 
 function Scenarios.reset()
-    setupQuestion = nil
+    if SC.StoryAdmission then SC.StoryAdmission.reset() end
+    setupQuestion, fresh, declined, returnPending = nil, false, {}, nil
     record, unsaved, retryAt, spotsUsed = nil, false, -math.huge, {}
 end
 

@@ -1531,6 +1531,47 @@ foreach ($exampleName in $exampleSources.Keys) {
     (Join-Path $Client 'SCApiPeople13.lua'),
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_scenarios_harness.lua')) }
+@{ Name = 'story-site-safety'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCPlaceBuildings.lua'),
+    (Join-Path $Client 'SCPreparedPlaces.lua'),
+    (Join-Path $Client 'SCStorySiteSafety.lua'),
+    (Join-Path $Client 'SCPlacedSites.lua'),
+    (Join-Path $Core 'story_site_safety_harness.lua')) }
+@{ Name = 'story-admission'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCStoryAdmission.lua'),
+    (Join-Path $Core 'story_admission_harness.lua')) }
+@{ Name = 'story-sites'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCTopology.lua'),
+    (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCPlaceBuildings.lua'),
+    (Join-Path $Client 'SCStorySiteSafety.lua'),
+    (Join-Path $Client 'SCStorySites.lua'),
+    (Join-Path $Client 'SCExpeditionPlaces.lua'),
+    (Join-Path $Core 'story_sites_harness.lua')) }
 @{ Name = 'scenario-window'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

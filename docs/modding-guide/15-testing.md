@@ -24,7 +24,7 @@ With game debug entries visible, open **Living Fellows add-ons** from the ground
 
 ## Test the whole loop
 
-For a [story start](11-stories.md#offer-a-choice-at-the-start), try two fresh Solo games. Keep **Normal play** in one and choose your story in the other. Check the answer at `game.ready` and again on reload. Your opening callback should run once in the second world. In Custom Sandbox, select a story with several people and then lower the companion limit below that number. Check that the in-world picker shows why the story is unavailable.
+For a [story start](11-stories.md#offer-a-choice-at-the-start), try two fresh Solo games. Keep **Normal play** in one and choose your story in the other. Check the answer at `game.ready` and again on reload. Your opening callback should run once in the second world. If the story requires a house, expect `waiting` at `game.ready` on the first start. Check that the player is in the right room when `run` fires. Try a missing house too. The player should keep the original spawn and be able to choose another story or **On your own**. In Custom Sandbox, select a story with several people and then lower the companion limit below that number. Check that the in-world picker shows why the story is unavailable.
 
 Check a fresh save, a reload during the work and removing and re-enabling the add-on. For a story, try declining, walking away and losing a person. For a trade, check both inventories, including after reload. For Companion Log, follow the [two-save check](02-first-addon.md#check-the-log).
 

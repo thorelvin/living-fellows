@@ -229,6 +229,9 @@ livingfellows/42/media/lua/client/scfolkexchange.lua
 livingfellows/42/media/lua/client/scplacebuildings.lua
 livingfellows/42/media/lua/client/scpreparedplaces.lua
 livingfellows/42/media/lua/client/scscenarios.lua
+livingfellows/42/media/lua/client/scstorysitesafety.lua
+livingfellows/42/media/lua/client/scstorysites.lua
+livingfellows/42/media/lua/client/scstoryadmission.lua
 livingfellows/42/media/lua/client/scquests.lua
 livingfellows/42/media/lua/client/scnotes.lua
 livingfellows/42/media/lua/client/scoddballgordon.lua

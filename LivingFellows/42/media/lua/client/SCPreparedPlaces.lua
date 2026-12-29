@@ -137,6 +137,36 @@ function Prepared.reserves(id, exceptOwner)
     return claim ~= nil and claim.owner ~= exceptOwner
 end
 
+-- A coordinate can be inside a different building from the named order.
+-- Only the caller's complete room survey may exclude entire floors.
+function Prepared.reservesInterior(def, floors)
+    if not ready then return nil end
+    if activeCount == 0 then return false end
+    local x1, x2, y1, y2 = def:getX(), def:getX2(), def:getY(), def:getY2()
+    local height, seen, probes = y2 - y1, {}, 0
+    for index = 1, #rows do
+        local row = rows[index]
+        if holds(row) then
+            local things = row.order.things
+            for slot = 1, #things do
+                local at = things[slot].at
+                if at and at.x >= x1 and at.x < x2 and at.y >= y1 and at.y < y2
+                    and (not floors or floors[at.z]) then
+                    -- Validated points span exactly 64 levels, -32 through 31.
+                    local key = ((at.x - x1) * height + at.y - y1) * 64 + at.z
+                    if not seen[key] then
+                        if probes >= 64 then return nil, "site_claim_probe_limit" end
+                        seen[key], probes = true, probes + 1
+                        local inside = SC.GameplayUtil.call(def, "containsXYZ", at.x, at.y, at.z)
+                        if inside ~= false then return inside end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
 local function track(row, delta)
     activeCount = activeCount + delta
     local id = row.order.place
