@@ -15,6 +15,10 @@ Follow the [writing rules](../api/style.md) for player-facing labels and lines. 
 
 Define a conversation at file load. Each node shows text and offers choices that lead to another node or close the window. Record a decision in the choice's `run` function and return `true` to continue. The player can close the window without choosing.
 
+For a line like “You brought {count} of {total}, {name}.”, supply the three entries in `values(id)`. Each conversation can use up to 32 named values. To update what the speaker says next, a choice can return `true, { count = 4 }`. To explain a locked choice, let `available(id)` return `false` and a short reason. Returning `false` alone hides it. See [Conversations](../api/conversations.md).
+
+For a member of [your household](10-groups.md), set `dialogue` to the conversation's name. The extra menu choice uses your topic label, or the resident's name if you omit the topic. If both choices would say “Talk to Cal Price”, the extra one reads “Story – Talk to Cal Price”.
+
 ## Play several lines in order
 
 Use `lf.people.playScene` when several lines should follow one another. Give each speaker a role and each line a beat, meaning one step in the sequence. A player beat is a thought. Danger, a new order or the player's Talk can stop a scene. The result has the reason and the number of the last beat played. Save the next number and pass it as `from` to carry on there.

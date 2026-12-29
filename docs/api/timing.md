@@ -73,6 +73,7 @@ standoff can run the callback before it returns.
 | `people.standoff` | Handle | `standoff.finished` and optional callback. | `people.standoffStatus(handle)` | Active standoff and retained endings. An active record can read `pending` while the people load. The callback is gone. |
 | `places.clear` | Handle | `clear.finished` and optional callback. | `places.clearStatus(handle)` | Session only, including recent endings and the daily count. |
 | `places.protect` | Handle | No event or callback. | `places.protectStatus(handle)` | Active protections and room-door holds still waiting to be released. Other endings are session only. |
+| `timers.start` | `true` | `timer.finished` once to the owner, with `name` and `hoursLate`. | `timers.get(name)` returns zero if due. `timers.stop(name)` cancels even a due timer before delivery. | The deadline survives removal. Delivery waits for the owner and listener after `game.ready`. |
 | `inventory.exchange` | Receipt key on commit. `nil, "pending"` while an interrupted transfer recovers. | `inventory.transferred` on a new commit. No callback or recovery event. | `inventory.status(receipt)` | Retained receipts and outstanding item recovery. |
 | `places.prepare` | `true` | Owner-only `place.found` on first sighting. No callback or event for placement or failure. | `places.prepareStatus(name)` returns `pending`, `placed`, `found` or `failed`. A failed order also gives its reason. | The order and its status are saved. Pending orders resume with placement receipts. A found order stays found. |
 | `groups.place` | `true` | No finish event or callback. The assignment gives a manual group a home, and its members appear later when the site is ready. | `groups.get(name)` for the assigned `home`, group state and member states. | The home assignment and group history are saved. |
@@ -86,6 +87,10 @@ request a stranger in a room, use `people.spawn` with `how = "appear"` and
 Walks, scenes and clearings keep up to 32 endings per add-on until reload.
 Escorts and standoffs keep up to 32 each per add-on, with 320 endings shared
 across the world. Use your own saved story stage when a handle no longer resolves.
+
+An undelivered timer keeps its deadline if the queue fills. Once the listener
+starts, the timer is consumed. Record progress before more work in the
+listener. A missing timer alone cannot distinguish delivery from cancellation.
 
 ## Other state after reload
 
@@ -127,7 +132,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 be read back. Save progress in the choice's `run`, or in the `onEnter` callback of the
 watch, which doesn't go through the queue.
 
-Keep the original person ID, receipt and item lists in your saved story. The
+Keep the original person ID, receipt, storage choice and item lists in your saved story. The
 example reads the exchange status and repeats the same request when safe. A
 committed receipt returns without moving anything again. A rolled-back receipt
 can retry the transfer. If it is pending, check again later. If it is unknown,

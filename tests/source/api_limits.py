@@ -31,7 +31,12 @@ def check_limits(project):
             raise ValueError(f"{module}: need one consistent limit matching {pattern}")
         return values[0] if isinstance(values[0], tuple) else (values[0],)
 
+    timers, minute, minutes_per_hour, days, hours_per_day = literal(
+        "SCApiTimers", r'maximum, minimumHours, maximumHours = @, @ / @, @ \* @')
     expected = {
+        "Saved timers per add-on and duration in game hours": (
+            timers, minute, minutes_per_hour, str(int(days) * int(hours_per_day))),
+        "Named values per conversation": constants("SCApiDialogueDefinitions", "VALUES"),
         "Add-on ID": literal("LivingFellowsAPI", r'#id >= @ and #id <= @'),
         "Local names and receipt keys": literal("SCStableValue", r'and #value <= @\n +and value:match'),
         "Translation key": literal("SCStableValue", r'isAddonText\(value\.translate, @\)'),
@@ -156,6 +161,9 @@ def check_limits(project):
     }
     # Where one page row describes several providers, check that their limits agree.
     for name, related in {
+        "Exchange items per side, committed or pending receipts, rolled-back receipts and add-on receipt books": (
+            literal("SCApiEvents", r'local function itemTypes\(source, allowNotes\)\n +if [^\n]+#source > @ then return end'),
+        ),
         "Job, activity and Talk topic labels, given names and surnames": (
             constants("SCAddonDialogue", "LABEL_BYTES"), literal("SCPeopleSetup", r'AddonText\.copy\(raw, @\)'),
         ),

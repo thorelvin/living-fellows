@@ -18,7 +18,7 @@ local expected = {
     { "Community", "community", 10, 32768, "community", false },
     { "Diary", "diaries", 10, 16384, "diary", false },
     { "Trade", "tradeRecovery", 14, 16384, "trade-recovery", false },
-    { "CompanionExchange", "companionExchange", 5, 32768, "companion-exchange", true },
+    { "CompanionExchange", "companionExchange", 5, 131072, "companion-exchange", true },
     { "ViewSession", "viewSlot", 2, 16, "companion-view", false },
     { "ExpeditionNotes", "expeditionNotes", 7, 32768, "expedition-notes", true },
     { "Expedition", "expedition", 12, 32768, "expedition", false },

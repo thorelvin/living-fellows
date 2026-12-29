@@ -205,6 +205,13 @@ local function updateTerritory(group, player)
         bark(group, "faction.warn.inner", "Do not come any closer.")
     end
     if playerInside(group, player) then
+        -- Resume only when a resident can evaluate this visit. Loading the
+        -- world and waiting for its actors must not use up the warning.
+        local played = U().playMs and U().playMs() or current
+        if group.trespassElapsedMs ~= nil then
+            group.trespassStartedAt = played - group.trespassElapsedMs
+            group.trespassElapsedMs = nil
+        end
         local aimingOk, aiming = invoke(player, "isAiming")
         if aimingOk and aiming == true and group.standing ~= "Hostile" then
             SC.Factions.noteOffense(group.id, "aim", 1)
@@ -212,29 +219,29 @@ local function updateTerritory(group, player)
             group.nextBarkAt = 0
             bark(group, "faction.warn.weapon", "Lower your weapon!")
         elseif hasAccess then
-            group.trespassStartedAt, group.trespassRecordedAt = nil, nil
+            group.trespassStartedAt, group.trespassRecorded = nil, nil
         else
-            group.trespassStartedAt = group.trespassStartedAt or current
+            group.trespassStartedAt = group.trespassStartedAt or played
         end
         if not hasAccess and not (aimingOk and aiming == true)
-            and (group.warningLevel or 0) >= 2 and group.trespassRecordedAt == nil
-            and current - group.trespassStartedAt >= 5000 and group.standing == "Wary" then
+            and (group.warningLevel or 0) >= 2 and not group.trespassRecorded
+            and played - group.trespassStartedAt >= 5000 and group.standing == "Wary" then
             SC.Factions.noteOffense(group.id, "trespass", 1)
-            group.trespassRecordedAt = current
+            group.trespassRecorded = true
             group.alertUntil = current + 60000
             group.nextBarkAt = 0
             bark(group, "faction.warn.leave", "Leave our house. Last warning.")
-        elseif not hasAccess and group.trespassRecordedAt ~= nil and group.standing == "Wary"
-            and current - group.trespassStartedAt >= 12000 then
+        elseif not hasAccess and group.trespassRecorded and group.standing == "Wary"
+            and group.trespassStartedAt and played - group.trespassStartedAt >= 12000 then
             SC.Factions.forceStanding(group.id, "Hostile")
             group.nextBarkAt = 0
             bark(group, "faction.hostile", "You were warned!")
         end
     else
-        group.trespassStartedAt = nil
+        group.trespassStartedAt, group.trespassElapsedMs = nil, nil
         if distance > outer + 8 then
             group.warningLevel = nil
-            group.trespassRecordedAt = nil
+            group.trespassRecorded = nil
         end
     end
 end

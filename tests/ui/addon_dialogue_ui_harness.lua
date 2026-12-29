@@ -93,11 +93,40 @@ for index = 1, 8 do crowded[index] = { label = widest:sub(1, 188) .. tostring(in
 check(addon.dialogue.define({ name = "crowded", start = "a", nodes = {
     a = node({ widest, widest, widest, widest }, crowded),
 } }) == true, "the longest step is defined")
+do
+    local full = { text = { widest, widest, widest, widest }, choices = {} }
+    for index = 1, 8 do
+        full.choices[index] = { index = index, label = widest, disabledReason = widest }
+    end
+    local plan = UI.plan(full, 16, 15, function(text) return #text * 7 end, 1280, 720)
+    check(plan.width <= 1280 and plan.height <= 720 and #plan.buttons == 8
+        and #plan.buttons[8].lines >= 4, "eight long replies with reasons still fit at 720p")
+end
 -- A short step, then a tall one that no longer fits where the window sits.
 check(addon.dialogue.define({ name = "grows", start = "a", nodes = {
     a = node("Short.", { { label = "More", next = "b" } }),
     b = node({ widest, widest, widest }, { crowded[1], crowded[2], crowded[3] }),
 } }) == true, "a growing conversation is defined")
+local picked = 0
+check(addon.dialogue.define({ name = "grey", start = "a", nodes = {
+    a = node("Need nails.", {
+        { label = "Trade", close = true, available = function() return false, "Bring three nails." end,
+            run = function() picked = picked + 1; return true end },
+        { label = "Leave", close = true },
+    }),
+} }), "a reply can explain why it is unavailable")
+-- Each group of three words is 189 bytes. The middle word fits on its
+-- own at 720p, but cannot share a line with either neighbour.
+local unusual = string.rep("a", 8) .. " " .. string.rep("b", 171) .. " " .. string.rep("c", 8)
+local replies = {}
+for i = 1, 7 do
+    replies[i] = { label = unusual, close = true, available = function() return false, unusual end }
+end
+replies[8] = { label = "Leave", next = "bye" }
+check(addon.dialogue.define({ name = "overflow", start = "ask", nodes = {
+    ask = node({ unusual, unusual, unusual, unusual }, replies),
+    bye = node("Thanks.", { { label = "Goodbye", close = true } }),
+} }), "a tall step with one enabled choice is defined")
 SC.State = SC.State or {}
 SC.State.active = false
 check(Host.seal(), "the add-on seals")
@@ -389,6 +418,20 @@ check(#window.joypadButtons == 2 and window.joypadButtons[1] == window.lfButtons
     and window.joypadIndexY == 1, "the next step's choices replace the rows, from the top")
 window:onJoypadDown(Joypad.BButton)
 check(UI.window() == nil and pad.focus == nil and lastClosed("player"), "B closes and gives the focus back")
+check(addon.dialogue.open("sc-lowell", "grey"), "a grey reply opens with a gamepad")
+arrive(lowell)
+F.updateFocus()
+window = UI.window()
+local grey = window.lfButtons[1]
+check(#window.lfButtons == 2 and grey.enable == false and grey.lfDisabled
+    and table.concat(grey.lfLines, "|") == "Trade|Bring three nails." and fits(window),
+    "a disabled button has a visible reason beneath its answer")
+check(#window.joypadButtons == 1 and window.joypadButtons[1] == window.lfButtons[2],
+    "grey replies are skipped by gamepad navigation")
+grey:forceClick()
+check(picked == 0 and Dialogue.isOpen(), "a forced click cannot pick the grey reply")
+window:onJoypadDown(Joypad.AButton)
+check(picked == 0 and UI.window() == nil and lastClosed("finished", "grey"), "A selects the enabled reply")
 -- Focus held by something else is left alone when the conversation ends elsewhere.
 check(addon.dialogue.open("sc-lowell", "delivery") == true, "it opens with a gamepad again")
 arrive(lowell)
@@ -400,5 +443,96 @@ player.x = player.x - 20
 check(UI.window() == nil and pad.focus == other, "a focus the window no longer holds is not taken away")
 drain()
 JoypadState.players[1] = nil
+
+-- The scrollbar and clipped panel are only needed on overflowing steps.
+-- Exercise a real step with one reachable answer after seven long reasons.
+do
+    local savedPanel, savedMetrics = ISPanel, getTextManager
+    ISPanel = ISCollapsableWindowJoypad:derive("ISPanel")
+    function ISPanel:instantiate() self.scrollY = 0 end
+    function ISPanel:noBackground() self.background = false end
+    function ISPanel:setScrollChildren(value) self.movesChildren = value end
+    function ISPanel:addScrollBars() self.vscroll = {} end
+    function ISPanel:setScrollHeight(height) self.contentHeight = height end
+    function ISPanel:getYScroll() return self.scrollY end
+    function ISPanel:setYScroll(y)
+        self.scrollY = math.max(self.height - self.contentHeight, math.min(0, y))
+    end
+    function ISPanel:setStencilRect(x, y, width, height)
+        self.clipped = x == 0 and y == 0 and width == self.width and height == self.height
+    end
+    function ISPanel:clearStencilRect() self.clipped = false end
+    function ISCollapsableWindowJoypad:getJoypadFocus()
+        return self.joypadButtons[self.joypadIndexY]
+    end
+    local function openTall()
+        check(addon.dialogue.open("sc-lowell", "overflow"), "a step with one last enabled reply opens")
+        arrive(lowell)
+        window = UI.window()
+        local panel, last = window.lfBody, window.lfButtons[8]
+        check(window:getHeight() + window:getY() <= F.screen.height and panel and panel:getY() == window:titleBarHeight()
+            and panel:getY() + panel.height == window:getHeight() and panel.contentHeight > panel.height,
+            "a tall step keeps a fixed title and a scrolling body inside the screen")
+        check(panel.movesChildren and panel.vscroll and panel.vscroll.doRepaintStencil and last.parent == panel
+            and last.y + last.height <= panel.contentHeight and last.x + last.width <= panel.width - 17,
+            "all choices move with the text and leave the scrollbar clear")
+        local same = table.concat(rows(window), ""):gsub(" ", "") == string.rep(unusual:gsub(" ", ""), 4)
+        for i = 1, 7 do
+            local reply = window.lfButtons[i]
+            same = same and reply.lfDisabled and reply.parent == panel
+                and buttonText(reply):gsub(" ", "") == string.rep(unusual:gsub(" ", ""), 2)
+                and reply.y + reply.height <= window.lfButtons[i + 1].y
+        end
+        check(same and buttonText(last) == "Leave" and not last.lfDisabled,
+            "the full lines, labels and reasons precede the enabled choice")
+        return panel, last
+    end
+    local function visible(panel, button)
+        local y = button.y + panel:getYScroll()
+        return y >= 0 and y + button.height <= panel.height
+    end
+    local panel, last = openTall()
+    check(panel:getYScroll() == 0 and not visible(panel, last), "the mouse starts on the first lines")
+    F.drawn = {}
+    panel:prerender()
+    check(panel.clipped, "the viewport clips the children below the title")
+    panel:render()
+    window:render()
+    check(not panel.clipped and #F.drawn == #window.lfRows and F.drawn[1].owner == panel,
+        "the scroll panel draws each row exactly once and restores the clip")
+    check(panel:onMouseWheel(1) and panel:getYScroll() == -45, "the wheel moves three lines")
+    panel:onMouseWheel(100)
+    check(visible(panel, last), "the last enabled choice is reachable with the wheel")
+    last:forceClick()
+    check(not window.lfBody and not panel.parent and buttons(window) == "Goodbye" and fits(window),
+        "a short next step retires the scrolled panel and its choices")
+    clickLabel(window, "Goodbye")
+    check(lastClosed("finished", "overflow"), "the final visible choice closes the conversation")
+    -- Larger fonts need several pages. A player who has paged away from
+    -- the focus must see the choice again before A can run it.
+    function getTextManager()
+        return { getFontHeight = function() return 29 end,
+            MeasureStringX = function(_, _, text) return #text * 14 end }
+    end
+    JoypadState.players[1] = {}
+    panel, last = openTall()
+    F.updateFocus()
+    check(#window.joypadButtons == 1 and visible(panel, last),
+        "large type still reveals the only enabled gamepad choice")
+    window:onJoypadDirLeft()
+    check(not visible(panel, last), "a gamepad can page back through the reasons")
+    for _ = 1, 12 do window:onJoypadDirLeft() end
+    check(panel:getYScroll() == 0, "the first line can be reached again")
+    window:onJoypadDirRight()
+    check(panel:getYScroll() < 0 and not visible(panel, last), "paging through a long step leaves the choice alone")
+    window:onJoypadDown(Joypad.AButton)
+    check(window.lfBody == panel and visible(panel, last), "A reveals an offscreen choice before picking it")
+    window:onJoypadDown(Joypad.AButton)
+    check(not window.lfBody and buttons(window) == "Goodbye", "A picks the visible final reply with large type")
+    window:onJoypadDown(Joypad.BButton)
+    check(lastClosed("player", "overflow"), "B can close the new step")
+    JoypadState.players[1] = nil
+    ISPanel, getTextManager = savedPanel, savedMetrics
+end
 
 print("addon_dialogue_ui_harness: " .. tostring(checks) .. " checks passed")

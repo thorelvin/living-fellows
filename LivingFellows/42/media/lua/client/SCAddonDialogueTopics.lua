@@ -75,10 +75,52 @@ local function openFromMenu(id, owner, name)
     SC.AddonDialogue.openTopic(owner, id, name)
 end
 
+local function residentTalk(binding)
+    if SC.AddonDialogue.readiness(binding.owner, binding.id, binding.name) then return end
+    local current = SC.AddonDialogue.residentTopic(binding.id, binding.actor)
+    if not current or current.name ~= binding.name or current.owner ~= binding.owner then return end
+    SC.AddonDialogue.open(current.owner, current.id, current.name)
+end
+
+-- Direct clicks put Talk in the outer menu. A person picked from a
+-- list can have a different caption in this submenu. Compare the full
+-- label, before the game shortens it for the available width.
+local function ordinaryTalk(menu, id, fallback)
+    local key = "talk:" .. id
+    while menu and menu.options do
+        for _, option in ipairs(menu.options) do
+            if option.scLFContext and option.scMenuKey == key then
+                return option.scFullLabel or option.name
+            end
+        end
+        menu = menu.parent
+    end
+    return fallback
+end
+
+local function addResidentTalk(menu, row)
+    local talk = SC.AddonDialogue.residentTopic(row.id, row.actor)
+    if not talk then return end
+    local name = row.name or SC.GameplayUtil.nameOf(row.actor)
+    local named = SC.GameplayUtil.text("UI_SC_Talk_To", "Talk to " .. name, name)
+    local caption = talk.label or named
+    if caption == ordinaryTalk(menu, row.id, named) then
+        -- Kahlua truncates a literal en dash in Lua source to a control character.
+        caption = SC.GameplayUtil.text("UI_SC_Dialogue_Story", "Story " .. string.char(8211) .. " " .. caption, caption)
+    end
+    local option = SC.ContextMenu.action(menu, "addon.household:" .. row.id, caption, talk, residentTalk)
+    local reason, detail = SC.AddonDialogue.readiness(talk.owner, row.id, talk.name)
+    if reason and option then
+        option.notAvailable = true
+        SC.ContextMenu.reason(option, Topics.message(reason, detail))
+    end
+end
+
 -- The right-click menu of a stranger or Folk: in the add-on's own submenu,
 -- after its interactions.
 function Topics.renderMenu(menu, row)
     if not row or type(row.id) ~= "string" or not SC.ContextMenu then return end
+    if not row.recruited then addResidentTalk(menu, row) end
     for _, topic in ipairs(SC.AddonDialogue.topics(row.id, "menu")) do
         if topic.ownerLabel then
             local child = SC.ContextMenu.group(menu, "addon.interactions:" .. topic.owner, topic.ownerLabel)

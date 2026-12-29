@@ -38,7 +38,7 @@ home_claimed home_in_camp home_no_clear_square home_protected home_safehouse inv
 items_missing move_refused not_in_building note_not_ready nothing_to_protect order_refused
 pending person_busy person_too_far place_claimed place_in_camp place_protected place_safehouse
 place_unloaded player_nearby player_too_far player_too_hurt quest_finished receipt_conflict
-room_has_no_door standoff_busy
+room_has_no_door standoff_busy addon_callback_failed dialogue_value_missing timer_limit
 """.split())
 VOICE_KEY = re.compile(r"[a-z][a-z0-9_]*")
 PERSONALITY_MOOD = "personalityMoods.brave.steady"
@@ -617,8 +617,8 @@ def check_modding_guide_index(declarations, project=PROJECT):
             if not entry or anchor != re.sub(r"[^\w-]", "", name.lower()):
                 raise ValueError(f"Modding guide index links to an unknown call or anchor: {name}")
 
-    if count != 38:
-        raise ValueError(f"Expected 38 modding guide index rows, found {count}")
+    if count != 39:
+        raise ValueError(f"Expected 39 modding guide index rows, found {count}")
 
 
 def main():

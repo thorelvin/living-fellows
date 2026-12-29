@@ -173,6 +173,19 @@ $groupDefinitionFiles = @(
     (Join-Path $Client 'SCApiSave.lua'),
     (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_save_data_harness.lua'))
 }
+@{ Name = 'api-timers'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'LivingFellowsAPI.lua'),
+    (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
+    (Join-Path $Shared 'SCApiWorkDefinitions.lua'),
+    (Join-Path $Shared 'SCApiNpcDefinitions.lua'),
+    (Join-Path $Shared 'SCApiScenarioDefinitions.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCApiEvents.lua'),
+    (Join-Path $Client 'SCApiSave.lua'),
+    (Join-Path $Client 'SCApiTimers.lua'),
+    (Join-Path (Join-Path $ProjectRoot 'tests/api') 'api_timers_harness.lua'))
+}
 @{ Name = 'modding-guide-companion-log'; NoConfig = $true; Files = @(
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
@@ -212,6 +225,7 @@ foreach ($guide in @('visitor', 'conversation', 'scene', 'escort', 'place', 'tra
         (Join-Path $ProjectRoot 'tests/api/modding_guide_harness.lua')) }
 }
 @{ Name = 'api-recovery-table'; Files = $guideSetup + @(
+    'SCApiTimers.lua',
     'SCApiCompanionControl.lua', 'SCAddonEndings.lua', 'SCPeopleEscort.lua', 'SCAddonStandoff.lua',
     'SCSpawnSafety.lua', 'SCPeople.lua', 'SCPeopleStrangers.lua', 'SCPlaceClearing.lua',
     'SCDoorProtection.lua', 'SCPlaceProtection.lua', 'SCPlaceBuildings.lua', 'SCPreparedPlaces.lua',
@@ -1148,6 +1162,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCHouseholdStash.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCFolkExchange.lua'),
     (Join-Path $Client 'SCSupport.lua'),
@@ -1667,6 +1682,9 @@ foreach ($exampleName in $exampleSources.Keys) {
     (Join-Path $Client 'SCInteractions.lua'),
     (Join-Path $Shared 'SCFolkDefinition.lua'),
     (Join-Path $Client 'SCAddonFolk.lua'),
+    (Join-Path $Client 'SCAddonGroups.lua'),
+    (Join-Path $Client 'SCPeopleSetup.lua'),
+    (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Shared 'LivingFellowsAPI.lua'),
     (Join-Path $Shared 'SCApiPersonDefinitions13.lua'),
     (Join-Path $Shared 'SCApiWorkDefinitions.lua'),

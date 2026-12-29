@@ -70,14 +70,15 @@ local function person(id, source, folk)
     return record, actor
 end
 local jack, j = person("sc-jack")
-local maria, m = person("sc-maria", "story.one", true)
+local maria, m = person("sc-maria", "story.one", "story.one:maria")
 local stranger = person("sc-stranger", "story.two")
 local household = person("sc-house", "story.one")
 local bandit = person("sc-bandit", "story.one")
 SC.PeopleStrangers = {
-    source = function(record) return record.source end,
+    source = function(record) return record.source, record.folk end,
+    folkOwner = function(folk) return folk:match("^([^:]+):") end,
     is = function(record) return record == stranger end,
-    isFolk = function(record) return record.folk == true end,
+    isFolk = function(record) return record.folk ~= nil or record == household or record == bandit end,
 }
 local said, thoughts, emotes, facts = {}, {}, {}, {}
 U.say = function(actor, line)
@@ -134,6 +135,8 @@ local function rejects(raw, expected, path, addon, callback)
     refusal(handle, expected, path, reason, field)
 end
 rejects(false, "scene_invalid", "scene")
+rejects(scene(nil, household.id), "person_not_found")
+rejects(scene(nil, bandit.id), "person_not_found")
 rejects({ extra = true }, "scene_invalid", "scene.extra")
 rejects({ people = {} }, "scene_invalid", "people")
 rejects({ people = { ["Bad Name"] = jack.id } }, "scene_invalid", "people.Bad Name")
@@ -506,7 +509,7 @@ check(calls == 1 and #seen == eventsBefore + 1 and seen[#seen].handle == togethe
     and SC.Commands.peek(mate.actor).order == "follow", "a group order ends a shared scene once")
 F.registry[mate.id] = nil
 -- With three people, everyone turns to whoever speaks.
-local third, t = person("sc-third", "story.one", true)
+local third, t = person("sc-third", "story.one", "story.one:third")
 local trio = assert(owner.people.playScene({ people = { jack = jack.id, maria = maria.id, third = third.id }, beats = {
     { who = "jack", say = "Quiet." }, { who = "third", say = "I heard it too." },
 } }))

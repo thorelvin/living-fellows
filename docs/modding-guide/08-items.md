@@ -4,7 +4,9 @@ Think about who has each item before you write the choice. A display name helps 
 
 ## Trade through the exchange
 
-In a Folk menu, the choice's `ask` lists what the player gives and `give` lists what they receive. For trades you start yourself, read eligible items with `lf.inventory.list` and swap them with `lf.inventory.exchange`. Check for a committed receipt before giving credit.
+In a Folk menu, the choice's `ask` lists what the player gives and `give` lists what they receive. For a companion trade, read eligible items with `lf.inventory.list` and swap them with `lf.inventory.exchange`. Check for a committed receipt before giving credit.
+
+For an unrecruited member of your own household, choose `storage` explicitly. Use `"resident"`, `"stash"` or `"both"`. The last takes from the resident first and pays into the stash. Both people must be home for a stash trade, with at least one able to reach the unlocked stash. See [Trade with a household](../api/encounters.md#trade-with-a-household) for a split payment and the cost of large trades.
 
 Choose a stable receipt key for each intended exchange. A receipt records its outcome. Keep the original request with that key in your story data. Read `lf.inventory.status` when you need to recover. A committed exchange must count once, even if its listener never ran.
 

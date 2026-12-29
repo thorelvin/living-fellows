@@ -141,7 +141,7 @@ B.eventOrder = {
     "job.started", "job.finished", "activity.started", "activity.finished", "folk.met", "folk.recruited",
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
     "place.entered", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
-    "scenario.started", "quest.dropped",
+    "scenario.started", "quest.dropped", "timer.finished",
 }
 B.eventSpec = {
     ["game.ready"] = { need = { firstLoad = F, worldAgeHours = N },
@@ -201,6 +201,8 @@ B.eventSpec = {
         hint = "Comes once in a new world, after you pick a bench story and its people have come." },
     ["quest.dropped"] = { need = { name = S },
         hint = "In More > Notebook, let the spare bench note go." },
+    ["timer.finished"] = { need = { name = S, hoursLate = N },
+        hint = "The bench alarm rings after one game minute." },
 }
 
 local function payloadProblem(spec, payload)
@@ -217,6 +219,18 @@ local function payloadProblem(spec, payload)
     end
 end
 
+local function timerProblem(payload)
+    local due = B.saved and B.saved.alarmDue
+    if payload.name ~= "bench-alarm" or type(due) ~= "number" then return "unexpected timer" end
+    local late = getGameTime():getWorldAgeHours() - due
+    if late < 0 or payload.hoursLate < 0 or not (math.abs(late - payload.hoursLate) < 0.000001) then
+        return "incorrect timer deadline or lateness"
+    end
+    local remaining, reason = lf.timers.get(payload.name)
+    if remaining ~= nil or reason ~= "timer_not_found" then return "timer still present at delivery" end
+    B.saved.alarmDue = nil
+end
+
 function B.noteEvent(name, payload)
     local spec = B.eventSpec[name]
     local event = B.events[name]
@@ -226,6 +240,14 @@ function B.noteEvent(name, payload)
     end
     event.count = event.count + 1
     local problem = payloadProblem(spec, payload)
+    if name == "timer.finished" then
+        problem = problem or timerProblem(payload)
+        if problem then
+            B.set("lf.timers.start", "fail", problem)
+        elseif not event.bad and B.status("lf.timers.start") == "wait" then
+            B.set("lf.timers.start", "pass", "Alarm delivered once and cleared before the callback.")
+        end
+    end
     local copy = {}
     if type(payload) == "table" then
         for key, value in pairs(payload) do copy[key] = value end

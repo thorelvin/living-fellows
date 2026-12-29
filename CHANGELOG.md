@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.497 - Story timers and household conversations
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add-ons can set timers in game hours. A timer that expires while its add-on is off reports how late it is when the add-on returns.
+- Household members can offer a story conversation alongside their usual options. Conversations can use names and numbers from the story, and explain why a reply is unavailable.
+- Story households can invite the player in for a limited visit, even by letter. Saving inside an uninvited household now pauses its trespass countdown while the world is closed.
+- Add-ons can trade with their own nearby household members. Authors can choose the resident, the household stash or both. Trades can move up to 20 items each way and use receipts to prevent double payment.
+
 ## 0.27.496 - Check drafts and household sites
 
 Bridge protocol 42.22-isocompanion-41.

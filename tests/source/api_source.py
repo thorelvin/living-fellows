@@ -85,6 +85,9 @@ CALLS = {
     "companions.order": ("SCCompanionControl", "Control.order companion"),
     "companions.emote": ("SCCompanionControl", "Control.emote person"),
     "companions.adjust": ("SCCompanionAdjust", "Adjust.adjust"),
+    "timers.start": ("SCApiTimers", "Timers.start lookup change"),
+    "timers.stop": ("SCApiTimers", "Timers.stop lookup change"),
+    "timers.get": ("SCApiTimers", "Timers.get lookup"),
     "inventory.list": ("SCCompanionExchange", "Exchange.list companion"),
     "inventory.exchange": ("SCCompanionExchange", "Exchange.exchange companion normalize"),
     "inventory.status": ("SCCompanionExchange", "Exchange.status"),
@@ -115,10 +118,12 @@ CALLS = {
     "people.stopStandoff": ("SCAddonStandoff", "Standoff.stop"),
     "people.leave": ("SCPeopleStrangers", "Strangers.leave"),
     "dialogue.define": ("SCApiDialogueDefinitions", "Definitions.define Definitions.copy copyChoice copyNode copyLines copyTopic copyText"),
-    "dialogue.open": ("SCAddonDialogue", "Dialogue.open refusal"),
+    "dialogue.open": ("SCAddonDialogue", "Dialogue.open refusal openingValues mergeValues "
+                                        "renderDialogue renderText substitute"),
     "groups.define": ("LivingFellowsAPI", "registerGroup"),
     "groups.get": ("SCApiGroups", "Api.get"),
     "groups.checkSite": ("SCAddonGroups", "Groups.checkSite"),
+    "groups.invite": ("SCAddonGroups", "Groups.invite"),
     "groups.place": ("SCAddonGroups", "Groups.place"),
     "folk.get": ("SCApiFolk", "Api.get"),
     "folk.define": ("LivingFellowsAPI", "registerFolk"),
@@ -254,6 +259,9 @@ def check_api_source(project: Path, declarations):
         if call == "groups.checkSite":
             found.update(codes("SCApiGroups", "Api.checkSite"))
             found.update(codes("SCGroupDefinition", "Definition.copy reject"))
+        if call == "groups.invite":
+            found.update(codes("SCApiGroups", "Api.invite"))
+            found.update(codes("SCFactionContracts", "Contracts.inviteGuest"))
         if call == "groups.place":
             found.update(codes("SCApiGroups", "Api.place"))
         if call == "scenarios.define":

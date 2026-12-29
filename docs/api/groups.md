@@ -35,6 +35,25 @@ Each definition has one to four members. Each member can bring skills by their e
 
 `firstDay` and `lastDay` control when a group may first appear. Living Fellows still checks the sandbox and the site. `lf.groups.get(name)` reads the saved group and member states. Permanent recruits stay if the add-on is removed. See [Compatibility and saves](compatibility.md).
 
+## Invite a visitor
+
+Once your household has formed, a story event, a letter or a conversation can grant the player a visit. The residents can be off screen. Check the result before telling the player they are welcome.
+
+```lua
+local invited, reason = lf.groups.invite("roadside_household", 2)
+```
+
+The duration is in game hours. Use at least `1 / 60` for one game minute and at most the household's normal visit length, which defaults to 12 hours. A repeat invitation can extend the visit. A shorter one keeps the later deadline. Guest access is saved with the household. Only an ordinary agreement can grant safe rest. Extending a visit leaves that separate deadline unchanged.
+
+| Refusal | What the author can do |
+| --- | --- |
+| `group_not_found` | Use your own registered local name. |
+| `invite_hours_invalid` | Check the duration. Try one game minute for a short visit. |
+| `household_invite_unavailable` | Check `lf.groups.get(name)` for a formed, non-hostile household with someone still at home. Resolve any objection or lower a raised weapon. Bandit camps cannot invite guests. |
+| `api_unavailable` | Check that the add-on is active and wait for the world to be ready. |
+
+Leave the call out for ordinary household rules. Trading gives no automatic invitation. An uninvited visitor can still be warned, and the household can turn hostile. Loading a save resumes the trespass countdown with its previous warnings. Theft and threats can end an invitation.
+
 ## Why is the group still waiting?
 
 Read `lf.groups.get(name)` on the handle that registered the group. A waiting group may have no current explanation. Show the author a next step when `waitingReason` is known. Omit missing numbers, even when an earlier check returned them. Zero is a real count.

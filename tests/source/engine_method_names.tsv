@@ -815,6 +815,7 @@ haveStains	jar
 haveThisKeyId	jar
 hit	jar
 index	jar
+indexOf	jar
 isActivated	jar
 isAiming	jar
 isAlarmed	jar

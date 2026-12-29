@@ -85,6 +85,7 @@ livingfellows/42/media/lua/client/scapiplayer.lua
 livingfellows/42/media/lua/client/scapiquests.lua
 livingfellows/42/media/lua/client/scapisave.lua
 livingfellows/42/media/lua/client/scapitasks.lua
+livingfellows/42/media/lua/client/scapitimers.lua
 livingfellows/42/media/lua/client/scapiviews.lua
 livingfellows/42/media/lua/client/scapivoice.lua
 livingfellows/42/media/lua/client/scapiwork.lua

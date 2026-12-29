@@ -1,10 +1,10 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on households (0.27.469): SCAddonGroups with the real factions
+-- API 1.0 add-on households: SCAddonGroups with the real factions
 -- (SCFactions), placed homes (SCPlacedSites), people setup and the people
 -- events (SCPeopleStrangers). The world is a stand-in: loaded squares, two
 -- houses, squares in view or blocked, a native spawn ticket. Covers random
 -- and placed creation, once per world, capacity, the days, households off,
--- roles, names, gear, status, people events, save and load, and a missing
+-- roles, names, gear, status, invited visits, people events, save and load, and a missing
 -- add-on's household leaving.
 local SC = LivingFellows
 local G, U, F, P = SC.AddonGroups, SC.GameplayUtil, SC.Factions, SC.PlacedSites
@@ -123,6 +123,7 @@ local records, living, inventories = {}, {}, {}
 SC.Registry = {
     byId = function(actorId) return records[actorId] end,
     living = function() return living end,
+    isActive = function(actor, id) return records[id] and records[id].actor == actor and not actor.inactive end,
     isValidId = function(id) return type(id) == "string" and id:sub(1, 3) == "sc-" end,
 }
 local serial, profiles = 0, {}
@@ -201,10 +202,25 @@ local roy = { identity = { gender = "male", forename = "Roy", surname = "Matting
 local beverly = { identity = { gender = "female", forename = "Beverly", surname = "Kirby" },
     weapon = { type = "Base.Pistol", loaded = false, ammo = 6 } }
 local P1, R1, LATE, SHORT, FIELD = "kin.a:kirbys", "kin.a:drifters", "kin.a:late", "kin.b:short", "kin.b:field"
-check(define("kin.a", { name = "kirbys", kind = "household", label = "The Kirby Place",
+local lf = assert(SC.API.addon { id = "kin.a", name = "Kin", version = "1", api = "1.0" })
+local other = assert(SC.API.addon { id = "kin.b", name = "Others", version = "1", api = "1.0" })
+local function refused(handle, name, duration, expected, label)
+    local accepted, why = handle.groups.invite(name, duration)
+    check(accepted == false and why == expected, label .. " returned " .. tostring(accepted) .. " " .. tostring(why))
+end
+local unavailable = "household_invite_unavailable"
+check(lf.groups.define({ name = "kirbys", kind = "household", label = "The Kirby Place",
     members = { roy, beverly, { identity = { gender = "female" } } },
     where = { at = { x = 203, y = 202, z = 0 }, radius = 10 }, protect = "building", clear = 6 }) == true,
-    "a placed household binds")
+    "a placed household registers")
+check(lf.groups.define({ name = "raiders", kind = "bandits", spawn = "manual", members = { beverly } }),
+    "a bandit camp registers")
+SC.ApiHost.bindGroups(bind)
+SC.State = { active = true }
+refused(lf, "kirbys", 1, "api_unavailable", "an unsealed handle")
+check(SC.ApiHost.seal() and lf.isActive() and other.isActive() and G.template(P1), "a placed household binds")
+refused(lf, "kirbys", 1, unavailable, "an unformed household")
+refused(lf, "raiders", 1, unavailable, "a bandit camp")
 check(define("kin.a", { name = "drifters", kind = "household",
     members = { { identity = { gender = "male" } }, { identity = { gender = "female" }, kit = {} },
         { identity = { gender = "male" } }, { identity = { gender = "female" } } }, lastDay = 30 }) == true,
@@ -368,6 +384,17 @@ check(P.reserves({ x1 = 200, y1 = 200, x2 = 206, y2 = 205 }) == false, "its buil
 check(F.authoredHouseBlocked(group.house, "kin.b") == "home_claimed", "another add-on's group holds the house")
 check(F.authoredHouseBlocked(group.house, "kin.a") == nil, "the same add-on can also prepare its group's house")
 do
+    -- The household is formed, before any actor has loaded. A letter can invite the player.
+    local getPlayerByIndex = getSpecificPlayer
+    getSpecificPlayer = function() return nil end
+    check(lf.groups.invite("kirbys", 1 / 60) == true and group.social.access.invitedUntilHour == hours + 1 / 60
+        and SC.FactionContracts.hasAccess(group) and not group.social.access.safeRest,
+        "a one-minute invitation works without a loaded player or residents")
+    getSpecificPlayer = getPlayerByIndex
+    hours = hours + 0.02
+    check(not SC.FactionContracts.hasAccess(group, player), "the visit expires by world time")
+end
+do
     local previousBase, previousSafehouse = SC.BaseLife, SafeHouse
     SC.BaseLife = { active = function() return { core = { x = 207, y = 207 }, radius = 2 } end }
     check(F.authoredHouseBlocked(group.house, "kin.a") == "home_in_camp", "a camp overlapping the corner holds the house")
@@ -385,6 +412,31 @@ for _ = 1, 6 do pollSpawn(player) end
 local ids = {}
 for index, entry in ipairs(group.members) do ids[index] = entry.actorId end
 check(ids[1] and ids[2] and ids[3], "three bodies")
+do
+    local id, member, actor = ids[1], group.members[1], records[ids[1]].actor
+    local who, record, index = G.resident("kin.a", id)
+    check(who == group and record == records[id] and index == 1, "the original owner can reach this exact live member")
+    check(not G.resident("kin.b", id) and not G.residentDialogue(id), "a foreign owner and a member without a talk")
+    local function missing(row, field, value)
+        local prior = row[field]
+        row[field] = value
+        check(not G.resident("kin.a", id), "a resident is refused with changed " .. field)
+        row[field] = prior
+    end
+    missing(record, "recruited", true)
+    missing(actor, "inactive", true)
+    missing(record, "runtime", { removalPending = true })
+    missing(group.addon, "id", R1)
+    missing(group, "archetype", "bandit_camp")
+    missing(group, "lifecycle", "hostile")
+    missing(member, "addonIndex", 2)
+    missing(member, "actorId", ids[2])
+    missing(member, "alive", false)
+    missing(member, "departed", true)
+    missing(member, "away", "recruitment_trial")
+    missing(member, "hibernated", true)
+    check(G.resident("kin.a", id) == group, "restoring the membership restores access")
+end
 for index = 1, 3 do
     local record = records[ids[index]]
     check(not seen[key(math.floor(record.actor.x), math.floor(record.actor.y), 0)]
@@ -416,6 +468,89 @@ check(G.holding(P1) == true and G.holding("kin.a:nobody") == nil, "the household
 -- where.radius is how far they chase from home (0.27.470; 0.27.469 ignored it).
 check(pursuitLeash(group) == 10 and G.leash(group) == 10, "a placed household chases as far as its radius")
 
+-- The invitation uses ordinary faction access, including warnings and revocation.
+do
+    local contracts, access = SC.FactionContracts, group.social.access
+    local originalLimit = SC.Config._setForTests("factionGuestAccessHours", 2.5)
+    local before, deadline, memories = access.state, access.invitedUntilHour, #group.social.memories
+    refused(other, "kirbys", 1, "group_not_found", "another add-on")
+    refused(other, P1, 1, "group_not_found", "a qualified foreign name")
+    refused(lf, "nobody", 1, "group_not_found", "a missing household")
+    refused(lf, {}, 1, "group_not_found", "a malformed name")
+    refused(lf, "kirbys", nil, "invite_hours_invalid", "a missing duration")
+    for _, value in ipairs({ -1, 0, 1 / 61, 2.501, 0 / 0, math.huge, -math.huge, "1", true, {} }) do
+        refused(lf, "kirbys", value, "invite_hours_invalid", "invalid hours " .. tostring(value))
+    end
+    SC.State.active = false
+    refused(lf, "kirbys", 1, "api_unavailable", "an inactive service")
+    SC.State.active = true
+    G.bindOwnerCheck(function(owner) return owner ~= "kin.a" end)
+    refused(lf, "kirbys", 1, "api_unavailable", "a disabled owner")
+    G.bindOwnerCheck(function() return true end)
+    SC.FactionContracts = nil
+    refused(lf, "kirbys", 1, "api_unavailable", "missing faction contracts")
+    SC.FactionContracts = contracts
+    local time, age = getGameTime, hours
+    getGameTime = nil
+    refused(lf, "kirbys", 1, "api_unavailable", "no world clock")
+    getGameTime = time
+    for _, value in ipairs({ -1, 0 / 0, math.huge, 1e20 }) do
+        hours = value
+        refused(lf, "kirbys", 1, "api_unavailable", "invalid world clock " .. tostring(value))
+    end
+    hours = age
+    local function blockedVisit(row, field, value)
+        local prior = row[field]
+        row[field] = value
+        refused(lf, "kirbys", 1, unavailable, "a household with " .. field .. "=" .. tostring(value))
+        row[field] = prior
+    end
+    blockedVisit(group.addon, "id", R1)
+    blockedVisit(group, "archetype", "bandit_camp")
+    blockedVisit(group, "lifecycle", "departed")
+    blockedVisit(group, "lifecycle", "hostile")
+    blockedVisit(group, "standing", "Hostile")
+    blockedVisit(group, "permanentHostility", true)
+    access.state, access.objectorMemberKey = "contested", group.members[2].key
+    refused(lf, "kirbys", 1, unavailable, "an unresolved objection")
+    check(access.state == "contested" and access.objectorMemberKey == group.members[2].key,
+        "the objection remains unresolved")
+    access.state, access.objectorMemberKey = before, nil
+    local aiming = true
+    function player:isAiming() return aiming end
+    refused(lf, "kirbys", 1, unavailable, "aiming at the household")
+    aiming = false
+    check(access.state == before and access.invitedUntilHour == deadline and #group.social.memories == memories,
+        "refused invitations leave access and memories alone")
+    local actor = records[ids[1]].actor
+    moveTo(202.5, 202.5)
+    check(SC.FactionBehavior.intentFor(actor, player, {}) and group.trespassStartedAt,
+        "ordinary entry without an invitation starts the trespass clock")
+    moveTo(100.5, 100.5)
+    local standing, reputation = lf.groups.get("kirbys").standing, group.reputation
+    check(lf.groups.invite("kirbys", 2.5) == true and access.invitedUntilHour == hours + 2.5,
+        "a remote invitation reaches the configured maximum")
+    memories = #group.social.memories
+    check(lf.groups.invite("kirbys", 1) == true and access.invitedUntilHour == hours + 2.5
+        and #group.social.memories == memories, "a shorter repeat neither shortens access nor duplicates the invitation")
+    moveTo(202.5, 202.5)
+    tick(13000)
+    SC.FactionBehavior.intentFor(actor, player, {})
+    check(not group.trespassStartedAt and not group.trespassRecordedAt and standing == "wary"
+        and lf.groups.get("kirbys").standing == standing and group.reputation == reputation,
+        "an invited visit clears trespass without changing standing")
+    check(select(2, contracts.safeRestStatus(group, player)) == "safe_rest_not_granted",
+        "a visitor cannot rest on an invitation alone")
+    aiming = true
+    SC.FactionBehavior.intentFor(actor, player, {})
+    check(access.reason == "aim" and not contracts.hasAccess(group, player) and group.reputation < reputation,
+        "aiming indoors revokes the invitation and counts as an offense")
+    player.isAiming = nil
+    F.forceStanding(group.id, "Wary")
+    SC.Config._setForTests("factionGuestAccessHours", originalLimit)
+    moveTo(190.5, 190.5)
+end
+
 -- A death: person.died, the member reads dead.
 strangers.noteDeath(records[ids[3]])
 F.memberDied(records[ids[3]])
@@ -436,6 +571,7 @@ check(G.status(P1).state == "active" and G.holding(P1) == true, "Roy still keeps
 group.members[1].departed = true
 check(group.lifecycle ~= "destroyed" and G.holding(P1) == false,
     "with Roy gone from the house too, nobody holds it: " .. tostring(group.lifecycle))
+refused(lf, "kirbys", 1, unavailable, "an open house without a host")
 group.members[1].departed = nil
 
 -- Random ---------------------------------------------------------------------
@@ -500,6 +636,16 @@ check(stockGear and #inventories[stockGear] > 0 and applied[stockGear].withItems
 
 -- Save and load ----------------------------------------------------------------
 
+-- An ordinary earned rest can overlap two longer author invitations.
+local restEnds = hours + U.config("factionGuestAccessHours")
+group.social.trade.completedContracts = 1
+moveTo(202.5, 202.5)
+check(SC.FactionContracts.requestAccess(group, player, true) and SC.FactionContracts.safeRestStatus(group, player),
+    "an ordinary grant after a completed contract permits rest")
+hours = restEnds - 0.5
+check(lf.groups.invite("kirbys", 1) and lf.groups.invite("kirbys", 2)
+    and group.social.access.invitedUntilHour == restEnds + 1.5 and SC.FactionContracts.safeRestStatus(group, player),
+    "two extensions keep the original earned rest without shortening the visit")
 local savedLedger = SC.StableValue.copyStrict(G.export(), { maxDepth = 4, maxEntries = 64 })
 check(savedLedger.version == 1 and savedLedger.created[P1] and savedLedger.created[R1]
     and savedLedger.created[P1].day == 0 and savedLedger.created[R1].day == 9, "the ledger saves both households")
@@ -537,6 +683,17 @@ check(ledgerLoaded == true and factionsLoaded == true, "the ledger and the house
 local reloaded = F.group(group.id)
 check(reloaded and reloaded.addon.id == P1 and G.status(P1).state == "active"
     and G.status(P1).members[1].person == ids[1], "after a load the household reads as before")
+check(SC.FactionContracts.safeRestStatus(reloaded, player)
+    and reloaded.social.access.invitedUntilHour == restEnds + 1.5,
+    "both earned rest and the extended visit survive a load")
+hours = restEnds + 0.25
+check(SC.FactionContracts.hasAccess(reloaded, player) and not reloaded.social.access.safeRest
+    and select(2, SC.FactionContracts.safeRestStatus(reloaded, player)) == "safe_rest_not_granted",
+    "the extended visit never extends the original rest deadline")
+check(F.noteOffense(reloaded.id, "theft", 1) and reloaded.social.access.reason == "theft"
+    and not SC.FactionContracts.hasAccess(reloaded, player), "looting revokes an extended invitation")
+refused(lf, "kirbys", 1, unavailable, "the hostile household after theft")
+F.forceStanding(reloaded.id, "Wary")
 moveTo(190.5, 190.5)
 tick(60000)
 P.pulse(player, clock)
@@ -602,6 +759,7 @@ check(reloaded.name == "Renamed", "once a session")
 F.memberDied(records[ids[1]])
 check(G.holding(P1) == false, "with Roy dead and Beverly recruited the home is no longer held")
 check(G.status(P1).state == "dispersed", "a household whose people died or joined reads dispersed")
+refused(lf, "kirbys", 1, unavailable, "a dispersed household")
 F.memberDied(records[ids[2]])
 check(G.status(P1).members[2].state == "dead" and G.status(P1).state == "destroyed",
     "a recruit who dies later reads dead; everyone dead reads destroyed")

@@ -428,6 +428,7 @@ local publicCatalog = {
         ["scene.finished"] = true,
         ["spawn.finished"] = true,
         ["standoff.finished"] = true,
+        ["timer.finished"] = true,
         ["trip.departed"] = true,
         ["trip.returned"] = true,
     },
@@ -769,7 +770,22 @@ local function companionHandle(record)
     }
 end
 
--- lf.inventory: exact-item exchange with a companion (SCApiInventory).
+-- Timers use world hours and belong to the requesting add-on.
+local function timerCall(record, name, refused, ...)
+    local timers = SC.ApiTimers
+    if timers then return timers[name](record, ...) end
+    return refused, "api_unavailable"
+end
+
+local function timersHandle(record)
+    return {
+        start = function(name, hours) return timerCall(record, "start", false, name, hours) end,
+        stop = function(name) return timerCall(record, "stop", false, name) end,
+        get = function(name) return timerCall(record, "get", nil, name) end,
+    }
+end
+
+-- lf.inventory: exact-item exchange with a companion or resident (SCApiInventory).
 local function inventoryCall(record, name, refused, ...)
     local inventory = SC.ApiInventory
     if inventory then return inventory[name](record, ...) end
@@ -832,9 +848,9 @@ local function dialogueHandle(record)
     if not SC.ApiDialogueDefinitions then require "SCApiDialogueDefinitions" end
     return {
         define = function(definition) return SC.ApiDialogueDefinitions.define(record, definition) end,
-        open = function(id, name)
+        open = function(id, name, options)
             local dialogue = SC.ApiDialogue
-            if dialogue then return dialogue.open(record, id, name) end
+            if dialogue then return dialogue.open(record, id, name, options) end
             return false, "api_unavailable"
         end,
     }
@@ -1344,6 +1360,7 @@ function API.addon(definition)
         folk = { define = function(specification) return registerFolk(record, specification) end },
     }
     handle.inventory = inventoryHandle(record)
+    handle.timers = timersHandle(record)
     handle.places = placesHandle(record)
     handle.quests = questHandle(record)
     handle.notes = {
@@ -1366,6 +1383,10 @@ function API.addon(definition)
     handle.groups = {
         define = function(specification) return registerGroup(record, specification) end,
         get = function(name) return groupGet(record, name) end,
+        invite = function(name, hours)
+            if SC.ApiGroups then return SC.ApiGroups.invite(record, name, hours) end
+            return false, "api_unavailable"
+        end,
         checkSite = function(definition, place)
             if SC.ApiGroups then return SC.ApiGroups.checkSite(record, definition, place) end
             return nil, "api_unavailable"
@@ -1416,7 +1437,17 @@ function Host.ordered()
 end
 
 function Host.bindAtSeal(surface, callback)
-    sealBinders[#sealBinders + 1] = { surface = surface, callback = callback }
+    local binder = { surface = surface, callback = callback }
+    -- Resolve all conversations before validating members' dialogue names.
+    if surface == "dialogue" then
+        for index, current in ipairs(sealBinders) do
+            if current.surface == "groups" then
+                table.insert(sealBinders, index, binder)
+                return
+            end
+        end
+    end
+    sealBinders[#sealBinders + 1] = binder
 end
 
 function Host.onDisable(surface, callback)

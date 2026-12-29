@@ -33,6 +33,12 @@ function Api.checkSite(record, definition, place)
     return groups.checkSite(draft, place)
 end
 
+function Api.invite(record, name, hours)
+    local groups = SC.AddonGroups
+    if not active(record) or not groups then return false, "api_unavailable" end
+    return groups.invite(record.id, name, hours)
+end
+
 function Api.place(record, name, id)
     local groups = SC.AddonGroups
     if not active(record) or not groups then return false, "api_unavailable" end

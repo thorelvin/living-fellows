@@ -567,6 +567,19 @@ containerMembership = function(container, item)
     if container == nil or item == nil then return nil end
     local items, count = readableItems(container)
     if not items or count > 8192 then return nil end
+    -- A native list can find the item without crossing into Lua for every
+    -- slot on every ownership check. Confirm the identity at the returned
+    -- index. Non-native lists and equal-but-distinct matches still scan.
+    if type(items) == "userdata" then
+        local ok, index = invoke(items, "indexOf", item)
+        if ok and type(index) == "number" then
+            if index == -1 then return false end
+            if index >= 0 and index < count and index % 1 == 0 then
+                local match, available = listGet(items, index)
+                if available and match == item then return true end
+            end
+        end
+    end
     for index = 0, count - 1 do
         local candidate, available = listGet(items, index)
         if not available then return nil end
@@ -957,6 +970,16 @@ local function waitingForOwner(reason)
         or reason == "destination_inventory_unavailable"
 end
 
+-- A shelf can disappear after removal from the payer but before insertion.
+-- While the native item is available, a later move invalidates the proof
+-- for both the next recovery attempt and a cold load.
+local function detachedForRecovery(transfer)
+    if transfer.detachedProof ~= true then return false end
+    if transfer.exchangeKind ~= "household" or transfer.destinationOwner.kind ~= "stash" then return true end
+    if transfer.reconstructionPartial or transfer.partialNativeId then return false end
+    return not transfer.item or markerOf(transfer.item) == transfer.recoveryId and detachedIdentityVerified(transfer)
+end
+
 local function recoverTransfer(transfer, player)
     local traderId = recoveryTraderId(transfer)
     local function currentOwner(descriptor, previousActor)
@@ -991,7 +1014,13 @@ local function recoverTransfer(transfer, player)
     if stashDestination then
         local reason
         destinationInventory, reason = resolveStash(transfer.destinationOwner)
-        if not destinationInventory then return false, reason end
+        if not destinationInventory then
+            if reason ~= "household_stash_missing" or transfer.exchangeKind ~= "household"
+                or not detachedForRecovery(transfer) then return false, reason end
+            -- Only the payer remains to scan and compensate. No shelf
+            -- withdrawal occurred, so do not send a stash removal notice.
+            destinationInventory, stashDestination = sourceInventory, false
+        end
     else
         local destinationActor = currentOwner(transfer.destinationOwner, transfer.destinationActor)
         if destinationActor == nil then return false, "owner_unavailable" end
@@ -1477,13 +1506,17 @@ end
 local function detachJournal(journal)
     for _, transfer in ipairs(journal) do
         if not stashHolderPresent(transfer) then return false, "household_stash_changed" end
+        if transfer.stashOwner and transfer.exchangeKind == "household"
+            and not U().canRemoveFromContainer(transfer.source, transfer.sourceActor, transfer.item) then
+            return false, "household_stash_unavailable"
+        end
         transfer.phase = "detach_attempted"
         local removedOk, removed = invoke(transfer.source, "Remove", transfer.item)
         local member = containerMembership(transfer.source, transfer.item)
         local ownerOk, owner = invoke(transfer.item, "getContainer")
         if not removedOk or removed == false or member ~= false
             or not ownerOk or owner == transfer.source
-            or (transfer.stashOwner and not detachedIdentityVerified(transfer)) then
+            or ((transfer.stashOwner or transfer.stashDestination) and not detachedIdentityVerified(transfer)) then
             return false, "source_remove_failed"
         end
         transfer.phase = "detached"
@@ -1551,6 +1584,37 @@ local function proximityOkay(group, player, trader, allowHostile, maximumDistanc
     return true
 end
 
+-- Count already captured plain data like StableValue, including each table.
+-- Stop at the save limit without allocating a second copy of the item tree.
+local function recoveryRoom(value, room, depth)
+    if room < 1 or depth < 0 or type(value) ~= "table" then return nil end
+    room = room - 1
+    for _, child in pairs(value) do
+        if type(child) == "table" then
+            room = recoveryRoom(child, room, depth - 1)
+            if not room then return nil end
+        elseif room == 0 then
+            return nil
+        else
+            room = room - 1
+        end
+    end
+    return room
+end
+
+local function journalRoom(count)
+    local section = Trade.saveSection
+    -- Five values for the envelope. Each export row can grow to a table,
+    -- fifteen scalar fields and two owner descriptors of up to four values.
+    local room = section.entries - 5 - 24 * (pendingRecoveryCount() + count)
+    local depth = section.depth - 3 -- entries[index].itemState
+    for _, entry in pairs(pendingRecoveries) do
+        room = recoveryRoom(entry.itemState, room, depth)
+        if not room then return nil end
+    end
+    return room, depth
+end
+
 local function transaction(group, player, playerRows, factionRows, options)
     options = type(options) == "table" and options or {}
     Trade.recoverPending(player, U().config("tradeRecoveryPerPulse"))
@@ -1559,7 +1623,10 @@ local function transaction(group, player, playerRows, factionRows, options)
     if pendingRecoveryCount() + possibleRecoveries > recoveryEntryLimit() then
         return false, "trade_recovery_capacity_exhausted"
     end
-    local trader, unavailable = actorForGroup(group, options.allowStash)
+    -- An author's choice names a particular resident, never the group's
+    -- representative. Validate that exact live membership again below.
+    local trader, unavailable = options.resident
+    if not trader then trader, unavailable = actorForGroup(group, options.allowStash) end
     if not trader and unavailable then return false, unavailable end
     local ready, reason = proximityOkay(group, player, trader, options.allowHostile == true,
         options.maximumDistance)
@@ -1570,7 +1637,9 @@ local function transaction(group, player, playerRows, factionRows, options)
         options.allowProtectedPlayer == true)
     if not valid then return false, validationReason end
     local stash, _, stashId
-    if options.allowStash then stash, _, stashId = householdStash(group) end
+    local deposit = options.deposit
+    if options.allowStash or deposit then stash, _, stashId = householdStash(group) end
+    if deposit and deposit ~= stash then return false, "household_stash_changed" end
     valid, validationReason = validateRows(factionRows, trader, factionInventory,
         options.allowProtectedFaction == true, stash, stashId, options.authoredNotes)
     if not valid then return false, validationReason end
@@ -1588,26 +1657,47 @@ local function transaction(group, player, playerRows, factionRows, options)
         end
     end
     local journal = {}
-    journalRows(playerRows, player, factionInventory, trader, journal)
+    journalRows(playerRows, player, deposit or factionInventory, trader, journal)
     journalRows(factionRows, trader, playerInventory, player, journal)
     if options.folkChoice then
         -- Snapshot before native mutation so a verified detached item can be
         -- recovered even when its source cannot accept it during rollback.
         local persistence = SC.Persistence
         local refusal = options.snapshotRefusal or "folk_choice_recovery_unavailable"
+        local shelf = deposit and { kind = "stash", id = group.id, stashId = stashId }
+        local room, depth = journalRoom(#journal)
+        if not room then return false, "trade_recovery_capacity_exhausted" end
+        local limit = U().config("persistenceMaxItemModDataEntries")
         for _, transfer in ipairs(journal) do
             if type(U().modData(transfer.item)) ~= "table" or not persistence
                 or type(persistence.captureDetachedItem) ~= "function" then
                 return false, refusal
             end
-            local called, snapshot = pcall(persistence.captureDetachedItem, transfer.item)
-            if not called or not snapshot then return false, refusal end
+            -- A world shelf needs native identity as well as the durable
+            -- snapshot. Bind both ends before even the first removal.
+            if shelf and transfer.source == deposit then transfer.stashOwner = shelf end
+            if shelf and transfer.destination == deposit then transfer.stashDestination = shelf end
+            local world = transfer.stashOwner or transfer.stashDestination
+            local called, snapshot = pcall(persistence.captureDetachedItem, transfer.item,
+                world and { preserveNativeIds = true } or nil)
+            if not called or not snapshot or not snapshot.roots or not snapshot.roots[1] then
+                return false, refusal
+            end
+            local root = snapshot.roots[1]
+            -- Save two markers on the root. Reconstruction also holds one
+            -- temporary build marker on the root and each part until verified.
+            if root.modData and not recoveryRoom(root.modData, limit - 3, 5) then return false, refusal end
+            for _, part in ipairs(root.weaponParts or {}) do
+                if part.modData and not recoveryRoom(part.modData, limit - 1, 5) then return false, refusal end
+            end
+            room = recoveryRoom(snapshot, room - (root.modData and 2 or 3), depth)
+            if not room then return false, "trade_recovery_capacity_exhausted" end
             transfer.folkSnapshot = snapshot
             transfer.exchangeKind = options.exchangeKind
         end
     end
     local stashTrade
-    if stash then
+    if stash and not deposit then
         local prepared, stashReason
         prepared, stashReason, stashTrade = prepareStashJournal(
             journal, group, stash, stashId, #(playerRows or {}))
@@ -1624,7 +1714,7 @@ local function transaction(group, player, playerRows, factionRows, options)
         local ok, transferReason = detachJournal(journal)
         if not ok then return false, transferReason end
         local accepted, capacityReason = destinationAcceptsAll(
-            factionInventory, trader, playerRows)
+            deposit or factionInventory, trader, playerRows)
         local paidToStash = false
         if not accepted then
             if not stashTrade or capacityReason ~= "destination_full" then
@@ -1643,6 +1733,7 @@ local function transaction(group, player, playerRows, factionRows, options)
         end
         ok, transferReason = attachJournal(journal)
         if not ok then return false, transferReason end
+        if deposit and householdStash(group) ~= deposit then return false, "household_stash_changed" end
         if paidToStash then transferReason = "trade_paid_to_stash" end
         if type(options.finalize) == "function" then
             finalizeStarted = true
@@ -1759,7 +1850,7 @@ end
 -- distinct exact objects on both sides, a durable snapshot of each before any
 -- inventory changes, then the ownership journal with its recovery. The caller
 -- owns who the actor is; current() rechecks that inside the transaction.
-local function selectExact(owner, types, eligible, missingReason, flat, allowNotes)
+local function selectExact(owner, types, eligible, missingReason, flat, allowNotes, step)
     if #types == 0 then return {} end
     local inventory = actorInventory(owner)
     if not inventory then return nil, "inventory_unavailable" end
@@ -1769,13 +1860,28 @@ local function selectExact(owner, types, eligible, missingReason, flat, allowNot
         if allowNotes and string.find(itemType, ":", 1, true) then hasNotes = true end
     end
     local rows, selected, used = {}, {}, {}
-    collect(inventory, rows, 0, { count = U().config("factionTradeInventoryScanLimit") }, flat)
+    local limit = U().config("factionTradeInventoryScanLimit")
+    if not step or step.storage ~= "stash" then
+        local budget = { count = limit }
+        collect(inventory, rows, 0, budget, flat)
+        -- An incomplete scan cannot prove that the stash comes second.
+        if step and step.deposit and budget.complete == false then return nil, "inventory_unavailable" end
+    end
+    if step and step.deposit then
+        local first, budget = #rows + 1, { count = limit }
+        collect(step.deposit, rows, 0, budget, true)
+        if budget.complete == false then return nil, "household_stash_unavailable" end
+        for index = first, #rows do rows[index].stashId = step.stashId end
+    end
     for _, row in ipairs(rows) do
         local noteKey = hasNotes and SC.Notes and SC.Notes.itemKey(row.item) or nil
         local itemType = noteKey or fullType(row.item)
         local remaining = requested[itemType]
         if remaining and remaining > 0 and not used[row.item] and not hasContents(row.item)
             and not protected(owner, row.item, nil, noteKey) and (not eligible or eligible(owner, row.item, noteKey)) then
+            if row.stashId and not U().canRemoveFromContainer(row.container, owner, row.item) then
+                return nil, "household_stash_unavailable"
+            end
             row.authoredNote = noteKey
             selected[#selected + 1] = row
             requested[itemType] = remaining - 1
@@ -1790,18 +1896,37 @@ local function exchangeExact(context, actor, player, ask, give, step)
     local payment, reason = selectExact(player, ask, step.eligible, step.missingReason, step.flat)
     if not payment then return false, reason end
     local stock
-    stock, reason = selectExact(actor, give, step.eligible, step.missingReason, step.flat, true)
+    stock, reason = selectExact(actor, give, step.eligible, step.missingReason, step.flat, true, step)
     if not stock then return false, reason end
     return transaction(context, player, payment, stock, {
         folkChoice = true,
         exchangeKind = step.kind,
+        resident = step.storage and actor,
+        deposit = step.deposit,
         authoredNotes = true,
         snapshotRefusal = step.snapshotRefusal,
         finalize = step.finalize,
         report = step.report,
         validate = function(_, _, actual)
-            if actual == actor and step.current() then return true end
-            return false, "trade_selection_changed"
+            if actual ~= actor or not step.current() then return false, "trade_selection_changed" end
+            if step.storage then
+                -- Recovery and the safety observation can run after selection.
+                -- Recheck work claims and direct access before withdrawing.
+                for _, rows in ipairs({ payment, stock }) do
+                    for _, row in ipairs(rows) do
+                        if not step.eligible(rows == payment and player or actor, row.item, row.authoredNote) then
+                            return false, step.missingReason
+                        end
+                    end
+                end
+                if step.deposit then
+                    local shelf, failure, id = step.checkStash(context, actor, player)
+                    if shelf ~= step.deposit or id ~= step.stashId then
+                        return false, failure or "household_stash_changed"
+                    end
+                end
+            end
+            return true
         end,
     })
 end
@@ -1833,6 +1958,60 @@ local function exchangeMayMove(_, item, noteKey)
     if Custody.anyLive(item, noteKey and SC.Notes.itemMark()) then return false end
     local work = SC.BaseWork
     return not (work and type(work.choreReserved) == "function" and work.choreReserved(item))
+end
+
+-- Being in the house is distinct from having a usable side of its shelf.
+-- Compare actual room buildings, not distance to the anchor or the bounding
+-- rectangle alone. A marked cupboard in another building is not this stash.
+local function exchangeStash(group, actor, player)
+    local utility, home = U(), group.house
+    local residentSquare, playerSquare = utility.squareOf(actor), utility.squareOf(player)
+    local building = utility.call(residentSquare, "getBuilding")
+    local def = building and utility.call(building, "getDef")
+    local b = home and home.bounds
+    if not def or not b or utility.call(playerSquare, "getBuilding") ~= building
+        or utility.call(def, "getX") ~= b.x1 or utility.call(def, "getX2") ~= b.x2
+        or utility.call(def, "getY") ~= b.y1 or utility.call(def, "getY2") ~= b.y2 then
+        return nil, "too_far_to_trade"
+    end
+    local unavailable = "household_stash_unavailable"
+    if not SC.HouseholdStash or not SC.HouseholdStash.validate(group) then return nil, unavailable end
+    local stash, _, identity = householdStash(group)
+    if not stash then return nil, unavailable end
+    local locator = group.stash.locator
+    local square = utility.gridSquare(locator.x, locator.y, locator.z)
+    local parent = utility.call(stash, "getParent")
+    if not parent or not square or utility.squareOf(parent) ~= square
+        or utility.call(parent, "getContainer") ~= stash or utility.call(parent, "isDestroyed") == true
+        or Custody.preparedProtected(parent)
+        or utility.call(square, "getBuilding") ~= building
+        or utility.call(stash, "isLockedToCharacter", actor) ~= false
+        or utility.call(stash, "isLockedToCharacter", player) ~= false
+        or not (utility.directInteractionAccess(actor, parent)
+            or utility.directInteractionAccess(player, parent)) then
+        return nil, unavailable
+    end
+    return stash, nil, identity
+end
+
+function Trade.exchangeHousehold(group, actor, player, ask, give, storage, current, report)
+    if actor == player or group.archetype ~= "barricaded_household" then
+        return false, "trade_actor_unavailable"
+    end
+    local step = {
+        kind = "household", storage = storage, current = current, report = report,
+        eligible = exchangeMayMove, flat = true, missingReason = "exchange_items_missing",
+        snapshotRefusal = "exchange_recovery_unavailable",
+    }
+    if storage == "stash" or storage == "both" then
+        local reason
+        step.checkStash = exchangeStash
+        step.deposit, reason, step.stashId = exchangeStash(group, actor, player)
+        if not step.deposit then return false, reason end
+    elseif storage ~= "resident" then
+        return false, "trade_selection_changed"
+    end
+    return exchangeExact(group, actor, player, ask, give, step)
 end
 
 -- The companion's items an exchange could take, counted by exact full type
@@ -2762,7 +2941,7 @@ function Trade.export()
             reconstructionPartial = transfer.reconstructionPartial == true,
             partialNativeId = transfer.partialNativeId ~= nil
                 and tostring(transfer.partialNativeId) or nil,
-            detachedProof = transfer.detachedProof == true,
+            detachedProof = detachedForRecovery(transfer),
             sourceOwner = copyOwnerDescriptor(transfer.sourceOwner),
             destinationOwner = copyOwnerDescriptor(transfer.destinationOwner),
             itemState = transfer.itemState,
@@ -2822,14 +3001,21 @@ function Trade.restore(source)
         if entry.folkChoice ~= nil then
             local owner = sourceOwner.kind == "player" and destinationOwner
                 or destinationOwner.kind == "player" and sourceOwner
+            local shelf = entry.exchangeKind == "household" and owner and owner.kind == "stash"
             if entry.folkChoice ~= true or type(entry.factionId) ~= "string"
                 or entry.factionId == "" or #entry.factionId > 96 or not owner
-                or (owner.kind ~= "actor"
+                or (not shelf and owner.kind ~= "actor"
                     and (owner.kind ~= "retired" or phase ~= "recovery_quarantined")) then
                 return false, "invalid Folk choice recovery identity"
             end
         end
-        if entry.exchangeKind ~= nil then
+        if entry.exchangeKind == "household" then
+            local shelf = stashSource and sourceOwner or stashDestination and destinationOwner
+            if entry.folkChoice ~= true or not entry.factionId:match("^faction%-household%-")
+                or shelf and shelf.stashId ~= entry.factionId .. ":household-stash" then
+                return false, "invalid household exchange recovery identity"
+            end
+        elseif entry.exchangeKind ~= nil then
             local owner = sourceOwner.kind == "player" and destinationOwner
                 or destinationOwner.kind == "player" and sourceOwner
             if entry.exchangeKind ~= "companion" or entry.folkChoice ~= true or not owner

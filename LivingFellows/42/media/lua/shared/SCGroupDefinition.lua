@@ -21,7 +21,7 @@ local fields = {
     protect = true, clear = true, firstDay = true, lastDay = true, spawn = true,
 }
 local memberFields = {
-    identity = true, appearance = true, kit = true, skills = true, weapon = true, relationship = true,
+    dialogue = true, identity = true, appearance = true, kit = true, skills = true, weapon = true, relationship = true,
 }
 local identityFields = { forename = true, surname = true, gender = true, personality = true, background = true }
 local whereFields = { at = true, radius = true }
@@ -285,7 +285,18 @@ function Definition.copy(value, owner, textCopier)
     end
     local members, membersReason, membersPath, membersRule = copyList(value.members, "members",
         Definition.maxMembers, MIN_MEMBERS, function(member, memberPath)
-            return copyMember(member, memberPath, textCopier, memberFields)
+            local copy, reason, path, rule = copyMember(member, memberPath, textCopier, memberFields)
+            if not copy then return nil, reason, path, rule end
+            if member.dialogue ~= nil then
+                if value.kind ~= HOUSEHOLD then
+                    return reject(memberPath .. ".dialogue", "only a household member can offer a conversation")
+                end
+                if not Stable.isAddonName(member.dialogue) then
+                    return reject(memberPath .. ".dialogue", "must name a conversation of this add-on")
+                end
+                copy.dialogue = member.dialogue
+            end
+            return copy
         end)
     if not members then return nil, membersReason, membersPath, membersRule end
     local placed

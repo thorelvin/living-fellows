@@ -6,6 +6,7 @@ LivingFellows = LivingFellows or {}
 local Descriptor = {
     properties = {
         ["lf.definitions"] = { added = "1.0", type = "DefinitionHandle" },
+        ["lf.timers"] = { added = "1.0", type = "TimerHandle" },
         ["lf.inventory"] = { added = "1.0", type = "InventoryHandle" },
         ["lf.places"] = { added = "1.0", type = "PlaceHandle" },
         ["lf.dialogue"] = { added = "1.0", type = "DialogueHandle" },
@@ -141,6 +142,33 @@ local Descriptor = {
             when = "Final when the call returns.",
             lifetime = "Session only. The emote is transient.",
         },
+        ["lf.timers.start"] = {
+            added = "1.0",
+            arguments = { "name:Name", "hours:number" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_unavailable", "timer_name_invalid", "timer_hours_invalid", "timer_name_taken", "timer_limit" },
+            detail = "Choose 1/60 to 8760 game hours inclusive. Each add-on can have 32 timers. Reusing a name leaves the old deadline intact, even when its finish is due.",
+            when = "Final when the call returns. Use from game.ready onward.",
+            lifetime = "Saved with the world. Time passes while the add-on is removed. Ends on stop or delivery of timer.finished.",
+        },
+        ["lf.timers.stop"] = {
+            added = "1.0",
+            arguments = { "name:Name" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_unavailable", "timer_name_invalid", "timer_not_found" },
+            detail = "Cancels the timer and any undelivered finish for this add-on. The name can be used again.",
+            when = "Final when the call returns. Use from game.ready onward.",
+            lifetime = "Saved with the world.",
+        },
+        ["lf.timers.get"] = {
+            added = "1.0",
+            arguments = { "name:Name" },
+            returns = { "hours:number|nil", "reason?:string" },
+            reasons = { "api_unavailable", "timer_name_invalid", "timer_not_found" },
+            detail = "Returns game hours remaining or zero while the finish awaits delivery. An absent timer returns nil and timer_not_found.",
+            when = "Final when the call returns. Use from game.ready onward.",
+            lifetime = "Snapshot at the time of the call.",
+        },
         ["lf.inventory.list"] = {
             added = "1.0",
             arguments = { "id:string" },
@@ -158,6 +186,7 @@ local Descriptor = {
                 "api_unavailable",
                 "companion_not_found",
                 "companion_unavailable",
+                "household_stash_unavailable",
                 "exchange_invalid",
                 "receipt_conflict",
                 "receipt_limit_reached",
@@ -169,7 +198,7 @@ local Descriptor = {
                 "inventory_full",
                 "exchange_failed",
             },
-            detail = "Moves the whole request or puts the items back. Repeat a committed receipt with the same person and item lists to read it without moving items again.",
+            detail = "Trades with a nearby companion or your own nearby unrecruited household member. Bandits are excluded. Moves the whole request or puts the items back. Repeat a committed receipt with the same person, storage and item lists to read it without moving items again.",
             when = "Final when the call returns unless recovery is pending. A successful transfer queues inventory.transferred. If it returns pending, check inventory.status for recovery.",
             lifetime = "Saved with the world. Receipts survive reload and removal, subject to retention limits.",
         },
@@ -318,10 +347,13 @@ local Descriptor = {
         },
         ["lf.dialogue.open"] = {
             added = "1.0",
-            arguments = { "id:string", "name:Name" },
-            returns = { "accepted:boolean", "reason?:string" },
+            arguments = { "id:string", "name:Name", "options?:DialogueOptions" },
+            returns = { "accepted:boolean", "reason?:string", "fieldPath?:string" },
             reasons = {
                 "api_unavailable",
+                "dialogue_invalid",
+                "dialogue_value_missing",
+                "addon_callback_failed",
                 "dialogue_busy",
                 "dialogue_not_found",
                 "person_not_found",
@@ -329,7 +361,7 @@ local Descriptor = {
                 "person_too_far",
                 "danger_nearby",
             },
-            detail = "Available for a companion or the add-on's own eligible stranger or Folk. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once.",
+            detail = "Opens a conversation for a companion or your own eligible stranger or Folk. Your unrecruited household members can open their assigned conversation. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once. A missing value returns dialogue_value_missing and the missing name as the third result.",
             when = "Final when the call returns. Opens the conversation before return. Its later close queues dialogue.closed.",
             lifetime = "Session only. The open conversation and current node.",
         },
@@ -391,6 +423,14 @@ local Descriptor = {
             detail = "Reads a detached copy of the caller's group. An unspawned group past its last day reads retired.",
             when = "Final when the call returns.",
             lifetime = "Snapshot at the time of the call. The saved state of the group and its members can be read again.",
+        },
+        ["lf.groups.invite"] = {
+            added = "1.0", arguments = { "name:Name", "hours:number" },
+            returns = { "accepted:boolean", "reason?:string" },
+            reasons = { "api_unavailable", "group_not_found", "household_invite_unavailable", "invite_hours_invalid" },
+            detail = "Invites the player into your own formed household, even from a distance. Ask for at least one game minute and at most the normal visit length (12 game hours by default). A home with no remaining resident, hostile group, bandit camp, raised weapon or unresolved objection blocks the invitation. Grants entry only.",
+            when = "Final when the call returns. Repeating the call can extend a visit but never shorten it.",
+            lifetime = "Saved with the world. Guest access lasts until expiry or revocation. The usual rules for theft and threats still apply.",
         },
         ["lf.groups.place"] = {
             added = "1.0", arguments = { "name:Name", "id:string" },
@@ -937,6 +977,7 @@ local Descriptor = {
             fields = {
                 maxNodes = "32 nodes per conversation", maxChoices = "8 choices per node",
                 maxLines = "4 text lines per node", maxTopicLabelBytes = "48 UTF-8 bytes for a Talk topic label",
+                maxValues = "32 named values per conversation",
                 maxTextBytes = "189 UTF-8 bytes per text line or choice label",
             },
         },
@@ -945,6 +986,7 @@ local Descriptor = {
             values = { "behaviors", "dialogue", "downtime", "folk", "groups", "interactions", "jobs",
                 "note", "npcs", "orders", "scenarios", "supplies", "targets", "timedActions", "voice" },
         },
+        TimerHandle = { added = "1.0", fields = { start = "function", stop = "function", get = "function" } },
         InventoryHandle = { added = "1.0", fields = { list = "function", exchange = "function", status = "function" } },
         PlaceHandle = {
             added = "1.0",
@@ -963,7 +1005,7 @@ local Descriptor = {
         DialogueHandle = { added = "1.0", fields = { define = "function", open = "function" } },
         PlayerHandle = { added = "1.0", fields = { think = "function", hurt = "function" } },
         GroupHandle = { added = "1.0", fields = {
-            define = "function", get = "function", checkSite = "function", place = "function" } },
+            define = "function", get = "function", checkSite = "function", invite = "function", place = "function" } },
         NpcHandle = { added = "1.0", fields = { define = "function", status = "function" } },
         ScenarioHandle = { added = "1.0", fields = { define = "function", current = "function" } },
         NoteHandle = {
@@ -1041,10 +1083,11 @@ local Descriptor = {
             added = "1.0",
             fields = {
                 receipt = "Name, stable for this transaction",
-                toPerson = "optional exact item types, up to 8, default empty",
-                toPlayer = "optional list of exact item types or NoteReference entries, up to 8, default empty",
+                storage = "omit for companions, required for a resident. Use resident, stash or both",
+                toPerson = "optional exact item types, up to 20, default empty",
+                toPlayer = "optional list of exact item types or NoteReference entries, up to 20, default empty",
             },
-            detail = "At least one item must move. Repeat a type to transfer multiple items. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.",
+            detail = "At least one item must move. Repeat a type to transfer multiple items. The both option takes from the resident first, then the stash, and puts payment in the stash. For stash or both, both people must be home and at least one must have direct access to the unlocked stash. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.",
         },
         WatchCircle = {
             added = "1.0",
@@ -1133,12 +1176,18 @@ local Descriptor = {
                 z = "map level",
             },
         },
+        DialogueOptions = {
+            added = "1.0",
+            fields = { values = "optional table of up to 32 Names mapped to printable text or finite numbers" },
+            detail = "These entries override values(id) at opening. Use {count} in text, labels or reasons. Double each brace to print it literally. Expanded text must fit 189 UTF-8 bytes.",
+        },
         DialogueDefinition = {
             added = "1.0",
             fields = {
                 name = "Name",
                 start = "Name of the first node",
                 nodes = "table mapping 1 to 32 Names to DialogueNode",
+                values = "optional function(id) returning a table of up to 32 named text or number values when the conversation opens",
                 topic = "optional DialogueTopic",
             },
         },
@@ -1152,8 +1201,8 @@ local Descriptor = {
                 label = "Text, up to 189 UTF-8 bytes",
                 ["next"] = "optional Name of a node",
                 close = "optional true, exactly one of next or close is required",
-                available = "optional function(id) returning true to show the choice",
-                run = "optional function(id), return true to proceed, any other value refuses",
+                available = "optional function(id) returning true to allow the choice, false to hide it or false and a reason to grey it out",
+                run = "optional function(id) returning true to proceed and optionally a table of changed values for the following lines",
             },
         },
         DialogueTopic = {
@@ -1251,6 +1300,7 @@ local Descriptor = {
             added = "1.0",
             fields = {
                 identity = "GroupIdentity",
+                dialogue = "optional local Name of this household member's extra conversation. Excludes bandits. A missing binding reports dialogue_not_found when definitions are sealed",
                 appearance = "optional PersonAppearance",
                 kit = "optional list of exact item types or NoteReference entries, up to 20",
                 skills = "optional StartingSkills",
@@ -1920,6 +1970,7 @@ local Descriptor = {
                 timedActions = "TimedActionHandle",
                 supplies = "SupplyHandle",
                 folk = "FolkHandle",
+                timers = "TimerHandle",
                 inventory = "InventoryHandle",
                 places = "PlaceHandle",
                 dialogue = "DialogueHandle",
@@ -2201,6 +2252,13 @@ local Descriptor = {
             optional = { "reason" },
             audience = "owner",
             detail = "Reports a clear's ending and counts.",
+        },
+        ["timer.finished"] = {
+            added = "1.0",
+            payload = { "name", "hoursLate" },
+            fields = { name = "Name", hoursLate = "number of game hours since the deadline, zero when on time" },
+            audience = "owner",
+            detail = "Register the listener at file load. A due timer waits for the owner and listener, then fires once after game.ready. Its name is free when the callback starts, even if the callback later fails.",
         },
         ["dialogue.closed"] = {
             added = "1.0",

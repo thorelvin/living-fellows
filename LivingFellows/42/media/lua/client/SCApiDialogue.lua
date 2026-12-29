@@ -14,8 +14,14 @@ end
 -- disable its conversations, and the one open closes.
 local function hooks(record)
     return {
+        maxValues = SC.ApiDialogueDefinitions.limits().maxValues,
+        enabled = function() return active(record) end,
+        values = function(callback, id) return Host.guard(record, "dialogue", "values", callback, id) end,
         available = function(callback, id) return Host.guard(record, "dialogue", "available", callback, id) end,
         run = function(callback, id) return Host.guard(record, "dialogue", "run", callback, id) end,
+        invalid = function(name, path, reason, field)
+            Host.fieldFailure(record.id .. ":" .. name, false, reason, path, reason .. " (" .. field .. ")")
+        end,
         closed = function(id, name, reason)
             if SC.Lifecycle then SC.Lifecycle.publishDialogueClosed(record.id, id, name, reason) end
         end,
@@ -47,11 +53,11 @@ Host.bindAtSeal("dialogue", function(record)
     return true
 end)
 
-function Api.open(record, id, name)
+function Api.open(record, id, name, options)
     local dialogue = SC.AddonDialogue
     if not active(record) or not dialogue then return false, "api_unavailable" end
-    local opened, reason = dialogue.open(record.id, id, name)
-    return opened == true, reason
+    local opened, reason, field = dialogue.open(record.id, id, name, options)
+    return opened == true, reason, field
 end
 
 -- For LF's own menus (Folk choices): why it cannot open now, or nil.

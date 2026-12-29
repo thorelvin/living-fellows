@@ -119,8 +119,15 @@ function Groups.binder(spawnRule)
         if home and not homeOnMap(home) then
             return false, "group_definition_invalid", "where.at", "must be inside the map"
         end
-        local setups = {}
+        local setups, conversations = {}, {}
         for index, member in ipairs(entry.members) do
+            if member.dialogue then
+                if not SC.AddonDialogue or not SC.AddonDialogue.has(record.id, member.dialogue) then
+                    return false, "dialogue_not_found", "members[" .. index .. "].dialogue",
+                        "must name a bound conversation of this add-on"
+                end
+                conversations[index] = member.dialogue
+            end
             local setup, _, path = SC.PeopleSetup.validate(member, record.id)
             if not setup then
                 path = path or "identity"
@@ -131,7 +138,7 @@ function Groups.binder(spawnRule)
         local kind = KINDS[entry.kind] and entry.kind or "household"
         local template = {
             id = entry.id, owner = record.id, kind = kind, archetype = KINDS[kind].archetype,
-            label = entry.label, setups = setups, placed = home,
+            label = entry.label, setups = setups, placed = home, conversations = conversations,
             manual = entry.manual, protect = entry.protect, clear = entry.clear,
             firstDay = entry.firstDay, lastDay = entry.lastDay,
             arms = kind == "bandits" and Groups.arms(setups) or nil,
@@ -333,6 +340,40 @@ local function savedGroup(id)
     return entry, group
 end
 
+-- Membership is a live fact. Check the faction index against both the
+-- registered definition and the saved group before offering a talk or trade.
+local function resident(id)
+    if type(id) ~= "string" or not SC.Registry or not SC.Factions then return nil end
+    local record = SC.Registry.byId(id)
+    if not record or record.id ~= id or not record.actor or record.recruited
+        or record.runtime and record.runtime.removalPending or not SC.Registry.isActive(record.actor, id)
+        or U().isDead(record.actor) then return nil end
+    local affiliation = SC.Factions.affiliation(record)
+    local group, member = affiliation and affiliation.group, affiliation and affiliation.member
+    local template = group and group.addon and byId[group.addon.id]
+    if not template or template.kind ~= "household" or group.archetype ~= KINDS.household.archetype
+        or group.lifecycle == "destroyed" or group.lifecycle == "dispersed" or group.lifecycle == "departed"
+        or group.lifecycle == "hostile" or group.standing == "Hostile" or group.permanentHostility
+        or ownerPresent and not ownerPresent(template.owner) then return nil end
+    local _, saved = savedGroup(template.id)
+    if saved ~= group or not SC.Factions.memberIsPresent(member) or member.actorId ~= id
+        or member.hibernated then return nil end
+    local index = member.addonIndex
+    if not index or group.members[index] ~= member or not template.setups[index] then return nil end
+    return group, record, index, template
+end
+
+function Groups.resident(owner, id)
+    local group, record, index, template = resident(id)
+    if template and template.owner == owner then return group, record, index end
+end
+
+function Groups.residentDialogue(id)
+    local _, record, index, template = resident(id)
+    local name = template and template.conversations[index]
+    if name then return template.owner, name, record end
+end
+
 -- The person a member's history entry of this kind names, if any.
 local function historyActor(group, member, kind)
     for _, event in ipairs(group.history or {}) do
@@ -370,6 +411,27 @@ local STANDINGS = { Wary = "wary", Tolerated = "tolerated", Trusted = "trusted",
 -- Counted as present: still with the group.
 local PRESENT = { active = true, waiting = true }
 local ENDED = { destroyed = true, dispersed = true, departed = true }
+
+-- A letter or event can invite a visitor even when nobody is loaded.
+-- Resolve the local name against the creation ledger, never a nearby actor.
+function Groups.invite(owner, name, hours)
+    local template = SC.StableValue.isAddonName(name) and byId[owner .. ":" .. name]
+    if not template or template.owner ~= owner then return false, "group_not_found" end
+    if ownerPresent and not ownerPresent(owner) then return false, "api_unavailable" end
+    local limit = U().config("factionGuestAccessHours")
+    if not SC.StableValue.isFinite(limit) then return false, "api_unavailable" end
+    if not SC.StableValue.isFinite(hours) or hours < 1 / 60 or hours > limit then
+        return false, "invite_hours_invalid"
+    end
+    local _, group = savedGroup(template.id)
+    if template.kind ~= "household" or not group or group.archetype ~= KINDS.household.archetype
+        or ENDED[group.lifecycle] or group.lifecycle == "hostile"
+        or group.standing == "Hostile" or group.permanentHostility then
+        return false, "household_invite_unavailable"
+    end
+    if not SC.FactionContracts then return false, "api_unavailable" end
+    return SC.FactionContracts.inviteGuest(group, hours)
+end
 
 -- Only a scheduler decision for this exact template can supply site facts.
 -- Never start a survey, resume its cursor or write history while reading.

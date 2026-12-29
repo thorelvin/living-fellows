@@ -24,7 +24,7 @@ local ALLOWED_SKIPS = {
 local REQUIRED_EVENTS = {
     "game.ready", "companion.recruited", "order.changed", "spawn.finished", "relationship.changed",
     "inventory.transferred", "move.reached", "move.finished", "escort.finished", "place.entered",
-    "clear.finished", "dialogue.closed", "standoff.finished", "quest.dropped",
+    "clear.finished", "dialogue.closed", "standoff.finished", "quest.dropped", "timer.finished",
 }
 local HANDS_ON = { "lf.dialogue.open", "lf.dialogue topic", "lf.interactions (menu)", "lf.orders (menu)",
     "let go of a notebook entry" }

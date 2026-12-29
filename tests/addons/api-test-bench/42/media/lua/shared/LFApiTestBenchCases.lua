@@ -245,6 +245,39 @@ row { id = "lf.events.off", plan = "all", loadRow = true, run = function(t)
     t.note("off and on again on the second add-on; an unknown event refused")
 end }
 
+row { id = "lf.timers.start", plan = "all", run = function(t)
+    local prior = B.events["timer.finished"]
+    t.check(not prior or not prior.bad, "earlier timer delivery failed")
+    C.refused(t, "zero hours", "timer_hours_invalid", nil, lf.timers.start("bench-alarm", 0))
+    local now = getGameTime():getWorldAgeHours()
+    local started, why = lf.timers.start("bench-alarm", 1 / 60)
+    t.check(started == true, "could not start the alarm: " .. tostring(why))
+    B.saved.alarmDue = now + 1 / 60
+    C.refused(t, "a second alarm", "timer_name_taken", nil, lf.timers.start("bench-alarm", 1))
+    B.set("event timer.finished", "wait", "Waiting for the new alarm.")
+    t.arm("Waiting one game minute for the alarm.")
+end }
+
+row { id = "lf.timers.get", plan = "all", run = function(t)
+    t.check(lf.timers.start("bench-read", 2) == true, "could not start the read check")
+    local left = lf.timers.get("bench-read")
+    local foreign, why = lf2.timers.get("bench-read")
+    t.check(lf.timers.stop("bench-read") == true, "could not clear the read check")
+    t.check(type(left) == "number" and math.abs(left - 2) < 0.000001, "expected two game hours, got " .. tostring(left))
+    t.check(foreign == nil and why == "timer_not_found", "the second add-on could read this timer")
+    t.note("Two hours remaining, visible only to the owner.")
+end }
+
+row { id = "lf.timers.stop", plan = "all", run = function(t)
+    t.check(lf.timers.start("bench-cancel", 1 / 60) == true, "could not start the cancellation check")
+    C.refused(t, "a foreign stop", "timer_not_found", nil, lf2.timers.stop("bench-cancel"))
+    t.check(lf.timers.stop("bench-cancel") == true, "could not cancel the timer")
+    local left, why = lf.timers.get("bench-cancel")
+    t.check(left == nil and why == "timer_not_found", "the cancelled timer is still present")
+    C.refused(t, "a second stop", "timer_not_found", nil, lf.timers.stop("bench-cancel"))
+    t.note("Only the owner could stop the timer, and only once.")
+end }
+
 row { id = "lf.save.data", plan = "all", loadRow = true, run = function(t)
     C.refusedAtLoad(t, "save.data:bad", "save_data_invalid", "defaults")
     C.refusedAtLoad(t, "save.data:function", "save_data_invalid", "defaults")
@@ -370,6 +403,13 @@ row { id = "lf.groups.get", plan = "all", loadRow = true, run = function(t)
     C.refused(t, "groups.get(crowd)", "group_not_found", nil, lf.groups.get("crowd"))
     C.refused(t, "groups.get with a full ID", "group_not_found", nil, lf.groups.get(B.id .. ":benchers"))
     t.note("the Bench family is " .. status.state .. " at 8100,11600; the drifters wait; unknown names refused")
+end }
+
+row { id = "lf.groups.invite", plan = "all", loadRow = true, run = function(t)
+    C.refused(t, "unknown family", "group_not_found", nil, lf.groups.invite("nobody", 1))
+    C.refused(t, "zero visit", "invite_hours_invalid", nil, lf.groups.invite("benchers", 0))
+    C.refused(t, "camp", "household_invite_unavailable", nil, lf.groups.invite("bench_gang", 1 / 60))
+    t.note("refused an unknown family, a zero-length visit and an invitation from bandits")
 end }
 
 row { id = "lf.groups.define kind bandits", plan = "all", loadRow = true, run = function(t)

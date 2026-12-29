@@ -56,9 +56,10 @@ SC.Registry = {
     isActive = function(actor, id) return records[id] ~= nil and records[id].actor == actor and not actor.retired end,
 }
 SC.PeopleStrangers = {
-    source = function(record) return record.source end,
+    source = function(record) return record.source, record.folk end,
+    folkOwner = function(folk) return folk:match("^([^:]+):") end,
     is = function(record) return record.stranger == true end,
-    isFolk = function(record) return record.folk == true end,
+    isFolk = function(record) return record.folk ~= nil or record.camp == true end,
     isCampMember = function(record) return record.camp == true end,
 }
 -- A robber held by the add-on's standoff (API 1.0, 0.27.471).
@@ -73,11 +74,11 @@ SC.HomeTrip = { isMemberId = function(id) return homeIds[id] == true end }
 
 local ally = person("sc-ally", { recruited = true })
 local walker = person("sc-walker", { source = "dg.a1", stranger = true })
-local folk = person("sc-folk", { source = "dg.a1", folk = true })
+local folk = person("sc-folk", { source = "dg.a1", folk = "dg.a1:visitor" })
 local theirs = person("sc-theirs", { source = "dg.a2", stranger = true })
 local passerby = person("sc-passerby")
 local former = person("sc-former", { source = "dg.a1" })
-local bandit = person("sc-bandit", { source = "dg.a1", folk = true, camp = true })
+local bandit = person("sc-bandit", { source = "dg.a1", camp = true })
 local robber = person("sc-robber", { source = "dg.a1", stranger = true, robbing = true })
 
 -- English and the player's language for translation keys. No bridge yet:
@@ -258,6 +259,47 @@ check(one.dialogue.define({ name = "departs", start = "a", nodes = { a = node("S
     { label = "Go", next = "a", run = function() ally.recruited = false; return true end },
     leave(),
 }) } }) == true, "a conversation whose run sends the companion away is accepted")
+-- Values belong to one opening, even when the same text is a menu topic.
+local supplies = assert(API.addon({ id = "dg.supply", name = "Supplies", version = "1", api = "1.0" }))
+local supply = { offered = 0, runs = 0, allowed = false }
+check(supplies.events.on("dialogue.closed", function(data) supply.last = data.reason end),
+    "a value provider's owner can see a failed step close")
+local supplier = person("sc-supplier", { source = "dg.supply", stranger = true })
+english.UI_Dg_Load, locale.UI_Dg_Load = "Carried {count} of {total}.", "{total} needed, {count} here."
+english.UI_Dg_Blocked = "Need {total}."
+local deliveryDraft = {
+    name = "supplies", start = "ask",
+    values = function(id)
+        supply.offered = supply.offered + 1
+        supply.id = id
+        supply.nested = select(2, supplies.dialogue.open(id, "supplies"))
+        if supply.error then error("provider error") end
+        if supply.gone then records[id].runtime.removalPending = true end
+        return supply.defaults
+    end,
+    nodes = {
+        ask = node({ { translate = "UI_Dg_Load" }, "{{name}} {name} {name}." }, {
+            { label = "Offer {count}", next = "next", available = function()
+                if supply.allowed then return true end
+                return false, supply.block or { translate = "UI_Dg_Blocked" }
+            end, run = function()
+                supply.runs = supply.runs + 1
+                return true, supply.updates
+            end },
+            { label = "Secret", close = true, available = function() return false end },
+            leave(),
+        }),
+        next = node("Now {count} of {total}.", { leave("See {later}") }),
+    },
+}
+bad(function(d) d.values = {} end, "values", nil, "a provider must be callable")
+check(supplies.definitions.limits("dialogue").maxValues == 32, "dialogue limits expose the combined value count")
+check(supplies.definitions.validate("dialogue", deliveryDraft) and supply.offered == 0,
+    "draft validation accepts a provider without calling it")
+check(supplies.dialogue.define(deliveryDraft) and supply.offered == 0, "defining also leaves the provider alone")
+deliveryDraft.values = function() error("provider reference leaked") end
+check(supplies.dialogue.define({ name = "explicit", start = "only",
+    nodes = { only = node("{name}", { leave() }) } }), "a conversation may use explicit values alone")
 SCBridge = bridge
 check(refusedAt({ one.dialogue.define({ name = "missing", start = "a",
     nodes = { a = node("Hi.", { { label = { translate = "UI_Dg_Nope" }, close = true } }) } }) },
@@ -328,6 +370,12 @@ end
 check(select(2, one.dialogue.open("sc-bandit", "delivery")) == "person_unavailable"
     and select(1, SC.AddonDialogue.readiness("dg.a1", "sc-bandit", "delivery")) == "person_unavailable",
     "the add-on's own camp member is unavailable")
+check(select(2, two.dialogue.open(bandit.id, "delivery")) == "person_not_found",
+    "a foreign camp member stays hidden")
+folk.folk = "dg.a2:visitor"
+check(select(2, one.dialogue.open(folk.id, "delivery")) == "person_not_found",
+    "a stale source cannot claim another owner's Folk")
+folk.folk = "dg.a1:visitor"
 -- A robber in the add-on's own standoff is not talked to (0.27.471).
 check(select(2, one.dialogue.open("sc-robber", "delivery")) == "person_unavailable",
     "the add-on's own robber is unavailable during its standoff")
@@ -636,6 +684,89 @@ check(two.dialogue.open("sc-theirs", "delivery") == true, "another add-on still 
 Dialogue.close()
 drain()
 check(#heardTwo == 2 and heardTwo[2].reason == "player", "and hears its close")
+
+-- A refusal must happen before any approach, even for a later answer.
+do
+    local id = supplier.id
+    local function refused(name, options, reason, field)
+        local result, why, path = supplies.dialogue.open(id, name, options)
+        check(result == false and reason == why and field == path and not Dialogue.isOpen()
+            and not Positioning.activeConversation(supplier.actor),
+            "refuse " .. name .. " before approach: " .. reason .. " " .. tostring(field))
+    end
+    check(supply.offered == 0, "binding never asks for the player's numbers")
+    refused("explicit", nil, "dialogue_value_missing", "name")
+    refused("explicit", { values = false }, "dialogue_invalid", "values")
+    refused("explicit", { extra = true }, "dialogue_invalid", "options")
+    refused("explicit", { values = setmetatable({}, {}) }, "dialogue_invalid", "values")
+    refused("explicit", { values = { [1] = 3 } }, "dialogue_invalid", "values")
+    for _, badValue in ipairs({ false, {}, 0 / 0, math.huge, " ", "broken\nline", string.rep("x", 190) }) do
+        refused("explicit", { values = { name = badValue } }, "dialogue_invalid", "values.name")
+    end
+    supply.defaults = { count = 1, name = "Lee", total = 5 }
+    refused("supplies", nil, "dialogue_value_missing", "later")
+    supply.defaults.later = "June"
+    refused("supplies", { values = { name = string.rep("x", 95) } },
+        "dialogue_invalid", "nodes.ask.text[2]")
+    local opts = { values = { count = 3, name = "A%1{B}" } }
+    for index = 1, 29 do opts.values["v" .. index] = index end
+    refused("supplies", opts, "dialogue_invalid", "values")
+    opts.values.v29 = nil
+    local offered = supply.offered
+    check(supplies.dialogue.open(id, "supplies", opts) and supply.id == id and supply.nested == "dialogue_busy",
+        "a provider receives the actor without allowing nested opens")
+    opts.values.count, supply.defaults.total = 9, 9
+    arrive(supplier)
+    local page = Dialogue.current()
+    check(page.text[1] == "5 needed, 3 here." and page.text[2] == "{name} A%1{B} A%1{B}.",
+        "copied overrides, locale field order, escaped braces and literal inserted text")
+    check(#page.choices == 2 and page.choices[1].label == "Offer 3" and page.choices[1].disabledReason == "Need 5."
+        and page.choices[2].index == 3, "grey reason expands and the hidden reply stays absent")
+    page.choices[1].disabledReason = nil
+    supply.allowed = true
+    check(not Dialogue.choose(page.view, 1) and supply.runs == 0, "a disabled answer cannot be forced after the condition changes")
+    Dialogue.close()
+    local previous = page.view
+    locale.UI_Dg_Load = "Wrong {name}."
+    supply.defaults.total = 5
+    check(supplies.dialogue.open(id, "supplies"), "the same member opens a fresh conversation")
+    arrive(supplier)
+    page = Dialogue.current()
+    check(page.text[1] == "Carried 1 of 5." and page.choices[1].disabledReason == nil,
+        "a translation with a different set of names uses English")
+    check(not Dialogue.choose(previous, 1) and supply.runs == 0, "a prior conversation's drawing cannot be reused")
+    supply.allowed = false
+    check(select(2, Dialogue.choose(page.view, 1)) == "refreshed" and supply.runs == 0
+        and Dialogue.current().choices[1].disabledReason == "Need 5.", "a newly blocked reply refreshes grey on click")
+    Dialogue.close()
+    supply.allowed, supply.updates = true, { count = 4 }
+    check(supplies.dialogue.open(id, "supplies"), "the author can update the next step")
+    arrive(supplier)
+    check(Dialogue.choose(Dialogue.current().view, 1), "an enabled reply advances")
+    supply.updates.count = 9
+    page = Dialogue.current()
+    check(page.text[1] == "Now 4 of 5." and page.choices[1].label == "See June"
+        and supply.runs == 1 and supply.offered == offered + 3, "one provider call per open and a detached partial update")
+    Dialogue.close()
+    supply.updates = { count = math.huge }
+    check(supplies.dialogue.open(id, "supplies"), "open before an invalid update")
+    arrive(supplier)
+    check(select(2, Dialogue.choose(Dialogue.current().view, 1)) == "error" and not Dialogue.isOpen(),
+        "invalid changed values cannot reach another line")
+    drain()
+    supply.last, supply.allowed, supply.block = nil, false, "Need {absent}."
+    check(supplies.dialogue.open(id, "supplies") and not loggedText("dialogue_value_missing (absent)"),
+        "dynamic reasons are checked at the step, never before approaching")
+    arrive(supplier)
+    drain()
+    check(not Dialogue.current() and supply.last == "error" and loggedText("dialogue_value_missing (absent)"),
+        "a missing value in a grey reason refuses the step and names the missing key")
+    supply.gone = true
+    refused("supplies", nil, "person_not_found", nil)
+    supplier.runtime.removalPending, supply.gone, supply.error = nil, false, true
+    refused("supplies", nil, "addon_callback_failed", nil)
+    check(recordOf("dg.supply").errors.dialogue == 1, "provider errors use the dialogue guard")
+end
 
 print = oldPrint
 print("api dialogue harness: " .. checks .. " checks passed")

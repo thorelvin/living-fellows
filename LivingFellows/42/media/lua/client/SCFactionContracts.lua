@@ -92,7 +92,7 @@ local function existingModData(value)
     return U().modData and U().modData(value) or nil
 end
 
-local function worldHour()
+local function worldHour(requireClock)
     if type(getGameTime) == "function" then
         local ok, value = pcall(getGameTime)
         if ok and value then
@@ -100,7 +100,7 @@ local function worldHour()
             if called and tonumber(age) then return tonumber(age) end
         end
     end
-    return U().nowMs() / 3600000
+    if not requireClock then return U().nowMs() / 3600000 end
 end
 
 local function worldDay()
@@ -824,6 +824,11 @@ function Contracts.initialize(group, preserveOffer)
         state = "threshold", reason = "not_invited", invitedUntilHour = 0,
         hostMemberKey = nil, objectorMemberKey = nil, safeRest = false,
     }
+    local rest = social.access.safeRestUntilHour
+    if rest ~= nil and (social.access.state ~= "guest" or not SC.StableValue.isFinite(rest)
+        or worldHour() > rest) then
+        social.access.safeRest, social.access.safeRestUntilHour = false, nil
+    end
     social.contract = type(social.contract) == "table" and social.contract or {
         sequence = 0, offer = nil, active = nil, history = {}, cooldownUntilHour = 0,
     }
@@ -1409,7 +1414,7 @@ local function completeContract(group, contract, forced)
         social.access.objectorMemberKey = nil
         social.access.invitedUntilHour = worldHour()
             + (U().config("factionGuestAccessHours"))
-        social.access.safeRest = contract.reward.safeRest == true
+        social.access.safeRest, social.access.safeRestUntilHour = contract.reward.safeRest == true, nil
     end
     social.trade.completedContracts = (tonumber(social.trade.completedContracts) or 0) + 1
     social.trade.favor = clamp((social.trade.favor or 0) + 20, 0, 100)
@@ -1644,6 +1649,38 @@ function Contracts.withdraw(groupOrId, player, forced)
     return true, "promise_withdrawn"
 end
 
+-- Author invitations share the household's ordinary entry record. They do
+-- not grant rest or extend the rest period earned through a contract.
+function Contracts.inviteGuest(group, hours)
+    local host = representative(group)
+    local access = group.social and group.social.access
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    if not host or access and access.state == "contested"
+        or player and U().call(player, "isAiming") == true then
+        return false, "household_invite_unavailable"
+    end
+    local now = worldHour(true)
+    if not SC.StableValue.isFinite(now) or now < 0 or now + hours <= now then
+        return false, "api_unavailable"
+    end
+    access = Contracts.initialize(group, true).access
+    local untilHour = now + hours
+    local prior = access.state == "guest" and tonumber(access.invitedUntilHour) or nil
+    if prior and prior >= untilHour then return true end
+    if prior and prior >= now and access.safeRest == true then
+        access.safeRestUntilHour = access.safeRestUntilHour or prior
+    else
+        access.safeRest, access.safeRestUntilHour = false, nil
+    end
+    access.state, access.reason = "guest", "invited"
+    access.hostMemberKey, access.objectorMemberKey = host.key, nil
+    access.invitedUntilHour = untilHour
+    if not prior or prior < now then
+        addMemory(group, "access_granted", "The visitor was invited inside.")
+    end
+    return true
+end
+
 function Contracts.requestAccess(groupOrId, player, forced)
     local group = groupFor(groupOrId)
     if not group then return false, "faction_unavailable" end
@@ -1667,7 +1704,7 @@ function Contracts.requestAccess(groupOrId, player, forced)
         social.access.objectorMemberKey = nil
         social.access.invitedUntilHour = worldHour()
             + (U().config("factionGuestAccessHours"))
-        social.access.safeRest = completed >= 1
+        social.access.safeRest, social.access.safeRestUntilHour = completed >= 1, nil
         addMemory(group, "access_granted", "The visitor was invited inside.")
         return true, "guest_access_granted"
     end
@@ -1693,7 +1730,7 @@ function Contracts.resolveAccessDispute(groupOrId, player, choice, forced)
     if choice == "appeal" and (group.standing == "Trusted"
         or (tonumber(social.trade.completedContracts) or 0) >= 2 or forced == true) then
         social.access.state, social.access.reason = "guest", "household_overruled_objection"
-        social.access.safeRest = true
+        social.access.safeRest, social.access.safeRestUntilHour = true, nil
         addMemory(group, "objection_overruled", "The household honored the invitation.")
         return true, "guest_access_granted"
     end
@@ -2396,7 +2433,7 @@ function Contracts.debugAccess(id, state)
     local access = Contracts.initialize(group).access
     access.state, access.reason = state, "debug"
     access.invitedUntilHour = state == "guest" and worldHour() + 24 or 0
-    access.safeRest = state == "guest"
+    access.safeRest, access.safeRestUntilHour = state == "guest", nil
     return true, state
 end
 

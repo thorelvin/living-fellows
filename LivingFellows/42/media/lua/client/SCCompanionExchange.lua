@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- Item exchange between the player and a companion, with receipts an add-on
+-- Item exchange with a companion or an add-on's resident, with receipts an add-on
 -- can repeat safely. SCTrade moves the exact objects and owns recovery; this
 -- module keeps the receipt book in the world document.
 
@@ -10,19 +10,20 @@ if SC.CompanionExchange then return SC.CompanionExchange end
 local Exchange = {}
 SC.CompanionExchange = Exchange
 
-local ITEMS_PER_SIDE = 8
+local ITEMS_PER_SIDE = 20
 local KEPT_PER_ADDON = 64       -- committed or pending receipts, never dropped
 local ROLLED_BACK_PER_ADDON = 16 -- the oldest rolled-back receipt makes room
 local BOOK_LIMIT = 16           -- add-on IDs holding receipts in one save
-local RECOVERIES_PER_RECEIPT = 16
+local RECOVERIES_PER_RECEIPT = ITEMS_PER_SIDE * 2
 
 local books, bookCount, serial, unreadable = {}, 0, 0, false
 
 local rules = {
-    request = "must be a plain table with receipt, toPerson and toPlayer",
+    request = "must be a plain table with receipt, toPerson, toPlayer and storage for a household",
+    storage = "must be resident, stash or both for a household and absent for a companion",
     receipt = "must be a Name: up to 47 lowercase letters, digits, _ or -",
-    toPerson = "must list up to 8 exact item types",
-    toPlayer = "must list up to 8 exact item types",
+    toPerson = "must list up to 20 exact item types",
+    toPlayer = "must list up to 20 exact item types",
     item = "must be an item type in this game",
     empty = "must move at least one item",
     conflict = "was used for a different exchange",
@@ -35,6 +36,9 @@ local publicReasons = {
     trade_actor_unavailable = "companion_unavailable",
     trade_selection_changed = "companion_unavailable",
     inventory_unavailable = "companion_unavailable",
+    household_stash_unavailable = "household_stash_unavailable",
+    household_stash_changed = "household_stash_unavailable",
+    faction_hostile = "companion_unavailable",
     too_far_to_trade = "companion_too_far",
     line_of_sight_lost = "companion_too_far",
     danger_nearby = "danger_nearby",
@@ -49,6 +53,7 @@ local publicReasons = {
 }
 
 local states = { committed = true, pending = true, rolled_back = true }
+local storageChoices = { resident = true, stash = true, both = true }
 
 local function whole(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
@@ -133,12 +138,15 @@ end
 local function normalize(owner, request)
     if not plain(request) then return nil, "exchange_invalid", "request", rules.request end
     for field in pairs(request) do
-        if field ~= "receipt" and field ~= "toPerson" and field ~= "toPlayer" then
+        if field ~= "receipt" and field ~= "toPerson" and field ~= "toPlayer" and field ~= "storage" then
             return nil, "exchange_invalid", type(field) == "string" and field or "request", rules.request
         end
     end
     if not SC.StableValue.isAddonName(request.receipt) then
         return nil, "exchange_invalid", "receipt", rules.receipt
+    end
+    if request.storage ~= nil and not storageChoices[request.storage] then
+        return nil, "exchange_invalid", "storage", rules.storage
     end
     local toPerson, path, rule = itemList(request.toPerson, "toPerson")
     if not toPerson then return nil, "exchange_invalid", path, rule end
@@ -146,10 +154,12 @@ local function normalize(owner, request)
     toPlayer, path, rule = itemList(request.toPlayer, "toPlayer", owner)
     if not toPlayer then return nil, "exchange_invalid", path, rule end
     if #toPerson + #toPlayer == 0 then return nil, "exchange_invalid", "toPerson", rules.empty end
-    return { receipt = request.receipt, toPerson = toPerson, toPlayer = toPlayer }
+    return { receipt = request.receipt, storage = request.storage, toPerson = toPerson, toPlayer = toPlayer }
 end
 
-local function companion(id)
+-- Listing remains companion-only. Exchange supplies the add-on ID so the
+-- same actor checks can admit a verified member of its own household.
+local function companion(id, owner)
     local registry, utility = SC.Registry, SC.GameplayUtil
     if not registry or not registry.isValidId(id) then return nil, "companion_not_found" end
     if SC.Vehicle and SC.Vehicle.contains and SC.Vehicle.contains(id)
@@ -158,14 +168,23 @@ local function companion(id)
         return nil, "companion_unavailable"
     end
     local record = registry.byId(id)
-    if record == nil or record.recruited ~= true or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
+    if record == nil or SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then
         return nil, "companion_not_found"
+    end
+    local group
+    if record.recruited ~= true then
+        local groups, member = SC.AddonGroups
+        if owner and groups and groups.resident then group, member = groups.resident(owner, id) end
+        if not group or member ~= record then return nil, "companion_not_found" end
     end
     local actor = record.actor
     if actor == nil or not registry.isActive(actor, id) or utility.isDead(actor) then
         return nil, "companion_unavailable"
     end
-    return actor
+    if group and SC.FactionLife and not SC.FactionLife.canTrade(group, actor) then
+        return nil, "companion_unavailable"
+    end
+    return actor, nil, group
 end
 
 local function localPlayer()
@@ -182,6 +201,7 @@ local function settle(entry)
         if SC.Trade.recoveryOpen(recovery) then return end
     end
     entry.state, entry.recoveries = "rolled_back", nil
+    return true
 end
 
 local function kept(book)
@@ -209,7 +229,8 @@ local function store(owner, request, id, state, report)
         bookCount = bookCount + 1
     end
     serial = serial + 1
-    local entry = { state = state, person = id, toPerson = request.toPerson, toPlayer = request.toPlayer,
+    local entry = { state = state, person = id, storage = request.storage,
+        toPerson = request.toPerson, toPlayer = request.toPlayer,
         serial = serial }
     if state == "pending" then
         if report.recoveries and #report.recoveries > 0 then
@@ -249,8 +270,8 @@ function Exchange.exchange(owner, id, request)
     local book = books[owner]
     local entry = book and book[normal.receipt]
     if entry then
-        settle(entry)
-        if entry.person ~= id or not sameList(entry.toPerson, normal.toPerson)
+        if settle(entry) then trimRolledBack(book) end
+        if entry.person ~= id or entry.storage ~= normal.storage or not sameList(entry.toPerson, normal.toPerson)
             or not sameList(entry.toPlayer, normal.toPlayer) then
             return nil, "receipt_conflict", "receipt", rules.conflict
         end
@@ -260,13 +281,28 @@ function Exchange.exchange(owner, id, request)
     if book and kept(book) >= KEPT_PER_ADDON or not book and bookCount >= BOOK_LIMIT then
         return nil, "receipt_limit_reached", "receipt", rules.limit
     end
-    local actor, unavailable = companion(id)
+    local actor, unavailable, group = companion(id, owner)
     if not actor then return nil, unavailable end
+    if (group ~= nil) ~= (normal.storage ~= nil) then
+        return nil, "exchange_invalid", "storage", rules.storage
+    end
     local player = localPlayer()
     if not player then return nil, "api_unavailable" end
-    if SC.Trade.hasPendingActor(actor) then return nil, "exchange_busy" end
+    if SC.Trade.hasPendingActor(actor) or group and SC.Trade.hasPendingFaction(group.id) then
+        return nil, "exchange_busy"
+    end
     local report = {}
-    local okay, tradeReason = SC.Trade.exchangeCompanion(actor, player, normal.toPerson, normal.toPlayer, nil, report)
+    local okay, tradeReason
+    if group then
+        local function current()
+            local live, _, home = companion(id, owner)
+            return live == actor and home == group
+        end
+        okay, tradeReason = SC.Trade.exchangeHousehold(group, actor, player, normal.toPerson,
+            normal.toPlayer, normal.storage, current, report)
+    else
+        okay, tradeReason = SC.Trade.exchangeCompanion(actor, player, normal.toPerson, normal.toPlayer, nil, report)
+    end
     if okay then
         store(owner, normal, id, "committed")
         SC.Lifecycle.publishInventoryTransfer(owner, id, normal.receipt,
@@ -285,7 +321,7 @@ function Exchange.status(owner, receipt)
     local book = not unreadable and books[owner]
     local entry = book and type(receipt) == "string" and book[receipt]
     if not entry then return "unknown" end
-    settle(entry)
+    if settle(entry) then trimRolledBack(book) end
     return entry.state
 end
 
@@ -293,10 +329,16 @@ function Exchange.export()
     if bookCount == 0 and serial == 0 then return nil end
     local saved = { version = 1, serial = serial, books = {} }
     for owner, book in pairs(books) do
+        -- A recovery can finish without another trade or status call.
+        -- Evict only old rollbacks, before copying any rows to the save.
+        local changed = false
+        for _, entry in pairs(book) do
+            if settle(entry) then changed = true end
+        end
+        if changed then trimRolledBack(book) end
         local copy = {}
         for receipt, entry in pairs(book) do
-            settle(entry)
-            copy[receipt] = { state = entry.state, person = entry.person, serial = entry.serial,
+            copy[receipt] = { state = entry.state, person = entry.person, serial = entry.serial, storage = entry.storage,
                 toPerson = copyList(entry.toPerson), toPlayer = copyList(entry.toPlayer),
                 recoveries = entry.recoveries and copyList(entry.recoveries) or nil,
                 uncertain = entry.uncertain }
@@ -306,7 +348,7 @@ function Exchange.export()
     return saved
 end
 
-local entryFields = { state = true, person = true, serial = true, toPerson = true, toPlayer = true,
+local entryFields = { state = true, person = true, serial = true, storage = true, toPerson = true, toPlayer = true,
     recoveries = true, uncertain = true }
 
 local function readEntry(entry, top, owner)
@@ -315,6 +357,7 @@ local function readEntry(entry, top, owner)
         if not entryFields[field] then return nil end
     end
     if not states[entry.state] or not personId(entry.person) or not whole(entry.serial, 1, top) then return nil end
+    if entry.storage ~= nil and not storageChoices[entry.storage] then return nil end
     local toPerson = denseList(entry.toPerson, ITEMS_PER_SIDE, itemPattern)
     local toPlayer = denseList(entry.toPlayer, ITEMS_PER_SIDE, function(value)
         if itemPattern(value) then return true end
@@ -323,7 +366,7 @@ local function readEntry(entry, top, owner)
         return string.sub(value, 1, #prefix) == prefix
     end)
     if not toPerson or not toPlayer or #toPerson + #toPlayer == 0 then return nil end
-    local copy = { state = entry.state, person = entry.person, serial = entry.serial,
+    local copy = { state = entry.state, person = entry.person, serial = entry.serial, storage = entry.storage,
         toPerson = toPerson, toPlayer = toPlayer }
     if entry.state == "pending" then
         if entry.uncertain == true and entry.recoveries == nil then

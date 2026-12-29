@@ -167,10 +167,10 @@ cap.members[1].kit[gl.maxKitItems + 1] = nil
 
 local dl = limits("dialogue")
 check(same(dl, { maxNodes = 32, maxChoices = 8, maxLines = 4, maxTopicLabelBytes = 48,
-    maxTextBytes = 189 }), "dialogue limits")
-dl.maxNodes = 1
+    maxTextBytes = 189, maxValues = 32 }), "dialogue limits")
+dl.maxNodes, dl.maxValues = 1, 1
 dl = limits("dialogue")
-check(dl.maxNodes == 32, "fresh dialogue limits")
+check(dl.maxNodes == 32 and dl.maxValues == 32, "fresh dialogue limits")
 local d = talk("cap")
 local function bytes(n) return string.rep("a", n - 2) .. string.char(229) end
 d.topic = { label = bytes(dl.maxTopicLabelBytes), under = "support" }

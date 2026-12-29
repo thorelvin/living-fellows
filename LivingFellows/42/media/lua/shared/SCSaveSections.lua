@@ -38,7 +38,9 @@ local catalog = {
         diagnostic = "diary" },
     { ownerKey = "Trade", field = "tradeRecovery", depth = 14, entries = 16384,
         diagnostic = "trade-recovery" },
-    { ownerKey = "CompanionExchange", field = "companionExchange", depth = 5, entries = 32768,
+    -- 16 receipt books with up to 80 rows of 20 items each way and
+    -- room for the recovery IDs of every item in a pending exchange.
+    { ownerKey = "CompanionExchange", field = "companionExchange", depth = 5, entries = 131072,
         diagnostic = "companion-exchange", resetWhenAbsent = true },
     { ownerKey = "ViewSession", field = "viewSlot", depth = 2, entries = 16,
         diagnostic = "companion-view" },

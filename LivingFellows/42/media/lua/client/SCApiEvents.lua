@@ -11,6 +11,7 @@ local listeners = {}
 local ring, head, count = {}, 1, 0
 local sequence, dropped, attached, privateCount = 0, 0, 0, 0
 local scheduler, preciseNow, deliveringPrivate
+local timerQueued = false
 
 local hooks = {
     ["companion.recruited"] = function(fn)
@@ -76,6 +77,10 @@ local hooks = {
     ["game.ready"] = function(fn)
         if fn then Lifecycle.on("game.ready", "api", fn)
         else Lifecycle.off("game.ready", "api") end
+    end,
+    ["timer.finished"] = function(fn)
+        if fn then Lifecycle.on("timer.finished", "api", fn)
+        else Lifecycle.off("timer.finished", "api") end
     end,
     ["relationship.changed"] = function(fn)
         if fn then Lifecycle.on("relationship.changed", "api", fn)
@@ -233,7 +238,7 @@ local function copyAdditions(name, payload, source)
 end
 
 local function itemTypes(source, allowNotes)
-    if type(source) ~= "table" or getmetatable(source) ~= nil or #source > 8 then return end
+    if type(source) ~= "table" or getmetatable(source) ~= nil or #source > 20 then return end
     local copy, seen = {}, 0
     for index, value in pairs(source) do
         if type(index) ~= "number" or index < 1 or index > #source or index % 1 ~= 0 then return end
@@ -387,6 +392,11 @@ local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
+    if name == "timer.finished" then
+        if SC.StableValue.isAddonName(source.name) and SC.StableValue.isFinite(source.hoursLate)
+            and source.hoursLate >= 0 then return { name = source.name, hoursLate = source.hoursLate } end
+        return nil
+    end
     if name == "note.read" then
         if SC.StableValue.isAddonName(source.name) and SC.StableValue.isFinite(source.gameHour)
             and source.gameHour >= 0 then return { name = source.name, gameHour = source.gameHour } end
@@ -436,6 +446,7 @@ local function worldAgeHours()
     local okay, hours = pcall(function() return getGameTime():getWorldAgeHours() end)
     if okay and SC.StableValue.isFinite(hours) and hours >= 0 then return hours end
 end
+Events.worldAgeHours = worldAgeHours
 
 -- Each listener gets the first-load flag for its own add-on.
 local function addReadyFacts(data, entry, record)
@@ -447,6 +458,7 @@ local function pop()
     local entry = ring[head]
     ring[head], head, count = nil, head % capacity + 1, count - 1
     if entry.record then privateCount = privateCount - 1 end
+    if entry.timer then timerQueued = false end
     return entry
 end
 
@@ -487,7 +499,14 @@ local function enqueue(name, source, additions)
     end
     local payload = copyPayload(name, source)
     if not payload then return end
+    local timer
+    if name == "timer.finished" then
+        timer = SC.ApiTimers and SC.ApiTimers.pending(targets[1].record, payload.name)
+        if not timer or timerQueued then return end
+        timerQueued = true
+    end
     push({ channel = channel, targets = targets, cursor = 1, name = name, data = payload,
+        timer = timer,
         additions = copyAdditions(name, payload, additions),
         ready = name == "game.ready" and Host.save and Host.save.readyFacts() or nil })
 end
@@ -495,8 +514,12 @@ end
 local adjustSchedule
 local function deliver(_, remaining)
     local hadPrivate = privateCount > 0
-    local through = sequence
     local started = preciseNow and preciseNow()
+    local timers = listeners["timer.finished"]
+    if timers and SC.ApiTimers and not timerQueued and count < capacity and (not started or remaining > 0) then
+        SC.ApiTimers.poll(timers.ordered)
+    end
+    local through = sequence
     for _ = 1, frameLimit do
         local entry = ring[head]
         if not entry or entry.sequence > through
@@ -520,12 +543,15 @@ local function deliver(_, remaining)
                     for field, value in pairs(entry.additions) do data[field] = value end
                 end
                 if entry.name == "game.ready" then addReadyFacts(data, entry, target.record) end
-                Host.guard(target.record, "events", entry.name, target.callback, data)
+                if entry.timer then data.hoursLate = SC.ApiTimers.consume(target.record, entry.timer) end
+                if not entry.timer or data.hoursLate then
+                    Host.guard(target.record, "events", entry.name, target.callback, data)
+                end
             end
         end
     end
     if hadPrivate and attached == 0 and privateCount == 0 then
-        ring, head, count = {}, 1, 0
+        ring, head, count, timerQueued = {}, 1, 0, false
         adjustSchedule()
     end
     return true, nil, count > 0
@@ -674,7 +700,7 @@ local function attach(record, name, callback)
         Work.updateAdapter(name)
         attached = attached - 1
         if attached == 0 and privateCount == 0 and not deliveringPrivate then
-            ring, head, count = {}, 1, 0
+            ring, head, count, timerQueued = {}, 1, 0, false
             adjustSchedule()
         end
     elseif opening then

@@ -10,6 +10,14 @@ Test the retreat as well as the fight. Decide what the story does if a person le
 
 See [Households and bandit camps](../api/groups.md) and [Encounters and trades](../api/encounters.md).
 
+## Give a resident a conversation
+
+Give an unrecruited member of your own household `dialogue = "supplies"` and [define a conversation](05-talking.md) with that name in the same add-on. The member keeps the usual menu actions and gets an extra choice. Check the binding at `game.ready`. A member who becomes a companion uses the normal companion actions.
+
+## Invite the player inside
+
+Once your family has formed, you can [invite a visitor](../api/groups.md#invite-a-visitor) from an event, a letter or a conversation. For example, `lf.groups.invite("price_house", 2)` asks for two game hours. Tell the player they can enter only if it succeeds. The normal rules for theft and threats still apply.
+
 ## Put a household at a fixed home
 
 Follow the [writing rules](../api/style.md) for the group's label, names and lines.

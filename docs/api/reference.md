@@ -180,6 +180,12 @@ See [Timing and recovery](timing.md) for call order and saved state.
 
 `TimedActionHandle`
 
+### `lf.timers`
+
+**Type**
+
+`TimerHandle`
+
 ### `lf.voice`
 
 **Type**
@@ -815,15 +821,20 @@ Registered for the session.
 
 - `id:string`
 - `name:Name`
+- `options?:DialogueOptions`
 
 **Returns**
 
 - `accepted:boolean`
 - `reason?:string`
+- `fieldPath?:string`
 
 **Reasons**
 
 - `api_unavailable`
+- `dialogue_invalid`
+- `dialogue_value_missing`
+- `addon_callback_failed`
 - `dialogue_busy`
 - `dialogue_not_found`
 - `person_not_found`
@@ -833,7 +844,7 @@ Registered for the session.
 
 **Detail**
 
-Available for a companion or the add-on's own eligible stranger or Folk. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once.
+Opens a conversation for a companion or your own eligible stranger or Folk. Your unrecruited household members can open their assigned conversation. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once. A missing value returns dialogue_value_missing and the missing name as the third result.
 
 **When it answers**
 
@@ -1083,6 +1094,37 @@ Final when the call returns.
 
 Snapshot at the time of the call. The saved state of the group and its members can be read again.
 
+### `lf.groups.invite`
+
+**Arguments**
+
+- `name:Name`
+- `hours:number`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `group_not_found`
+- `household_invite_unavailable`
+- `invite_hours_invalid`
+
+**Detail**
+
+Invites the player into your own formed household, even from a distance. Ask for at least one game minute and at most the normal visit length (12 game hours by default). A home with no remaining resident, hostile group, bandit camp, raised weapon or unresolved objection blocks the invitation. Grants entry only.
+
+**When it answers**
+
+Final when the call returns. Repeating the call can extend a visit but never shorten it.
+
+**How long it lasts**
+
+Saved with the world. Guest access lasts until expiry or revocation. The usual rules for theft and threats still apply.
+
 ### `lf.groups.place`
 
 **Arguments**
@@ -1166,6 +1208,7 @@ Registered for the session.
 - `api_unavailable`
 - `companion_not_found`
 - `companion_unavailable`
+- `household_stash_unavailable`
 - `exchange_invalid`
 - `receipt_conflict`
 - `receipt_limit_reached`
@@ -1179,7 +1222,7 @@ Registered for the session.
 
 **Detail**
 
-Moves the whole request or puts the items back. Repeat a committed receipt with the same person and item lists to read it without moving items again.
+Trades with a nearby companion or your own nearby unrecruited household member. Bandits are excluded. Moves the whole request or puts the items back. Repeat a committed receipt with the same person, storage and item lists to read it without moving items again.
 
 **When it answers**
 
@@ -2810,6 +2853,96 @@ Queued until the world starts.
 
 Registered for the session.
 
+### `lf.timers.get`
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `hours:number|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `timer_name_invalid`
+- `timer_not_found`
+
+**Detail**
+
+Returns game hours remaining or zero while the finish awaits delivery. An absent timer returns nil and timer_not_found.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Snapshot at the time of the call.
+
+### `lf.timers.start`
+
+**Arguments**
+
+- `name:Name`
+- `hours:number`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `timer_name_invalid`
+- `timer_hours_invalid`
+- `timer_name_taken`
+- `timer_limit`
+
+**Detail**
+
+Choose 1/60 to 8760 game hours inclusive. Each add-on can have 32 timers. Reusing a name leaves the old deadline intact, even when its finish is due.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Saved with the world. Time passes while the add-on is removed. Ends on stop or delivery of timer.finished.
+
+### `lf.timers.stop`
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `timer_name_invalid`
+- `timer_not_found`
+
+**Detail**
+
+Cancels the timer and any undelivered finish for this add-on. The name can be used again.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Saved with the world.
+
 ### `lf.voice.define`
 
 **Arguments**
@@ -2963,6 +3096,7 @@ Session only. The displayed line and API cooldown are transient.
 - `targets` — TargetHandle
 - `tasks` — Tasks
 - `timedActions` — TimedActionHandle
+- `timers` — TimerHandle
 - `voice` — VoiceHandle
 
 ### `AddonSummary`
@@ -3221,11 +3355,11 @@ An unusable local name is omitted. queued and ready have no reason except when a
 
 **Fields**
 
-- `available` — optional function(id) returning true to show the choice
+- `available` — optional function(id) returning true to allow the choice, false to hide it or false and a reason to grey it out
 - `close` — optional true, exactly one of next or close is required
 - `label` — Text, up to 189 UTF-8 bytes
 - `next` — optional Name of a node
-- `run` — optional function(id), return true to proceed, any other value refuses
+- `run` — optional function(id) returning true to proceed and optionally a table of changed values for the following lines
 
 ### `DialogueCloseReason`
 
@@ -3248,6 +3382,7 @@ An unusable local name is omitted. queued and ready have no reason except when a
 - `nodes` — table mapping 1 to 32 Names to DialogueNode
 - `start` — Name of the first node
 - `topic` — optional DialogueTopic
+- `values` — optional function(id) returning a table of up to 32 named text or number values when the conversation opens
 
 ### `DialogueHandle`
 
@@ -3265,6 +3400,7 @@ An unusable local name is omitted. queued and ready have no reason except when a
 - `maxNodes` — 32 nodes per conversation
 - `maxTextBytes` — 189 UTF-8 bytes per text line or choice label
 - `maxTopicLabelBytes` — 48 UTF-8 bytes for a Talk topic label
+- `maxValues` — 32 named values per conversation
 
 ### `DialogueNode`
 
@@ -3272,6 +3408,16 @@ An unusable local name is omitted. queued and ready have no reason except when a
 
 - `choices` — DialogueChoice[], 1 to 8
 - `text` — Text or a dense list of 1 to 4 Text lines
+
+### `DialogueOptions`
+
+**Fields**
+
+- `values` — optional table of up to 32 Names mapped to printable text or finite numbers
+
+**Detail**
+
+These entries override values(id) at opening. Use {count} in text, labels or reasons. Double each brace to print it literally. Expanded text must fit 189 UTF-8 bytes.
 
 ### `DialogueTopic`
 
@@ -3645,6 +3791,7 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 - `checkSite` — function
 - `define` — function
 - `get` — function
+- `invite` — function
 - `place` — function
 
 ### `GroupIdentity`
@@ -3681,6 +3828,7 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 **Fields**
 
 - `appearance` — optional PersonAppearance
+- `dialogue` — optional local Name of this household member's extra conversation. Excludes bandits. A missing binding reports dialogue_not_found when definitions are sealed
 - `identity` — GroupIdentity
 - `kit` — optional list of exact item types or NoteReference entries, up to 20
 - `relationship` — optional StartingRelationship
@@ -3822,12 +3970,13 @@ Available must return true. A valid click executes once and its result is inform
 **Fields**
 
 - `receipt` — Name, stable for this transaction
-- `toPerson` — optional exact item types, up to 8, default empty
-- `toPlayer` — optional list of exact item types or NoteReference entries, up to 8, default empty
+- `storage` — omit for companions, required for a resident. Use resident, stash or both
+- `toPerson` — optional exact item types, up to 20, default empty
+- `toPlayer` — optional list of exact item types or NoteReference entries, up to 20, default empty
 
 **Detail**
 
-At least one item must move. Repeat a type to transfer multiple items. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.
+At least one item must move. Repeat a type to transfer multiple items. The both option takes from the resident first, then the stash, and puts payment in the stash. For stash or both, both people must be home and at least one must have direct access to the unlocked stash. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.
 
 ### `InventoryHandle`
 
@@ -4728,6 +4877,14 @@ The start callback can queue one exact supervised action on that actor. Define u
 **Detail**
 
 Use dot calls during start. The kit belongs to the exact actor and expires when start returns. Queue one stock timed action. Living Fellows observes completion or cancellation before restoring staged inventory.
+
+### `TimerHandle`
+
+**Fields**
+
+- `get` — function
+- `start` — function
+- `stop` — function
 
 ### `TranslationKey`
 
@@ -6117,6 +6274,26 @@ Queued once after an accepted request reaches its terminal result.
 **Detail**
 
 Reports the scene's outcome when decided.
+
+### `timer.finished`
+
+**Payload**
+
+- `name`
+- `hoursLate`
+
+**Fields**
+
+- `hoursLate` — number of game hours since the deadline, zero when on time
+- `name` — Name
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Register the listener at file load. A due timer waits for the owner and listener, then fires once after game.ready. Its name is free when the callback starts, even if the callback later fails.
 
 ### `trip.departed`
 

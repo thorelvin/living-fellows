@@ -25,7 +25,7 @@ local CANCEL_REASONS = {
 local definitions = {}
 -- Topics in add-on ID order, then name; the add-ons' display names.
 local topics, ownerLabels = {}, {}
-local session, checking = nil, false
+local session, checking, drawing = nil, false, 0
 local listeners = {}
 
 local function U() return SC.GameplayUtil end
@@ -57,8 +57,23 @@ local function admits(record, owner)
     if SC.PeopleEscort and SC.PeopleEscort.isEscorted(record) then return record.source == owner end
     if record.recruited == true then return true end
     local strangers = SC.PeopleStrangers
-    return strangers ~= nil and strangers.source(record) == owner
-        and (strangers.is(record) or strangers.isFolk(record)) or false
+    if not strangers then return false end
+    -- isFolk also covers ordinary household and camp members. Only a
+    -- real Folk definition supplies the second value from source.
+    local source, folk = strangers.source(record)
+    if source ~= owner then return false end
+    if folk then return strangers.folkOwner(folk) == owner end
+    return strangers.is(record)
+end
+
+-- Only the assigned conversation extends to a resident. Scenes, speech
+-- and unrelated topics keep their own eligibility rules.
+local function canTalk(record, owner, name)
+    if admits(record, owner) then return true end
+    local groups = SC.AddonGroups
+    if not groups or not groups.residentDialogue then return false end
+    local source, assigned, currentRecord = groups.residentDialogue(record.id)
+    return currentRecord == record and source == owner and assigned == name
 end
 
 local function current(id, actor)
@@ -185,9 +200,12 @@ function Dialogue.bind(owner, definition, hooks)
             end
         end
     end
+    local order = {}
+    for id in pairs(definition.nodes) do order[#order + 1] = id end
+    table.sort(order)
     local byName = definitions[owner] or {}
     definitions[owner] = byName
-    byName[definition.name] = { definition = definition, hooks = hooks }
+    byName[definition.name] = { definition = definition, hooks = hooks, order = order }
     return true
 end
 
@@ -252,6 +270,26 @@ function Dialogue.topics(id, place, under)
     return list
 end
 
+-- A household has one assigned conversation per member. Keep its menu
+-- independent of the general topic list, including when it has no topic.
+function Dialogue.residentTopic(id, actor)
+    if checking or session and session.locked then return nil end
+    local groups = SC.AddonGroups
+    if not groups or not groups.residentDialogue then return nil end
+    local owner, name, record = groups.residentDialogue(id)
+    if not owner or not record or record.actor ~= actor or not Dialogue.has(owner, name) then return nil end
+    local entry = definitions[owner][name]
+    if not entry.hooks.enabled() then return nil end
+    local topic = topicOf(owner, name)
+    -- Only a conversation defined without a topic gets a generic offer.
+    -- A refused topic stays out of menus even while direct open works.
+    if entry.definition.topic and not topic then return nil end
+    if topic and (not topicShown(topic, id) or topic.dropped) then return nil end
+    if current(id, actor) ~= record or not canTalk(record, owner, name) then return nil end
+    return { owner = owner, name = name, id = id, actor = actor,
+        label = topic and SC.AddonText.resolve(topic.label, LABEL_BYTES, true) }
+end
+
 local function finish(state, reason)
     if session ~= state then return end
     session = nil
@@ -262,21 +300,147 @@ local function finish(state, reason)
     if closed then pcall(closed, state.id, state.name, reason) end
 end
 
+-- Values are session data, detached from the add-on even while the person
+-- approaches. Limit the combined set, not just the latest change.
+local function mergeValues(previous, changes, maximum)
+    if type(changes) ~= "table" or getmetatable(changes) ~= nil then return nil, "dialogue_invalid", "values" end
+    local values, count = {}, 0
+    for key, value in pairs(previous) do
+        values[key], count = value, count + 1
+    end
+    for key, value in pairs(changes) do
+        if not SC.StableValue.isAddonName(key) then return nil, "dialogue_invalid", "values" end
+        if values[key] == nil then count = count + 1 end
+        if count > maximum then return nil, "dialogue_invalid", "values" end
+        if SC.StableValue.isFinite(value) then value = tostring(value) end
+        if not SC.StableValue.isAddonText(value, TEXT_BYTES) then
+            return nil, "dialogue_invalid", "values." .. key
+        end
+        values[key] = value
+    end
+    return values
+end
+
+-- Read the template once. Braces and percent signs in inserted text are
+-- literal. A doubled brace in the template stands for a single brace.
+local function substitute(text, values, path, slots)
+    if not text then return nil, "dialogue_invalid", path end
+    local parts, pos = {}, 1
+    while pos <= #text do
+        local at = text:find("[{}]", pos)
+        if not at then
+            parts[#parts + 1] = text:sub(pos)
+            break
+        end
+        parts[#parts + 1] = text:sub(pos, at - 1)
+        local brace = text:sub(at, at)
+        if text:sub(at + 1, at + 1) == brace then
+            parts[#parts + 1] = brace
+            pos = at + 2
+        else
+            local last = brace == "{" and text:find("}", at + 1, true)
+            local key = last and text:sub(at + 1, last - 1)
+            if not SC.StableValue.isAddonName(key) then return nil, "dialogue_invalid", path end
+            if not values[key] then return nil, "dialogue_value_missing", key end
+            if slots then slots[key] = true end
+            parts[#parts + 1] = values[key]
+            pos = last + 1
+        end
+    end
+    local result = table.concat(parts)
+    if not SC.StableValue.isAddonText(result, TEXT_BYTES) then return nil, "dialogue_invalid", path end
+    return result
+end
+
+local function renderText(source, values, path)
+    if type(source) == "string" then
+        if not source:find("[{}]") then return source end
+        return substitute(source, values, path)
+    end
+    -- As with numbered translation markers, a locale may reorder fields
+    -- but may not lose or introduce one. Fall back to the English wording.
+    local expected, actual = {}, {}
+    local english, reason, field = substitute(SC.AddonText.english(source, TEXT_BYTES), values, path, expected)
+    if not english then return nil, reason, field end
+    local translated = substitute(SC.AddonText.resolve(source, TEXT_BYTES, true), values, path, actual)
+    if not translated then return english end
+    for key in pairs(expected) do if not actual[key] then return english end end
+    for key in pairs(actual) do if not expected[key] then return english end end
+    return translated
+end
+
+-- Check even later nodes before asking someone to walk over. The window
+-- sees one consistent set of rendered lines, never a half-applied change.
+local function renderDialogue(entry, values)
+    local rendered = {}
+    for _, id in ipairs(entry.order) do
+        local node, path = entry.definition.nodes[id], "nodes." .. id
+        local lines, labels = {}, {}
+        for index, line in ipairs(node.text) do
+            local text, reason, field = renderText(line, values, path .. ".text[" .. index .. "]")
+            if not text then return nil, reason, field end
+            lines[index] = text
+        end
+        for index, choice in ipairs(node.choices) do
+            local label, reason, field = renderText(choice.label, values, path .. ".choices[" .. index .. "].label")
+            if not label then return nil, reason, field end
+            labels[index] = label
+        end
+        rendered[id] = { text = lines, labels = labels }
+    end
+    return rendered
+end
+
+local function openingValues(entry, id, options)
+    local explicit, maximum = {}, entry.hooks.maxValues
+    if options ~= nil then
+        if type(options) ~= "table" or getmetatable(options) ~= nil then return nil, "dialogue_invalid", "options" end
+        for key in pairs(options) do
+            if key ~= "values" then return nil, "dialogue_invalid", "options" end
+        end
+        if options.values ~= nil then
+            local reason, path
+            explicit, reason, path = mergeValues({}, options.values, maximum)
+            if not explicit then return nil, reason, path end
+        end
+    end
+    if not entry.definition.values then return explicit end
+    checking = true
+    local okay, provided = entry.hooks.values(entry.definition.values, id)
+    checking = false
+    if not okay then return nil, "addon_callback_failed" end
+    local defaults, reason, field = mergeValues({}, provided, maximum)
+    if not defaults then return nil, reason, field end
+    return mergeValues(defaults, explicit, maximum)
+end
+
 -- Shows a node: every choice's available check runs once, read-only. A
 -- check that ends the conversation (an add-on disabled by its errors; its
 -- guard then calls no further check) or a person who is no longer the same
 -- leaves nothing drawn.
 local function enter(state, nodeId)
     local node = state.definition.nodes[nodeId]
-    local visible = {}
+    local visible, disabled = {}, {}
     checking = true
     for index, choice in ipairs(node.choices) do
         local shown = true
         if choice.available then
-            local okay, value = state.hooks.available(choice.available, state.id)
+            local okay, value, why = state.hooks.available(choice.available, state.id)
             shown = okay == true and value == true
+            if okay and value == false and why ~= nil then
+                local path = "nodes." .. nodeId .. ".choices[" .. index .. "].available"
+                local text = SC.AddonText.copy(why, TEXT_BYTES)
+                local reason, field
+                disabled[index], reason, field = renderText(text, state.values, path)
+                if not disabled[index] then
+                    checking = false
+                    state.hooks.invalid(state.name, path, reason, field)
+                    finish(state, "error")
+                    return false, "error"
+                end
+            end
         end
-        if shown then visible[#visible + 1] = index end
+        if shown or disabled[index] then visible[#visible + 1] = index end
     end
     checking = false
     if session ~= state then return false end
@@ -284,15 +448,16 @@ local function enter(state, nodeId)
         finish(state, "departed")
         return false
     end
-    state.node, state.visible = nodeId, visible
-    state.view = state.view + 1
+    state.node, state.visible, state.disabled = nodeId, visible, disabled
+    drawing = drawing + 1
+    state.view = drawing
     changed()
     return true
 end
 
 local function admitted(state)
     local record = current(state.id, state.actor)
-    return record and admits(record, state.owner) and record or nil
+    return record and canTalk(record, state.owner, state.name) and record or nil
 end
 
 closeReason = function(state, player)
@@ -312,11 +477,15 @@ local function refusal(owner, id, name)
     local player, positioning = localPlayer(), SC.Positioning
     if not player or U().isDead(player) or not positioning then return "api_unavailable" end
     local record = type(id) == "string" and current(id) or nil
-    if not record or not admits(record, owner) then return "person_not_found" end
+    if not record then return "person_not_found" end
+    -- Keep the owner-specific refusal without offering camp members a topic.
+    local strangers = SC.PeopleStrangers
+    if strangers and strangers.isCampMember and strangers.isCampMember(record) then
+        return strangers.source(record) == owner and "person_unavailable" or "person_not_found"
+    end
+    if not canTalk(record, owner, name) then return "person_not_found" end
     local actor = record.actor
-    -- An add-on's own bandits are never talked to (user, 2026-12-25).
     if U().isDead(actor) or away(record) or select(1, U().call(player, "getVehicle")) ~= nil
-        or SC.PeopleStrangers and SC.PeopleStrangers.isCampMember(record)
         or SC.AddonStandoff and SC.AddonStandoff.holds(record)
         or positioning.activeConversation(actor) then
         local expedition = SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor)
@@ -351,12 +520,23 @@ function Dialogue.openTopic(owner, id, name)
     return Dialogue.open(owner, id, name)
 end
 
-function Dialogue.open(owner, id, name)
+function Dialogue.open(owner, id, name, options)
     local reason, record, player = refusal(owner, id, name)
     if reason then return nil, reason end
     local positioning, actor = SC.Positioning, record.actor
     local entry = definitions[owner][name]
+    local values, failure, field = openingValues(entry, id, options)
+    if not values then return nil, failure, field end
+    if entry.definition.values then
+        local why, after, localUser = refusal(owner, id, name)
+        if why then return nil, why end
+        if after ~= record or after.actor ~= actor or localUser ~= player then return nil, "person_not_found" end
+    end
+    local rendered
+    rendered, failure, field = renderDialogue(entry, values)
+    if not rendered then return nil, failure, field end
     local state = { owner = owner, name = name, id = id, actor = actor,
+        entry = entry, values = values, rendered = rendered,
         definition = entry.definition, hooks = entry.hooks, phase = "approaching", view = 0 }
     session = state
     -- How LF's approach or hold ends, as a close reason.
@@ -401,12 +581,12 @@ function Dialogue.current()
         view = state.view, refused = state.refused == true, personName = U().nameOf(state.actor) }
     -- Nothing is drawn until the first node's checks have run.
     if not state.node then return view end
-    local node = state.definition.nodes[state.node]
+    local node = state.rendered[state.node]
     view.node, view.text, view.choices = state.node, {}, {}
-    for index, line in ipairs(node.text) do view.text[index] = SC.AddonText.resolve(line, TEXT_BYTES, true) end
+    for index, line in ipairs(node.text) do view.text[index] = line end
     for _, index in ipairs(state.visible) do
-        view.choices[#view.choices + 1] = { index = index,
-            label = SC.AddonText.resolve(node.choices[index].label, TEXT_BYTES, true) }
+        view.choices[#view.choices + 1] = { index = index, label = node.labels[index],
+            disabledReason = state.disabled[index] }
     end
     return view
 end
@@ -422,7 +602,7 @@ function Dialogue.choose(view, index)
     for _, visible in ipairs(state.visible) do
         if visible == index then shown = true end
     end
-    if not shown then return false, "stale" end
+    if not shown or state.disabled[index] then return false, "stale" end
     local reason = closeReason(state, localPlayer())
     if reason then
         finish(state, reason)
@@ -442,7 +622,7 @@ function Dialogue.choose(view, index)
     end
     if choice.run then
         state.locked = true
-        local okay, value = state.hooks.run(choice.run, state.id)
+        local okay, value, updates = state.hooks.run(choice.run, state.id)
         state.locked = nil
         if session ~= state then return false, "closed" end
         if okay ~= true then
@@ -459,12 +639,24 @@ function Dialogue.choose(view, index)
             enter(state, state.node)
             return false, "refused"
         end
+        if not choice.close and type(updates) == "table" then
+            local values, failure, field = mergeValues(state.values, updates, state.hooks.maxValues)
+            local rendered
+            if values then rendered, failure, field = renderDialogue(state.entry, values) end
+            if not rendered then
+                state.hooks.invalid(state.name, "values", failure, field)
+                finish(state, "error")
+                return false, "error"
+            end
+            state.values, state.rendered = values, rendered
+        end
     end
     if choice.close then
         finish(state, "finished")
         return true, "finished"
     end
-    enter(state, choice.next)
+    local moved, failure = enter(state, choice.next)
+    if not moved then return false, failure or "closed" end
     return true, "moved"
 end
 

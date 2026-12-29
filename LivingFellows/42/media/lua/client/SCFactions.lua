@@ -5086,6 +5086,13 @@ function Factions.export()
                 return nil, "faction " .. tostring(id) .. " export failed: "
                     .. tostring(copyReason)
             else
+                -- Save time spent inside, including play since the last decision.
+                -- Before the first decision after load the copy already has it.
+                if copy.trespassStartedAt ~= nil then
+                    local played = U().playMs and U().playMs() or nowMs()
+                    copy.trespassElapsedMs = math.max(0, played - copy.trespassStartedAt)
+                    copy.trespassStartedAt = nil
+                end
                 -- Active native actors are captured transactionally by
                 -- SCPersistence.factionActors. Only hibernated snapshots live
                 -- inside faction state.
@@ -5771,6 +5778,14 @@ function Factions.restore(document)
         if group == nil then
             return restoreFailure("$.factions.groups[" .. tostring(id) .. "]",
                 groupCopyReason or "copy failed")
+        end
+        -- Older visits saved wall timestamps without a reliable stop time.
+        -- Keep the offense, but give those visits a fresh countdown.
+        if finiteNumber(group.trespassRecordedAt) then group.trespassRecorded = true end
+        if group.trespassRecorded ~= true then group.trespassRecorded = nil end
+        group.trespassStartedAt, group.trespassRecordedAt = nil, nil
+        if not finiteNumber(group.trespassElapsedMs) or group.trespassElapsedMs < 0 then
+            group.trespassElapsedMs = nil
         end
         ensureFactionIdentity(group, occupiedNames)
         if ensureBanditState(group) then

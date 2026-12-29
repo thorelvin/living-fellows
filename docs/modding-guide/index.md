@@ -70,6 +70,7 @@ Write, test and share a Lua add-on for Project Zomboid Build 42 single-player. [
 | put a family in a house | [`lf.groups.place`](18-reference.md#lfgroupsplace) | [Households](10-groups.md) |
 | let a stranger make a demand | [`lf.people.standoff`](18-reference.md#lfpeoplestandoff) | [Households](10-groups.md#give-a-warning-and-a-way-out) |
 | give a player a job to follow in the Notebook | [`lf.quests.set`](18-reference.md#lfquestsset) | [Notebook and stories](11-stories.md) |
+| set a deadline in game hours | [`lf.timers.start`](18-reference.md#lftimersstart) | [Story timers](11-stories.md#give-the-player-time) |
 | offer a story after the world loads | [`lf.scenarios.define`](18-reference.md#lfscenariosdefine) | [Notebook and stories](11-stories.md) |
 
 ### Zombies

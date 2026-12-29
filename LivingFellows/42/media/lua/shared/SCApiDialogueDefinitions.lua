@@ -11,8 +11,8 @@ local Definitions = {}
 SC.ApiDialogueDefinitions = Definitions
 
 local LIMIT, NODES, CHOICES, LINES, TEXT_BYTES = 16, 32, 8, 4, 189
-local TOPICS, LABEL_BYTES = 4, 48
-local definitionFields = { name = true, start = true, nodes = true, topic = true }
+local TOPICS, LABEL_BYTES, VALUES = 4, 48, 32
+local definitionFields = { name = true, start = true, nodes = true, topic = true, values = true }
 local topicFields = { label = true, under = true, available = true }
 local UNDER = { check_in = true, get_to_know = true, support = true }
 local nodeFields = { text = true, choices = true }
@@ -20,7 +20,7 @@ local choiceFields = { label = true, next = true, close = true, available = true
 
 function Definitions.limits()
     return { maxNodes = NODES, maxChoices = CHOICES, maxLines = LINES,
-        maxTopicLabelBytes = LABEL_BYTES, maxTextBytes = TEXT_BYTES }
+        maxTopicLabelBytes = LABEL_BYTES, maxTextBytes = TEXT_BYTES, maxValues = VALUES }
 end
 
 local function plain(value)
@@ -160,7 +160,10 @@ function Definitions.copy(host, value)
         topic, reason, path, rule = copyTopic(host, value.topic)
         if not topic then return nil, reason, path, rule end
     end
-    return { name = value.name, start = value.start, nodes = nodes, topic = topic }
+    if value.values ~= nil and type(value.values) ~= "function" then
+        return nil, "dialogue_invalid", "values", "must be a function"
+    end
+    return { name = value.name, start = value.start, nodes = nodes, topic = topic, values = value.values }
 end
 
 function Definitions.define(record, value)

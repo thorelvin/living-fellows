@@ -34,6 +34,8 @@ Shared limits are applied when Living Fellows binds definitions in add-on ID ord
 
 | What | Limit | What happens at the limit |
 | --- | --- | --- |
+| Saved timers per add-on and duration in game hours | 32 timers, 1/60 to 8760 hours | A due timer holds its name until delivery or cancellation. Starting it again returns `timer_name_taken`. |
+| Named values per conversation | 32 | Opening or updating the conversation with too many values fails. |
 | Conversations per add-on | 16 | The next conversation is refused. |
 | Talk topics per add-on and worldwide | 4 per add-on, 16 worldwide | At the add-on limit the definition is refused. At the world limit the conversation can bind with a refused Talk topic. |
 | Nodes, choices per node and lines per node | 32 nodes, 8 choices, 4 lines | An oversized definition is refused. |
@@ -84,7 +86,7 @@ Shared limits are applied when Living Fellows binds definitions in add-on ID ord
 | Protection lifetime | 168 game hours | Protection expires. The player can trigger release sooner. |
 | Rooms waiting for their doors to open worldwide | 16 | The oldest remaining room hold opens to make room for another. |
 | Recent protection endings per add-on | 32 | The oldest session ending is dropped. A room hold can still be active. |
-| Exchange items per side, committed or pending receipts, rolled-back receipts and add-on receipt books | 8 items per side, 64 committed or pending and 16 rolled back per add-on, 16 add-on books | An oversized exchange is refused. A full receipt book refuses new keys. The oldest rolled-back receipt makes room for another. |
+| Exchange items per side, committed or pending receipts, rolled-back receipts and add-on receipt books | 20 items per side, 64 committed or pending and 16 rolled back per add-on, 16 add-on books | An oversized exchange is refused. A full receipt book refuses new keys. The oldest rolled-back receipt makes room for another. |
 | Open and closed Notebook entries per add-on, and all entries worldwide | 10 open and 20 closed per add-on, 300 worldwide | Extra open entries are refused. Closing an entry can evict the oldest closed entry of that add-on. At the world limit a new entry evicts the oldest closed entry if one exists. |
 | Steps in a Notebook entry | 8 | An oversized entry is refused. |
 | Camp jobs per kind and per add-on at once | Up to 3 per kind, 8 per add-on | The next job plan cannot enqueue until there is room. |

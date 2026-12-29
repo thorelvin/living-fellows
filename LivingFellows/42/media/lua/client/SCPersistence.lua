@@ -1413,6 +1413,10 @@ function persistence.captureDetachedItem(item, options)
     local context = exact and { preserveNativeIds = true, nativeIds = {} } or nil
     local entry, reason = captureItem(item, context)
     if entry == nil then return nil, reason or "detached item has no stable type" end
+    -- Item names on receipts can be longer than the inventory format allows.
+    -- A shortened type could restore another item after a failed transfer.
+    local typed, kind = invoke(item, "getFullType")
+    if not typed or entry.type ~= kind then return nil, "detached item type cannot be preserved" end
     entry.id, entry.children, entry.weaponParts = "recovery-item", {}, {}
     local count = 1
     local nestedOk, nested = invoke(item, "getInventory")
@@ -1428,10 +1432,13 @@ function persistence.captureDetachedItem(item, options)
     local partsOk, parts = invoke(item, "getAllWeaponParts")
     if partsOk and parts ~= nil then
         for index = 0, listSize(parts) - 1 do
-            local partEntry, partReason = captureItem(listGet(parts, index), context)
+            local part = listGet(parts, index)
+            local partEntry, partReason = captureItem(part, context)
             if partEntry == nil then
                 return nil, partReason or "detached weapon part has no stable type"
             end
+            local known, partType = invoke(part, "getFullType")
+            if not known or partEntry.type ~= partType then return nil, "detached weapon part type cannot be preserved" end
             count = count + 1
             partEntry.id, partEntry.children, partEntry.weaponParts =
                 "recovery-part-" .. tostring(count - 1), {}, {}

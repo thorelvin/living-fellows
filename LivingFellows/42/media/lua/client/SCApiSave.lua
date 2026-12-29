@@ -15,6 +15,7 @@ local warned = {}
 local seenLimit = 256
 local seenList, seenSet, seenChanged
 local readyFacts = {}
+local timerWrites = 0
 
 local function integer(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
@@ -150,6 +151,7 @@ end
 local function restore()
     local store, failure = read()
     restoreSeen(store)
+    if SC.ApiTimers then SC.ApiTimers.restore(bound, store) end
     for _, record in ipairs(installed) do
         if not Host.disabledReason(record, "save") then
             local data, reason
@@ -174,6 +176,7 @@ end
 local function capture()
     local store, failure = read()
     if not store then note("save", failure) return end
+    local before = timerWrites
     local previous, total, counts = store.addons, 0, {}
     for id, entry in pairs(previous) do
         local visits, reason = savedEntries(entry)
@@ -210,6 +213,11 @@ local function capture()
 
     local writeSeen = seenList ~= nil and seenChanged == true
     if not updated and not writeSeen then return end
+    -- An add-on's capture callback may have started or stopped a timer.
+    if timerWrites ~= before then
+        store, failure = read()
+        if not store then note("save", failure) return end
+    end
     local replacement = {}
     for field, value in pairs(store) do replacement[field] = value end
     if updated then replacement.addons = updated end
@@ -225,6 +233,33 @@ local function capture()
     elseif writeSeen then
         seenChanged = false
     end
+end
+
+-- A timer write replaces only this owner's deadlines. Keep uninstalled
+-- owners and unknown fields, and never overwrite a changed or damaged row.
+function Save.writeTimers(owner, prior, deadlines)
+    local store = read()
+    if not store or type(ModData.add) ~= "function" then return false end
+    local rows = store.timers
+    if rows == nil then rows = {} end
+    if type(rows) ~= "table" or getmetatable(rows) ~= nil then return false end
+    local row = rows[owner]
+    if row == nil then row = {} end
+    if type(row) ~= "table" or getmetatable(row) ~= nil then return false end
+    for name, due in pairs(row) do if prior[name] ~= due then return false end end
+    for name, due in pairs(prior) do if row[name] ~= due then return false end end
+    local updated, replacement = {}, {}
+    for id, value in pairs(rows) do updated[id] = value end
+    updated[owner] = deadlines
+    for field, value in pairs(store) do replacement[field] = value end
+    replacement.timers = updated
+    local okay, accepted = pcall(ModData.add, key, replacement)
+    if not okay or accepted == false then
+        note("save", "save_storage_write_failed")
+        return false
+    end
+    timerWrites = timerWrites + 1
+    return true
 end
 
 -- One more top-level field of LF_AddonsV1 for a Living Fellows feature,

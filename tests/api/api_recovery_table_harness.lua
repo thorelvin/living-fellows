@@ -279,6 +279,29 @@ case("places.protect", function()
     assert(lf.places.protectStatus(active).state == "ended")
 end)
 
+-- | `timers.start` | `true` | `timer.finished` once to the owner, with `name` and `hoursLate`. | `timers.get(name)` returns zero if due. `timers.stop(name)` cancels even a due timer before delivery. | The deadline survives removal. Delivery waits for the owner and listener after `game.ready`. |
+case("timers.start", function()
+    local saved, oldData, before = {}, ModData, hour
+    ModData = {
+        get = function(key) return saved[key] end,
+        add = function(key, value) saved[key] = value; return true end,
+    }
+    SC.Lifecycle.notify("persistence-after-restore")
+    assert(lf.timers.start("meeting", 2))
+    hour = before + 1
+    SC.Lifecycle.notify("persistence-after-save")
+    SC.Lifecycle.notify("persistence-after-restore")
+    assert(lf.timers.get("meeting") == 1)
+    hour = before + 3
+    assert(lf.timers.get("meeting") == 0)
+    local accepted, reason = lf.timers.start("meeting", 2)
+    assert(not accepted and reason == "timer_name_taken")
+    assert(lf.timers.stop("meeting"))
+    local remaining, missing = lf.timers.get("meeting")
+    assert(remaining == nil and missing == "timer_not_found")
+    ModData, hour = oldData, before
+end)
+
 -- | `inventory.exchange` | Receipt key on commit. `nil, "pending"` while an interrupted transfer recovers. | `inventory.transferred` on a new commit. No callback or recovery event. | `inventory.status(receipt)` | Retained receipts and outstanding item recovery. |
 case("inventory.exchange", function()
     SC.Persistence = persistence
@@ -391,6 +414,6 @@ case("groups.place", function()
     assert(not accepted and reason == "group_already_created")
 end)
 
-assert(checks == 10, "each recovery row ran")
+assert(checks == 11, "each recovery row ran")
 SC_TEST_REPORT = "API_RECOVERY_TABLE_PASS cases=" .. tostring(checks)
 end

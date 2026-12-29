@@ -10,7 +10,7 @@ client/SCApiPeopleEscort.lua	api	Public escorts and authored speech and scenes
 client/SCAddonScenes.lua	feature	Session-only authored scenes and cast readiness
 client/SCApiPlayer.lua	api	Public thoughts and safe wounds for add-on encounters
 client/SCApiFolk.lua	api	Public read of an add-on's own Folk
-client/SCApiGroups.lua	api	Public read of an add-on's own groups
+client/SCApiGroups.lua	api	Public status, placement and invitations for an add-on's own groups
 client/SCApiPlaces.lua	api	Public watched spots and place words
 client/SCApiQuests.lua	api	Public world notebook runtime and save binding
 client/SCQuests.lua	feature	World notebook entries and notifications
@@ -30,6 +30,7 @@ client/SCApiSave.lua	api	Isolated add-on save sections
 client/SCApiViews.lua	api	Public companion snapshot adapter
 client/SCApiVoice.lua	api	Binds add-on voice data and applies the shared speech budget
 client/SCApiTasks.lua	api	API task binding and diagnostics
+client/SCApiTimers.lua	api	Saved world deadlines and owner-only timer delivery
 client/SCApiWork.lua	api	Public order and decision registration adapters
 client/SCBackground.lua	core	Companion background data with core dependencies
 client/SCBedGeometry.lua	core	Native bed geometry with core dependencies

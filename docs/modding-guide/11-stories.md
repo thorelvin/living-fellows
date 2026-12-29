@@ -4,6 +4,14 @@ Use `lf.quests.set` to write a Notebook entry when the player learns something w
 
 Keep the story stage in your save data. The Notebook tells the player what their character knows. A stage tells your code what to do when the player acts or the world reloads.
 
+## Give the player time
+
+Suppose a household can wait two game hours for a delivery. Register a `timer.finished` listener at file load. In the choice that accepts the job, call `lf.timers.start("delivery", 2)`. Save the new stage only if the call succeeds. If the player arrives in time, call `lf.timers.stop("delivery")` and record the delivery.
+
+On reload, `lf.timers.get("delivery")` gives the hours left. Zero means the deadline passed and the finish is waiting. Starting it again would return `timer_name_taken`. A missing timer returns `nil, "timer_not_found"`.
+
+In your listener, check `event.name` and the saved stage. The finish arrives once even if the add-on was absent at the deadline. Use `event.hoursLate` to decide how things changed in the meantime. The name is already free inside the callback.
+
 ## Offer a choice at the start
 
 Register your story with `lf.scenarios.define` at file load. Living Fellows first offers the choice after the world loads, if the world has no Living Fellows save data and is within its first game hour. The game pauses while the player chooses a story or declines. If the player quits without answering, the question returns on reload.

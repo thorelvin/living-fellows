@@ -38,8 +38,9 @@ local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.apiAsked == "1.0" and SC.API.version == "1.0" and SC.API.supports(B.apiAsked),
     "the bench did not register for API 1.0")
-check(#B.rows == 123 and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
-    "expected 123 bench rows including both definition status checks")
+check(#B.rows == 128 and B.cases["lf.groups.invite"].loadRow
+    and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
+    "expected 128 bench rows including invitations and both definition status checks")
 for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
     "lf.people.stopScene", "lf.companions.remember", "event scene.finished" }) do
     check(B.cases[id] ~= nil, "story bench row missing: " .. id)
@@ -120,7 +121,38 @@ for _, id in ipairs(B.rows) do
         passed = passed + 1
     end
 end
-check(passed == 41, "expected all 41 load rows, got " .. passed)
+check(passed == 42, "expected all 42 load rows, got " .. passed)
+
+-- The kit runs no game clock. Drive the three world-time rows and the real
+-- event scheduler across the deadline, then restore the kit clock.
+do
+    local gameTime, hours = getGameTime, 600
+    getGameTime = function() return { getWorldAgeHours = function() return hours end } end
+    for _, id in ipairs({ "lf.timers.start", "lf.timers.get", "lf.timers.stop" }) do
+        check(B.runOne(id), "could not queue " .. id)
+        B.onTick()
+        check(not B.busy(), id .. " blocked the runner")
+    end
+    check(B.status("lf.timers.get") == "pass", "timer read failed")
+    check(B.status("lf.timers.stop") == "pass", "timer cancellation failed")
+    check(B.status("lf.timers.start") == "wait" and B.status("event timer.finished") == "wait",
+        "the alarm passed without delivery")
+    local due = hours + 1 / 60
+    hours = due - 0.0001
+    SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
+    check(not B.events["timer.finished"], "the alarm rang early")
+    hours = due + 0.5
+    SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
+    local alarm = B.events["timer.finished"]
+    check(alarm and alarm.last.name == "bench-alarm" and alarm.last.hoursLate == 0.5
+        and B.status("lf.timers.start") == "pass" and B.status("event timer.finished") == "pass",
+        "missing or incorrect alarm delivery")
+    SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
+    check(alarm.count == 1 and not alarm.bad and B.saved.alarmDue == nil,
+        "unexpected timer delivery after cancellation or completion")
+    getGameTime = gameTime
+end
+
 local benchEntry = B.lf.quests.get("bench-entry")
 check(benchEntry and benchEntry.state == "done" and benchEntry.steps[1].done,
     "the finished load rows did not leave their notebook entry")

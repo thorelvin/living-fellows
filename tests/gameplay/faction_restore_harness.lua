@@ -391,6 +391,109 @@ do
         originalPersistence, originalBegin, originalPoll, clockBefore
 end
 
+-- The wall clock jumps on pause and reload. Active time can also have a
+-- different origin in the next process, before the residents wake up.
+do
+    local SC, U = LivingFellows, LivingFellows.GameplayUtil
+    local id, resident = baseline.order[1], actor("resident-visit-test", 2, 2, { recruited = false })
+    local x, y, aim, wall = player.worldX, player.worldY, player.aiming, f.clock
+    local clock, played = U.playMs, 0
+    local say, warnings = SC.Dialogue.say, {}
+    SC.Dialogue.say = function(_, topic)
+        warnings[topic] = (warnings[topic] or 0) + 1
+        return true
+    end
+    U.playMs = function() return played end
+    player.worldX, player.worldY, player.aiming = 2.5, 2.5, false
+    registry[resident.id] = { id = resident.id, actor = resident, factionId = id, runtime = {} }
+    local function loadHouse(document)
+        local ok, reason = Factions.restore(document)
+        check(ok, "restore visit: " .. tostring(reason))
+        return Factions.group(id)
+    end
+    local group = loadHouse(baseline)
+    group.members[1].actorId = resident.id
+    check(Factions.forceStanding(id, "Wary"), "visit starts wary")
+    local function visit(ms)
+        played, f.clock = played + ms, f.clock + ms
+        SC.FactionBehavior.intentFor(resident, player, { threatCount = 0 })
+    end
+    visit(0)
+    played, f.clock = 2800, f.clock + 115000
+    local first = assert(Factions.export())
+    visit(0)
+    check(group.warningLevel == 2 and #group.offenses == 0, "paused wall time cannot spend a warning")
+    check(first.groups[id].trespassElapsedMs == 2800 and group.trespassStartedAt == 0,
+        "export includes time since the last decision without resetting the running clock")
+    played, f.clock = 0, f.clock + 115000
+    group = loadHouse(first)
+    played = 20000
+    group = loadHouse(assert(Factions.export()))
+    visit(0)
+    check(group.warningLevel == 2 and #group.offenses == 0, "loading and a second save cannot spend the warning")
+    visit(2199)
+    check(#group.offenses == 0, "one millisecond remains before the last warning")
+    visit(1)
+    check(#group.offenses == 1 and group.offenses[1].kind == "trespass"
+        and group.standing == "Wary", "last warning at five seconds of play")
+    visit(2500)
+    local warned = assert(Factions.export())
+    local row = warned.groups[id]
+    check(row.trespassStartedAt == nil and row.trespassRecordedAt == nil and row.trespassElapsedMs == 7500,
+        "only elapsed time and the offense marker are durable")
+    f.clock, played = f.clock + 115000, 500
+    group = loadHouse(warned)
+    visit(0)
+    visit(4499)
+    check(group.standing == "Wary" and #group.offenses == 1 and group.reputation == -32
+        and warnings["faction.warn.inner"] == 1 and warnings["faction.warn.leave"] == 1,
+        "a recorded offense survives without a second penalty")
+    visit(1)
+    check(group.standing == "Hostile" and #group.offenses == 1, "twelve active seconds still turn the household hostile")
+    check(loadHouse(assert(Factions.export())).standing == "Hostile", "loading never forgives hostility")
+
+    group = loadHouse(warned)
+    player.worldX = 5
+    visit(0)
+    player.worldX = 2.5
+    visit(0)
+    visit(5000)
+    check(group.standing == "Wary" and #group.offenses == 1 and group.warningLevel == 2,
+        "stepping out breaks the countdown but keeps nearby warnings")
+    player.worldX = 200
+    visit(0)
+    check(group.warningLevel == nil, "leaving the warning area resets the visit")
+    player.worldX = 2.5
+    visit(0)
+    visit(5000)
+    check(#group.offenses == 2, "a later visit can incur a new offense")
+
+    row.trespassElapsedMs, row.trespassRecorded = nil, nil
+    row.trespassStartedAt, row.trespassRecordedAt = 1000, 6000
+    group = loadHouse(warned)
+    visit(0)
+    visit(11999)
+    check(group.standing == "Wary" and #group.offenses == 1 and group.warningLevel == 2,
+        "a legacy visit gets a fresh countdown without repeating the offense")
+    visit(1)
+    check(group.standing == "Hostile" and row.trespassStartedAt == 1000,
+        "legacy counted time expires without mutating the source")
+    first.groups[id].trespassElapsedMs, first.groups[id].trespassStartedAt = nil, 1000
+    group = loadHouse(first)
+    visit(0)
+    visit(4999)
+    check(#group.offenses == 0, "a legacy timestamp cannot trigger an immediate penalty")
+    visit(1)
+    check(#group.offenses == 1, "unrecorded legacy visits still incur the first penalty")
+    group = loadHouse(first)
+    player.aiming = true
+    visit(0)
+    check(#group.offenses == 1 and group.offenses[1].kind == "aim", "aiming still incurs an immediate offense")
+    registry[resident.id] = nil
+    player.worldX, player.worldY, player.aiming, f.clock = x, y, aim, wall
+    U.playMs, SC.Dialogue.say = clock, say
+end
+
 Factions.reset()
 fixtureSquare.objects, fixtureSquare.specialObjects =
     fixtureObjects, fixtureSpecialObjects

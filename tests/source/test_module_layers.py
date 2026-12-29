@@ -44,7 +44,7 @@ API_FEATURE_MEMBERS = {
     "client/SCPeopleStrangers.lua": {"bindStartupRecruitment", "bindCurrentRecruitment", "leave"},
     "client/SCAddonPlayer.lua": {"think", "hurt", "dropOwner"},
     "client/SCAddonFolk.lua": {"status"},
-    "client/SCAddonGroups.lua": {"status", "place", "checkSite"},
+    "client/SCAddonGroups.lua": {"status", "place", "checkSite", "invite"},
     "client/SCPlaceBuildings.lua": {"find"},
     "client/SCPreparedPlaces.lua": {"prepare", "status"},
     "client/SCAddonDebug.lua": {"bindRows"},
