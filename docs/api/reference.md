@@ -2495,6 +2495,36 @@ Final when the call returns.
 
 Snapshot at the time of the call. The last 128 squares are cached for the session.
 
+### `lf.places.door`
+
+**Arguments**
+
+- `point:ExactMapPoint`
+- `side:string`
+
+**Returns**
+
+- `door:DoorSnapshot|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `place_invalid`
+
+**Detail**
+
+Reads a door on the north, south, east or west edge of a square. Supply the side in lowercase. Both squares must be loaded. Unknown readings are absent.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again if the area changes.
+
 ### `lf.places.find`
 
 **Arguments**
@@ -2717,6 +2747,35 @@ Final when the call returns. The protection ends before return. Unloaded opening
 **How long it lasts**
 
 Saved with the world. Outstanding opening and room holds can survive reload.
+
+### `lf.places.stove`
+
+**Arguments**
+
+- `point:ExactMapPoint`
+
+**Returns**
+
+- `stove:StoveSnapshot|nil`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `place_invalid`
+
+**Detail**
+
+Reads one stove or microwave on the selected square, including its switch, power and food. Unknown readings are absent. Never loads an area or changes the appliance.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again if the area changes.
 
 ### `lf.places.unwatch`
 
@@ -3842,6 +3901,20 @@ These entries override values(id) at opening. Use {count} in text, labels or rea
 - `get_to_know`
 - `support`
 
+### `DoorSnapshot`
+
+**Fields**
+
+- `barricaded` — optional boolean, a barricade is attached
+- `doorBlocksSight` — optional boolean, the door itself blocks sight. Other obstacles can block the view
+- `instance` — optional number, compare only during this session while the object is observed
+- `loaded` — boolean, both squares are loaded
+- `locked` — optional boolean, false while open
+- `open` — optional boolean
+- `passageBlocked` — optional boolean, movement across the edge is blocked from the selected side
+- `planks` — optional whole number, boards on both sides combined
+- `present` — optional boolean, an intact game door is on this edge
+
 ### `DowntimeDefinition`
 
 **Fields**
@@ -4769,6 +4842,7 @@ The observed position just inside the watched area.
 - `clear` — function
 - `clearStatus` — function
 - `describe` — function
+- `door` — function
 - `find` — function
 - `inspect` — function
 - `prepare` — function
@@ -4776,6 +4850,7 @@ The observed position just inside the watched area.
 - `protect` — function
 - `protectStatus` — function
 - `release` — function
+- `stove` — function
 - `unwatch` — function
 - `watch` — function
 
@@ -5255,6 +5330,31 @@ Map up to 64 exact native perk IDs to whole levels from 0 to 5.
 - `strangeFolk` — optional boolean, false suspends new LF Strange Folk
 - `survivors` — optional boolean, false suspends random LF survivor encounters
 
+### `StoveFood`
+
+**Fields**
+
+- `burnt` — optional boolean
+- `cooked` — optional boolean
+- `cookingTime` — optional number, current cooking progress reported by the game
+- `fullType` — full item type
+- `itemId` — game item number
+- `rotten` — optional boolean
+
+### `StoveSnapshot`
+
+**Fields**
+
+- `active` — optional boolean, switched on
+- `broken` — optional boolean
+- `foods` — optional list of StoveFood, direct contents only. Absent with more than 16 total items or uncertain identity
+- `instance` — optional number, compare only during this session while the object is observed
+- `loaded` — boolean, the selected square is loaded
+- `microwave` — optional boolean
+- `powered` — optional boolean, electricity is available
+- `present` — optional boolean, a single stove or microwave was found
+- `temperature` — optional number, game appliance temperature
+
 ### `SupplyDefinition`
 
 **Fields**
@@ -5319,10 +5419,12 @@ Nonblank, printable single-line text in any language or a TranslationKey. Limits
 
 **Fields**
 
+- `burntOut` — optional boolean, the game marks the square as burnt out
 - `hasBuilding` — optional boolean
 - `hasFloor` — optional boolean, supports standing
 - `loaded` — boolean, true if the square was available to read
 - `occupied` — optional boolean, whether the square has any moving objects
+- `onFire` — optional boolean, the square currently has fire or is burning
 - `outside` — optional boolean
 - `room` — optional game room name
 - `walkable` — optional boolean, solid floor and locally free without moving objects. Does not check a route.

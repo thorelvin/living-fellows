@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.507 - Household safety and intruder encounters
+
+Bridge protocol 42.22-isocompanion-44.
+
+- Story add-ons can check for fire, see whether a door is locked or barricaded and tell whether the door blocks sight.
+- Authors can follow food in a stove or microwave and check whether the appliance has power.
+- Hiding from a robber after loading a save can end an unanswered demand. The countdown pauses during danger.
+
 ## 0.27.506 - Care while resting
 
 Bridge protocol 42.22-isocompanion-44.

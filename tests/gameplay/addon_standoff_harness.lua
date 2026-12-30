@@ -493,6 +493,23 @@ end
 do
     reset()
     stock({ "Base.TinnedBeans", "food", 3 })
+    local handle, leader, other = startTwo({ take = "toll" })
+    local actors = { leader, other }
+    toDemand(handle, actors)
+    leader.blind, other.blind = true, true
+    run(actors, 5000)
+    other.blind = false
+    update(actors)
+    other.blind = true
+    run(actors, 6000)
+    check(Standoff.status("mod_a", handle) == "pending", "a second robber seeing the player restarts the sight clock")
+    run(actors, 1)
+    check(Standoff.status("mod_a", handle) == "fled", "a fresh loss of sight ends the demand")
+end
+
+do
+    reset()
+    stock({ "Base.TinnedBeans", "food", 3 })
     local handle, leader, other = startTwo({ take = "toll", after = "stay" })
     player.x = 12
     update({ leader, other })
@@ -678,7 +695,110 @@ do
     check(sceneOf(handle).bandit.demand.remainingMs == before, "and the clock waited while they fought")
 end
 
+-- Losing sight counts active time once for the whole group, even when
+-- everyone has to deal with danger in the middle of a challenge or toll.
+for _, phaseName in ipairs({ "demanding", "challenging" }) do
+    reset()
+    stock({ "Base.TinnedBeans", "food", 3 })
+    local handle, leader, other = startTwo({ take = "toll", seconds = 20 })
+    local actors = { leader, other }
+    if phaseName == "demanding" then
+        toDemand(handle, actors)
+    else
+        player.x = 12
+        update(actors)
+    end
+    player.hidden = true
+    run(actors, 2000)
+    for i = 1, 16 do
+        now = now + 500
+        update(actors, i <= 8 and { threatCount = 1 } or { immediateCount = 1 })
+    end
+    update(actors)
+    check(phase(leader) == phaseName and #events == 0, phaseName .. " sight clock waits through danger")
+    local bandit = sceneOf(handle).bandit
+    check(phaseName == "demanding" and bandit.demand.remainingMs == 18000
+        or phaseName == "challenging" and bandit.challengeRemainingMs == 1000,
+        phaseName .. " clock keeps the same active time as sight")
+    now = now + 10000
+    update(actors)
+    run(actors, 4000)
+    check(Standoff.status("mod_a", handle) == "pending", phaseName .. " excludes the gap at six active seconds")
+    run(actors, 1)
+    check(Standoff.status("mod_a", handle) == "fled" and #events == 1,
+        phaseName .. " remembers time out of sight before danger and a gap")
+end
+
+-- Contact can resume on the exact update that would otherwise resolve
+-- flight. Do not let the order of the two strangers decide the outcome.
+for _, first in ipairs({ "witness", "blind" }) do
+    reset()
+    stock({ "Base.TinnedBeans", "food", 3 })
+    local handle, leader, other = startTwo({ take = "toll" })
+    toDemand(handle, { leader, other })
+    local actors = first == "witness" and { other, leader } or { leader, other }
+    leader.blind, other.blind = true, true
+    run(actors, 6000)
+    other.blind = false
+    run(actors, 1)
+    check(Standoff.status("mod_a", handle) == "pending",
+        "a witness regains sight on the deciding step, first observer " .. first)
+    other.blind = true
+    run(actors, 6000)
+    check(Standoff.status("mod_a", handle) == "pending", "the sighting buys a full new interval")
+    run(actors, 1)
+    check(Standoff.status("mod_a", handle) == "fled", "a later true escape still resolves")
+end
+
+for _, why in ipairs({ "another floor", "outside awareness", "dead" }) do
+    reset()
+    stock({ "Base.TinnedBeans", "food", 3 })
+    local handle, leader, other = startTwo({ take = "toll" })
+    toDemand(handle, { leader, other })
+    leader.blind, other.blind = true, true
+    run({ leader, other }, 6000)
+    other.blind = false
+    if why == "another floor" then other.z = 1
+    elseif why == "outside awareness" then other.x = 300
+    else other.dead = true end
+    run({ leader }, 1)
+    check(Standoff.status("mod_a", handle) == "fled", "no contact from a witness " .. why)
+end
+
 -- Save and load ------------------------------------------------------------------
+
+do
+    reset()
+    stock({ "Base.TinnedBeans", "food", 3 })
+    local item = player.inv.items[1]
+    local handle, leader, other = startTwo({ take = "toll", seconds = 20 },
+        function(result) callbacks[#callbacks + 1] = result end)
+    local actors = { leader, other }
+    local row = toDemand(handle, actors)
+    player.hidden = true
+    local save = sceneOf(handle)
+    Standoff.reset()
+    for _, actor in ipairs(actors) do
+        local copy = Standoff.copySaved(save, "mod_a", actor.id)
+        check(copy and Standoff.bindRestored(records[actor.id], copy), "bind the saved demand with the player hidden")
+    end
+    now = now + 30000
+    update(actors)
+    check(#Standoff.menuRows(player) == 0 and sceneOf(handle).bandit.demand.remainingMs == 20000,
+        "no sight or toll time runs while waiting for the first restored step")
+    run(actors, 6000)
+    check(Standoff.status("mod_a", handle) == "pending" and sceneOf(handle).bandit.demand.remainingMs == 14000,
+        "both robbers count six active seconds just once after load")
+    run(actors, 1)
+    check(Standoff.status("mod_a", handle) == "fled", "a hidden player can flee a restored demand without being seen again")
+    run(actors, 15000)
+    Standoff.pulse()
+    check(#events == 1 and events[1].owner == "mod_a" and events[1].payload.handle == handle
+        and events[1].payload.outcome == "fled" and #callbacks == 0, "one owner flight event and no old callback")
+    check(not Standoff.respond(handle, player, "pay", row.serial) and contains(player.inv, item)
+        and records[leader.id].personLeaving and records[other.id].personLeaving,
+        "the expired demand takes nothing and both robbers leave")
+end
 
 do
     reset()

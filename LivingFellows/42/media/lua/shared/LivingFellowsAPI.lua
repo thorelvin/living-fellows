@@ -816,6 +816,8 @@ local function placesHandle(record)
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
         inspect = function(point) return placesCall(record, "inspect", nil, point) end,
+        door = function(point, side) return placesCall(record, "door", nil, point, side) end,
+        stove = function(point) return placesCall(record, "stove", nil, point) end,
         find = function(options) return placesCall(record, "find", nil, options) end,
         prepare = function(request) return placesCall(record, "prepare", false, request) end,
         prepareStatus = function(name) return placesCall(record, "prepareStatus", nil, name) end,

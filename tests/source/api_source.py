@@ -99,6 +99,8 @@ CALLS = {
     "places.unwatch": ("SCPlaces", "Places.unwatch"),
     "places.describe": ("SCPlaces", "Places.describe"),
     "places.inspect": ("SCPlaces", "Places.inspect"),
+    "places.door": ("SCPlaces", "Places.door loadedSquare"),
+    "places.stove": ("SCPlaces", "Places.stove loadedSquare"),
     "definitions.validate": ("LivingFellowsAPI", "Definitions.validate Host.copyGroupDraft"),
     "definitions.limits": ("LivingFellowsAPI", "Definitions.limits"),
     "places.find": ("SCPlaceBuildings", "Buildings.find wrong"),

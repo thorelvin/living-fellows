@@ -54,6 +54,7 @@ SetOnFire	jar
 SetVariable	jar
 StopAllActionQueue	jar
 TestCollide	jar
+TestVision	jar
 ToggleDoor	jar
 ToggleDoorActual	jar
 ToggleDoorSilent	jar
@@ -298,6 +299,7 @@ getCurrentRecipe	jar
 getCurrentSpeedKmHour	jar
 getCurrentSquare	jar
 getCurrentState	jar
+getCurrentTemperature	jar
 getCurrentUses	jar
 getCurrentUsesFloat	jar
 getCurtain	jar

@@ -231,6 +231,11 @@ local function contactDistance(actor, player)
         and U().canSee(actor, player) then return distance end
 end
 
+-- Read contact without advancing the challenge or toll a second time.
+function Encounter.hasContact(actor, player)
+    return contactDistance(actor, player) ~= nil
+end
+
 local function escalates(actor, player, distance, scene)
     local now = U().nowMs()
     scene.challengedAt = scene.challengedAt or now
@@ -364,7 +369,8 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
             beginAttack(group, Encounter.speaker(group, player) or actor)
         elseif phase == "challenging" then
             bandit.challengeRemainingMs = math.max(0, bandit.challengeRemainingMs - elapsed)
-            if not distance and now - scene.seenAt > LOST_SIGHT_MS then
+            -- SCAddonStandoff counts active time out of sight for both phases.
+            if not group.standoff and not distance and now - scene.seenAt > LOST_SIGHT_MS then
                 reset(bandit)
             elseif bandit.challengeRemainingMs == 0 and distance and distance <= TALK_RANGE and member then
                 local speaker = Encounter.speaker(group, player)

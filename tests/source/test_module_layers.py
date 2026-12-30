@@ -57,7 +57,7 @@ API_FEATURE_MEMBERS = {
     "client/SCCompanionLife.lua": {"sendAway", "zombify"},
     "client/SCCompanionExchange.lua": {"list", "exchange", "status"},
     "client/SCCompanionControl.lua": {"moveTo", "moveStatus", "stopMove", "order", "emote", "dropOwner", "remember"},
-    "client/SCPlaces.lua": {"watch", "unwatch", "inspect", "describe", "dropOwner", "warmStreets"},
+    "client/SCPlaces.lua": {"watch", "unwatch", "inspect", "door", "stove", "describe", "dropOwner", "warmStreets"},
     "client/SCPeopleEscort.lua": {"start", "stop", "status", "dropOwner", "isEscorted"},
     "client/SCAddonStandoff.lua": {"start", "stop", "status", "dropOwner"},
     "client/SCPlaceClearing.lua": {"start", "status", "dropOwner"},

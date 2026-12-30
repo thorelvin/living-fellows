@@ -18,6 +18,60 @@ The first `prepare` or `groups.place` holds the building for its add-on. An orde
 
 For a person, `lf.people.spawn` accepts `at = { place = id, room = "bedroom" }` with `how = "appear"`. Omit `room` to use any room. The building must be loaded and have a clear, reachable square the player cannot see within 30 metres horizontally. If the search finds no such square, the arrival returns `square_unsafe`. A group declared with `spawn = "manual"` waits for `lf.groups.place(name, id)` before it can appear. Its members also need clear, reachable squares out of sight. Before the group is created, the add-on can replace a home that has become blocked for it or whose building ID no longer resolves. A successful replacement moves the group's reservation to the new home.
 
+## Check the kitchen or a door
+
+From `game.ready` onward, pass the exact square, including `z`. Use these
+readings when something changes or when the player returns. Each call gives
+you a copy. Reading it leaves the house and its contents alone.
+
+This example follows one pot. Remember its game item ID when the player puts
+it in the oven. A replacement pot of the same type must earn its own result.
+
+```lua
+local function checkPot(point, itemId)
+    local stove, reason = lf.places.stove(point)
+    if not stove then return nil, reason end
+    if not stove.loaded then return "Wait for the kitchen to load." end
+    if stove.present == false then return "The stove is gone." end
+    if not stove.foods then return "Check the stove again." end
+    for _, food in ipairs(stove.foods) do
+        if food.itemId == itemId then
+            if food.burnt or food.rotten then return "Discard this batch." end
+            if food.cooked and food.burnt == false and food.rotten == false then
+                return "The pot is cooked."
+            end
+            if stove.powered == false then return "The power is out." end
+            if stove.active == false then return "The stove is off." end
+            return "Check the pot again."
+        end
+    end
+    return "Find the original pot."
+end
+```
+
+A stove or microwave can be switched on without power. Food can keep cooking
+briefly after shutoff. Check the actual food each time. The list covers food
+directly in the appliance. Living Fellows omits the list if more than 16 items
+are present or identity is uncertain. An empty list means no food was found
+directly inside. Use `lf.places.inspect(point)` for `onFire` and `burntOut`.
+A hot oven alone tells you neither.
+
+For the edge between two tiles, call `lf.places.door(point, "south")`. The
+same doorway is on the `"north"` side of the next square south. You can also
+use `"east"` and `"west"`. Both squares must be loaded. A closed glass door
+can block movement while allowing sight. `passageBlocked` describes the step
+from your chosen side. `doorBlocksSight` describes the door alone. Check
+`barricaded` and the combined `planks` on both sides after work finishes.
+
+If a reading is absent, wait or offer a way to check again. `loaded = false`
+means the area is unavailable. Only `present = false` confirms a missing
+fixture. A garage door or player-built gate that the game reports only
+through a secondary lookup leaves `present` unknown. A door check also stops
+if it needs to examine more than 32 special objects. If two stoves share a
+tile or the tile has more than 32 objects, the result leaves `present` out. Compare `instance` only within one session. A new value
+can mean a replacement or an expired observation. Recheck after a change and
+after every load. Keep story progress in the add-on's own save data.
+
 ## Watch an entrance or exit
 
 Pass a circle or box to `lf.places.watch(area, onEnter, onLeave)`. Both callbacks

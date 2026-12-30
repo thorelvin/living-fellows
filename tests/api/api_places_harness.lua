@@ -63,10 +63,16 @@ local originalCell = getCell
 getCell = function() return { getGridSquare = function() return nil end } end
 check(select(2, one.places.inspect({ x = 1, y = 2, z = 0 })) == "api_unavailable",
     "tile inspection requires an active add-on")
+check(select(2, one.places.door({ x = 1, y = 2, z = 0 }, "west")) == "api_unavailable"
+    and select(2, one.places.stove({ x = 1, y = 2, z = 0 })) == "api_unavailable",
+    "door and stove inspection requires an active add-on")
 check(Host.seal(), "the add-ons seal")
 SC.State.active = true
 check(select(2, one.places.inspect({ x = 1, y = 2, z = 0 })) == "api_unavailable",
     "tile inspection waits for game.ready after the add-on binds")
+check(select(2, one.places.door({ x = 1, y = 2, z = 0 }, "west")) == "api_unavailable"
+    and select(2, one.places.stove({ x = 1, y = 2, z = 0 })) == "api_unavailable",
+    "door and stove inspection waits for game.ready")
 getCell = originalCell
 local delivered
 Host.startRuntime({
@@ -139,6 +145,9 @@ do
     function getCell() calls = calls + 1; return cell end
     local function invalid(point, path)
         check(field({ inspect(point) }, "place_invalid", path), "reject " .. path .. " before lookup")
+        check(field({ one.places.door(point, "west") }, "place_invalid", path)
+            and field({ one.places.stove(point) }, "place_invalid", path),
+            "both object queries reject " .. path .. " before lookup")
     end
     invalid(false, "point")
     invalid({ x = 1, y = 2 }, "point.z")
@@ -176,6 +185,285 @@ do
     check(field({ inspect({ x = 1, y = 1, z = 3 }) }, "api_unavailable"), "failed grid read")
     getCell = function() return nil end
     check(field({ inspect(selected) }, "api_unavailable"), "missing cell")
+    getCell = priorCell
+end
+
+-- Read both ends of a real edge, and only the stove's root container.
+do
+    local api, priorCell, priorFlags = one.places, getCell, IsoFlagType
+    local lookups = 0
+    local function unreadable() error("unreadable fixture value") end
+    local function square(x, y)
+        return { x = x, y = y, z = -1, chunk = {}, objects = {}, blocked = false,
+            getX = function(self) return self.x end, getY = function(self) return self.y end,
+            getZ = function(self) return self.z end, getChunk = function(self) return self.chunk end,
+            getObjects = function(self) return self.objects end,
+            special = {}, hasDoor = false,
+            getGarageDoor = function(self, north) if north then return self.garage end end,
+            getDoorOrWindow = function(self, north) if north then return self.context end end,
+            isDoorTo = function(self, to) if to == self.other then return self.hasDoor end end,
+            getSpecialObjects = function(self) return self.special end,
+            getDoorTo = function(self, to) if to == self.other then return self.door end end,
+            isBlockedTo = function(self, to) if to == self.other then return self.blocked end end }
+    end
+    local a, b = square(37, 83), square(37, 82)
+    a.other, b.other = b, a
+    local p, q = { x = 37, y = 83, z = -1 }, { x = 37, y = 82, z = -1 }
+    local function cell()
+        lookups = lookups + 1
+        return { getGridSquare = function(_, x, y, z)
+            if z == a.z and x == a.x and y == a.y then return a end
+            if z == b.z and x == b.x and y == b.y then return b end
+        end }
+    end
+    local function door() return assert(api.door(p, "north")) end
+    local function stove() return assert(api.stove(p)) end
+    getCell = function() return nil end
+    check(field({ api.door(p, "north") }, "api_unavailable")
+        and field({ api.stove(p) }, "api_unavailable"), "object queries need a cell")
+    getCell = function() return { getGridSquare = unreadable } end
+    check(field({ api.door(p, "north") }, "api_unavailable")
+        and field({ api.stove(p) }, "api_unavailable"), "failed grid reads do not mean unloaded")
+    getCell = cell
+    for _, side in ipairs({ false, "North", "up", "west " }) do
+        check(field({ api.door(p, side) }, "place_invalid", "side"), "reject non-cardinal or untrimmed side")
+    end
+    check(field({ api.door(p) }, "place_invalid", "side") and lookups == 0, "validate side before lookup")
+    local missing = { x = 37, y = 83, z = 0 }
+    check(api.door(missing, "north").loaded == false and api.stove(missing).loaded == false
+        and api.door(p, "south").loaded == false, "each required square must exist at the exact level")
+    local readChunk = a.getChunk
+    a.getChunk = unreadable
+    check(field({ api.door(p, "north") }, "api_unavailable")
+        and field({ api.stove(p) }, "api_unavailable"), "failed chunk reads do not mean unloaded")
+    a.getChunk = readChunk
+    a.chunk = nil
+    check(door().loaded == false and stove().loaded == false, "missing source chunk")
+    a.chunk, b.chunk = {}, nil
+    check(door().loaded == false and stove().loaded == true, "only a door needs the neighboring chunk")
+    b.chunk = {}
+    check(door().loaded and door().present == false and stove().present == false, "confirmed empty fixtures")
+    -- A garage or player-built door can live only on the owning edge.
+    a.garage = { __class = "IsoDoor" }
+    check(door().present == nil and api.door(q, "south").present == nil,
+        "garage door on owning edge prevents a false absence")
+    a.garage, a.context = nil, { __class = "IsoDoor" }
+    check(door().present == nil, "context door on owning edge prevents a false absence")
+    a.context, b.hasDoor = nil, true
+    check(door().present == nil, "contradictory reverse collision reports are inconclusive")
+    local built = { __class = "IsoThumpable", isDoor = function() return true end,
+        getNorth = function(self) return self.north end, north = true }
+    b.hasDoor, a.special = false, { built }
+    check(door().present == nil, "a built door can appear only in special objects")
+    built.north = false
+    check(door().present == false, "an object facing another edge does not claim this one")
+    built.north = nil
+    check(door().present == nil, "an unknown direction prevents a false absence")
+    a.special = {}
+    for i = 1, 33 do a.special[i] = { __class = "IsoObject" } end
+    check(door().present == nil, "stop an oversized special object scan")
+    local fetch = a.getGarageDoor
+    a.special, a.getGarageDoor = {}, unreadable
+    check(door().present == nil, "failed garage inspection stays unknown")
+    a.getGarageDoor = fetch
+    getCell = function() return { getGridSquare = function(_, x, y)
+        if x == a.x and y == a.y then return a end
+        error("no neighbor lookup")
+    end } end
+    check(field({ api.door(p, "north") }, "api_unavailable"), "failed neighbor lookup is a service error")
+    getCell = cell
+
+    IsoFlagType = { burning = {}, burntOut = {} }
+    local reported, flames, ruin = false, false, false
+    function a:haveFire() return reported end
+    function a:has(flag)
+        if flag == IsoFlagType.burning then return flames end
+        if flag == IsoFlagType.burntOut then return ruin end
+    end
+    local view = api.inspect(p)
+    check(view.onFire == false and view.burntOut == false, "negative fire and damage observations")
+    reported, flames, ruin = nil, true, true
+    view = api.inspect(p)
+    check(view.onFire == true and view.burntOut == true, "burning flag suffices when haveFire is unreadable")
+    reported, flames = false, nil
+    check(api.inspect(p).onFire == nil, "unknown burning flag is not a negative")
+    reported, flames = nil, false
+    check(api.inspect(p).onFire == nil, "unknown haveFire is not a negative")
+    reported, a.has = true, unreadable
+    view = api.inspect(p)
+    check(view.onFire == true and view.burntOut == nil, "known fire survives a failed flag read")
+    IsoFlagType = priorFlags
+
+    local function frame(north)
+        local d = { __class = "IsoDoor", north = north, owner = a, other = b, sight = "NoEffect",
+            open = true, locked = true, destroyed = false,
+            getSquare = function(self) return self.owner end, getObjectIndex = function() return 1 end,
+            getOppositeSquare = function(self) return self.other end, getNorth = function(self) return self.north end,
+            isDestroyed = function(self) return self.destroyed end, IsOpen = function(self) return self.open end,
+            isLocked = function(self) return self.locked end, isLockedByKey = function(self) return self.locked end,
+            isBarricaded = function(self) return self.same ~= nil or self.far ~= nil end,
+            getBarricadeOnSameSquare = function(self) return self.same end,
+            getBarricadeOnOppositeSquare = function(self) return self.far end,
+            TestVision = function(self, from, to) if from.other == to then return self.sight end end }
+        a.objects, b.objects = { { __class = "IsoObject" }, d }, {}
+        a.door, b.door = d, d
+        return d
+    end
+    local function boards(s, n)
+        local index = #s.objects
+        local board = { __class = "IsoBarricade", getSquare = function() return s end,
+            getObjectIndex = function() return index end, getNumPlanks = function() return n end,
+            isDestroyed = function() return false end }
+        s.objects[index + 1] = board
+        return board
+    end
+    local d = frame(true)
+    view = door()
+    local first = view.instance
+    check(view.present == true and type(first) == "number" and view.open and view.locked == false
+        and view.barricaded == false and view.planks == 0 and view.passageBlocked == false
+        and view.doorBlocksSight == false, "open frame ignores retained latch bits")
+    view.open, view.instance = false, -1
+    view = api.door(q, "south")
+    check(view.open and view.instance == first, "the opposite face reads the same door as a fresh copy")
+    d.open, d.sight, a.blocked, b.blocked = false, "Blocked", true, true
+    view = door()
+    check(view.open == false and view.locked and view.doorBlocksSight and view.passageBlocked
+        and view.barricaded == false and view.instance == first, "closed opaque locked door without planks")
+    d.locked, d.sight = false, "Unblocked"
+    local byKey = d.isLockedByKey
+    d.isLockedByKey = function() return true end
+    check(door().locked == true, "a separate key lock still holds a closed door")
+    d.isLockedByKey = unreadable
+    check(door().locked == nil, "a failed key read cannot confirm an unlocked door")
+    d.locked = true
+    check(door().locked == true, "a known lock survives an unreadable key bit")
+    d.locked, d.isLockedByKey = false, byKey
+    d.same, d.far = boards(a, 1), boards(b, 2)
+    view = door()
+    check(view.locked == false and view.barricaded and view.planks == 3 and view.passageBlocked
+        and view.doorBlocksSight == false and view.visible == nil and view.secure == nil,
+        "count both barricades independently of passage and sight")
+    b.objects[1] = nil
+    check(door().planks == nil, "stale barricade is not counted")
+    b.objects[1], d.far.isDestroyed = d.far, function() return true end
+    check(door().planks == nil, "destroyed barricade is not counted")
+    d.far.isDestroyed, d.far.getNumPlanks = function() return false end, function() return 5 end
+    check(door().planks == nil, "one face cannot hold five planks")
+    d.sight, d.far.getNumPlanks = "unexpected", unreadable
+    a.blocked, b.blocked = nil, nil
+    view = door()
+    check(view.present and view.planks == nil and view.passageBlocked == nil and view.doorBlocksSight == nil,
+        "omit incomplete door details")
+    b.door = nil
+    check(door().present == nil, "one matching edge lookup is insufficient")
+    a.door, b.getDoorTo = nil, unreadable
+    check(door().present == nil, "one empty lookup cannot prove absence")
+    b.getDoorTo = a.getDoorTo
+    local replacement = frame(true)
+    view = door()
+    check(view.present and type(view.instance) == "number" and view.instance ~= first,
+        "another door at the same object index receives a fresh identity")
+    b.door = d
+    check(door().present == nil, "two different door references are ambiguous")
+    b.door, a.objects[2] = replacement, d
+    check(door().present == nil, "stale door no longer belongs to the object list")
+    a.objects[2], replacement.other = replacement, a
+    check(door().present == nil, "the door must lead to the actual neighbor")
+    replacement.other, replacement.north = b, false
+    check(door().present == nil, "the door must face this edge")
+    replacement.north, replacement.destroyed = true, true
+    check(door().present == false, "a confirmed destroyed frame is no longer a usable door")
+    replacement.destroyed = nil
+    check(door().present == nil, "unknown door condition cannot confirm presence")
+    replacement.destroyed, replacement.__class = false, "IsoThumpable"
+    check(door().present == nil, "unsupported door-like object is inconclusive")
+    b.x, b.y, q.x, q.y = 36, 83, 36, 83
+    frame(false)
+    view = api.door(q, "east")
+    check(view.present and api.door(p, "west").instance == view.instance, "east and west match the same frame")
+
+    local function oven(microwave)
+        local s = { __class = "IsoStove", square = a,
+            getObjectIndex = function() return 0 end, getSquare = function(self) return self.square end,
+            isMicrowave = function() return microwave end, Activated = function() return false end,
+            isBroken = function() return false end, getCurrentTemperature = function() return 99.5 end,
+            getContainer = function(self) return self.bin end }
+        s.bin = { parent = s, getParent = function(self) return self.parent end,
+            isPowered = function() return true end, items = {}, getItems = function(self) return self.items end }
+        return s
+    end
+    local hob = oven(false)
+    local bin = hob.bin
+    a.objects, a.door, b.door = { hob }, nil, nil
+    local function food(id)
+        return { __class = "Food", id = id, container = bin, getID = function(self) return self.id end,
+            getContainer = function(self) return self.container end, getFullType = function() return "Base.PotOfSoup" end,
+            getCookingTime = function() return 1.5 end, isCooked = function() return true end,
+            isBurnt = function() return false end, isRotten = function() return false end }
+    end
+    local soup, other = food(-22), food(40)
+    local bag = { __class = "InventoryContainer", getContainer = function() return bin end,
+        getID = function() return 37 end, getFullType = function() return "Base.Bag_Schoolbag" end,
+        getInventory = function() return { getItems = function() return { food(99) } end } end }
+    bin.items = { bag, soup, other }
+    view = stove()
+    first = view.instance
+    check(view.loaded and view.present and type(first) == "number" and view.microwave == false
+        and view.active == false and view.powered and view.broken == false and view.temperature == 99.5,
+        "read a powered oven without switching it on")
+    local row = view.foods and view.foods[1]
+    check(row and #view.foods == 2 and row.itemId == -22 and view.foods[2].itemId == 40
+        and row.fullType == "Base.PotOfSoup" and row.cookingTime == 1.5 and row.cooked
+        and row.burnt == false and row.rotten == false, "only root foods in a dense list with signed item IDs")
+    row.itemId, view.foods[2], view.active = 55, nil, true
+    view = stove()
+    check(view.instance == first and view.active == false and #view.foods == 2 and view.foods[1].itemId == -22,
+        "each oven read returns fresh food rows")
+    other.id = -22
+    check(stove().foods == nil, "duplicate food identity rejects the whole list")
+    other.id = nil
+    check(stove().foods == nil, "unreadable food identity rejects the whole list")
+    other.id = 37
+    check(stove().foods == nil, "food and non-food cannot share one identity")
+    other.id = 40
+    local originalClass = instanceof
+    local fault = soup
+    instanceof = function(object, className)
+        if object == fault then return nil end
+        return originalClass(object, className)
+    end
+    check(stove().foods == nil, "a failed food classification leaves the list unknown")
+    fault = hob
+    check(stove().present == nil, "a failed appliance classification leaves presence unknown")
+    instanceof = originalClass
+    other.id, other.container = 40, {}
+    check(stove().foods == nil, "food moved to another container")
+    other.container, bin.parent = bin, {}
+    view = stove()
+    check(view.foods == nil and view.powered == nil, "the container must belong to this oven")
+    bin.parent = hob
+    for i = 4, 16 do bin.items[i] = food(i) end
+    check(#stove().foods == 15, "sixteen root items are within the limit")
+    bin.items[17] = food(17)
+    check(stove().foods == nil, "count all root items toward the limit before filtering foods")
+    hob.square = b
+    check(stove().present == nil, "stale stove on the wrong square")
+    local micro = oven(true)
+    a.objects[1] = micro
+    micro.Activated, micro.isBroken = function() return true end, unreadable
+    micro.bin.isPowered = function() return false end
+    view = stove()
+    check(view.present and view.instance ~= first and type(view.instance) == "number" and view.microwave
+        and view.active and view.powered == false and view.broken == nil and #view.foods == 0,
+        "replacement microwave at the same index with known empty tray and unknown damage")
+    a.objects[2] = oven(false)
+    a.objects[2].getObjectIndex = function() return 1 end
+    check(stove().present == nil, "multiple stoves do not select an arbitrary object")
+    for i = 2, 32 do a.objects[i] = { __class = "IsoObject" } end
+    check(stove().present == true, "a complete list with 32 objects can confirm a stove")
+    a.objects[33] = { __class = "IsoObject" }
+    check(stove().present == nil, "an incomplete scan cannot rule out another stove")
     getCell = priorCell
 end
 
@@ -626,6 +914,9 @@ do
     check(one.places.inspect(point).loaded == false
         and field({ two.places.inspect(point) }, "api_unavailable"),
         "only a places-enabled owner may inspect a tile after game.ready")
+    check(field({ two.places.door(point, "east") }, "api_unavailable")
+        and field({ two.places.stove(point) }, "api_unavailable"),
+        "disabling places blocks both object queries")
     getCell = prior
 end
 

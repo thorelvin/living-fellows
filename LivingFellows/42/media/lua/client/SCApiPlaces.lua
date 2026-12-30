@@ -67,12 +67,23 @@ function Api.unwatch(record, handle)
     return places.unwatch(record.id, handle)
 end
 
+local function readyToInspect(record)
+    return active(record) and SC.Places and Host.save and Host.save.readyFacts()[record.id] ~= nil
+end
+
+function Api.door(record, point, side)
+    if not readyToInspect(record) then return nil, "api_unavailable" end
+    return SC.Places.door(point, side)
+end
+
+function Api.stove(record, point)
+    if not readyToInspect(record) then return nil, "api_unavailable" end
+    return SC.Places.stove(point)
+end
+
 function Api.inspect(record, point)
-    local places = SC.Places
-    if not active(record) or not places or not Host.save or Host.save.readyFacts()[record.id] == nil then
-        return nil, "api_unavailable"
-    end
-    return places.inspect(point)
+    if not readyToInspect(record) then return nil, "api_unavailable" end
+    return SC.Places.inspect(point)
 end
 
 function Api.describe(record, point)

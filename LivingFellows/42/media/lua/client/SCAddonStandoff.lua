@@ -274,8 +274,6 @@ local function turned(scene, before)
     elseif after == "attacking" then
         local topic = SC.BanditEncounter.lastTurn(scene)
         finish(scene, topic == "refused" and "refused" or "fought", nil)
-    elseif after == "unaware" and before == "challenging" then
-        settleFled(scene)
     end
 end
 
@@ -550,6 +548,18 @@ local function afterTurn(behavior, scene, member, actor, player, threat, now)
     return hold(behavior, actor, player, scene)
 end
 
+-- At the flight boundary another robber may see the player again before
+-- their own update runs. Check at most three peers, only at that boundary.
+local function anotherWitness(scene, current, player)
+    for _, member in ipairs(scene.members) do
+        if member ~= current and present(member) then
+            local record = recordOf(member)
+            if record and SC.BanditEncounter.hasContact(record.actor, player) then return true end
+        end
+    end
+    return false
+end
+
 -- One robber's step, from SCEncounter's stranger update. Nil when this
 -- person is not in a standoff, or zombies come first.
 function Standoff.update(actor, player, runtime, snapshot)
@@ -559,15 +569,15 @@ function Standoff.update(actor, player, runtime, snapshot)
     local encounter = SC.BanditEncounter
     if not behavior or not encounter or not player then return nil end
     local now = U().nowMs()
-    -- A gap (a fight with walkers, a menu) does not use up the player's time.
-    if now - (scene.advancedAt or now) > GAP_MS then
-        encounter.pause(scene)
-        scene.seenAt = now
-    end
+    -- One sight clock for the group. The first step after loading starts
+    -- it even if nobody sees the player. Pause it with the time to pay.
+    local elapsed = math.max(0, now - (scene.advancedAt or now))
     scene.advancedAt = now
-    if snapshot and ((tonumber(snapshot.threatCount) or 0) > 0 or (tonumber(snapshot.immediateCount) or 0) > 0) then
+    local danger = snapshot and ((tonumber(snapshot.threatCount) or 0) > 0 or (tonumber(snapshot.immediateCount) or 0) > 0)
+    if elapsed > GAP_MS or danger then
         encounter.pause(scene)
-        return nil
+        if danger then return nil end
+        elapsed = 0
     end
     local state = scene.actors or setmetatable({}, { __mode = "k" })
     scene.actors = state
@@ -578,7 +588,7 @@ function Standoff.update(actor, player, runtime, snapshot)
     if stillTalking then
         local inside = threat ~= nil
         local _, visible = encounter.advance(scene, actor, member, player, threat, inside)
-        if visible then scene.seenAt = now end
+        scene.unseenMs = visible and 0 or (scene.unseenMs or 0) + elapsed
         turned(scene, before)
         -- A flight with after = "leave" sends them off: the leave walk
         -- in SCEncounter takes over.
@@ -588,7 +598,10 @@ function Standoff.update(actor, player, runtime, snapshot)
     if scene.outcome == nil then
         if phase == "challenging" or phase == "demanding" then
             equip(actor, state[actor], now)
-            if now - (scene.seenAt or now) > LOST_MS then
+            if scene.unseenMs > LOST_MS and anotherWitness(scene, member, player) then
+                scene.unseenMs = 0
+            end
+            if scene.unseenMs > LOST_MS then
                 encounter.settle(scene, "unaware")
                 settleFled(scene)
                 return true, "standoff_player_fled"

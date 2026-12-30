@@ -350,6 +350,232 @@ local function copy(result)
         direction = result.direction, text = result.text }
 end
 
+-- Identify one physical object while this world is open. The game can reuse
+-- both an object index and a sprite. A different or expired observation needs
+-- a fresh check. Nothing is written to the object, container or save.
+local observed = setmetatable({}, { __mode = "k" })
+local nextInstance, observedCount = 0, 0
+local function instance(object)
+    local known = observed[object]
+    if known then return known end
+    if observedCount >= CACHE_LIMIT then
+        observed = setmetatable({}, { __mode = "k" })
+        observedCount = 0
+    end
+    nextInstance, observedCount = nextInstance + 1, observedCount + 1
+    observed[object] = nextInstance
+    return nextInstance
+end
+
+local function fact(object, method, ...)
+    local answer, read = U().call(object, method, ...)
+    if read and type(answer) == "boolean" then return answer end
+end
+
+local function measure(object, method)
+    local value, read = U().call(object, method)
+    if read and type(value) == "number" and value > -math.huge and value < math.huge then return value end
+end
+
+local function fireStatus(square, result)
+    local fire = fact(square, "haveFire")
+    local burning
+    if IsoFlagType then
+        if IsoFlagType.burning then burning = fact(square, "has", IsoFlagType.burning) end
+        if IsoFlagType.burntOut then result.burntOut = fact(square, "has", IsoFlagType.burntOut) end
+    end
+    if fire or burning then result.onFire = true
+    elseif fire == false and burning == false then result.onFire = false end
+end
+
+local function partOf(object, square)
+    local call = U().call
+    if not object or call(object, "getSquare") ~= square then return false end
+    local index = call(object, "getObjectIndex")
+    if not whole(index, 0, 2147483647) then return false end
+    local objects = call(square, "getObjects")
+    local count = SC.NativeList.checkedSize(objects)
+    return count and index < count and SC.NativeList.get(objects, index) == object
+end
+
+-- In particular, a failed query is different from an empty edge. Never
+-- request or create a square in order to complete an observation.
+local function loadedSquare(cell, point, dx, dy)
+    local square, read = U().call(cell, "getGridSquare", point.x + dx, point.y + dy, point.z)
+    if not read then return nil, "api_unavailable" end
+    if not square then return nil end
+    local chunk, known = U().call(square, "getChunk")
+    if not known then return nil, "api_unavailable" end
+    if chunk then return square end
+    return nil
+end
+
+local function plankCount(door, method, square)
+    local board, read = U().call(door, method)
+    if not read then return nil end
+    if board == nil then return 0 end
+    if not partOf(board, square) or fact(board, "isDestroyed") ~= false then return nil end
+    local count = U().call(board, "getNumPlanks")
+    if whole(count, 0, 4) then return count end
+end
+
+local edges = { north = {0, -1}, south = {0, 1}, west = {-1, 0}, east = {1, 0} }
+
+-- A failed native classification cannot rule out a stove, food or door.
+local function matches(object, className)
+    if type(instanceof) ~= "function" then return nil end
+    local ok, value = pcall(instanceof, object, className)
+    if ok and type(value) == "boolean" then return value end
+end
+
+-- A nil getDoorTo in both directions still misses some garage doors
+-- and player-built gates. Only report absence when the edge is clear of
+-- door evidence. A different fixture may still block movement.
+local function noDoor(owner, opposite, north)
+    local utility, list = U(), SC.NativeList
+    local garage, read = utility.call(owner, "getGarageDoor", north)
+    if not read or garage then return false end
+    local object, known = utility.call(owner, "getDoorOrWindow", north)
+    if not known or object and not utility.instanceOf(object, "IsoWindow") then return false end
+    if fact(owner, "isDoorTo", opposite) ~= false or fact(opposite, "isDoorTo", owner) ~= false then return false end
+    local specials = utility.call(owner, "getSpecialObjects")
+    local count = list.checkedSize(specials)
+    if not count or count > 32 then return false end
+    for i = 0, count - 1 do
+        local candidate, ok = list.get(specials, i)
+        if not ok or not candidate then return false end
+        if matches(candidate, "IsoDoor") ~= false
+            or matches(candidate, "IsoThumpable") ~= false and fact(candidate, "isDoor") ~= false then
+            local facing = fact(candidate, "getNorth")
+            if facing == nil or facing == north then return false end
+        end
+    end
+    return true
+end
+
+function Places.door(point, side)
+    local selected, key = SC.GroupDefinition.copyPoint(point)
+    if not selected then
+        local path = key and ("point." .. key) or "point"
+        return nil, "place_invalid", path
+    end
+    local offset = type(side) == "string" and edges[side]
+    if not offset then return nil, "place_invalid", "side" end
+    local utility = U()
+    local cell = utility and utility.cell()
+    if not cell then return nil, "api_unavailable" end
+    local here, reason = loadedSquare(cell, selected, 0, 0)
+    if reason then return nil, reason end
+    if not here then return { loaded = false } end
+    local there, why = loadedSquare(cell, selected, offset[1], offset[2])
+    if why then return nil, why end
+    if not there then return { loaded = false } end
+
+    local result = { loaded = true }
+    local door, read = utility.call(here, "getDoorTo", there)
+    local reverse, checked = utility.call(there, "getDoorTo", here)
+    if not read or not checked or door ~= reverse then return result end
+    local near = side == "north" or side == "west"
+    local owner, opposite = near and here or there, near and there or here
+    if door == nil then
+        if noDoor(owner, opposite, offset[2] ~= 0) then result.present = false end
+        return result
+    end
+    if not utility.instanceOf(door, "IsoDoor") or not partOf(door, owner)
+        or utility.call(door, "getOppositeSquare") ~= opposite
+        or fact(door, "getNorth") ~= (offset[2] ~= 0) then return result end
+    local destroyed = fact(door, "isDestroyed")
+    if destroyed == nil then return result end
+    result.present = not destroyed
+    if destroyed then return result end
+    result.instance = instance(door)
+    result.open = fact(door, "IsOpen")
+    -- A wide open door can still report its old lock bits.
+    if result.open == true then result.locked = false
+    elseif result.open == false then
+        local lock, keyLock = fact(door, "isLocked"), fact(door, "isLockedByKey")
+        if lock or keyLock then result.locked = true
+        elseif lock == false and keyLock == false then result.locked = false end
+    end
+    result.passageBlocked = fact(here, "isBlockedTo", there)
+    result.barricaded = fact(door, "isBarricaded")
+    local first = plankCount(door, "getBarricadeOnSameSquare", owner)
+    local second = plankCount(door, "getBarricadeOnOppositeSquare", opposite)
+    if first and second then result.planks = first + second end
+    local vision = utility.call(door, "TestVision", here, there)
+    if vision ~= nil then
+        local effect = tostring(vision)
+        if effect == "Blocked" then result.doorBlocksSight = true
+        elseif effect == "Unblocked" or effect == "NoEffect" then result.doorBlocksSight = false end
+    end
+    return result
+end
+
+local function stoveFood(container)
+    local utility, list = U(), SC.NativeList
+    local items = utility.call(container, "getItems")
+    local count = list.checkedSize(items)
+    if not count or count > 16 then return nil end
+    local food, seen = {}, {}
+    for i = 0, count - 1 do
+        local item, read = list.get(items, i)
+        if not read or not item or utility.call(item, "getContainer") ~= container then return nil end
+        local id = utility.call(item, "getID")
+        if not whole(id, -2147483648, 2147483647) or seen[id] then return nil end
+        seen[id] = true
+        local edible = matches(item, "Food")
+        if edible == nil then return nil end
+        if edible then
+            local name = utility.call(item, "getFullType")
+            if type(name) ~= "string" or name == "" or #name > 128 then return nil end
+            food[#food + 1] = { itemId = id, fullType = name, cookingTime = measure(item, "getCookingTime"),
+                cooked = fact(item, "isCooked"), burnt = fact(item, "isBurnt"), rotten = fact(item, "isRotten") }
+        end
+    end
+    return food
+end
+
+function Places.stove(point)
+    local selected, key = SC.GroupDefinition.copyPoint(point)
+    if not selected then
+        local path = key and ("point." .. key) or "point"
+        return nil, "place_invalid", path
+    end
+    local utility = U()
+    local cell = utility and utility.cell()
+    if not cell then return nil, "api_unavailable" end
+    local square, reason = loadedSquare(cell, selected, 0, 0)
+    if reason then return nil, reason end
+    if not square then return { loaded = false } end
+    local result = { loaded = true }
+    local objects = utility.call(square, "getObjects")
+    local count = SC.NativeList.checkedSize(objects)
+    if not count or count > 32 then return result end
+    local stove
+    for i = 0, count - 1 do
+        local object, read = SC.NativeList.get(objects, i)
+        if not read or not object then return result end
+        local appliance = matches(object, "IsoStove")
+        if appliance == nil then return result end
+        if appliance then
+            if stove or not partOf(object, square) then return result end
+            stove = object
+        end
+    end
+    if not stove then result.present = false; return result end
+    result.present, result.instance = true, instance(stove)
+    result.microwave = fact(stove, "isMicrowave")
+    result.active = fact(stove, "Activated")
+    result.broken = fact(stove, "isBroken")
+    result.temperature = measure(stove, "getCurrentTemperature")
+    local container = utility.call(stove, "getContainer")
+    if container and utility.call(container, "getParent") == stove then
+        result.powered = fact(container, "isPowered")
+        result.foods = stoveFood(container)
+    end
+    return result
+end
+
 -- One exact square. A missing square is inconclusive, unlike a missing world.
 -- Walkability describes the tile itself. Room access is a separate site check.
 function Places.inspect(point)
@@ -366,6 +592,7 @@ function Places.inspect(point)
     result.loaded = square ~= nil
     if not square then return result end
 
+    fireStatus(square, result)
     local floor = utility.call(square, "TreatAsSolidFloor")
     if type(floor) == "boolean" then result.hasFloor = floor end
     local outside = utility.call(square, "isOutside")
@@ -405,6 +632,7 @@ function Places.describe(point)
 end
 
 function Places.reset()
+    observed, observedCount = setmetatable({}, { __mode = "k" }), 0
     watches, byHandle, counts = {}, {}, {}
     scopes, pending, prefix = {}, nil, nil
     wake(false)
