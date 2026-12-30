@@ -70,6 +70,34 @@ Use `injury.mobility` to decide whether to suggest a splint or a walk with help.
 
 Living Fellows omits `injury` once the fracture heals. It also omits it if the companion is unloaded, the leg cannot be checked or another add-on asks. A missing field alone cannot confirm recovery. Allow the story to continue without a reading.
 
+## Check treatment and meals
+
+Read `person.care` from `lf.people.get(id)` for your own named recruit. Living Fellows remembers the leg under care and checks it while the person is loaded. If a reading is missing, leave the outcome open. Each call returns a fresh copy.
+
+Care records can survive healing. If the same leg breaks again, compare `worldAgeHours` with the start of the new injury before giving credit for a story task.
+
+| Field | What you can learn |
+| --- | --- |
+| `part` | The lower leg under care, either `LowerLeg_L` or `LowerLeg_R`. |
+| `fractured`, `bandaged`, `bleeding`, `splinted` | Current conditions. A bandage may stop the bleeding while the fracture remains. A confirmed `fractured == false` means this leg no longer has a fracture. Other wounds may remain. |
+| `lastAttempt` | The last observed application of a bandage or splint that completed or was cancelled. |
+| `lastBandage`, `lastSplint` | The latest completed application of each. A cancelled replacement preserves these records. Check the current conditions to see what is still in place. |
+| `lastMeal` | The last verified bite while resting. Read `fullType`, `hungerRelief` (a positive change on the game's hunger scale), `interrupted` and `worldAgeHours`. |
+
+Treatment records give `kind` (`"bandage"` or `"splint"`), `state` (`"completed"` or `"cancelled"`), `fullType` of the supply, and `worldAgeHours`. Check `by` for `"player"`, `"self"` or `"companion"`. Only another companion has a `helperId`. A completed application requires the action to use the actual supplies and change the correct leg. Opening a panel, lacking supplies or changing a body part directly gives no credit.
+
+A hungry companion who cannot stand can eat safe, ready food they already carry. Give them time and space. First aid takes priority over eating. They stay seated and cannot go to a shelf. A handoff alone gives no meal record. An interrupted bite counts only when some food was consumed and hunger fell.
+
+```lua
+local person = lf.people.get(id)
+local care = person and person.care
+if care and care.splinted and care.lastSplint and care.lastSplint.by == "player" then
+    -- The player fitted the last observed splint. Check mobility before offering a walk.
+end
+```
+
+The optional records survive saves. An older world can have a real splint without a known helper. Check for each record before using it. Keep your own story progress in `lf.save.data` so the same meal or treatment can’t trigger a reward twice.
+
 ## Offer help to an injured companion
 
 Let the player decide when to help. When the player asks about moving a companion, read `local status, reason = lf.people.rescueStatus(id)`. Use the stable companion ID from `lf.companions.list()` or `lf.people.find(key)`. Any active add-on can ask about assistance for a loaded recruit. The [injury reading](#read-a-starting-injury) stays private to the add-on that brought them in.

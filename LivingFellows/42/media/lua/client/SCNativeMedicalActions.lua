@@ -485,6 +485,10 @@ function Medical.cancelFirstAid(helper, actionToken, reason)
     if not record.cleaned then
         record.cancelled = true
         record.reason = record.reason or reason or "first_aid_cancelled"
+        local action = record.timedAction
+        if action and type(action.SC_onFirstAidCancelled) == "function" then
+            pcall(action.SC_onFirstAidCancelled, action)
+        end
         if context.tracked(helper, record) then
             Carried.stopQueueAction(record, record.timedAction)
             if context.tracked(helper, record) then return false, "first_aid_cancel_pending" end

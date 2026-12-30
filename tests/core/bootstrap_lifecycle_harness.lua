@@ -143,6 +143,8 @@ check(SC.DiaryUI.isInstalled(),
 check(SC.GridRadio.installs == 1,
     "the grid radio report hook is owned by the bootstrap transaction, not self-installed")
 
+local nativeCareStart = function() end
+ISApplyBandage, ISSplint = { start = nativeCareStart }, { start = nativeCareStart }
 local nativeTrapRemoval = function() return true end
 STrapGlobalObject = { removeAnimal = nativeTrapRemoval }
 local previousTrapLine, baitRestoreOrder = SC.TrapLineWork, {}
@@ -150,11 +152,15 @@ SC.TrapLineWork = { restoreSavedBait = function()
     baitRestoreOrder[#baitRestoreOrder + 1] = SC.Runtime.starts
 end }
 Events.OnGameStart.fire()
+local observeDressing, observeSplint = ISApplyBandage.start, ISSplint.start
 local trapRemovalHook = STrapGlobalObject.removeAnimal
 Events.OnGameStart.fire()
 SC.TrapLineWork = previousTrapLine
 check(#baitRestoreOrder == 2 and baitRestoreOrder[1] == 1 and baitRestoreOrder[2] == 2,
     "managed bait is restored after each world runtime has loaded its camp")
+check(SC.PatientCare.isInstalled() and observeDressing ~= nativeCareStart and observeSplint ~= nativeCareStart
+        and observeDressing == ISApplyBandage.start and observeSplint == ISSplint.start,
+    "bootstrap observes both late treatment actions exactly once")
 check(SC.TrappingXP.isInstalled() and trapRemovalHook ~= nativeTrapRemoval
         and STrapGlobalObject.removeAnimal == trapRemovalHook,
     "bootstrap loads a late native trap hook once on world start")
@@ -186,6 +192,8 @@ check(not SC.TerminalLockPhone.isInstalled() and not SC.TerminalLockRadio.isInst
     "teardown releases callback and escrow listeners")
 check(not SC.TerminalLamp.isInstalled() and Events.OnPlayerGetDamage.count()==0,
     "terminal damage feedback is removed with the bootstrap")
+check(not SC.PatientCare.isInstalled() and ISApplyBandage.start == nativeCareStart and ISSplint.start == nativeCareStart,
+    "bootstrap teardown restores treatment starts")
 check(not SC.TrappingXP.isInstalled() and STrapGlobalObject.removeAnimal == nativeTrapRemoval,
     "bootstrap teardown restores the original trap handler")
 
@@ -232,6 +240,7 @@ check(not installed and string.find(tostring(reason), "OnSave hook failed", 1, t
         and not SC.OddballRoomGuard.installed
         and not SC.OddballDistressRadio.installed
         and not SC.BaseVisuals.installed and not SC.DiaryUI.installed
+        and not SC.PatientCare.isInstalled() and ISApplyBandage.start == nativeCareStart and ISSplint.start == nativeCareStart
         and not SC.TrappingXP.isInstalled() and STrapGlobalObject.removeAnimal == nativeTrapRemoval,
     "partial lifecycle installation rolls back every acquired hook")
 

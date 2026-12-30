@@ -46,7 +46,9 @@ import zombie.iso.objects.IsoDeadBody;
 import zombie.iso.objects.IsoWindow;
 import zombie.iso.objects.IsoWindowFrame;
 import zombie.iso.objects.IsoThumpable;
+import zombie.inventory.ItemContainer;
 import zombie.inventory.InventoryItem;
+import zombie.scripting.objects.ItemBodyLocation;
 import zombie.inventory.types.HandWeapon;
 import zombie.characterTextures.BloodBodyPartType;
 import zombie.network.fields.hit.HitInfo;
@@ -3544,6 +3546,58 @@ public final class SCNativeCompanion extends IsoPlayer {
     private void expireConstructionHide() {
         if (!constructionHideExpired(hiddenUntilReadyAt, System.currentTimeMillis())) return;
         revealNow();
+    }
+
+    // In 42.23, a missing model and a BodyPartLast change can each ask
+    // for the same wearable during one stock bandage update. The stock
+    // worn-item index was captured before either request.
+    private ItemContainer bridgeDressingRoot;
+    private int bridgeDressingStart;
+    private InventoryItem bridgeDressingAdded;
+
+    @Override
+    protected void updateBandages() {
+        ItemContainer previous = bridgeDressingRoot;
+        int start = bridgeDressingStart;
+        bridgeDressingAdded = null;
+        bridgeDressingRoot = previous == null ? getInventory() : null;
+        try {
+            if (bridgeDressingRoot != null) bridgeDressingStart = bridgeDressingRoot.getItems().size();
+            super.updateBandages();
+        } finally {
+            bridgeDressingRoot = previous;
+            bridgeDressingStart = start;
+            bridgeDressingAdded = null;
+        }
+    }
+
+    @Override
+    public void setWornItem(ItemBodyLocation location, InventoryItem item, boolean drop) {
+        ItemContainer root = bridgeDressingRoot;
+        InventoryItem first = bridgeDressingAdded;
+        bridgeDressingAdded = null;
+        if (root != null && root == getInventory() && location == ItemBodyLocation.BANDAGE
+                && item != null && item.getContainer() == root && item.isHidden()
+                && item.getFullType() != null && item.getFullType().startsWith("Base.Bandage_")) {
+            ArrayList<InventoryItem> items = root.getItems();
+            int last = items.size() - 1;
+            if (last >= bridgeDressingStart && items.get(last) == item) {
+                // Only the second of two adjacent, freshly appended hidden
+                // models. Never take off an already worn item by body slot.
+                if (last > bridgeDressingStart && first != null && first != item
+                        && items.get(last - 1) == first && first.getContainer() == root
+                        && item.getFullType().equals(first.getFullType())
+                        && getWornItems().contains(first) && !getWornItems().contains(item)
+                        && getPrimaryHandItem() != item && getSecondaryHandItem() != item) {
+                    root.Remove(item);
+                    return;
+                }
+                super.setWornItem(location, item, drop);
+                bridgeDressingAdded = item;
+                return;
+            }
+        }
+        super.setWornItem(location, item, drop);
     }
 
     @Override

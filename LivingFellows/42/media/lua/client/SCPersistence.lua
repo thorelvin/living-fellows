@@ -2102,6 +2102,7 @@ function persistence.captureRecord(record, vehicleState, options)
 
     local saved = {
         rescueLeg = record.rescueLeg,
+        patientCare = SC.PatientCare and SC.PatientCare.copy(record) or nil,
         pickupNativeIds = context.pickupNativeIds == true or nil,
         restorePrimaryOnly = vehicleCopy == nil and type(record.runtime) == "table"
             and record.runtime.restorePrimaryOnly == true or nil,
@@ -2683,6 +2684,7 @@ local function scheduledActor(job, record)
         recruited = record.recruited == true, factionId = record.factionId,
         eligible = persistence.isPersistentRecord(record),
         rescueLeg = record.rescueLeg,
+        patientCare = record.patientCare,
         adjustmentSerial = record.adjustmentSerial,
         departurePhase = SC.CompanionLife and SC.CompanionLife.departurePhase(record) or nil,
         turning = SC.CompanionLife and SC.CompanionLife.deathCause(record) or nil,
@@ -2823,6 +2825,7 @@ local function verifyScheduledOwnership(job)
         if proof == nil or current ~= proof.record or current.actor ~= proof.actor
             or (current.recruited == true) ~= proof.recruited
             or current.rescueLeg ~= proof.rescueLeg
+            or current.patientCare ~= proof.patientCare
             or proof.captured and proof.captured.rescueLeg ~= proof.rescueLeg
             or current.factionId ~= proof.factionId
             or SC.CompanionLife and (SC.CompanionLife.departurePhase(current) ~= proof.departurePhase
@@ -4161,6 +4164,7 @@ local function validateRecord(id, source, merchantId)
     sourceWithoutInventory.source = nil
     sourceWithoutInventory.key = nil
     sourceWithoutInventory.addonAdjustments = nil
+    sourceWithoutInventory.patientCare = nil
     -- A refugee's leaving hour is optional. A bad one is dropped, and the
     -- refugee gets a fresh three days when next seen.
     sourceWithoutInventory.refugeeLeaveHour = nil
@@ -4170,6 +4174,7 @@ local function validateRecord(id, source, merchantId)
     clean.readingPages = persistence.copyReadingPages(source.readingPages)
     clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
     clean.addonAdjustments = persistence.copyAdjustmentLedger(source.addonAdjustments)
+    clean.patientCare = SC.PatientCare and SC.PatientCare.copy(source) or nil
     if source.source ~= nil or source.key ~= nil then
         clean.source, clean.key = SC.Registry.savedProvenance(source.source, source.key)
     end
@@ -5519,6 +5524,7 @@ local function postCommittedRestore(actor, saved)
     end
     local record = actor and SC.Registry.byId(saved.id)
     if record and record.actor == actor and SC.Registry.isActive(actor, saved.id) then
+        record.patientCare = SC.PatientCare and SC.PatientCare.copy(saved) or nil
         if saved.rescueLeg ~= nil then
             -- Vitals have been applied and this exact actor now owns the registry entry.
             -- A healed leg clears the marker. Splint support comes from the live part.
@@ -5884,6 +5890,27 @@ local function failRestore(id, entry, reason, current, failureClass)
     entry.status = "retrying"
     entry.nextAt = current + restoreDelay(entry.attempts)
     return true
+end
+
+-- Only the last restore attempt can say that a loaded resting spot was
+-- blocked. A saved leg marker alone tells us nothing about a current wait.
+function persistence.hasBlockedPatient()
+    local handover = SC.Handover
+    for id, entry in pairs(pending) do
+        local saved = entry.record
+        if entry.bucket == "companions" and entry.status == "waiting_environment"
+            and entry.failureClass == "transient" and entry.spawnTicket == nil
+            and entry.remoteToken == nil and not entry.handover
+            and saved and saved.id == id and saved.recruited == true and not saved.factionId
+            and saved.rescueLeg and not saved.sendAway and not saved.turning
+            and finite(saved.vitals.health, 0) > 0 and finite(saved.vitals.overallHealth, 0) > 0
+            and string.find(entry.reason or "", rescueData.blocked, 1, true)
+            and SC.Registry.byId(id) == nil
+            and (not handover or handover.retired and handover.retired(id, true) == false) then
+            return true
+        end
+    end
+    return false
 end
 
 function persistence.pendingStrangerCount()

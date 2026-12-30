@@ -199,19 +199,66 @@ invalid(function(row) row.vitals.parts[1].type = "LowerLeg_R" end, "duplicate fr
 invalid(function(row) row.vitals.parts[4] = { type = "LowerLeg_R", fractureTime = 9 } end, "sparse fracture list")
 
 G.unregister(a)
+do
+    check(P.hasBlockedPatient() == false, "a previous patient snapshot does not imply a blocked return")
+    local life = SC.CompanionLife
+    local function receipt(value) return value end
+    SC.CompanionLife = { copyDeparture = receipt, copyTurning = receipt, restore = function() return true end }
+    occupants[1] = {}
+    local function excluded(change, reason)
+        local copy = assert(SC.StableValue.copyStrict(plain, { maxDepth = 32, maxEntries = 131072, path = "$" }))
+        change(copy)
+        SC_TEST_SET_WORLD_STORE({ document = { schema = SC.Identity.saveSchema, companions = { [id] = copy } } })
+        assert(P.restore({}))
+        check(P.pendingRestoreStatus(id) == "waiting_environment" and not P.hasBlockedPatient(), reason)
+    end
+    excluded(function(r) r.sendAway = {} end, "no return notice for a dismissal")
+    excluded(function(r) r.turning = {} end, "no return notice for a turning companion")
+    excluded(function(r) r.vitals.health = 0 end, "no return notice with zero health")
+    excluded(function(r) r.vitals.overallHealth = 0 end, "no return notice with zero body health")
+    occupants[1], SC.CompanionLife = nil, life
+end
 local function reload(row)
     SC_TEST_SET_WORLD_STORE({ document = { schema = SC.Identity.saveSchema, companions = { [id] = row } } })
     occupants[1] = {}
     assert(P.restore({}))
     check(P.pendingRestoreStatus(id) == "waiting_environment" and not G.byId(id), "occupied exact post stays pending")
+    check(P.hasBlockedPatient(), "waiting describes the obstruction regardless of leg recovery")
     occupants[1] = nil
     SC_TEST_CLOCK = SC_TEST_CLOCK + SC.Config.get("restoreIntervalMs") + 1
     P.restorePulse({})
     local restored = G.byId(id)
     check(restored and not P.isPending(id) and restored.state.order.current == "stay", "patient restored at post")
+    check(not P.hasBlockedPatient(), "no return notice for a live patient")
     return restored
 end
+local function savedCare(relief)
+    return { owner = "qa.home", key = "partner", id = id, part = "LowerLeg_R",
+        lastMeal = { fullType = "Base.Crisps", interrupted = false, hungerRelief = relief, worldAgeHours = 2 },
+        lastBandage = { kind = "bandage", state = "completed", by = "companion", helperId = "sc-other",
+            fullType = "Base.Bandage", worldAgeHours = 1 } }
+end
+plain.source, plain.key, plain.patientCare = "qa.home", "partner", savedCare(0.25)
 local revived = reload(plain)
+check(revived.patientCare and revived.patientCare.lastMeal.hungerRelief == 0.25
+    and revived.patientCare.lastBandage.helperId == "sc-other", "care survives a blocked return")
+do
+    local old = revived.patientCare
+    local fresh = assert(P.captureRecord(revived))
+    check(fresh.patientCare and fresh.patientCare.lastMeal ~= old.lastMeal and old ~= plain.patientCare
+        and fresh.patientCare.lastMeal.hungerRelief == 0.25, "chart detached on capture")
+    for field, invalid in pairs({ owner = "qa.other", key = "other", id = "sc-other", part = "LowerLeg_L" }) do
+        fresh.patientCare = savedCare(0.25)
+        fresh.patientCare[field] = invalid
+        local clean = assert(P._validateRecordForTests(id, fresh))
+        check(not clean.patientCare, "wrong care " .. field .. " dropped safely")
+    end
+    fresh.patientCare = savedCare(-1)
+    fresh.patientCare.lastBandage.helperId = id
+    fresh.patientCare.fake = function() end
+    local data = assert(P._validateRecordForTests(id, fresh)).patientCare
+    check(data and not data.fake and not data.lastMeal and not data.lastBandage, "discard stray or impossible facts")
+end
 check(revived.rescueLeg == "right" and R.mobility(revived.actor) == "down"
     and revived.actor:getBodyDamage().LowerLeg_R.time == 12.25, "exact injury survives replacement")
 
@@ -240,6 +287,13 @@ local function staged(change, expectFailure)
     end
     check(changed and status == "complete", "interleaved save completed: " .. tostring(document))
     return document.companions[id], job
+end
+do
+    local result, proof = staged(function() revived.patientCare = savedCare(0.1) end)
+    check(proof.restartAttempts > 0 and result.patientCare.lastMeal.hungerRelief == 0.1,
+        "recapture care changed before publishing a scheduled save")
+    revived.source, revived.key, revived.patientCare = nil, nil, nil
+    plain.source, plain.key, plain.patientCare = nil, nil, nil
 end
 local moving = { x = 116, y = 202, z = 1 }
 R.savePosition = function() return moving end
@@ -295,12 +349,37 @@ do
             and not status.firstAttemptAt and status.failureClass == "transient" and not G.byId(id)
             and not status.hasSpawnTicket and not status.quarantinedAt
             and string.find(status.reason, "resting position no longer clear", 1, true), issue)
+        check(P.hasBlockedPatient(), "Status explains " .. issue)
     end
     local function pulse()
         SC_TEST_CLOCK = SC_TEST_CLOCK + SC.Config.get("restoreIntervalMs") + 1
         P.restorePulse({})
     end
     waiting("glass blocks the first activation")
+    local retryAt = P.pendingSnapshot()[id].nextAt
+    local old = SC.Handover
+    SC.Handover = { retired = function(key, readOnly)
+        assert(key == id and readOnly == true, "Status never creates a handover journal")
+        return true
+    end }
+    check(not P.hasBlockedPatient(), "a successor is no longer a pending companion")
+    SC.Handover = old
+    local duplicate = patient()
+    local active = assert(G.register(duplicate, { id = id, recruited = true }))
+    check(not P.hasBlockedPatient(), "a registry owner suppresses the pending notice")
+    active.runtime.inactive = true
+    check(not P.hasBlockedPatient(), "a registry owner awaiting cleanup still suppresses the notice")
+    G.unregister(duplicate)
+    check(P.hasBlockedPatient() and P.pendingSnapshot()[id].nextAt == retryAt,
+        "checking Status leaves the next attempt unchanged")
+    local cell = getCell
+    getCell = nothing
+    pulse()
+    check(P.pendingRestoreStatus(id) == "waiting_environment" and not P.hasBlockedPatient(),
+        "an unloaded place is not a known obstruction")
+    getCell = cell
+    pulse()
+    waiting("the blocked square is loaded again")
     local savedOk, resaved = P.save({})
     check(savedOk and resaved.companions[id].position.x == 101.625 and not resaved.factionActors[id]
         and #resaved.companions[id].inventory.roots == 0, "blocked raw row survives immediate resave")
@@ -325,11 +404,21 @@ do
         waiting("a late resting collision remains transient")
     end
     check(starts == count + SC.Config.get("restoreMaximumAttempts") + 1, "late denial rechecked each interval")
+    local spawn, poll = SC.Actor.spawn, SC.Actor.pollSpawn
+    SC.Actor.spawn = function() return nil, "spawn_pending", {} end
+    pulse()
+    check(P.pendingRestoreStatus(id) == "spawn_pending" and not P.hasBlockedPatient(), "no notice during a native spawn")
+    SC.Actor.pollSpawn = function() return nil, "provider is unavailable" end
+    pulse()
+    check(P.pendingRestoreStatus(id) == "waiting_environment" and not P.hasBlockedPatient(),
+        "ordinary provider delays show no blocked spot")
+    SC.Actor.spawn, SC.Actor.pollSpawn = spawn, poll
     late = false
     count = starts
     pulse()
     pulse()
     revived = G.byId(id)
+    check(not P.hasBlockedPatient(), "the notice clears after the actual recovery")
     check(revived and not P.isPending(id) and starts == count + 1 and R.mobility(revived.actor) == "assisted"
         and revived.actor:getX() == 101.625 and revived.actor:getY() == 202.375
         and revived.actor:getBodyDamage().LowerLeg_R.time == 12, "one exact restoration after safe clearance")
@@ -422,6 +511,7 @@ local function rejected(change, label)
     SC_TEST_SET_WORLD_STORE({ document = copy })
     assert(P.restore({}))
     check(P.pendingRestoreStatus(id) == "quarantined" and not G.byId(id) and not P.retry(id), label)
+    check(not P.hasBlockedPatient(), "no return notice for a quarantined record")
 end
 rejected(function(r) r.order.anchor.y = r.position.y + 1 end, "wrong post")
 rejected(function(r) r.order.current = "stay" end, "wrong order")
@@ -439,6 +529,7 @@ SC_TEST_SET_WORLD_STORE({ document = doc })
 occupants[1] = {}
 assert(P.restore({}))
 check(P.pendingRestoreStatus(id) == "waiting_environment" and not G.byId(id), "resident waits for landing")
+check(not P.hasBlockedPatient(), "a waiting faction resident stays out of companion Status")
 occupants[1] = nil
 SC_TEST_CLOCK = SC_TEST_CLOCK + SC.Config.get("restoreIntervalMs") + 1
 P.restorePulse({})

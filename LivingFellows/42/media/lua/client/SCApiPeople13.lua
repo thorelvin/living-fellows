@@ -171,6 +171,10 @@ function People.get(record, id)
     if person and person.recruited and person.source == record.id and person.x ~= nil then
         local read, injury = pcall(startingInjury, record.id, id)
         if read then person.injury = injury end
+        if SC.PatientCare then
+            local ok, care = pcall(SC.PatientCare.read, record.id, id)
+            if ok then person.care = care end
+        end
     end
     return person
 end

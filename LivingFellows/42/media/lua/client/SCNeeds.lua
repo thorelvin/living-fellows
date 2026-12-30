@@ -1057,7 +1057,7 @@ local function firstInventoryItem(actor, key, predicate, classify)
         return item, pending, scan.extra
     end
     local budget = 256
-    local clock=classify and SC.Performance and SC.Performance.preciseNowMs
+    local clock=(classify or key=="restingFood") and SC.Performance and SC.Performance.preciseNowMs
     local deadline=clock and clock()+0.75
     if clock and SC.Performance.remainingBudgetMs then
         local remaining=SC.Performance.remainingBudgetMs()
@@ -1140,7 +1140,7 @@ local function nativeNeedsActive(actor, state)
     return false
 end
 
-local function eat(actor, item, hunger)
+local function eat(actor, item, hunger, restingMeal)
     local change, changeOk = U().call(item, "getHungerChange")
     local reduction = changeOk and math.abs(tonumber(change) or 0) or 0
     if reduction <= 0 then return false, "food_has_no_hunger_reduction" end
@@ -1150,8 +1150,70 @@ local function eat(actor, item, hunger)
         action = "eat_food",
         item = item,
         percentage = percentage,
+        restingMeal = restingMeal,
         transactional = true,
     })
+end
+
+-- A helper can hold the patient while the action is on the helper's queue.
+-- First aid queued in the health panel can also outlive the panel itself.
+local function beingTreated(actor)
+    local medical = SC.Medical
+    return medical and (medical.treatmentHolder and medical.treatmentHolder(actor) ~= nil
+        or medical.playerSelfCareActive and medical.playerSelfCareActive(actor))
+end
+
+-- A posted patient may eat a ready meal already in their inventory. Never
+-- enter the normal supply, tin, water or travel paths from this decision.
+function Needs.interruptRestMeal(actor)
+    local state = states[actor]
+    local meal = state and state.restingMeal
+    if meal and SC.NativeActions.cancelNeeds(actor, "resting_meal_interrupted", meal) then
+        state.restingMeal = nil
+    end
+end
+
+function Needs.restingMeal(actor, runtime, needs, snapshot, medical, commands)
+    local state = stateFor(actor, runtime)
+    if not snapshot.valid or (snapshot.immediateCount or 0) > 0 or (snapshot.pressure or 0) >= 1.5
+        or (snapshot.closeThreatCount or 0) > 0 or (snapshot.threatCount or 0) > 0
+        or snapshot.humanThreat and snapshot.humanThreat.visible
+        or medical.needsBandage or (medical.bleedingCount or 0) > 0
+        or state.restingMeal and beingTreated(actor) then
+        Needs.interruptRestMeal(actor)
+        return
+    end
+    if not needs or needs.active then return end
+    state.restingMeal = nil
+    local now = U().nowMs()
+    if not needs.hungry or commands.order ~= "stay" or not commands.recruited
+        or now < (state.nextRestMealAt or 0) then return end
+    state.nextRestMealAt = now + 2000
+    local entry, serial = SC.Registry.byId(U().idOf(actor)), commands.commandSerial
+    if not entry or not SC.Rescue.fullRecruit(entry) or not SC.Commands.patientAtRest(actor, entry) then return end
+    if beingTreated(actor) then return end
+    local food = carriedFoodFor(actor, false, state.foodRejected, now)
+    local function ready(item)
+        return food(item) and not U().call(item, "getRequireInHandOrInventory")
+            and not U().call(item, "isTaintedWater")
+    end
+    local item, pending = firstInventoryItem(actor, "restingFood", ready)
+    if pending then state.nextRestMealAt = now + 250 end
+    if not item then return end
+    local meal = {}
+    meal.valid = function(candidate)
+        local live = SC.Commands.peekExisting(actor)
+        return candidate == item and state.restingMeal == meal and live and live.commandSerial == serial
+            and SC.Rescue.fullRecruit(entry) and SC.Commands.patientAtRest(actor, entry)
+            and not beingTreated(actor) and ready(item)
+    end
+    meal.consumed = function(name, relief, interrupted)
+        if SC.PatientCare and SC.PatientCare.meal then
+            SC.Call.checked("needs", "patient-meal", SC.PatientCare.meal, actor, name, relief, interrupted)
+        end
+    end
+    state.restingMeal = meal
+    if not eat(actor, item, needs.hunger, meal) then state.restingMeal = nil end
 end
 
 local function drinkItem(actor, item, thirst)

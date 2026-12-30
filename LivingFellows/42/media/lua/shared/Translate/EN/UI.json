@@ -2960,6 +2960,7 @@
     "UI_SC_Rescue_Carrying": "Being carried",
     "UI_SC_Rescue_Helping": "Walking with support",
     "UI_SC_Rescue_OnHold": "On hold",
+    "UI_SC_Rescue_ReturnBlocked": "A companion is waiting to return. Check their resting spot for hazards or obstacles.",
     "UI_SC_Rescue_Rest": "Catch your breath before helping them move.",
     "UI_SC_Rescue_Load": "Lighten your load before helping them move.",
     "UI_SC_Rescue_Pause": "You need a break. Stop on clear, level ground.",

@@ -198,7 +198,12 @@ local helperQueue = ISTimedActionQueue.getTimedActionQueue(helper)
 local unrelatedHelperAction = {}
 helperQueue.queue[2] = unrelatedHelperAction
 function helperQueue:onCompleted() self.current = self.queue[1] end
-check(native.cancelFirstAid(helper, action, "test_cancelled"), "exact owned action cancels")
+local observedCancel
+action.SC_onFirstAidCancelled = function(self)
+    observedCancel = self == action and self.item == clean and inventory:contains(clean)
+end
+check(native.cancelFirstAid(helper, action, "test_cancelled") and observedCancel,
+    "exact owned action announces cancellation before the supply is returned")
 check(helperQueue.current == unrelatedHelperAction and helperQueue.queue[1] == unrelatedHelperAction
     and bag:contains(clean) and not action:complete() and stockEffects == 2,
     "cancellation preserves foreign doctor's work, restores exactly the nested input and seals the old callback")

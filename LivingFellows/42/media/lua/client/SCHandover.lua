@@ -47,7 +47,15 @@ local function token(store)
     store.serial=(tonumber(store.serial) or 0)+1
     return 'lf-handover-'..string.format('%.0f',getTimestampMs())..'-'..tostring(ZombRand(1000000000))..'-'..store.serial
 end
-function H.retired(id)
+function H.retired(id,readOnly)
+    if readOnly then
+        -- A status query must never create or initialize a world journal.
+        if not ModData or type(ModData.get)~='function' then return nil end
+        local saved=ModData.get(H.KEY)
+        if not saved then return false end
+        if saved.schema~=1 or type(saved.retired)~='table' then return nil end
+        return saved.retired[id]~=nil
+    end
     local store=journal()
     return store and store.retired[id]~=nil or false
 end

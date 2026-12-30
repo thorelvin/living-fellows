@@ -6,4 +6,5 @@ public final class WornItems {
     public int size() { return 0; }
     public WornItem get(int index) { return null; }
     public void clear() {}
+    public boolean contains(zombie.inventory.InventoryItem item) { return false; }
 }

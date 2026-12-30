@@ -1,6 +1,10 @@
 -- SPDX-License-Identifier: MIT
 local F,SC=SC_HANDOVER_TEST,LivingFellows
 local H=SC.Handover
+assert(H.retired('Mara',true)==false and F.world[H.KEY]==nil,'a status check creates no handover journal')
+F.world[H.KEY]={}
+assert(H.retired('Mara',true)==nil and F.world[H.KEY].schema==nil,'a status check leaves an empty journal untouched')
+F.world[H.KEY]=nil
 local a=F.recruit('Mara');F.recruit('Ben')
 a.car=F.car;F.car.passenger=a
 assert(H.begin(F.primary)==false,'living player cannot switch')
@@ -22,6 +26,7 @@ F.saveFail=false;F.admitFail=true
 local okay=pcall(H.chooseCompanion,'Mara')
 assert(not okay and H.pendingReceipt().phase=='committing','native admission failure retains durable ownership')
 assert(F.records.Mara==nil and H.retired('Mara'),'committed source is retired once')
+assert(H.retired('Mara',true) and H.retired('Ben',true)==false,'status excludes only the retired successor')
 local durable,removed
 for i,v in ipairs(F.log) do if v=='durable:committing' then durable=i end;if v=='remove:Mara' then removed=i;break end end
 assert(durable and removed and durable<removed,'durable transfer receipt precedes source removal')

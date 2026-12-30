@@ -291,6 +291,7 @@ require "SCWorkVoiceLines"
 require "SCWorkVoice"
 require "SCGestures"
 require "SCRescue"
+require "SCPatientCare"
 require "SCRescueOffers"
 require "SCDecision"
 require "SCCompanionControl"
@@ -542,6 +543,8 @@ local contractDefinitions = {
         install = "install", remove = "remove", state = "isInstalled" },
     { name = "base visuals", owner = function() return SC.BaseVisuals end,
         install = "install", remove = "remove", state = "isInstalled" },
+    { name = "patient care", owner = function() return SC.PatientCare end,
+        install = "install", remove = "remove", state = "isInstalled" },
     { name = "camp trapping XP", owner = function() return SC.TrappingXP end,
         install = "install", remove = "remove", state = "isInstalled" },
     { name = "diary context menu", owner = function() return SC.DiaryUI end,
@@ -666,6 +669,7 @@ end
 local function onGameStart()
     -- The native trap system may load after the first bootstrap in some contexts.
     SC.TrappingXP.install()
+    SC.PatientCare.install()
     if SC.BugReportUI then
         local attached, reason = pcall(SC.BugReportUI.install, MainScreen and MainScreen.instance)
         if not attached then SC.Diagnostics.report("bug-report", nil, "could not attach pause-menu form", reason) end

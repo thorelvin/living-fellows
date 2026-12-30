@@ -65,6 +65,7 @@ client/SCPathSearch.lua	core	Movement and navigation
 client/SCPerceptionScan.lua	core	Perception services
 client/SCPerformance.lua	core	Runtime services
 client/SCPersistence.lua	composition	Wires framework and feature modules
+client/SCPatientCare.lua	feature	Observed care of a named recruit with a leg injury
 client/SCRescue.lua	feature	Care and movement of a companion with an injured leg
 client/SCRuntime.lua	composition	Wires framework and feature modules
 client/SCScheduler.lua	core	Runtime services

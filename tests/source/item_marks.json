@@ -3206,5 +3206,8 @@
   },
   "SC_WorldV1": {
     "kind": "not_item"
+  },
+  "SC_onFirstAidCancelled": {
+    "kind": "not_item"
   }
 }

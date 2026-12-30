@@ -3986,7 +3986,7 @@ local function transitionFactionMembership(actor, specification, player)
         pcall(SC.BaseLife.setDuty, id, false)
     end
     if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-        SC.Call.checked("commands", "faction-transition-downtime",
+        SC.Call.checkedUnless("commands", "faction-transition-downtime", false,
             SC.Downtime.cancel, actor, "faction_transition")
     end
     if SC.Decision and type(SC.Decision.cancelWork) == "function" then

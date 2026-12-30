@@ -1844,6 +1844,7 @@ local Descriptor = {
             added = "1.0",
             fields = {
                 recruited = "boolean",
+                care = "optional table for the add-on that owns this named companion under care. Read part (LowerLeg_L or LowerLeg_R) and current booleans fractured, bandaged, bleeding and splinted. Optional lastAttempt, lastBandage and lastSplint report kind (bandage or splint), state (completed or cancelled), by (player, self or companion), helperId for another companion, fullType and worldAgeHours. Optional lastMeal gives fullType, hungerRelief, interrupted and worldAgeHours.",
                 injury = "optional table for the add-on that owns this named companion while a lower leg fracture under care can be read. Read part (LowerLeg_L or LowerLeg_R), fractureTime (positive number), splinted (boolean), splintFactor (nonnegative number) and mobility (down or assisted).",
             },
             detail = "The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role. A recruited person can include the relationship block. A neutral person has no relationship block.",

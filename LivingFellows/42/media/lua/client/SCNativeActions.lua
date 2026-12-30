@@ -2295,8 +2295,83 @@ local function queueNeedsAction(actor, kind, timedAction, item, originalContaine
     return true, kind .. "_timed_action_started"
 end
 
+-- Only the resting patient's own instance gets a consumption witness. The
+-- stock callbacks decide the bite size, including a partial bite on stop.
+local function startRestingMeal(actor, intent)
+    local carried, stock = SC.NativeCarriedActions, ISEatFoodAction
+    local meal, item = intent.restingMeal, intent.item
+    if activeNeeds[actor] or not carried or type(stock) ~= "table"
+        or type(meal) ~= "table" or type(meal.valid) ~= "function" or not meal.valid(item) then
+        return false, "resting_meal_unavailable"
+    end
+    local _, inventory = invoke(actor, "getInventory")
+    local record = { actor = actor, inventory = inventory, staged = {}, kind = "eat",
+        item = item, restingMeal = meal, startedAt = nowMs() }
+    local queue = carried.queue(record)
+    if not queue or queue.current or type(queue.queue) ~= "table" or #queue.queue > 0 then
+        return false, "resting_meal_queue_busy"
+    end
+    if not carried.stage(record, item) then return false, "resting_meal_item_changed" end
+    local function failed(reason)
+        if not carried.restore(record) then activeNeeds[actor] = record end
+        return false, reason
+    end
+    local made, action = pcall(stock.new, stock, actor, item, intent.percentage)
+    if not made or not action or type(action.complete) ~= "function"
+        or type(action.serverStop) ~= "function" or type(action.isValid) ~= "function" then
+        return failed("resting_meal_unavailable")
+    end
+    local valid, complete, partial = action.isValid, action.complete, action.serverStop
+    action.isValid = function(self)
+        return self == action and self.character == actor and self.item == item
+            and not record.settled and meal.valid(item) and valid(self) == true
+    end
+    local function consume(self, interrupted)
+        if activeNeeds[actor] ~= record or not action.isValid(self)
+            or not carried.rootOwns(record, item) then return false end
+        if interrupted then
+            local _, delta = invoke(self, "getJobDelta")
+            if not (type(delta) == "number" and delta > 0 and delta <= 1) then return false end
+        end
+        record.settled = true
+        local hunger = SC.GameplayUtil.characterStatValue
+        local before = hunger(actor, "HUNGER")
+        local _, amount = invoke(item, "getHungChange")
+        local _, name = invoke(item, "getFullType")
+        local called, result = pcall(interrupted and partial or complete, self)
+        local after = hunger(actor, "HUNGER")
+        if before and after and after < before then
+            local lost = carried.consumed(record, item)
+            if not lost and carried.rootOwns(record, item) then
+                local _, left = invoke(item, "getHungChange")
+                lost = amount and left and math.abs(left) < math.abs(amount)
+            end
+            if lost then meal.consumed(name, before - after, interrupted) end
+        end
+        return called and result ~= false
+    end
+    action.complete = function(self) return consume(self, false) end
+    action.serverStop = function(self) return consume(self, true) end
+    action.stop = function(self)
+        if self ~= action or record.stopped or activeNeeds[actor] ~= record then return end
+        record.stopped = true
+        -- Vanilla stop would reset the queue, including a later unrelated action.
+        if not record.settled and self.action then consume(self, true) end
+        for _, sound in ipairs({ self.eatAudio or 0, self.scrapeSound or 0 }) do
+            if sound ~= 0 then invoke(actor, "stopOrTriggerSound", sound) end
+        end
+        invoke(item, "setJobDelta", 0)
+        carried.stopQueueAction(record, self)
+    end
+    local queued, why = carried.enqueue(record, action)
+    if not queued then return failed(why) end
+    activeNeeds[actor] = record
+    return true, "eat_timed_action_started"
+end
+
 local function startNeedsAction(actor, action, intent, provider)
     if not provider.directNative then return false, "direct native needs actions are unavailable" end
+    if action == "eat_food" and intent.restingMeal then return startRestingMeal(actor, intent) end
     local item = intent.item
     local originalContainer
     if item ~= nil then
@@ -4815,7 +4890,7 @@ function actions.finishNeeds(actor)
     if not record then return true, "no_tracked_needs_action" end
     if trackedActionIsActive(actor, record) then return false, "needs_action_still_active" end
     local restored, reason
-    if record.meal then restored, reason = SC.NativeCarriedActions.restore(record)
+    if record.meal or record.restingMeal then restored, reason = SC.NativeCarriedActions.restore(record)
     else restored, reason = restoreNeedsItem(actor, record) end
     if restored then
         activeNeeds[actor] = nil
@@ -4828,10 +4903,14 @@ function actions.finishNeeds(actor)
     return restored, reason
 end
 
-function actions.cancelNeeds(actor, reason)
+function actions.cancelNeeds(actor, reason, expected)
     local record = actor and activeNeeds[actor] or nil
+    if expected and record and record.restingMeal ~= expected then return true end
     if not record then return true, reason or "no_tracked_needs_action" end
     if record.meal then record.meal.cancelled = true end
+    if record.restingMeal and trackedActionIsActive(actor, record) then
+        record.timedAction:stop()
+    end
     if trackedActionIsActive(actor, record) then
         -- Clearing the actor's whole queue also removes whatever a vanilla or
         -- third-party action had queued behind this one, and putting our own
@@ -4852,7 +4931,7 @@ function actions.cancelNeeds(actor, reason)
         end
     end
     local restored, restoreReason
-    if record.meal then restored, restoreReason = SC.NativeCarriedActions.restore(record)
+    if record.meal or record.restingMeal then restored, restoreReason = SC.NativeCarriedActions.restore(record)
     else restored, restoreReason = restoreNeedsItem(actor, record) end
     if not restored then return false, restoreReason end
     if record.meal then record.meal.finished = false end
@@ -5282,7 +5361,8 @@ function Dispatch.visual(actor, action, urgent, intent)
     return true
 end
 
-function Dispatch.seating(actor, action)
+function Dispatch.seating(actor, action, intent)
+    if action == "eat_food" and intent.restingMeal then return true end
     -- Reading, light repair and crafting may continue while seated. Every
     -- movement, combat, rescue, construction, window and vehicle action must
     -- first leave furniture or the engine can retain a seated animation/state.
@@ -5512,7 +5592,7 @@ function Dispatch.install()
         if handled ~= nil then return handled, outcome end
         allowed, reason = visual(actor, action, urgent, intent)
         if not allowed then return false, reason end
-        allowed, reason = seating(actor, action)
+        allowed, reason = seating(actor, action, intent)
         if not allowed then return false, reason end
 
         local route = route(action, intent)

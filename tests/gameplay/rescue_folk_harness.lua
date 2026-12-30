@@ -221,9 +221,27 @@ local function ask(forced)
     local accepted, reason = Trial.ask(faction, player, forced)
     check(accepted, reason)
 end
-local function begin(forced)
+local function begin(forced, refusal)
+    local old, output = SC.Downtime, print
+    local calls, warning = 0, nil
+    SC.Downtime = { cancel = function(actor, reason)
+        if actor == patient and reason == "faction_transition" then calls = calls + 1 end
+        return false, refusal
+    end }
+    print = function(message)
+        if string.find(tostring(message), "commands faction-transition-downtime", 1, true) then
+            warning = message
+        else output(message) end
+    end
     local accepted, reason = Trial.startTrial(faction, player, forced)
+    SC.Downtime, print = old, output
     check(accepted, reason)
+    check(calls == 1, "downtime cancellation uses the transferring patient")
+    if refusal then
+        check(warning and string.find(warning, refusal, 1, true), "report a refused downtime cancellation")
+    else
+        check(not warning, "no cleanup warning for absent downtime")
+    end
     check(H.trial(entry) and not H.joined(entry, patient) and settled(true) and not H.patient(entry, patient),
         "trial holds the same point")
 end
@@ -245,7 +263,7 @@ check(Trial.returnNow(faction, player, false) and H.patient(entry, patient) and 
 -- Skip only the cooldown so the second voluntary trial can be checked here.
 group.recruitment.cooldownUntilHour = 0
 ask(false)
-begin(false)
+begin(false, "downtime_cancel_rejected")
 local complete = F.completeMemberRecruitment
 F.completeMemberRecruitment = function() return false, "refused" end
 check(not Trial.decide(faction, player, "join", true) and settled(true) and H.trial(entry)

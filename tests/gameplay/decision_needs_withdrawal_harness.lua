@@ -660,6 +660,212 @@ do
     nativeTraversal.ladderSafety = ladderSafety
 end
 
+-- Keep the actual decision, bounded food search, dispatcher and exact queue
+-- cancellation. Only the native Eat callbacks and the seated post are faked.
+do
+    local original = ISEatFoodAction
+    local function patient()
+        local c = setup(false, false)
+        c.commands.order = "stay"
+        c.entry = { actor = c.actor, recruited = true, rescueLeg = "left" }
+        function c.actor:isSitOnGround() return true end
+        function c.actor:setVariable(key) if key == "forceGetUp" then c.getUp = true end end
+        c:set("Registry.byId", c.entry)
+        c:set("Rescue.blocksMovement", true)
+        c:set("Rescue.mobility", "down")
+        c:set("Rescue.fullRecruit", true)
+        c:set("Commands.patientAtRest", true)
+        c.bin.items, c.bag.items = {}, { c.item }
+        c.item.left, c.item.container = -0.15, c.bag
+        function c.item:getHungChange() return self.left end
+        function c.item:getContainer() return self.container end
+        function c.item:getRequireInHandOrInventory() return nil end
+        c.receipts, c.moves, c.bites = {}, 0, 0
+        c:spy("PatientCare.meal", function(actor, name, relief, interrupted)
+            c.receipts[#c.receipts + 1] = { actor, name, relief, interrupted }
+        end)
+        c:spy("GameplayUtil.move", function(actor, mode, intent)
+            c.moves = c.moves + 1
+            assert(intent.action == "eat_food" and intent.item == c.item)
+            return native.dispatch(actor, mode, intent, { directNative = true })
+        end)
+        local function bite(self, partial)
+            c.bites = c.bites + 1
+            if c.noBite then return true end
+            if not c.noRelief then c.stats.HUNGER = c.stats.HUNGER - (partial and 0.05 or 0.15) end
+            if c.noLoss then return true end
+            if partial then self.item.left = -0.10
+            else c.bag.items, self.item.container = {}, c.transfer end
+            return true
+        end
+        ISEatFoodAction = { new = function(_, actor, item, percentage)
+            assert(actor == c.actor and item == c.item and percentage == 1)
+            local action = ISBaseTimedAction:new(actor)
+            action.item = item
+            function action:isValid() return c.bag:contains(self.item) end
+            function action:getJobDelta() return c.progress or 0.25 end
+            function action:complete() return bite(self, false) end
+            function action:serverStop() return bite(self, true) end
+            return action
+        end }
+        function c:beginMeal()
+            self:step()
+            local active, kind = native.needsStatus(self.actor)
+            assert(active and kind == "eat" and self.queue.current.item == self.item, "no seated stock meal")
+            assert(not self.getUp and self.commands.order == "stay" and self.state.currentKey == "resting_patient"
+                and not self.transfers and self.moves == 1 and self.bites == 0 and #self.receipts == 0,
+                "handoff or start counted as consumption")
+            return self.queue.current
+        end
+        return c
+    end
+
+    case("patient full bite", function()
+        local c = patient()
+        local action = c:beginMeal()
+        c:step()
+        assert(c.moves == 1 and c.queue.current == action, "duplicate seated meal")
+        assert(action:complete())
+        local row = c.receipts[1]
+        assert(row and row[1] == c.actor and row[2] == "Base.Crisps"
+            and math.abs(row[3] - 0.15) < 0.0001 and row[4] == false, "missing full meal receipt")
+        action:complete()
+        action:stop()
+        assert(c.bites == 1 and #c.receipts == 1, "repeated full meal")
+    end)
+    case("patient partial bite", function()
+        local c = patient()
+        local action = c:beginMeal()
+        local later = {}
+        c.queue.queue[2] = later
+        assert(native.cancelNeeds(c.actor, "test"))
+        assert(c.queue.queue[2] == later and action.forcedStop, "other queued action lost")
+        local row = c.receipts[1]
+        assert(row and row[4] == true and math.abs(row[3] - 0.05) < 0.0001
+            and c.bag:contains(c.item), "missing partial meal receipt")
+        action:stop()
+        action:complete()
+        assert(c.bites == 1 and #c.receipts == 1, "repeated partial bite")
+    end)
+    for _, fault in ipairs({ "noRelief", "noLoss", "transfer", "noBite" }) do
+        case("patient unconfirmed " .. fault, function()
+            local c = patient()
+            local action = c:beginMeal()
+            c[fault] = c.bin
+            if fault == "noBite" then action:stop() else action:complete() end
+            assert(#c.receipts == 0 and c.bites == 1, "unverified consumption counted")
+        end)
+    end
+    for _, fault in ipairs({ "notCarried", "unsafe", "spice", "tool", "notHungry",
+        "trial", "notResting", "wrongOrder", "threat", "pressure", "bleeding", "otherAction" }) do
+        case("patient refusal " .. fault, function()
+            local c = patient()
+            local foreign = {}
+            if fault == "notCarried" then c.bag.items, c.bin.items, c.item.container = {}, { c.item }, c.bin
+            elseif fault == "unsafe" then function c.item:isRotten() return true end
+            elseif fault == "spice" then function c.item:isSpice() return true end
+            elseif fault == "tool" then function c.item:getRequireInHandOrInventory() return {} end
+            elseif fault == "notHungry" then c.stats.HUNGER = 0.30
+            elseif fault == "trial" then c:set("Rescue.fullRecruit", false)
+            elseif fault == "notResting" then c:set("Commands.patientAtRest", false)
+            elseif fault == "wrongOrder" then c.commands.order = "follow"
+            elseif fault == "threat" then c.snapshot.immediateCount = 1
+            elseif fault == "pressure" then c.snapshot.pressure = 1.5
+            elseif fault == "bleeding" then c.assessment.bleedingCount = 1
+            elseif fault == "otherAction" then c.queue.current, c.queue.queue[1] = foreign, foreign end
+            c:step()
+            assert(not c.pickups and not c.transfers and #c.receipts == 0
+                and (fault == "otherAction" and c.queue.current == foreign or c.moves == 0),
+                "unsafe or unavailable food dispatched")
+        end)
+    end
+    for _, fault in ipairs({ "order", "post", "poison", "token" }) do
+        case("patient changed " .. fault, function()
+            local c = patient()
+            local action = c:beginMeal()
+            if fault == "order" then c.commands.commandSerial = 2
+            elseif fault == "post" then c:set("Commands.patientAtRest", false)
+            elseif fault == "poison" then function c.item:getPoisonPower() return 40 end
+            elseif fault == "token" then action.item = supplyItem(false) end
+            action:complete()
+            action:stop()
+            assert(c.bites == 0 and #c.receipts == 0, "changed meal still consumed")
+        end)
+    end
+    case("patient medical panel before first bite", function()
+        local c = patient()
+        local action = c:beginMeal()
+        c.progress = 0
+        c:set("MedicalUI.current", { actor = c.actor })
+        c:step()
+        assert(action.forcedStop and not c.queue.current and c.bites == 0 and #c.receipts == 0,
+            "medical panel did not cancel an unstarted meal cleanly")
+    end)
+    case("patient replacement activity", function()
+        local c = patient()
+        local action = c:beginMeal()
+        c.queue:removeFromQueue(action)
+        assert(native.finishNeeds(c.actor))
+        local other = ISBaseTimedAction:new(c.actor)
+        ISTimedActionQueue.add(other)
+        assert(native._trackNeedsForTests(c.actor, { kind = "eat", timedAction = other }))
+        c.assessment.bleedingCount = 1
+        c:step()
+        action:complete()
+        action:stop()
+        assert(c.queue.current == other and not other.forcedStop and not action.forcedStop
+            and c.bites == 0, "old meal interrupted a replacement")
+    end)
+    case("patient under player care", function()
+        local c = patient()
+        c:set("Medical.treatmentHolder", c.player)
+        c:step()
+        assert(not c.pickups and c.moves == 0 and #c.receipts == 0, "started eating under treatment")
+        c:set("Medical.treatmentHolder", nil)
+        c.current = c.current + 2100
+        c:beginMeal()
+    end)
+    case("patient claimed between meal decisions", function()
+        local c = patient()
+        local action = c:beginMeal()
+        local helper = {}
+        c:set("Medical.treatmentHolder", helper)
+        assert(not action:isValid() and not action:complete(), "meal committed during care")
+        c:step()
+        assert(action.forcedStop and not c.queue.current and c.bites == 0 and #c.receipts == 0
+            and SC.Medical.treatmentHolder(c.actor) == helper, "meal failed to yield to doctor")
+    end)
+    case("panel closed while first aid remains queued", function()
+        local c = patient()
+        local target = c.actor
+        c:spy("Medical.playerSelfCareActive", function(actor) return target == actor end)
+        c:step()
+        assert(c.moves == 0 and c.bites == 0, "ate while first aid was queued")
+        target = c.player
+        c.current = c.current + 2100
+        local action = c:beginMeal()
+        target = c.actor
+        assert(not action:isValid() and not action:complete(), "ate after player targeted patient")
+        c:step()
+        assert(action.forcedStop and not c.queue.current and c.bites == 0 and #c.receipts == 0,
+            "partial meal during player first aid")
+    end)
+    case("patient interruption and retry", function()
+        local c = patient()
+        local action = c:beginMeal()
+        c.noBite, c.snapshot.immediateCount = true, 1
+        c:step()
+        assert(action.forcedStop and not c.queue.current and #c.receipts == 0, "threat did not interrupt")
+        c.noBite, c.snapshot.immediateCount = false, 0
+        c:step()
+        assert(not c.queue.current, "same tick meal retry")
+        c.current = c.current + 2100
+        c:step()
+        assert(c.queue.current and c.queue.current ~= action, "interrupted meal was not retried")
+    end)
+    ISEatFoodAction = original
+end
+
 assert(SC_TEST_DECISION_LOOP_RESTORE)()
 assert(#failures == 0, table.concat(failures, "\n"))
 SC_TEST_REPORT = "DECISION_NEEDS_WITHDRAWAL cases=" .. cases

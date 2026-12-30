@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.506 - Care while resting
+
+Bridge protocol 42.22-isocompanion-44.
+
+- Injured companions can eat safe food from their own inventory while they rest.
+- A newly bandaged companion can no longer receive two identical wraps from the same treatment.
+- Status explains when a hazard or obstruction keeps a companion from returning to their resting spot.
+- Story authors can check who treated a leg injury, whether the action finished and what the person actually ate.
+
 ## 0.27.505 - Carrying someone downstairs
 
 Bridge protocol 42.22-isocompanion-43.

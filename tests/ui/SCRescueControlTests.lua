@@ -272,5 +272,51 @@ else
     equal(UI.commandAvailability(row, "follow"), true, "ordinary follow restored")
     SC.Rescue = nil
     render(0)
+
+    -- Exercise scheduled Status refresh with unchanged membership. A pending
+    -- patient is a notice, never an extra selectable roster entry.
+    local saved, blocked = SC.Persistence, false
+    SC.Persistence = { hasBlockedPatient = function() return blocked end }
+    local roster = ISScrollingListBox:new(0, 0, 160, 300)
+    roster.items = {}
+    function roster:clear() self.items = {} end
+    function roster:addItem(name, member) self.items[#self.items + 1] = { text = name, item = member } end
+    local root = setmetatable({ roster = roster, selectedTab = "status" },
+        { __index = BasePolicyFixture.classes.SCUIRoot })
+    local status = BasePolicyFixture.classes.SCUIDetail:new(0, 0, 220, 300, root)
+    root.detail = status
+    function status:rebuild()
+        self.displayedTab, self.displayedCompanionId = self.tab, root.selectedId
+        self.content, self.infoBindings = ISPanel:new(0, 0, 220, 300), {}
+        self:buildStatus(self.content, root.selectedRow)
+    end
+    local function refresh(waiting, member)
+        blocked, root.preparedRefreshEntries = waiting, { member }
+        root:refreshRoster(nil, nil, true)
+        local shown = {}
+        for _, child in ipairs(status.content.childrenInOrder) do
+            if child.tooltip then shown[child.tooltip] = true end
+        end
+        return shown
+    end
+    local notice = "UI_SC_Info_Message:UI_SC_Rescue_ReturnBlocked"
+    local empty = "UI_SC_Info_Message:UI_SC_NoSelection"
+    check(refresh(false)[empty], "ordinary empty Status")
+    local shown = refresh(true)
+    check(shown[notice] and not shown[empty] and not shown.UI_SC_Talk_Open
+        and #roster.items == 0 and not root.selectedId, "blocked return replaces empty prompt and Talk")
+    local panel = status.content
+    check(refresh(true)[notice] and status.content == panel, "same notice reuses controls")
+    check(refresh(false)[empty], "clear notice even while roster stays empty")
+    local member = { id = "visible", name = "Alex", recruited = true, order = "stay" }
+    shown = refresh(true, member)
+    check(shown[notice] and shown["UI_SC_Info_Name:Alex"] and shown.UI_SC_Talk_Open
+        and #roster.items == 1 and root.selectedId == member.id, "other companion keeps Status and Talk")
+    shown = refresh(false, member)
+    check(not shown[notice] and shown.UI_SC_Talk_Open and root.selectedId == member.id,
+        "notice clears without changing selection")
+    check(refresh(true, member)[notice], "another blocked return while the roster stays unchanged")
+    SC.Persistence = saved
+    check(not refresh(true, member)[notice], "no stale notice without persistence")
 end
 print("SC_RESCUE_CONTROLS_PASS checks="..checks)

@@ -6,4 +6,5 @@ public class ItemContainer {
     public java.util.ArrayList<InventoryItem> getItems() { return null; }
     public boolean canHumanCorpseFit(zombie.characters.IsoGameCharacter actor) { return false; }
     public boolean contains(InventoryItem item) { return false; }
+    public void Remove(InventoryItem item) {}
 }

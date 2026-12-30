@@ -5,7 +5,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-/** Public-signature gate against the installed Project Zomboid 42.22.2 JAR. */
+/** Signature gate against the installed Project Zomboid 42.23.0 JAR. */
 public final class SCNativeApiSignatureTest {
     private SCNativeApiSignatureTest() {}
 
@@ -114,6 +114,35 @@ public final class SCNativeApiSignatureTest {
                 "roadside fire or death bridge signatures changed");
     }
 
+    private static void clothingApi(Class<?> player, Class<?> companion)
+            throws ReflectiveOperationException {
+        Class<?> slot = Class.forName("zombie.scripting.objects.ItemBodyLocation", false,
+                SCNativeApiSignatureTest.class.getClassLoader());
+        Class<?> item = Class.forName("zombie.inventory.InventoryItem");
+        Class<?> bag = Class.forName("zombie.inventory.ItemContainer");
+        Class<?> worn = Class.forName("zombie.characters.WornItems.WornItems");
+        Field bandage = slot.getField("BANDAGE");
+        require(bandage.getType() == slot && Modifier.isStatic(bandage.getModifiers())
+                        && method(item, "isHidden").getReturnType() == boolean.class
+                        && method(item, "getContainer").getReturnType() == bag
+                        && method(item, "getFullType").getReturnType() == String.class
+                        && method(player, "getInventory").getReturnType() == bag
+                        && method(player, "getWornItems").getReturnType() == worn
+                        && method(worn, "contains", item).getReturnType() == boolean.class
+                        && method(bag, "Remove", item).getReturnType() == void.class,
+                "Bandage inventory signatures changed");
+        Method update = declaredMethodInHierarchy(player, "updateBandages");
+        Method wear = method(player, "setWornItem", slot, item, boolean.class);
+        require(update.getReturnType() == void.class && Modifier.isProtected(update.getModifiers())
+                        && !Modifier.isFinal(update.getModifiers()) && !Modifier.isStatic(update.getModifiers())
+                        && companion.getDeclaredMethod("updateBandages").getReturnType() == void.class
+                        && wear.getReturnType() == void.class && !Modifier.isFinal(wear.getModifiers())
+                        && !Modifier.isStatic(wear.getModifiers())
+                        && companion.getDeclaredMethod("setWornItem", slot, item, boolean.class)
+                                .getReturnType() == void.class,
+                "The two bandage hooks must override the stock methods");
+    }
+
     public static void main(String[] args) throws Exception {
         Class<?> player = Class.forName("zombie.characters.IsoPlayer");
         Class<?> character = Class.forName("zombie.characters.IsoGameCharacter");
@@ -173,6 +202,7 @@ public final class SCNativeApiSignatureTest {
         Class<?> companion = Class.forName("livingfellows.bridge.SCNativeCompanion");
         Class<?> bridge = Class.forName("livingfellows.bridge.SCBridge");
         Class<?> square = Class.forName("zombie.iso.IsoGridSquare");
+        clothingApi(player, companion);
         roadsideApi(bridge, companion, character, square, cell, isoObject);
         require(method(square, "getObjects").getReturnType() == java.util.List.class
                         && method(character, "getHitInfoList").getReturnType() == java.util.ArrayList.class,

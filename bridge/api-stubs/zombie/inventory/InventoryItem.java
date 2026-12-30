@@ -20,4 +20,6 @@ public class InventoryItem {
     public int getKeyId() { return -1; }
     public int getMaxAmmo() { return 0; }
     public int getCurrentAmmoCount() { return 0; }
+    public ItemContainer getContainer() { return null; }
+    public boolean isHidden() { return false; }
 }

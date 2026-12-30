@@ -293,4 +293,8 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public float setX(float x) { return x; }
     public float setY(float y) { return y; }
     public float setZ(float z) { return z; }
+    public zombie.inventory.ItemContainer getInventory() { return null; }
+    protected void updateBandages() {}
+    public void setWornItem(zombie.scripting.objects.ItemBodyLocation location,
+            zombie.inventory.InventoryItem item, boolean drop) {}
 }

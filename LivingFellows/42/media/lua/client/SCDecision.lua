@@ -5303,6 +5303,7 @@ function decisionPreamble.medical_panel(ctx)
         if immediate > 0 or (human and human.visible == true) then
             SC.MedicalUI.close("danger")
         else
+            if SC.Needs and SC.Needs.interruptRestMeal then SC.Needs.interruptRestMeal(actor) end
             state.current, state.currentKey = "medical", "player_medical_check"
             state.intent = "receiving_player_medical_check"
             state.lastHandledAt = current
@@ -5311,11 +5312,15 @@ function decisionPreamble.medical_panel(ctx)
     end
 end
 
-function decisionPreamble.resting_patient(ctx)
+function decisionPreamble.resting_patient(ctx, step)
     local rescue = SC.Rescue
     local actor = ctx.actor
     if rescue and rescue.blocksMovement(actor) and rescue.mobility(actor) ~= "independent" then
         local state = ctx.state
+        if SC.Needs and SC.Needs.restingMeal then
+            decisionPreamble.call(ctx, step, "resting-meal", SC.Needs.restingMeal,
+                actor, ctx.runtime, ctx.needs, ctx.snapshot, ctx.assessment, ctx.commands)
+        end
         state.current, state.currentKey = "medical", "resting_patient"
         state.intent = "waiting_for_help"
         state.lastHandledAt = ctx.current

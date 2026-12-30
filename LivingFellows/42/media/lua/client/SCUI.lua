@@ -776,6 +776,11 @@ local function detailRowSignature(row)
         .. stableSignatureValue(row, 4, { count = 160 }, {})
 end
 
+local function blockedReturn()
+    local service = SC.Persistence
+    return service and type(service.hasBlockedPatient) == "function" and service.hasBlockedPatient() == true
+end
+
 -- The common live panels have a stable control tree. Health, distance, action
 -- text and selector values must not tear that tree down (especially while a
 -- combo is open); only branches that add/remove controls are structural.
@@ -806,6 +811,7 @@ local function detailStructureSignature(row, tab)
         local actionFailure = UI.actionFailureText(row and row.actionSummary or nil)
         return stableSignatureValue({
             row = row ~= nil,
+            returnBlocked = blockedReturn(),
             guidance = SC.Guidance and SC.Guidance.signature() or "",
             attention = SC.UIAttention and SC.UIAttention.signature() or "",
             recentProblems = UI._recentProblems == true,
@@ -3900,6 +3906,11 @@ function SCUIDetail:buildStatus(panel, row)
         y = y + 4
     end
     y = self:addSection(panel, y, "UI_SC_Section_Status")
+    if blockedReturn() then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message", UI.text("UI_SC_Rescue_ReturnBlocked"),
+            { wrapWords = true })
+        if not row then return y end
+    end
     local data = row and row.actor and SC.GameplayUtil.modData(row.actor)
     if data and data.LF_LootReturnPending and SC.BaseLife and SC.BaseLife.isInside(row.actor) then
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message", UI.text("UI_SC_Loot_Pending"))

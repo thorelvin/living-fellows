@@ -164,6 +164,169 @@ local holds = current.holds
 local snap = owner.people.get(id)
 check(snap and snap.injury and snap.injury.part == "LowerLeg_R", "owner sees the correct part")
 local part = current.right
+-- The patient's chart is a read-only result of an observed action.
+-- The fixture models stock supply removal and guarded native state changes.
+do
+    local care, actor = SC.PatientCare, current
+    local function read() return owner.people.get(id).care end
+    actor.left.bandaged = no
+    function part:bandaged() return self.dressed == true end
+    function part:bleeding() return self.open == true end
+    function part:getBandageType() return self.dressing end
+    function part:getSplintItem() return self.support end
+    local function stockStart(a) a.started = true return "started" end
+    local function stockStop(a) a.stopped = true return "stopped" end
+    local function stockComplete(a)
+        a.calls = (a.calls or 0) + 1
+        if a.skip then return true end
+        if a.spentOnly then
+            a.plank.held, a.bodyPart.support = false, a.plank:getFullType()
+            return true
+        end
+        if a.lost then a.lost.held = false end
+        local v = a.item or a.plank
+        if a.item then
+            a.bodyPart.dressed, a.bodyPart.dressing = true, v:getFullType()
+        else
+            a.bodyPart.splint, a.bodyPart.factor, a.bodyPart.support = true, 0.5, v:getFullType()
+        end
+        if not a.keep then v.held = false end
+        if a.rippedSheet and not a.keepSheet then a.rippedSheet.held = false end
+        return not a.failed
+    end
+    local function supply(name)
+        return { held = true, getFullType = function() return name end }
+    end
+    local bag = { contains = function(_, v) return v.held end }
+    function player:getInventory() return bag end
+    function actor:getInventory() return bag end
+    local band, splint = { start = stockStart }, { start = stockStart }
+    ISApplyBandage, ISSplint = band, splint
+    local function begin(class, who, target, limb, use, improvise)
+        local a = { character = who, otherPlayer = target, doIt = use, bodyPart = limb,
+            complete = stockComplete, stop = stockStop }
+        if class == band then a.item = supply("Base.Bandage")
+        elseif improvise then a.plank, a.rippedSheet = supply("Base.Plank"), supply("Base.RippedSheets")
+        else a.plank = supply("Base.Splint") end
+        check(class.start(a) == "started" and a.started, "native start preserved")
+        return a
+    end
+    check(care.install() and care.isInstalled(), "care hooks active")
+    local mounted = band.start
+    check(mounted ~= stockStart and care.install() and band.start == mounted, "one observer")
+    local c = read()
+    check(c and c.part == "LowerLeg_R" and c.fractured and c.bandaged == false
+        and c.splinted == false and c.bleeding == false and not c.lastAttempt and not c.lastMeal,
+        "actual initial state without claims")
+    check(not other.people.get(id).care, "no foreign care history")
+    local wrong = begin(band, player, actor, actor.left, true)
+    local strip = begin(splint, player, actor, part, false)
+    local ordinary = begin(splint, player, player, part, true)
+    check(wrong.complete == stockComplete and strip.complete == stockComplete and ordinary.complete == stockComplete,
+        "unrelated actions untouched")
+    local cancelled = begin(splint, player, actor, part, true)
+    check(not read().lastAttempt and cancelled:stop() == "stopped" and cancelled.stopped, "cancel reaches stock")
+    c = read()
+    check(c.lastAttempt and c.lastAttempt.kind == "splint" and c.lastAttempt.state == "cancelled"
+        and c.lastAttempt.by == "player" and c.lastAttempt.worldAgeHours == 2 and c.lastAttempt.fullType == "Base.Splint"
+        and not c.lastSplint and cancelled.plank.held, "cancelled splint preserves supply")
+    local function unproved(x, message)
+        x:complete()
+        check(x.calls == 1 and not read().lastSplint and read().lastAttempt.state == "cancelled", message)
+        part.splint, part.factor, part.support = false, 0, nil
+    end
+    local x = begin(splint, player, actor, part, true)
+    x.skip = true
+    unproved(x, "no effect")
+    x = begin(splint, player, actor, part, true)
+    x.spentOnly = true
+    unproved(x, "item use without support")
+    x = begin(splint, player, actor, part, true)
+    x.keep = true
+    unproved(x, "missing item loss")
+    x = begin(splint, player, actor, part, true, true)
+    x.keepSheet = true
+    unproved(x, "sheet must also be spent")
+    x = begin(splint, player, actor, part, true)
+    x.failed = true
+    unproved(x, "engine failure")
+    x = begin(splint, player, actor, part, true)
+    x.lost = x.plank
+    x.plank = supply("Base.Splint")
+    unproved(x, "replaced inventory item")
+    x = begin(splint, player, actor, part, true)
+    x.character = actor
+    unproved(x, "changed doctor")
+    x = begin(splint, player, actor, part, true)
+    x.plank.held = false
+    unproved(x, "already missing supply")
+    x = begin(splint, player, actor, part, true)
+    local key = G.byId(id).key
+    G.byId(id).key = "replaced"
+    x:complete()
+    check(read() == nil, "changed source key")
+    G.byId(id).key = key
+    check(not read().lastSplint, "no delayed false credit")
+    part.splint, part.factor, part.support = false, 0, nil
+    x = begin(band, actor, actor, part, true)
+    check(x:complete() and not x.item.held and x.calls == 1, "stock dressing completed once")
+    c = read()
+    check(c.bandaged and c.fractured and c.lastBandage and c.lastBandage.by == "self"
+        and c.lastBandage.state == "completed" and c.lastAttempt.kind == "bandage",
+        "self care distinguished from a healed fracture")
+    x = begin(splint, player, actor, part, true, true)
+    check(x:complete() and not x.plank.held and not x.rippedSheet.held, "two real inputs")
+    c = read()
+    check(c.fractured and c.splinted and c.lastSplint and c.lastSplint.by == "player"
+        and c.lastSplint.fullType == "Base.Plank" and c.lastAttempt.kind == "splint"
+        and c.lastAttempt.state == "completed" and c.lastBandage.by == "self", "player support")
+    part.splint, part.factor, part.support = false, 0, nil
+    x = begin(splint, actor, actor, part, true)
+    x:SC_onFirstAidCancelled()
+    check(read().lastAttempt.state == "cancelled" and read().lastAttempt.by == "self",
+        "direct supervised cancellation before queue cleanup")
+    x:stop()
+    c = read()
+    check(not c.splinted and c.lastSplint and c.lastSplint.fullType == "Base.Plank" and c.lastAttempt.by == "self"
+        and c.lastAttempt.state == "cancelled", "later interruption keeps success")
+    for _, delta in ipairs({ 0, -0.2, math.huge, 0/0 }) do care.meal(actor, "Base.Apple", delta, false) end
+    care.meal(actor, "bad", 0.3, false)
+    care.meal(player, "Base.Ham", 0.3, false)
+    check(not read().lastMeal, "no meal from unusable evidence or another person")
+    care.meal(actor, "Base.Apple", 0.15, true)
+    c = read()
+    check(c.lastMeal and c.lastMeal.fullType == "Base.Apple" and c.lastMeal.hungerRelief == 0.15
+        and c.lastMeal.interrupted and c.lastMeal.worldAgeHours == 2, "record a partial bite")
+    c.lastMeal.fullType, c.lastAttempt.by, c.lastBandage.by = "Base.Pie", "player", "stranger"
+    c = read()
+    check(c.lastMeal.fullType == "Base.Apple" and c.lastAttempt.by == "self" and c.lastBandage.by == "self"
+        and not c.id and not c.owner and not c.key and not other.people.get(id).care, "detached private copy")
+    do
+        local helper = { isDead = no, getInventory = actor.getInventory, owned = true }
+        local assistant = { id = "sc-assistant", actor = helper, recruited = true }
+        local identifier, lookup, live, companion, native = G.idOf, G.byId, G.isActive,
+            SC.Actor.isCompanion, SC.Actor.validateNative
+        function G.idOf(a) if a == helper then return assistant.id end return identifier(a) end
+        function G.byId(key) if key == assistant.id then return assistant end return lookup(key) end
+        function G.isActive(a, key) if a == helper then return helper.owned and key == assistant.id end return live(a, key) end
+        function SC.Actor.isCompanion(a) return a == helper or companion(a) end
+        function SC.Actor.validateNative(a, strict) return a == helper or native(a, strict) end
+        x = begin(splint, helper, actor, part, true)
+        helper.owned = false
+        check(x:complete() and read().lastAttempt.state == "cancelled", "lost helper identity")
+        helper.owned, part.splint, part.factor = true, false, 0
+        x = begin(splint, helper, actor, part, true)
+        check(x:complete() and read().lastSplint.helperId == assistant.id
+            and read().lastSplint.by == "companion", "named helper recorded separately from player and self")
+        G.idOf, G.byId, G.isActive, SC.Actor.isCompanion, SC.Actor.validateNative =
+            identifier, lookup, live, companion, native
+    end
+    local override = function() return "other" end
+    band.start = override
+    check(care.remove() and band.start == override and splint.start == stockStart
+        and not care.isInstalled(), "remove only our callbacks")
+    part.splint, part.factor, part.dressed = false, 0, false
+end
 local info = snap.injury
 check(sawMarker == "right" and part.owned and part.writes == 1 and current.left.writes == 0
     and pickups == 1, "one registered injury precedes order restoration and publication")
@@ -188,6 +351,7 @@ check(not owner.people.get(id).injury, "unreadable support is omitted")
 part.factor = 0.5
 check(holds > 0 and current.holds == holds, "a read leaves the actor controls alone")
 mode = "badowner"
+check(not owner.people.get(id).care, "invalid native ownership hides the chart")
 check(not owner.people.get(id).injury, "invalid native ownership hides the injury")
 mode = nil
 local entry = G.byId(id)
@@ -205,6 +369,9 @@ check(owner.people.find("partner") == id and requests == 1 and reveals == 1 and 
     and owner.people.get(id).injury.fractureTime == 28.25 and #events == 1, "no reinjury on saved answer")
 part.time = 0
 check(not owner.people.get(id).injury and G.byId(id).rescueLeg == "right", "read does not clear a healed marker")
+check(owner.people.get(id).care.fractured == false, "the live leg confirms the fracture is gone")
+check(SC.Rescue.mobility(current) == "independent" and owner.people.get(id).care.lastMeal.interrupted
+    and G.byId(id).rescueLeg == nil, "past care persists without a movement lock")
 start(nil, "left")
 pulse(5)
 check(current.left.time == 30 and current.right.writes == 0 and established == "left", "left leg only")

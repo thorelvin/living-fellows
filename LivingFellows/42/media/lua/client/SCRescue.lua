@@ -144,6 +144,7 @@ function Rescue.mobility(actor)
     if not ok or not time then return "down" end
     if time <= 0 then
         if session and session.actor == actor then return "down" end
+        if SC.PatientCare then SC.PatientCare.remember(entry) end
         entry.rescueLeg = nil
         return "independent"
     end
