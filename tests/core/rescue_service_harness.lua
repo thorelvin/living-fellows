@@ -237,12 +237,17 @@ denied("queued work", busy, R.act(a,p,"carry"))
 queue.queue[1]=nil
 check(f.lifts==0 and not S.current(a), "all prior refusals precede acquisition")
 f.wall=true
+local mattress = { x=10, y=10, z=0, sprite="test_bed" }
+f.entry.patientBed = mattress
 denied("native barrier", "UI_SC_Rescue_MoveCloser", R.act(a,p,"carry"))
 check(f.lifts==1 and not S.current(a) and not R.linked(p), "failed lift releases ownership")
+check(f.entry.patientBed==mattress, "failed native lift keeps the mattress")
 
 a,p = fresh()
+f.entry.patientBed = mattress
 check(R.act(a,p,"carry") and R.status(a,p)=="carry" and R.linked(p)==a and not f.assisted,
     "untreated carry starts with exact helper")
+check(not f.entry.patientBed, "only a successful lift retires the mattress")
 check(S.current(a).owner=="rescue" and S.current(a).action=="carry", "real supervisor owns carry")
 denied("second lift",busy,R.act(a,p,"carry"))
 denied("set down by a stale player",changed,R.act(a,f.replacement,"set_down"))

@@ -629,6 +629,9 @@ def check_home_walkthrough(project=PROJECT):
     if ('lf.people.find("kate")' not in walkthrough
             or 'lf.people.find("kate")' not in source or 'key = "kate"' not in source):
         raise ValueError("The Home walkthrough must look up Kate with the story's own key")
+    if ("Bobby Collins" not in walkthrough or "Bobby Collins" not in (project / "docs/api/README.md").read_text(encoding="utf-8")
+            or 'lf.people.find("bobby")' not in walkthrough or 'lf.people.find("bobby")' not in source):
+        raise ValueError("Identify Bobby Collins in Example 1 and look him up by his story key")
     for label in ("Keep my clothes", "Wear story outfit"):
         if f"**{label}**" not in intro:
             raise ValueError(f"Missing a Solo outfit choice in Example 1: {label}")

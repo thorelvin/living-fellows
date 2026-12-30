@@ -667,6 +667,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_story_injury_harness.lua')) }
 @{ Name = 'rescue-persistence'; Files = @($lifecycleArrivalFiles) + @(
+    (Join-Path $Shared 'SCFolkDefinition.lua'),
+    (Join-Path $Shared 'SCGroupDefinition.lua'),
     (Join-Path $Shared 'SCTransaction.lua'),
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCVitals.lua'),
@@ -674,6 +676,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCPatientCare.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
     (Join-Path $Client 'SCRescue.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCOddballContract.lua'),

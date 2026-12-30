@@ -13,6 +13,15 @@ public class AnimationTrack {
     public String getName() { return ""; }
     public AnimationClip getClip() { return null; }
     public int getId() { return 0; }
+    public float getBoneWeight(int bone) { return 0; }
+    public float getDuration() { return 0; }
+    public boolean getUseDeferredMovement() { return false; }
+    public boolean getUseDeferredRotation() { return false; }
+    public void UpdateKeyframes(float delta) {}
+    public void get(int bone, org.lwjgl.util.vector.Vector3f position,
+            org.lwjgl.util.vector.Quaternion rotation, org.lwjgl.util.vector.Vector3f scale) {}
+    public void setBonePoseAdjustment(int bone, org.lwjgl.util.vector.Vector3f position,
+            org.lwjgl.util.vector.Quaternion rotation, org.lwjgl.util.vector.Vector3f scale) {}
     public int getLayerIdx() { return 0; }
     public float getSpeedDelta() { return 0; }
     public void initBoneWeights(SkinningData data) {}

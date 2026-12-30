@@ -169,6 +169,12 @@ public final class SCNativeApiSignatureTest {
         Class<?> movingObject = Class.forName("zombie.iso.IsoMovingObject");
         Class<?> combatManager = Class.forName("zombie.CombatManager");
         Class<?> isoObject = Class.forName("zombie.iso.IsoObject");
+        Class<?> isoFlag = Class.forName("zombie.iso.SpriteDetails.IsoFlagType");
+        for (String name : new String[]{"solid", "solidtrans"}) {
+            Field flag = isoFlag.getField(name);
+            require(flag.getType() == isoFlag && Modifier.isStatic(flag.getModifiers()),
+                    "bed obstruction flag changed: " + name);
+        }
         require(method(isoObject, "hasModData").getReturnType() == boolean.class,
                 "SWM non-allocating mod-data ownership access changed");
         Class<?> stats = Class.forName("zombie.characters.Stats");
@@ -383,6 +389,10 @@ public final class SCNativeApiSignatureTest {
         rescueMethod(companion, "restoreInjuryPosition", boolean.class, float.class, float.class, float.class);
         rescueMethod(companion, "holdCompanionInjury", boolean.class, boolean.class);
         rescueMethod(companion, "isCompanionRestingInjured", boolean.class);
+        rescueMethod(companion, "bindCompanionInjuryBed", boolean.class, isoObject);
+        rescueMethod(companion, "hasCompanionInjuryBed", boolean.class);
+        rescueMethod(companion, "isCompanionOnInjuryBed", boolean.class);
+        rescueMethod(companion, "getCompanionInjuryBedRise", float.class);
         rescueMethod(companion, "beginCompanionRescue", String.class, player, boolean.class);
         rescueMethod(companion, "advanceCompanionRescue", String.class, player);
         rescueMethod(companion, "lowerCompanionRescue", boolean.class, player);
@@ -477,6 +487,27 @@ public final class SCNativeApiSignatureTest {
                         && method(Class.forName("zombie.core.physics.BallisticsTarget"), "add")
                             .getReturnType() == void.class,
                 "actor-owned native manual floor-attack input contract changed");
+        Class<?> modelManager = Class.forName("zombie.core.skinnedmodel.ModelManager", false,
+                SCNativeApiSignatureTest.class.getClassLoader());
+        Class<?> bedTrack = Class.forName("zombie.core.skinnedmodel.animation.AnimationTrack", false,
+                SCNativeApiSignatureTest.class.getClassLoader());
+        require(!Modifier.isStatic(method(modelManager, "getAnimationClip", String.class).getModifiers())
+                        && method(modelManager, "getAnimationClip", String.class).getReturnType()
+                            == Class.forName("zombie.core.skinnedmodel.animation.AnimationClip", false,
+                                    SCNativeApiSignatureTest.class.getClassLoader())
+                        && method(bedTrack, "getBoneWeight", int.class).getReturnType() == float.class
+                        && method(bedTrack, "getDuration").getReturnType() == float.class
+                        && method(bedTrack, "getUseDeferredMovement").getReturnType() == boolean.class
+                        && method(bedTrack, "getUseDeferredRotation").getReturnType() == boolean.class,
+                "native awake bed animation API changed");
+        Class<?> bedRotation = Class.forName("org.lwjgl.util.vector.Quaternion");
+        Class<?> bedVector = Class.forName("org.lwjgl.util.vector.Vector3f");
+        require(method(bedTrack, "UpdateKeyframes", float.class).getReturnType() == void.class
+                        && method(bedTrack, "get", int.class, bedVector, bedRotation, bedVector)
+                                .getReturnType() == void.class
+                        && method(bedTrack, "setBonePoseAdjustment", int.class, bedVector, bedRotation,
+                                bedVector).getReturnType() == void.class,
+                "native awake root adjustment changed");
         Class<?> stateParam = Class.forName("zombie.ai.State$Param");
         Class<?> openWindowState = Class.forName("zombie.ai.states.OpenWindowState");
         Class<?> swipeState = Class.forName("zombie.ai.states.SwipeStatePlayer");

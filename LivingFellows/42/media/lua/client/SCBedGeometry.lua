@@ -90,6 +90,8 @@ end
 -- isFurnitureOccupied reads only its own tile and only counts an Idle sitting
 -- pose, so it cannot answer this for a body lying on the other half.
 function Geometry.occupant(bed, actor)
+    local patient = Geometry.patientOn and Geometry.patientOn(bed)
+    if patient and patient ~= actor then return patient end
     local couch = Geometry.sleepPriority(bed) == 3
     for _, segment in ipairs(Geometry.segments(bed)) do
         local moving = select(1, U().call(U().squareOf(segment), "getMovingObjects"))

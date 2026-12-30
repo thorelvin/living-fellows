@@ -109,9 +109,25 @@ for _, bad in ipairs({ "Right", "shin", false, 30, {} }) do
 end
 local ok, why, path = owner.scenarios.define(story("right", "walk_in"))
 check(ok == false and why == "scenario_invalid" and path == "people[1].how", "no walk-in for an injury")
+do
+    local function invalidBed(side, point, suffix)
+        local invalid = story(side)
+        invalid.people[1].bed = point
+        local ok, why, path = owner.scenarios.define(invalid)
+        check(ok == false and why == "scenario_invalid" and path == "people[1].bed" .. suffix,
+            "invalid bed " .. suffix)
+    end
+    invalidBed(nil, { x = 21, y = 14, z = 0 }, "")
+    invalidBed("right", false, "")
+    invalidBed("right", { x = 21.1, y = 14, z = 0 }, ".x")
+    invalidBed("left", { x = 21, y = 14 }, ".z")
+    invalidBed("right", { x = 21, y = 14, z = 0, move = true }, "")
+end
 local declaration = story("right")
+declaration.people[1].bed = { x = 21, y = 14, z = 0 }
 check(owner.scenarios.define(declaration), "initial injury registered")
 declaration.people[1].fracture = "left"
+declaration.people[1].bed.x = 99
 check(owner.events.on("scenario.started", function(e) events[#events + 1] = e end), "started event")
 check(owner.events.on("companion.recruited", function() pickups = pickups + 1 end), "recruitment event")
 local second = story("left", "appear")
@@ -153,12 +169,23 @@ local function direct(side)
     request.at, request.recruited = { x = 22, y = 14, z = 0 }, true
     return owner.people.spawn(request)
 end
+local bindBed, seenBed = SC.Rescue.tryBed, nil
+local originalDialogue, firstLine = SC.Dialogue, nil
+SC.Dialogue = { reserveOpening = function(actor) firstLine = actor end }
+SC.Rescue.tryBed = function(entry, point)
+    if entry and entry.actor == current and entry.rescueLeg == "right" and reveals == 0 then seenBed = point end
+    return bindBed(entry, point)
+end
 start()
 check(select(2, direct("right")) == "spawn_invalid", "public spawns forbid a fracture")
 check(select(2, direct()) == "spawn_key_taken", "reserved before the first pulse")
 pulse(5)
 local id = owner.people.find("partner")
 check(id and requests == 1 and reveals == 1 and established == "right", "marked before reveal")
+check(firstLine == current, "ordinary chatter waits for the injured companion's opening")
+check(seenBed and seenBed.x == 21 and seenBed.y == 14 and seenBed.z == 0
+    and G.byId(id).patientBed == nil, "copied optional bed tried once, missing bed keeps the seated patient")
+SC.Rescue.tryBed, SC.Dialogue = bindBed, originalDialogue
 check(#events == 1 and events[1].people[1].id == id, "one successful outcome")
 local holds = current.holds
 local snap = owner.people.get(id)
@@ -392,6 +419,11 @@ check(established == "left" and current.left.writes == 1 and current.right.write
     "the saved side wins over a changed add-on")
 start()
 waiting().fracture = nil
+reload(P.export())
+pulse(5)
+check(select(2, S.current()) == "not_offered" and requests == 0, "a bed without a fracture is invalid")
+start()
+waiting().fracture, waiting().bed = nil, nil
 reload(P.export())
 pulse(5)
 check(reveals == 1 and not established and current.right.writes == 0

@@ -140,6 +140,20 @@ do
     local ambient, blocked = D.ambientPulse(actor, T.player, {}, SC.Commands.peek(actor), clock)
     check(not ambient and blocked == "ambient_busy", "weather and time remarks wait for the rescue to finish")
     SC.ActionSupervisor.peekOwner = priorOwner
+    local priorClock = utility.playMs
+    local played = 75
+    utility.playMs = function() return played end
+    local beforeLine = D.lastDisplayUntil(actor)
+    D.reserveOpening(actor)
+    check(select(2, D.ambientPulse(actor, T.player, {}, SC.Commands.peek(actor), clock + 20000))
+        == "ambient_story_opening" and D.lastDisplayUntil(actor) == beforeLine,
+        "a pause cannot consume the story opening or invent a spoken line")
+    check(select(2, D.ambientPulse(other, T.player, {}, SC.Commands.peek(other), clock))
+        ~= "ambient_story_opening", "only the new patient waits")
+    played = played + utility.config("ambientDialoguePulseMs")
+    check(select(2, D.ambientPulse(actor, T.player, {}, SC.Commands.peek(actor), clock))
+        ~= "ambient_story_opening", "regular speech resumes after one interval")
+    utility.playMs = priorClock
     SC.ActionSupervisor.current = function() return { owner="downtime", action="read" } end
     utility.stableHash = function() return 0 end
     utility.say = function() return false end

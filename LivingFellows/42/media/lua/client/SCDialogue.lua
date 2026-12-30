@@ -6085,6 +6085,12 @@ function Dialogue.lastSpokenAt(actor)
     return tonumber(runtimeFor(actor).lastSpokenAt) or -math.huge
 end
 
+-- A fresh patient can have a first line queued by the story. Only routine
+-- weather and time comments wait. No warning or actual speech is consumed.
+function Dialogue.reserveOpening(actor)
+    runtimeFor(actor).storyOpeningUntil = U().playMs() + U().config("ambientDialoguePulseMs")
+end
+
 function Dialogue.lastDisplayUntil(actor)
     return tonumber(runtimeFor(actor).lastDisplayUntil) or -math.huge
 end
@@ -6317,6 +6323,8 @@ function Dialogue.ambientPulse(actor, player, snapshot, suppliedCommands, curren
         return false, "ambient_too_far"
     end
     current = tonumber(current) or utility.nowMs()
+    local opening = runtimeFor(actor).storyOpeningUntil
+    if opening and utility.playMs() < opening then return false, "ambient_story_opening" end
     if not utility.isDue(actor, "ambient_dialogue",
         utility.config("ambientDialoguePulseMs"), current) then
         return false, "ambient_not_due"

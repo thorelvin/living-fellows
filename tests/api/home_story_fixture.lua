@@ -95,35 +95,44 @@ end
 
 function lf.people.find(key)
     if key == "kate" then return f.kate and f.kate.id, f.fate end
-    assert(key == "otis")
-    return f.otis and f.otis.id, f.left
+    assert(key == "bobby")
+    return f.bobby and f.bobby.id, f.left
 end
 function lf.people.get(id)
     if f.kate and id == f.kate.id then return f.kate end
-    if f.otis and id == f.otis.id then return f.otis end
+    if f.bobby and id == f.bobby.id then return f.bobby end
 end
-function lf.people.setCanRecruit(key, can) assert(key == "otis" and not can({})) return true end
+function lf.people.setCanRecruit(key, can) assert(key == "bobby" and not can({})) return true end
 function lf.people.rescueStatus(id) assert(id == "n1") return f.help end
 function lf.people.carry(id) assert(id == "n1") f.carries = f.carries + 1 return true end
 function lf.people.assist(id) assert(id == "n1") f.assists = f.assists + 1 return true end
 function lf.people.spawn(a)
-    assert(a.key == "otis" and a.recruited == false and a.how == "walk_in" and a.at.x < 10744)
+    assert(a.identity.forename == "Bobby" and a.identity.surname == "Collins", "home story: visitor identity")
+    assert(a.key == "bobby" and a.recruited == false and a.how == "walk_in" and a.at.x < 10744, "home story: visitor key")
     assert(a.stayGameHours <= 2 and a.canRecruit and not a.canRecruit({}) and not a.clear)
     f.requests = f.requests + 1
     return 101
 end
 function lf.people.spawnStatus(h) assert(h == 101) return f.spawnState, f.spawnReason end
 function lf.people.say(id, words)
-    if id == "o1" then f.warnings = f.warnings + 1 else assert(id == "n1") end
+    if id == "b1" then
+        f.warnings = f.warnings + 1
+    else
+        assert(id == "n1")
+        if words == "Shut the door, honey. Are you hurt?" then
+            f.greetings = f.greetings + 1
+            if f.silence then return false, f.silence end
+        end
+    end
     return true
 end
 function lf.people.standoff(ids, d)
-    assert(#ids == 1 and ids[1] == "o1" and d.take[1].type == "Base.Bandage" and d.take[1].count == 1)
+    assert(#ids == 1 and ids[1] == "b1" and d.take[1].type == "Base.Bandage" and d.take[1].count == 1)
     f.demands = f.demands + 1
     return "d1"
 end
 function lf.people.standoffStatus(h) assert(h == "d1") return f.result, f.reason end
-function lf.people.leave(id) assert(id == "o1") f.leaves = f.leaves + 1 return true end
+function lf.people.leave(id) assert(id == "b1") f.leaves = f.leaves + 1 return true end
 function lf.companions.remember(id, text) assert(id == "n1") f.memories = f.memories + 1 return true end
 function lf.interactions.define(d) f.actions[d.name] = d return true end
 function lf.dialogue.define(d) f.dialogue = d return true end

@@ -599,7 +599,7 @@ local function zoomFor(playerIndex)
     local core = type(getCore) == "function" and getCore() or nil
     local value, ok = safeMethod(core, "getZoom", tonumber(playerIndex) or 0)
     value = ok and tonumber(value) or nil
-    if value == nil or value <= 0 then return 1 end
+    if value == nil or value <= 0 or value ~= value or value == math.huge then return 1 end
     return value
 end
 
@@ -717,7 +717,10 @@ local function companionNamePosition(actor, x, y, z, index, zoom, labelRise)
     local sx = xOk and tonumber(projectedX) or nil
     local sy = yOk and tonumber(projectedY) or nil
     if sx == nil or sy == nil then return nil, nil end
-    return sx - offsetX / zoom, sy - offsetY / zoom - labelRise
+    -- Match the native speech anchor without changing floor or visibility.
+    local rise = numberMethod(actor, "getCompanionInjuryBedRise") or 0
+    local extra = rise > 0 and math.floor(rise / zoom + 0.5) or 0
+    return sx - offsetX / zoom, sy - offsetY / zoom - labelRise - extra
 end
 
 playerViewport = function(index)

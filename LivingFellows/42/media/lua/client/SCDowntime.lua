@@ -209,6 +209,10 @@ local function reservationHeldByOther(value, actor, now)
     return false
 end
 
+function Downtime.bedReserved(piece, actor)
+    return reservationHeldByOther(piece, actor, U().nowMs())
+end
+
 local function reserve(value, actor, now)
     if not value then return true end
     if reservationHeldByOther(value, actor, now) then return false end

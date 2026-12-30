@@ -135,6 +135,7 @@ with zipfile.ZipFile(payload_jar) as archive:
             and all("survivorcompanion" not in entry.lower() for entry in archive.namelist()),
             "packaged bridge classes must use the Living Fellows package")
     for helper in (
+        "SCBedFrame", "SCBedRest", "SCBedRest$Frame",
         "SCBracePose", "SCCarryHeight", "SCCarryRig", "SCGripArc", "SCRescueGround",
         "SCRescueGround$Mark", "SCRescueGround$Point", "SCRescueGround$Post", "SCRescueGround$Refused",
         "SCRescueLink", "SCRescueRest", "SCRescueStep", "SCRescueStep$Before", "SCRestPose",

@@ -6,10 +6,10 @@ You play Bob Smith. Your wife Kate Smith broke her leg. Someone just tried the d
 
 ## Play
 
-1. Use Living Fellows 0.27.509 or later with its usual single-player setup. Copy this folder, `til-death-us-do-part`, to your Project Zomboid `mods` folder. Enable **Living Fellows** and **Til Death Us Do Part** together.
+1. Use Living Fellows 0.27.510 or later with its usual single-player setup. Copy this folder, `til-death-us-do-part`, to your Project Zomboid `mods` folder. Enable **Living Fellows** and **Til Death Us Do Part** together.
 2. Start a new Solo game. Open **Story** beside the starting location. Choose **Til Death Us Do Part**. You can keep your current clothes or opt in to Bob’s denim shirt, black trousers and black shoes. The shade of denim can vary. The original clothes stay in your inventory.
 3. Create your character as usual. For the familiar look, enter **Bob Smith** and choose **Bald Spot** under male hairstyles. The outfit leaves your character’s name and hair alone. The story needs the upstairs bedroom in north Muldraugh. The game checks the house after loading. If it is occupied, unsafe or shows signs of activity, choose another story or **On your own**. Your normal starting location is kept for that choice.
-4. The bedside radio starts off. You can turn it back on whenever you like. Right-click Kate and choose **Check in with Kate**. Ask about her leg or agree on a signal. Look in the Notebook if you lose your place.
+4. Kate sits awake on the mattress with her injured leg stretched out. If the bed is unavailable, she sits beside it. The bedside radio starts off. You can turn it back on whenever you like. Right-click Kate and choose **Check in with Kate**. Ask about her leg or agree on a signal. Look in the Notebook if you lose your place.
 
 A splint can support Kate on level ground. Use **Medical Check** to treat her with real supplies. For stairs, empty both pairs of hands and use **Carry**. Choose **Set down** on clear, flat ground. **Offer to help Kate leave** asks for confirmation. You can cancel. The usual help actions also work.
 

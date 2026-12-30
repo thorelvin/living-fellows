@@ -26,6 +26,78 @@ final class SCRescueRest {
     private boolean restored;
     private SCTreadRest tread;
 
+    private SCBedFrame bed;
+    private boolean bedTried, finishingBedExit;
+    private float exitFraction;
+    private long lastExit;
+
+    boolean bind(zombie.iso.IsoObject foot) {
+        if (bedTried || rig != null || neutral != null || tread != null || post != null) return false;
+        bedTried = true;
+        SCBedFrame candidate = SCBedFrame.at(actor, foot);
+        if (candidate == null || !chooseFacing(actor.getCurrentSquare(),actor.getX(),actor.getY(),actor.getZ()))
+            return false;
+        bed = candidate;
+        restored = true;
+        return true;
+    }
+
+    boolean bound() { return bed != null && !finishingBedExit; }
+
+    // Keep both overlays above the patient through a lift or a cancelled
+    // lift. Only the last part of the transfer lowers the patient.
+    float bedLabelRise() {
+        return bed != null && rig != null ? bed.pose.labelRise(exitFraction) : 0f;
+    }
+
+    boolean bedReady() {
+        return bed != null && bed.intact(actor) && steady() && rig.anim == actor.getAnimationPlayer()
+            && fits(actor.getCurrentSquare(), FACINGS[facing][0], FACINGS[facing][1]);
+    }
+
+    // Pose only. The link owns admission, cancellation, the clock and both actors.
+    boolean leaveBed(float fraction) {
+        if (!bedReady()) return false;
+        if (exitFraction == 0f) {
+            SCCarryRig next = bed.pose.beginExit(rig);
+            if (next == null) return false;
+            rig = next;
+        }
+        if (!bed.pose.sample(rig, fraction)) return false;
+        float[] d = FACINGS[facing];
+        float south = 1.57079633f;
+        float delta = (float)Math.atan2(d[1], d[0]) - south;
+        float angle = south + (float)Math.atan2(Math.sin(delta), Math.cos(delta)) * bed.pose.turn(fraction);
+        actor.setForwardDirection((float)Math.cos(angle), (float)Math.sin(angle));
+        rig.anim.setTargetAngle(angle);
+        rig.anim.setAngle(angle);
+        exitFraction = fraction;
+        if (fraction >= 1f) {
+            bed = null;
+            finishingBedExit = false;
+        }
+        return true;
+    }
+
+    // A cancelled lift releases the helper immediately. Finish lowering the
+    // patient onto their own checked post without moving either collider.
+    void finishBedExit() {
+        if (bed == null) return;
+        finishingBedExit = true;
+        lastExit = System.nanoTime();
+    }
+
+    private void abandonBed() {
+        if (bed == null) return;
+        bed.pose.stopAwake();
+        finishingBedExit = false;
+        bed = null;
+        restored = true;
+        failedPoses = 0;
+        tryAt = 0;
+        stop();
+    }
+
     private SCTreadDrop drop;
     SCRescueGround.Post post;
 
@@ -171,11 +243,19 @@ final class SCRescueRest {
         if (rig != null && rig.held()) rig.track.setBlendWeight(Math.max(.002f, weight));
     }
 
-    boolean seated() {
+    boolean seated() { return !finishingBedExit && steady(); }
+
+    private boolean steady() {
         return drop == null && rig != null && rig.held() && rig.track.getBlendWeight() >= .99f;
     }
 
     void stop() {
+        if (bed != null) bed.pose.stopAwake();
+        if (finishingBedExit) {
+            bed = null;
+            finishingBedExit = false;
+            restored = true;
+        }
         drop = null;
         SCCarryRig previous = rig;
         rig = null;
@@ -195,6 +275,13 @@ final class SCRescueRest {
                 tryAt = now + 150_000_000L;
                 return;
             }
+            if (finishingBedExit) {
+                float dt = Math.min(.06f, Math.max(0f, (now - lastExit) * 1e-9f));
+                lastExit = now;
+                if (!leaveBed(Math.min(1f, exitFraction + dt / 1.65f))) abandonBed();
+                return;
+            }
+            if (bed != null && !bed.intact(actor)) abandonBed();
             if (tread != null && !tread.refresh(actor)) {
                 stop();
                 if (actor.getCurrentSquare() != null && !actor.getCurrentSquare().HasStairs()) leaveTread();
@@ -217,10 +304,19 @@ final class SCRescueRest {
                 if (neutral == null || neutral.anim != anim) neutral = new SCCarryRig(anim);
                 if (drop != null && !drop.fresh(anim,now)) drop = null;
                 if (drop != null) fromAngle = drop.initialYaw;
-                rig = SCRestPose.start(actor, right, neutral, null, tread, drop);
+                rig = SCRestPose.start(actor, right, neutral, null, tread, drop, bed == null ? null : bed.pose);
+                if (bed != null) bed.pose.startAwake(anim, right);
                 started = restored ? now - 950_000_000L : now;
                 restored = false;
                 failedPoses = 0;
+            }
+            if (bed != null) {
+                if (!bed.pose.sample(rig, 0f)) { abandonBed(); return; }
+                actor.setForwardDirection(0f, 1f);
+                anim.setTargetAngle(1.57079633f);
+                anim.setAngle(1.57079633f);
+                rig.track.setBlendWeight(1f);
+                return;
             }
             if (drop != null) {
                 face(anim, drop.sample(rig));
@@ -232,6 +328,7 @@ final class SCRescueRest {
             face(anim, weight);
             rig.track.setBlendWeight(Math.max(.002f, weight));
         } catch (RuntimeException | LinkageError failure) {
+            if (bed != null) { abandonBed(); return; }
             // Leave the movement veto in place even if this model cannot take the pose.
             tryAt = now + 500_000_000L;
             failedPoses++;

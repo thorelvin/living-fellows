@@ -129,6 +129,14 @@ Keep this person's key free even if the story has no `site`. An existing person 
 
 Living Fellows applies the fracture once when the companion joins, with an initial fracture time of 30. After a successful arrival, use the person's ID to [read the injury](people.md#read-a-starting-injury). Give the player time to care for the companion before asking either of them to travel.
 
+### Rest awake on a bed
+
+Add `bed = { x = 10746, y = 9412, z = 1 }` beside `fracture = "right"` on Kate's entry in [Example 1](../../addons/examples/til-death-us-do-part/42/media/lua/shared/LFHomeStory.lua). Use whole coordinates for the foot of the mattress on the east side of a south-facing double bed. Reserve space for the companion on the floor immediately east of that tile and space beside the pillow for the player. The bed is optional. It never moves the player or furniture. Living Fellows uses the game’s awake pose and supports the injured leg on the mattress. No extra animation mod is required.
+
+A missing, incomplete, occupied or blocked bed leaves the companion seated on the clear floor beside it. An unsafe house still prevents the story from starting. The floor position is used for care, distance and saving. The companion stays awake and can talk. Choosing **Carry** or **Help walk** starts a transfer from the mattress. The companion stays where the player takes them.
+
+A missing fracture or a malformed bed point fails with `scenario_invalid` at the affected field. The map check waits for the actual room. Omit `bed` for a floor start.
+
 ## Pause features for the chosen story
 
 To give the opening scene a quiet hour, add `content = { strangeFolk = false, bandits = false }` to the story definition. The player can see which settings the story turns off before choosing. Omit anything you want to leave alone. Registering a story changes nothing in a world where the player chooses another start.

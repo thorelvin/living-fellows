@@ -90,6 +90,8 @@ Your character plays her husband, Bob Smith. For his look, enter **Bob Smith** i
 
 Follow `game.ready` and `run = accept` in that order on a new house start. The world can be ready while the house is still being checked. Only `accept` starts the story. On reload, `lf.scenarios.current()` identifies the saved choice. The opening runs once. See [when each callback runs](../api/story-starts.md#what-your-add-on-sees).
 
+Find `bed` next to `fracture`. The [bed point](../api/story-starts.md#rest-awake-on-a-bed) marks the foot of the mattress. Kate can talk and receive care there. The clear floor beside it gives her a place to sit if the bed is unavailable.
+
 Kate and Bob are already married. In Kate's entry, `relationship = "family"` starts her at **Family**. The game sets trust and bond to 80 once. What you do next can strengthen or damage that relationship. [Starting relationships](../api/story-starts.md#start-as-family)
 
 In `accept`, the game has already checked the house and moved the player upstairs. The story uses the game's `IsoRadio` controls to switch off the radio on the bedside table. It checks that the table is in the starting room. Keep changes like this in the opening callback. If you turn the radio back on, loading the save should leave it on.
@@ -130,7 +132,7 @@ Save and reopen at each step. Reuse the same name and bounds. The same character
 
 Look for `lf.places.stove` and `lf.places.door` in [the story](../../addons/examples/til-death-us-do-part/42/media/lua/shared/LFHomeStory.lua). Turn the stove off early. The kitchen check reads the food and the power separately. Close the south door. You may still see through the glass even when the door blocks passage. [Check each fact](../api/places.md#check-the-kitchen-or-a-door) before reacting.
 
-Find `visitor`. The visitor's timer starts at the opening and can expire even if you stay home. Otis Pike still needs an approach to the west door. Try keeping both doors shut. If you meet him and he [demands a bandage](10-groups.md#give-a-warning-and-a-way-out), try taking cover while he waits. Follow `lf.people.standoffStatus` to see how the story remembers the outcome.
+Find `visitor`. The visitor's timer starts at the opening and can expire even if you stay home. Bobby Collins still needs a clear approach to the west door. The story uses `lf.people.find("bobby")` to identify him again when you reload. Try keeping both doors shut. If you meet him and he [demands a bandage](10-groups.md#give-a-warning-and-a-way-out), try taking cover while he waits. Follow `lf.people.standoffStatus` to see how the story remembers the outcome.
 
 In another game, leave with Kate. The player's clock can't tell you whether she made it out. Follow `checkHome` through the doorway and the end of the carry. It checks both people's positions and the ground under them before counting a rescue.
 

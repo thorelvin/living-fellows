@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.510 - The upstairs bedroom
+
+Bridge protocol 42.22-isocompanion-45.
+
+- In Til Death Us Do Part, Kate sits up on the bed with her injured leg supported. If the bed is missing or unsafe, she stays seated beside it.
+- Kate can greet you before the morning chatter starts. Bobby Collins is the visitor at the west door. If his demand ends unexpectedly, the journal leaves his whereabouts open.
+- Story authors can request a bed for a companion with a fractured leg. The player still chooses when to offer a hand or lift them.
+
 ## 0.27.509 - Til Death Us Do Part
 
 Bridge protocol 42.22-isocompanion-44.

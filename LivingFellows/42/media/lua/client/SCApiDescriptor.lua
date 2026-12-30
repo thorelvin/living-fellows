@@ -1657,6 +1657,7 @@ local Descriptor = {
                 key = "Name, unique within the story",
                 how = "optional appear or walk_in, default appear",
                 fracture = "optional left or right lower leg fracture. Requires appear. The initial fracture time is 30.",
+                bed = "optional map point { x, y, z } at the foot of the east lane of a south-facing double bed. Requires fracture. The person stays seated if the bed or its approach is unsuitable.",
                 health = "optional starting health from 25 to 100",
                 needs = "optional hunger, thirst, fatigue and stress values from 0 to 1",
             },

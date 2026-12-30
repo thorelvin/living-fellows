@@ -424,6 +424,8 @@ local function launch(handle, id, spec, square)
         profile.afterRegister = function(actor, entry)
             local called, applied = pcall(initialFracture, actor, entry, id, spec, square)
             if not called or not applied then return refuse("spawn_invalid") end
+            if spec.bed then SC.Rescue.tryBed(entry, spec.bed) end
+            if SC.Dialogue and SC.Dialogue.reserveOpening then SC.Dialogue.reserveOpening(actor) end
             return true
         end
     end
@@ -483,7 +485,7 @@ local function multiplayer()
         or (type(isServer) == "function" and isServer())
 end
 
-function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart)
+function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart, bed)
     if multiplayer() then return nil, "multiplayer_unsupported" end
     if type(request) ~= "table" or getmetatable(request) ~= nil then
         return nil, "spawn_invalid", public and "request" or nil
@@ -564,7 +566,8 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
     local player = primary()
     local guarded = public == true and not request.recruited and type(options) == "table" and options.canRecruit ~= nil
     local spec = { owner = request.owner, how = request.how, recruited = request.recruited, key = request.key,
-        at = at, setup = setup, options = options, strangers = strangers, onFinish = onFinish, fracture = fracture }
+        at = at, setup = setup, options = options, strangers = strangers, onFinish = onFinish, fracture = fracture,
+        bed = starting and fracture and bed or nil }
     if clear ~= nil then
         -- Best effort: the arrival waits for the clear, then the usual checks decide.
         local reachable, unavailable = within(at, player)

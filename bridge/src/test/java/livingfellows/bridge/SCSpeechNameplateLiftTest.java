@@ -21,6 +21,46 @@ public final class SCSpeechNameplateLiftTest {
         if (!condition) throw new AssertionError(message);
     }
 
+    private static void set(Object subject, String name, Object value) throws Exception {
+        Field field = subject.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(subject, value);
+    }
+
+    private static void checkBed(SCNativeCompanion actor, ChatElement chat,
+            Method allocate, Object unsafe) throws Exception {
+        // Test a held pose without constructing a game model or a world.
+        SCRescueRest rest = new SCRescueRest(actor, true);
+        SCBedFrame bed = (SCBedFrame)allocate.invoke(unsafe, SCBedFrame.class);
+        set(bed, "pose", new SCBedRest(-1f, -.5f, 29f/96f));
+        set(rest, "bed", bed);
+        set(actor, "rescueRest", rest);
+        require(actor.getCompanionInjuryBedRise() == 0f, "a pending bed has no overlay");
+        set(rest, "rig", allocate.invoke(unsafe, SCCarryRig.class));
+        require(actor.getCompanionInjuryBedRise() == 52f, "surface 29 needs 52 pixels");
+        chat.renderBatched(0, 320, 240);
+        require(chat.renderedYForTests == 166, "bed chat needs the extra lift once with no camera");
+        set(rest, "exitFraction", 16f/24f);
+        set(rest, "finishingBedExit", true);
+        require(actor.getCompanionInjuryBedRise() == 52f, "keep the lift after cancellation");
+        set(rest, "exitFraction", 20f/24f);
+        chat.renderBatched(1, 960, 480, true);
+        require(actor.getCompanionInjuryBedRise() == 26f && chat.renderedYForTests == 432
+                && chat.renderedPlayerForTests == 1 && chat.ignoredRadioForTests,
+                "speech and name descend together in the second view");
+        set(rest, "exitFraction", 1f);
+        require(actor.getCompanionInjuryBedRise() == 0f, "no residual lift on the floor");
+        set(actor, "rescueRest", null);
+        chat.renderBatched(0, 320, 240);
+        require(chat.renderedYForTests == 218, "ordinary chat position after release");
+        require(SCNativeCompanion.CompanionChatElement.bedPixels(25f, 2f) == 13
+                && SCNativeCompanion.CompanionChatElement.bedPixels(52f, .5f) == 104
+                && SCNativeCompanion.CompanionChatElement.bedPixels(52f, Float.NaN) == 52,
+                "bed rise follows zoom with a safe camera fallback");
+        SCBedRest lower = new SCBedRest(-1f, -.5f, 16f/96f);
+        require(lower.labelRise(0f) == 26f, "rise follows the actual surface");
+    }
+
     public static void main(String[] args) throws Exception {
         ChatElement chat = new SCNativeCompanion.CompanionChatElement(null, 5, "character");
         TextManager.instance.fontHeightForTests = 14;
@@ -57,6 +97,7 @@ public final class SCSpeechNameplateLiftTest {
         chatField.setAccessible(true);
         ChatElement ownChat = new SCNativeCompanion.CompanionChatElement(actor, 5, "character");
         chatField.set(actor, ownChat);
+        checkBed(actor, ownChat, unsafeClass.getMethod("allocateInstance", Class.class), singleton.get(null));
         for (String words : new String[] { "I still watch the door.", "One.\nTwo.", "Nails: 12 (enough)." }) {
             actor.addLineChatElement(words);
             require(words.equals(actor.getSayLine()), "speech acquired padding before display");

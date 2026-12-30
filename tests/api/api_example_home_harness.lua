@@ -19,12 +19,13 @@ local function world()
     f.help = { state = "down", canCarry = true, canAssist = false }
     set(p, 10748, 9414, 1)
     set(f.kate, 10748, 9413, 1)
-    f.otis, f.fate, f.left, f.oven, f.fire, f.visible, f.unknown = nil, nil, nil, nil, false, false, false
+    f.bobby, f.fate, f.left, f.oven, f.fire, f.visible, f.unknown = nil, nil, nil, nil, false, false, false
     f.stopped, f.ended, f.interrupted, f.noTimer = nil, nil, false, false
     f.spawnState, f.spawnReason, f.result, f.reason = "pending", nil, "pending", nil
     f.zone = { known = true, inside = true, outsideHours = 0, totalOutsideHours = 0 }
     f.doors = { west = {loaded=true, present=true, open=false, locked=true},
         south = {loaded=true, present=true, open=false, locked=true} }
+    f.greetings, f.silence = 0, nil
     f.starts, f.tracked, f.carries, f.assists, f.requests = 0, 0, 0, 0, 0
     f.warnings, f.demands, f.leaves, f.memories, f.writes, f.finishes = 0, 0, 0, 0, 0, 0
     f.status, f.answer = "waiting", nil
@@ -52,7 +53,7 @@ local function knock()
     verify(f.requests == 1 and f.demands == 0, "first request")
     restore()
     verify(f.requests == 1 and f.demands == 0, "pending restore")
-    f.otis = { id="o1", recruited=false, x=10743,y=9413,z=0 }
+    f.bobby = { id="b1", recruited=false, x=10743,y=9413,z=0 }
     f.tick()
 end
 local function encounter()
@@ -92,7 +93,7 @@ advance(40)
 verify(f.tracked == 0 and f.requests == 0 and not f.actions.bedside.available("n1"), "ordinary play")
 f.status, f.answer = "chosen", "other:home"
 restore()
-verify(not s.started and f.writes == 0, "foreign home")
+verify(not s.started and f.writes == 0 and f.greetings == 0, "foreign home")
 verify(radio.power and radio.writes == 0, "radio before admission")
 world()
 joined()
@@ -121,6 +122,7 @@ verify(string.find(f.def.description, "You play Bob Smith", 1, true)
     and string.find(f.def.description, "Your wife Kate Smith", 1, true)
     and string.find(look.player, "Bald Spot", 1, true), "Bob and Kate")
 verify(partner.relationship == "family", "married at story start")
+verify(partner.bed and partner.bed.x == 10746 and partner.bed.y == 9412 and partner.bed.z == 1, "upstairs mattress")
 local hair = partner.appearance.hairColor
 verify(partner.appearance.hair == "CentrePartingLong" and hair[1] == 212/255
     and hair[2] == 171/255 and hair[3] == 69/255, "blonde hair")
@@ -283,6 +285,10 @@ for _, result in ipairs({"paid", "refused", "fought", "fled", "interrupted"}) do
     f.result = result
     if result == "interrupted" then f.reason = "addon_missing" end
     restore()
+    verify(s.bobby == "b1", "Bobby stays the same visitor on reload")
+    if result == "interrupted" then
+        verify(f.book.home.text == "The demand is over. I need to look around.", "no claim that Bobby left")
+    end
     verify(s.outcome == result and s.reason == f.reason and f.finishes == 1, "outcome " .. result)
     restore()
     advance(5)
@@ -305,4 +311,53 @@ verify(f.requests == 1, "timer fallback")
 f.spawnState, f.spawnReason = "failed", "square_unsafe"
 for i = 1, 12 do advance(0.12) end
 verify(f.requests == 3 and s.outcome == "passed" and f.demands == 0, "bounded retries")
+world()
+f.status, f.answer = "chosen", "home"
+f.def.run({name="home"})
+local function arrival(id)
+    f.events["scenario.started"]({name="home", people={{key="kate",id=id,outcome="spawned"}}})
+end
+arrival("unrelated")
+verify(not s.kate and f.greetings == 0, "reject stale greeting")
+arrival("n1")
+verify(f.greetings == 1 and s.greeted, "greet before first task")
+restore()
+arrival("n1")
+verify(f.greetings == 1, "no replay on cold load or late arrival")
+world()
+f.silence = "speech_cooldown"
+joined()
+for index=1,8 do advance(0.001) end
+verify(f.greetings == 10 and not s.greeted, "retain opening during speech")
+f.silence = nil
+restore()
+verify(f.greetings == 11 and s.greeted, "greet after speech")
+restore()
+verify(f.greetings == 11, "one successful greeting")
+for _, reason in ipairs({"speech_cooldown", "busy"}) do
+    world()
+    f.silence = reason
+    joined()
+    for index=1,15 do advance(0.001) end
+    verify(f.greetings == (reason == "speech_cooldown" and 12 or 3), "bounded opening " .. reason)
+    set(p,10745,9413,0)
+    f.clock = 100.5
+    f.events["timer.finished"]({name="visitor", hoursLate=0})
+    f.tick()
+    verify(f.requests == 1, "visitor timer independent")
+end
+world()
+f.silence = "speech_cooldown"
+joined()
+f.silence = nil
+set(p,10748,9413,0)
+f.tick()
+verify(f.greetings == 2, "no greeting from another floor")
+set(p,10748,9414,1)
+s.talked = true
+restore()
+verify(f.greetings == 2, "no greeting after conversation")
+s.talked = nil
+advance(0.5)
+verify(f.greetings == 2, "no late greeting")
 print("HOME_STORY_PASS checks=" .. checks)

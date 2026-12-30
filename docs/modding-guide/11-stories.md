@@ -38,6 +38,8 @@ For a story that can begin in an existing save, give the player a way to start i
 
 Suppose a neighbour needs help getting out of the house. Add `fracture = "left"` or `fracture = "right"` to their entry in the story's `people` list. Let them appear in place. Explain the injury in the story description so the player knows why the neighbour can't follow.
 
+For an awake patient on a mattress, add a [bed point](../api/story-starts.md#rest-awake-on-a-bed) to the same entry. In Example 1, Kate's bed is at `{ x = 10746, y = 9412, z = 1 }`. Keep a clear floor position beside it so she can receive help if the bed is unusable.
+
 Give the player space to help. Both people need empty hands. Stand beside the companion, let the current action finish and right-click them.
 
 - To move them before treatment, choose **Carry**. Walk carefully, stop on clear, level ground and choose **Set down**.

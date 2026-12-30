@@ -61,6 +61,14 @@ local function patient()
     function a:getY() return self.y or 202.375 end
     function a:getZ() return 1 end
     function a:holdCompanionInjury() return true end
+    function a:bindCompanionInjuryBed(foot)
+        self.binds = (self.binds or 0) + 1
+        if foot.refuse then return false end
+        self.foot = foot
+        return true
+    end
+    function a:hasCompanionInjuryBed() return self.foot ~= nil end
+    function a:isCompanionOnInjuryBed() return self.foot ~= nil and not self.lifting end
     function a:hasCompanionRescuePost() return interrupted end
     function a:companionRescuePost(player, linked)
         if suspended and player == helper and linked == false then
@@ -287,6 +295,99 @@ local function staged(change, expectFailure)
     end
     check(changed and status == "complete", "interleaved save completed: " .. tostring(document))
     return document.companions[id], job
+end
+-- The body still owns the clear square beside the bed. Supply only the
+-- native grid, reservation and posture methods at the binding boundary.
+do
+    local u, downtime = SC.GameplayUtil, SC.Downtime
+    local grid, pieces = {}, {}
+    function grid:getWidth() return 2 end
+    function grid:getHeight() return 2 end
+    function grid:getSpriteGridPosX(sprite) return sprite.x - 99 end
+    function grid:getSpriteGridPosY(sprite) return sprite.y - 201 end
+    local sleeper = { isOnBed = function() return true end }
+    for y = 201, 202 do
+        for x = 99, 100 do
+            local piece = { x = x, y = y, name = "bed_" .. x .. "_" .. y }
+            function piece:getX() return self.x end
+            function piece:getY() return self.y end
+            function piece:getZ() return 1 end
+            function piece:getCurrentSquare() return self end
+            function piece:getObjects() return list(self.missing and {} or { self }) end
+            function piece:getMovingObjects() return list(self.asleep and { sleeper } or {}) end
+            function piece:getSpriteName() return self.name end
+            function piece:getSprite() return self end
+            function piece:getSpriteGrid() return grid end
+            function piece:getProperties() return self end
+            function piece:get(tag)
+                if tag == "BedType" then return "good" end
+                if tag == "CustomName" then return "Bed" end
+            end
+            pieces[#pieces + 1] = piece
+        end
+    end
+    SC.GameplayUtil = {
+        call = function(o, name, ...) if o and o[name] then return o[name](o, ...) end end,
+        squareOf = function(o) return o:getCurrentSquare() end,
+        position = function(o) return o:getX(), o:getY(), o:getZ() end,
+        gridSquare = function(x, y, z)
+            for _, piece in ipairs(pieces) do
+                if piece.x == x and piece.y == y and z == 1 then return piece end
+            end
+            return floorAt(x, y, z)
+        end,
+        isClearActorSpawnSquare = u.isClearActorSpawnSquare,
+    }
+    SC.Downtime = { bedReserved = function(piece, who) return piece.held and who == revived.actor end }
+    local actor, far, head, foot = revived.actor, pieces[1], pieces[2], pieces[4]
+    local at = { x = 100, y = 202, z = 1 }
+    far.missing = true
+    R.tryBed(revived, at)
+    check(not actor.binds, "incomplete bed refuses before native binding")
+    far.missing, far.asleep = nil, true
+    R.tryBed(revived, at)
+    check(not actor.binds, "sleeper on opposite corner prevents binding")
+    far.asleep, far.held = nil, true
+    R.tryBed(revived, at)
+    check(not actor.binds, "reserved corner prevents binding")
+    far.held = nil
+    R.tryBed(revived, { x = 99, y = 202, z = 1 })
+    check(not actor.binds, "post must be immediately beside the foot")
+    foot.refuse = true
+    R.tryBed(revived, at)
+    check(actor.binds == 1 and not revived.patientBed and not R.bedOccupant(foot), "native refusal leaves no claim")
+    foot.refuse = nil
+    R.tryBed(revived, at)
+    check(actor.binds == 2 and actor.foot == foot and revived.patientBed.sprite == foot.name, "admitted foot")
+    for _, piece in ipairs(pieces) do
+        check(SC.BedGeometry.occupant(piece, helper) == actor and not SC.BedGeometry.occupant(piece, actor),
+            "only the patient can reuse any part of the occupied bed")
+    end
+    check(R.onMattress(actor, foot) and R.onMattress(actor, head)
+        and not R.onMattress(actor, far) and not R.onMattress(actor, square), "only the patient's column is clickable")
+    actor.lifting = true
+    check(not R.onMattress(actor, head) and R.currentBed(revived), "lifting hides the hit target without losing the binding")
+    actor.lifting = nil
+    local row = assert(P.captureRecord(revived))
+    check(row.patientBed ~= revived.patientBed and row.patientBed.x == at.x and row.patientBed.sprite == foot.name
+        and row.position.x == 101.625 and row.position.y == 202.375, "separate bed snapshot and exact floor post")
+    row.patientBed.x = 100.5
+    check(not assert(P._validateRecordForTests(id, row)).patientBed and revived.patientBed.x == at.x,
+        "malformed optional bed discarded without affecting the patient")
+    row.patientBed.x = at.x
+    G.unregister(actor)
+    revived = reload(row)
+    check(revived.actor ~= actor and revived.actor.foot == foot and R.bedOccupant(head) == revived.actor
+        and not R.onMattress(actor, foot), "cold restore rebinds only the new registered actor")
+    local result, proof = staged(function() revived.actor.foot = nil end)
+    check(proof.restartAttempts > 0 and not result.patientBed and not R.bedOccupant(foot),
+        "native binding lost at commit invalidates the saved claim")
+    G.unregister(revived.actor)
+    foot.name = "replacement"
+    revived = reload(row)
+    check(not revived.actor.binds and not revived.patientBed and R.mobility(revived.actor) == "down",
+        "changed sprite restores the injured patient at the original floor post")
+    SC.GameplayUtil, SC.Downtime = u, downtime
 end
 do
     local result, proof = staged(function() revived.patientCare = savedCare(0.1) end)

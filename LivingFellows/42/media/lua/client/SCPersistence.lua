@@ -2102,6 +2102,8 @@ function persistence.captureRecord(record, vehicleState, options)
 
     local saved = {
         rescueLeg = record.rescueLeg,
+        patientBed = SC.Rescue and SC.Rescue.currentBed and SC.Rescue.currentBed(record)
+            and SC.Rescue.savedBed(record) or nil,
         patientCare = SC.PatientCare and SC.PatientCare.copy(record) or nil,
         pickupNativeIds = context.pickupNativeIds == true or nil,
         restorePrimaryOnly = vehicleCopy == nil and type(record.runtime) == "table"
@@ -2685,6 +2687,7 @@ local function scheduledActor(job, record)
         eligible = persistence.isPersistentRecord(record),
         rescueLeg = record.rescueLeg,
         patientCare = record.patientCare,
+        patientBed = SC.Rescue and SC.Rescue.currentBed and SC.Rescue.currentBed(record) or nil,
         adjustmentSerial = record.adjustmentSerial,
         departurePhase = SC.CompanionLife and SC.CompanionLife.departurePhase(record) or nil,
         turning = SC.CompanionLife and SC.CompanionLife.deathCause(record) or nil,
@@ -2826,6 +2829,7 @@ local function verifyScheduledOwnership(job)
             or (current.recruited == true) ~= proof.recruited
             or current.rescueLeg ~= proof.rescueLeg
             or current.patientCare ~= proof.patientCare
+            or (SC.Rescue and SC.Rescue.currentBed and SC.Rescue.currentBed(current) or nil) ~= proof.patientBed
             or proof.captured and proof.captured.rescueLeg ~= proof.rescueLeg
             or current.factionId ~= proof.factionId
             or SC.CompanionLife and (SC.CompanionLife.departurePhase(current) ~= proof.departurePhase
@@ -4165,6 +4169,7 @@ local function validateRecord(id, source, merchantId)
     sourceWithoutInventory.key = nil
     sourceWithoutInventory.addonAdjustments = nil
     sourceWithoutInventory.patientCare = nil
+    sourceWithoutInventory.patientBed = nil
     -- A refugee's leaving hour is optional. A bad one is dropped, and the
     -- refugee gets a fresh three days when next seen.
     sourceWithoutInventory.refugeeLeaveHour = nil
@@ -4175,6 +4180,7 @@ local function validateRecord(id, source, merchantId)
     clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
     clean.addonAdjustments = persistence.copyAdjustmentLedger(source.addonAdjustments)
     clean.patientCare = SC.PatientCare and SC.PatientCare.copy(source) or nil
+    clean.patientBed = SC.Rescue and SC.Rescue.savedBed and SC.Rescue.savedBed(source) or nil
     if source.source ~= nil or source.key ~= nil then
         clean.source, clean.key = SC.Registry.savedProvenance(source.source, source.key)
     end
@@ -5530,6 +5536,7 @@ local function postCommittedRestore(actor, saved)
             -- A healed leg clears the marker. Splint support comes from the live part.
             record.rescueLeg = saved.rescueLeg
             SC.Rescue.mobility(actor)
+            if saved.patientBed then SC.Rescue.tryBed(record, saved.patientBed) end
         end
         record.addonAdjustments = persistence.copyAdjustmentLedger(saved.addonAdjustments)
         noteRestoredOrder(record, saved)

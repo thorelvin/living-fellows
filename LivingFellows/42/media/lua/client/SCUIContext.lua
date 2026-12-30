@@ -1832,6 +1832,12 @@ local function clickedCompanionRow(rows, worldObjects, clickSquare)
             end
         end
     end
+    -- Explicit actors and physical-square hits keep precedence.
+    if #matches == 0 and clickSquare and SC.Rescue and SC.Rescue.onMattress then
+        for _, row in ipairs(rows or {}) do
+            if SC.Rescue.onMattress(row.actor, clickSquare) then matches[#matches + 1] = row end
+        end
+    end
     return #matches == 1 and matches[1] or nil, matches
 end
 

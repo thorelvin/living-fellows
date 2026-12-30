@@ -56,6 +56,7 @@ import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.pathfind.PathFindBehavior2;
 import zombie.pathfind.PolygonalMap2;
+import zombie.core.Core;
 import zombie.core.skinnedmodel.advancedanimation.AnimEvent;
 import zombie.core.skinnedmodel.ModelManager;
 import zombie.core.skinnedmodel.advancedanimation.AnimLayer;
@@ -2585,6 +2586,30 @@ public final class SCNativeCompanion extends IsoPlayer {
         return true;
     }
 
+    /** Only a newly created, immobile patient can be assigned a nearby bed.
+     * The companion keeps a real collidable floor post for care and rescue. */
+    public boolean bindCompanionInjuryBed(IsoObject foot) {
+        if (Thread.currentThread() != zombie.MainThread.mainThread || bridgeDisabled || bridgeRemoteArrivalRetired
+                || !SCBridge.isCompanion(this) || rescueRest == null || rescueLink != null
+                || isDead() || getVehicle() != null || isAsleep() || isOnBed() || isKnockedDown()
+                || !(rescueRest.leg().getFractureTime() > 0f)) return false;
+        try { return rescueRest.bind(foot); }
+        catch (RuntimeException | LinkageError failure) { return false; }
+    }
+
+    public boolean hasCompanionInjuryBed() {
+        return rescueRest != null && rescueLink == null && rescueRest.bound();
+    }
+
+    public boolean isCompanionOnInjuryBed() {
+        return hasCompanionInjuryBed() && rescueRest.seated();
+    }
+
+    /** Extra world pixels for this actor's name and chat above a mattress. */
+    public float getCompanionInjuryBedRise() {
+        return rescueRest == null ? 0f : rescueRest.bedLabelRise();
+    }
+
     public boolean isCompanionRestingInjured() {
         return rescueRest != null && rescueRest.seated();
     }
@@ -3206,10 +3231,12 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     /** Lift the complete native bubble without adding an empty backdrop row. */
     static final class CompanionChatElement extends ChatElement {
+        private final SCNativeCompanion companion;
         long emissionGeneration;
 
         CompanionChatElement(ChatElementOwner owner, int lines, String talkerType) {
             super(owner, lines, talkerType);
+            companion = owner instanceof SCNativeCompanion actor ? actor : null;
         }
 
         @Override
@@ -3223,14 +3250,23 @@ public final class SCNativeCompanion extends IsoPlayer {
                     images, icons, colors, fonts, bbcode, equalizeHeights);
         }
 
+        static int bedPixels(float rise, float zoom) {
+            return Math.round(rise / (Float.isFinite(zoom) && zoom > 0f ? zoom : 1f));
+        }
+
         @Override
         public void renderBatched(int playerIndex, int x, int y, boolean ignoreRadioLines) {
             int nameHeight = TextManager.instance.getFontHeight(UIFont.Small);
             // Include the native backdrop's padding, so the widest views still
             // leave a visible gap before the separate companion name label.
             int clearance = Math.max(14, nameHeight) + 8;
-            // Pixels, like the UI font: applying camera zoom again would move
-            // the bubble by different text heights in different viewports.
+            // The text clearance stays in UI pixels. Only the extra height
+            // of a reclining patient follows the current camera.
+            float rise = companion == null ? 0f : companion.getCompanionInjuryBedRise();
+            if (rise > 0f) {
+                Core core = Core.getInstance();
+                clearance += bedPixels(rise, core == null ? 1f : core.getZoom(playerIndex));
+            }
             super.renderBatched(playerIndex, x, y - clearance, ignoreRadioLines);
         }
     }

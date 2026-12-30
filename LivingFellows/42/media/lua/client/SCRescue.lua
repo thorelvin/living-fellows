@@ -41,6 +41,77 @@ local function registered(actor)
     if entry and entry.actor == actor then return entry end
 end
 
+-- A story may name the foot of the bed beside an injured recruit. Its
+-- admission is optional. The clear seat remains the authoritative floor post.
+local occupiedBeds = setmetatable({}, { __mode = "kv" })
+
+local function bindBed(entry, point)
+    local actor, u = entry.actor, SC.GameplayUtil
+    if not entry.rescueLeg or not entry.recruited or entry.factionId or not entry.source or not entry.key
+        or registered(actor) ~= entry or not SC.Actor.bindInjuryBed then return end
+    local seat = u.squareOf(actor)
+    if not seat or seat:getX() ~= point.x + 1 or seat:getY() ~= point.y or seat:getZ() ~= point.z then return end
+    local tile = u.gridSquare(point.x, point.y, point.z)
+    local objects = tile and tile:getObjects()
+    if not objects then return end
+    for index = 0, SC.NativeList.size(objects) - 1 do
+        local foot = SC.NativeList.get(objects, index)
+        local name = u.call(foot, "getSpriteName")
+        if type(name) == "string" and #name > 0 and #name <= 128 and (not point.sprite or name == point.sprite)
+            and SC.BedGeometry.sleepPriority(foot) == 1 then
+            local pieces = SC.BedGeometry.segments(foot)
+            if #pieces ~= 4 or SC.BedGeometry.occupant(foot, actor) then return end
+            for _, piece in ipairs(pieces) do
+                if SC.Downtime and SC.Downtime.bedReserved and SC.Downtime.bedReserved(piece, actor) then return end
+            end
+            if not SC.Actor.bindInjuryBed(actor, foot) then return end
+            entry.patientBed = { x = point.x, y = point.y, z = point.z, sprite = name }
+            for _, piece in ipairs(pieces) do occupiedBeds[piece] = actor end
+            return
+        end
+    end
+end
+
+function Rescue.tryBed(entry, point)
+    if point then SC.Call.checked("rescue", "story-bed", bindBed, entry, point) end
+end
+
+function Rescue.savedBed(source)
+    local bed = source and source.patientBed
+    if not bed or not source.rescueLeg or not source.recruited or type(bed) ~= "table"
+        or getmetatable(bed) ~= nil or type(bed.sprite) ~= "string" or #bed.sprite < 1 or #bed.sprite > 128 then return end
+    local point = SC.GroupDefinition.copyPoint({ x = bed.x, y = bed.y, z = bed.z })
+    if point then point.sprite = bed.sprite end
+    return point
+end
+
+-- Never rebuild a binding from a location alone. Retire it on the first
+-- committed transfer, healing, displacement or missing piece.
+function Rescue.currentBed(entry)
+    if entry and entry.patientBed and (not entry.rescueLeg or not SC.Actor.hasInjuryBed(entry.actor)) then
+        entry.patientBed = nil
+    end
+    return entry and entry.patientBed
+end
+
+function Rescue.bedOccupant(piece)
+    local actor = occupiedBeds[piece]
+    if actor then
+        if Rescue.currentBed(registered(actor)) then return actor end
+        occupiedBeds[piece] = nil
+    end
+end
+
+-- Geometry accepts a patient lookup without depending on the rescue service.
+SC.BedGeometry = SC.BedGeometry or {}
+SC.BedGeometry.patientOn = Rescue.bedOccupant
+
+function Rescue.onMattress(actor, tile)
+    local point = Rescue.currentBed(registered(actor))
+    return point and tile and tile:getZ() == point.z and tile:getX() == point.x
+        and (tile:getY() == point.y or tile:getY() == point.y - 1) and SC.Actor.injuryOnBed(actor)
+end
+
 local function fracture(actor, side)
     local damage = actor:getBodyDamage()
     local part = damage and damage:getBodyPart(side == "right" and BodyPartType.LowerLeg_R or BodyPartType.LowerLeg_L)
@@ -145,7 +216,7 @@ function Rescue.mobility(actor)
     if time <= 0 then
         if session and session.actor == actor then return "down" end
         if SC.PatientCare then SC.PatientCare.remember(entry) end
-        entry.rescueLeg = nil
+        entry.rescueLeg, entry.patientBed = nil, nil
         return "independent"
     end
     if SC.Actor and SC.Actor.holdInjury then SC.Actor.holdInjury(actor, entry.rescueLeg == "right") end
@@ -354,6 +425,7 @@ local function start(actor, player, mode)
         supervisor.complete(token, "lift_unavailable")
         return false, closer, result
     end
+    entry.patientBed = nil
     session = s
     bump()
     if pending then dismiss(pending) end

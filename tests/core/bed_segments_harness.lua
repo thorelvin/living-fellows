@@ -90,6 +90,8 @@ local furnitureKind, _, _, _, _, _, _, _, _, reserve, release, stateFor, _, rese
 local first, second = {}, {}
 local activity = { kind = "rest_bed", object = head }
 check(reserveActivity(first, activity, 1000) == true, "the first worker reserves the bed")
+check(SC.Downtime.bedReserved(foot, second) and not SC.Downtime.bedReserved(foot, first)
+    and not SC.Downtime.bedReserved(otherFoot, second), "bedside binding respects only another worker's reservation")
 check(reserve(foot, second, 1000) == false,
     "the other half of a reserved bed cannot be reserved by a second worker")
 check(reserveActivity(second, { kind = "rest_bed", object = foot }, 1000) == false,
@@ -107,6 +109,7 @@ check(reserve(foot, second, 1000 + 86400000) == false,
     "a night's sleep outlasts the lease and the sleeper still holds the whole bed")
 stateFor(first).active = nil
 releaseActivity(first, activity)
+check(not SC.Downtime.bedReserved(foot, second), "release clears the bedside reservation")
 check(reserve(foot, second, 1000) == true, "releasing the activity frees the whole bed")
 release(foot, second)
 

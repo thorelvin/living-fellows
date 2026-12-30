@@ -1853,6 +1853,18 @@ function actorService.injuryAtRest(actor)
     return rescueProvider(actor) and actor:isCompanionRestingInjured() == true
 end
 
+function actorService.bindInjuryBed(actor, foot)
+    return rescueProvider(actor) and actor:bindCompanionInjuryBed(foot) == true
+end
+
+function actorService.hasInjuryBed(actor)
+    return rescueProvider(actor) and actor:hasCompanionInjuryBed() == true
+end
+
+function actorService.injuryOnBed(actor)
+    return rescueProvider(actor) and actor:isCompanionOnInjuryBed() == true
+end
+
 function actorService.liftPatient(actor, helper, assisted)
     if not rescueProvider(actor) then return "unavailable" end
     return actor:beginCompanionRescue(helper, assisted)

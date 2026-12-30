@@ -18,7 +18,7 @@ For a small example of event listeners, try the [Event Logger](../../addons/exam
 
 ## Story examples
 
-- [Til Death Us Do Part](../../addons/examples/til-death-us-do-part) gives Kate and Bob Smith new dialogue and a visitor of their own, Otis Pike. Compare [one trip and the total time away](../modding-guide/02-first-addon.md#two-clocks-for-home).
+- [Til Death Us Do Part](../../addons/examples/til-death-us-do-part) follows Kate and Bob Smith through a visit from Bobby Collins. Compare [one trip and the total time away](../modding-guide/02-first-addon.md#two-clocks-for-home).
 - [The Courier](../../addons/examples/the-courier) follows a stranger through a trade, a walk and a Notebook entry.
 - [The Last Nurse](../../addons/examples/the-last-nurse) opens recruitment after a promise.
 - [Old Friends](../../addons/examples/old-friends) gives three Folk homes and reasons to join.

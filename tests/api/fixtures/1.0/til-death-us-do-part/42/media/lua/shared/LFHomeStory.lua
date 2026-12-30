@@ -4,7 +4,7 @@ local API = require "LivingFellowsAPI"
 if not API or not API.supports("1.0") then return end
 local TITLE, OWNER = "Til Death Us Do Part", "example.tildeath"
 local lf = assert(API.addon { id = OWNER, name = TITLE, version = "1.0.0", api = "1.0" })
-if not lf.places.trackZone then print(TITLE .. " needs Living Fellows 0.27.509 or later.") return end
+if not lf.places.trackZone then print(TITLE .. " needs Living Fellows 0.27.510 or later.") return end
 
 local HOME = { x1 = 10744, y1 = 9407, x2 = 10753, y2 = 9416 }
 local STOVE = { x = 10746, y = 9410, z = 0 }
@@ -108,6 +108,7 @@ assert(lf.scenarios.define {
     },
     people = { {
         key = "kate", fracture = "right", relationship = "family",
+        bed = { x = 10746, y = 9412, z = 1 },
         identity = { forename = "Kate", surname = "Smith", gender = "female" },
         appearance = {
             hair = "CentrePartingLong", hairColor = { 212/255, 171/255, 69/255 },
@@ -194,7 +195,7 @@ end
 -- A visitor must walk to a real exterior square. The porch is outside the
 -- west door. An unseen arrival is never a licence to demand goods indoors.
 local function refuseRecruitment() return false end
-assert(lf.people.setCanRecruit("otis", refuseRecruitment))
+assert(lf.people.setCanRecruit("bobby", refuseRecruitment))
 
 local function finish(result, reason)
     if story.outcome then return end
@@ -226,8 +227,8 @@ local function arrive(hour, player)
     if tile.occupied ~= false then return end
     story.retryAt, story.attempts = hour + 0.1, story.attempts + 1
     story.request = lf.people.spawn {
-        identity = { forename = "Otis", surname = "Pike", gender = "male" },
-        how = "walk_in", at = PORCH, key = "otis", recruited = false,
+        identity = { forename = "Bobby", surname = "Collins", gender = "male" },
+        how = "walk_in", at = PORCH, key = "bobby", recruited = false,
         stayGameHours = 2, canRecruit = refuseRecruitment, weapon = { type = "Base.Hammer" },
     }
 end
@@ -277,8 +278,8 @@ local function visitor(hour, player, patient, rescue)
     if hour >= story.due + 2 then finish("passed") return end
     if not patient or not rescue then return end
     if linked(rescue) or player.z ~= 0 or not inBox(patient) then return end
-    local otis, fate = lf.people.find("otis")
-    if not otis then
+    local bobby, fate = lf.people.find("bobby")
+    if not bobby then
         if fate == "died" or fate == "left" then finish("passed", fate) return end
         if story.request then
             local state, reason = lf.people.spawnStatus(story.request)
@@ -290,11 +291,11 @@ local function visitor(hour, player, patient, rescue)
         end
         return
     end
-    local man = lf.people.get(otis)
+    local man = lf.people.get(bobby)
     local at = square(man)
     if not at or man.recruited or man.alive == false or not near(at, PORCH, 3) then return end
     if not clearOutside(at) then return end
-    story.otis = otis
+    story.bobby = bobby
     local west, south = door(WEST, "west"), door(SOUTH, "south")
     if not story.knock then
         story.knock = hour
@@ -321,13 +322,13 @@ local function visitor(hour, player, patient, rescue)
     if outside and player.x >= WEST.x or not outside and not near(player, WEST, 2) then return end
     if not story.warning then
         story.nextAsk = hour + 1/60
-        if lf.people.say(otis, "My boy cut his hand. One clean bandage. Don't make me use this hammer.") then
+        if lf.people.say(bobby, "My boy cut his hand. One clean bandage. Don't make me use this hammer.") then
             story.warning = true
         end
         return
     end
     story.nextAsk = hour + 0.05
-    story.demand = lf.people.standoff({ otis }, {
+    story.demand = lf.people.standoff({ bobby }, {
         take = { { type = "Base.Bandage", count = 1 } }, seconds = 40, after = "leave",
     })
 end
@@ -337,7 +338,7 @@ local endings = {
     refused = "I refused. Find cover and check on Kate.",
     fought = "It came to a fight. Check on Kate as soon as I can.",
     fled = "I broke contact. I still need to check on Kate.",
-    interrupted = "We lost contact. I don't know where he went.",
+    interrupted = "The demand is over. I need to look around.",
     together = "We got outside together. Check the leg before we go any farther.",
     held = "We kept the doors shut. Check the yard before going out.",
     passed = "The house is quiet for now. We can choose our own time to leave.",
@@ -492,6 +493,22 @@ assert(lf.interactions.define {
     end,
 })
 
+-- Try the first line at arrival. A warning already on screen gets to finish.
+-- At 1.5 seconds a check, twelve cooldowns cover even a 15-second line.
+local function greet(id, hour, player, patient)
+    if not ready or not active or story.greeted or story.talked or story.loss or story.outcome
+        or (story.greets or 0) >= 3 or (story.cooldowns or 0) >= 12
+        or not hour or not story.since or hour >= story.since + HALF_HOUR
+        or not near(player, patient, 4) then return end
+    local said, reason = lf.people.say(id, "Shut the door, honey. Are you hurt?")
+    if not said and reason == "speech_cooldown" then
+        story.cooldowns = (story.cooldowns or 0) + 1
+    else
+        story.greets = (story.greets or 0) + 1
+        story.greeted = said == true
+    end
+end
+
 local function update()
     if not ready or not active then return end
     local hour, player = now(), position()
@@ -518,11 +535,7 @@ local function update()
         care(kate)
         observeKitchen(player)
     end
-    if not story.greeted and (story.greets or 0) < 3 and hour < story.since + HALF_HOUR
-        and near(player, patient, 4) then
-        story.greets = (story.greets or 0) + 1
-        story.greeted = lf.people.say(id, "Shut the door, honey. Are you hurt?") == true
-    end
+    if not linked(rescue) then greet(id, hour, player, patient) end
     if story.signal and not story.remembered and (story.memoryTries or 0) < 4 then
         story.memoryTries = (story.memoryTries or 0) + 1
         story.remembered = lf.companions.remember(id, "Two taps meant the coffee was ready. Now they mean you're home.") == true
@@ -536,10 +549,10 @@ local function update()
         if watch then lf.places.unwatch(watch) watch = nil end
         if armed and lf.places.stopZone("home") then armed = nil end
     end
-    if story.outcome and not story.demand and not story.sentAway and (story.request or story.otis)
+    if story.outcome and not story.demand and not story.sentAway and (story.request or story.bobby)
         and hour < (story.due or story.since) + 3 and hour >= (story.leaveAt or 0) then
         story.leaveAt = hour + 0.05
-        local visitorId = lf.people.find("otis")
+        local visitorId = lf.people.find("bobby")
         if visitorId then story.sentAway = lf.people.leave(visitorId) == true end
     end
     notebook()
@@ -555,7 +568,13 @@ assert(lf.events.on("scenario.started", function(event)
     if event.name ~= "home" or not story.started then return end
     for _, row in ipairs(event.people) do
         if row.key == "kate" then
-            if row.outcome == "spawned" then story.kate = row.id
+            if row.outcome == "spawned" and row.id and lf.people.find("kate") == row.id
+                and (not story.kate or story.kate == row.id) then
+                story.kate = row.id
+                local kate = lf.people.get(row.id)
+                if kate and kate.recruited and not linked(lf.people.rescueStatus(row.id)) then
+                    greet(row.id, now(), position(), square(kate))
+                end
             elseif row.outcome == "failed" then story.loss = "missing" end
         end
     end

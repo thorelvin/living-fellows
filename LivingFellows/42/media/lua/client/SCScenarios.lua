@@ -114,6 +114,7 @@ local function readable(value)
             or person.at ~= nil and not SC.StableValue.copyMovePost(person.at)
             or person.fracture ~= nil and ((person.fracture ~= "left" and person.fracture ~= "right")
                 or (person.state ~= "waiting" and person.state ~= "arriving"))
+            or person.bed ~= nil and (not person.fracture or not SC.GroupDefinition.copyPoint(person.bed))
             or not personStates[person.state]
             or person.state == "arriving" and type(person.request) ~= "number"
             or person.state == "joined" and not SC.Registry.isValidId(person.id)
@@ -329,7 +330,8 @@ local function commit(entry, plan, dressing)
             return false, "spawn_key_taken"
         end
         -- Keep the chosen side while waiting, even if the definition changes before arrival.
-        answer.people[index] = { key = person.key, state = "waiting", at = at, fracture = person.fracture }
+        answer.people[index] = { key = person.key, state = "waiting", at = at, fracture = person.fracture,
+            bed = person.bed and SC.GroupDefinition.copyPoint(person.bed) or nil }
     end
     if not write(answer) then return false, "save_storage_unavailable" end
     record = answer
@@ -519,7 +521,7 @@ local function spotNear(player)
 end
 
 local function change(person, state, field, value)
-    if state == "joined" or state == "failed" then person.fracture = nil end
+    if state == "joined" or state == "failed" then person.fracture, person.bed = nil, nil end
     person.state, person.request, person.id, person.reason = state, nil, nil, nil
     if field then person[field] = value end
     unsaved = true
@@ -554,7 +556,7 @@ local function bring(person, owner, definition, player)
         identity = definition.identity, appearance = definition.appearance, health = definition.health,
         needs = definition.needs, kit = definition.kit, skills = definition.skills,
         weapon = definition.weapon, relationship = definition.relationship,
-    }, nil, nil, owner, person.fracture, true)
+    }, nil, nil, owner, person.fracture, true, person.bed)
     if not handle then return refused(person, reason or "spawn_interrupted") end
     spotsUsed[at.x .. "," .. at.y] = true
     change(person, "arriving", "request", handle)

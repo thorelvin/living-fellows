@@ -43,6 +43,30 @@ assert(fixture.labels[2].red == 0.84 and fixture.labels[2].green == 0.92,
     "unselected companion names must keep their usual blue color")
 local baseLabelY = fixture.labels[2].y
 
+do
+    local actor, oldZoom = fixture.companion, fixture.zoom
+    local function label(rise, zoom, expected)
+        actor.getCompanionInjuryBedRise = function() return rise end
+        fixture.zoom, fixture.labels = zoom, {}
+        drawFrame()
+        assert(#fixture.labels == 2 and fixture.labels[2].y == expected,
+            "bed name must follow the visible model through lowering at the current zoom")
+    end
+    label(52, 2, baseLabelY - 26)
+    label(25, 2, baseLabelY - 13)
+    label(0, 2, baseLabelY)
+    local single = 222 - actor.renderOffsetY - fixture.config.companionNameLabelHeadClearance
+        - 14 - fixture.config.companionNameLabelOffsetY
+    label(52, 1, single - 52)
+    label(52, 0, single - 52)
+    actor.square.visible, actor.square.couldSee = false, false
+    fixture.labels = {}
+    drawFrame()
+    assert(#fixture.labels == 0, "lifting a name must not reveal a hidden patient")
+    actor.square.visible, actor.square.couldSee = true, true
+    actor.getCompanionInjuryBedRise, fixture.zoom = nil, oldZoom
+end
+
 local identity = fixture.records[1].identity
 identity.nameText = { forename = { translate = "UI_Folk_WorldName" } }
 local reads, language = 0, "PTBR"

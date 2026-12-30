@@ -7,6 +7,8 @@ import zombie.characters.IsoGameCharacter;
 public final class ModelManager {
     public static final ModelManager instance = new ModelManager();
 
+    public zombie.core.skinnedmodel.animation.AnimationClip getAnimationClip(String name) { return null; }
+
     public void Add(IsoGameCharacter character) {}
     public void Remove(IsoGameCharacter character) {}
 }

@@ -67,6 +67,36 @@ if T then
     local function click(option)
         return option.onSelect(option.target, option.param1, option.param2, option.param3)
     end
+    do
+        local hits = 0
+        SC.Rescue.onMattress = function(a, tile)
+            hits = hits + 1
+            return a == actor and tile == square
+        end
+        local function mattress(objects)
+            -- The selected recruit can have a care submenu on ordinary ground.
+            -- Only a direct hit gets this person's top-level Talk shortcut.
+            local root = T.nativeMenu()
+            T.nativeRoot = root
+            root.requestX, root.requestY = 1, 1
+            SC.UIContext.fillWorldObjectContextMenu(0, root, objects, false)
+            local matched
+            for _, option in ipairs(root.options) do
+                if option.scMenuKey == "talk:" .. row.id then matched = find(root, "care:carry") end
+            end
+            T.nativeRoot = menu
+            return matched
+        end
+        check(mattress({ actor }) and hits == 0, "explicit actor precedes the mattress")
+        selected = actor:getSquare()
+        check(mattress({}) and hits == 0, "physical post precedes the mattress")
+        selected = T.square(11, 11)
+        check(not mattress({}) and hits > 0, "unrelated tile has no direct patient shortcut")
+        selected = square
+        local option = mattress({})
+        check(option and not option.isDisabled and menu.options[1] == foreign, "mattress offers the patient's care menu")
+        SC.Rescue.onMattress = nil
+    end
     local carry, help, stop, destination = build()
     check(carry and not help and not stop and not destination, "down only offers carry")
     local quick = find(menu, "leaf:" .. row.id .. ":follow")

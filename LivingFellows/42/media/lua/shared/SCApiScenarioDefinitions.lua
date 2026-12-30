@@ -17,7 +17,7 @@ local FIELDS = { name = true, label = true, description = true, people = true, r
 local OUTFIT_FIELDS = { player = true, partner = true, clothes = true }
 local PERSON_FIELDS = {
     key = true, how = true, identity = true, appearance = true, health = true, needs = true,
-    kit = true, skills = true, weapon = true, relationship = true, fracture = true,
+    kit = true, skills = true, weapon = true, relationship = true, fracture = true, bed = true,
 }
 
 local SITE_FIELDS = { label = true, building = true, room = true, at = true, approach = true }
@@ -193,6 +193,17 @@ function Definitions.copy(host, record, value)
                     return refuse(nil, path .. ".how", "must be appear for a person with a fracture")
                 end
                 person.fracture = raw.fracture
+            end
+            if raw.bed ~= nil then
+                if not person.fracture then
+                    return refuse(nil, path .. ".bed", "requires a lower leg fracture")
+                end
+                local point, part = SC.GroupDefinition.copyPoint(raw.bed)
+                if not point then
+                    return refuse(nil, path .. ".bed" .. (part and "." .. part or ""),
+                        "must give the foot of the bed as a whole map point with x, y and z")
+                end
+                person.bed = point
             end
             keys[raw.key] = true
             person.key, person.how = raw.key, raw.how or "appear"

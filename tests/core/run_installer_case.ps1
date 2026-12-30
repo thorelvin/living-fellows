@@ -149,7 +149,7 @@ switch ($Case) {
                 Replace("    mod = LivingFellows,`r`n",'')
             if ($manifest.owner -cne 'LivingFellows.NativeBridge' -or
                 $manifest.wrapperMainClass -cne 'livingfellows/bridge/SCLauncher' -or
-                $manifest.bridgeProtocol -cne '42.22-isocompanion-44' -or
+                $manifest.bridgeProtocol -cne '42.22-isocompanion-45' -or
                 $manifest.compiledGameVersion -cne '42.23.0' -or
                 ($manifest.verifiedGameBuilds -join ',') -cne '42.23.0' -or
                 (Test-Path -LiteralPath $legacyTarget) -or (Test-Path -LiteralPath $legacyJar) -or

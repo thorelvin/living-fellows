@@ -22,7 +22,7 @@ final class SCRestPose {
     }
 
     // Keep the live segment length. Aim its endpoint at the specified height ahead of its parent.
-    private static void forward(SCCarryRig r, String parent, String child, float dx, float height) {
+    static void forward(SCCarryRig r, String parent, String child, float dx, float height) {
         Vector3f start=r.at(parent);
         float dy=height-start.y;
         float depth2=start.distanceSquared(r.at(child))-dx*dx-dy*dy;
@@ -97,6 +97,12 @@ final class SCRestPose {
 
     static SCCarryRig start(IsoPlayer patient, boolean rightInjured, SCCarryRig neutral,
                             SCCarryRig outgoing, SCTreadRest tread, SCTreadDrop drop) {
+        return start(patient, rightInjured, neutral, outgoing, tread, drop, null);
+    }
+
+    static SCCarryRig start(IsoPlayer patient, boolean rightInjured, SCCarryRig neutral,
+                            SCCarryRig outgoing, SCTreadRest tread, SCTreadDrop drop, SCBedRest bed) {
+        check(bed == null || (tread == null && drop == null && outgoing == null), "conflicting support");
         check(Thread.currentThread()==MainThread.mainThread && patient instanceof SCNativeCompanion,
             "requires the companion on the main thread");
         check(!patient.isAsleep() && !patient.isDead() && !patient.isKnockedDown()
@@ -115,12 +121,13 @@ final class SCRestPose {
         }
         check(neutral.anim==anim && neutral.n==anim.getNumBones(),"changed skeleton");
         SCCarryRig r=new SCCarryRig(neutral);
-        if (tread == null) compose(r,rightInjured);
-        else tread.compose(r,rightInjured);
+        if (tread != null) tread.compose(r,rightInjured);
+        else if (bed == null) compose(r,rightInjured);
         try {
-            String label = tread == null ? "LF_Rest_" : "LF_Rest_Tread_";
+            String label = bed != null ? "LF_Rest_Bed_" : tread == null ? "LF_Rest_" : "LF_Rest_Tread_";
             String name = label+(rightInjured?"R":"L");
-            if (tread != null && drop != null) drop.play(r, name);
+            if (bed != null) bed.play(r, rightInjured, name);
+            else if (tread != null && drop != null) drop.play(r, name);
             else r.play(true, name);
             check(r.held(),"missing rest track");
             return r;

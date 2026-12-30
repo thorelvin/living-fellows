@@ -20,7 +20,8 @@ final class SCRescueLink {
     private boolean reverse;
     private float lowerGap, lowerAngle, lowerX, lowerY;
     private SCStepPace pace;
-    private final float px, py, hx, hy, initialH, initialA;
+    private final float px, py, hx, hy, initialH;
+    private float initialA;
     private float direction, progress, seatedAt;
     private long last;
     private boolean carrying, lowering, walking, stopped;
@@ -68,6 +69,7 @@ final class SCRescueLink {
             && !helper.isPlayerMoving() && !helper.getPathFindBehavior2().isMovingUsingPathFind()
             && !patient.isMoving() && !patient.hasPendingMovement()
             && ground.pair() && (fromTread ? !assisted && rest.canRegrip(helper) : ground.release() != null);
+        if (admitted && rest.bound() && !rest.bedReady()) return fail("bed");
         if (admitted) ground.beginPosts(rest);
         return admitted;
     }
@@ -214,6 +216,16 @@ final class SCRescueLink {
     private boolean raise() {
         if (Math.hypot(helper.getX() - hx, helper.getY() - hy) > .085 || helper.isPlayerMoving()
                 || !helper.getCharacterActions().isEmpty()) return fail("moved_during_lift");
+        // Keep both physical posts until the patient has reached the aisle.
+        if (rest.bound()) {
+            float f = Math.min(1f, progress / 1.65f);
+            if (!ground.pair() || !rest.leaveBed(f)) return fail("blocked_bed");
+            if (f >= 1f) {
+                initialA = patient.getAnimationPlayer().getRenderedAngle();
+                progress = 0f;
+            }
+            return true;
+        }
         float turning = phase((progress - .08f) / (assisted ? 1.25f : .82f));
         turn(helper, initialH + wrap(direction - initialH) * turning);
         turn(patient, initialA + wrap(direction - initialA) * turning);
@@ -365,6 +377,8 @@ final class SCRescueLink {
         if (stopped) return true;
         stopped = true;
         boolean clean = !steps.rollbackFailed();
+        try { rest.finishBedExit(); }
+        catch (RuntimeException | LinkageError failure) { clean = false; }
         try { ground.endPosts(rest, !clean); }
         catch (RuntimeException | LinkageError failure) { clean = false; }
         try { if (arc != null && !arc.stop()) clean = false; }

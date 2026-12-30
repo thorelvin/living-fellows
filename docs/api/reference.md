@@ -5277,6 +5277,7 @@ Only a player who opts in during Solo setup can change clothes. The change is tr
 **Fields**
 
 - `appearance` — optional PersonAppearance
+- `bed` — optional map point { x, y, z } at the foot of the east lane of a south-facing double bed. Requires fracture. The person stays seated if the bed or its approach is unsuitable.
 - `fracture` — optional left or right lower leg fracture. Requires appear. The initial fracture time is 30.
 - `health` — optional starting health from 25 to 100
 - `how` — optional appear or walk_in, default appear
