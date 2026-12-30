@@ -16,7 +16,7 @@ LINE_BYTES = 189
 LABEL_BYTES = 48
 LABELS = frozenset({"folk-menu", "folk-name", "jobs-label", "downtime-label", "supply-label",
                     "orders-label", "interactions-label", "dialogue-topic", "group-label", "scenario-label"})
-TEXT_LIMITS = {"scenario-description": 400, "quest-title": 64, "quest-text": 400,
+TEXT_LIMITS = {"scenario-description": 400, "scenario-outfit": 120, "quest-title": 64, "quest-text": 400,
                "quest-giver": 96, "quest-place": 96, "quest-step": 120}
 BLANK_SPACES = frozenset({0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000})
 WARN_WORD_COUNT = 18

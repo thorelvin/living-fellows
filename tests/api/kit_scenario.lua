@@ -292,6 +292,29 @@ for _, record in pairs(kit.records) do
     for _, task in pairs(record.tasks) do intervals = math.max(intervals, task.interval) end
 end
 
+-- Timer delivery must consume an actual deadline. Let the scheduler expire
+-- the first timer, supplying a short one only for an idle listener.
+if events["timer.finished"] then
+    events["timer.finished"] = nil
+    local previous = getGameTime
+    local hour = previous():getWorldAgeHours()
+    for _, owner in ipairs(SC.ApiHost.ordered()) do
+        local record = kit.records[owner.id]
+        local listener = record.events["timer.finished"]
+        if listener and listener.calls == 0 then
+            if not owner.timerState.first then
+                assert(record.handle.timers.start("kit_timer", 1 / 60))
+            end
+            hour = math.max(hour, owner.timerState.first.due)
+        end
+    end
+    getGameTime = function()
+        local clock = previous()
+        clock.getWorldAgeHours = function() return hour end
+        return clock
+    end
+end
+
 local names = {}
 for name in pairs(events) do names[#names + 1] = name end
 table.sort(names)

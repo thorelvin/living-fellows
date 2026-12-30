@@ -1598,6 +1598,7 @@ local Descriptor = {
                 description = "Text, up to 400 UTF-8 bytes",
                 people = "optional ScenarioPerson[], 0 to 4, default empty",
                 site = "optional ScenarioSite for a fresh Solo start. Only appear is allowed. The choice stays waiting through game.ready and the loaded house check.",
+                outfit = "optional ScenarioOutfit. Requires site. Solo setup lets the player keep their clothes or opt in.",
                 content = "optional StoryContent, applied only when this story is chosen",
                 run = "optional function(ScenarioContext), called once after the choice is saved",
             },
@@ -1624,6 +1625,15 @@ local Descriptor = {
                 intrusiveThoughts = "optional boolean, false suspends intrusive thoughts",
             },
         },
+        ScenarioOutfit = {
+            added = "1.0",
+            fields = {
+                player = "Text describing the optional player look, up to 120 UTF-8 bytes",
+                partner = "Text describing the companion look, up to 120 UTF-8 bytes",
+                clothes = "dense list of 1 to 8 distinct exact Base clothing types for the player",
+            },
+            detail = "Only a player who opts in during Solo setup can change clothes. The change is tried once after the house is accepted. Displaced clothing stays in inventory. Set the companion's clothes separately in ScenarioPerson.appearance.",
+        },
         ScenarioSite = {
             added = "1.0",
             fields = {
@@ -1643,7 +1653,7 @@ local Descriptor = {
                 kit = "optional list of exact item types or NoteReference entries, up to 20",
                 skills = "optional StartingSkills",
                 weapon = "optional PersonSpawnWeapon",
-                relationship = "optional StartingRelationship",
+                relationship = "optional StartingRelationship or family to start with 80 trust and 80 bond",
                 key = "Name, unique within the story",
                 how = "optional appear or walk_in, default appear",
                 fracture = "optional left or right lower leg fracture. Requires appear. The initial fracture time is 30.",

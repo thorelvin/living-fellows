@@ -1,6 +1,8 @@
 # Living Fellows Modding Guide
 
-Write, test and share a Lua add-on for Project Zomboid Build 42 single-player. [Build your first add-on](02-first-addon.md) or find a call for the job you have in mind. For help playing Living Fellows, see the [Field Manual](https://thorelvin.github.io/living-fellows/).
+[Play Example 1, Til Death Us Do Part](01-introduction.md#play-example-1). You play Bob Smith. Your wife Kate has broken her leg. Before you go out for supplies, agree on how she'll know it's you at the door.
+
+New to Lua? [Write Companion Log](02-first-addon.md), then [follow the story through its code](02-first-addon.md#inside-til-death-us-do-part). For help playing Living Fellows, see the [Field Manual](https://thorelvin.github.io/living-fellows/).
 
 ## How do I...
 
@@ -43,6 +45,9 @@ Write, test and share a Lua add-on for Project Zomboid Build 42 single-player. [
 | find a house | [`lf.places.find`](18-reference.md#lfplacesfind) | [Places](07-places.md) |
 | set out a place | [`lf.places.prepare`](18-reference.md#lfplacesprepare) | [Places](07-places.md) |
 | notice when the player enters a place | [`lf.places.watch`](18-reference.md#lfplaceswatch) | [Places](07-places.md) |
+| start counting time at home and away | [`lf.places.trackZone`](18-reference.md#lfplacestrackzone) | [Places](07-places.md#how-long-has-the-player-been-away) |
+| compare this trip with all trips | [`lf.places.zoneStatus`](18-reference.md#lfplaceszonestatus) | [Example 1](02-first-addon.md#two-clocks-for-home) |
+| forget a zone and its hours | [`lf.places.stopZone`](18-reference.md#lfplacesstopzone) | [Places](07-places.md#how-long-has-the-player-been-away) |
 | clear a small arrival area | [`lf.places.clear`](18-reference.md#lfplacesclear) | [Places](07-places.md) |
 | hold a house until someone gets there | [`lf.places.protect`](18-reference.md#lfplacesprotect) | [Places](07-places.md) |
 

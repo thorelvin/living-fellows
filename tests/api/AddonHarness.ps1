@@ -88,6 +88,11 @@ function Invoke-AddonGoldens([hashtable[]]$Groups,[string]$Case,[string]$Noop) {
 }
 
 try {
+    if ($Kit -and !$Scenario) {
+        $python = (Get-Command python.exe -ErrorAction Stop).Source
+        & $python -B (Join-Path $PSScriptRoot 'kit_clothing.py') $GameRoot (Join-Path $tools 'kit-clothing.tsv')
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the installed clothing slots.' }
+    }
     $javac = & (Join-Path $ProjectRoot 'scripts/Resolve-TestJavac.ps1')
     $compile = @('-cp', $jar, '-d', $tools, (Join-Path $PSScriptRoot 'AddonKahluaRunner.java'),
         (Join-Path $PSScriptRoot 'AddonKitTranslations.java'),

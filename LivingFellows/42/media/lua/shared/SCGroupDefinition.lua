@@ -163,7 +163,7 @@ local function copySkills(value, path)
 end
 
 -- allowed: the field names this kind of person takes.
-local function copyMember(value, path, textCopier, allowed)
+local function copyMember(value, path, textCopier, allowed, storyStart)
     local okay, reason, field, rule = fieldsFit(value, allowed, path)
     if not okay then return nil, reason, field, rule end
     local member = {}
@@ -202,9 +202,14 @@ local function copyMember(value, path, textCopier, allowed)
         if not skills then return nil, skillsReason, skillsPath, skillsRule end
         member.skills = skills
     end
-    if value.relationship ~= nil then
+    if storyStart and value.relationship == "family" then
+        member.relationship = "family"
+    elseif value.relationship ~= nil then
         local relationship, failedPath = SC.FolkDefinition.copyRelationship(value.relationship)
         if not relationship then
+            if storyStart and type(value.relationship) ~= "table" then
+                return reject(path .. ".relationship", 'must be "family" or a starting relationship')
+            end
             return reject(path .. "." .. failedPath, "must give trust, bond or both as whole numbers from 0 to 50")
         end
         member.relationship = relationship

@@ -8,7 +8,7 @@ Recruit up to 16 persistent companions in Project Zomboid. Build a camp, give pe
 
 [Field Guide][guide] · [Quick reference][quick] · [Steam Workshop][workshop] · [Changelog](CHANGELOG.md)
 
-[![Source 0.27.508](https://img.shields.io/badge/release-0.27.508-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
+[![Source 0.27.509](https://img.shields.io/badge/release-0.27.509-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
 
 ## Install
 
@@ -19,7 +19,7 @@ Living Fellows supports **Project Zomboid 42.23.0 Stable** in **single-player**.
 | **[Steam Workshop][workshop]** | Subscribe to Living Fellows and [ZombieBuddy][zombiebuddy] **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, enable both mods and approve the bridge if prompted. See [Workshop Change Notes][workshop-notes] for the packaged version. |
 | **[Windows standalone 0.27.185][standalone]** | Download and extract the full ZIP. Close Project Zomboid, run **Install.bat** from the extracted folder and enable Living Fellows. The installer includes the native bridge. See the [release notes][release]. |
 
-This branch documents the **[0.27.508 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
+This branch documents the **[0.27.509 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
 
 For an existing world, enable the required mods under **Load → More… → Choose Mods** for that save. Updating from before 0.27.102? Clear the old **SurvivorCompanion** entry if it remains listed and enable **Living Fellows**. The same world keeps its companions, gear and camp data.
 
@@ -99,6 +99,12 @@ An offline county assistant still runs on computers scattered across the map. As
 - **Survivor radio watch.** Mount a walkie-talkie on a powered camp computer, assign a radio operator and decide which new contacts to invite.
 - **Power Night.** Open **Local services → Power Night** on an unlocked EMMA computer. Tune in from 20:00 to 21:00 while the grid is on. Available companions may watch or listen, learn and talk about the program afterward. Copy found recordings to expand the archive.
 
+## Example 1 · Til Death Us Do Part
+
+You play Bob Smith. Your wife Kate Smith heard someone try the door while you were both upstairs. With her leg broken, how will she know it’s you coming home?
+
+[Install the story](addons/examples/til-death-us-do-part) and open **Story** beside the starting location in a new Solo game. You can keep your usual clothes or choose a matching outfit. If the house is occupied, its contents stay untouched and you can choose another start.
+
 ## Try a camp job add-on
 
 Perimeter Walk demonstrates camp jobs and downtime templates. It uses Living Fellows API 1.0. [Example files](addons/examples/perimeter-walk)
@@ -121,7 +127,7 @@ Living Fellows is an independent Project Zomboid mod. Project Zomboid belongs to
 [workshop]: https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339
 [workshop-notes]: https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339
 [zombiebuddy]: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853
-[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.508
+[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.509
 [standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
 [release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
 [trapper]: https://thorelvin.github.io/living-fellows/#ch15c

@@ -646,6 +646,120 @@ Positioning.beginConversation(ally.actor, player, { action = "status" })
 Dialogue.pulse()
 check(closedWith("player") and not Dialogue.isOpen(), "a conversation lost to LF's reset closes it")
 Positioning.cancelConversation(ally.actor, "test")
+-- A resting patient can answer a story in place. The decision loop never
+-- sends an arrival for a patient, so exercise the real hold without arrive().
+do
+    local actor, oldX = ally.actor, ally.actor.x
+    local oldRescue, oldCommands, oldDowntime = SC.Rescue, SC.Commands, SC.Downtime
+    local begin, config, access = Positioning.beginConversation, U.config, SC.Navigation.conversationAccess
+    local beforeStops, beforePoses, cancelled = stops, #poses, 0
+    local resting, anchored, clear, blocked = true, true, true, true
+    local options
+    actor.x, ally.rescueLeg = player.x + 1, "right"
+    U.config = function(name)
+        if name == "conversationMaximumDistance" then return 2.25 end
+        return config(name)
+    end
+    SC.Rescue = {
+        blocksMovement = function(who) return who == actor and blocked end,
+        atRest = function(who) return who == actor and resting end,
+    }
+    SC.Commands = { patientAtRest = function(who, record)
+        return record == ally and anchored and SC.Rescue.atRest(who)
+    end }
+    SC.Navigation.conversationAccess = function(who, partner)
+        return who == actor and partner == player and clear
+    end
+    SC.Downtime = {
+        peek = function() return { active = true } end,
+        cancel = function() cancelled = cancelled + 1 end,
+    }
+    Positioning.beginConversation = function(who, partner, opts)
+        options = opts
+        return begin(who, partner, opts)
+    end
+    local function ask()
+        options = nil
+        return one.dialogue.open(ally.id, "delivery")
+    end
+    local function refused(reason, message)
+        local accepted, why = ask()
+        check(not accepted and why == reason and not options and not Dialogue.isOpen()
+            and not Positioning.activeConversation(actor) and not taskOn, message)
+    end
+    local function ends(reason, message)
+        local before = #heardOne
+        check(closedWith(reason) and #heardOne == before + 1 and not taskOn and not Dialogue.isOpen()
+            and not Positioning.activeConversation(actor), message)
+    end
+
+    clear = false
+    refused("person_unavailable", "a wall prevents a bedside conversation")
+    clear, actor.x = true, player.x + 2.5
+    refused("person_too_far", "a patient cannot approach from beyond the configured distance")
+    actor.x, actor.z = player.x + 1, 1
+    refused("person_too_far", "bedside talk cannot cross floors")
+    actor.z, resting = 0, false
+    refused("person_unavailable", "a patient being carried cannot answer")
+    resting, anchored = true, false
+    refused("person_unavailable", "rest alone cannot bypass a conflicting command or lease")
+    anchored, snapshots[actor] = true, { threatCount = 1 }
+    refused("danger_nearby", "an adjacent patient still needs safety")
+    snapshots[actor] = nil
+
+    local count, given = world.bandages, world.gave
+    world.bandages = 1
+    check(ask() and taskOn and Dialogue.current().phase == "open" and Dialogue.current().node == "ask",
+        "a patient answers the explicit opening immediately")
+    local held = Positioning.activeConversation(actor)
+    check(options and options.bedside and options.stay and not options.engineRoute and not options.onReady
+        and options.keepOnCancel and held and held.partner == player and held.action == "addon_dialogue"
+        and held.stay and held.onCancel and not held.onReady, "a real bedside hold needs no route or arrival")
+    check(Positioning.updateConversation(actor, {}) and stops == beforeStops and #poses == beforePoses,
+        "even a positioning tick cannot stand or turn a patient")
+    local first = Dialogue.current().view
+    for _ = 1, 12 do clock = clock + 1000; Dialogue.pulse() end
+    check(Positioning.activeConversation(actor) == held and Dialogue.current().view == first,
+        "the dialogue task renews the same patient hold")
+    check(select(2, Dialogue.choose(first, 1)) == "moved" and Dialogue.current().node == "thanks"
+        and world.gave == given + 1, "a bedside answer runs and advances once")
+    check(select(2, Dialogue.choose(Dialogue.current().view, 2)) == "finished", "the patient can finish the exchange")
+    ends("finished", "finishing releases the bedside hold and reports once")
+
+    actor.x, world.bandages = player.x + 2.25, 1
+    check(ask(), "the configured boundary is inclusive")
+    actor.x = player.x + 2.5
+    Dialogue.pulse()
+    ends("distance", "walking out of bedside range releases the patient")
+    actor.x = player.x + 1
+    check(ask(), "the patient can answer again")
+    clear = false
+    check(select(2, Dialogue.choose(Dialogue.current().view, 1)) == "distance" and world.gave == given + 1,
+        "a wall between drawing and clicking prevents the handover")
+    ends("distance", "losing access ends the hold")
+    clear = true
+    check(ask(), "the patient answers before rescue")
+    resting = false
+    Dialogue.pulse()
+    ends("distance", "losing the resting pose releases the hold")
+    resting = true
+    check(ask(), "the patient answers before the injury clears")
+    blocked = false
+    Dialogue.pulse()
+    ends("distance", "ending rest never becomes a walking conversation")
+    blocked = true
+    check(ask(), "the patient answers before a threat")
+    snapshots[actor] = { immediateCount = 1 }
+    Dialogue.pulse()
+    ends("danger", "threats still close a bedside conversation")
+    check(stops == beforeStops and #poses == beforePoses and cancelled == 0,
+        "bedside talk never moves, stops, turns or cancels downtime")
+
+    snapshots[actor], ally.rescueLeg, actor.x = nil, nil, oldX
+    world.bandages, world.gave = count, given
+    Positioning.beginConversation, U.config, SC.Navigation.conversationAccess = begin, config, access
+    SC.Rescue, SC.Commands, SC.Downtime = oldRescue, oldCommands, oldDowntime
+end
 -- Another add-on's conversation survives this one being dropped.
 check(two.dialogue.open("sc-theirs", "delivery") == true, "another add-on opens one")
 theirs.actor.x = player.x + 2

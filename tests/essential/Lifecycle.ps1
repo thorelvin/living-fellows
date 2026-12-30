@@ -257,7 +257,7 @@ $guideSetup = @(Get-ScGameplayFiles) + @(
     (Join-Path $ProjectRoot 'tests/api/api_draft_definitions_harness.lua')) }
 @{ Name = 'api-notes'; Files = $guideSetup + @(
     'SCPlaceBuildings.lua', 'SCPreparedPlaces.lua',
-    'SCScenarios.lua', 'SCAddonFolk.lua', 'SCFolkMoves.lua', 'SCFolkExchange.lua',
+    'SCStoryOutfit.lua', 'SCScenarios.lua', 'SCAddonFolk.lua', 'SCFolkMoves.lua', 'SCFolkExchange.lua',
     'SCOddballs.lua', 'SCOddballKit.lua', 'SCTrapCraftWork.lua', 'SCProduction.lua', 'SCPeople.lua'
 ).ForEach({ Join-Path $Client $_ }) + @(
     (Join-Path $ProjectRoot 'tests/api/modding_guide_examples.lua'),
@@ -663,6 +663,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiTasks.lua'),
     (Join-Path $Client 'SCApiPeople13.lua'),
+    (Join-Path $Client 'SCStoryOutfit.lua'),
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_story_injury_harness.lua')) }
 @{ Name = 'rescue-persistence'; Files = @($lifecycleArrivalFiles) + @(
@@ -798,6 +799,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCAddonGroups.lua'),
     (Join-Path $Client 'SCApiDialogue.lua'),
     (Join-Path $Client 'SCApiSave.lua'),
+    (Join-Path $Client 'SCStoryOutfit.lua'),
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
@@ -1573,6 +1575,11 @@ foreach ($exampleName in $exampleSources.Keys) {
     }
 }
 
+@{ Name = 'api-example-home'; Files = @(
+    (Join-Path $ProjectRoot 'tests/api/home_story_fixture.lua'),
+    (Join-Path $ProjectRoot 'addons/examples/til-death-us-do-part/42/media/lua/shared/LFHomeStory.lua'),
+    (Join-Path $ProjectRoot 'tests/api/api_example_home_harness.lua')) }
+
 @{ Name = 'api-scenarios'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -1601,6 +1608,7 @@ foreach ($exampleName in $exampleSources.Keys) {
     (Join-Path $Client 'SCApiEvents.lua'),
     (Join-Path $Client 'SCApiTasks.lua'),
     (Join-Path $Client 'SCApiPeople13.lua'),
+    (Join-Path $Client 'SCStoryOutfit.lua'),
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $ProjectRoot 'tests/api/api_scenarios_harness.lua')) }
 @{ Name = 'story-site-safety'; Files = @(
@@ -1653,6 +1661,7 @@ foreach ($exampleName in $exampleSources.Keys) {
     (Join-Path $Shared 'SCAddonText.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCStoryOutfit.lua'),
     (Join-Path $Client 'SCScenarios.lua'),
     (Join-Path $ProjectRoot 'tests/ui/scenario_ui_fixture.lua')) + @(
     'shared/ISBaseObject.lua', 'shared/luautils.lua', 'client/ISUI/ISUITextureGetter.lua',

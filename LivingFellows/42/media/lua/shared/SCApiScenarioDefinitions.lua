@@ -11,7 +11,10 @@ local Definitions = {}
 SC.ApiScenarioDefinitions = Definitions
 
 local PER_ADDON, MAX_PEOPLE, LABEL_BYTES, DESCRIPTION_BYTES = 2, 4, 48, 400
-local FIELDS = { name = true, label = true, description = true, people = true, run = true, content = true, site = true }
+local LOOK_BYTES, MIN_CLOTHES, MAX_CLOTHES = 120, 1, 8
+local FIELDS = { name = true, label = true, description = true, people = true, run = true, content = true,
+    site = true, outfit = true }
+local OUTFIT_FIELDS = { player = true, partner = true, clothes = true }
 local PERSON_FIELDS = {
     key = true, how = true, identity = true, appearance = true, health = true, needs = true,
     kit = true, skills = true, weapon = true, relationship = true, fracture = true,
@@ -72,6 +75,37 @@ function Definitions.siteKey(site)
     return table.concat({ site.building, at.x, at.y, at.z, road.x, road.y, site.room }, ":")
 end
 
+-- Only the setup screen can grant permission for a change of clothes.
+-- Copy the exact list, as well as the two descriptions, for comparison at Play.
+local function outfitDefinition(host, raw, text, refuse)
+    if type(raw) ~= "table" or getmetatable(raw) ~= nil then
+        return refuse(nil, "outfit", "must be a plain table")
+    end
+    local bad = host.unexpectedField(raw, OUTFIT_FIELDS)
+    if bad then return refuse(nil, "outfit." .. bad, "is not an outfit field") end
+    local result = { clothes = {} }
+    for _, who in ipairs({ "player", "partner" }) do
+        local path = "outfit." .. who
+        local label, why, rule = text(raw[who], LOOK_BYTES, path)
+        if not label then return refuse(why, path, rule) end
+        result[who] = label
+    end
+    local list = raw.clothes
+    if type(list) ~= "table" or getmetatable(list) ~= nil
+        or not SC.StableValue.denseArray(list, "outfit.clothes", nil, MAX_CLOTHES, MIN_CLOTHES) then
+        return refuse(nil, "outfit.clothes", "must be a dense list of one to eight clothing types")
+    end
+    local seen = {}
+    for index, kind in ipairs(list) do
+        local path = "outfit.clothes[" .. index .. "]"
+        if not SC.FolkDefinition.copyItemType(kind, path) or not string.match(kind, "^Base%.") or seen[kind] then
+            return refuse(nil, path, "must be a distinct Base clothing type")
+        end
+        seen[kind], result.clothes[index] = true, kind
+    end
+    return result
+end
+
 function Definitions.copy(host, record, value)
     local function refuse(code, path, rule)
         return nil, code or "scenario_invalid", path, rule
@@ -99,6 +133,13 @@ function Definitions.copy(host, record, value)
         local site, why, path, rule = siteDefinition(host, value.site, text, refuse)
         if not site then return nil, why, path, rule end
         entry.site = site
+    end
+
+    if value.outfit ~= nil then
+        if not entry.site then return refuse(nil, "outfit", "requires a story site") end
+        local outfit, why, path, rule = outfitDefinition(host, value.outfit, text, refuse)
+        if not outfit then return nil, why, path, rule end
+        entry.outfit = outfit
     end
 
     if value.content ~= nil then
@@ -130,7 +171,7 @@ function Definitions.copy(host, record, value)
         local keys = {}
         for index = 1, count do
             local raw, path = value.people[index], "people[" .. index .. "]"
-            local person, why, personPath, personRule = SC.GroupDefinition.copyPerson(raw, path, text, PERSON_FIELDS)
+            local person, why, personPath, personRule = SC.GroupDefinition.copyPerson(raw, path, text, PERSON_FIELDS, true)
             if not person then
                 return refuse(why ~= "group_definition_invalid" and why or nil, personPath, personRule)
             end
@@ -200,7 +241,16 @@ function Definitions.preview(entry)
     local description = menuText(entry.description, DESCRIPTION_BYTES)
     local site = entry.site and menuText(entry.site.label, LABEL_BYTES)
     if not label or not description or entry.site and not site then return nil end
+    local outfit
+    if entry.outfit then
+        local player = menuText(entry.outfit.player, LOOK_BYTES)
+        local partner = menuText(entry.outfit.partner, LOOK_BYTES)
+        if not player or not partner then return nil end
+        outfit = { player = player, partner = partner, clothes = {} }
+        for i, kind in ipairs(entry.outfit.clothes) do outfit.clothes[i] = kind end
+    end
     return {
+        outfit = outfit,
         id = entry.id, label = label, description = description, people = #entry.people,
         content = SC.Config.storyList(entry.content), site = site, siteKey = Definitions.siteKey(entry.site),
     }
@@ -258,7 +308,7 @@ local function bind(record)
         local accepted, reason, path = scenarios.define({
             id = entry.id, owner = record.id, name = entry.name, label = entry.label,
             description = entry.description, people = entry.people, content = entry.content, site = entry.site,
-            siteKey = Definitions.siteKey(entry.site),
+            siteKey = Definitions.siteKey(entry.site), outfit = entry.outfit,
             enabled = function() return not host.disabledReason(record, "scenarios") end,
             run = run and function(context) return host.guard(record, "scenarios", "scenario.run", run, context) end,
         })

@@ -11,6 +11,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 
 from check_folk_assets import check, requests  # noqa: E402
+from check_search_items import installed_scripts  # noqa: E402
+from kit_clothing import clothing_slots  # noqa: E402
 
 
 class FolkAssetsTest(unittest.TestCase):
@@ -46,6 +48,31 @@ class FolkAssetsTest(unittest.TestCase):
             "ADDON_FOLK_ITEM\texample.fix:host\task\tBase.NailsBox",
             "ADDON_FOLK_ITEM\texample.fix:host\tgive\tBase.Thread",
         ), [])
+
+    def test_story_outfit_uses_exact_installed_slots(self):
+        (self.game / "media/scripts/clothes.txt").write_text("""
+            module Base {
+                item WorkShirt { BodyLocation = base:shirt, }
+                item SpareShirt { BodyLocation = base:shirt }
+                item WorkBoots {
+                    /* BodyLocation = base:shirt, */
+                    BodyLocation = base:shoes, // BodyLocation = base:skirt,
+                }
+                item Bag {
+                    DisplayName = "Clothes, BodyLocation = base:dress, Tools",
+                    part Inside { BodyLocation = base:jacket, }
+                }
+            }""", encoding="utf-8")
+        self.assertEqual(clothing_slots(installed_scripts(self.game)), {
+            "Base.WorkShirt": "base:shirt", "Base.SpareShirt": "base:shirt",
+            "Base.WorkBoots": "base:shoes",
+        })
+
+    def test_refuses_empty_or_conflicting_slot_data(self):
+        with self.assertRaisesRegex(ValueError, "No installed clothing"):
+            clothing_slots(installed_scripts(self.game))
+        with self.assertRaisesRegex(ValueError, "Conflicting body locations"):
+            clothing_slots([("Base.Top", "BodyLocation=base:shirt, BodyLocation=base:jacket,")])
 
     def test_rejects_wrong_gender_and_case(self):
         self.assertEqual(self.items_and_outfits(

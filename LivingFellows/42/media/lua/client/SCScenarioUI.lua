@@ -109,10 +109,21 @@ local SETTINGS = {
     intrusiveThoughts = { "Sandbox_LivingFellows_IntrusiveThoughtsEnabled", "Rare intrusive-thought banter" },
 }
 
+function UI.outfitChoice(wear, label)
+    local tail = "  " .. string.char(8211) .. "  " .. label
+    if wear then return U().text("UI_SC_Story_Wear", "Wear story outfit" .. tail, label) end
+    return U().text("UI_SC_Story_Keep", "Keep my clothes" .. tail, label)
+end
+
 local function describeStory(row)
     row.joins, row.settings = peopleLine(row), {}
     if row.site then
         row.travel = U().text("UI_SC_Story_SiteTravel", "You may travel briefly to this house while we check it. If you can't start there, you'll return to your regular starting location.")
+    end
+    if row.wear ~= nil then
+        row.playerLook = U().text("UI_SC_Story_PlayerLook", "Your optional outfit")
+        row.partnerLook = U().text("UI_SC_Story_PartnerLook", "Your partner's outfit")
+        row.kept = U().text("UI_SC_Story_SpareClothes", "If you change, your starting clothes stay in your inventory.")
     end
     local off = false
     for _, key in ipairs(row.content or {}) do
@@ -155,7 +166,14 @@ local function layoutDetail(row, width, line, measure)
             y = y + line
         end
     end
-    paragraph(row.description, COLORS.text, 0)
+    if row.wear ~= nil then
+        paragraph(row.playerLook, COLORS.title, 0)
+        paragraph(row.outfit.player, COLORS.text, 0)
+        paragraph(row.partnerLook, COLORS.title, GAP)
+        paragraph(row.outfit.partner, COLORS.text, 0)
+        paragraph(row.kept, COLORS.dim, GAP)
+    end
+    paragraph(row.description, COLORS.text, row.wear ~= nil and PAD or 0)
     paragraph(row.joins, row.reason and COLORS.over or COLORS.dim, GAP)
     paragraph(row.site, COLORS.title, PAD)
     paragraph(row.travel, COLORS.dim, GAP)
@@ -460,7 +478,7 @@ function Setup:answer()
     local row = self:picked()
     if not row or row.reason then return end
     UI.dismissSetup()
-    self.lfConfirm(row.id)
+    self.lfConfirm(row.id, row.wear == true)
 end
 
 function Setup:cancel()
@@ -512,7 +530,7 @@ function Setup:onJoypadDown(button, joypadData)
     if button == Joypad.BButton then return self.lfCancel:forceClick() end
 end
 
-function UI.openSetup(rows, selectedId, onConfirm, onCancel, joypadData)
+function UI.openSetup(rows, selectedId, onConfirm, onCancel, joypadData, selectedWear)
     local map = setupMap()
     if not map or setup or window or not rows or #rows == 0 then return false end
     local choices = { {
@@ -520,12 +538,22 @@ function UI.openSetup(rows, selectedId, onConfirm, onCancel, joypadData)
         description = U().text("UI_SC_Story_NormalText", "Start at your chosen location without a story."),
     } }
     local selected = 1
-    for _, offer in ipairs(rows) do
+    local function add(offer, wear)
         local row = { id = offer.id, label = offer.label, description = offer.description,
-            people = offer.people, content = offer.content, reason = offer.reason, site = offer.site }
+            people = offer.people, content = offer.content, reason = offer.reason, site = offer.site,
+            outfit = offer.outfit, wear = wear }
+        if wear ~= nil then row.label = UI.outfitChoice(wear, offer.label) end
         describeStory(row)
         choices[#choices + 1] = row
-        if selectedId == row.id then selected = #choices end
+        if selectedId == row.id and (wear == nil or wear == (selectedWear == true)) then selected = #choices end
+    end
+    for _, offer in ipairs(rows) do
+        if offer.outfit then
+            add(offer, false)
+            add(offer, true)
+        else
+            add(offer)
+        end
     end
     local created = Setup:new(0, 0, getCore():getScreenWidth(), getCore():getScreenHeight())
     created.lfMap, created.lfConfirm, created.lfBack = map, onConfirm, onCancel

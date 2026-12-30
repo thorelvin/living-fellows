@@ -5248,6 +5248,7 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 - `description` — Text, up to 400 UTF-8 bytes
 - `label` — Label
 - `name` — Name
+- `outfit` — optional ScenarioOutfit. Requires site. Solo setup lets the player keep their clothes or opt in.
 - `people` — optional ScenarioPerson[], 0 to 4, default empty
 - `run` — optional function(ScenarioContext), called once after the choice is saved
 - `site` — optional ScenarioSite for a fresh Solo start. Only appear is allowed. The choice stays waiting through game.ready and the loaded house check.
@@ -5258,6 +5259,18 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 
 - `current` — function
 - `define` — function
+
+### `ScenarioOutfit`
+
+**Fields**
+
+- `clothes` — dense list of 1 to 8 distinct exact Base clothing types for the player
+- `partner` — Text describing the companion look, up to 120 UTF-8 bytes
+- `player` — Text describing the optional player look, up to 120 UTF-8 bytes
+
+**Detail**
+
+Only a player who opts in during Solo setup can change clothes. The change is tried once after the house is accepted. Displaced clothing stays in inventory. Set the companion's clothes separately in ScenarioPerson.appearance.
 
 ### `ScenarioPerson`
 
@@ -5271,7 +5284,7 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 - `key` — Name, unique within the story
 - `kit` — optional list of exact item types or NoteReference entries, up to 20
 - `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1
-- `relationship` — optional StartingRelationship
+- `relationship` — optional StartingRelationship or family to start with 80 trust and 80 bond
 - `skills` — optional StartingSkills
 - `weapon` — optional PersonSpawnWeapon
 

@@ -1,14 +1,16 @@
 -- SPDX-License-Identifier: MIT
--- The native VM is absent. The kit's asset pass verifies exact installed
--- item types and outfits using the declarations captured after binding.
+-- Story binding compares actual slots before the kit's asset pass can
+-- check the registered item types and outfits.
 if type(getScriptManager) ~= "function" then
+    local slots = assert(SC_ADDON_KIT_CLOTHING)
+    SC_ADDON_KIT_CLOTHING = nil
     ItemType = ItemType or {}
     ItemType.WEAPON = ItemType.WEAPON or "WEAPON"
     local manager = {}
     function manager:FindItem(name)
         return {
             getFullName = function() return name end,
-            getBodyLocation = function() return "kit-slot" end,
+            getBodyLocation = function() return slots[name] end,
             getClothingItem = function() return name end,
             isItemType = function(_, category) return category == ItemType.WEAPON end,
             isRanged = function() return true end,

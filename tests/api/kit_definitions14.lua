@@ -82,6 +82,11 @@ function Definitions.collect()
             assert(status and status.state == "ready", "scenario failed to bind: " .. entry.id)
             add(owner.id, entry.id, "scenario-label", entry.label, 48)
             add(owner.id, entry.id, "scenario-description", entry.description, 400)
+            if entry.site then add(owner.id, entry.id .. ".site", "scenario-label", entry.site.label, 48) end
+            if entry.outfit then
+                add(owner.id, entry.id .. ".outfit.player", "scenario-outfit", entry.outfit.player, 120)
+                add(owner.id, entry.id .. ".outfit.partner", "scenario-outfit", entry.outfit.partner, 120)
+            end
             for index, value in ipairs(entry.people) do person(owner.id, entry.name, index, value) end
             count.scenarios = count.scenarios + 1
         end

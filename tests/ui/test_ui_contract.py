@@ -88,6 +88,14 @@ class TranslationReferences(unittest.TestCase):
         parts = re.search(r'"UI_SC_Story_OverLimit", "([^"]+)" \.\. count \.\. "([^"]+)"\s*'
                           r'\.\. limit \.\. "([^"]+)", count, limit\)', source).groups()
         found["UI_SC_Story_OverLimit"] = "%1".join(parts[:2]) + "%2" + parts[2]
+        # Both clothing buttons append the same separator and story label.
+        tail = re.search(r'local tail = "( *)" \.\. string\.char\((\d+)\) \.\. "( *)" \.\. label\b', source)
+        self.assertIsNotNone(tail)
+        suffix = tail[1] + chr(int(tail[2])) + tail[3] + "%1"
+        choices = re.findall(r'text\("(UI_SC_Story_(?:Keep|Wear))", "([^"]+)" \.\. tail, label\)', source)
+        self.assertCountEqual([key for key, _ in choices], ["UI_SC_Story_Keep", "UI_SC_Story_Wear"])
+        for key, caption in choices:
+            found[key] = caption + suffix
         self.assertEqual(found, {key: text for key, text in english.items() if key.startswith("UI_SC_Story_")})
 
 

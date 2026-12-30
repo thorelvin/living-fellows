@@ -59,6 +59,10 @@ def check_limits(project):
         ),
         "Player thoughts": constants("SCAddonPlayer", "THOUGHT_BYTES"),
         "Story start label and description": constants("SCApiScenarioDefinitions", "LABEL_BYTES", "DESCRIPTION_BYTES"),
+        "Story outfit previews and clothing types": (
+            *constants("SCApiScenarioDefinitions", "LOOK_BYTES", "MIN_CLOTHES", "MAX_CLOTHES"),
+            *literal("SCFolkDefinition", r'local function itemType\(value, path\)\n +if type\(value\) == "string" and #value <= @'),
+        ),
         "Notebook title, body, giver and place": literal("SCQuests", r'title = @, text = @, giver = @, place = @'),
         "Paper note title and body": (
             *literal("SCApiNotes", r'registrationText\(value\.title, @,'),
@@ -137,6 +141,7 @@ def check_limits(project):
         "Things per prepared place, bodies per place and items on each body":
             constants("SCPreparedPlaces", "MAX_THINGS", "MAX_BODIES", "MAX_BODY_ITEMS"),
         "Watches per add-on, circle radius and box side": constants("SCPlaces", "WATCHES_PER_OWNER", "RADIUS_MAX", "SIDE_MAX"),
+        "Named zones per add-on": constants("SCPlaces", "MAX_ZONES"),
         "Clears per add-on per game day and clear radius": constants("SCPlaceClearing", "DAILY_LIMIT", "RADIUS_MAX"),
         "Active protections per add-on and worldwide": constants("SCPlaceProtection", "PER_OWNER", "TOTAL"),
         "Protection openings, room doors and tracked parts": constants("SCPlaceProtection", "OPENING_LIMIT", "ROOM_DOORS", "OBJECT_LIMIT"),
@@ -183,6 +188,7 @@ def check_limits(project):
         "Recent walk, scene and clear endings per add-on": (
             constants("SCAddonScenes", "HISTORY_MAX"), constants("SCPlaceClearing", "HISTORY_PER_OWNER"),
         ),
+        "Named zones per add-on": (constants("SCApiSave", "areaLimit"),),
         "Building search distance": (literal("SCPlaceBuildings", r'if max == nil then max = @ end'),),
         "Other NPC kinds per add-on and worldwide": (constants("SCApiNpcDefinitions", "PER_ADDON"),),
     }.items():

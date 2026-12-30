@@ -61,7 +61,11 @@ local function arrange(link)
     local text, metrics = SC.GameplayUtil.text, getTextManager()
     local label = text("UI_SC_Story_Normal", "Normal play")
     for _, row in ipairs(draft.rows) do
-        if row.id == draft.id then label = row.label break end
+        if row.id == draft.id then
+            label = row.label
+            if row.outfit then label = UI.outfitChoice(draft.wear, label) end
+            break
+        end
     end
     local caption = text("UI_SC_SetupButton", "Story") .. "   " .. label
     local pad = JoypadState.getMainMenuJoypad()
@@ -95,13 +99,13 @@ local function show(link)
     local function close()
         if draft == shown then shown.closed = SC.GameplayUtil.nowMs() end
     end
-    local function selectStory(id)
+    local function selectStory(id, wear)
         if draft ~= shown or not location(link) then return end
         close()
-        shown.id = id
+        shown.id, shown.wear = id, wear == true
         arrange(link)
     end
-    UI.openSetup(shown.rows, shown.id, selectStory, close, JoypadState.getMainMenuJoypad())
+    UI.openSetup(shown.rows, shown.id, selectStory, close, JoypadState.getMainMenuJoypad(), shown.wear)
 end
 
 local function begin(link)
@@ -219,7 +223,7 @@ function Setup.apply(ready)
     local chosen = incoming
     Setup.reset()
     if not ready or not chosen or not matches(chosen) then return end
-    local accepted, reason = SC.Scenarios.applySetup(chosen.rows, chosen.id)
+    local accepted, reason = SC.Scenarios.applySetup(chosen.rows, chosen.id, chosen.wear)
     if not accepted then
         if chosen.id then UI.explainRejection(chosen.id) end
         SC.Diagnostics.report("story-setup", nil, "story choice unavailable at world start", reason)

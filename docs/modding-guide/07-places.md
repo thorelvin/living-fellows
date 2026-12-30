@@ -18,8 +18,11 @@ story decision. Wait for a result with `known` set to true.
 - When the player comes back, `lastOutsideHours` gives the length of the
   completed trip. The current absence is already zero.
 
-The [Home example](../api/places.md#time-away-from-home) shows both
-conditions, how saves work and what to check if someone left with the player.
+Try [two trips from Kate's house](02-first-addon.md#two-clocks-for-home).
+The [zone example](../api/places.md#time-away-from-home) shows the calls
+and what survives a reload. Reuse the same name and bounds to keep the
+hours. Use `lf.places.stopZone("home")` only when you want to forget them.
+Each add-on has room for 16 named zones, including inactive ones.
 
 ## Make an arrival safer
 

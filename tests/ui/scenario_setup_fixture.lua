@@ -38,8 +38,9 @@ SC.ScenarioUI = {
     setupWindow = function() return F.window end,
     dismissSetup = function() F.window = nil end,
     explainRejection = function(id) F.rejectedId = id end,
-    openSetup = function(rows, id, choose, close, pad)
-        F.window = { rows = rows, id = id, choose = choose, close = close, pad = pad }
+    outfitChoice = function(wear, label) return (wear and "Wear " or "Keep ") .. label end,
+    openSetup = function(rows, id, choose, close, pad, wear)
+        F.window = { rows = rows, id = id, choose = choose, close = close, pad = pad, wear = wear }
     end,
 }
 SC.Scenarios = {
@@ -48,9 +49,9 @@ SC.Scenarios = {
         F.rows = F.empty and {} or { { id = "author:one", label = "Safe house" } }
         return F.rows
     end,
-    applySetup = function(rows, id)
+    applySetup = function(rows, id, wear)
         F.calls = F.calls + 1
-        F.answer = { rows = rows, id = id }
+        F.answer = { rows = rows, id = id, wear = wear }
         if F.refuse then return false, "scenario_not_found" end
         return true
     end,

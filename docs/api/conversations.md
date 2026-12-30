@@ -32,6 +32,8 @@ assert(lf.dialogue.define {
 
 Attach a `topic` to offer the conversation in a companion's Talk tab or in the menu of your own Folk and strangers. Call `lf.dialogue.open(id, name)` from an in-world interaction to open it directly. The speaker must be nearby on the same floor and safe to talk.
 
+For a companion who cannot walk alone, stand beside them while they rest on level ground. They answer without getting up. The conversation needs a clear connection at speaking distance. During a carry, assisted walk or treatment, wait until the person is resting again. Moving away or losing access closes the conversation.
+
 For a household, set `dialogue = "supplies"` on an unrecruited member and define the matching conversation. Their menu keeps its usual actions and adds your topic label. Without one, Living Fellows uses the resident's name. If the two choices would both say “Talk to Cal Price”, the extra one reads “Story – Talk to Cal Price”. A household conversation is specific to that member. Bandits have no such option.
 
 Use `{count}` in a line, choice label or reason. Supply up to 32 names with printable text or finite numbers. The optional `values(id)` function runs once at opening. In `lf.dialogue.open(id, "supplies", { values = { count = 3 } })`, the explicit count takes priority.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -108,6 +110,23 @@ public final class AddonKahluaRunner {
         return known;
     }
 
+    /** Only identifier and body slot pairs from this installation, read as data. */
+    private KahluaTable clothingSlots() throws Exception {
+        KahluaTable slots = platform.newTable();
+        try (var stream = AddonKahluaRunner.class.getResourceAsStream("/kit-clothing.tsv")) {
+            if (stream == null) throw new AssertionError("Missing kit clothing table");
+            var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            for (String row; (row = reader.readLine()) != null;) {
+                String[] pair = row.split("\t", -1);
+                if (pair.length != 2 || pair[0].isBlank() || pair[1].isBlank() || slots.rawget(pair[0]) != null)
+                    throw new AssertionError("Invalid kit clothing row: " + row);
+                slots.rawset(pair[0], pair[1]);
+            }
+        }
+        if (slots.isEmpty()) throw new AssertionError("Empty kit clothing table");
+        return slots;
+    }
+
     private void boot(List<Path> addons, String scenario) throws Exception {
         Path payload = project.resolve(MOD_LUA);
         Path coreFixture = project.resolve("tests/core/core_fixture.lua");
@@ -132,6 +151,7 @@ public final class AddonKahluaRunner {
             AddonKitTranslations.mount(platform, environment, game, project.resolve("LivingFellows"), addons);
             execute(fixtures.resolve("voice_text_dump.lua"));
             if (!"-".equals(scenario) && fixtures.resolve("kit_scenario.lua").equals(Path.of(scenario).toRealPath())) {
+                environment.rawset("SC_ADDON_KIT_CLOTHING", clothingSlots());
                 execute(fixtures.resolve("kit_assets.lua"));
             }
             Object world = environment.rawget("SC_ADDON_KIT_WORLD");

@@ -136,8 +136,11 @@ end
 
 -- A starting relationship and skills: the checks Folk definitions share
 -- (SCFolkDefinition).
-local function relationshipOf(value)
+local function relationshipOf(value, storyStart)
     if value == nil then return nil end
+    -- Set the Family threshold once. The saved relationship takes over
+    -- after arrival, including any trust the player later loses.
+    if storyStart and value == "family" then return { trust = 80, bond = 80 } end
     local copy, path = SC.FolkDefinition.copyRelationship(value)
     if not copy then return reject(path) end
     return copy
@@ -167,7 +170,7 @@ local function weaponOf(value)
     return { type = kind, loaded = value.loaded, ammo = value.ammo }
 end
 
-function Setup.validate(request, noteOwner)
+function Setup.validate(request, noteOwner, storyStart)
     local identity, reason, path = identityOf(request.identity)
     if not identity then return nil, reason, path end
     local appearance
@@ -191,7 +194,7 @@ function Setup.validate(request, noteOwner)
     weapon, reason, path = weaponOf(request.weapon)
     if reason then return nil, reason, path end
     local relationship
-    relationship, reason, path = relationshipOf(request.relationship)
+    relationship, reason, path = relationshipOf(request.relationship, storyStart)
     if reason then return nil, reason, path end
     return { identity = identity, appearance = appearance, health = health,
         needs = needs, skills = skills, kit = kit, weapon = weapon, relationship = relationship }

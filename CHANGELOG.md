@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.509 - Til Death Us Do Part
+
+Bridge protocol 42.22-isocompanion-44.
+
+- In the first add-on example, you play Bob Smith at the house in north Muldraugh. Care for your injured wife Kate Smith and decide how to handle a stranger at the door.
+- Authors can start a story companion at Family with `relationship = "family"`. Kate starts there. Trust and bond can still change as you play.
+- A story set in a particular house can offer a matching outfit in Solo setup. You keep your usual clothes unless you opt in. The choice takes effect only if the house is available.
+
 ## 0.27.508 - Time inside and outside a story area
 
 Bridge protocol 42.22-isocompanion-44.

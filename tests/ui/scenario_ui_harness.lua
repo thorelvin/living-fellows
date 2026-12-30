@@ -655,6 +655,34 @@ local function setupChecks()
     press(Joypad.AButton)
     check(id == NURSE and confirmed == 3 and cancelled == 3 and pad.focus == map and not UI.setupWindow(),
         "a detected menu controller confirms with A and returns to the map")
+    local offered = { id = "owner:home", label = "An evening at home", description = "An injured companion.",
+        site = "Bedroom", people = 1, outfit = { player = "White shirt and jeans.", partner = "Blue shirt." } }
+    local choice, accepted = nil, 0
+    local function pickOutfit(key, wear)
+        choice, accepted = wear, accepted + 1
+        assert(key == offered.id)
+    end
+    assert(UI.openSetup({ offered }, offered.id, pickOutfit, cancel, pad))
+    dialog = UI.setupWindow()
+    F.frame()
+    local title = "  " .. string.char(8211) .. "  " .. offered.label
+    check(#dialog.lfRows == 3 and dialog:picked().wear == false
+        and dialog:picked().label == "Keep my clothes" .. title
+        and dialog.lfRows[3].label == "Wear story outfit" .. title,
+        "both clothing choices are explicit and the first keeps my clothes")
+    check(drawn("Your optional outfit") and drawn("White shirt and jeans.")
+        and drawn("Your partner's outfit") and drawn("Blue shirt."),
+        "a short screen previews both looks before changing anything")
+    press(Joypad.DPadDown)
+    check(dialog:picked().wear and accepted == 0, "highlighting an outfit gives no consent")
+    press(Joypad.AButton)
+    check(accepted == 1 and choice == true and pad.focus == map, "controller confirms the optional outfit")
+    assert(UI.openSetup({ offered }, offered.id, pickOutfit, cancel, pad, true))
+    dialog = UI.setupWindow()
+    check(dialog:picked().wear == true, "reopening the same draft highlights its chosen outfit")
+    F.key(Keyboard.KEY_UP)
+    F.key(Keyboard.KEY_RETURN)
+    check(accepted == 2 and choice == false and not UI.setupWindow(), "keyboard can revoke consent")
     assert(show(FRIENDS))
     dialog = UI.setupWindow()
     map:setVisible(false)

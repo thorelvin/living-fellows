@@ -56,6 +56,8 @@ LABEL_CASES = [
     ("downtime-label", "Whittling", set()),
     ("downtime-label", "Check the moodle", {("ERROR", "game_term")}),
     ("downtime-label", "Café repairs", set()),
+    ("scenario-outfit", "é" * 60, set()),
+    ("scenario-outfit", "é" * 61, {("ERROR", "byte_cap")}),
     ("supply-label", "Repair supplies", set()),
     ("supply-label", "修理材料", set()),
     ("supply-label", "修" * 16, set()),

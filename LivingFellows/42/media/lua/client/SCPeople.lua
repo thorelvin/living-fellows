@@ -483,7 +483,7 @@ local function multiplayer()
         or (type(isServer) == "function" and isServer())
 end
 
-function People.spawn(request, onFinish, public, noteOwner, fracture)
+function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart)
     if multiplayer() then return nil, "multiplayer_unsupported" end
     if type(request) ~= "table" or getmetatable(request) ~= nil then
         return nil, "spawn_invalid", public and "request" or nil
@@ -551,7 +551,11 @@ function People.spawn(request, onFinish, public, noteOwner, fracture)
         or request.how ~= "appear" or (fracture ~= "left" and fracture ~= "right")) then
         return nil, "spawn_invalid", "fracture"
     end
-    local setup, reason, path = SC.PeopleSetup.validate(request, noteOwner)
+    -- Only a starting companion can inherit a family bond. The request
+    -- table never supplies this flag, even for an add-on's own recruit.
+    local starting = storyStart == true and not public and request.recruited and key ~= nil
+        and noteOwner == request.owner
+    local setup, reason, path = SC.PeopleSetup.validate(request, noteOwner, starting)
     if not setup then return nil, reason, path end
     local clear = request.clear
     if clear ~= nil and not (SC.PlaceClearing and SC.PlaceClearing.validRadius(clear)) then

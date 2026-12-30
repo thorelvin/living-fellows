@@ -28,7 +28,7 @@ local RETRY_MS = 5000
 -- The search for a spot near the player: how far, how many squares, and how
 -- many of them get the full zombie check.
 local SPOT_REACH, SPOT_SQUARES, SPOT_CHECKS = 6, 160, 4
-local LABEL_BYTES, DESCRIPTION_BYTES = 48, 400
+local LABEL_BYTES, DESCRIPTION_BYTES, LOOK_BYTES = 48, 400, 120
 
 local entries, byId = {}, {}
 local store, ownerPresent, previewRows, setupQuestion
@@ -130,9 +130,14 @@ end
 function Scenarios.define(entry)
     if byId[entry.id] then return false, "scenario_name_taken", "name" end
     if #entries >= MAX_LISTED then return false, "scenario_limit_reached", "name" end
+    if entry.outfit then
+        local ok, index = pcall(SC.StoryOutfit.invalidItem, entry.outfit.clothes)
+        if not ok then return false, "scenario_invalid", "outfit.clothes" end
+        if index then return false, "scenario_invalid", "outfit.clothes[" .. index .. "]" end
+    end
     entry.byKey = {}
     for index, person in ipairs(entry.people) do
-        local setup, reason, path = SC.PeopleSetup.validate(person, entry.owner)
+        local setup, reason, path = SC.PeopleSetup.validate(person, entry.owner, true)
         if not setup then
             return false, reason == "text_key_not_found" and reason or "scenario_invalid",
                 "people[" .. index .. "]." .. (path or "identity")
@@ -193,7 +198,14 @@ function Scenarios.start()
 end
 
 local function offerRow(entry)
+    local outfit
+    if entry.outfit then
+        outfit = { player = SC.AddonText.resolve(entry.outfit.player, LOOK_BYTES),
+            partner = SC.AddonText.resolve(entry.outfit.partner, LOOK_BYTES), clothes = {} }
+        for i, kind in ipairs(entry.outfit.clothes) do outfit.clothes[i] = kind end
+    end
     return {
+        outfit = outfit,
         id = entry.id, people = #entry.people, content = SC.Config.storyList(entry.content),
         label = SC.AddonText.resolve(entry.label, LABEL_BYTES),
         description = SC.AddonText.resolve(entry.description, DESCRIPTION_BYTES),
@@ -298,7 +310,7 @@ end
 
 -- Only after arriving at the approved room can a site write an answer.
 -- Keep the assigned posts across interruptions and subsequent arrival retries.
-local function commit(entry, plan)
+local function commit(entry, plan, dressing)
     if not record or record.state ~= "waiting" then return false, "scenario_not_waiting" end
     local reason = prevented(entry)
     if reason then return false, reason end
@@ -321,6 +333,12 @@ local function commit(entry, plan)
     end
     if not write(answer) then return false, "save_storage_unavailable" end
     record = answer
+    -- Consent belongs to this one admission, not the saved story or its
+    -- arrival retries. Clothing failure must never roll back an accepted site.
+    if dressing then
+        local ok, worn, detail = pcall(SC.StoryOutfit.apply, dressing, entry.outfit.clothes)
+        if not ok or not worn then report("story outfit unavailable", detail or "clothes") end
+    end
     -- current() already reads the answer. A failure in the add-on's own
     -- part doesn't take the people away or cause a second attempt.
     if entry.run then entry.run({ name = entry.name }) end
@@ -343,7 +361,7 @@ end
 
 -- The player's answer: a story's full ID, or nil for no story. A site
 -- request dismisses the picker, but remains waiting during inspection.
-function Scenarios.choose(id)
+local function choose(id, wear)
     if not record or record.state ~= "waiting" or checking() then return false, "scenario_not_waiting" end
     if id == nil then
         local answer = { version = VERSION, state = "none" }
@@ -355,8 +373,23 @@ function Scenarios.choose(id)
     if not entry or not entry.site then return commit(entry) end
     local reason = prevented(entry)
     if reason then return false, reason end
-    local ok, why = SC.StoryAdmission.begin(entry, function(plan) return commit(entry, plan) end, reject)
+    local dressing = wear and entry.outfit and getSpecificPlayer(0) or nil
+    local ok, why = SC.StoryAdmission.begin(entry, function(plan) return commit(entry, plan, dressing) end, reject)
     if not ok then reject(id, why) return false, why end
+    return true
+end
+
+local function sameOutfit(shown, current)
+    if not current then return shown == nil end
+    if type(shown) ~= "table" or getmetatable(shown) ~= nil
+        or not current.player or not current.partner
+        or shown.player ~= current.player or shown.partner ~= current.partner
+        or type(shown.clothes) ~= "table" or getmetatable(shown.clothes) ~= nil
+        or not SC.StableValue.denseArray(shown.clothes, "outfit.clothes", nil, #current.clothes, #current.clothes) then
+        return false
+    end
+    for field in pairs(shown) do if current[field] == nil then return false end end
+    for i, kind in ipairs(current.clothes) do if shown.clothes[i] ~= kind then return false end end
     return true
 end
 
@@ -365,6 +398,7 @@ end
 local function sameStory(row, entry)
     local current = offerRow(entry)
     if not current.label or not current.description
+        or not sameOutfit(row.outfit, current.outfit)
         or row.site ~= current.site or row.siteKey ~= current.siteKey
         or row.label ~= current.label or row.description ~= current.description or row.people ~= current.people
         or type(row.content) ~= "table" or getmetatable(row.content) ~= nil
@@ -380,7 +414,7 @@ end
 
 -- Only the question created on this start may consume a setup answer.
 -- An earlier world's saved question stays available to the in-world picker.
-function Scenarios.applySetup(rows, id)
+function Scenarios.applySetup(rows, id, wear)
     if not setupQuestion or record ~= setupQuestion then return false, "scenario_not_waiting" end
     setupQuestion = nil
     if type(rows) ~= "table" or getmetatable(rows) ~= nil
@@ -402,7 +436,12 @@ function Scenarios.applySetup(rows, id)
         end
         if not selected or not sameStory(selected, entry) then return false, "scenario_not_found" end
     end
-    return Scenarios.choose(id)
+    return choose(id, wear == true)
+end
+
+-- The fallback picker cannot opt in, including after a previous refusal.
+function Scenarios.choose(id)
+    return choose(id, false)
 end
 
 -- The add-on debug menu's Offer the story choice again: this world asks once
@@ -515,7 +554,7 @@ local function bring(person, owner, definition, player)
         identity = definition.identity, appearance = definition.appearance, health = definition.health,
         needs = definition.needs, kit = definition.kit, skills = definition.skills,
         weapon = definition.weapon, relationship = definition.relationship,
-    }, nil, nil, owner, person.fracture)
+    }, nil, nil, owner, person.fracture, true)
     if not handle then return refused(person, reason or "spawn_interrupted") end
     spotsUsed[at.x .. "," .. at.y] = true
     change(person, "arriving", "request", handle)

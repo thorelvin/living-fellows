@@ -229,6 +229,7 @@ livingfellows/42/media/lua/client/scoddballexchange.lua
 livingfellows/42/media/lua/client/scfolkexchange.lua
 livingfellows/42/media/lua/client/scplacebuildings.lua
 livingfellows/42/media/lua/client/scpreparedplaces.lua
+livingfellows/42/media/lua/client/scstoryoutfit.lua
 livingfellows/42/media/lua/client/scscenarios.lua
 livingfellows/42/media/lua/client/scstorysitesafety.lua
 livingfellows/42/media/lua/client/scstorysites.lua

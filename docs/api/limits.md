@@ -22,6 +22,7 @@ A refused call gives its reason and, when available, the field path. See the [AP
 | Voice arguments and length of each string | 16 arguments, 189 units per string | `voice.say` refuses the arguments with `voice_arguments_invalid`. |
 | Player thoughts | 189 bytes | The thought is refused. |
 | Story start label and description | 48 bytes for the label, 400 for the description | The definition is refused. |
+| Story outfit previews and clothing types | 120 bytes per preview, 1 to 8 distinct player clothing types, 160 units per type | The definition is refused if either preview or the list is invalid. Use `Base` clothing for a story with a required house. |
 | Notebook title, body, giver and place | 64, 400, 96 and 96 bytes respectively | The entry is refused. |
 | Paper note title and body | 80 and 3,000 bytes respectively | The definition is refused. |
 | Voice definition data | Depth 5, 8,192 entries across pending voice definitions for an add-on | An oversized request is refused with `voice_limit_reached`. |
@@ -82,6 +83,7 @@ Shared limits are applied when Living Fellows binds definitions in add-on ID ord
 | Building search distance | Up to 500 metres to the nearest wall, also the default maximum | A greater `maxDistance` is refused with `place_invalid`. |
 | Prepared places per add-on and worldwide | 32 named orders per add-on, 128 worldwide, including found and failed orders | A new name beyond either limit is refused with `prepare_limit_reached`. You can reuse a failed order's name. |
 | Things per prepared place, bodies per place and items on each body | 16 things, 3 bodies, 8 items per body | An oversized order is refused with `place_invalid`. |
+| Named zones per add-on | 16 | Inactive zones still count. Another name returns `zone_limit_reached`. Use [`lf.places.stopZone`](reference.md#lfplacesstopzone) to forget the hours and free the name. |
 | Watches per add-on, circle radius and box side | 64 watches, radius 100 metres, side 200 metres | An extra watch or oversized area is refused. |
 | Clears per add-on per game day and clear radius | 10 clears, radius 30 metres | The next clear or an oversized area is refused. Only one clear per add-on can run at a time. |
 | Active protections per add-on and worldwide | 4 per add-on, 16 worldwide | The next protection is refused with `protect_limit_reached`. |

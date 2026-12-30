@@ -14,6 +14,8 @@ In your listener, check `event.name` and the saved stage. The finish arrives onc
 
 ## Offer a choice at the start
 
+Follow [Til Death Us Do Part](02-first-addon.md#inside-til-death-us-do-part) from the Solo setup screen to Kate's upstairs bedroom. Look at [the story file](../../addons/examples/til-death-us-do-part/42/media/lua/shared/LFHomeStory.lua) alongside this chapter.
+
 Register your story with `lf.scenarios.define` at file load. Follow the [writing rules](../api/style.md) for its label and description. In a supported new Solo game, the player can open **Story** beside the starting location. **Normal play** is the default. The preview shows how many people join and which settings the story turns off.
 
 Living Fellows rechecks the story and the final companion limit when the world starts. In `game.ready`, read both results of `lf.scenarios.current()`. An ordinary story accepted from Solo setup keeps the usual starting location. The owner gets its local story name and `"chosen"`. If you supplied `run`, it ran before `game.ready`. **Normal play** gives `nil, "none"`.

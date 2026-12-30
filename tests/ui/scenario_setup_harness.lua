@@ -43,6 +43,35 @@ for _, mode in ipairs({ "APOCALYPSE", "OUTBREAK", "RISING", "EXTINCTION", "SANDB
         and map.child == nil and map.clickNext == F.original, mode .. " applies once after loading and restores the map")
 end
 
+local function clothingChoice(change)
+    F.menu()
+    local button = show()
+    F.rows[1].outfit = {}
+    button.click()
+    local window = F.window
+    F.window = nil
+    window.choose("author:one", true)
+    check((button.tooltip or button.title):find("Wear " .. F.rows[1].label, 1, true), "the location screen shows the chosen look")
+    button.click()
+    local reopened = F.window
+    F.window = nil
+    check(reopened.wear == true and reopened.id == "author:one", "the same draft remembers explicit consent")
+    if change then
+        reopened.choose("author:one", false)
+        check((button.tooltip or button.title):find("Keep " .. F.rows[1].label, 1, true), "the map now shows the ordinary outfit")
+    else
+        reopened.close()
+    end
+    start()
+    accept()
+    S.apply(true)
+    S.apply(true)
+    check(F.calls == 1 and F.answer.id == "author:one" and F.answer.wear == (not change),
+        "only the final consent reaches this new character")
+end
+clothingChoice(false)
+clothingChoice(true)
+
 local function standard()
     F.menu()
     show().click()

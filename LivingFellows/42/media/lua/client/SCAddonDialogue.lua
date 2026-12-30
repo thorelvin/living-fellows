@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: MIT
 -- Add-on conversations (lf.dialogue). One conversation at a time for
--- the local player. The person walks over through LF's own Talk approach
--- (SCPositioning), then holds and faces the player while the conversation
--- is open. Nodes show text and choices; a choice may run the add-on's code
+-- the local player. A mobile person walks over through LF's Talk approach
+-- and faces the player. A resting patient can answer from beside the player
+-- without standing up. A choice may run the add-on's code
 -- and moves on, stays, or closes. Nothing is saved: progress lives in the
 -- add-on's own save data, and a reload starts with no conversation.
 -- Since 0.27.461 a conversation may be a topic, listed in a companion's Talk
@@ -460,12 +460,34 @@ local function admitted(state)
     return record and canTalk(record, state.owner, state.name) and record or nil
 end
 
+local function patient(actor)
+    return SC.Rescue and SC.Rescue.blocksMovement and SC.Rescue.blocksMovement(actor) == true or false
+end
+
+-- A person unable to walk can't close the last few metres. Require a
+-- settled patient and real access from here, also when choosing a reply.
+local function bedsideRefusal(record, player)
+    local actor = record.actor
+    if (U().distance(actor, player) or math.huge) > U().config("conversationMaximumDistance") then
+        return "person_too_far"
+    end
+    local medical = SC.Medical
+    if not SC.Commands or not SC.Commands.patientAtRest or not SC.Commands.patientAtRest(actor, record)
+        or away(record) or U().call(player, "getVehicle") ~= nil
+        or medical and medical.treatmentHolder and medical.treatmentHolder(actor) ~= nil
+        or medical and medical.playerSelfCareActive and medical.playerSelfCareActive(actor)
+        or not SC.Navigation or not SC.Navigation.conversationAccess
+        or not SC.Navigation.conversationAccess(actor, player) then return "person_unavailable" end
+end
+
 closeReason = function(state, player)
     if not player or U().isDead(player) or U().isDead(state.actor) then return "died" end
     local record = admitted(state)
     if not record then return "departed" end
     if not inRange(state.actor, player) then return "distance" end
     if danger(state.actor, record) then return "danger" end
+    if state.bedside ~= patient(state.actor)
+        or state.bedside and bedsideRefusal(record, player) then return "distance" end
 end
 
 -- Why a conversation cannot open now, and for the Talk tab a finer cause
@@ -495,6 +517,10 @@ local function refusal(owner, id, name)
         return "person_too_far", not U().sameFloor(actor, player) and "floor" or nil
     end
     if danger(actor, record) then return "danger_nearby" end
+    if patient(actor) then
+        local reason = bedsideRefusal(record, player)
+        if reason then return reason end
+    end
     return nil, record, player
 end
 
@@ -536,7 +562,7 @@ function Dialogue.open(owner, id, name, options)
     rendered, failure, field = renderDialogue(entry, values)
     if not rendered then return nil, failure, field end
     local state = { owner = owner, name = name, id = id, actor = actor,
-        entry = entry, values = values, rendered = rendered,
+        entry = entry, values = values, rendered = rendered, bedside = patient(actor),
         definition = entry.definition, hooks = entry.hooks, phase = "approaching", view = 0 }
     session = state
     -- How LF's approach or hold ends, as a close reason.
@@ -545,10 +571,21 @@ function Dialogue.open(owner, id, name, options)
             finish(state, closeReason(state, localPlayer()) or CANCEL_REASONS[why] or "distance")
         end
     end
-    -- No in-place reply: a seated person stands up, walks over and stays
-    -- facing the player while the conversation is open. The game's own
-    -- pathfinder takes the walk (found live: through people standing near
-    -- the player, LF's search under load ran past the 30 s limit).
+    -- The medical decision owns the patient's pose. Reserve the usual
+    -- conversation hold, then open here without waiting for an approach.
+    if state.bedside then
+        local accepted = positioning.beginConversation(actor, player, {
+            action = ACTION, bedside = true, stay = true, keepOnCancel = true, onCancel = state.onCancel,
+        })
+        if accepted ~= true then session = nil return nil, "person_unavailable" end
+        state.phase = "open"
+        wake(true)
+        local opened = enter(state, state.definition.start)
+        if not opened then finish(state, "error") return nil, "person_unavailable" end
+        return true
+    end
+    -- A mobile speaker stands up, walks over and stays facing the player.
+    -- Use the game pathfinder for the approach through a moving crowd.
     local accepted = positioning.beginConversation(actor, player, {
         action = ACTION, timeoutMs = APPROACH_MS, keepOnCancel = true, engineRoute = true,
         onReady = function()

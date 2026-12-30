@@ -1722,6 +1722,7 @@ function Positioning.beginConversation(actor, partner, options)
         posed = type(options) == "table" and options.stay == true,
         -- An add-on's scene: stand where they are and look at the partner.
         stay = type(options) == "table" and options.stay == true or nil,
+        bedside = type(options) == "table" and options.bedside == true or nil,
         allowInPlaceReply = type(options) == "table"
             and (options.allowInPlaceReply == true or options.allowSeatedReply == true),
         onReady = type(options) == "table" and options.onReady or nil,
@@ -1807,6 +1808,10 @@ local function updateConversation(actor, snapshot, posture)
         Positioning.cancelConversation(actor, "conversation_interrupted_by_danger")
         return false, "conversation_interrupted_by_danger"
     end
+
+    -- The dialogue checks access and maintains this hold. Even on the
+    -- tick an injury heals, never stop, face or route a bedside speaker.
+    if conversation.bedside then return true, "conversation_at_rest" end
 
     local partner = conversation.partner
     local maximum = utility.config("conversationMaximumDistance")

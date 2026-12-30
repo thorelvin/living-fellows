@@ -600,6 +600,46 @@ def check_modding_guide_examples(project=PROJECT):
         raise ValueError("Expected 23 tested modding guide examples, including all 15 standalone files")
 
 
+def check_home_walkthrough(project=PROJECT):
+    guide = project / "docs/modding-guide"
+    example = "../../addons/examples/til-death-us-do-part"
+    script = example + "/42/media/lua/shared/LFHomeStory.lua"
+    source = (guide / script).read_text(encoding="utf-8")
+    tour = "02-first-addon.md#inside-til-death-us-do-part"
+    for page in (guide / "01-introduction.md", project / "docs/api/README.md"):
+        text = page.read_text(encoding="utf-8")
+        first = re.search(r"\]\((\.\./\.\./addons/examples/[^)]+)\)", text)
+        if not first or first[1] != example or tour not in text:
+            raise ValueError(f"{page.name}: lead with Example 1 and link to its walkthrough")
+
+    lesson = (guide / "02-first-addon.md").read_text(encoding="utf-8")
+    before, _, walkthrough = lesson.partition("\n## Inside Til Death Us Do Part\n")
+    steps = walkthrough.split("\n### ")[1:]
+    if "```lua\n" not in before or not steps or any(f"]({script})" not in step for step in steps):
+        raise ValueError("Follow Companion Log with a walkthrough linking each step to LFHomeStory.lua")
+    for call in set(re.findall(r"`(lf\.\w+\.\w+)", walkthrough)):
+        if call not in source:
+            raise ValueError(f"Walkthrough refers to a call missing from Example 1: {call}")
+    if "**Tap twice for Kate**" not in walkthrough or '"Tap twice for Kate"' not in source:
+        raise ValueError("The west door walkthrough and the menu must offer the same signal")
+    intro = (guide / "01-introduction.md").read_text(encoding="utf-8")
+    for label in ("Bob Smith", "Kate Smith", "**Bald Spot**"):
+        if label not in intro or label not in walkthrough:
+            raise ValueError(f"Missing a character in Example 1: {label}")
+    if ('lf.people.find("kate")' not in walkthrough
+            or 'lf.people.find("kate")' not in source or 'key = "kate"' not in source):
+        raise ValueError("The Home walkthrough must look up Kate with the story's own key")
+    for label in ("Keep my clothes", "Wear story outfit"):
+        if f"**{label}**" not in intro:
+            raise ValueError(f"Missing a Solo outfit choice in Example 1: {label}")
+    for field in ("outsideHours", "totalOutsideHours", "lastOutsideHours"):
+        if field not in walkthrough or "." + field not in source:
+            raise ValueError(f"Missing Home time in Example 1 or the walkthrough: {field}")
+    trips = re.findall(r"^\| [^|]+ \| (\d+) \| (\d+) \| (\d+) \|$", walkthrough, re.M)
+    if trips != [("0", "12", "12"), ("18", "30", "12"), ("30", "42", "12"), ("0", "42", "30")]:
+        raise ValueError("Home walkthrough must show current, total and completed minutes over both trips")
+
+
 def check_modding_guide_index(declarations, project=PROJECT):
     index = (project / "docs/modding-guide/index.md").read_text(encoding="utf-8")
     headings = re.findall(r"^### (.+)$", index, re.M)
@@ -608,6 +648,7 @@ def check_modding_guide_index(declarations, project=PROJECT):
     ]:
         raise ValueError("The modding guide index needs one table per topic")
     count = 0
+    places = set()
     for heading in index.split("\n### ")[1:]:
         table = heading.splitlines()
         rows = table[4:]
@@ -619,12 +660,16 @@ def check_modding_guide_index(declarations, project=PROJECT):
                 raise ValueError(f"Invalid modding guide index row: {row}")
             count += 1
             name, anchor = match.groups()
+            if table[0] == "Places":
+                places.add(name)
             entry = declarations.get(("functions", name))
             if not entry or anchor != re.sub(r"[^\w-]", "", name.lower()):
                 raise ValueError(f"Modding guide index links to an unknown call or anchor: {name}")
 
-    if count != 40:
-        raise ValueError(f"Expected 40 modding guide index rows, found {count}")
+    if count != 43:
+        raise ValueError(f"Expected 43 modding guide index rows, found {count}")
+    if not {"lf.places.trackZone", "lf.places.zoneStatus", "lf.places.stopZone"} <= places:
+        raise ValueError("The guide index needs all three named zone calls")
 
 
 def main():
@@ -643,6 +688,7 @@ def main():
         check_preview_hook()
         check_timing_examples(declarations)
         check_modding_guide_examples()
+        check_home_walkthrough()
         check_modding_guide_index(declarations)
         check_limits(PROJECT)
         check_api_source(PROJECT, declarations)

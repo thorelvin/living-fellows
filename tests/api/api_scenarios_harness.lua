@@ -90,10 +90,16 @@ function player:getVehicle() return self.vehicle end
 function getSpecificPlayer(index) if index == 0 then return player end end
 U.squareOf = function(subject) return subject.getSquare and subject:getSquare() or subject.square end
 
+local clothing = { ["Base.Shirt_FormalWhite"] = "base:shirt", ["Base.Trousers_Denim"] = "base:pants",
+    ["Base.Shoes_TrainerTINT"] = "base:shoes", ["Base.Shirt_Denim"] = "base:shirt" }
+local function looks()
+    return { player = "A white shirt and jeans.", partner = "A denim shirt.",
+        clothes = { "Base.Shirt_FormalWhite", "Base.Trousers_Denim", "Base.Shoes_TrainerTINT" } }
+end
 function getScriptManager()
     return { FindItem = function(_, kind)
-        if kind ~= "Base.Bandage" then return nil end
-        return { getFullName = function() return kind end }
+        if kind ~= "Base.Bandage" and not clothing[kind] then return nil end
+        return { getFullName = function() return kind end, getBodyLocation = function() return clothing[kind] end }
     end }
 end
 
@@ -222,6 +228,16 @@ refused(story("x", { people = { person("lowell"), person("lowell") } }), "people
 refused(story("x", { people = { person("lowell", { how = "radio" }) } }), "people[1].how")
 refused(story("x", { people = { person("lowell", { recruited = false }) } }), "people[1].recruited")
 refused(story("x", { people = { person("lowell", { relationship = { trust = 51 } }) } }), "people[1].relationship.trust")
+refused(story("x", { people = { person("a", { relationship = "trusted" }) } }), "people[1].relationship")
+refused(story("x", { people = { person("a", { relationship = { bond = 80 } }) } }), "people[1].relationship.bond")
+do
+    local family = person("a", { relationship = "family" })
+    local group = SC.GroupDefinition.copyPerson(family, "member", nil, { key=true, identity=true, relationship=true })
+    check(not group and not SC.FolkDefinition.copyRelationship("family"),
+        "groups and Folk keep their own starting limits")
+    local setup, _, bad = SC.PeopleSetup.validate(family, "sc.one")
+    check(not setup and bad == "relationship", "the family preset needs a story start")
+end
 
 local names = {
     "strangeFolk", "survivors", "firstMeeting", "households", "bandits", "emma",
@@ -251,6 +267,33 @@ do
         return { label = "Upstairs", building = "10744:9407:10754:9417", room = "BedRoom",
             at = { x = 10748, y = 9414, z = 1 }, approach = { x = 10748, y = 9436, z = 0 } }
     end
+    local function invalidOutfit(change, path)
+        local draft = story("home", { site = home(), outfit = looks() })
+        change(draft)
+        local ok, why, field = one.definitions.validate("scenarios", draft)
+        check(not ok and why == "scenario_invalid" and field == path, "outfit draft rejects " .. path)
+        refused(draft, path)
+    end
+    invalidOutfit(function(d) d.site = nil end, "outfit")
+    invalidOutfit(function(d) d.outfit = false end, "outfit")
+    invalidOutfit(function(d) d.outfit.force = true end, "outfit.force")
+    invalidOutfit(function(d) d.outfit.player = string.rep("x", 121) end, "outfit.player")
+    invalidOutfit(function(d) d.outfit.partner = nil end, "outfit.partner")
+    invalidOutfit(function(d) d.outfit.clothes = {} end, "outfit.clothes")
+    invalidOutfit(function(d) d.outfit.clothes[2] = nil end, "outfit.clothes")
+    invalidOutfit(function(d) for n = 4, 9 do d.outfit.clothes[n] = "Base.Item" .. n end end, "outfit.clothes")
+    invalidOutfit(function(d) d.outfit.clothes[1] = "Mod.Skirt" end, "outfit.clothes[1]")
+    invalidOutfit(function(d) d.outfit.clothes[1] = { type = "Base.Shirt_Denim" } end, "outfit.clothes[1]")
+    invalidOutfit(function(d) d.outfit.clothes[2] = d.outfit.clothes[1] end, "outfit.clothes[2]")
+    local candidate = story("home", { site = home(), outfit = looks() })
+    candidate.outfit.player = { translate = "UI_LFLook" }
+    local copied = assert(definitions.copy(Host, owner, candidate))
+    local catalog = getTextOrNull
+    getTextOrNull = function() return nil end
+    check(not definitions.preview(copied), "a missing outfit translation cannot be previewed")
+    getTextOrNull = function() return string.rep("x", 120) end
+    check(#definitions.preview(copied).outfit.player == 120, "outfit preview admits the text limit")
+    getTextOrNull = catalog
     local function invalidSite(site, path, guests)
         local draft = story("home", { site = site, people = guests })
         local ok, why, field = one.definitions.validate("scenarios", draft)
@@ -363,12 +406,13 @@ local quietContext, quietCurrent, runFails
 local authored = story("old_friends", { people = {
     person("lowell", { kit = { "Base.Bandage" }, relationship = { trust = 40, bond = 20 }, health = 80,
         needs = { hunger = 0.4 } }),
-    person("beverly", { how = "walk_in" }), person("roy"), person("dot"),
+    person("beverly", { how = "walk_in", relationship = "family" }), person("roy"), person("dot"),
 } })
 check(one.scenarios.define(authored) == true, "a story with four people queues")
 check(#S.preview() == 1, "preview sees the first registration and leaves registration open")
 authored.label = "Changed"
 authored.people[1].key = "changed"
+authored.people[2].relationship = nil
 refused(story("old_friends"), "name", "scenario_name_taken")
 check(one.scenarios.define(story("quiet", { label = "On your own", run = function(context)
     order[#order + 1] = "quiet"
@@ -400,8 +444,9 @@ for index = 3, 6 do
         siteOwner = handle
         first = { site = { label = "Upstairs", building = "0:0:7:7", room = "BedRoom",
             at = { x = 3, y = 3, z = 1 }, approach = { x = 3, y = 15, z = 0 } },
-            people = { person("a"), person("b"), person("c"), person("d") },
-            content = {}, run = startSite }
+            people = { person("a", { appearance = { clothes = { "Base.Shirt_Denim" } } }),
+                person("b"), person("c"), person("d") },
+            outfit = looks(), content = {}, run = startSite }
         for _, name in ipairs(names) do first.content[name] = false end
         assert(handle.events.on("scenario.started", function(event)
             if event.name == "first" then siteEvent = { event = event, calls = siteEvent and siteEvent.calls + 1 or 1 } end
@@ -412,7 +457,10 @@ for index = 3, 6 do
     check(handle.scenarios.define(story("first", first)) == true
         and handle.scenarios.define(story("second", second)) == true, "add-on " .. index .. " queues two")
     if index == 3 then switches.emma = true end
-    if index == 4 then first.site.label, first.site.at.x, first.site.approach.y = "Changed", 1, 19 end
+    if index == 4 then
+        first.site.label, first.site.at.x, first.site.approach.y = "Changed", 1, 19
+        first.outfit.player, first.outfit.clothes[1] = "Changed", "Base.Bandage"
+    end
 end
 
 local heard = {}
@@ -445,7 +493,10 @@ do
         and stale[2].run == nil and stale[8].label == catalog.UI_LFSetupName
         and stale[8].description == catalog.UI_LFSetupDescription, "preview resolves menu text without evaluating Sandbox limits")
     stale[1].label, stale[5].content[1] = "Changed", "changed"
+    stale[7].outfit.clothes[1] = "Base.Bandage"
     menuRows = S.preview()
+    check(menuRows[7].outfit.clothes[1] == looks().clothes[1] and menuRows[7].outfit.player == looks().player,
+        "registration and preview detach outfit descriptions and items")
     check(menuRows[1].label == "Old friends" and table.concat(menuRows[5].content, ",") == table.concat(names, ",")
         and table.concat(menuRows[6].content, ",") == "households", "preview returns fresh rows and ordered restrictions")
     check(#logs == before and count(modData) == 0 and #order == 0 and #heard == 0 and startedWith == nil
@@ -733,6 +784,8 @@ for _, ticket in ipairs(tickets) do
     local far = math.max(math.abs(x - 3), math.abs(y - 3))
     if key == "beverly" then
         check(not ticket.square.seen and far >= 9, "a walk-in starts out of sight")
+        local family = ticket.profile.setup.relationship
+        check(family and family.trust == 80 and family.bond == 80, "a story relative starts at Family")
     else
         check(indoors(x, y) and far >= 2, key .. " appears in the player's own room, a couple of squares off")
     end
@@ -1080,6 +1133,170 @@ check(S.debugOffer() == true and S.choose(nil) == true and saved().state == "non
 world({ modData = { LF_AddonsV1 = { schema = 9, addons = {} } } })
 check(select(2, S.debugOffer()) == "save_storage_unavailable" and not S.offer(), "not when the answer couldn't be saved")
 
+-- A real story and asynchronous choice. Substitute only the final physical
+-- house check and the native item, inventory and worn-location interfaces.
+local function clothingCases()
+    local id = "sc.x4:first"
+    check(SC.StoryOutfit.invalidItem({ "Base.Bandage" }) == 1
+        and SC.StoryOutfit.invalidItem({ "Base.Shirt_Denim", "Base.Shirt_FormalWhite" }) == 2,
+        "reject a non-garment or repeated slot at bind")
+    local admission, factory, previous = SC.StoryAdmission, instanceItem, getSpecificPlayer
+    local pending, active
+    SC.StoryAdmission = {
+        begin = function(entry, commit, reject)
+            pending = { commit = commit, reject = reject }
+            return true
+        end,
+        recover = function() end, reset = function() pending = nil end,
+        busy = function() return pending ~= nil end,
+    }
+    local function finish()
+        local commit = pending.commit
+        pending = nil
+        return commit({ people = { { x = 2, y = 3, z = 1 }, { x = 3, y = 2, z = 1 },
+            { x = 4, y = 3, z = 1 }, { x = 3, y = 4, z = 1 } } })
+    end
+    local function item(kind, location)
+        return {
+            getFullType = function() return kind end, getBodyLocation = function() return location end,
+            IsClothing = function() return location ~= "base:back" end,
+            getContainer = function(self) return self.root end,
+        }
+    end
+    local function wardrobe(fault)
+        local player = { made = 0, adds = 0, writes = 0 }
+        local root, worn, held, contents = {}, {}, {}, {}
+        player.root, player.worn = root, worn
+        local function put(kind, location, equipped)
+            local v = item(kind, location)
+            root[v], v.root = true, root
+            if equipped then worn[location] = v end
+            return v
+        end
+        player.pants = put("Base.Trousers", "base:pants", true)
+        player.top = put("Base.Tshirt", "base:tshirt", true)
+        player.bag = put("Base.Bag", "base:back", true)
+        player.bag.contents = { contents }
+        player.shoes = put("Base.Shoes_TrainerTINT", "base:shoes", true)
+        player.loose = put("Base.Shirt_FormalWhite", "base:shirt", false)
+        function root:contains(v) return self[v] == true end
+        function root:getFirstTypeRecurse(kind)
+            if fault == "nested" then return item(kind, clothing[kind]) end
+            for v in pairs(root) do if type(v) == "table" and v:getFullType() == kind then return v end end
+        end
+        function root:AddItem(v)
+            player.adds = player.adds + 1
+            v.root, self[v] = self, true
+            if fault == "add" then error("after addition") end
+            return v
+        end
+        function root:Remove(v) self[v], v.root = nil, nil end
+        function root:setDrawDirty() end
+        function player:getInventory() return root end
+        function player:isDead() return false end
+        function player:getPrimaryHandItem() return fault == "held" and self.pants or held end
+        function player:getSecondaryHandItem() end
+        function player:getWornItem(location) return worn[location] end
+        function player:isEquippedClothing(v) return worn[v:getBodyLocation()] == v end
+        function player:getWornItems()
+            local rows = {}
+            for _, v in pairs(worn) do rows[#rows + 1] = v end
+            local group = { isExclusive = function(_, a, b)
+                return a == "base:shirt" and (b == "base:tshirt" or fault == "bag" and b == "base:back")
+            end }
+            return { getBodyLocationGroup = function() return group end, size = function() return #rows end,
+                get = function(_, index)
+                    local v = rows[index + 1]
+                    return { getLocation = function() return v:getBodyLocation() end, getItem = function() return v end }
+                end }
+        end
+        function player:removeWornItem(v)
+            self.writes = self.writes + 1
+            worn[v:getBodyLocation()] = nil
+        end
+        function player:setWornItem(location, v)
+            self.writes = self.writes + 1
+            if fault == "silent" and v == self.loose then return end
+            worn[location] = v
+            if fault == "wear" and v == self.created then error("after wearing") end
+        end
+        function player:resetModelNextFrame() end
+        instanceItem = function(kind)
+            player.duringCommit = saved().state == "chosen" and not siteStart
+            player.made = player.made + 1
+            player.created = item(kind, clothing[kind])
+            return player.created
+        end
+        function player:originals()
+            return root[self.top] and root[self.pants] and root[self.bag] and root[self.loose] and root[self.shoes]
+                and worn["base:back"] == self.bag and self.bag.contents[1] == contents and worn["base:shoes"] == self.shoes
+        end
+        function player:unchanged()
+            return self:originals() and worn["base:pants"] == self.pants and worn["base:tshirt"] == self.top
+                and not worn["base:shirt"] and (not self.created or not root[self.created])
+        end
+        return player
+    end
+    local function begin(fault)
+        world()
+        active = wardrobe(fault)
+        getSpecificPlayer = function(index) if index == 0 then return active end end
+        siteStart = nil
+    end
+    for _, name in ipairs({ "player", "partner", "clothes" }) do
+        begin()
+        local rows = assert(SC.StableValue.copyStrict(menuRows))
+        if name == "clothes" then rows[7].outfit.clothes[1] = "Base.Shirt_Denim"
+        else rows[7].outfit[name] = "Something else" end
+        check(not S.applySetup(rows, id, true) and not pending and not active.created, "different outfit " .. name)
+    end
+    begin()
+    check(S.applySetup(menuRows, nil, true) and active:unchanged() and active.made == 0,
+        "normal play cannot wear a story outfit")
+    for _, path in ipairs({ "keep", "fallback", "decline", "store", "reset", "replacement" }) do
+        begin()
+        local original = active
+        if path == "fallback" then assert(S.choose(id, true)) else assert(S.applySetup(menuRows, id, path ~= "keep")) end
+        check(active:unchanged() and active.made == 0, "choosing never dresses before admission")
+        if path == "decline" then pending.reject(id, "site_unsafe")
+        elseif path == "reset" then reload()
+        elseif path == "store" then refuseWrites = true; assert(not finish())
+        else
+            if path == "replacement" then active = wardrobe() end
+            assert(finish())
+        end
+        check(original:unchanged() and original.made == 0 and active:unchanged() and active.made == 0,
+            "preserve clothes on " .. path)
+    end
+    for _, fault in ipairs({ "nested", "held", "bag", "add", "silent", "wear" }) do
+        begin(fault)
+        assert(S.applySetup(menuRows, id, true))
+        check(finish() and active:unchanged() and saved().state == "chosen" and siteStart.calls == 1,
+            "keep the story and restore exact gear after " .. fault)
+        if fault == "bag" or fault == "nested" or fault == "held" then
+            check(active.adds == 0 and active.writes == 0, "preflight avoids touching " .. fault)
+        else
+            check(active.adds == 1 and (fault == "add" or active.writes > 0), "fault actually reached " .. fault)
+        end
+    end
+    begin()
+    assert(S.applySetup(menuRows, id, true))
+    check(finish() and active:originals() and active.made == 1 and active.adds == 1
+        and active.worn["base:pants"] == active.created and active.worn["base:shirt"] == active.loose
+        and not active.worn["base:tshirt"] and siteStart.calls == 1, "only missing clothing created after consent")
+    check(active.duringCommit, "dressing occurs after recording the answer and before the story callback")
+    active:removeWornItem(active.created)
+    active:setWornItem("base:pants", active.pants)
+    local writes = active.writes
+    for n = 1, 2 do
+        reload()
+        check(active.writes == writes and active.made == 1 and active.worn["base:pants"] == active.pants
+            and not S.applySetup(menuRows, id, true), "manual clothing change survives reload " .. n)
+    end
+    SC.StoryAdmission, instanceItem, getSpecificPlayer, siteStart = admission, factory, previous, nil
+end
+clothingCases()
+
 -- Only the physical check is substituted. Registration, persistence,
 -- scenario commitment, person requests and delivery use the real modules.
 local function siteCases()
@@ -1207,6 +1424,16 @@ local function siteCases()
     -- Another arrival can claim a key after the question but before the site commits.
     world()
     assert(S.choose(id))
+    do
+        local who = person("relative", { how="appear", recruited=true, at={ x=2, y=3, z=0 }, relationship="family" })
+        local made, code, why = siteOwner.people.spawn(who)
+        check(not made and code == "spawn_invalid" and why == "relationship" and #tickets == 0,
+            "ordinary public spawns cannot claim a story family bond")
+        who.storyStart = true
+        made, code, why = siteOwner.people.spawn(who)
+        check(not made and code == "spawn_invalid" and why == "storyStart" and #tickets == 0,
+            "a request field cannot opt into story-only relationships")
+    end
     local request = assert(siteOwner.people.spawn(person("d", { how = "appear",
         recruited = true, at = { x = 2, y = 3, z = 0 } })))
     P.pulse()
@@ -1258,6 +1485,8 @@ local function siteCases()
     pulse(12, 5000)
     check(#tickets == 4 and count(people) == 4 and siteEvent and siteEvent.calls == 1 and #siteEvent.event.people == 4
         and saved().told and not walked[1], "the exact party arrives with one event and no walk-ins")
+    check(tickets[1].profile.setup.appearance.clothes[1].type == "Base.Shirt_Denim",
+        "the companion receives the declared clothing independently of player consent")
     check(not S.reservesPerson("sc.x4", "d"), "the registry owns each key after joining")
     for index, at in ipairs(plan().people) do
         local person = saved().people[index]

@@ -59,6 +59,30 @@ The game checks each story's required house at most once, during the session tha
 
 If the player reloads during the trip, Living Fellows tries to take them back to the original start, even without the story add-on. If Living Fellows cannot confirm a safe return, it keeps the return details for a later load. A saved unanswered question can still offer ordinary stories. A reload cannot start a new house check.
 
+## Offer a matching outfit
+
+For a story with a required house, add an optional [outfit](reference.md#scenariooutfit) alongside `site` and `people`. Solo setup shows two choices for the same story. **Keep my clothes** comes first. **Wear story outfit** is the only choice that changes the player's clothes. Both show a text preview of the pair.
+
+```lua
+outfit = {
+    player = "A white shirt, jeans and trainers.",
+    partner = "A denim shirt, trousers and black shoes.",
+    clothes = { "Base.Shirt_FormalWhite", "Base.Trousers_Denim", "Base.Shoes_TrainerTINT" },
+},
+```
+
+Write `player` and `partner` as short descriptions, each up to 120 UTF-8 bytes. They can use translation keys. The list dresses only the player. To match this preview, replace the neighbour's `appearance` in the first example with the following field.
+
+```lua
+appearance = {
+    clothes = { "Base.Shirt_Denim", "Base.Trousers", "Base.Shoes_Black" },
+},
+```
+
+Use one to eight distinct, exact `Base` clothing types in `outfit.clothes`. Choose a different slot for each piece. Supported slots are `shirt`, `shortsleeveshirt`, `tshirt`, `tanktop`, `pants`, `pants_skinny`, `shortpants`, `shortsshort`, `shoes`, `socks`, `skirt`, `longskirt`, `dress`, `longdress`, `jacket` and `sweater`. The installed game decides which garments fit together.
+
+Living Fellows tries the change once after the house passes inspection and the answer is saved, before `run`. It reuses matching clothes from the player's main inventory, adds missing pieces and leaves displaced garments in that inventory. It leaves bags and their contents alone. An incompatible change leaves the story playable in the original clothes. The in-world picker never changes clothes. Reloading leaves later choices alone.
+
 ## What your add-on sees
 
 Living Fellows saves the answer before calling the chosen story's optional `run({ name = ... })`. Use it for one-time work. Loading a saved answer does not repeat it.
@@ -86,6 +110,14 @@ With `site`, omit `how` or use `"appear"` for everyone. Keep each person's key f
 The save keeps the accepted room positions for pending companions. If a spot becomes unsafe, the companion waits for it even if the player moves away. For both kinds of start, Living Fellows can retry pending arrivals for one game day, across reloads.
 
 Listen for the owner-only `scenario.started` after all arrivals settle. Read each person's `key` and `outcome` in `event.people`. A successful arrival gives `"spawned"` and an `id`. A failure gives `"failed"` and a `reason`. Use `lf.people.find(key)` when you need an ID again. People who joined stay when you remove the add-on. The saved answer remains.
+
+## Start as family
+
+Set `relationship = "family"` on a person in `lf.scenarios.define` when the player already knows them as family. For example, Kate Smith is married to Bob Smith when *Til Death Us Do Part* begins.
+
+The person starts with 80 trust and 80 bond on arrival. Both can change through play. Loading a save keeps those changes. The preset grants no permanent status and changes no other companion. It works with either arrival method, subject to the usual site and injury rules.
+
+For a different starting relationship, use a table such as `relationship = { trust = 40, bond = 20 }`. Each supplied number must be a whole number from 0 to 50. Ordinary spawns, household members and Strange Folk accept only the table form.
 
 ## Start with a broken leg
 

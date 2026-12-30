@@ -241,6 +241,7 @@ try {
 }
 
 $stories = [ordered]@{
+    'til-death-us-do-part' = 'dialogue=1 folk=0'
     'the-courier' = 'dialogue=1 folk=0'
     'the-turnoff' = 'dialogue=2 folk=0'
     'the-last-nurse' = 'dialogue=1 folk=0'
@@ -260,6 +261,32 @@ foreach ($name in $stories.Keys) {
     }
     if (@($output -cmatch "^ADDON_KIT_DEFINITIONS_PASS $($stories[$name]) ").Count -ne 2) {
         throw "API 1.0 example definitions did not validate on install and return: $name"
+    }
+    if ($name -ceq 'til-death-us-do-part') {
+        $homeReady = '[LivingFellows/api] example.tildeath 1.0.0: 0 lines, 3 listeners, 4 of 4 definitions ready'
+        $homeDefs = 'ADDON_KIT_DEFINITIONS_PASS dialogue=1 folk=0 groups=0 npcs=0 scenarios=1 quests=0'
+        foreach ($expected in @($homeReady, $homeDefs)) {
+            if (@($output -ceq $expected).Count -ne 2) {
+                throw "Expected on installation and return: $expected"
+            }
+        }
+        $homeLines = @($output | ForEach-Object { ([string]$_).TrimEnd() })
+        foreach ($expected in @(
+            "example.tildeath`texample.tildeath:bedside@label`tinteractions-label`t1`tCheck in with Kate`t0",
+            "example.tildeath`texample.tildeath:leave_together@label`tinteractions-label`t1`tOffer to help Kate leave`t0",
+            "example.tildeath`texample.tildeath:home`tscenario-label`t1`tTil Death Us Do Part`t0",
+            "example.tildeath`texample.tildeath:home`tscenario-description`t1`tYou play Bob Smith. Your wife Kate Smith broke her leg. Someone is trying the door.`t0",
+            "example.tildeath`texample.tildeath:home.site`tscenario-label`t1`tUpstairs in north Muldraugh`t0",
+            "example.tildeath`texample.tildeath:home.outfit.player`tscenario-outfit`t1`tBob Smith's denim shirt, black trousers and black shoes. Choose Bald Spot at character creation.`t0",
+            "example.tildeath`texample.tildeath:home.outfit.partner`tscenario-outfit`t1`tKate Smith wears a white blouse, navy trousers and black shoes`t0",
+            'ADDON_KIT_SCENARIO_PASS events=3 tasks=1',
+            'ADDON_FOLK_ASSETS_PASS outfits=0 items=3'
+        )) {
+            if (@($homeLines -ceq $expected).Count -ne 1) {
+                throw "Expected once in Til Death Us Do Part: $expected"
+            }
+        }
+        Write-Output 'API_KIT_HOME_STORY_PASS interactions=2 listeners=3 tasks=1'
     }
 }
 

@@ -4,7 +4,9 @@
 
 The Living Fellows add-on API runs in Project Zomboid Build 42 single-player saves. Use it to add dialogue and encounters, bring people into a story, give companions work and follow their progress. The API also supports placed Folk and groups, story starts, a Notebook, exact-item exchanges and recognition of zombie-bodied NPCs from other mods.
 
-Start with the [Event Logger](../../addons/examples/event-logger) for a complete add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
+**Example 1.** [Til Death Us Do Part](../../addons/examples/til-death-us-do-part) puts your Solo character in the role of Bob Smith, Kate Smith's husband. You can keep your clothes or choose Bob's outfit. [Play the story](../modding-guide/01-introduction.md#play-example-1), then [walk through the code](../modding-guide/02-first-addon.md#inside-til-death-us-do-part) to see how one add-on handles a required house, treatment and an unexpected visitor.
+
+For a small example of event listeners, try the [Event Logger](../../addons/examples/event-logger). The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
 
 [Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) shows a greeting, barter and recruitment. [Repair Supplies Search](../../addons/examples/repair-supplies-search) adds items to the expedition planner. Follow the [first add-on guide](first-addon.md), or look up [people and companion actions](people.md), [offering help to an injured companion](people.md#offer-help-to-an-injured-companion) and [API limits](limits.md).
 
@@ -14,6 +16,9 @@ Start with the [Event Logger](../../addons/examples/event-logger) for a complete
 - [Story starts](story-starts.md), [the Notebook](quests.md) and [paper notes](notes.md)
 - [Author tools](author-tools.md) and [compatibility and saves](compatibility.md)
 
+## Story examples
+
+- [Til Death Us Do Part](../../addons/examples/til-death-us-do-part) gives Kate and Bob Smith new dialogue and a visitor of their own, Otis Pike. Compare [one trip and the total time away](../modding-guide/02-first-addon.md#two-clocks-for-home).
 - [The Courier](../../addons/examples/the-courier) follows a stranger through a trade, a walk and a Notebook entry.
 - [The Last Nurse](../../addons/examples/the-last-nurse) opens recruitment after a promise.
 - [Old Friends](../../addons/examples/old-friends) gives three Folk homes and reasons to join.
