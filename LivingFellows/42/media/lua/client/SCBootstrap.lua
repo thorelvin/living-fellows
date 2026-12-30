@@ -755,6 +755,8 @@ local function onInitGlobalModData(isNewGame)
         end
         if SC.ApiRescue and SC.ApiHost.hasAddons() then SC.ApiRescue.bind() end
         SC.ApiHost.seal()
+        -- Break continuity if the last add-on with a zone is removed.
+        if SC.ApiHost.save and SC.ApiHost.save.bindAreas then SC.ApiHost.save.bindAreas() end
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)
             SC.People.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)

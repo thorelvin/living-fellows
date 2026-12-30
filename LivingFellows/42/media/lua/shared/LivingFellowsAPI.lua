@@ -814,6 +814,9 @@ local function placesHandle(record)
     return {
         watch = function(area, onEnter, onLeave) return placesCall(record, "watch", nil, area, onEnter, onLeave) end,
         unwatch = function(handle) return placesCall(record, "unwatch", false, handle) end,
+        trackZone = function(name, area) return placesCall(record, "trackZone", false, name, area) end,
+        zoneStatus = function(name) return placesCall(record, "zoneStatus", nil, name) end,
+        stopZone = function(name) return placesCall(record, "stopZone", false, name) end,
         describe = function(point) return placesCall(record, "describe", nil, point) end,
         inspect = function(point) return placesCall(record, "inspect", nil, point) end,
         door = function(point, side) return placesCall(record, "door", nil, point, side) end,

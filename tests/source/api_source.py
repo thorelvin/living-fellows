@@ -97,6 +97,9 @@ CALLS = {
     "inventory.status": ("SCCompanionExchange", "Exchange.status"),
     "places.watch": ("SCPlaces", "Places.watch"),
     "places.unwatch": ("SCPlaces", "Places.unwatch"),
+    "places.trackZone": ("SCPlaces", "Places.trackZone"),
+    "places.zoneStatus": ("SCPlaces", "Places.zoneStatus"),
+    "places.stopZone": ("SCPlaces", "Places.stopZone"),
     "places.describe": ("SCPlaces", "Places.describe"),
     "places.inspect": ("SCPlaces", "Places.inspect"),
     "places.door": ("SCPlaces", "Places.door loadedSquare"),
@@ -280,6 +283,9 @@ def check_api_source(project: Path, declarations):
     for call, (module, methods) in CALLS.items():
         area, method = call.split(".")
         found = codes(module, methods, area if method == "moveTo" else None)
+        if call in {"places.trackZone", "places.zoneStatus", "places.stopZone"}:
+            gate = source("SCApiPlaces").split("local function zoneFailure(", 1)[1].split("\nend", 1)[0]
+            found.update(re.findall(r"\breturn\s+" + CODE, gate))
         if area == "content":
             found.update(codes("SCApiScenarioDefinitions", f"story {method}Content"))
         if call in {"folk.setStage", "folk.leave"}:
@@ -342,7 +348,8 @@ def check_api_source(project: Path, declarations):
             found -= NON_REFUSALS
         declaration = declarations["functions", "lf." + call]
         documented = set(declaration.get("reasons", []))
-        if module == "SCApiRescue" and documented - found:
+        if (module == "SCApiRescue" or call in {
+                "places.trackZone", "places.zoneStatus", "places.stopZone"}) and documented - found:
             raise ValueError(f"lf.{call}: extra refusal codes {sorted(documented - found)}")
         if found - documented:
             raise ValueError(f"lf.{call}: missing refusal codes {sorted(found - documented)}")

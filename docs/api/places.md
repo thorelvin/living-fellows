@@ -89,4 +89,75 @@ requires observations on opposite sides of the boundary. A quick visit between
 samples can go unnoticed. Loading, death or losing the actor does not report an
 exit. Recreate watches after loading and cancel finished ones with `lf.places.unwatch(handle)`.
 
+## Time away from home
+
+A player leaves for 12 game minutes, comes home, then leaves for 18 more.
+The second trip lasts 18 minutes. The total time away is 30 minutes. On
+return, the current trip is zero and the last completed trip is 18 minutes.
+
+Give a zone a local [name](reference.md#name) and the same circle or box
+you would pass to `watch`. Timed zones follow the player. Omit `who` or set
+it to `"player"`. Include `z` for one floor or omit it to count a trip upstairs
+as time at home. A box includes both end squares. A circle starts at the
+centre of the named square. Check the actual building separately.
+
+In this example, `lf` is your add-on handle. Set the bounds to the house
+you have checked. Start tracking on every `game.ready` in a story that is
+already running. If the player chooses the story later, start when the
+house is accepted.
+
+```lua
+local home = { x1 = 10744, y1 = 9407, x2 = 10753, y2 = 9416 }
+
+local function startHome()
+    local ok, reason = lf.places.trackZone("home", home)
+    if not ok then print("[Home] " .. tostring(reason)) end
+end
+
+local function checkHome()
+    local zone, reason = lf.places.zoneStatus("home")
+    if not zone then return nil, reason end
+    if not zone.known then return nil end
+    return {
+        awayNow = not zone.inside and zone.outsideHours >= 0.5,
+        awayInTotal = zone.totalOutsideHours >= 0.5,
+        lastTrip = zone.lastOutsideHours,
+    }
+end
+
+assert(lf.events.on("game.ready", startHome))
+```
+
+Call `checkHome()` from a slow task or a story decision. Defer the decision
+if the first result is `nil`. A return on the same check as a deadline makes
+`awayNow` false. Read `lastTrip` on a confirmed return. It stays available
+until another trip finishes. For time at home, use `insideHours`,
+`totalInsideHours` and `lastInsideHours`. All durations are in game hours.
+
+Use a [watch](#watch-an-entrance-or-exit) for crossings. A zone sends no
+events. Recheck the player, anyone travelling with them and any rescue in
+progress before acting. The player can cross a doorway a moment before the
+person they are carrying. Store a one-time outcome separately with
+`lf.save.data` so a satisfied condition cannot issue it twice.
+
+### What a zone remembers
+
+- [Track](reference.md#lfplacestrackzone) the same name and bounds again
+  to keep the clocks. Each add-on can save 16 zones, including inactive ones.
+  A changed boundary returns `zone_name_taken`. A seventeenth name returns
+  `zone_limit_reached`. [Stop](reference.md#lfplacesstopzone) a name to
+  forget its hours and free its slot, even before tracking it again.
+- [Read](reference.md#lfplaceszonestatus) after tracking in this session.
+  An inactive or unknown name returns `zone_not_found`. A [snapshot](reference.md#zonesnapshot)
+  is a copy. If `known` is false, wait for a fresh reading.
+- Living Fellows checks about once a second, when you read and when the
+  game saves. It counts time on the previous side until it observes the
+  crossing. A quick trip between observations can go unnoticed.
+- Loading on the same side with the same character resumes the confirmed
+  interval. Time with the world closed never counts. Loading on a different
+  side starts a fresh interval without inventing a crossing. A lost player
+  reading, a clock that moves backwards or a save with tracking off also
+  breaks the interval. Confirmed totals and completed trips remain.
+  A new character starts at zero.
+
 For signatures and recovery, see the [reference](reference.md#lfplacesfind), the [guide example](../modding-guide/07-places.md) and [timing and recovery](timing.md#recover-after-a-missed-event-or-reload).

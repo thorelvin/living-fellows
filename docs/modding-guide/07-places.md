@@ -4,6 +4,23 @@ Use `lf.places.describe` when your add-on needs words for a spot. The result's `
 
 For an exit, pass `onLeave` as the third argument or listen for `place.left`. You can also [watch companions or your story characters](../api/places.md#watch-an-entrance-or-exit). If a character dies or the area unloads, the watch stays silent.
 
+## How long has the player been away?
+
+Suppose someone at home worries after half an hour. Two trips of fifteen
+minutes each add up to half an hour. Neither took that long on its own.
+
+Use `lf.places.trackZone("home", area)` when the story starts and again on
+`game.ready` after loading. Read `lf.places.zoneStatus("home")` before a
+story decision. Wait for a result with `known` set to true.
+
+- For half an hour in one trip, check `outsideHours >= 0.5`.
+- For half an hour over several trips, check `totalOutsideHours >= 0.5`.
+- When the player comes back, `lastOutsideHours` gives the length of the
+  completed trip. The current absence is already zero.
+
+The [Home example](../api/places.md#time-away-from-home) shows both
+conditions, how saves work and what to check if someone left with the player.
+
 ## Make an arrival safer
 
 Use `lf.places.clear` for a small arrival area. Clearing is best effort. Living Fellows leaves zombies the player can see or that are chasing. Read the result and make the story work if the player finds the place unsafe.

@@ -16,6 +16,8 @@ local seenLimit = 256
 local seenList, seenSet, seenChanged
 local readyFacts = {}
 local timerWrites = 0
+local areaLimit = 16
+local areasReady, listening = false, false
 
 local function integer(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
@@ -148,8 +150,145 @@ function Save.readyFacts()
     return readyFacts
 end
 
+-- Named zones keep durations, never the session's sample time. The two
+-- totals include the current interval. Only a confirmed side has a clock.
+local areaFields = {
+    x = true, y = true, radius = true, x1 = true, x2 = true, y1 = true, y2 = true, z = true,
+    character = true, inside = true, hours = true, totalInsideHours = true, totalOutsideHours = true,
+    lastInsideHours = true, lastOutsideHours = true,
+}
+
+local function plain(value)
+    return type(value) == "table" and getmetatable(value) == nil
+end
+
+local function duration(value)
+    return SC.StableValue.isFinite(value) and value >= 0
+end
+
+local function copyArea(row)
+    if not plain(row) or row.z ~= nil and not integer(row.z, -32, 31) then return nil end
+    if row.radius ~= nil then
+        if row.x1 ~= nil or row.x2 ~= nil or row.y1 ~= nil or row.y2 ~= nil
+            or not integer(row.x, -1000000, 1000000) or not integer(row.y, -1000000, 1000000)
+            or not SC.StableValue.isFinite(row.radius) or row.radius < 1 or row.radius > 100 then return nil end
+    elseif row.x ~= nil or row.y ~= nil
+        or not integer(row.x1, -1000000, 1000000) or not integer(row.y1, -1000000, 1000000)
+        or not integer(row.x2, row.x1, row.x1 + 200) or not integer(row.y2, row.y1, row.y1 + 200) then
+        return nil
+    end
+    local inside, outside = row.totalInsideHours, row.totalOutsideHours
+    if not duration(inside) or not duration(outside) then return nil end
+    if row.character == nil then
+        if row.inside ~= nil or inside ~= 0 or outside ~= 0
+            or row.lastInsideHours ~= nil or row.lastOutsideHours ~= nil then return nil end
+    elseif type(row.character) ~= "string" or #row.character < 1 or #row.character > 96 then return nil end
+    if row.inside == nil then
+        if row.hours ~= nil then return nil end
+    elseif type(row.inside) ~= "boolean" or not duration(row.hours)
+        or row.hours > (row.inside and inside or outside) then return nil end
+    if row.lastInsideHours ~= nil and (not duration(row.lastInsideHours) or row.lastInsideHours > inside)
+        or row.lastOutsideHours ~= nil and (not duration(row.lastOutsideHours) or row.lastOutsideHours > outside) then
+        return nil
+    end
+    local copy = {}
+    for key, value in pairs(row) do
+        if not areaFields[key] then return nil end
+        copy[key] = value
+    end
+    return copy
+end
+
+local function copyAreas(source)
+    if source == nil then return {}, 0 end
+    if not plain(source) then return nil end
+    local rows, count = {}, 0
+    for name, value in pairs(source) do
+        if count >= areaLimit or not SC.StableValue.isAddonName(name) then return nil end
+        rows[name] = copyArea(value)
+        if not rows[name] then return nil end
+        count = count + 1
+    end
+    return rows, count
+end
+
+function Save.areas(owner)
+    if not areasReady or not addonId(owner) then return nil end
+    local store = read()
+    if not store or store.areas ~= nil and not plain(store.areas) then return nil end
+    local rows = copyAreas(store.areas and store.areas[owner])
+    return rows
+end
+
+-- A missing watcher breaks continuity without ending a trip or losing
+-- confirmed totals. Only an explicit stop forgets the saved name.
+local function mergeAreas(previous, active, removed)
+    if not plain(active) or removed ~= nil and not plain(removed) then return nil end
+    local rows, count = copyAreas(active)
+    if not rows then return nil end
+    if previous == nil then
+        if count > 0 then return rows, count end
+        return nil
+    end
+    local prior = copyAreas(previous)
+    if not prior then return nil end
+    local changed = count > 0
+    for name, row in pairs(prior) do
+        if not rows[name] then
+            if removed and removed[name] == true then
+                changed = true
+            else
+                if count >= areaLimit then return nil end
+                if row.inside ~= nil then changed = true end
+                row.inside, row.hours = nil, nil
+                rows[name] = row
+                count = count + 1
+            end
+        end
+    end
+    if changed then return rows, count end
+end
+
+local function captureAreas(store)
+    local sample = SC.Places and SC.Places.captureZones
+    if not areasReady or not sample or store.areas ~= nil and not plain(store.areas) then return nil end
+    local prior, updated, saved, present = store.areas or {}, nil, {}, {}
+    local function merge(owner, active, removed, disabled)
+        local rows, count = mergeAreas(prior[owner], active, removed)
+        if not rows then return end
+        -- dropOwner has stopped sampling. Keep the observations and stops
+        -- confirmed before disable, but never resume a disabled interval.
+        if disabled then
+            for _, row in pairs(rows) do row.inside, row.hours = nil, nil end
+        end
+        if not updated then
+            updated = {}
+            for id, value in pairs(prior) do updated[id] = value end
+        end
+        updated[owner] = count > 0 and rows or nil
+        return true
+    end
+    for _, record in ipairs(bound) do
+        local owner = record.id
+        present[owner] = true
+        local okay, active, removed = pcall(sample, owner)
+        if okay and merge(owner, active, removed, not Host.placeOwnerPresent(owner)) then
+            saved[#saved + 1] = owner
+        end
+    end
+    for owner in pairs(prior) do
+        if addonId(owner) and not present[owner] then merge(owner, {}) end
+    end
+    return updated, saved
+end
+
 local function restore()
+    areasReady = false
+    local reset = SC.Places and SC.Places.resetZones
+    local okay, accepted = true, nil
+    if reset then okay, accepted = pcall(reset) end
     local store, failure = read()
+    areasReady = store ~= nil and okay and accepted ~= false
     restoreSeen(store)
     if SC.ApiTimers then SC.ApiTimers.restore(bound, store) end
     for _, record in ipairs(installed) do
@@ -176,6 +315,7 @@ end
 local function capture()
     local store, failure = read()
     if not store then note("save", failure) return end
+    if #bound == 0 and store.areas == nil then return end
     local before = timerWrites
     local previous, total, counts = store.addons, 0, {}
     for id, entry in pairs(previous) do
@@ -212,15 +352,19 @@ local function capture()
     end
 
     local writeSeen = seenList ~= nil and seenChanged == true
-    if not updated and not writeSeen then return end
+    local areas, saved = captureAreas(store)
     -- An add-on's capture callback may have started or stopped a timer.
     if timerWrites ~= before then
+        local prior = store.areas
         store, failure = read()
         if not store then note("save", failure) return end
+        if store.areas ~= prior then areas = nil end
     end
+    if not updated and not writeSeen and not areas then return end
     local replacement = {}
     for field, value in pairs(store) do replacement[field] = value end
     if updated then replacement.addons = updated end
+    if areas then replacement.areas = areas end
     if writeSeen then
         local list = {}
         for index, id in ipairs(seenList) do list[index] = id end
@@ -230,8 +374,11 @@ local function capture()
     local okay, accepted = pcall(ModData.add, key, replacement)
     if not okay or accepted == false then
         note("save", "save_storage_write_failed")
-    elseif writeSeen then
-        seenChanged = false
+    else
+        if writeSeen then seenChanged = false end
+        if areas and SC.Places and SC.Places.zonesSaved then
+            for _, owner in ipairs(saved) do pcall(SC.Places.zonesSaved, owner) end
+        end
     end
 end
 
@@ -325,12 +472,20 @@ function Save.sections()
 end
 
 local function bind(record)
-    bound[#bound + 1] = record
-    if record.saveSection then installed[#installed + 1] = record end
-    if #bound == 1 then
+    if record then
+        bound[#bound + 1] = record
+        if record.saveSection then installed[#installed + 1] = record end
+    end
+    if not listening then
         Lifecycle.on("persistence-after-restore", "api-save", restore)
         Lifecycle.on("persistence-after-save", "api-save", capture)
+        listening = true
     end
+end
+
+-- Seal has no record to bind when the last add-on was removed.
+function Save.bindAreas()
+    if not listening then bind() end
 end
 
 Host.bindAtSeal("save", bind)

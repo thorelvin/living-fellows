@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.508 - Time inside and outside a story area
+
+Bridge protocol 42.22-isocompanion-44.
+
+- Story authors can measure the current trip, the last completed trip and the total time a player spends inside or outside a circle or box.
+- A trip can continue across a save and reload. Time with the world closed does not count.
+
 ## 0.27.507 - Household safety and intruder encounters
 
 Bridge protocol 42.22-isocompanion-44.

@@ -11,10 +11,14 @@ end
 
 -- The group loads every module up front; registration's requires are no-ops.
 function require() return true end
-local storage = {}
+local storage, rejectWrite = {}, false
 ModData = {
     get = function(key) return storage[key] end,
-    add = function(key, value) storage[key] = value; return true end,
+    add = function(key, value)
+        if rejectWrite then return false end
+        storage[key] = value
+        return true
+    end,
 }
 local hours = 22
 function getGameTime() return { getWorldAgeHours = function() return hours end } end
@@ -46,6 +50,51 @@ local function seenIndex(id)
     local list = stored() and stored().seen
     if type(list) ~= "table" then return nil end
     for index, value in ipairs(list) do if value == id then return index end end
+end
+
+-- The last add-on has been removed. There is no binder or game.ready
+-- listener, but saving this visit must break continuity for a later return.
+local readAreas = host.save.areas
+local function away()
+    return { x1 = -8, x2 = 192, y1 = 4, y2 = 5, z = -32, character = "old",
+        inside = false, hours = 0.3, totalInsideHours = 2, totalOutsideHours = 0.5,
+        lastInsideHours = 1, lastOutsideHours = 0.2 }
+end
+local function gap(row)
+    return row.inside == nil and row.hours == nil and row.character == "old"
+        and row.totalInsideHours == 2 and row.totalOutsideHours == 0.5
+        and row.lastInsideHours == 1 and row.lastOutsideHours == 0.2
+end
+local captures, stops, committed, resetCount = {}, {}, {}, 0
+SC.Places = {
+    resetZones = function()
+        captures, stops, committed = {}, {}, {}
+        resetCount = resetCount + 1
+    end,
+    captureZones = function(owner)
+        if captures[owner] == false then error("no sample") end
+        return captures[owner] or {}, stops[owner]
+    end,
+    zonesSaved = function(owner)
+        committed[owner] = (committed[owner] or 0) + 1
+        stops[owner] = nil
+    end,
+}
+do
+    local oldTrip = away()
+    storage.LF_AddonsV1 = { schema = 1, addons = {}, areas = { ["data.one"] = { home = oldTrip } } }
+    host.save.bindAreas()
+    host.save.bindAreas()
+    check(readAreas("data.one") == nil, "zones unavailable before restore")
+    restore()
+    check(resetCount == 1 and readAreas("data.one").home.hours == 0.3, "one reset without installed add-ons")
+    save()
+    local first = stored()
+    check(gap(first.areas["data.one"].home) and oldTrip.inside == false and oldTrip.hours == 0.3,
+        "a save without any add-on breaks only the current trip and leaves the original intact")
+    save()
+    check(stored() == first, "already dormant zones need no second write")
+    storage.LF_AddonsV1 = nil
 end
 
 check(API.version == "1.0" and API.supports("1.0") and not API.supports("1.1"),
@@ -80,7 +129,11 @@ check(again == nil and againReason == "save_section_taken", "a second save.data 
 local sectionAfter, sectionAfterReason = one.save.section({ entries = 1, depth = 0,
     capture = function() return 1 end, restore = function() return true end })
 check(sectionAfter == false and sectionAfterReason == "save_section_taken", "save.section after save.data is refused")
-check(mixed.save.section({ entries = 4, depth = 1, capture = function() return { kept = 1 } end,
+local duringCapture
+check(mixed.save.section({ entries = 4, depth = 1, capture = function()
+        if duringCapture then duringCapture() end
+        return { kept = 1 }
+    end,
     restore = function() return true end }) == true, "a manual section still registers")
 local dataAfter, dataAfterReason = mixed.save.data({})
 check(dataAfter == nil and dataAfterReason == "save_section_taken", "save.data after save.section is refused")
@@ -218,5 +271,124 @@ seenReady = {}
 ready()
 save()
 check(seenReady.one == nil and seenIndex("data.one"), "an add-on whose events are disabled is still marked seen")
+
+local a, b = "data.one", "data.two"
+local function circle()
+    return { x = -1000000, y = 1000000, radius = 2.5, totalInsideHours = 0, totalOutsideHours = 0 }
+end
+local function loadZones(rows)
+    storage.LF_AddonsV1 = { schema = 1, addons = {}, areas = rows, other = { future = true } }
+    restore()
+end
+loadZones(nil)
+check(readAreas(a) and readAreas(a).home == nil, "legacy world has no saved zones")
+save()
+check(not stored().areas, "no zones, no new field")
+local active, spare = away(), circle()
+local observed = circle()
+observed.inside, observed.hours, observed.totalInsideHours, observed.character = true, 2, 2, string.rep("p", 96)
+captures[a], captures[b] = { home = active, spare = spare }, { home = observed }
+save()
+check(committed[a] == 1 and committed[b] == 1 and not committed["old.three"],
+    "only persisted owners receive acknowledgements")
+active.hours, spare.radius = 0, 3
+local seenAreas = readAreas(a)
+check(seenAreas.home.inside == false and seenAreas.home.hours == 0.3 and seenAreas.spare.radius == 2.5
+    and readAreas(b).home.inside == true and stored().other.future, "saved flat rows detached and isolated")
+seenAreas.home.hours, seenAreas.spare = 0.1, nil
+check(readAreas(a).home.hours == 0.3 and readAreas(a).spare, "a reader cannot edit saved durations")
+hours = hours + 300
+restore()
+check(captures[a] == nil and readAreas(a).home.hours == 0.3, "restore resets runtime without ageing a trip")
+captures[b] = { home = observed }
+save()
+check(gap(readAreas(a).home) and readAreas(a).spare and readAreas(b).home.hours == 2,
+    "unarmed names keep totals and completed durations independently")
+local before, priorA, priorB = stored().areas, committed[a], committed[b]
+stops[a] = { home = true, spare = true }
+rejectWrite = true
+save()
+check(stored().areas == before and stops[a] and stops[a].home and committed[a] == priorA and committed[b] == priorB,
+    "a failed write retains the pending stop and prior totals")
+rejectWrite = false
+duringCapture = function() host.save.writeTimers(b, {}, { bell = 3 }) end
+save()
+duringCapture = nil
+check(not stored().areas[a] and stored().areas[b].home and stored().timers and stored().timers[b]
+    and stored().timers[b].bell == 3
+    and committed[a] == priorA + 1 and not stops[a], "stop commits only its owner beside a timer write")
+
+-- A damaged section is never partly trusted. A healthy peer still saves.
+local function rejected(value, label)
+    local original = { home = value }
+    loadZones({ [a] = original })
+    captures[a], captures[b] = { home = away() }, { home = observed }
+    save()
+    check(readAreas(a) == nil and stored().areas[a] == original and not committed[a]
+        and readAreas(b).home.hours == 2 and committed[b] == 1, label)
+end
+for key, badValue in pairs({ radius = 2, x1 = -8.5, x2 = 193, y2 = 3, z = 32, who = "player",
+        hours = 0.51, inside = 0, lastOutsideHours = -1, totalInsideHours = math.huge,
+        character = string.rep("x", 97), sampleHour = 1 }) do
+    local corrupt = away()
+    corrupt[key] = badValue
+    rejected(corrupt, "refuse invalid zone field " .. key)
+end
+local corrupt = away()
+corrupt.character = nil
+rejected(corrupt, "observed duration requires a character")
+corrupt = away()
+corrupt.inside = nil
+rejected(corrupt, "a gap cannot have a current duration")
+corrupt = circle()
+corrupt.radius = 0 / 0
+rejected(corrupt, "nonfinite circle radius")
+rejected(setmetatable(away(), {}), "zone metatable")
+loadZones(false)
+captures[a] = { home = away() }
+save()
+check(readAreas(a) == nil and stored().areas == false and not committed[a], "bad areas root survives a save")
+loadZones({ [a] = { ["Bad Key"] = away() } })
+check(readAreas(a) == nil, "saved names follow the add-on name rules")
+loadZones({ [a] = { home = away() } })
+captures[a] = { home = circle(), extra = { runtime = true } }
+save()
+check(readAreas(a).home.hours == 0.3 and not committed[a], "a damaged sample cannot partially replace its owner")
+local newer = { [a] = { changed = circle() } }
+duringCapture = function()
+    host.save.writeTimers(b, {}, { bell = 7 })
+    stored().areas = newer
+end
+captures[a] = { home = circle() }
+save()
+duringCapture = nil
+check(stored().areas == newer and not committed[a] and stored().timers[b].bell == 7,
+    "a changed zone document wins when a timer write refreshes the store")
+local many = {}
+for index = 1, 16 do many["place" .. index] = away() end
+loadZones({ [a] = many })
+captures[a] = { extra = circle() }
+save()
+check(stored().areas[a] == many and readAreas(a) and readAreas(a).place16 and not committed[a],
+    "sixteen dormant names leave no space for a seventeenth")
+stops[a] = { place1 = true }
+save()
+check(readAreas(a).extra and not readAreas(a).place1 and gap(readAreas(a).place16),
+    "stop makes room for a new name in the same save")
+many.extra = away()
+loadZones({ [a] = many })
+check(readAreas(a) == nil, "seventeen stored names quarantine the owner")
+loadZones({ [a] = { home = away(), spare = circle() }, [b] = { home = away() }, ["gone.addon"] = { home = away() } })
+local later = away()
+later.totalOutsideHours, later.hours = 0.7, 0.5
+captures[a], captures[b], stops[a] = { home = later }, false, { spare = true }
+host.disable(oneRecord, "places", "fixture")
+save()
+local paused = readAreas(a).home
+check(not readAreas(a).spare and committed[a] == 1 and paused.totalOutsideHours == 0.7
+    and paused.lastOutsideHours == 0.2 and paused.inside == nil and paused.hours == nil and later.hours == 0.5,
+    "disable preserves confirmed gains and stops but breaks continuity")
+check(gap(readAreas("gone.addon").home) and readAreas(b).home.hours == 0.3 and not committed[b],
+    "an absent owner breaks continuity, a failed sample leaves the good save untouched")
 
 SC_TEST_REPORT = "API_SAVE_DATA_PASS checks=" .. checks

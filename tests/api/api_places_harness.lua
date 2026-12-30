@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- API 1.0 step Q4c through the public facade, with all calls available:
 -- lf.places.watch / unwatch with the owner-only place.entered and place.left events, and
--- lf.places.describe. The street lookup and building rooms are fakes here
+-- lf.places.describe, inspections and named player clocks. The street lookup and building rooms are fakes here
 -- with the shapes SCFactions.describeLocation and
 -- SCExpeditionPlaces.describeBuilding return.
 
@@ -59,6 +59,14 @@ check(one.events.on("place.left", function(data) leftOne[#leftOne + 1] = data en
 SC.State = SC.State or {}
 SC.State.active = false
 -- A readable cell cannot make an inactive owner or a pre-ready call valid.
+local function zonesUnavailable(api, why)
+    local ok, reason = api.trackZone("home", { x = 1, y = 1, radius = 1 })
+    local row, read = api.zoneStatus("home")
+    local removed, stop = api.stopZone("home")
+    check(ok == false and reason == "api_unavailable" and row == nil and read == reason
+        and removed == false and stop == reason, why)
+end
+zonesUnavailable(one.places, "player zones need an active add-on")
 local originalCell = getCell
 getCell = function() return { getGridSquare = function() return nil end } end
 check(select(2, one.places.inspect({ x = 1, y = 2, z = 0 })) == "api_unavailable",
@@ -68,6 +76,7 @@ check(select(2, one.places.door({ x = 1, y = 2, z = 0 }, "west")) == "api_unavai
     "door and stove inspection requires an active add-on")
 check(Host.seal(), "the add-ons seal")
 SC.State.active = true
+zonesUnavailable(one.places, "player zones wait for game.ready even after registration")
 check(select(2, one.places.inspect({ x = 1, y = 2, z = 0 })) == "api_unavailable",
     "tile inspection waits for game.ready after the add-on binds")
 check(select(2, one.places.door({ x = 1, y = 2, z = 0 }, "west")) == "api_unavailable"
@@ -903,6 +912,7 @@ for _ = 1, 5 do
 end
 check(recordTwo.errors.places == 5 and Host.disabledReason(recordTwo, "places") == "callback_errors",
     "five callback errors disable the add-on's places")
+zonesUnavailable(two.places, "a disabled places surface cannot start, read or stop a zone")
 check(Places.watchCount() == 0 and select(2, two.places.unwatch(failing)) == "api_unavailable"
     and select(2, two.places.watch({ x = 1, y = 1, radius = 1 })) == "api_unavailable"
     and select(2, two.places.describe({ x = 1, y = 1 })) == "api_unavailable",
@@ -1016,5 +1026,372 @@ one.places.describe({ x = 3000, y = 2000 })
 located = {}
 one.places.describe({ x = 400, y = 400 })
 check(#located == 1, "the 129th pushes out the oldest")
+
+-- Drive the actual places task and save hooks. Only the game's clocks, character
+-- and world storage are substitutes. The times in these checks are game minutes.
+local function playerZones()
+    local api, other = one.places, three.places
+    local priorPlayer, priorTime, priorData = player, getGameTime, ModData
+    local priorScheduler, enabled = SC.Scheduler, false
+    local world, minutes = {}, 0
+    local function copy(value)
+        if type(value) ~= "table" then return value end
+        local result = {}
+        for k, v in pairs(value) do result[k] = copy(v) end
+        return result
+    end
+    local function character(data)
+        return { x = player.x, y = player.y, z = player.z, square = {}, data = data or {},
+            getModData = function(self) return self.data end,
+            getCurrentSquare = function(self) return self.square end }
+    end
+    ModData = {
+        get = function(key) return world[key] end,
+        add = function(key, value) world[key] = value; return true end,
+    }
+    getGameTime = function()
+        return { getWorldAgeHours = function() if minutes then return minutes / 60 end end }
+    end
+    SC.Scheduler = { setEnabled = function(name, on)
+        assert(name == "place-watches")
+        enabled = on
+    end }
+    local function sample(minute)
+        minutes, clock = minute, clock + 1100
+        pulse()
+    end
+    local function save()
+        SC.Lifecycle.notify("persistence-after-save")
+        return world.LF_AddonsV1
+    end
+    local function reopen(checkReady)
+        world, player = copy(world), character(copy(player.data))
+        clock = clock + 86400000
+        SC.Lifecycle.notify("persistence-after-restore")
+        if checkReady then zonesUnavailable(api, "restoring a valid world still waits for game.ready") end
+        Host.save.reachReady()
+    end
+    local function refused(first, why, actual, reason)
+        return first == actual and why == reason
+    end
+    local function missing(handle, name)
+        return refused(nil, "zone_not_found", handle.zoneStatus(name))
+    end
+    local function near(hours, expected)
+        if expected == nil then return hours == nil end
+        return type(hours) == "number" and math.abs(hours * 60 - expected) < 0.000001
+    end
+    local function expect(label, view, inside, current, totalIn, totalOut, lastIn, lastOut)
+        check(view and view.known == true and view.inside == inside
+            and near(view.insideHours, inside and current or 0)
+            and near(view.outsideHours, inside and 0 or current)
+            and near(view.totalInsideHours, totalIn) and near(view.totalOutsideHours, totalOut)
+            and near(view.lastInsideHours, lastIn) and near(view.lastOutsideHours, lastOut), label)
+    end
+    local function unknown(label)
+        local v = api.zoneStatus("home")
+        check(v and v.known == false and v.inside == nil and v.insideHours == nil and v.outsideHours == nil
+            and v.totalInsideHours == nil and v.totalOutsideHours == nil
+            and v.lastInsideHours == nil and v.lastOutsideHours == nil, label)
+    end
+    local box = { x1 = 10744, y1 = 9407, x2 = 10753, y2 = 9416 }
+    local ring = { x = 10748, y = 9414, radius = 2.5, z = 1, who = "player" }
+    local function resume()
+        save()
+        reopen()
+        check(missing(api, "home"), "restoring saved zones alone does not arm them")
+        check(api.trackZone("home", box) == true, "the same owner re-arms the same boundary")
+        return api.zoneStatus("home")
+    end
+
+    forgetEvents()
+    standAt(10744, 9407)
+    player = character()
+    reopen(true)
+    for _, name in ipairs({ false, 3, {}, "", "Home", "-home", "a:b", "a b", string.rep("a", 48) }) do
+        check(refused(false, "zone_name_invalid", api.trackZone(name, box))
+            and refused(nil, "zone_name_invalid", api.zoneStatus(name))
+            and refused(false, "zone_name_invalid", api.stopZone(name)), "invalid zone name rejected on every call")
+    end
+    for _, row in ipairs(areaCases) do
+        local ok, why, path = api.trackZone("home", row[1])
+        check(ok == false and why == "place_invalid" and path == row[2], "a bad zone names " .. row[2])
+    end
+    for _, who in ipairs({ "companions", "people" }) do
+        local ok, why, path = api.trackZone("home", { x = 5, y = 6, radius = 1, who = who })
+        check(ok == false and why == "place_invalid" and path == "area.who", "timing is player-only: " .. who)
+    end
+    check(missing(api, "home") and refused(false, "zone_not_found", api.stopZone("home")) and not enabled,
+        "refused zones neither arm nor wake the task")
+    local name = "a_" .. string.rep("x", 44) .. "9"
+    check(api.trackZone(name, ring) == true and enabled, "a 47-byte zone name wakes the task")
+    expect("the first observation can be outside", api.zoneStatus(name), false, 0, 0, 0)
+    standAt(10751, 9414.5, 1)
+    sample(1)
+    expect("a circle includes its exact radius from the tile centre", api.zoneStatus(name), true, 0, 0, 1, nil, 1)
+    standAt(10751.01, 9414.5, 1)
+    sample(2)
+    expect("circle comparisons keep the unrounded position", api.zoneStatus(name), false, 0, 1, 1, 1, 1)
+    standAt(10748.5, 9414.5, 0)
+    sample(3)
+    expect("the same point on a different floor stays outside", api.zoneStatus(name), false, 1, 1, 2, 1, 1)
+    standAt(10748.5, 9414.5, 1)
+    sample(4)
+    expect("the chosen floor counts as a return", api.zoneStatus(name), true, 0, 1, 3, 1, 2)
+    check(api.stopZone(name) and missing(api, name) and not enabled, "stopping the only zone lets the task sleep")
+
+    -- Interrupt the shared pass after its first task. A later read or save
+    -- must consume the pending observation before looking at the player now.
+    local function splitPass(mode)
+        standAt(10754, 9413)
+        local start = minutes
+        assert(api.trackZone("first", box) and api.trackZone("second", box))
+        sample(start + 5)
+        if mode == "gap" then player.square = nil else standAt(10753, 9413) end
+        minutes, clock = start + 8, clock + 1100
+        local calls = 0
+        local ok, _, more = Places.pulse(clock, function()
+            calls = calls + 1
+            return calls == 1 and 1 or 0
+        end)
+        check(ok and more, "the two-zone pass yields on a one-step budget")
+        player.square, minutes = {}, start + 11
+        standAt(10754, 9413)
+        if mode == "gap" then
+            pulse()
+            expect("the first zone saw the gap", api.zoneStatus("first"), false, 0, 0, 5)
+            expect("a deferred zone cannot miss the gap", api.zoneStatus("second"), false, 0, 0, 5)
+        else
+            if mode == "save" then
+                local row = save().areas["pl.one"].second
+                check(row.inside == false and near(row.hours, 0) and near(row.totalInsideHours, 3)
+                    and near(row.totalOutsideHours, 8) and near(row.lastInsideHours, 3) and near(row.lastOutsideHours, 8),
+                    "a save consumes the deferred crossing before sampling again")
+            elseif mode == "track" then
+                assert(api.trackZone("second", box))
+                minutes = start + 12
+                expect("matching track consumes the deferred crossing and samples now",
+                    api.zoneStatus("second"), false, 1, 3, 9, 3, 8)
+            else
+                expect("a read consumes the deferred crossing before sampling again",
+                    api.zoneStatus("second"), false, 0, 3, 8, 3, 8)
+            end
+            sample(start + 13)
+            expect("continuation after " .. mode .. " cannot replay a crossing",
+                api.zoneStatus("second"), false, 2, 3, 10, 3, 8)
+        end
+        assert(api.stopZone("first") and api.stopZone("second"))
+    end
+    splitPass("gap")
+    splitPass("read")
+    splitPass("save")
+    splitPass("track")
+    assert(api.trackZone("again", box))
+    sample(minutes + 3)
+    player.square = nil
+    assert(api.trackZone("again", box))
+    player.square = {}
+    sample(minutes + 2)
+    expect("a repeated track observes a missing square immediately", api.zoneStatus("again"), false, 0, 0, 3)
+    assert(api.stopZone("again"))
+    minutes = 4
+
+    -- Home includes the whole last tile and all floors. No watch is needed
+    -- to record a crossing between two reads.
+    standAt(10744, 9407)
+    local supplied = copy(box)
+    check(api.trackZone("home", supplied) == true, "a named box starts on the corner tile")
+    supplied.x2 = 10744
+    expect("first inside sample starts both clocks at zero", api.zoneStatus("home"), true, 0, 0, 0)
+    standAt(10753.99, 9416.99, 1)
+    sample(6)
+    standAt(10748, 9417, 0)
+    sample(8)
+    minutes = 14
+    local half = api.zoneStatus("home")
+    expect("pulse records the first exit before status is read", half, false, 6, 4, 6, 4)
+    half.inside, half.outsideHours, half.totalOutsideHours = true, -1, 90
+    local explicit = copy(box)
+    explicit.who = "player"
+    check(api.trackZone("home", explicit) and refused(false, "zone_name_taken", api.trackZone("home", ring)),
+        "equivalent tracking is idempotent and a new boundary requires an explicit stop")
+    expect("snapshots and input shapes are detached", api.zoneStatus("home"), false, 6, 4, 6, 4)
+    check(missing(other, "home") and refused(false, "zone_not_found", other.stopZone("home")),
+        "a different owner cannot read or stop this zone")
+    check(other.trackZone("home", box), "a second owner can reuse the same local name")
+    expect("the second owner's first trip has its own baseline", other.zoneStatus("home"), false, 0, 0, 0)
+    sample(14)
+    expect("paused game time accrues nothing", api.zoneStatus("home"), false, 6, 4, 6, 4)
+    expect("a partial absence survives a full day of wall time", resume(), false, 6, 4, 6, 4)
+    check(other.trackZone("home", box), "the second owner resumes independently")
+    sample(20)
+    expect("twelve minutes out, no extra time on reopening", resume(), false, 12, 4, 12, 4)
+    check(other.trackZone("home", box), "the second owner's save remains present")
+    expect("only the second owner's own six minutes count", other.zoneStatus("home"), false, 6, 0, 6)
+    check(other.stopZone("home"), "a second owner can stop its own zone")
+    standAt(10748, 9416.99, 0)
+    expect("immediate status observes a return without another pulse", api.zoneStatus("home"), true, 0, 4, 12, 4, 12)
+    sample(25)
+    expect("time back home does not add to absence", resume(), true, 5, 9, 12, 4, 12)
+    standAt(10743.99, 9413)
+    sample(25)
+    sample(43)
+    expect("trip eighteen, total thirty after two absences", resume(), false, 18, 9, 30, 5, 12)
+    sample(55)
+    expect("trip thirty, total forty-two including the current trip once", resume(), false, 30, 9, 42, 5, 12)
+    standAt(10744, 9413)
+    sample(55)
+    expect("return preserves the completed thirty and all forty-two", resume(), true, 0, 9, 42, 5, 30)
+    drain()
+    check(#heardOne + #leftOne + #heardTwo + #leftTwo == 0, "tracking alone never emits a watch crossing")
+
+    -- The ordinary watch still hears each transition exactly once. Queue
+    -- delivery can be delayed until after both clocks have been read.
+    local w = assert(api.watch(box))
+    standAt(10754, 9413)
+    sample(56)
+    standAt(10750, 9413)
+    sample(86)
+    expect("a return sampled at the deadline credits the prior side", api.zoneStatus("home"), true, 0, 10, 72, 1, 30)
+    drain()
+    drain()
+    check(#leftOne == 1 and leftOne[1].handle == w and #heardOne == 1 and heardOne[1].handle == w
+        and #leftTwo + #heardTwo == 0, "delayed delivery leaves the original watch crossings intact")
+    check(api.unwatch(w) and enabled, "a tracked zone keeps the task awake after the last watch")
+
+    -- A lost sample is neither a return nor an absence. Preserve completed
+    -- trips but never connect observations across a blind interval.
+    standAt(10754, 9413)
+    sample(89)
+    sample(94)
+    expect("a partial trip before a gap", api.zoneStatus("home"), false, 5, 13, 77, 3, 30)
+    playerGone = true
+    sample(98)
+    unknown("no player hides current, completed and total hours")
+    local gap = save().areas["pl.one"].home
+    check(gap.inside == nil and gap.hours == nil and near(gap.totalOutsideHours, 77)
+        and near(gap.lastInsideHours, 3), "a save during a gap keeps only confirmed history")
+    reopen()
+    check(api.trackZone("home", box), "a zone can re-arm before the player appears")
+    unknown("re-arming cannot manufacture a player")
+    playerGone = false
+    sample(130)
+    expect("same side after a gap starts a fresh interval", api.zoneStatus("home"), false, 0, 13, 77, 3, 30)
+    sample(132)
+    sample(nil)
+    unknown("unavailable game time breaks continuity")
+    standAt(10745, 9413)
+    sample(166)
+    sample(170)
+    expect("a change during a gap does not complete a trip", api.zoneStatus("home"), true, 4, 17, 79, 3, 30)
+    sample(169)
+    expect("backwards time resets just the current interval", api.zoneStatus("home"), true, 0, 17, 79, 3, 30)
+    player.square = nil
+    sample(173)
+    unknown("no player square is not a trip")
+    player.square, player.z = {}, nil
+    sample(176)
+    unknown("an unreadable level cannot imply ground level")
+    player.z, player.dead = 0, true
+    sample(182)
+    unknown("a dead player accrues no time")
+    player.dead = false
+    sample(-1)
+    unknown("negative world age is unknown")
+    standAt(10754, 9415)
+    sample(190)
+    expect("unobserved time stays out of both totals", api.zoneStatus("home"), false, 0, 17, 79, 3, 30)
+
+    -- The save itself samples the live clock even when no pulse was due.
+    minutes = 193
+    local before = save().areas["pl.one"].home
+    check(near(before.hours, 3) and type(before.character) == "string"
+        and before.character == player.data.SC_ZoneCharacter, "the save samples this character at the last instant")
+    standAt(10745, 9413)
+    minutes = 235
+    reopen()
+    check(refused(false, "zone_name_taken", api.trackZone("home", ring)) and api.trackZone("home", box),
+        "a dormant name also rejects a changed boundary")
+    expect("a new side on load discards the current interval, not the totals",
+        api.zoneStatus("home"), true, 0, 17, 82, 3, 30)
+    sample(237)
+    save()
+    reopen()
+    sample(265)
+    save()
+    reopen()
+    check(api.trackZone("home", box), "a skipped session preserves the name")
+    expect("a session without tracking breaks the saved interval", api.zoneStatus("home"), true, 0, 19, 82, 3, 30)
+    sample(266)
+    save()
+    reopen()
+    check(missing(api, "other"), "reading another name before re-arming is harmless")
+    minutes = 295
+    save()
+    check(api.trackZone("home", box), "tracking can start after an intervening save")
+    expect("a cached dormant interval cannot revive after an intervening save",
+        api.zoneStatus("home"), true, 0, 20, 82, 3, 30)
+    player = character()
+    sample(296)
+    expect("a new survivor in the same player slot inherits no history", api.zoneStatus("home"), true, 0, 0, 0)
+    sample(300)
+    local replacement = save().areas["pl.one"].home
+    check(replacement.character ~= before.character and near(replacement.totalInsideHours, 4),
+        "a replacement survivor has a distinct saved identity")
+    player = character()
+    reopen()
+    check(api.trackZone("home", box), "a new survivor may re-arm an existing name")
+    expect("character replacement also starts at zero on load", api.zoneStatus("home"), true, 0, 0, 0)
+
+    -- The sixteen-name quota includes dormant names but is independent of
+    -- other owners and the ordinary 64-watch limit.
+    for i = 2, 16 do assert(api.trackZone("area" .. tostring(i), box)) end
+    local handles = {}
+    for i = 1, 64 do handles[i] = assert(api.watch(box)) end
+    check(refused(nil, "watch_limit_reached", api.watch(box)) and api.trackZone("home", box)
+        and refused(false, "zone_limit_reached", api.trackZone("extra", box)), "zone and watch limits are independent")
+    for i = 1, 64 do assert(api.unwatch(handles[i])) end
+    check(other.trackZone("home", box), "one owner's quota does not consume another's")
+    sample(302)
+    save()
+    reopen()
+    check(not enabled and missing(api, "home") and refused(false, "zone_limit_reached", api.trackZone("extra", box)),
+        "dormant names still count but do not run")
+    check(api.stopZone("home") and api.trackZone("home", ring), "forgetting a dormant name allows new bounds")
+    expect("an explicitly replaced boundary starts fresh", api.zoneStatus("home"), false, 0, 0, 0)
+    check(api.stopZone("area2") and api.trackZone("extra", box), "stopping a dormant zone frees one slot")
+    local rows = save().areas["pl.one"]
+    check(not rows.area2 and rows.extra and rows.home.radius == 2.5 and rows.home.z == 1 and not rows.home.x1,
+        "only the requested names change in the save")
+    reopen()
+    check(missing(api, "area2") and refused(false, "zone_not_found", api.stopZone("area2"))
+        and api.trackZone("home", ring), "forgotten names stay gone on reload")
+    check(api.stopZone("home") and not enabled, "no stale task after the last active zone stops")
+
+    local store = save()
+    local available = ModData.get
+    ModData.get = function() error("world data unavailable") end
+    reopen()
+    zonesUnavailable(api, "an unreadable world cannot start a zone")
+    ModData.get = available
+    zonesUnavailable(api, "an unreadable restore remains unavailable until the next restore")
+    store = world.LF_AddonsV1
+    store.areas["pl.one"].area3.totalOutsideHours = -1
+    reopen()
+    zonesUnavailable(api, "a damaged sibling row blocks the owner's zones")
+    check(other.trackZone("home", box), "one damaged owner does not affect a healthy owner")
+    expect("the healthy owner retains confirmed hours", other.zoneStatus("home"), true, 0, 2, 0)
+    sample(305)
+    Host.disable(recordOf("pl.three"), "places", "callback_errors")
+    zonesUnavailable(other, "a disabled owner cannot read, stop or resume a zone")
+    check(not enabled, "disabling the last owner also drops its active zone")
+    sample(310)
+    local final = save().areas["pl.three"].home
+    check(near(final.totalInsideHours, 5) and final.inside == nil and final.hours == nil,
+        "disabling an owner saves confirmed totals without continuing the clock")
+
+    SC.Scheduler, ModData, getGameTime, player = priorScheduler, priorData, priorTime, priorPlayer
+end
+playerZones()
 
 SC_TEST_REPORT = "API_PLACES_PASS checks=" .. tostring(checks)

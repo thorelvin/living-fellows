@@ -36,6 +36,7 @@ local DIRECTIONS = {
 
 local watches, byHandle, counts = {}, {}, {}
 local scopes, pending = {}, nil
+local zoneCount, zoneClock, zonePass = 0, nil, 0
 local prefix, serial = nil, 0
 local cache, cacheOrder = {}, {}
 
@@ -144,6 +145,13 @@ local function scopeOf(record)
     end
 end
 
+local function enroll(watch)
+    scopes[watch.scope] = (scopes[watch.scope] or 0) + 1
+    watches[#watches + 1] = watch
+    byHandle[watch.handle] = watch
+    if #watches == 1 then wake(true) end
+end
+
 -- Seed the player immediately. Multiple people watches share their first
 -- scheduled observation instead of scanning the roster during registration.
 function Places.watch(owner, area, onEnter, onLeave, canQueue)
@@ -163,11 +171,8 @@ function Places.watch(owner, area, onEnter, onLeave, canQueue)
     local watch = { handle = handle, owner = owner, area = copy, scope = scope,
         onEnter = onEnter, onLeave = onLeave, canQueue = canQueue, previous = {} }
     if scope == "player" then observe(watch.previous, localPlayer(), "player") end
-    scopes[scope] = (scopes[scope] or 0) + 1
-    watches[#watches + 1] = watch
-    byHandle[handle] = watch
+    enroll(watch)
     counts[owner] = (counts[owner] or 0) + 1
-    if #watches == 1 then wake(true) end
     return handle
 end
 
@@ -183,8 +188,13 @@ local function drop(index, watch)
     scopes[watch.scope] = scopes[watch.scope] - 1
     if scopes[watch.scope] == 0 then scopes[watch.scope] = nil end
     byHandle[watch.handle] = nil
-    counts[watch.owner] = (counts[watch.owner] or 1) - 1
-    if counts[watch.owner] <= 0 then counts[watch.owner] = nil end
+    if watch.row then
+        zoneCount = zoneCount - 1
+        if zoneCount == 0 then zoneClock = nil end
+    else
+        counts[watch.owner] = (counts[watch.owner] or 1) - 1
+        if counts[watch.owner] <= 0 then counts[watch.owner] = nil end
+    end
     if #watches == 0 then
         pending = nil
         wake(false)
@@ -203,16 +213,228 @@ function Places.unwatch(owner, handle)
     return false, "watch_not_found"
 end
 
+-- Named player zones use the same shapes, player observations and bounded
+-- scheduler as watches. Only an explicit watch emits crossing events.
+local zoneOwners, characterSerial = {}, 0
+local MAX_ZONES = 16
+
+local function zonesFor(owner, read)
+    local state = zoneOwners[owner]
+    if state then return state end
+    local rows = read(owner)
+    if not rows then return nil end
+    state = { rows = rows, active = {}, prior = {}, removed = {}, changed = {}, count = 0 }
+    for name in pairs(rows) do
+        state.count = state.count + 1
+        state.prior[name] = true
+    end
+    zoneOwners[owner] = state
+    return state
+end
+
+local function sameBounds(row, area)
+    return row.z == area.z and row.x == area.x and row.y == area.y and row.radius == area.radius
+        and row.x1 == area.x1 and row.y1 == area.y1 and row.x2 == area.x2 and row.y2 == area.y2
+end
+
+-- In single player the local player ID is shared by successive survivors.
+-- Stamp only a character that participates in a timed zone.
+local function zoneCharacter(actor)
+    local data = U().modData(actor)
+    if not data then return nil end
+    local key = data.SC_ZoneCharacter
+    if key == nil then
+        characterSerial = characterSerial + 1
+        key = "z" .. tostring(math.floor(U().nowMs())) .. "-" .. tostring(characterSerial)
+        data.SC_ZoneCharacter = key
+    end
+    if type(key) == "string" and #key > 0 and #key <= 96 then return key end
+end
+
+local function stamp(point)
+    if not point then return false end
+    point.time = zoneClock()
+    if point.time then point.character = zoneCharacter(point.actor) end
+    return point
+end
+
+local function zoneSample()
+    local list = {}
+    observe(list, localPlayer(), "player")
+    return stamp(list.player)
+end
+
+local function breakInterval(zone)
+    zone.time, zone.row.inside, zone.row.hours = nil, nil, nil
+end
+
+local function advanceZone(zone, point)
+    if not point or not point.character then
+        breakInterval(zone)
+        return
+    end
+    local row, now = zone.row, point.time
+    local here = inside(zone.area, point.x, point.y, point.z)
+    if row.character ~= point.character then
+        breakInterval(zone)
+        row.character = point.character
+        row.totalInsideHours, row.totalOutsideHours = 0, 0
+        row.lastInsideHours, row.lastOutsideHours = nil, nil
+    end
+    if zone.time and now < zone.time then breakInterval(zone) end
+    if zone.time then
+        -- Attribute an observed crossing to the instant it was seen.
+        local delta = now - zone.time
+        local total = row.inside and "totalInsideHours" or "totalOutsideHours"
+        row[total] = row[total] + delta
+        row.hours = row.hours + delta
+        if here ~= row.inside then
+            row[row.inside and "lastInsideHours" or "lastOutsideHours"] = row.hours
+        end
+    end
+    -- On re-arm a matching saved side resumes from its confirmed hours.
+    -- No clock value persists across observations lost to a reload.
+    if here ~= row.inside then row.hours = 0 end
+    row.inside, zone.time = here, now
+end
+
+-- A budget limit can split one observation across several updates. Drain
+-- it before a direct read or save, once, even when that observation was
+-- a missing player. A zone added partway through starts at the live read.
+local function applyPending(zone)
+    if pending and zone.pass ~= zonePass then
+        zone.pass = zonePass
+        advanceZone(zone, pending.zonePoint)
+    end
+end
+
+local function newZone(area)
+    return { x = area.x, y = area.y, radius = area.radius, z = area.z,
+        x1 = area.x1, x2 = area.x2, y1 = area.y1, y2 = area.y2,
+        totalInsideHours = 0, totalOutsideHours = 0 }
+end
+
+function Places.trackZone(owner, name, area, read, clock)
+    local bounds, path, rule = checkArea(area)
+    if not bounds then return false, "place_invalid", path, rule end
+    if area.who and area.who ~= "player" then
+        return false, "place_invalid", "area.who", "must be player for a timed zone"
+    end
+    local state = zonesFor(owner, read)
+    if not state then return false, "api_unavailable" end
+    local row = state.rows[name]
+    if row and not sameBounds(row, bounds) then return false, "zone_name_taken" end
+    local current = state.active[name]
+    if current then
+        applyPending(current)
+        advanceZone(current, zoneSample())
+        return true
+    end
+    if not row then
+        if state.count >= MAX_ZONES then return false, "zone_limit_reached" end
+        row = newZone(bounds)
+        state.rows[name] = row
+        state.count = state.count + 1
+    end
+    local zone = { owner = owner, scope = "player", area = bounds, name = name,
+        row = row, pass = zonePass, handle = {} }
+    zoneClock, zoneCount = clock, zoneCount + 1
+    state.active[name], state.changed[name], state.removed[name] = zone, true, nil
+    advanceZone(zone, zoneSample())
+    enroll(zone)
+    return true
+end
+
+function Places.zoneStatus(owner, name, read)
+    local state = zonesFor(owner, read)
+    if not state then return nil, "api_unavailable" end
+    local zone = state.active[name]
+    if not zone then return nil, "zone_not_found" end
+    applyPending(zone)
+    advanceZone(zone, zoneSample())
+    local row = zone.row
+    if row.inside == nil then return { known = false } end
+    return { known = true, inside = row.inside,
+        insideHours = row.inside and row.hours or 0,
+        outsideHours = row.inside and 0 or row.hours,
+        totalInsideHours = row.totalInsideHours, totalOutsideHours = row.totalOutsideHours,
+        lastInsideHours = row.lastInsideHours, lastOutsideHours = row.lastOutsideHours }
+end
+
+function Places.stopZone(owner, name, read)
+    local state = zonesFor(owner, read)
+    if not state then return false, "api_unavailable" end
+    if not state.rows[name] then return false, "zone_not_found" end
+    local zone = state.active[name]
+    if zone then
+        for index, entry in ipairs(watches) do
+            if entry == zone then drop(index, zone) break end
+        end
+    end
+    state.count = state.count - 1
+    state.active[name], state.rows[name], state.changed[name] = nil, nil, nil
+    if state.prior[name] then state.removed[name] = true end
+    return true
+end
+
+-- Do not retain live players, handles, timestamps or callbacks in the save.
+function Places.captureZones(owner)
+    local state = zoneOwners[owner]
+    local result = {}
+    if not state then return result, {} end
+    local point
+    for name in pairs(state.changed) do
+        local zone = state.active[name]
+        if zone then
+            applyPending(zone)
+            if point == nil then point = zoneSample() end
+            advanceZone(zone, point)
+        end
+        local copy = {}
+        for key, value in pairs(state.rows[name]) do copy[key] = value end
+        result[name] = copy
+    end
+    local removed = {}
+    for name in pairs(state.removed) do removed[name] = true end
+    return result, removed
+end
+
+-- Only a successful save consumes removal markers. Keep at most the
+-- previous sixteen names unacknowledged when a save fails.
+function Places.zonesSaved(owner)
+    local state = zoneOwners[owner]
+    if state then
+        state.prior, state.removed = {}, {}
+        for name, row in pairs(state.rows) do
+            state.prior[name] = true
+            -- A save without tracking this name broke continuity on disk.
+            if not state.active[name] then row.inside, row.hours = nil, nil end
+        end
+    end
+end
+
+function Places.resetZones()
+    for index = #watches, 1, -1 do
+        if watches[index].row then drop(index, watches[index]) end
+    end
+    zoneOwners = {}
+end
+
 local function beginPass()
     local groups = {}
     if scopes.player then
         groups.player = {}
         observe(groups.player, localPlayer(), "player")
     end
+    local zonePoint
+    if zoneCount > 0 then
+        zonePass = zonePass + 1
+        zonePoint = stamp(groups.player.player)
+    end
     local roster
     if #watches > (scopes.player or 0) then roster = SC.Registry.snapshot() end
     return { watches = watches, last = #watches, groups = groups, roster = roster,
-        record = 1, watch = 1, point = 1 }
+        zonePoint = zonePoint, record = 1, watch = 1, point = 1 }
 end
 
 local function sample(groups, record)
@@ -263,7 +485,10 @@ function Places.pulse(_, budget)
             local watch = pass.watches[pass.watch]
             local points = pass.groups[watch.scope] or empty
             local point = points[pass.point]
-            if not point or byHandle[watch.handle] ~= watch then
+            if watch.row then
+                if byHandle[watch.handle] == watch then applyPending(watch) end
+                pass.watch, pass.point = pass.watch + 1, 1
+            elseif not point or byHandle[watch.handle] ~= watch then
                 watch.previous = points
                 pass.watch, pass.point = pass.watch + 1, 1
             else
@@ -287,7 +512,13 @@ function Places.dropOwner(owner)
     local index = 1
     while index <= #watches do
         local watch = watches[index]
-        if watch.owner == owner then drop(index, watch) else index = index + 1 end
+        if watch.owner == owner then
+            if watch.row then
+                breakInterval(watch)
+                zoneOwners[owner].active[watch.name] = nil
+            end
+            drop(index, watch)
+        else index = index + 1 end
     end
 end
 
@@ -632,6 +863,7 @@ function Places.describe(point)
 end
 
 function Places.reset()
+    zoneOwners, zoneCount, zoneClock, zonePass = {}, 0, nil, 0
     observed, observedCount = setmetatable({}, { __mode = "k" }), 0
     watches, byHandle, counts = {}, {}, {}
     scopes, pending, prefix = {}, nil, nil

@@ -2748,6 +2748,35 @@ Final when the call returns. The protection ends before return. Unloaded opening
 
 Saved with the world. Outstanding opening and room holds can survive reload.
 
+### `lf.places.stopZone`
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `zone_name_invalid`
+- `zone_not_found`
+
+**Detail**
+
+Forget one of your active or saved zones and all its hours. The name becomes available immediately.
+
+**When it answers**
+
+Final when the call returns. Use from game.ready onward.
+
+**How long it lasts**
+
+Saved with the world. The next save records the removal.
+
 ### `lf.places.stove`
 
 **Arguments**
@@ -2776,6 +2805,39 @@ Final when the call returns. Use from game.ready onward.
 **How long it lasts**
 
 Snapshot at the time of the call. Read again if the area changes.
+
+### `lf.places.trackZone`
+
+**Arguments**
+
+- `name:Name`
+- `area:WatchCircle|WatchBox`
+
+**Returns**
+
+- `accepted:boolean`
+- `reason?:string`
+- `fieldPath?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `zone_name_invalid`
+- `place_invalid`
+- `zone_name_taken`
+- `zone_limit_reached`
+
+**Detail**
+
+Track the single player in a named circle or box. Omit who or set it to player. Your add-on can save 16 names. Repeating the same bounds keeps progress. Stop the zone before changing its bounds.
+
+**When it answers**
+
+Final when the call returns. Call on every game.ready. Checks the player now, about once a second, on reads and on saves. For crossing events use watch.
+
+**How long it lasts**
+
+Saved with the world. Separate for each add-on and character. A matching side resumes the confirmed interval. Time while the world is closed never counts.
 
 ### `lf.places.unwatch`
 
@@ -2836,6 +2898,35 @@ Starts now. Reports on a later update. Checks about once a second. Confirmed cro
 **How long it lasts**
 
 Session only. Until unwatched, disabled or reloaded.
+
+### `lf.places.zoneStatus`
+
+**Arguments**
+
+- `name:Name`
+
+**Returns**
+
+- `zone:ZoneSnapshot|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `zone_name_invalid`
+- `zone_not_found`
+
+**Detail**
+
+Read one of your active player zones. Check known before using the side or hours. Total time includes the current interval once. A gap in observation breaks the interval and keeps confirmed totals.
+
+**When it answers**
+
+Final when the call returns. Samples now. A crossing counts when observed. A trip between samples can be missed.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again before acting.
 
 ### `lf.player.hurt`
 
@@ -4850,9 +4941,12 @@ The observed position just inside the watched area.
 - `protect` — function
 - `protectStatus` — function
 - `release` — function
+- `stopZone` — function
 - `stove` — function
+- `trackZone` — function
 - `unwatch` — function
 - `watch` — function
+- `zoneStatus` — function
 
 ### `PlaceKind`
 
@@ -5577,6 +5671,19 @@ Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The per
 **Detail**
 
 At most 16 steps. Use { "move_to", x = x, y = y, z = z }, { "pose", WorkPose, milliseconds }, { "wait", milliseconds }, or { "say", topic }. Move targets must be within camp work reach and have a 60000 ms timeout. Pose and wait durations are from 1 to 30000 ms. A refused voice line does not fail the run. Add { "emote", EmoteName } to play a stock emote once during the job.
+
+### `ZoneSnapshot`
+
+**Fields**
+
+- `inside` — boolean when known, true inside the zone
+- `insideHours` — current stay in game hours, zero while outside
+- `known` — boolean, false when the player or game time is uncertain. All other fields are then absent
+- `lastInsideHours` — optional game hours of the last completed stay
+- `lastOutsideHours` — optional game hours of the last completed trip
+- `outsideHours` — current trip in game hours, zero while inside
+- `totalInsideHours` — confirmed game hours inside, including this stay
+- `totalOutsideHours` — confirmed game hours outside, including this trip
 
 ## Topics
 

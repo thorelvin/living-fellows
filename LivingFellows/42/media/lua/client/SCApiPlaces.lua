@@ -71,6 +71,33 @@ local function readyToInspect(record)
     return active(record) and SC.Places and Host.save and Host.save.readyFacts()[record.id] ~= nil
 end
 
+local function zoneFailure(record, name)
+    if not readyToInspect(record) or not Host.save.areas or not Host.events
+        or not Host.events.worldAgeHours then return "api_unavailable" end
+    if not SC.StableValue.isAddonName(name) then return "zone_name_invalid" end
+end
+
+function Api.trackZone(record, name, area)
+    local failure = zoneFailure(record, name)
+    if failure then return false, failure end
+    local ok, reason, path, rule = SC.Places.trackZone(record.id, name, area,
+        Host.save.areas, Host.events.worldAgeHours)
+    if path then return Host.fieldFailure(record.id, false, reason, path, rule) end
+    return ok, reason
+end
+
+function Api.zoneStatus(record, name)
+    local failure = zoneFailure(record, name)
+    if failure then return nil, failure end
+    return SC.Places.zoneStatus(record.id, name, Host.save.areas)
+end
+
+function Api.stopZone(record, name)
+    local failure = zoneFailure(record, name)
+    if failure then return false, failure end
+    return SC.Places.stopZone(record.id, name, Host.save.areas)
+end
+
 function Api.door(record, point, side)
     if not readyToInspect(record) then return nil, "api_unavailable" end
     return SC.Places.door(point, side)
