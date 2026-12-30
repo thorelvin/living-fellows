@@ -134,6 +134,14 @@ with zipfile.ZipFile(payload_jar) as archive:
     require("livingfellows/bridge/SCBridge.class" in archive.namelist()
             and all("survivorcompanion" not in entry.lower() for entry in archive.namelist()),
             "packaged bridge classes must use the Living Fellows package")
+    for helper in (
+        "SCBracePose", "SCCarryHeight", "SCCarryRig", "SCGripArc", "SCRescueGround",
+        "SCRescueGround$Mark", "SCRescueGround$Point", "SCRescueGround$Post", "SCRescueGround$Refused",
+        "SCRescueLink", "SCRescueRest", "SCRescueStep", "SCRescueStep$Before", "SCRestPose",
+        "SCStepPace", "SCStepPace$Claim", "SCTreadDrop", "SCTreadRest",
+    ):
+        require(archive.namelist().count(f"livingfellows/bridge/{helper}.class") == 1,
+                f"packaged bridge needs exactly one {helper}")
 require(capture(r'^SC-Bridge-Protocol:\s*(\S+)', packaged_manifest, "packaged JAR protocol") == lua_protocol
         and capture(r'^SC-Compiled-Game-Version:\s*(\S+)', packaged_manifest, "packaged JAR game") == lua_game
         and capture(r'^SC-Verified-Game-Builds:\s*(\S+)', packaged_manifest,

@@ -31,6 +31,7 @@ Write, test and share a Lua add-on for Project Zomboid Build 42 single-player. [
 | I want to | API call | Chapter |
 | --- | --- | --- |
 | send a companion somewhere | [`lf.companions.moveTo`](18-reference.md#lfcompanionsmoveto) | [Walking](06-moving.md) |
+| help an injured companion move | [`lf.people.rescueStatus`](18-reference.md#lfpeoplerescuestatus) | [Offer help](11-stories.md#offer-help-from-your-add-on) |
 | give a stranger an escort | [`lf.people.escort`](18-reference.md#lfpeopleescort) | [Walking](06-moving.md) |
 | see how an escort ended | [`lf.people.escortStatus`](18-reference.md#lfpeopleescortstatus) | [Walking](06-moving.md) |
 

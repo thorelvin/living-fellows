@@ -78,6 +78,10 @@ local hooks = {
         if fn then Lifecycle.on("game.ready", "api", fn)
         else Lifecycle.off("game.ready", "api") end
     end,
+    ["rescue.changed"] = function(fn)
+        if fn then Lifecycle.on("rescue.changed", "api", fn)
+        else Lifecycle.off("rescue.changed", "api") end
+    end,
     ["timer.finished"] = function(fn)
         if fn then Lifecycle.on("timer.finished", "api", fn)
         else Lifecycle.off("timer.finished", "api") end
@@ -398,10 +402,23 @@ local function copyReached(source)
     return talkFields(source, { id = source.id, handle = handle, point = point, round = round })
 end
 
+local function copyRescue(source)
+    local action, state = source.action, source.state
+    local lift = action == "carry" or action == "assist"
+    if not id(source.id) or not (lift or action == "walkWith" or action == "setDown") then return end
+    if state == "started" or state == "changed" or state == "expired" or state == "declined"
+        or state == "interrupted" or (state == "ready" and lift)
+        or (state == "arrived" and action == "walkWith")
+        or (state == "released" and (lift or action == "setDown")) then
+        return { id = source.id, action = action, state = state }
+    end
+end
+
 local function copyPayload(name, source)
     if type(source) ~= "table" or getmetatable(source) ~= nil then return end
     if personEvents[name] then return copyPersonPayload(name, source) end
     if name == "relationship.changed" then return copyRelationship(source) end
+    if name == "rescue.changed" then return copyRescue(source) end
     if name == "timer.finished" then
         if SC.StableValue.isAddonName(source.name) and SC.StableValue.isFinite(source.hoursLate)
             and source.hoursLate >= 0 then return { name = source.name, hoursLate = source.hoursLate } end

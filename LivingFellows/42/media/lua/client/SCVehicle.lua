@@ -1448,6 +1448,9 @@ function vehicleService.preflightBoard(actor, vehicle, requestedSeat, allowDrive
     if not SC.Actor.isCompanion(actor) then
         return nil, "actor is not an active companion"
     end
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then
+        return nil, "cannot_walk"
+    end
     if vehicle == nil then return nil, "vehicle is required" end
     local claim=vehicleService.serviceClaim(vehicle)
     if claim and claim.seats[SC.Registry.idOf(actor)] ~= requestedSeat then return nil,"car_reserved" end

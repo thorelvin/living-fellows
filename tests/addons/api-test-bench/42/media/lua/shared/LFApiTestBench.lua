@@ -141,7 +141,7 @@ B.eventOrder = {
     "job.started", "job.finished", "activity.started", "activity.finished", "folk.met", "folk.recruited",
     "relationship.changed", "inventory.transferred", "move.reached", "move.finished", "escort.finished",
     "place.entered", "place.left", "clear.finished", "dialogue.closed", "standoff.finished", "scene.finished",
-    "scenario.started", "quest.dropped", "timer.finished",
+    "scenario.started", "quest.dropped", "timer.finished", "rescue.changed",
 }
 B.eventSpec = {
     ["game.ready"] = { need = { firstLoad = F, worldAgeHours = N },
@@ -193,6 +193,8 @@ B.eventSpec = {
         hint = "After Run all, walk out of the marked circle." },
     ["clear.finished"] = { need = { handle = S, outcome = S, removed = N, left = N },
         may = { reason = S }, hint = "Tick 'Clear zombies' before Run all." },
+    ["rescue.changed"] = { need = { id = S, action = S, state = S },
+        hint = "No event expected. The bench never asks the player to help a patient." },
     ["dialogue.closed"] = { need = { id = S, name = S, reason = S },
         hint = "After Run all, close the bench conversation." },
     ["scene.finished"] = { need = { handle = S, outcome = S, beat = N },
@@ -264,6 +266,9 @@ function B.noteEvent(name, payload)
         problem = B.placeProblem(name, payload)
     else
         problem = payloadProblem(spec, payload)
+    end
+    if name == "rescue.changed" then
+        problem = problem or "received an owner event without a rescue request"
     end
     if name == "timer.finished" then
         problem = problem or timerProblem(payload)

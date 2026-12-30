@@ -290,6 +290,8 @@ require "SCFolkVoice"
 require "SCWorkVoiceLines"
 require "SCWorkVoice"
 require "SCGestures"
+require "SCRescue"
+require "SCRescueOffers"
 require "SCDecision"
 require "SCCompanionControl"
 require "SCPlaces"
@@ -311,6 +313,7 @@ require "SCViewControl"
 require "SCSteering"
 require "SCInteractions"
 require "SCApiPeople13"
+require "SCApiRescue"
 require "SCApiGroups"
 require "SCApiInventory"
 require "SCApiCompanionControl"
@@ -746,6 +749,7 @@ local function onInitGlobalModData(isNewGame)
         if SC.ApiHost.bindGroups and SC.ApiHost.hasAddons() then
             SC.ApiHost.bindGroups(SC.AddonGroups.binder(SC.ApiPeople13 and SC.ApiPeople13.spawnRule))
         end
+        if SC.ApiRescue and SC.ApiHost.hasAddons() then SC.ApiRescue.bind() end
         SC.ApiHost.seal()
         if SC.PeopleStrangers and SC.ApiHost.peopleOwnerPresent then
             SC.PeopleStrangers.bindOwnerCheck(SC.ApiHost.peopleOwnerPresent)

@@ -67,6 +67,8 @@ API_FEATURE_MEMBERS = {
     "client/SCInteractions.lua": {"register"},
     "client/SCContextMenu.lua": {"group", "action"},
     "client/SCCommands.lua": {"issue", "peekExisting"},
+    "client/SCRescue.lua": {"status", "offerCandidate", "bindOffers", "fullRecruit"},
+    "client/SCRescueOffers.lua": {"bind", "request", "cancel"},
     "client/SCRuntime.lua": {"frameSerial"},
     "client/SCDecision.lua": {"define", "bindAddonOffers"},
 }

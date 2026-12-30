@@ -42,14 +42,14 @@ local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
 check(B.apiAsked == "1.0" and SC.API.version == "1.0" and SC.API.supports(B.apiAsked),
     "the bench did not register for API 1.0")
-check(#B.rows == 136 and #B.eventOrder == 30 and B.cases["lf.groups.invite"].loadRow
+check(#B.rows == 142 and #B.eventOrder == 31 and B.cases["lf.groups.invite"].loadRow
     and B.cases["lf.content.get"].loadRow and B.cases["lf.content.set"].loadRow
     and B.cases["lf.definitions.list"].loadRow and B.cases["lf.definitions.get"].loadRow,
-    "expected 136 bench rows including all 30 events, invitations, settings and definition status checks")
+    "expected 142 bench rows including all 31 events, invitations, settings and definition status checks")
 for _, id in ipairs({ "lf.people.say", "lf.people.playScene", "lf.people.sceneStatus",
     "lf.people.stopScene", "lf.companions.remember", "event scene.finished", "lf.people.moveTo",
     "lf.people.moveStatus", "lf.people.stopMove", "lf.folk.setStage", "lf.folk.leave",
-    "event place.entered", "event place.left" }) do
+    "event place.entered", "event place.left", "event rescue.changed" }) do
     check(B.cases[id] ~= nil, "story bench row missing: " .. id)
 end
 check(B.lf.isActive() and B.lf2.isActive(), "a bench handle is not active")
@@ -144,7 +144,20 @@ for _, id in ipairs(B.rows) do
         passed = passed + 1
     end
 end
-check(passed == 46, "expected all 46 load rows, got " .. passed)
+check(passed == 51, "expected all 51 load rows, got " .. passed)
+
+-- A missing patient must never open a card or produce a completion.
+for _, name in ipairs({ "rescueStatus", "carry", "assist", "walkWith", "setDown" }) do
+    local id = "lf.people." .. name
+    check(B.cases[id].loadRow and B.status(id) == "pass", "missing refusal for " .. id)
+end
+local rescue = B.eventSpec["rescue.changed"].need
+check(rescue.id == "string" and rescue.action == "string" and rescue.state == "string"
+    and SC.Lifecycle.has("rescue.changed"), "missing rescue event fields or listener")
+SC.Lifecycle.publishRescueChanged(B.id2, "sc-other", "carry", "declined")
+SC_ADDON_KIT_EVENTS(getTimestampMs(), 100)
+check(not B.events["rescue.changed"] and B.status("event rescue.changed") == "",
+    "the bench claimed an unrequested rescue or heard the other owner's result")
 
 -- The kit runs no game clock. Drive the three world-time rows and the real
 -- event scheduler across the deadline, then restore the kit clock.

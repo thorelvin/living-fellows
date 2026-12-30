@@ -394,6 +394,15 @@ local function wholeFloorPosition(position)
         and position.x % 1 == 0 and position.y % 1 == 0 and position.z % 1 == 0
 end
 
+local rescueData = { invalidPosition = "invalid rescue put-down position" }
+
+function rescueData.point(point)
+    return type(point) == "table" and type(point.x) == "number" and type(point.y) == "number"
+        and type(point.z) == "number" and point.z % 1 == 0
+        and point.x >= 0 and point.x <= 30000 and point.y >= 0 and point.y <= 30000
+        and point.z >= -32 and point.z <= 31
+end
+
 local function climbSaveAnchor(record, current)
     local runtime = record.runtime
     -- The bridge resolves the immutable departure tile and verifies its floor.
@@ -435,6 +444,21 @@ function persistence.noteStablePosition(record, current)
     current = finite(current, nil) or (type(getTimestampMs) == "function"
         and select(2, pcall(getTimestampMs))) or 0
     current = finite(current, 0)
+    -- A held patient may occupy the same tile as the helper. Only the rescue
+    -- owner can identify a verified place to put them down on reload.
+    if record.rescueLeg ~= nil and SC.Rescue and type(SC.Rescue.savePosition) == "function" then
+        local ok, point, reason, saveOnly = pcall(SC.Rescue.savePosition, record, record.actor)
+        if not ok or point == nil and reason ~= nil or point ~= nil and not rescueData.point(point) then
+            return nil, rescueData.invalidPosition
+        end
+        if point then
+            -- A checked fallback for the document is not a live relocation.
+            if saveOnly then return copiedPosition(point) end
+            record.runtime.lastStablePosition = copiedPosition(point)
+            record.runtime.lastStablePositionAt = current
+            return copiedPosition(point)
+        end
+    end
     local climbOk, climbProtected = invoke(record.actor, "isCompanionVerticalClimbProtected")
     if climbOk and climbProtected == true then
         return nil, climbPositionReason, climbSaveAnchor(record, current)
@@ -449,7 +473,19 @@ function persistence.noteStablePosition(record, current)
     end
     local squareOk, square = invoke(record.actor, "getCurrentSquare")
     if not squareOk or square == nil then return nil, "native square is unavailable" end
-    local position = positionOf(record.actor)
+    local position
+    if record.rescueLeg ~= nil then
+        -- Grid coordinates lose up to half a tile beside a bed or doorway.
+        -- Only accept the patient's measured point on the verified floor.
+        position = coordinatesOf(record.actor)
+        local tile = coordinatesOf(square)
+        if not rescueData.point(position) or not tile or math.floor(position.x) ~= tile.x
+            or math.floor(position.y) ~= tile.y or position.z ~= tile.z then
+            return nil, rescueData.invalidPosition
+        end
+    else
+        position = positionOf(record.actor)
+    end
     if position == nil or position.x == nil or position.y == nil then
         return nil, "native position is unavailable"
     end
@@ -461,6 +497,7 @@ end
 local function capturePosition(record, actor)
     local verified, reason, climbAnchor = persistence.noteStablePosition(record)
     if verified ~= nil then return verified end
+    if reason == rescueData.invalidPosition then return nil, reason end
     if reason == climbPositionReason then
         return climbAnchor, climbAnchor and "last_verified_position" or reason
     end
@@ -1762,6 +1799,85 @@ local function savedOrderText(kind, fallback)
     return text(kind, fallback, 32)
 end
 
+-- An optional side marker refers to an existing native fracture. No mobility
+-- state, pose, carrier, temporary command token or second wound is serialized.
+function rescueData.valid(saved, capturing)
+    local side = saved.rescueLeg
+    if side == nil then return true end
+    if (side ~= "left" and side ~= "right") or saved.merchantId ~= nil
+        or saved.vehicle ~= nil or not rescueData.point(saved.position) or type(saved.order) ~= "table" then
+        return false
+    end
+    if saved.recruited == true then
+        if saved.factionId ~= nil or saved.order.current == "faction_duty" then return false end
+    else
+        -- Group import follows record validation. Check shape here, then require
+        -- the exact treated resident from that import before any actor spawns.
+        local order, point = saved.order, saved.position
+        if saved.recruited ~= false or side ~= "left" or type(saved.factionId) ~= "string"
+            or #saved.factionId < 1 or #saved.factionId > 96
+            or saved.factionRole ~= "leader" or saved.factionLeader ~= true
+            or saved.folk ~= nil or saved.folkFacts ~= nil or saved.formerBandit ~= nil
+            or saved.source ~= nil or saved.key ~= nil or saved.personStayUntil ~= nil
+            or saved.householdRefugee or saved.standoff or saved.escort or saved.sendAway or saved.turning
+            or order.current ~= "faction_duty" or order.addonIntent or order.workTarget
+            or order.followCarSqlId or order.returnOrder then return false end
+        if not capturing and (type(order.anchor) ~= "table" or order.anchor.x ~= point.x
+            or order.anchor.y ~= point.y or order.anchor.z ~= point.z) then return false end
+    end
+    local parts = type(saved.vitals) == "table" and saved.vitals.parts
+    if not SC.StableValue.denseArray(parts, "vitals.parts", nil, 32, 1) then return false end
+    local name = side == "right" and "LowerLeg_R" or "LowerLeg_L"
+    local found = false
+    for index, part in ipairs(parts) do
+        if index > 32 or type(part) ~= "table" then return false end
+        if part.type == name then
+            if found or type(part.fractureTime) ~= "number" or finite(part.fractureTime, nil) == nil then
+                return false
+            end
+            found = true
+        end
+    end
+    return found
+end
+
+function rescueData.belongs(saved, group, waking)
+    if type(group) ~= "table" or not SC.FolkRescue or not SC.FolkRescue.saved(group, saved) then return false end
+    -- A resident with an embedded snapshot already has one recovery owner.
+    -- Only the faction wake path can consume it, never a factionActors row.
+    local member = group.members[1]
+    if waking then return member.hibernated and member.snapshot == saved end
+    return not member.hibernated and not member.snapshot
+end
+
+function rescueData.owned(saved, waking)
+    local group = SC.Factions and SC.Factions.group and SC.Factions.group(saved.factionId)
+    return rescueData.belongs(saved, group, waking) and SC.FolkRescue.seeded(group)
+end
+
+function rescueData.inDocument(saved, document)
+    local factions = document and document.factions
+    local groups = type(factions) == "table" and factions.groups
+    local group = type(groups) == "table" and groups[saved.factionId]
+    if not rescueData.belongs(saved, group) then return false end
+    local stories = document.oddballs
+    local key = group.oddball.id
+    local seed = type(stories) == "table" and type(stories.seeded) == "table" and stories.seeded[key]
+    return type(seed) == "table" and seed.groupId == group.id
+        and type(stories.retired) == "table" and not stories.retired[key]
+end
+
+function rescueData.post(saved)
+    if saved.rescueLeg ~= nil then
+        local order = saved.order
+        order.current = saved.recruited and "stay" or "faction_duty"
+        order.anchor = copiedPosition(saved.position)
+        order.addonIntent, order.guardSide, order.followCarSqlId = nil, nil, nil
+        order.workTarget, order.returnOrder, order.returnWorkMode = nil, nil, nil
+    end
+    return saved
+end
+
 function persistence.captureRecord(record, vehicleState, options)
     if type(record) ~= "table" or not SC.Registry.isValidId(record.id) then
         return nil, "valid registry record is required"
@@ -1969,7 +2085,8 @@ function persistence.captureRecord(record, vehicleState, options)
     vehicleCopy, copyReason = stableCopy(vehicleState, 4, 96, "$.vehicle")
     if copyReason ~= nil then return nil, copyReason end
 
-    return {
+    local saved = {
+        rescueLeg = record.rescueLeg,
         pickupNativeIds = context.pickupNativeIds == true or nil,
         restorePrimaryOnly = vehicleCopy == nil and type(record.runtime) == "table"
             and record.runtime.restorePrimaryOnly == true or nil,
@@ -2083,6 +2200,10 @@ function persistence.captureRecord(record, vehicleState, options)
         },
         vehicle = vehicleCopy,
     }
+    if not rescueData.valid(saved, true) then return nil, "invalid rescue injury record" end
+    if saved.rescueLeg and not saved.recruited and (not rescueData.owned(saved)
+        or not SC.FolkRescue.patient(record, actor)) then return nil, "invalid resident rescue owner" end
+    return rescueData.post(saved)
 end
 
 function persistence.bindWorldStore(_)
@@ -2546,6 +2667,7 @@ local function scheduledActor(job, record)
         record = record, id = record.id, actor = record.actor,
         recruited = record.recruited == true, factionId = record.factionId,
         eligible = persistence.isPersistentRecord(record),
+        rescueLeg = record.rescueLeg,
         adjustmentSerial = record.adjustmentSerial,
         departurePhase = SC.CompanionLife and SC.CompanionLife.departurePhase(record) or nil,
         turning = SC.CompanionLife and SC.CompanionLife.deathCause(record) or nil,
@@ -2621,6 +2743,31 @@ local function resumeScheduledActor(job, record, deadline, clock)
 end
 
 
+-- A player can splint the patient without moving any of the patient's items.
+-- Retry that actor if care changed. Ordinary fracture healing only advances
+-- the clock, so publish the current time without spending a recapture.
+function rescueData.refresh(actor, captured, outgoing)
+    local right = captured.rescueLeg == "right"
+    local name = right and "LowerLeg_R" or "LowerLeg_L"
+    local leg = actor:getBodyDamage():getBodyPart(right and BodyPartType.LowerLeg_R or BodyPartType.LowerLeg_L)
+    local time = leg:getFractureTime()
+    if not SC.StableValue.isFinite(time) then return false end
+    for index, saved in ipairs(captured.vitals.parts) do
+        if saved.type == name then
+            if saved.splint ~= leg:isSplint() or saved.splintFactor ~= leg:getSplintFactor()
+                or saved.splintItem ~= leg:getSplintItem()
+                or saved.splintXp ~= nil and saved.splintXp ~= leg:isGetSplintXp() then
+                return false
+            end
+            local row = outgoing.vitals.parts[index]
+            if row.type ~= name then return false end
+            saved.fractureTime, row.fractureTime = time, time
+            return true
+        end
+    end
+    return false
+end
+
 local function verifyScheduledOwnership(job)
     if job.workConsistencyRevision ~= nil then
         local owner = SC.BaseLife
@@ -2660,6 +2807,8 @@ local function verifyScheduledOwnership(job)
         local current = proof and currentById[proof.id] or nil
         if proof == nil or current ~= proof.record or current.actor ~= proof.actor
             or (current.recruited == true) ~= proof.recruited
+            or current.rescueLeg ~= proof.rescueLeg
+            or proof.captured and proof.captured.rescueLeg ~= proof.rescueLeg
             or current.factionId ~= proof.factionId
             or SC.CompanionLife and (SC.CompanionLife.departurePhase(current) ~= proof.departurePhase
                 or SC.CompanionLife.deathCause(current) ~= proof.turning)
@@ -2712,8 +2861,12 @@ local function verifyScheduledOwnership(job)
                     .. tostring(proof.id) .. ": "
                     .. tostring(vehicleReason or ownershipReason or "identity mismatch")
             end
-            if vehicleState ~= nil and proof.captured ~= nil then
+            if (vehicleState ~= nil or current.rescueLeg ~= nil) and proof.captured ~= nil then
                 local position = capturePosition(current, proof.actor)
+                if current.rescueLeg ~= nil and (vehicleState ~= nil or not rescueData.point(position)) then
+                    return false, "actor rescue position unavailable before scheduled commit: "
+                        .. tostring(proof.id)
+                end
                 if position == nil or position.x == nil or position.y == nil then
                     return false, "actor vehicle position unavailable before scheduled commit: "
                         .. tostring(proof.id)
@@ -2733,6 +2886,20 @@ local function verifyScheduledOwnership(job)
                 end
                 outgoingRecord.vehicle = vehicleState
                 outgoingRecord.position = position
+                if current.rescueLeg ~= nil then
+                    if not current.recruited and (not rescueData.owned(outgoingRecord)
+                        or not SC.FolkRescue.patient(current, proof.actor)
+                        or not rescueData.inDocument(outgoingRecord, job.outgoing)) then
+                        return false, "resident rescue owner changed before scheduled commit"
+                    end
+                    local read, same = pcall(rescueData.refresh, proof.actor, proof.captured, outgoingRecord)
+                    if not read or not same then
+                        return false, "rescue treatment changed before scheduled commit: "
+                            .. tostring(proof.id), proof.record
+                    end
+                    proof.captured.order.anchor = copiedPosition(position)
+                    outgoingRecord.order.anchor = copiedPosition(position)
+                end
             end
         end
     end
@@ -2914,6 +3081,7 @@ local function restartableScheduledReason(reason)
         "actor activity changed",
         "actor life state changed",
         "actor vehicle state changed",
+        "actor rescue position unavailable",
         "actor vehicle position unavailable",
         "staged actor record unavailable",
         "vehicle storage changed",
@@ -3330,6 +3498,9 @@ local function saveWorld(arrival)
                     and SC.Vehicle.stateFor(record.actor) or nil
                 local captured, reason = persistence.captureRecord(record, vehicleState)
                 if captured ~= nil then
+                    if captured.rescueLeg and not captured.recruited and not rescueData.inDocument(captured, document) then
+                        return false, "resident rescue owner missing from faction export"
+                    end
                     destination[record.id] = captured
                 else
                     SC.Diagnostics.report("persistence", record.id,
@@ -3841,6 +4012,7 @@ local function validateRecord(id, source, merchantId)
         or source.merchantId ~= merchantId or type(source.identity) ~= "table" then
         return nil, "invalid companion save record"
     end
+    if not rescueData.valid(source) then return nil, "invalid rescue injury record" end
     local personSource = source.personStayUntil ~= nil and SC.Registry.savedProvenance(source.source, source.key) or nil
     local formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit)
     local sendAway, turning
@@ -4043,7 +4215,7 @@ local function validateRecord(id, source, merchantId)
             seen[name] = true
         end
     end
-    return clean
+    return rescueData.post(clean)
 end
 
 function persistence.validateMerchantRecord(source, merchantId)
@@ -5213,7 +5385,18 @@ end
 persistence.applyAppearance = applyAppearance
 persistence._applyAppearanceForTests = applyAppearance
 
-local function initializeRestoredActor(actor, input, saved)
+local function initializeRestoredActor(actor, input, saved, waking)
+    if saved.rescueLeg ~= nil then
+        if not rescueData.valid(saved) then return false, "invalid rescue injury record" end
+        if not saved.recruited and (input.id ~= saved.id or input.recruited ~= false
+            or input.factionId ~= saved.factionId or input.factionRole ~= saved.factionRole
+            or input.factionLeader ~= true or not rescueData.owned(saved, waking)) then
+            return false, "invalid resident rescue owner"
+        end
+        if not SC.Rescue or type(SC.Rescue.mobility) ~= "function" then
+            return false, "rescue provider is unavailable"
+        end
+    end
     local serial = type(saved.order) == "table" and saved.order.commandSerial or nil
     if serial ~= nil then
         if SC.Commands and SC.Commands.restoreCommandSerial then
@@ -5241,6 +5424,11 @@ local function initializeRestoredActor(actor, input, saved)
     if not readingOk then return false, readingReason end
     local vitalsOk, vitalsReason = SC.Vitals.apply(actor, saved.vitals)
     if not vitalsOk then return false, vitalsReason end
+    if saved.rescueLeg ~= nil then
+        local point = saved.position
+        local read, placed = invoke(actor, "restoreInjuryPosition", point.x, point.y, point.z)
+        if not read or placed ~= true then return false, "resting position no longer clear" end
+    end
     restoreFitness(actor, saved.fitnessSnapshot)
     local appearanceOk, appearanceReason = applyAppearance(actor,
         type(saved.identity) == "table" and saved.identity.appearance or nil)
@@ -5316,6 +5504,12 @@ local function postCommittedRestore(actor, saved)
     end
     local record = actor and SC.Registry.byId(saved.id)
     if record and record.actor == actor and SC.Registry.isActive(actor, saved.id) then
+        if saved.rescueLeg ~= nil then
+            -- Vitals have been applied and this exact actor now owns the registry entry.
+            -- A healed leg clears the marker. Splint support comes from the live part.
+            record.rescueLeg = saved.rescueLeg
+            SC.Rescue.mobility(actor)
+        end
         record.addonAdjustments = persistence.copyAdjustmentLedger(saved.addonAdjustments)
         noteRestoredOrder(record, saved)
         if SC.CompanionLife and (saved.sendAway or saved.turning) then
@@ -5352,7 +5546,9 @@ end
 
 -- Faction hibernation uses the same native restoration transaction as a save
 -- load. A bare deferred spawn must not be published with only its order back.
-persistence.initializeRestoredActor = initializeRestoredActor
+function persistence.initializeRestoredActor(actor, input, saved)
+    return initializeRestoredActor(actor, input, saved, true)
+end
 persistence.finishRestoredActor = postCommittedRestore
 
 function persistence.restoreAt(saved, square)
@@ -5493,6 +5689,19 @@ end
 persistence._nearbyRestoreSquareForTests = nearbyRestoreSquare
 persistence._validateRecordForTests = validateRecord
 
+-- Do not spill a resting patient across a wall if somebody occupies the post.
+function rescueData.free(square)
+    local utility = SC.GameplayUtil
+    if not square or not utility or type(utility.isClearActorSpawnSquare) ~= "function"
+        or not utility.isClearActorSpawnSquare(square) then return false end
+    local checked, stairs = invoke(square, "HasStairs")
+    if not checked or stairs ~= false then return false end
+    local ok, moving = invoke(square, "getMovingObjects")
+    if not ok or moving == nil then return false end
+    local read, count = invoke(moving, "size")
+    return read and count == 0
+end
+
 -- A posted recruit keeps its native actor while the player is away. When the
 -- old chunk returns, choose a freshly loaded square at the last position that
 -- passed the native health contract; the old square reference may be stale.
@@ -5505,9 +5714,14 @@ function persistence.loadedRecoverySquare(record)
         position = copiedPosition(runtime.lastStableSnapshot.position)
     end
     if position == nil then return nil, "no_verified_position" end
-    local origin = SC.GameplayUtil and SC.GameplayUtil.gridSquare(
-        position.x, position.y, position.z) or nil
+    local x, y = position.x, position.y
+    if record.rescueLeg ~= nil then x, y = math.floor(x), math.floor(y) end
+    local origin = SC.GameplayUtil and SC.GameplayUtil.gridSquare(x, y, position.z) or nil
     if origin == nil then return nil, "saved_square_unloaded" end
+    if record.rescueLeg ~= nil then
+        if rescueData.free(origin) then return origin, "last_verified_position" end
+        return nil, "no_safe_loaded_recovery_square"
+    end
     local candidate = nearbyRestoreSquare(origin)
     if restoreSquareUsable(candidate) ~= true then
         return nil, "no_safe_loaded_recovery_square"
@@ -5560,6 +5774,10 @@ local function squareFor(record)
     end
     local squareOk, square = invoke(cell, "getGridSquare",
         math.floor(position.x), math.floor(position.y), math.floor(position.z))
+    if record.rescueLeg ~= nil then
+        if squareOk and rescueData.free(square) then return square end
+        return nil
+    end
     if squareOk and record.restoreCamp then
         return nearbyRestoreSquare(square, function(candidate)
             local at = positionOf(candidate)
@@ -5894,6 +6112,9 @@ function persistence.restore(player)
     for _, id in ipairs(sortedKeys(candidateDocument.companions)) do
         seenIds[id] = true
         local clean, reason = validateRecord(id, candidateDocument.companions[id])
+        if clean and clean.rescueLeg and not clean.recruited then
+            clean, reason = nil, "resident rescue outside faction actors"
+        end
         if nativeConflicts[id] then clean,reason = nil,"ambiguous native item identity across saved companions" end
         if clean ~= nil then
             candidatePending[id] = {
@@ -5983,6 +6204,11 @@ function persistence.restore(player)
             groupCalled, group = SC.Call.protected(SC.Factions.group, clean.factionId)
         end
         local available = groupCalled and group ~= nil
+        if available and clean.rescueLeg then
+            available = not candidateQuarantine.subsystems.factions and not candidateQuarantine.subsystems.oddballs
+                and rescueData.inDocument(clean, candidateDocument) and rescueData.belongs(clean, group)
+                and SC.FolkRescue.seeded(group)
+        end
         if available then
             candidatePending[id] = {
                 record = clean, nextAt = 0, attempts = 0, status = "pending",
@@ -6670,12 +6896,17 @@ function persistence.retainForRecovery(record)
     local id = record.id
     local document = select(1, persistence.captureRecord(record))
     if type(document) ~= "table" then
+        if record.rescueLeg and not record.recruited then return false, "no_recoverable_snapshot" end
         local snapshot = type(record.runtime) == "table" and record.runtime.lastStableSnapshot or nil
         if type(snapshot) == "table" then document = snapshot end
     end
     if type(document) ~= "table" then return false, "no_recoverable_snapshot" end
     local clean, cleanReason = validateRecord(id, document)
     if clean == nil then return false, cleanReason or "unrecoverable_snapshot" end
+    if clean.rescueLeg and not clean.recruited and (clean.factionId ~= record.factionId
+        or record.rescueLeg ~= clean.rescueLeg or not rescueData.owned(clean)) then
+        return false, "invalid resident rescue owner"
+    end
     local bucket = type(clean.factionId) == "string" and "factionActors" or "companions"
     local retirements = (recoveryHistory[id] or 0) + 1
     recoveryHistory[id] = retirements
@@ -6746,6 +6977,11 @@ function persistence.retry(id)
         if quarantine ~= nil then
             local clean, reason = validateRecord(id, quarantine.raw)
             if clean == nil then return false, reason end
+            if clean.rescueLeg and not clean.recruited and (bucket ~= "factionActors"
+                or quarantined.subsystems.factions or quarantined.subsystems.oddballs
+                or not rescueData.inDocument(clean, lastDocument) or not rescueData.owned(clean)) then
+                return false, "invalid resident rescue owner"
+            end
             if bucket == "factionActors" and (type(clean.factionId) ~= "string"
                 or not SC.Factions or not SC.Factions.group(clean.factionId)) then
                 return false, "faction actor references an unavailable faction"

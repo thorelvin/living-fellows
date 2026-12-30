@@ -902,7 +902,7 @@ local function vitalsTask(current)
             -- the player to come within 30 tiles left companions missing from a
             -- loaded, visible area (the chunk map reaches about 76 tiles) until
             -- a restart.
-            if state.order ~= "follow" and state.order ~= "regroup"
+            if record.rescueLeg ~= nil or state.order ~= "follow" and state.order ~= "regroup"
                 or SC.PeopleStrangers and SC.PeopleStrangers.is(record) then
                 record.runtime.nativeSquareMissingAt = current
                 record.runtime.postedRecoveryDeferred = true
@@ -1559,6 +1559,7 @@ local function productionTickCore(current, tickStarted)
     if SC.Steering and type(SC.Steering.update) == "function" then
         pcall(SC.Steering.update)
     end
+    if SC.Rescue and SC.Rescue.update then SC.Rescue.update() end
     -- The medical panel owns a short movement hold while the player treats a
     -- companion. Maintain it on the central tick so closing or interrupting
     -- treatment releases the hold without a second OnTick listener.
@@ -2203,6 +2204,7 @@ function runtime.releaseActor(actor)
         local stopped = SC.Driving.releaseActor(actor, "actor_released")
         if stopped ~= true then return false end
     end
+    if SC.Rescue and SC.Rescue.release then SC.Rescue.release(actor) end
     criticalDecisionActive[actor] = nil
     if SC.InventoryIndex and type(SC.InventoryIndex.release) == "function" then
         SC.InventoryIndex.release(actor)
@@ -2211,6 +2213,7 @@ function runtime.releaseActor(actor)
 end
 
 function runtime.reset(detach)
+    if SC.Rescue and SC.Rescue.release then SC.Rescue.release() end
     if SC.Call and type(SC.Call.resetMethodCache) == "function" then
         SC.Call.resetMethodCache()
     end

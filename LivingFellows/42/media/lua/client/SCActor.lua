@@ -795,7 +795,9 @@ function actorService._isRegistryActor(actor)
         and cachedProvider:isActor(actor)
 end
 
-function actorService.validateNative(actor)
+function actorService.validateNative(actor, requireNative)
+    if requireNative and (not cachedProvider or cachedProvider.kind ~= providerKinds.native
+        or type(cachedProvider.validate) ~= "function") then return false, "native provider required" end
     if cachedProvider == nil or type(cachedProvider.validate) ~= "function" then
         return true
     end
@@ -1386,18 +1388,25 @@ local function finalizeSpawn(actor, profile, provider)
         end
         return nil, failure, not cleaned and actor or nil
     end
-    if SC.role("orders") and type(SC.role("orders").restore) == "function" then
+    -- Some setup requires the exact registered actor. Keep it inside the
+    -- transaction, before orders restore or the provider reveals this actor.
+    local failure
+    if profile.afterRegister then
+        local ok, accepted, reason = pcall(profile.afterRegister, actor, record)
+        if not ok or accepted ~= true then
+            failure = "registered actor initialization failed: " .. tostring(reason or accepted)
+        end
+    end
+    if not failure and SC.role("orders") and type(SC.role("orders").restore) == "function" then
         local restoredOk, restored, characterReason = pcall(SC.role("orders").restore, actor, record)
         if not restoredOk or restored ~= true then
-            local failure = "character-depth initialization failed: "
-                .. tostring(characterReason or restored)
-            local cleaned, cleanupReason = rollbackSpawn(actor, provider,
-                failure, true, record)
-            if not cleaned then
-                failure = failure .. "; cleanup pending: " .. tostring(cleanupReason)
-            end
-            return nil, failure, not cleaned and actor or nil
+            failure = "character-depth initialization failed: " .. tostring(characterReason or restored)
         end
+    end
+    if failure then
+        local cleaned, cleanupReason = rollbackSpawn(actor, provider, failure, true, record)
+        if not cleaned then failure = failure .. "; cleanup pending: " .. tostring(cleanupReason) end
+        return nil, failure, not cleaned and actor or nil
     end
     -- Built. A companion is hidden from the moment it is constructed until
     -- here, because between those two points it is wearing whatever the
@@ -1812,6 +1821,9 @@ function actorService.setMovement(actor, mode, intent)
         local authorized, locomotionReason = SC.Locomotion.authorize(
             actor, effectiveMode, effectiveIntent)
         if not authorized then return false, locomotionReason end
+    elseif SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then
+        -- A partial load must not bypass the locomotion guard.
+        return false, "cannot_walk"
     end
     local accepted, reason = SC.NativeActions.dispatch(
         actor, effectiveMode, effectiveIntent, cachedProvider)
@@ -1819,6 +1831,70 @@ function actorService.setMovement(actor, mode, intent)
         SC.Locomotion.noteResult(actor, accepted, reason, effectiveMode, effectiveIntent)
     end
     return accepted, reason
+end
+
+-- The native guard also covers path requests already held by the engine.
+-- Test providers have no animation player. Their movement is still checked here.
+function actorService.holdInjury(actor, right)
+    if not actorService.isCompanion(actor) or not SC.Registry.blocksMovement(actor) then return false end
+    if not cachedProvider or cachedProvider.kind ~= providerKinds.native then return false end
+    local ok, started = pcall(function() return actor:holdCompanionInjury(right) end)
+    return ok and started == true
+end
+
+-- Movement for a live rescue is confined to one native pair. No fallback
+-- path request or direct position write is legal for an injured companion.
+local function rescueProvider(actor)
+    return cachedProvider and cachedProvider.kind == providerKinds.native
+        and actorService.isCompanion(actor) and SC.Registry.blocksMovement(actor)
+end
+
+function actorService.injuryAtRest(actor)
+    return rescueProvider(actor) and actor:isCompanionRestingInjured() == true
+end
+
+function actorService.liftPatient(actor, helper, assisted)
+    if not rescueProvider(actor) then return "unavailable" end
+    return actor:beginCompanionRescue(helper, assisted)
+end
+
+function actorService.supportPatient(actor, helper)
+    if not rescueProvider(actor) then return "unavailable" end
+    return actor:advanceCompanionRescue(helper)
+end
+
+function actorService.lowerPatient(actor, helper)
+    return rescueProvider(actor) and actor:lowerCompanionRescue(helper)
+end
+
+function actorService.releasePatient(actor, helper)
+    -- A just-retired actor can still own the helper's animation and pace.
+    return actor:stopCompanionRescue(helper)
+end
+
+function actorService.canSavePatient(actor, helper)
+    return rescueProvider(actor) and actor:companionRescueSaveReady(helper)
+end
+
+function actorService.pendingPatientPost(actor)
+    if cachedProvider and cachedProvider.kind == providerKinds.test then return false end
+    return actor:hasCompanionRescuePost() == true
+end
+
+function actorService.patientPost(actor, helper, linked)
+    if not rescueProvider(actor) then return nil end
+    local xyz = actor:companionRescuePost(helper, linked)
+    if xyz and xyz:size() == 3 then
+        return { x = xyz:get(0), y = xyz:get(1), z = xyz:get(2) }
+    end
+end
+
+function actorService.walkPatient(actor, helper, x, y, z)
+    return rescueProvider(actor) and actor:planSupportedWalk(helper, x, y, z)
+end
+
+function actorService.finishPatientWalk(actor, helper)
+    return rescueProvider(actor) and actor:finishSupportedWalk(helper)
 end
 
 function actorService.stop(actor)

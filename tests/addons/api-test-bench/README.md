@@ -1,6 +1,6 @@
 # LF API Test Bench
 
-This test add-on runs 136 checks on Living Fellows API 1.0. Each row shows
+This test add-on runs 142 checks on Living Fellows API 1.0. Each row shows
 PASS, FAIL, SKIP or WAIT and a reason. Checks include queued and bound
 definitions, calls refused at file load and event payloads. The bench checks
 that both add-ons have the paper note, building search, placement and manual
@@ -64,6 +64,11 @@ change settings. With a bench story selected, the bench briefly turns
 nicknames off and releases them again if they were on. It leaves existing
 restrictions in place. In an older world or without a bench story, both
 add-ons should get `scenario_not_chosen`.
+
+The five rescue rows call `rescueStatus`, `carry`, `assist`, `walkWith` and
+`setDown` with an empty person ID. Each should return `rescue_unavailable`.
+The bench never opens or answers a rescue card. Its `rescue.changed` row
+should stay unreported because only the add-on that asked receives the event.
 
 Some rows fill in from normal play: camp jobs and downtime need an active camp,
 trip events need a trip, and Quinn Bench is a Strange Folk the bench adds while

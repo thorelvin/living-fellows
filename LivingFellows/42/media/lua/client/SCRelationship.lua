@@ -808,6 +808,10 @@ end
 local doingLabels = {
     api_work_steps = "busy with a job",
     addon_timed_action = "working on an order",
+    carry = "being carried",
+    help_walk = "walking with help",
+    walk_with = "walking with you",
+    set_down = "settling back down",
     move = "moving as ordered",
     approach_player_cautiously = "approaching someone cautiously",
     approach_trap = "checking the trap line",

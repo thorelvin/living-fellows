@@ -37,6 +37,9 @@ public class IsoGridSquare {
     public boolean testCollideAdjacent(IsoMovingObject actor, int dx, int dy, int dz) { return false; }
     public boolean testPathFindAdjacent(IsoMovingObject actor, int dx, int dy, int dz) { return false; }
     public boolean HasStairs() { return false; }
+    public zombie.iso.SpriteDetails.IsoObjectType getStairs() { return null; }
+    public float getApparentZ(float dx, float dy) { return 0; }
+    public boolean isVehicleIntersecting() { return false; }
     public boolean HasTree() { return false; }
     public boolean hasBush() { return false; }
     public IsoTree getTree() { return null; }

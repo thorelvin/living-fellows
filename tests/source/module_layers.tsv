@@ -26,6 +26,8 @@ client/SCApiHealth.lua	api	Callback health for the support report, and the add-o
 client/SCApiInventory.lua	api	Public companion item exchange and receipts
 client/SCApiJobs.lua	api	Bound add-on job planning and settlement
 client/SCApiPeople13.lua	api	Public person lifecycle bindings
+client/SCApiRescue.lua	api	Player-approved help requests and private reports
+client/SCRescueOffers.lua	feature	Shared player confirmation for story and add-on help
 client/SCApiSave.lua	api	Isolated add-on save sections
 client/SCApiViews.lua	api	Public companion snapshot adapter
 client/SCApiVoice.lua	api	Binds add-on voice data and applies the shared speech budget
@@ -63,6 +65,7 @@ client/SCPathSearch.lua	core	Movement and navigation
 client/SCPerceptionScan.lua	core	Perception services
 client/SCPerformance.lua	core	Runtime services
 client/SCPersistence.lua	composition	Wires framework and feature modules
+client/SCRescue.lua	feature	Care and movement of a companion with an injured leg
 client/SCRuntime.lua	composition	Wires framework and feature modules
 client/SCScheduler.lua	core	Runtime services
 client/SCSenses.lua	core	Perception services

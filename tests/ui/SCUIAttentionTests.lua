@@ -164,7 +164,7 @@ fixture.fontHeight = saved.font
 A.reset()
 do
     local Root, Launcher = fixture.classes.SCUIRoot, fixture.classes.SCUICollapsedLauncher
-    local savedNew, savedShow = Root.new, UI.showCollapsedLauncher
+    local savedNew, savedLauncherNew = Root.new, Launcher.new
     local savedPlayer, savedFallback, savedStorage = getSpecificPlayer, getPlayer, getModStorage
     local savedInstance, savedLauncher = UI.instance, UI.launcher
     local savedHeight = fixture.screenHeight
@@ -194,16 +194,17 @@ do
         }
     end
 
+    local front
     local function stubWindow(window)
         function window:getX() return self.x end
         function window:getY() return self.y end
         function window:setX(value) self.x = value end
         function window:setY(value) self.y = value end
         function window:isVisible() return self.visible == true end
-        function window:bringToTop() end
+        function window:bringToTop() front = self end
         function window:addToUIManager() end
         function window:removeFromUIManager() end
-        function window:setAlwaysOnTop() end
+        function window:setAlwaysOnTop(value) self.pinned = value end
     end
 
     Root.new = function(self, rect, data)
@@ -213,14 +214,22 @@ do
         root.detail = { setTab = function(detail, tab) detail.tab = tab end, setVisible = function() end }
         return root
     end
-    UI.showCollapsedLauncher = function(root)
-        local box = B.collapsedRect(fixture.screenWidth, fixture.screenHeight, root.dockSide,
-            root.settings.edgeY or root.settings.expandedY or root:getY())
-        local button = Launcher:new(box, root)
+    Launcher.new = function(self, box, root)
+        local button = savedLauncherNew(self, box, root)
         stubWindow(button)
-        UI.launcher = button
-        root:setVisible(false)
         return button
+    end
+    local menu = {}
+    stubWindow(menu)
+    local function checkStack(window, name)
+        assert(window:isVisible() and front == window, name .. " opens in front")
+        -- A stock world menu raises itself once, in the normal window layer.
+        menu:bringToTop()
+        window:applyScreenBounds()
+        assert(not window.pinned and front == menu, name .. " lets the next world menu cover it")
+        ISUIElement.onFocus(window)
+        assert(front == window, name .. " can be focused again")
+        menu:bringToTop()
     end
 
     local primary
@@ -246,7 +255,9 @@ do
         and root.settings.attentionAcknowledged == nil and root.settings.showNicknames == nil,
         "migration excludes per-world settings")
 
+    checkStack(root, "dashboard")
     UI.open("base")
+    assert(front == root, "a shortcut raises the expanded dashboard")
     assert(root.selectedTab == "base" and root.settings.selectedTab == "orders" and writes == 1,
         "a shortcut leaves the remembered tab alone")
     root:setSelectedTab("base", true)
@@ -265,12 +276,14 @@ do
     root:setCollapsed(true)
     assert(UI.launcher:getY() == 140 and root.settings.expandedY == 530 and writes == 4,
         "collapse retains the moved expanded position and independent launcher position")
+    checkStack(UI.launcher, "launcher")
     UI.launcher:onMouseDown(32, 40)
     UI.launcher:onMouseMove(0, 35)
     UI.launcher:onMouseUp(32, 75)
     assert(root.settings.edgeY == 175 and writes == 5)
 
     UI.open("orders")
+    assert(front == root and not UI.launcher:isVisible(), "a shortcut swaps the launcher for the dashboard")
     assert(not root.collapsed and root.settings.collapsed and root.selectedTab == "orders"
         and root.settings.selectedTab == "base" and writes == 5,
         "a context shortcut opens a collapsed panel temporarily")
@@ -296,7 +309,7 @@ do
         "a rejected readback keeps session changes and reports the problem")
     UI.close()
 
-    Root.new, UI.showCollapsedLauncher = savedNew, savedShow
+    Root.new, Launcher.new = savedNew, savedLauncherNew
     getSpecificPlayer, getPlayer, getModStorage = savedPlayer, savedFallback, savedStorage
     UI.instance, UI.launcher = savedInstance, savedLauncher
     fixture.screenHeight = savedHeight

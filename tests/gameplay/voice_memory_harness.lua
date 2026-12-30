@@ -7,6 +7,12 @@ function getTimestampMs() return clock end
 function getGameTime() return {getWorldAgeHours=function() return age end} end
 local actor=T.actor("sc-voice-memory",2,1,{recruited=true})
 function actor:isAsleep() return false end
+for action, phrase in pairs({
+    carry = "being carried", help_walk = "walking with help",
+    walk_with = "walking with you", set_down = "settling back down",
+}) do
+    check(SC.Relationship.readableAction(action) == phrase, "patient describes " .. action)
+end
 C.reset() D.reset() V.reset()
 for _,value in ipairs({0,1,63,64,262143,2147483646}) do
     check(V._decodeForTests(V._encodeForTests(value,6))==value,"compact hashes round-trip exactly")
@@ -125,6 +131,15 @@ do
     check(select(2, exchange(records, clock + 200)) == "no_exchange", "a suppressed reply is not replayed")
     local priorToken, priorHash = SC.ActionSupervisor.current, utility.stableHash
     local priorEmit = D.emitResolved
+    local priorOwner = SC.ActionSupervisor.peekOwner
+    SC.ActionSupervisor.current = function() return { owner="rescue", action="carry" } end
+    SC.ActionSupervisor.peekOwner = function(speaker) return speaker == actor and "rescue" or nil end
+    local tried, quietReason = banter._routineForTests(T.player, { records[1] }, clock)
+    check(not tried and quietReason == "routine_no_speaker" and #party.routineRecent == 0,
+        "a patient does not start a casual work remark during a rescue")
+    local ambient, blocked = D.ambientPulse(actor, T.player, {}, SC.Commands.peek(actor), clock)
+    check(not ambient and blocked == "ambient_busy", "weather and time remarks wait for the rescue to finish")
+    SC.ActionSupervisor.peekOwner = priorOwner
     SC.ActionSupervisor.current = function() return { owner="downtime", action="read" } end
     utility.stableHash = function() return 0 end
     utility.say = function() return false end

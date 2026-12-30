@@ -66,6 +66,7 @@ local refusals = {
     ["candidate_not_loaded"] = "unavailable",
     ["candidate_too_far_away"] = "distance",
     ["candidate_unavailable"] = "unavailable",
+    ["cannot_walk"] = "unavailable",
     ["capacity_check_unavailable"] = "unavailable",
     ["captive_release_pending"] = "unavailable",
     ["captive_release_unavailable"] = "unavailable",

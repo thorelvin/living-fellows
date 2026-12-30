@@ -66,6 +66,8 @@ Shared limits are applied when Living Fellows binds definitions in add-on ID ord
 | Folk kit, line cues and lines per cue | 8 kit entries, 16 cues, 4 lines per cue | An oversized list refuses the definition. |
 | Strange Folk story stage | 64 bytes | Use a nonblank stage. `folk.setStage` refuses an invalid value with `folk_stage_invalid`. |
 | Folk route points and wait per stop | 2 to 16 points, up to 600 seconds per stop | The definition is refused if the route exceeds the limits. |
+| Time to answer a rescue offer | 15,000 milliseconds | One offer can be open across all add-ons. It expires without a reply. |
+| Distance of an assisted walk | 1 to 12 tiles | Measure between the centres of the starting and destination squares. Both people need a clear stretch straight ahead on one level. |
 | Walks active at once | 32 worldwide | Companion and story walks share the limit. The next walk returns `companion_busy` or `person_busy`. |
 | Stops per walking route and wait per stop | 16 stops, 600 seconds per stop | The route is refused with `move_invalid`. |
 | Recent walk, scene and clear endings per add-on | 32 for each action | Companion walks and story walks each have their own history. The oldest ending of that action is dropped. |

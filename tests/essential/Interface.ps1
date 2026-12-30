@@ -80,6 +80,9 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $UI 'SCUIMarkedStorageTests.lua')
 ) }
+@{ Name = 'rescue-dashboard'; Files = $interfacePanelFiles + @(
+    (Join-Path $Client 'SCInteraction.lua'),
+    (Join-Path $UI 'SCRescueControlTests.lua')) }
 $interfacePanelFiles += @(
     (Join-Path $Essential 'interface_commands.lua'),
     (Join-Path $UI 'SCUIAttentionTests.lua'),
@@ -208,6 +211,9 @@ $interfaceContextFiles = @(
     (Join-Path $Client 'SCUIFolkFeedback.lua'),
     (Join-Path $Client 'SCUIContext.lua')
 )
+@{ Name = 'rescue-context'; Files = $interfaceContextFiles + @(
+    (Join-Path $Client 'SCInteraction.lua'),
+    (Join-Path $UI 'SCRescueControlTests.lua')) }
 @{ Name = 'interface-context-menu-lifecycle'; Files = $interfaceContextFiles + @(
     (Join-Path $UI 'SCContextMenuTests.lua')
 ) }

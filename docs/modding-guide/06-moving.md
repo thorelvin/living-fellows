@@ -6,6 +6,8 @@ For your own unrecruited stranger or Strange Folk character, use [`lf.people.mov
 
 Use `lf.people.escort` when the player should guide one of your add-on's strangers. Both must be on foot inside the destination circle for arrival. A route stop or escort destination can have a line or a conversation.
 
+If a companion needs support, give the player a chance to [help them walk](11-stories.md#help-a-companion-with-a-broken-leg). Each short stretch starts with the player’s approval.
+
 ## Check the ending
 
 An accepted walk or escort returns a handle, a value you use to check or stop that attempt. Wait for `arrived` before advancing the story. If you miss the event, read `lf.companions.moveStatus`, `lf.people.moveStatus` or `lf.people.escortStatus` with the handle. Short walks can still fail with `move_timed_out` if the companion cannot reach the point in time, for example in a crowded camp.

@@ -537,6 +537,9 @@ public final class SCNativeBridgeExposureTest {
             theUnsafe.setAccessible(true);
             SCNativeCompanion owner = (SCNativeCompanion) unsafeType.getMethod("allocateInstance", Class.class)
                     .invoke(theUnsafe.get(null), SCNativeCompanion.class);
+            // This actor has never joined a world. No rescue may start on it.
+            tableClass.getMethod("rawset", Object.class, Object.class)
+                    .invoke(environment, "SC_TEST_UNOWNED_PATIENT", owner);
             Object companionXp = SCCompanionXP.create(owner, null);
             tableClass.getMethod("rawset", Object.class, Object.class)
                     .invoke(environment, "SC_TEST_COMPANION_XP", companionXp);
@@ -555,6 +558,21 @@ public final class SCNativeBridgeExposureTest {
                 + "assert(AttackType.SHOT ~= nil, 'AttackType.SHOT is unavailable')\n"
                 + "assert(AttackType.MELEE_SWING ~= nil, 'AttackType.MELEE_SWING is unavailable')\n"
                 + "SC_TEST_PROTOCOL = SCBridge.getProtocol()\n"
+                + "local patient = SC_TEST_UNOWNED_PATIENT\n"
+                + "SC_TEST_RESCUE_API = patient:restoreInjuryPosition(0, 0, 0) == false\n"
+                + "    and patient:holdCompanionInjury(false) == false\n"
+                + "    and patient:isCompanionRestingInjured() == false\n"
+                + "    and patient:beginCompanionRescue(patient, false) == 'unavailable'\n"
+                + "    and patient:beginCompanionRescue(nil, true) == 'unavailable'\n"
+                + "    and patient:advanceCompanionRescue(nil) == 'unavailable'\n"
+                + "    and patient:lowerCompanionRescue(nil) == false\n"
+                + "    and patient:companionRescueSaveReady(nil) == false\n"
+                + "    and patient:hasCompanionRescuePost() == false\n"
+                + "    and patient:companionRescuePost(nil, false) == nil\n"
+                + "    and patient:companionRescuePost(nil, true) == nil\n"
+                + "    and patient:planSupportedWalk(nil, 1, 0, 0) == false\n"
+                + "    and patient:finishSupportedWalk(nil) == false\n"
+                + "    and patient:stopCompanionRescue(nil) == true\n"
                 + "SC_TEST_READY = SCBridge.checkReady()\n"
                 + "SC_TEST_VIEW_API = SCBridge.setViewOffset ~= nil and SCBridge.clearViewOffset ~= nil\n"
                 + "SC_TEST_VIEW_RESTORE_API = SCSplitScreenProbe ~= nil and SCSplitScreenProbe.pollPrimaryViewRestore ~= nil and SCSplitScreenProbe.debugSetPrimaryViewRestoreMode ~= nil and SCSplitScreenProbe.debugPrimaryCutawaySample ~= nil\n"
@@ -633,8 +651,10 @@ public final class SCNativeBridgeExposureTest {
         thread.getClass().getMethod("call", Object.class, Object[].class)
                 .invoke(thread, closure, (Object) new Object[0]);
         Method rawget = tableClass.getMethod("rawget", Object.class);
-        require("42.22-isocompanion-41".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
+        require("42.22-isocompanion-42".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
                 "Lua received the wrong native bridge protocol");
+        require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_RESCUE_API")),
+                "Lua rescue methods unavailable or unsafe on an unowned companion");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_VIEW_API")),
                 "production bridge did not expose the camera offset contract");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_BED_POSE_API"))

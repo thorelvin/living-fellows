@@ -638,6 +638,7 @@ for _, sample in ipairs({
     { false, "still_too_far", false, "UI_SC_Oddball_TooFar" },
     { false, "still_goods_missing", false, "UI_SC_Oddball_ItemsMissing" },
     { false, "sugar_transfer_failed", false, "UI_SC_Oddball_ActionUnavailable" },
+    { false, "cannot_walk", false, "UI_SC_Oddball_ActionUnavailable" },
     { false, "player_has_no_book", true },
     { false, "foreign callback error", false, "UI_SC_Oddball_ActionUnavailable", true },
     { false, "foreign spoken refusal", true, nil, true },

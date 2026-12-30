@@ -6,6 +6,7 @@ import java.util.ArrayList;
 
 public class BodyDamage {
     public BodyDamage(IsoGameCharacter owner) {}
+    public BodyPart getBodyPart(BodyPartType type) { return null; }
     public float getHealth() { return 100.0f; }
     public boolean IsInfected() { return false; }
     public float getApparentInfectionLevel() { return 0.0f; }

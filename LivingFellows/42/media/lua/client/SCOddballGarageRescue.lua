@@ -92,6 +92,15 @@ local function radioItem(actor)
     end
     return nil
 end
+local function stowRadio(actor)
+    -- Keep the issued device and its charge. Never replace a missing one,
+    -- re-equip a treated patient, or put away another item for him.
+    local held = U().call(actor, "getSecondaryHandItem")
+    if held and U().itemType(held) == RADIO_TYPE and held == radioItem(actor)
+        and U().call(held, "getContainer") == U().inventory(actor) then
+        U().call(actor, "setSecondaryHandItem", nil)
+    end
+end
 local function radioReady(actor)
     local item = radioItem(actor)
     local inventory = U().inventory(actor)
@@ -201,7 +210,9 @@ function Rescue.onSpawn(group, actor)
     -- radioReady records the one-time issued kit. If the player later takes
     -- Eli's walkie, reloading this encounter must not mint a replacement.
     local radioRemoved = value.radioReady == true and radioItem(actor) == nil
-    if not radioRemoved then
+    if value.rescued then
+        stowRadio(actor)
+    elseif not radioRemoved then
         local ready, reason = prepareRadio(actor)
         if not ready then return false, reason end
         value.radioReady = true
@@ -332,6 +343,7 @@ function Rescue.pulse(group, player, current)
         if value.splintReceived and value.bandageReceived then
             value.rescued = true
             value.stage = "treated"
+            stowRadio(actor)
             syncShelter(actor, false)
             if SC.Actor and type(SC.Actor.setMovement) == "function" then
                 SC.Actor.setMovement(actor, "walk", { action = "stand_ground",
@@ -340,8 +352,10 @@ function Rescue.pulse(group, player, current)
             if SC.Factions and type(SC.Factions.forceStanding) == "function" then
                 SC.Factions.forceStanding(group.id, "Trusted")
             end
-            SC.Oddballs.say(actor, "Splint holds. Bandage is clean. I owe you my next mile.",
+            SC.Oddballs.say(actor, "Splint holds. Bandage is clean. I'd like a hand walking, or a lift if you can manage it.",
                 { id = ID, beat = "treatment_complete" })
+            -- Treating a willing survivor completes the introduction even if they stay independent.
+            if SC.Guidance then SC.Guidance.report("met") end
             return true, "garage_treated_with_player_supplies"
         end
     end
@@ -382,10 +396,40 @@ function Rescue.update(actor, player, runtime, intent, group)
     return true, "garage_survivor_waiting"
 end
 
-function Rescue.menuOptions(group, player)
+local function storyRecord(group, actor)
+    local member = group.members and group.members[1]
+    local entry = member and member.actorId and SC.Registry and SC.Registry.byId(member.actorId)
+    if entry and entry.actor == actor and entry.factionId == group.id then return entry end
+end
+
+local function handoffReady(entry, actor)
+    return not entry or not entry.rescueLeg or SC.Commands.patientAtRest(actor, entry) == true
+end
+
+local function addHelp(options, group, actor, player, entry)
+    local service, folk = SC.Rescue, SC.FolkRescue
+    if not entry or not service or not folk or not folk.willing(entry, actor, player) then return end
+    local function option(action, key, fallback)
+        if not service.offerCandidate(actor, player, action) then return end
+        options[#options + 1] = { id = action, label = U().text(key, fallback), enabled = true,
+            payload = { entry = entry, actor = actor, player = player, group = group,
+                action = action, revision = service.revision() } }
+    end
+    local mode = service.status(actor, player)
+    if mode == "carry" then
+        option("set_down", "UI_SC_Rescue_SetDown", "Set down")
+    elseif mode == "help_walk" then
+        option("set_down", "UI_SC_Rescue_StopHelping", "Stop helping")
+    else
+        option("help_walk", "UI_SC_Rescue_HelpWalk", "Help walk")
+        option("carry", "UI_SC_Rescue_Carry", "Carry")
+    end
+end
+
+function Rescue.menuOptions(group, player, sourceActor)
     local value = valueFor(group)
     local actor = actorFor(group)
-    if not value or not nearby(actor, player, 5) then return {} end
+    if not value or sourceActor and sourceActor ~= actor or not nearby(actor, player, 5) then return {} end
     local options = {
         { id = "ask_accident", label = "Ask Eli what happened",
             enabled = true },
@@ -403,13 +447,15 @@ function Rescue.menuOptions(group, player)
                 or "Use your splint and bandage in the medical panel",
         }
     else
+        local entry = storyRecord(group, actor)
+        addHelp(options, group, actor, player, entry)
         options[#options + 1] = { id = "recruit", label = "Invite Eli to join",
-            enabled = true }
+            enabled = handoffReady(entry, actor) }
     end
     return options
 end
 
-function Rescue.action(group, action, player)
+function Rescue.action(group, action, player, payload)
     local value = valueFor(group)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
@@ -449,7 +495,21 @@ function Rescue.action(group, action, player)
         SC.Oddballs.say(actor, "Easy. It's the left leg. Wrap the cut, then splint the break.",
             { id = ID, beat = "treatment" })
         return true, "garage_medical_panel_opened"
+    elseif action == "carry" or action == "help_walk" or action == "set_down" then
+        local entry = storyRecord(group, actor)
+        if not value.rescued or not entry or type(payload) ~= "table" or payload.group ~= group
+            or payload.entry ~= entry or payload.actor ~= actor or payload.player ~= player
+            or payload.action ~= action or payload.revision ~= SC.Rescue.revision()
+            or not SC.FolkRescue.willing(entry, actor, player)
+            or not SC.Rescue.offerCandidate(actor, player, action) then return false, "story_unavailable" end
+        -- A click only opens LF's confirmation. It never marks or moves him.
+        local accepted, detail = SC.Rescue.offerFolk(actor, player, action)
+        if accepted then return true, detail end
+        return false, "story_unavailable"
     elseif action == "recruit" then
+        if not handoffReady(storyRecord(group, actor), actor) then
+            return false, "garage_recruitment_unavailable"
+        end
         if not value.rescued then return false, "garage_treatment_required" end
         local recruited = SC.FactionRecruitment
             and type(SC.FactionRecruitment.ask) == "function"

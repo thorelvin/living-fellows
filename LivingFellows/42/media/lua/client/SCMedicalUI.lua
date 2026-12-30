@@ -54,6 +54,9 @@ function MedicalUI.availability(actor, doctor)
         return false, "UI_SC_Disabled_InvalidActor"
     end
     if not doctor then return false, "UI_SC_Disabled_NoPlayer" end
+    if SC.Rescue and SC.Rescue.linked and SC.Rescue.linked(doctor) then
+        return false, "UI_SC_Rescue_Busy"
+    end
     if not nearDoctor(actor, doctor) then
         return false, "UI_SC_Disabled_TooFar", MedicalUI.RANGE
     end

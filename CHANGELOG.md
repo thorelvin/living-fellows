@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.504 - Help someone with a broken leg
+
+Bridge protocol 42.22-isocompanion-42.
+
+- Carry an injured companion or give them an arm once you have splinted their leg. Choose a short, clear stretch for each assisted walk. Stop on level ground to set them down.
+- Eli can accept help after you treat him in the garage. He can stay with his own group.
+- Add-ons can offer help. You choose whether to accept and where to go. Try the new A Steady Hand example.
+- The destination menu now opens in front of the Living Fellows dashboard.
+
 ## 0.27.503 - Begin a story at a particular house
 
 Bridge protocol 42.22-isocompanion-41.

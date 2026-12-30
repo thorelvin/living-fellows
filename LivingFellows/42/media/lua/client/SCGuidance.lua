@@ -46,6 +46,10 @@ local function U() return SC.GameplayUtil end
 local function now() return U().nowMs() end
 local function changed() revision = revision + 1 end
 local function text(id, field)
+    if id=="order" and G.facts and G.facts.careOnly then
+        if field=="title" then return U().text("UI_SC_Guide_care_title","Help your injured companion") end
+        return U().text("UI_SC_Guide_care_text","Right-click your companion for Medical Check or Carry. A splint lets you help them walk.")
+    end
     local d = byId[id]
     return d and U().text("UI_SC_Guide_" .. id .. "_" .. (field or "text"), d[field or "text"]) or ""
 end
@@ -177,7 +181,11 @@ function G.inDanger(player, records)
     end
     return false
 end
+local function needsHelp(actor)
+    return SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor)
+end
 local function facts(player, records)
+    local down, mobile = false, false
     local f={recruits=0,idle=0,storage=0,duty=0,carCrew=0,base=SC.BaseLife and SC.BaseLife.active()}
     local car=select(1,U().call(player,"getVehicle"))
     local driving=car and select(1,U().call(car,"getDriver"))==player
@@ -186,6 +194,7 @@ local function facts(player, records)
         if r.recruited and (not a or not U().isDead(a)) then
             f.recruits=f.recruits+1
             if a then
+                if needsHelp(a) then down=true else mobile=true end
                 if driving and select(1,U().call(a,"getVehicle"))==car then f.carCrew=f.carCrew+1 end
                 f.speaker=f.speaker or (U().sameFloor(a,player) and U().distance(a,player)<=12 and a or nil)
                 local rt=r.runtime or {}
@@ -205,6 +214,7 @@ local function facts(player, records)
     if f.base then for _ in pairs(f.base.storage or f.base.storages or {}) do
         f.storage=f.storage+1;if f.storage>=256 then break end
     end end
+    f.careOnly=down and not mobile
     f.inside=f.base and SC.BaseLife.isInside and SC.BaseLife.isInside(player)==true
     if driving and f.carCrew>0 and not f.inside then driveAwayAt=now()
     elseif driveAwayAt and f.inside and now()-driveAwayAt<30000 then
@@ -240,6 +250,10 @@ function G.pulse(player, current)
     if f.duty>0 then mark("job",true) end
     local safe=not G.inDanger(player,records)
     if safe~=lastSafe then lastSafe=safe;changed() end
+    if f.careOnly~=(G.facts and G.facts.careOnly or false) then
+        if pointer and pointer.id=="order" then G.clearPointer() end
+        changed()
+    end
     G.facts=f
     if not safe then
         active=nil;G.clearPointer()
@@ -285,7 +299,7 @@ end
 function G.teach(player,current,f)
     if not enabled() or not lastSafe then return end
     if recruitHint then
-        if current>recruitHint.expires then recruitHint=nil
+        if current>recruitHint.expires or needsHelp(recruitHint.actor) then recruitHint=nil
         elseif speak(recruitHint.actor,"recruit_hint",current) then recruitHint=nil;return end
     end
     if not f then return end
@@ -442,6 +456,7 @@ function G.updatePointer(current)
         end
         if not visible then c.at=current;c.expired=false
         elseif active and (c.id==active.id or c.id=="job" and active.id=="bridge")
+            and not (c.id=="order" and G.facts and G.facts.careOnly)
             and not c.expired and current-c.at>=2000 and not pointer then
             c.at=current;c.expired=true
             pointer={control=c.control,id=active.id,parent=c.parent,menu=c.menu,at=current,originalIcon=c.control.iconTexture,label=c.control.name}
@@ -478,6 +493,7 @@ function G.notice()
     end
 end
 function G.reset()
+    G.facts=nil
     G.clearPointer();restoreTooltips();observations,controls={},{}
     active,lastPlayer,lastSafe,startupAt,startupUntil,migrated=nil,nil,false,nil,nil,false
     recruitHint,campSince,idleSince=nil,nil,nil;nudgeDue={};driveAwayAt=nil

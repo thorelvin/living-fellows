@@ -42,6 +42,7 @@ public class IsoPlayer extends IsoLivingCharacter {
     public void clearHandToHandAttack() { attackStarted = false; initiateAttack = false; }
     public boolean isZombiesDontAttack() { return false; }
     public boolean isDraggingCorpse() { return false; }
+    public boolean isNoClip() { return false; }
     public boolean climbOverWall(IsoDirections direction) { return false; }
     public void StopAllActionQueue() {}
     public void setNpc(boolean npc) {}

@@ -94,6 +94,14 @@ request a stranger in a room, use `people.spawn` with `how = "appear"` and
 `spawnStatus` apply. Use `groups.place(name, id)` for a group defined with
 `spawn = "manual"`.
 
+The [offers of help](people.md#offer-help-to-an-injured-companion) from
+`people.carry(id)`, `people.assist(id)`, `people.walkWith(id, target)` and
+`people.setDown(id)` return `true` when the player gets a choice. The player
+decides separately for each action. Only the requesting add-on can receive
+`rescue.changed` for that action. Its listener runs on a later update.
+Keep your own story stage. Offers, active help and undelivered reports end
+on reload. Check the companion again after loading.
+
 An accepted `folk.leave(name)` request survives reload. Until the person can
 leave unseen, `folk.get(name)` still reads `active`. A departure reports
 `person.left` with `addon_leave` and the saved state becomes `left`. Check the
@@ -143,6 +151,7 @@ talks to the person, in a slow `tasks.every` task or in `game.ready`.
 | `scenario.started` | `scenarios.current()`, then `people.find(key)` for each person |
 | `quest.dropped` | `quests.get(name)`, whose state is `dropped` |
 | `relationship.changed`, `order.changed` | `companions.get(id)` |
+| `rescue.changed` | `people.rescueStatus(id)` for current assistance. There is no saved result. Check the person's position if a destination matters. |
 
 `dialogue.closed`, `place.entered`, `place.left`, `job.started`, `job.finished`,
 `activity.started`, `activity.finished`, `trip.departed` and `trip.returned` can't

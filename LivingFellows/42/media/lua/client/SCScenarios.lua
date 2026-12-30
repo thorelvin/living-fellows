@@ -16,7 +16,8 @@
 --   { version = 1, state = "chosen", id, at = world age in hours, told,
 --     content = { setting = false, ... }, site = true for fixed posts,
 --     people = { { key, state = "waiting" | "arriving" | "joined" | "failed",
---                  request, id, reason, at = optional assigned square } } }
+--                  request, id, reason, at = optional assigned square,
+--                  fracture = optional starting side pending arrival } } }
 local SC = LivingFellows
 local Scenarios = {}
 SC.Scenarios = Scenarios
@@ -111,6 +112,8 @@ local function readable(value)
             or type(person) ~= "table" or not SC.StableValue.isAddonName(person.key) or keys[person.key]
             or (person.at ~= nil) ~= (value.site == true)
             or person.at ~= nil and not SC.StableValue.copyMovePost(person.at)
+            or person.fracture ~= nil and ((person.fracture ~= "left" and person.fracture ~= "right")
+                or (person.state ~= "waiting" and person.state ~= "arriving"))
             or not personStates[person.state]
             or person.state == "arriving" and type(person.request) ~= "number"
             or person.state == "joined" and not SC.Registry.isValidId(person.id)
@@ -310,8 +313,11 @@ local function commit(entry, plan)
     for index, person in ipairs(entry.people) do
         local at = plan and SC.StableValue.copyMovePost(plan.people[index])
         if plan and not at then return false, "site_unsafe" end
-        if plan and SC.People.find(entry.owner, person.key) then return false, "spawn_key_taken" end
-        answer.people[index] = { key = person.key, state = "waiting", at = at }
+        if (plan or person.fracture) and SC.People.find(entry.owner, person.key) then
+            return false, "spawn_key_taken"
+        end
+        -- Keep the chosen side while waiting, even if the definition changes before arrival.
+        answer.people[index] = { key = person.key, state = "waiting", at = at, fracture = person.fracture }
     end
     if not write(answer) then return false, "save_storage_unavailable" end
     record = answer
@@ -321,14 +327,16 @@ local function commit(entry, plan)
     return true
 end
 
--- A fixed opening can only join its own assigned arrivals. An author may
--- spawn other people in run(), but cannot reuse an outstanding post's key.
+-- A fixed post or a starting injury belongs to a new arrival. The author
+-- can still bring other people in from run().
 function Scenarios.reservesPerson(owner, key)
-    if not record or not record.site or record.told or not key then return false end
+    if not record or record.state ~= "chosen" or record.told or not key then return false end
     local entry = byId[record.id]
     if not entry or entry.owner ~= owner then return false end
     for _, person in ipairs(record.people) do
-        if person.key == key then return person.state == "waiting" or person.state == "arriving" end
+        if person.key == key and (record.site or person.fracture) then
+            return person.state == "waiting" or person.state == "arriving"
+        end
     end
     return false
 end
@@ -472,6 +480,7 @@ local function spotNear(player)
 end
 
 local function change(person, state, field, value)
+    if state == "joined" or state == "failed" then person.fracture = nil end
     person.state, person.request, person.id, person.reason = state, nil, nil, nil
     if field then person[field] = value end
     unsaved = true
@@ -506,7 +515,7 @@ local function bring(person, owner, definition, player)
         identity = definition.identity, appearance = definition.appearance, health = definition.health,
         needs = definition.needs, kit = definition.kit, skills = definition.skills,
         weapon = definition.weapon, relationship = definition.relationship,
-    }, nil, nil, owner)
+    }, nil, nil, owner, person.fracture)
     if not handle then return refused(person, reason or "spawn_interrupted") end
     spotsUsed[at.x .. "," .. at.y] = true
     change(person, "arriving", "request", handle)

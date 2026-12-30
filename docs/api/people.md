@@ -54,6 +54,77 @@ Read the person first, then the request.
 
 `lf.people.get(id)` reads a companion, an add-on stranger or a member of add-on Folk. Find the exact contacting Folk member in `folk.met.person` when present. A neutral person has no companion order or camp role. Treat physical details that are absent while an actor is unloaded as unknown.
 
+## Read a starting injury
+
+If your story [starts with a broken leg](story-starts.md#start-with-a-broken-leg), use `local person = lf.people.get(id)` and then `local injury = person and person.injury`. Only the add-on that brought in this named companion can read the injury. The same reading can become available if the player accepts help for a named recruit who breaks a lower leg later. Each call gives a fresh copy.
+
+| Field | What it tells you |
+| --- | --- |
+| `part` | `"LowerLeg_L"` for the left lower leg or `"LowerLeg_R"` for the right. |
+| `fractureTime` | The game's current fracture value. A story's starting fracture begins at 30. Use it to track the injury without assuming a healing date. |
+| `splinted` | `true` if there is a splint on this leg. |
+| `splintFactor` | The support the splint provides. Zero means no effective support. |
+| `mobility` | `"assisted"` if a splint is in place and its factor is positive. Otherwise `"down"`. |
+
+Use `injury.mobility` to decide whether to suggest a splint or a walk with help. It describes what the leg can support. The companion may already be in the player's arms. Neither value permits independent travel. While the companion cannot walk alone, `lf.companions.sendAway` refuses a new departure with `companion_unavailable`.
+
+Living Fellows omits `injury` once the fracture heals. It also omits it if the companion is unloaded, the leg cannot be checked or another add-on asks. A missing field alone cannot confirm recovery. Allow the story to continue without a reading.
+
+## Offer help to an injured companion
+
+Let the player decide when to help. When the player asks about moving a companion, read `local status, reason = lf.people.rescueStatus(id)`. Use the stable companion ID from `lf.companions.list()` or `lf.people.find(key)`. Any active add-on can ask about assistance for a loaded recruit. The [injury reading](#read-a-starting-injury) stays private to the add-on that brought them in.
+
+[A Steady Hand](../../addons/examples/steady-hand) shows how to put the choices in a companion’s menu and offer a destination from the ground menu.
+
+Public requests require a recruit. They cannot target a member of another group or someone in a recruitment trial. In the built-in garage encounter, Eli can accept help before joining once he trusts the player and has received a splint and a bandage. Those offers belong to the encounter. Add-ons receive no `rescue.changed` reports for them.
+
+| `status.state` | What it means |
+| --- | --- |
+| `available` | A recruit with one fractured lower leg can enter care. They are still on their ordinary order. |
+| `down` | The companion needs help to move. A splint could let them walk with support. |
+| `assisted` | The splint can support the leg. The player can offer a hand when both are ready. |
+| `carry`, `help_walk` | The player is helping, possibly still lifting or setting the companion down. |
+
+Check `status.canCarry`, `status.canAssist` and `status.canSetDown` before suggesting a choice. These are preliminary checks. They do not reserve room, guarantee a safe landing or tell you whether an offer is already open. A missing status may mean the person is away or a recruit cannot enter care right now.
+
+Before the first lift, have the player stand beside the patient on a separate clear square on the same floor. Both people should be awake with empty hands and their current actions finished.
+
+| Call | What the player can choose |
+| --- | --- |
+| `lf.people.carry(id)` | **Carry**. The player controls travel after the lift. A splint is optional. |
+| `lf.people.assist(id)` | **Help walk**. The splint must provide support. Wait until the pair are ready before offering a destination. |
+| `lf.people.walkWith(id, target)` | **Walk here together**. For a pair in `help_walk`, supply one [exact map point](reference.md#exactmappoint) with only whole `x`, `y` and `z`. Choose a clear, loaded square straight ahead on the same level, 1 to 12 tiles between square centres. Leave space for both along the entire stretch. |
+| `lf.people.setDown(id)` | **Set down** or **Stop helping**. Stop on a clear, level landing first. Even when `canSetDown` is true, the game checks for a safe resting place when the player accepts. |
+
+Each call returns `true` when the card appears, or `false, reason` if Living Fellows cannot show it. A card names your add-on and the companion. A walk also shows its destination. Only one card can be open across all add-ons. Leave the choice to the player and allow another way through the story.
+
+For an ordinary recruit, accepting **Carry** or **Help walk** first puts them on Stay to rest. The player needs to stay beside them while they settle. If the lift cannot start, the companion keeps resting and still needs help until the leg heals. Looking at a choice or declining it leaves the order alone.
+
+### Follow a request
+
+Register `lf.events.on("rescue.changed", listener)` before making an offer. Your listener receives `id`, `action` and `state` on a later update. The calls take no completion callback. The player can still decline after a successful return.
+
+- Before movement, `declined` means **Not now**, `expired` means the 15 seconds ran out and `changed` means the request could no longer start. Living Fellows checks the situation again on acceptance, including the direction and space for an assisted walk.
+- `started` means the action began. For `carry` and `assist`, wait for `ready` before suggesting the next step.
+- `walkWith` reports `arrived` for one completed stretch. The player is still helping. Each new destination needs a fresh choice.
+- `released` reports a completed set-down. An action that stops early can report `interrupted`. Check on the companion before suggesting anything else.
+
+Only the add-on that asked receives updates for that action. If one add-on suggested `assist` and another suggested `setDown`, each hears `released` for its own action. There is no history or request handle. After a missed event or reload, read `rescueStatus(id)` again. A current position can help you decide whether the pair reached a destination. Never replay a choice automatically.
+
+A lift ends on reload. If the pair were on stairs or sharing a square, the patient can return to the last clear floor position they occupied. The player may need to go back a few steps to reach them. Plan a clear place to rest before asking the player to save.
+
+### If the card cannot open
+
+| Reason | What to do |
+| --- | --- |
+| `rescue_busy` | Let an existing offer, action or transition finish. |
+| `rescue_hands_full`, `rescue_too_far` | Free both people's hands and bring them side by side on clear ground. |
+| `rescue_tired`, `rescue_overloaded` | Give the player a rest or lighten their load. |
+| `rescue_target_invalid` | Check the target fields, distance and floor. Pick a clear stretch straight ahead. |
+| `rescue_landing_required` | Finish walking and stop on a clear landing before trying to set down. |
+| `rescue_unavailable` | Check the ID, recruit, injury and current help. A missing square or lack of room for the card can also prevent an offer. |
+| `api_unavailable` | Leave the offer out while the add-on or people API is inactive. |
+
 ## Change condition and handle departures
 
 Use `lf.companions.adjust(id, changes)` to apply health, need or perk deltas. Use the measured return values for follow-up decisions. A health adjustment leaves a companion with at least 25 health. Unloaded, stored or away companions can refuse a change. `lf.companions.sendAway` starts the ordinary departure. Wait for `companion.left` with `reason = "sent_away"` to observe completion. `lf.companions.zombify` uses native death and reanimation when the sandbox allows it. Deal with a refusal such as a companion being away as part of the story.

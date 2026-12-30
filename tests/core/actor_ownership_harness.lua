@@ -484,6 +484,21 @@ check(SC.Actor.cancelSpawn(resetTicket) == true, "reset fixture could not cancel
 check(SC.Actor.reset() == true, "clean actor service reset was rejected")
 
 do
+    -- The previous bridge has no way to hold or move an injured companion.
+    resetActorService()
+    local reachedReady = false
+    SCBridge = fakeBridge("false", "ready", newActor())
+    function SCBridge.getProtocol() return "42.22-isocompanion-41" end
+    function SCBridge.checkReady() reachedReady = true return "" end
+    local stale = SC.Actor.bridgeStatus(true)
+    check(not stale.ready and stale.code == "protocol_mismatch" and not reachedReady
+            and stale.observedProtocol == "42.22-isocompanion-41"
+            and stale.expectedProtocol == SC.Identity.bridgeProtocol,
+        "the previous bridge is refused before native readiness")
+    SCBridge = nil
+end
+
+do
     -- Review 4.3: bridgeStatus surfaces the swing/floor collision capability, so a
     -- combat companion is never silently left swinging without landing hits while
     -- the bridge otherwise reports ready.

@@ -6,6 +6,7 @@ SC.ActionFeedback = SC.ActionFeedback or {}
 local F = SC.ActionFeedback
 
 local wording = {
+    cannot_walk = { "This companion cannot walk unaided.", "Treat their leg or help them move." },
     no_stitching_kit = { "No usable stitching kit is available.", "Provide a suture needle, or a needle and thread, with a fresh dressing." },
     glass_before_stitching = { "Glass must be removed before this wound can be stitched.", "Provide usable tweezers or a needle holder for the glass first." },
     no_painkillers = { "No usable painkillers are available.", "Give the companion an unprotected bottle of painkillers." },

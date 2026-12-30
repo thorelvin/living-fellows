@@ -111,6 +111,11 @@ CALLS = {
     "places.protectStatus": ("SCPlaceProtection", "Protect.status"),
     "companions.remember": ("SCCompanionControl", "Control.remember companion"),
     "people.say": ("SCAddonDialogue", "Dialogue.say"),
+    "people.carry": ("SCApiRescue", "Api.offer"),
+    "people.assist": ("SCApiRescue", "Api.offer"),
+    "people.walkWith": ("SCApiRescue", "Api.offer"),
+    "people.setDown": ("SCApiRescue", "Api.offer"),
+    "people.rescueStatus": ("SCApiRescue", "Api.rescueStatus"),
     "people.playScene": ("SCAddonScenes", "Scenes.start ready"),
     "people.stopScene": ("SCAddonScenes", "Scenes.stop"),
     "people.sceneStatus": ("SCAddonScenes", "Scenes.status"),
@@ -218,6 +223,35 @@ def check_api_source(project: Path, declarations):
     if set(re.findall(r"\bdata\.(\w+)\s*=", ready)) != set(declarations["events", "game.ready"]["fields"]):
         raise ValueError("game.ready: the public payload fields differ from the event copier")
 
+    # The public action names are also the values delivered to the requester.
+    actions = set(re.findall(r'=\s*"(\w+)"', literal_table("SCApiRescue", "names")))
+    methods = {call.split(".")[1] for call, (module, _) in CALLS.items() if module == "SCApiRescue"}
+    people = declarations["records", "PeopleHandle"]["fields"]
+    if actions != methods - {"rescueStatus"} or any(people.get(k) != "function" for k in methods):
+        raise ValueError("PeopleHandle: rescue methods differ from the public actions")
+    for module, start, key in (
+        ("SCApiRescue", "snapshot", ("records", "RescueStatus")),
+        ("SCApiEvents", "copyRescue", ("events", "rescue.changed")),
+    ):
+        body = source(module).split(f"local function {start}(", 1)[1].split("\nend", 1)[0]
+        row = re.search(r"\breturn\s*\{([^{}]*)\}", body)
+        if not row or set(re.findall(r"\b(\w+)\s*=(?!=)", row[1])) != set(declarations[key]["fields"]):
+            raise ValueError(f"{key[1]}: public fields differ from the returned table")
+
+    # The four offers share one translation from game checks to API reasons.
+    # Only walkWith accepts a destination. Only setDown needs a landing.
+    mapped = dict(re.findall(r"\b(\w+)\s*=\s*" + CODE, literal_table("SCApiRescue", "reasons")))
+    common = {"UI_SC_Rescue_Busy", "UI_SC_Rescue_Wait", "rescue_busy", "api_unavailable"}
+    effort = {"UI_SC_Rescue_Rest", "UI_SC_Rescue_Load"}
+    lift = effort | {"UI_SC_Rescue_FreeHands", "UI_SC_Rescue_MoveCloser"}
+    checks = {
+        "carry": lift, "assist": lift,
+        "walkWith": effort | {"UI_SC_Rescue_Destination", "rescue_target_invalid"},
+        "setDown": {"UI_SC_Rescue_Landing"},
+    }
+    if set(mapped) != common.union(*checks.values()):
+        raise ValueError("Assign each rescue refusal to the actions that can return it")
+
     def codes(module, names, move_area=None):
         code = source(module)
         chunks = {}
@@ -251,6 +285,15 @@ def check_api_source(project: Path, declarations):
         wrapper = WRAPPERS.get(area)
         if call in {"people.moveTo", "people.moveStatus", "people.stopMove"}:
             wrapper = WRAPPERS["companions"]
+        if module == "SCApiRescue":
+            wrapper = None
+            if method != "rescueStatus":
+                found.update(codes("SCApiPersonDefinitions13", "offer"))
+                card = codes("SCRescueOffers", "Offers.request request present")
+                if method != "walkWith":
+                    card.discard("rescue_target_invalid")
+                found.update(card)
+                found.update(mapped[key] for key in common | checks[method])
         if wrapper and call != "companions.adjust":
             found.update(codes(wrapper[0], f"{wrapper[1]}.{method}"))
         if call in LOOKUPS:
@@ -297,6 +340,8 @@ def check_api_source(project: Path, declarations):
             found -= NON_REFUSALS
         declaration = declarations["functions", "lf." + call]
         documented = set(declaration.get("reasons", []))
+        if module == "SCApiRescue" and documented - found:
+            raise ValueError(f"lf.{call}: extra refusal codes {sorted(documented - found)}")
         if found - documented:
             raise ValueError(f"lf.{call}: missing refusal codes {sorted(found - documented)}")
 

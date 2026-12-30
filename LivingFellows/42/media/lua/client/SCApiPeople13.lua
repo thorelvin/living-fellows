@@ -143,8 +143,36 @@ function People.find(record, key)
     if active(record, "people") and SC.People then return SC.People.find(record.id, key) end
 end
 
+-- Read the marked native leg without running the movement controller.
+-- Assistance changes what someone is doing, not what the leg can support.
+local function startingInjury(owner, id)
+    local entry = SC.Registry.byId(id)
+    if not entry or entry.source ~= owner or not entry.recruited
+        or (entry.rescueLeg ~= "right" and entry.rescueLeg ~= "left")
+        or not entry.key or SC.People.find(owner, entry.key) ~= id then return nil end
+    local actor = entry.actor
+    if not actor or not SC.Registry.isActive(actor, id) or not SC.Actor.isCompanion(actor)
+        or not SC.Actor.validateNative(actor, true) or actor:isDead() or not actor:getCurrentSquare() then return nil end
+    local right = entry.rescueLeg == "right"
+    local name = right and "LowerLeg_R" or "LowerLeg_L"
+    local part = actor:getBodyDamage():getBodyPart(right and BodyPartType.LowerLeg_R or BodyPartType.LowerLeg_L)
+    if not part or tostring(part:getType()) ~= name then return nil end
+    local time, splint, factor = part:getFractureTime(), part:isSplint(), part:getSplintFactor()
+    if not SC.StableValue.isFinite(time) or time <= 0 or type(splint) ~= "boolean"
+        or not SC.StableValue.isFinite(factor) then return nil end
+    local support = splint and math.max(0, factor) or 0
+    return { part = name, fractureTime = time, splinted = splint, splintFactor = support,
+        mobility = support > 0 and "assisted" or "down" }
+end
+
 function People.get(record, id)
-    if active(record, "people") and Host.views then return Host.views.readPerson(id) end
+    if not active(record, "people") or not Host.views then return nil end
+    local person = Host.views.readPerson(id)
+    if person and person.recruited and person.source == record.id and person.x ~= nil then
+        local read, injury = pcall(startingInjury, record.id, id)
+        if read then person.injury = injury end
+    end
+    return person
 end
 
 function People.adjust(record, id, changes)

@@ -668,8 +668,18 @@ local function travellingPassenger(actor, player)
     return true
 end
 
+-- A borrowed inventory or medical hold is a separate token. The saved order
+-- returned by Commands.peek can still be Stay or Guard while that token is held.
+local function heldForPlayer(commands, actor)
+    if commands.temporaryStay then return true end
+    if not actor then return false end
+    if SC.Commands and SC.Commands.isTemporaryStay and SC.Commands.isTemporaryStay(actor) then return true end
+    local visit = SC.MedicalUI and SC.MedicalUI.current and SC.MedicalUI.current()
+    return visit ~= nil and visit.actor == actor
+end
+
 orderAllowsIdle = function(commands, actor, player, snapshot)
-    if not commands.recruited then return false end
+    if not commands.recruited or heldForPlayer(commands, actor) then return false end
     if commands.order == "stay" or commands.order == "guard" then return true end
     if commands.order == "base_duty" then
         -- An outdoor work zone is a place to perform its job, not a new camp
@@ -5168,6 +5178,9 @@ end
 function Downtime.cancel(actor, reason)
     local state = actor and states[actor]
     if not state then return false end
+    -- A medical check or inventory hold can skip every downtime pulse.
+    -- Never count the time spent under that hold as voluntary idle time.
+    if reason == "inventory_opened" then state.safeSince = nil end
     local changed = clearCurtainTask(actor, state)
     if state.active then
         local activity = state.active
@@ -5995,8 +6008,9 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         if not standing then return true, "standing_from_rest" end
     end
     local recoveryRequested = request ~= nil and request.floorRecovery and recoveryEndurance ~= nil
-    local recovering = commands.recruited and commands.temporaryStay ~= true
+    local recovering = commands.recruited
         and (recoveryRequested or state.active and state.active.recoveryEndurance ~= nil)
+        and not heldForPlayer(commands, actor)
     local unsafe = dangerPresent(snapshot, actor, current)
         or not recovering and not orderAllowsIdle(commands, actor, player, snapshot)
     local medicalState = SC.Medical and type(SC.Medical.peek) == "function"

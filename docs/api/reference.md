@@ -1654,6 +1654,72 @@ Queued until the world starts.
 
 Registered for the session.
 
+### `lf.people.assist`
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `offered:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `rescue_unavailable`
+- `rescue_busy`
+- `rescue_too_far`
+- `rescue_hands_full`
+- `rescue_tired`
+- `rescue_overloaded`
+
+**Detail**
+
+Asks the player to support a nearby recruit with an effective lower leg splint. Both need empty hands. An ordinary recruit first rests on acceptance. Ask separately for each stretch of walking.
+
+**When it answers**
+
+Starts now. Reports on a later update. True means the card opened. Wait for rescue.changed with action assist and state ready before offering walkWith.
+
+**How long it lasts**
+
+Session only. One open offer across add-ons. The player has 15 seconds to answer. Care for the injury can continue after reload.
+
+### `lf.people.carry`
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `offered:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `rescue_unavailable`
+- `rescue_busy`
+- `rescue_too_far`
+- `rescue_hands_full`
+- `rescue_tired`
+- `rescue_overloaded`
+
+**Detail**
+
+Asks the player to carry a nearby recruit with a fractured lower leg, with or without a splint. Both need empty hands. On first acceptance for an ordinary recruit, the companion stays to rest before the lift. The player controls travel.
+
+**When it answers**
+
+Starts now. Reports on a later update. True means the card opened. Wait for rescue.changed with action carry and state ready before counting on the lift.
+
+**How long it lasts**
+
+Session only. One open offer across add-ons. The player has 15 seconds to answer. Care for the injury can continue after reload.
+
 ### `lf.people.escort`
 
 **Arguments**
@@ -1905,6 +1971,34 @@ Starts now. Reports on a later update. The first beat plays on a later update. R
 
 Session only. An active scene and its recent endings are gone after reload.
 
+### `lf.people.rescueStatus`
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `status:RescueStatus|nil`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `rescue_unavailable`
+
+**Detail**
+
+Reads the current assistance and preliminary choices for a loaded recruit. Any active add-on can ask. Does not show a card, put the companion on Stay or return medical details. An ordinary recruit with a broken lower leg appears here only when eligible for help.
+
+**When it answers**
+
+Final when the call returns.
+
+**How long it lasts**
+
+Snapshot at the time of the call. Read again after a change or reload.
+
 ### `lf.people.say`
 
 **Arguments**
@@ -2000,6 +2094,36 @@ Final when the call returns. Runtime replacement is immediate. A file-load check
 **How long it lasts**
 
 Session only. Re-register callbacks at file load for saved people.
+
+### `lf.people.setDown`
+
+**Arguments**
+
+- `id:string`
+
+**Returns**
+
+- `offered:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `rescue_unavailable`
+- `rescue_busy`
+- `rescue_landing_required`
+
+**Detail**
+
+Asks the player to set down a carried companion or stop supporting a walk. Stop on clear, level ground first. Even with canSetDown true, the game must find a safe resting place when the player accepts.
+
+**When it answers**
+
+Starts now. Reports on a later update. True means the card opened. Wait for rescue.changed with state released for a completed set-down.
+
+**How long it lasts**
+
+Session only. The player has 15 seconds to answer. A companion who still needs care rests after release.
 
 ### `lf.people.spawn`
 
@@ -2247,6 +2371,39 @@ The finish callback runs before the call returns. standoff.finished is queued fo
 **How long it lasts**
 
 Saved with the world. The world keeps up to 32 escort and 32 standoff results per add-on, with a shared limit of 320 results.
+
+### `lf.people.walkWith`
+
+**Arguments**
+
+- `id:string`
+- `target:ExactMapPoint`
+
+**Returns**
+
+- `offered:boolean`
+- `reason?:string`
+
+**Reasons**
+
+- `api_unavailable`
+- `rescue_unavailable`
+- `rescue_busy`
+- `rescue_target_invalid`
+- `rescue_tired`
+- `rescue_overloaded`
+
+**Detail**
+
+Asks the player to walk with a recruit already supported in help_walk. Use one loaded, level square straight ahead, 1 to 12 tiles between square centres. Allow room for both. Direction and safe passage are checked again when the player accepts.
+
+**When it answers**
+
+Starts now. Reports on a later update. True means the card opened. The walk has its own rescue.changed reports. Only arrived confirms the destination.
+
+**How long it lasts**
+
+Session only. The player has 15 seconds to answer. An arrival leaves the pair together.
 
 ### `lf.places.clear`
 
@@ -4444,6 +4601,8 @@ Context holds the menu location and at for a ground target. Define up to four or
 
 **Fields**
 
+- `assist` — function
+- `carry` — function
 - `escort` — function
 - `escortStatus` — function
 - `find` — function
@@ -4452,9 +4611,11 @@ Context holds the menu location and at for a ground target. Define up to four or
 - `moveStatus` — function
 - `moveTo` — function
 - `playScene` — function
+- `rescueStatus` — function
 - `say` — function
 - `sceneStatus` — function
 - `setCanRecruit` — function
+- `setDown` — function
 - `spawn` — function
 - `spawnStatus` — function
 - `standoff` — function
@@ -4463,6 +4624,7 @@ Context holds the menu location and at for a ground target. Define up to four or
 - `stopMove` — function
 - `stopScene` — function
 - `stopStandoff` — function
+- `walkWith` — function
 
 ### `PersonAppearance`
 
@@ -4512,6 +4674,7 @@ Folk require both names. A spawn can omit either name to use the native name gen
 
 **Fields**
 
+- `injury` — optional table for the add-on that owns this named companion while a lower leg fracture under care can be read. Read part (LowerLeg_L or LowerLeg_R), fractureTime (positive number), splinted (boolean), splintFactor (nonnegative number) and mobility (down or assisted).
 - `recruited` — boolean
 
 **Detail**
@@ -4859,6 +5022,19 @@ Room scope includes up to eight interior room doors.
 - `close`
 - `family`
 
+### `RescueStatus`
+
+**Fields**
+
+- `canAssist` — boolean, preliminary check for assist
+- `canCarry` — boolean, preliminary check for carry
+- `canSetDown` — boolean, preliminary check for setDown, with final landing safety checked on acceptance
+- `state` — available for a recruit who can enter care, down or assisted when the player is not helping, carry or help_walk while the player is helping
+
+**Detail**
+
+Assisted means a splint can support the leg. The active walking mode is help_walk. Active modes include transitions. This read does not reserve a card or confirm an earlier action.
+
 ### `SaveHandle`
 
 **Fields**
@@ -4918,6 +5094,7 @@ The root counts toward the entry cap and starts at depth zero. Strings and strin
 **Fields**
 
 - `appearance` — optional PersonAppearance
+- `fracture` — optional left or right lower leg fracture. Requires appear. The initial fracture time is 30.
 - `health` — optional starting health from 25 to 100
 - `how` — optional appear or walk_in, default appear
 - `identity` — GroupIdentity
@@ -6509,6 +6686,28 @@ Reports that the player confirmed letting go of an entry. Read it back with stat
 **Detail**
 
 Reports committed changes to a recruited companion's relationship.
+
+### `rescue.changed`
+
+**Payload**
+
+- `id`
+- `action`
+- `state`
+
+**Fields**
+
+- `action` — carry, assist, walkWith or setDown
+- `id` — string, recruited companion ID
+- `state` — declined, expired, changed, started, ready, arrived, released or interrupted
+
+**Audience**
+
+`owner`
+
+**Detail**
+
+Queued only for the add-on that suggested this action. Before movement the player can decline, the card can expire or a change can prevent a start. After started, a lift reports ready, a walk reports arrived and a set-down reports released. The original carry or assist also reports released when it ends. Interruption can end a started action. Read rescueStatus for current help after a missed event.
 
 ### `scenario.started`
 

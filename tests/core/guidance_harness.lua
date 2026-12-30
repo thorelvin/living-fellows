@@ -130,6 +130,28 @@ local file=disk["LivingFellows-guidance.txt"]
 check(file:find("LF_GUIDANCE_1",1,true)==1 and file:find("done:invite",1,true),"memory is a small versioned file")
 local spoken={}
 SC.Dialogue={say=function(_,topic) spoken[#spoken+1]=topic;return true end,lastDisplayUntil=function() return 0 end}
+G.resetTips()
+clock=88000
+records={{id="sc-test",actor=actor,recruited=true}}
+SC.Registry.blocksMovement=function(a) return a==actor end
+G.report("recruited",{actor=actor})
+G.pulse(player,clock)
+local careKey=G.signature()
+check(#spoken==0,"a patient never promises to follow")
+check(G.view().id=="order" and G.view().title=="Help your injured companion" and G.tracker().title==G.view().title
+    and G.view().text:find("Medical Check",1,true),"care steps replace impossible travel")
+G.control(control,"order",parent)
+clock=90500;G.pulse(player,clock)
+check(G.pointer()==nil,"no pointer to a disabled order")
+records[2]={id="sc-able",actor={isDead=function() return false end},recruited=true}
+clock=92000;G.pulse(player,clock)
+check(G.signature()~=careKey and G.view().title=="Give an order","a second able companion keeps normal tips")
+records[2]=nil
+clock=93000;G.pulse(player,clock)
+check(G.view().title=="Help your injured companion","leaving only a patient restores care")
+SC.Registry.blocksMovement=nil
+clock=94000;G.pulse(player,clock)
+check(G.view().title=="Give an order" and #spoken==0,"healing restores tips without replaying an old promise")
 G.resetTips();clock=100000;records={{id="sc-test",actor=actor,recruited=true}}
 G.report("recruited",{actor=actor});show=false;clock=100000;G.pulse(player,clock)
 check(#spoken==0,"tips off also silences the first recruit's teaching line")

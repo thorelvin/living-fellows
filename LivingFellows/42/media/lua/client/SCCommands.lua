@@ -765,7 +765,8 @@ end
 -- What every new order ends: rest and pastimes, work, searching and storage.
 local function stopActivity(actor)
     if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-        SC.Call.checked("commands", "command-downtime", SC.Downtime.cancel, actor, "command")
+        -- With no downtime to stop, cancel returns false without a reason.
+        SC.Call.checkedUnless("commands", "command-downtime", false, SC.Downtime.cancel, actor, "command")
     end
     if SC.Decision and type(SC.Decision.cancelWork) == "function" then
         SC.Call.checked("commands", "command-work", SC.Decision.cancelWork, actor, "new_command")
@@ -2379,7 +2380,7 @@ local recruitedConversationActions = {
     praise = true,
 }
 
-local function commitMemoryList(actor, entry, staged)
+local function commitDetached(actor, entry, staged)
     local storage = snapshotStorage(actor, entry)
     local saved = pcall(writeStable, actor, entry, staged)
     if not saved then
@@ -2395,14 +2396,14 @@ function Commands.rememberStory(actor, entry, source, line)
     local staged = copyCommandState(current)
     if not staged then return false end
     SC.Relationship.rememberStory(staged, source, line)
-    return commitMemoryList(actor, entry, staged)
+    return commitDetached(actor, entry, staged)
 end
 
 local function noteStoryTold(actor, entry, receipt)
     local current = states[actor]
     local staged = current and copyCommandState(current)
     if staged and SC.Relationship.markStoryTold(staged, receipt) then
-        commitMemoryList(actor, entry, staged)
+        commitDetached(actor, entry, staged)
     end
 end
 
@@ -2618,6 +2619,32 @@ end
 -- commits agree. Rollback and restore use the transition without publishing.
 Commands._publishOrderChange = publishOrderChange
 
+-- Stay inside a camp starts base duty. Add-on orders can also start travel.
+local movementOrders = {
+    follow = true, cautious_follow = true, stay = true, guard = true,
+    move_to = true, regroup = true, retreat = true, assign_follow_car = true,
+    base_duty = true, set_base_role = true, cook_meal = true, assign_objective = true,
+    designate_target = true, avoid_target = true, check_room = true,
+    open_door = true, close_door = true, barricade = true, remove_barricade = true,
+    force_open = true, dismantle = true, board_vehicle = true, exit_vehicle = true,
+    hotwire_vehicle = true, dismiss = true, send_away = true, recruit = true,
+}
+
+local function blocksOrder(actor, command)
+    if not SC.Rescue or not SC.Rescue.blocksMovement(actor) then return false end
+    return movementOrders[command] or SC.OrderRegistry.resolveAddonOrder
+        and SC.OrderRegistry.resolveAddonOrder(command) ~= nil
+end
+
+Commands.blocksOrder = blocksOrder
+
+local function blockedMember(members, command)
+    for _, member in ipairs(members) do
+        if blocksOrder(member.actor, command) then return true end
+    end
+    return false
+end
+
 local function issueOne(companionId, command, payload, player, retryPending, sendAway)
     local actor, entry, reason = resolve(companionId)
     if not actor then return false, reason end
@@ -2627,6 +2654,7 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
     if SC.PeopleEscort and SC.PeopleEscort.isEscorted(entry) and not conversationActions[command] then
         return false, "person_escorted"
     end
+    if blocksOrder(actor, command) then return false, "cannot_walk" end
     local handled, recalled, recallReason = homeRecallForMembers({ { id = companionId } }, command, player, false)
     if handled then return recalled, recallReason end
     if SC.TraderVisits and SC.TraderVisits.isActor(actor) then return false, "trader_is_visiting" end
@@ -2674,6 +2702,7 @@ local function issueOne(companionId, command, payload, player, retryPending, sen
         local failure
         intent, failure = SC.OrderRegistry.prepareAddonOrder(addon, companionId, payload)
         if not intent then return false, failure end
+        if SC.Rescue and SC.Rescue.blocksMovement(actor) then return false, "cannot_walk" end
     end
     local before, copyReason = copyCommandState(state)
     if not before then return false, "command_state_copy_failed:" .. tostring(copyReason) end
@@ -2866,6 +2895,7 @@ local function issueMemberSetAtomic(members, command, payload, player)
     local valid, validationReason = validatePayload(command, cleanPayload, addon)
     if not valid then return false, validationReason, {} end
     if #members == 0 then return true, "issued", {} end
+    if blockedMember(members, command) then return false, "cannot_walk", {} end
     local handled, recalled, recallReason, recallResults = homeRecallForMembers(members, command, player, true)
     if handled then return recalled, recallReason, recallResults end
 
@@ -2935,6 +2965,7 @@ local function issueMemberSetAtomic(members, command, payload, player)
         end
         groupCurrentPlan = nil
         groupStaging = false
+        if addon and blockedMember(plans, command) then return false, "cannot_walk", {} end
         if not ok or accepted ~= true then
             local failure = ok and reason or accepted
             results[#results + 1] = { id = plan.id, ok = false, reason = failure }
@@ -3080,7 +3111,8 @@ local function issueMemberSetAtomic(members, command, payload, player)
     end
     if SC.Downtime and type(SC.Downtime.cancel) == "function" then
         for _, plan in ipairs(plans) do
-            SC.Call.checked("commands", "squad-command-downtime", SC.Downtime.cancel, plan.actor, "command")
+            SC.Call.checkedUnless("commands", "squad-command-downtime", false,
+                SC.Downtime.cancel, plan.actor, "command")
         end
     end
     if SC.Positioning and type(SC.Positioning.cancelConversation) == "function" then
@@ -3186,6 +3218,7 @@ local function issueGroupVehicle(group, command, payload, player)
     -- Fix and validate the complete member set before starting any native
     -- action. Vehicle entry/exit is not rollback-safe after an executor accepts
     -- it, so the result explicitly reports partial non-rollback completion.
+    if blockedMember(members, command) then return false, "cannot_walk", {} end
     local plans = {}
     for _, member in ipairs(members) do
         local actor, entry, reason = resolve(member.id)
@@ -3300,6 +3333,11 @@ end
 function Commands.updatePendingOrder(actor, player, current)
     local request = pendingBaseOrders[actor]
     if not request then return false end
+    if blocksOrder(actor, request.command) then
+        pendingBaseOrders[actor] = nil
+        reportBaseOrder(actor, request, false, "cannot_walk")
+        return false, "cannot_walk"
+    end
     current = tonumber(current) or U().nowMs()
     local state = states[actor]
     if not state or U().isDead(actor) or state.order ~= "base_duty"
@@ -3516,6 +3554,69 @@ function Commands.restoreCommandSerial(actor, serial)
     return true
 end
 
+-- Only ordinary travel can be replaced by an injury. A worker, treatment,
+-- ladder or temporary owner must finish through its own handoff first.
+function Commands.postPatient(actor, entry)
+    if not entry or entry.actor ~= actor or not entry.rescueLeg
+        or SC.Registry.byId(entry.id) ~= entry or not SC.Registry.isActive(actor, entry.id)
+        or temporaryStays[actor] or pendingBaseOrders[actor]
+        or SC.ActionSupervisor and SC.ActionSupervisor.peekOwner(actor) == "rescue" then
+        return false
+    end
+    local resident = entry.recruited == false
+    if resident and (not SC.FolkRescue or not SC.FolkRescue.patient(entry, actor)) then return false end
+    local state = stateFor(actor, entry)
+    local order = state.order
+    if state.recruited ~= entry.recruited or state.expeditionMember or state.followCarSqlId
+        or state.workTarget then return false end
+    if resident then
+        if order ~= "faction_duty" or state.factionId ~= entry.factionId
+            or state.factionRole ~= entry.factionRole or state.addonIntent or state.returnOrder then return false end
+    elseif entry.recruited ~= true or state.factionId or entry.factionId
+        or order ~= "follow" and order ~= "regroup" and order ~= "stay"
+            and order ~= "guard" and order ~= "move_to" then return false end
+    local square = actor:getCurrentSquare()
+    local x, y, z = actor:getX(), actor:getY(), actor:getZ()
+    if not square or not square:TreatAsSolidFloor() or math.floor(x) ~= square:getX()
+        or math.floor(y) ~= square:getY() or z ~= square:getZ() then return false end
+    local staged = copyCommandState(state)
+    if not staged then return false end
+    if not resident then clearWorkState(staged) end
+    staged.order = resident and "faction_duty" or "stay"
+    staged.anchor = { x = x, y = y, z = z, square = square }
+    staged.guardSide, staged.tacticalTarget, staged.pendingInteraction = nil, nil, nil
+    staged.commandSerial = (state.commandSerial or 0) + 1
+    staged.lastCommandAt = U().nowMs()
+    if SC.Actor.stop(actor) ~= true or actor:isMoving() ~= false
+        or U().call(actor, "hasPendingMovement") == true then return false end
+    if SC.Navigation and SC.Navigation.peek(actor) then
+        local cancelled, why = SC.Navigation.cancel(actor, "cannot_walk")
+        if not cancelled or why == "ladder_finishing" then return false end
+    end
+    if resident and (states[actor] ~= state or not SC.FolkRescue.patient(entry, actor)
+        or entry.factionId ~= staged.factionId or entry.factionRole ~= staged.factionRole
+        or x ~= actor:getX() or y ~= actor:getY() or z ~= actor:getZ()) then return false end
+    return commitDetached(actor, entry, staged)
+end
+
+-- Changing membership cannot release a live pair or relocate a resting patient.
+function Commands.patientAtRest(actor, entry)
+    if not entry or entry.actor ~= actor or not entry.rescueLeg
+        or SC.Registry.byId(entry.id) ~= entry or not SC.Registry.isActive(actor, entry.id)
+        or temporaryStays[actor] or pendingBaseOrders[actor]
+        or not SC.ActionSupervisor or SC.ActionSupervisor.peekOwner(actor)
+        or not SC.Rescue or not SC.Rescue.atRest or not SC.Rescue.atRest(actor)
+        or SC.Actor.pendingPatientPost(actor) or actor:getVehicle()
+        or actor:isMoving() or U().call(actor, "hasPendingMovement") == true
+        or SC.Navigation and SC.Navigation.peek(actor) then return false end
+    local current = states[actor] or snapshotState(actor, entry)
+    return current.recruited == entry.recruited and current.factionId == entry.factionId
+        and current.factionRole == entry.factionRole
+        and current.order == (current.recruited and "stay" or "faction_duty")
+        and current.anchor ~= nil and current.anchor.x == actor:getX()
+        and current.anchor.y == actor:getY() and current.anchor.z == actor:getZ()
+end
+
 -- Expedition arrival replaces the suspended order without consuming a player
 -- command serial. The delivery receipt still owns any authorized restocking.
 function Commands.stayAtExpeditionCamp(actor, expectedSerial)
@@ -3539,6 +3640,7 @@ function Commands.resumeBaseDutyIfUnchanged(companionId, expectedSerial, baseId)
     local record = SC.Registry and SC.Registry.byId(companionId)
     local actor = record and record.actor
     if not actor or U().isDead(actor) then return false, "companion_unavailable" end
+    if blocksOrder(actor, "base_duty") then return false, "cannot_walk" end
     local base = SC.BaseLife and SC.BaseLife.active()
     if not base or base.id ~= baseId then return false, "base_changed" end
     local state = states[actor] or stateFor(actor)
@@ -3612,7 +3714,8 @@ end
 local function stopForTemporaryStay(actor, opening)
     if opening then
         if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-            SC.Call.checked("commands", "inventory-downtime", SC.Downtime.cancel, actor, "inventory_opened")
+            SC.Call.checkedUnless("commands", "inventory-downtime", false,
+                SC.Downtime.cancel, actor, "inventory_opened")
         end
         if SC.Decision and type(SC.Decision.cancelWork) == "function" then
             SC.Call.checked("commands", "inventory-work", SC.Decision.cancelWork, actor, "inventory_opened")
@@ -3803,6 +3906,12 @@ local function transitionFactionMembership(actor, specification, player)
         return false, "recruitment_state_changed"
     end
 
+    local patient = entry and entry.rescueLeg
+    if patient and (not specification.phase or not SC.FolkRescue
+        or not Commands.patientAtRest(actor, entry)
+        or not SC.FolkRescue.transition(entry, actor, specification.origin, specification.phase)) then
+        return false, "cannot_walk"
+    end
     local driveReleased, driveReason = preemptDrivingForOrder(actor, "faction_membership")
     if not driveReleased then return false, driveReason end
 
@@ -3836,8 +3945,13 @@ local function transitionFactionMembership(actor, specification, player)
         and specification.factionId or nil
     staged.factionRole = type(specification.factionRole) == "string"
         and specification.factionRole or nil
-    staged.order = specification.order or (staged.recruited and "follow" or "faction_duty")
-    staged.anchor = staged.order == "stay" and positionTable(actor) or nil
+    if patient then
+        staged.order = staged.recruited and "stay" or "faction_duty"
+        staged.anchor = U().copyShallow(current.anchor)
+    else
+        staged.order = specification.order or (staged.recruited and "follow" or "faction_duty")
+        staged.anchor = staged.order == "stay" and positionTable(actor) or nil
+    end
     staged.tacticalTarget = nil
     staged.pendingInteraction = nil
     staged.workTarget = nil
@@ -3882,7 +3996,7 @@ local function transitionFactionMembership(actor, specification, player)
     if SC.Vehicle and type(SC.Vehicle.invalidateManifests) == "function" then
         SC.Vehicle.invalidateManifests()
     end
-    return true, staged
+    return true, staged, patient and entry or nil
 end
 
 function Commands.releaseHouseholdRefugee(actor, factionId, role)
@@ -4017,12 +4131,13 @@ function Commands.rememberFolk(actor, folk, folkFacts)
     return true
 end
 
-function Commands.beginFactionTrial(actor, origin, player)
+function Commands.beginFactionTrial(actor, origin, player, repair)
     if type(origin) ~= "table" or type(origin.factionId) ~= "string"
         or type(origin.memberKey) ~= "string" then
         return false, "invalid_recruitment_origin"
     end
-    local accepted, result = transitionFactionMembership(actor, {
+    local accepted, result, patient = transitionFactionMembership(actor, {
+        origin = origin, phase = "begin",
         expectedFactionId = origin.factionId,
         expectedRecruited = false,
         recruited = true,
@@ -4033,6 +4148,7 @@ function Commands.beginFactionTrial(actor, origin, player)
         order = "follow",
     }, player)
     if not accepted then return false, result end
+    if patient and repair == true then return true, "faction_trial_started" end
     if SC.Relationship and type(SC.Relationship.noteEvent) == "function" then
         SC.Relationship.noteEvent(result, "faction_trial_started", {
             trust = 2, bond = 1, morale = 1, counter = "factionTrialStarted",
@@ -4070,6 +4186,7 @@ function Commands.returnFactionTrial(actor, origin)
         return false, "invalid_recruitment_origin"
     end
     local accepted, result = transitionFactionMembership(actor, {
+        origin = origin, phase = "return",
         expectedRecruited = true,
         recruited = false,
         clearFolk = true,
@@ -4086,7 +4203,8 @@ function Commands.completeFactionTrial(actor, origin, player)
     if type(origin) ~= "table" or type(origin.factionId) ~= "string" then
         return false, "invalid_recruitment_origin"
     end
-    local accepted, result = transitionFactionMembership(actor, {
+    local accepted, result, patient = transitionFactionMembership(actor, {
+        origin = origin, phase = "complete",
         expectedRecruited = true,
         recruited = true,
         folk = origin.folk,
@@ -4096,16 +4214,30 @@ function Commands.completeFactionTrial(actor, origin, player)
         order = "follow",
     }, player)
     if not accepted then return false, result end
-    if SC.Relationship and type(SC.Relationship.noteEvent) == "function" then
-        SC.Relationship.noteEvent(result, "faction_recruited", {
-            trust = 5, bond = 5, morale = 4, counter = "factionRecruitmentJoined",
-        })
-        Commands.persist(actor)
+    local function celebrate()
+        if SC.Relationship and type(SC.Relationship.noteEvent) == "function" then
+            SC.Relationship.noteEvent(result, "faction_recruited", {
+                trust = 5, bond = 5, morale = 4, counter = "factionRecruitmentJoined",
+            })
+            Commands.persist(actor)
+        end
+        if SC.Diary and type(SC.Diary.noteRecruited) == "function" then
+            pcall(SC.Diary.noteRecruited, actor, player)
+        end
+        if type(U().playUISound) == "function" then U().playUISound("UIAchievement") end
     end
-    if SC.Diary and type(SC.Diary.noteRecruited) == "function" then
-        pcall(SC.Diary.noteRecruited, actor, player)
+    if patient then
+        -- The ledger can still refuse the join. A retry replaces this command
+        -- state, so only its own accepted receipt may award the relationship.
+        local paid = false
+        return true, "joined_permanently", function()
+            if paid or states[actor] ~= result or not SC.FolkRescue.joined(patient, actor) then return false end
+            paid = true
+            celebrate()
+            return true
+        end
     end
-    if type(U().playUISound) == "function" then U().playUISound("UIAchievement") end
+    celebrate()
     return true, "joined_permanently"
 end
 

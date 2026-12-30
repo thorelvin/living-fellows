@@ -192,7 +192,8 @@ function Probe.step(H, current, check, result, setPhase)
                 return fail("compat", "compatibility add-ons or Support rows missing")
             end
         end
-        check("api_bench_loaded", B.apiAsked == "1.0" and B.lf ~= nil and B.lf2 ~= nil and #B.rows == 136
+        check("api_bench_loaded", B.apiAsked == "1.0" and B.lf ~= nil and B.lf2 ~= nil and #B.rows == 142 and #B.eventOrder == 31
+            and B.cases["event rescue.changed"] ~= nil
             and B.cases["lf.content.get"] ~= nil and B.cases["lf.content.set"] ~= nil,
             "the bench runs API 1.0 with story settings, " .. #B.rows .. " rows")
         local dropped, load = makeRoom(player)
@@ -669,7 +670,9 @@ function Probe.judge(B, check)
         end
     end
     print("SC_API_BENCH|summary|passed=" .. passed .. "|failed=" .. failed .. "|skipped=" .. skipped)
-    check("api_bench_rows", failed == 0, passed .. " passed, " .. failed .. " failed, " .. skipped .. " allowed skips")
+    local quiet = not B.events["rescue.changed"] and B.status("event rescue.changed") == ""
+    check("api_bench_rows", failed == 0 and quiet, passed .. " passed, " .. failed .. " failed, "
+        .. skipped .. " allowed skips, no unexpected rescue event " .. tostring(quiet))
 end
 
 Probe.personMenu, Probe.clickMenu, Probe.clickButton = personMenu, clickMenu, clickButton

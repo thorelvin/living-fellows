@@ -18,6 +18,14 @@ public final class SCNativeApiSignatureTest {
         return type.getMethod(name, parameters);
     }
 
+    private static void rescueMethod(Class<?> companion, String name, Class<?> result,
+            Class<?>... parameters) throws NoSuchMethodException {
+        Method call = method(companion, name, parameters);
+        require(call.getDeclaringClass() == companion && !Modifier.isStatic(call.getModifiers())
+                        && call.getReturnType() == result,
+                "Native rescue signature changed for " + name);
+    }
+
     private static Method declaredMethodInHierarchy(Class<?> type, String name,
             Class<?>... parameters) throws NoSuchMethodException {
         Class<?> current = type;
@@ -342,6 +350,18 @@ public final class SCNativeApiSignatureTest {
         require(Modifier.isFinal(survivor.getModifiers()), "stock IsoSurvivor must remain final");
         require(player.isAssignableFrom(companion) && Modifier.isFinal(companion.getModifiers()),
                 "SCNativeCompanion must remain a final IsoPlayer subtype");
+        rescueMethod(companion, "restoreInjuryPosition", boolean.class, float.class, float.class, float.class);
+        rescueMethod(companion, "holdCompanionInjury", boolean.class, boolean.class);
+        rescueMethod(companion, "isCompanionRestingInjured", boolean.class);
+        rescueMethod(companion, "beginCompanionRescue", String.class, player, boolean.class);
+        rescueMethod(companion, "advanceCompanionRescue", String.class, player);
+        rescueMethod(companion, "lowerCompanionRescue", boolean.class, player);
+        rescueMethod(companion, "stopCompanionRescue", boolean.class, player);
+        rescueMethod(companion, "companionRescueSaveReady", boolean.class, player);
+        rescueMethod(companion, "hasCompanionRescuePost", boolean.class);
+        rescueMethod(companion, "companionRescuePost", java.util.ArrayList.class, player, boolean.class);
+        rescueMethod(companion, "planSupportedWalk", boolean.class, player, float.class, float.class, float.class);
+        rescueMethod(companion, "finishSupportedWalk", boolean.class, player);
         require(companion.getField("RESERVED_NON_LOCAL_PLAYER_INDEX").getInt(null) == 3,
                 "SCNativeCompanion reserved player index changed");
         require(companion.getDeclaredMethod("isLocalPlayer").getReturnType() == boolean.class,
@@ -1073,6 +1093,11 @@ public final class SCNativeApiSignatureTest {
         require(method(bodyPart, "getType").getReturnType()
                         == Class.forName("zombie.characters.BodyDamage.BodyPartType"),
                 "BodyPart.getType() signature changed");
+        Class<?> legType = method(bodyPart, "getType").getReturnType();
+        require(legType.getField("LowerLeg_L").isEnumConstant()
+                        && legType.getField("LowerLeg_R").isEnumConstant()
+                        && method(bodyDamage, "getBodyPart", legType).getReturnType() == bodyPart,
+                "Native lower leg lookup changed");
         require(method(bodyPart, "SetBitten", boolean.class).getReturnType() == void.class,
                 "BodyPart.SetBitten(boolean) signature changed");
         require(method(bodyPart, "setScratched", boolean.class, boolean.class).getReturnType() == void.class,

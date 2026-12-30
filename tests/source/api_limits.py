@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Keep the author limits page in step with the enforcing Lua values."""
 
+from math import isqrt
 from pathlib import Path
 import re
 
@@ -33,6 +34,11 @@ def check_limits(project):
 
     timers, minute, minutes_per_hour, days, hours_per_day = literal(
         "SCApiTimers", r'maximum, minimumHours, maximumHours = @, @ / @, @ \* @')
+    # The validator compares squared distance between the two square centres.
+    squared = literal("SCRescue", r'local distance2 = dx\*dx \+ dy\*dy\n +return distance2 >= @ and distance2 <= @\nend')
+    distances = tuple(str(isqrt(int(value))) for value in squared)
+    if any(int(distance) ** 2 != int(value) for distance, value in zip(distances, squared)):
+        raise ValueError("Assisted walks need whole tile distances on the limits page")
     expected = {
         "Saved timers per add-on and duration in game hours": (
             timers, minute, minutes_per_hour, str(int(days) * int(hours_per_day))),
@@ -112,6 +118,8 @@ def check_limits(project):
             *literal("SCFolkDefinition", r'copyList\(value\.points, "route\.points", @, @,')[::-1],
             *literal("SCFolkDefinition", r'point.wait <= @'),
         ),
+        "Time to answer a rescue offer": literal("SCRescueOffers", r'now >= o\.start \+ @ then'),
+        "Distance of an assisted walk": distances,
         "Walks active at once": constants("SCCompanionControl", "ACTIVE_LIMIT"),
         "Stops per walking route and wait per stop": constants("SCCompanionControl", "POINTS_MAX", "WAIT_MAX_S"),
         "Recent walk, scene and clear endings per add-on": constants("SCCompanionControl", "HISTORY_PER_OWNER"),

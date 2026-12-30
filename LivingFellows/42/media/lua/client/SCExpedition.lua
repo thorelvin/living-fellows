@@ -1655,6 +1655,7 @@ function Expedition.start(records, plan, stampWorkTrip)
     end
     local seen, roster = {}, {}
     for _, record in ipairs(records) do
+        if SC.Rescue and SC.Rescue.blocksMovement(record.actor) then return false, "cannot_walk" end
         if SC.BaseLife and SC.BaseLife.restriction and SC.BaseLife.restriction(record.id) then
             return false, "infection_restriction"
         end

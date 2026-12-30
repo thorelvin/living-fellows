@@ -82,6 +82,8 @@ Lifecycle.contracts = {
     -- audience "owner": only the add-on named by the sender's { owner } receives it.
     ["note.read"] = { kind = "notify", public = true, audience = "owner",
         payload = { "name", "gameHour" }, senders = { "SCLifecycle.Lifecycle.publishNoteRead" } },
+    ["rescue.changed"] = { kind = "notify", public = true, audience = "owner",
+        payload = { "id", "action", "state" }, senders = { "SCLifecycle.Lifecycle.publishRescueChanged" } },
     ["timer.finished"] = { kind = "notify", public = true, audience = "owner",
         payload = { "name", "hoursLate" }, senders = { "SCLifecycle.Lifecycle.publishTimerFinished" } },
     ["inventory.transferred"] = { kind = "notify", public = true, audience = "owner",
@@ -327,6 +329,12 @@ end
 function Lifecycle.publishDialogueClosed(owner, id, name, reason)
     if Lifecycle.has("dialogue.closed") then
         Lifecycle.notify("dialogue.closed", { id = id, name = name, reason = reason }, { owner = owner })
+    end
+end
+
+function Lifecycle.publishRescueChanged(owner, id, action, state)
+    if Lifecycle.has("rescue.changed") then
+        Lifecycle.notify("rescue.changed", { id = id, action = action, state = state }, { owner = owner })
     end
 end
 

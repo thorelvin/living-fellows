@@ -364,6 +364,26 @@ local function dispatch(handle, square, profile, onFinish)
     return false, reason or session.reason
 end
 
+-- A starting injury is applied once to this new, still-hidden companion.
+-- Saved companions come back through the ordinary vitals transaction.
+local function initialFracture(actor, entry, id, spec, square)
+    if entry.id ~= id or entry.actor ~= actor or entry.recruited ~= true or entry.rescueLeg ~= nil
+        or entry.source ~= spec.owner or entry.key ~= spec.key or entry.order ~= "stay"
+        or SC.Registry.byId(id) ~= entry or not SC.Registry.isActive(actor, id)
+        or not SC.Actor.isCompanion(actor) or not SC.Actor.validateNative(actor, true)
+        or actor:getCurrentSquare() ~= square or actor:isDead() or actor:getVehicle()
+        or not ownerPresent or ownerPresent(spec.owner) ~= true
+        or People.find(spec.owner, spec.key) ~= id then return false end
+    local right = spec.fracture == "right"
+    local part = actor:getBodyDamage():getBodyPart(right and BodyPartType.LowerLeg_R or BodyPartType.LowerLeg_L)
+    if not part or tostring(part:getType()) ~= (right and "LowerLeg_R" or "LowerLeg_L") then return false end
+    local prior = part:getFractureTime()
+    if not SC.StableValue.isFinite(prior) or prior > 0 or part:isSplint() ~= false then return false end
+    part:setFractureTime(30)
+    return part:getFractureTime() == 30 and SC.Rescue.mark(actor, spec.fracture) == true
+        and entry.rescueLeg == spec.fracture
+end
+
 -- The second half of an arrival: the native profile, its last checks, and the
 -- bridge. Returns started, failure, setup path, and whether setup failed.
 local function launch(handle, id, spec, square)
@@ -396,6 +416,16 @@ local function launch(handle, id, spec, square)
         end
         if strangers then return strangers.initialize(input, options) end
         return true
+    end
+    if spec.fracture then
+        profile.state = profile.state or {}
+        profile.state.order = { current = "stay", anchor = {
+            x = square:getX(), y = square:getY(), z = square:getZ() } }
+        profile.afterRegister = function(actor, entry)
+            local called, applied = pcall(initialFracture, actor, entry, id, spec, square)
+            if not called or not applied then return refuse("spawn_invalid") end
+            return true
+        end
     end
     local onFinish = spec.onFinish
     local function completed(result)
@@ -453,7 +483,7 @@ local function multiplayer()
         or (type(isServer) == "function" and isServer())
 end
 
-function People.spawn(request, onFinish, public, noteOwner)
+function People.spawn(request, onFinish, public, noteOwner, fracture)
     if multiplayer() then return nil, "multiplayer_unsupported" end
     if type(request) ~= "table" or getmetatable(request) ~= nil then
         return nil, "spawn_invalid", public and "request" or nil
@@ -515,6 +545,12 @@ function People.spawn(request, onFinish, public, noteOwner)
             return nil, "spawn_limit_reached"
         end
     end
+    -- Only SCScenarios supplies this internal argument. Public requests
+    -- never accept a fracture, including requests for recruited companions.
+    if fracture ~= nil and (public or noteOwner ~= request.owner or not key or not request.recruited
+        or request.how ~= "appear" or (fracture ~= "left" and fracture ~= "right")) then
+        return nil, "spawn_invalid", "fracture"
+    end
     local setup, reason, path = SC.PeopleSetup.validate(request, noteOwner)
     if not setup then return nil, reason, path end
     local clear = request.clear
@@ -524,7 +560,7 @@ function People.spawn(request, onFinish, public, noteOwner)
     local player = primary()
     local guarded = public == true and not request.recruited and type(options) == "table" and options.canRecruit ~= nil
     local spec = { owner = request.owner, how = request.how, recruited = request.recruited, key = request.key,
-        at = at, setup = setup, options = options, strangers = strangers, onFinish = onFinish }
+        at = at, setup = setup, options = options, strangers = strangers, onFinish = onFinish, fracture = fracture }
     if clear ~= nil then
         -- Best effort: the arrival waits for the clear, then the usual checks decide.
         local reachable, unavailable = within(at, player)

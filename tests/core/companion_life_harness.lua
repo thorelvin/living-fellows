@@ -103,6 +103,15 @@ SC.BaseWatch = { isLeader = function(actor) return actor == exact end }
 check(Life.sendAway(departing.id) == false and not Life.ownsDeparture(departing),
     "an active Base Watch leader refuses before acquiring departure ownership")
 SC.BaseWatch = nil
+departing.rescueLeg = "right"
+SC.Registry.blocksMovement = function(actor)
+    return actor == exact and departing.rescueLeg ~= nil
+end
+local refused, rescueReason = Life.sendAway(departing.id)
+check(refused == false and rescueReason == "companion_unavailable"
+    and not Life.ownsDeparture(departing) and departing.recruited,
+    "do not reserve dismissal while the companion needs help walking")
+departing.rescueLeg = nil
 retry = true
 check(Life.sendAway("sc-away", "Contract ended") == true and Life.sendAway("sc-away") == true,
     "one send away receipt")

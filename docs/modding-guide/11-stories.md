@@ -32,6 +32,28 @@ Only the chosen story's owner can change these settings. The world remembers lat
 
 For a story that can begin in an existing save, give the player a way to start it in the world. [The Last Nurse](../../addons/examples/the-last-nurse) requests Sarah’s visit at `game.ready`. She walks in without adding a story to the starting-location screen. See [The Notebook](../api/quests.md) and [Story starts](../api/story-starts.md).
 
+## Help a companion with a broken leg
+
+Suppose a neighbour needs help getting out of the house. Add `fracture = "left"` or `fracture = "right"` to their entry in the story's `people` list. Let them appear in place. Explain the injury in the story description so the player knows why the neighbour can't follow.
+
+Give the player space to help. Both people need empty hands. Stand beside the companion, let the current action finish and right-click them.
+
+- To move them before treatment, choose **Carry**. Walk carefully, stop on clear, level ground and choose **Set down**.
+- To treat them at rest, open **Medical Check**. Use a splint on the broken lower leg.
+- Once the splint supports the leg, choose **Help walk**. Wait for the companion to get into position. Right-click a clear spot straight ahead on the same floor and choose **Walk here together**. Leave room for both people and choose a spot 1 to 12 tiles away, measured between square centres. Come to a stop and choose **Stop helping** when you're done.
+
+The player can also carry a companion who has a splint. Plan the opening around short, clear stretches. The neighbour still needs help to move after treatment. If the two lose contact, check on the companion before trying again.
+
+For a hint that changes with treatment, [read the injury](../api/people.md#read-a-starting-injury) after the companion arrives. You could suggest finding a splint while `mobility` is `"down"` and walking together when it becomes `"assisted"`. Allow for times when no reading is available.
+
+## Offer help from your add-on
+
+[A Steady Hand](../../addons/examples/steady-hand) adds **Offer a lift** and **Offer an arm** to a companion’s menu. If you adapt it, let the player choose a person first. Check `lf.people.rescueStatus(id)` and offer `lf.people.carry(id)` or `lf.people.assist(id)` from the menu action. A return value of `true` means the player can see the card. Give them time to answer.
+
+Once `rescue.changed` reports `ready` for an assisted walk, the player can pick a destination. The example asks for one short stretch with `lf.people.walkWith(id, target)`. The card shows where the pair would go. After `arrived`, the player can choose another spot or ask to stop with `lf.people.setDown(id)`.
+
+If the player declines, leave the choice open for later. On reload, check the companion again before offering help. Read [how to follow an offer](../api/people.md#follow-a-request) for the other possible outcomes.
+
 ## Update a note in three stages
 
 Follow the [writing rules](../api/style.md) for the title and hints the player will read.

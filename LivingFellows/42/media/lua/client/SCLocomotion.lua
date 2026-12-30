@@ -311,8 +311,19 @@ local function queueUrgentMovement(actor, mode, action, intent)
     })
 end
 
+-- Only explicit stationary native routes are safe here. Interaction also
+-- includes climbing, boarding and actions with a movement target.
+local stationaryPatientActions = {
+    downed = true, kneel_treat = true, apply_splint = true, replace_bandage = true,
+    rip_clothing_for_bandage = true, eat_food = true, drink_item = true,
+}
+
 function Locomotion.authorize(actor, mode, intent)
     if actor == nil or type(intent) ~= "table" then return false, "invalid_locomotion_request" end
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor)
+        and not stationaryPatientActions[intent.action] then
+        return false, "cannot_walk"
+    end
     local phase, action = classify(mode, intent)
     if SC.ActionSupervisor and type(SC.ActionSupervisor.movementPermission) == "function" then
         local permitted, supervisorReason, supervisorState =

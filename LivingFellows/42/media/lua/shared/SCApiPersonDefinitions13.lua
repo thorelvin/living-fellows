@@ -96,6 +96,11 @@ local function runtime(record, name, refused, ...)
     return refused, "api_unavailable"
 end
 
+local function offer(record, id, action, target)
+    if SC.ApiRescue then return SC.ApiRescue.offer(record, id, action, target) end
+    return false, "api_unavailable"
+end
+
 local function setCanRecruit(record, key, callback)
     local host = SC.ApiHost
     if not SC.StableValue.isAddonName(key) then
@@ -128,6 +133,14 @@ function Definitions.install(handle, record)
     handle.companions.sendAway = function(id, reason) return runtime(record, "sendAway", false, id, reason) end
     handle.companions.zombify = function(id) return runtime(record, "zombify", false, id) end
     handle.people = {
+        carry = function(id) return offer(record, id, "carry") end,
+        assist = function(id) return offer(record, id, "help_walk") end,
+        walkWith = function(id, target) return offer(record, id, "walk_with", target) end,
+        setDown = function(id) return offer(record, id, "set_down") end,
+        rescueStatus = function(id)
+            if SC.ApiRescue then return SC.ApiRescue.rescueStatus(record, id) end
+            return nil, "api_unavailable"
+        end,
         spawn = function(request) return runtime(record, "spawn", nil, request) end,
         spawnStatus = function(request) return runtime(record, "spawnStatus", "failed", request) end,
         setCanRecruit = function(key, callback) return setCanRecruit(record, key, callback) end,

@@ -317,6 +317,9 @@ function Recruitment.ask(groupOrId, player, forced)
         return false, candidateOrReason
     end
     local candidate = candidateOrReason
+    local entry = activeRecord(candidate)
+    if entry and entry.rescueLeg and (not SC.FolkRescue or not SC.FolkRescue.patient(entry, entry.actor)
+        or not SC.Commands.patientAtRest(entry.actor, entry)) then return false, "candidate_unavailable" end
     local state = Recruitment.initialize(group)
     state.status = "candidate"
     state.candidateKey = candidate.key
@@ -379,6 +382,7 @@ function Recruitment.startTrial(groupOrId, player, forced)
         end
     end
 
+    if record.rescueLeg and state.actorId ~= record.id then return false, "candidate_unavailable" end
     local detached, origin = SC.Factions.detachMemberForRecruitment(group.id, candidate.key)
     if not detached then return false, origin end
     origin.factionId, origin.memberKey, origin.factionRole = group.id, candidate.key, candidate.role
@@ -475,7 +479,7 @@ local function returnToHousehold(group, state, record, reason)
     local restored, restoreReason = SC.Factions.restoreMemberFromRecruitment(
         group.id, member.key, record.id, reason)
     if not restored then
-        SC.Commands.beginFactionTrial(record.actor, origin)
+        SC.Commands.beginFactionTrial(record.actor, origin, nil, record.rescueLeg ~= nil)
         return false, "return_rollback:" .. tostring(restoreReason)
     end
     state.status = "returned"
@@ -509,13 +513,15 @@ local function joinPlayer(group, state, record, player)
         factionId = group.id, memberKey = member.key, factionRole = member.role,
     })
     local previous = observePreviousOrder(record.actor)
-    local transitioned, transitionReason = SC.Commands.completeFactionTrial(
+    local transitioned, transitionReason, afterJoin = SC.Commands.completeFactionTrial(
         record.actor, origin, player)
     if not transitioned then return false, transitionReason end
     local completed, completionReason = SC.Factions.completeMemberRecruitment(
         group.id, member.key, record.id)
     if not completed then
-        SC.Commands.returnFactionTrial(record.actor, origin)
+        -- A seated trial member already belongs to the player. A ledger
+        -- refusal leaves that trial intact with no join reward or departure.
+        if not record.rescueLeg then SC.Commands.returnFactionTrial(record.actor, origin) end
         return false, "join_rollback:" .. tostring(completionReason)
     end
     state.status = "joined"
@@ -524,6 +530,7 @@ local function joinPlayer(group, state, record, player)
     state.decidedHour = worldHour()
     state.joinedActorId = record.id
     state.actorId = record.id
+    if type(afterJoin) == "function" then afterJoin() end
     -- Record the permanent choice only after both membership transitions succeed.
     if origin.folk and SC.LifeEvents and SC.LifeEvents.observed then
         SC.LifeEvents.observed("folk_joined", record.actor, {
@@ -677,7 +684,7 @@ function Recruitment.pulseGroup(groupOrId, player, current)
         local origin = folkOrigin(group, member, state.origin or {
             factionId = group.id, memberKey = member.key, factionRole = member.role,
         })
-        local repaired, reason = SC.Commands.beginFactionTrial(record.actor, origin, player)
+        local repaired, reason = SC.Commands.beginFactionTrial(record.actor, origin, player, record.rescueLeg ~= nil)
         if not repaired then return false, "trial_reconciliation_failed:" .. tostring(reason) end
     end
     if worldHour() >= (tonumber(state.deadlineHour) or math.huge) then

@@ -694,6 +694,14 @@ function registry.idOf(actor)
     return idsByActor[actor]
 end
 
+-- Read only the registered identity. A duplicate id in mod data grants no rights.
+function registry.blocksMovement(actor)
+    local id = actor and idsByActor[actor]
+    if not id then return false end
+    local entry = recordsById[id]
+    return entry ~= nil and entry.actor == actor and entry.rescueLeg ~= nil
+end
+
 function registry.quarantineOf(actor)
     return quarantinesByActor[actor]
 end

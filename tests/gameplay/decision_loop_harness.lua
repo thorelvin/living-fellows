@@ -139,6 +139,27 @@ update("player_health_panel", function(c) c:set("MedicalUI.current", { actor = c
 update("player_health_panel_immediate_danger", function(c)
     c:set("MedicalUI.current", { actor = c.actor }); c:contact(true)
 end)
+-- A leg injury blocks work even when a nearby threat closes the health panel.
+-- Once healed, the next eligible action can resume in the same update.
+local function patient(c, marked, mobility)
+    c:spy("Rescue.blocksMovement", function(actor)
+        assert(actor == c.actor, "checked another patient")
+        return marked
+    end)
+    c:spy("Rescue.mobility", function(actor)
+        assert(marked and actor == c.actor, "unexpected mobility check")
+        return mobility
+    end)
+    c:set("PickupService.step", true, "pickup_arriving")
+end
+update("resting_patient_down", function(c) patient(c, true, "down") end)
+update("resting_patient_assisted_danger", function(c)
+    patient(c, true, "assisted")
+    c:set("MedicalUI.current", { actor = c.actor })
+    c:contact(true)
+end)
+update("resting_patient_healed", function(c) patient(c, true, "independent") end)
+update("resting_patient_unmarked", function(c) patient(c, false) end)
 update("convoy_survival_stop_succeeds", function(c)
     c:contact(true)
     c.assessment.bleedingCount = 1

@@ -83,6 +83,7 @@ livingfellows/42/media/lua/client/scapipeopleescort.lua
 livingfellows/42/media/lua/client/scapiplaces.lua
 livingfellows/42/media/lua/client/scapiplayer.lua
 livingfellows/42/media/lua/client/scapiquests.lua
+livingfellows/42/media/lua/client/scapirescue.lua
 livingfellows/42/media/lua/client/scapisave.lua
 livingfellows/42/media/lua/client/scapitasks.lua
 livingfellows/42/media/lua/client/scapitimers.lua
@@ -370,6 +371,8 @@ livingfellows/42/media/lua/client/scfolkvoice.lua
 livingfellows/42/media/lua/client/scworkvoicelines.lua
 livingfellows/42/media/lua/client/scworkvoice.lua
 livingfellows/42/media/lua/client/scgestures.lua
+livingfellows/42/media/lua/client/screscue.lua
+livingfellows/42/media/lua/client/screscueoffers.lua
 livingfellows/42/media/lua/client/scdecision.lua
 livingfellows/42/media/lua/client/sccompanioncontrol.lua
 livingfellows/42/media/lua/client/scplaces.lua

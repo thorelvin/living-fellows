@@ -118,6 +118,7 @@ function Life.sendAway(id, reason)
     local watch = SC.BaseWatch
     local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
     if origin and origin.status == "trial" or record.factionId ~= nil or Life.ownsTurning(record)
+        or SC.Registry.blocksMovement and SC.Registry.blocksMovement(record.actor)
         or watch and (watch.isLeader and watch.isLeader(record.actor)
             or watch.isRemoteResident and watch.isRemoteResident(record.actor, player))
         or SC.TraderVisits and SC.TraderVisits.isActor(record.actor) then

@@ -8,6 +8,7 @@ import zombie.iso.IsoMovingObject;
 import zombie.characters.BodyDamage.BodyDamage;
 import zombie.core.skinnedmodel.visual.BaseVisual;
 import zombie.core.skinnedmodel.ModelManager;
+import zombie.core.skinnedmodel.advancedanimation.AdvancedAnimator;
 import zombie.core.skinnedmodel.advancedanimation.IAnimationVariableSlot;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.characters.ecs.ECSComponent;
@@ -153,6 +154,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public BaseCharacterSoundEmitter getEmitter() { return null; }
     public Moodles getMoodles() { return null; }
     public BaseVisual getVisual() { return null; }
+    public AdvancedAnimator getAdvancedAnimator() { return null; }
     public AnimationPlayer getAnimationPlayer() { return null; }
     public boolean hasAnimationPlayer() { return false; }
     public zombie.iso.Vector2 getForwardDirection() { return null; }
@@ -187,6 +189,9 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
             boolean bitten, boolean allLayers) {}
     public int getLastHitCount() { return 0; }
     public boolean isDead() { return false; }
+    public boolean isKnockedDown() { return false; }
+    public boolean isSitOnGround() { return false; }
+    public boolean isSittingOnFurniture() { return false; }
     public boolean isOnKillDone() { return false; }
     public final void Kill(IsoGameCharacter killer) {}
     public boolean isOnFloor() { return false; }

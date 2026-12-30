@@ -338,6 +338,9 @@ public final class SCNativeCompanion extends IsoPlayer {
     // The native wound value remains authoritative when a real injury is worse.
     private volatile float bridgeLateKnoxGait;
     private volatile boolean bridgeMoveRequested;
+    private SCRescueRest rescueRest;
+    private SCRescueLink rescueLink;
+    private boolean restoredRest;
     private volatile boolean bridgePathActive;
     // review 3.1: reconcile a phantom-active path. Track whether the current path
     // request has actually started moving and when it began, so a path that ends
@@ -2467,6 +2470,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void setMoving(boolean moving) {
+        if (moving && rescueRest != null && !(genericUpdateActive && supportedStep())) return;
         if (!genericUpdateActive) {
             if (moving && isCompanionVerticalClimbProtected()) return;
             bridgeMoving = moving && getVehicle() == null;
@@ -2538,8 +2542,180 @@ public final class SCNativeCompanion extends IsoPlayer {
         beginBridgePath(true);
     }
 
+    /** Restore the saved sub-tile post once, during construction only. The new
+     * actor already occupies this square. Nothing can cross a wall or a floor. */
+    public boolean restoreInjuryPosition(float x, float y, float z) {
+        if (Thread.currentThread() != zombie.MainThread.mainThread || hiddenUntilReadyAt == 0L
+                || bridgeDisabled || !SCBridge.isCompanion(this) || isDead() || getVehicle() != null
+                || !Float.isFinite(x) || !Float.isFinite(y) || z != getZ()) return false;
+        IsoGridSquare tile = getCurrentSquare();
+        if (tile == null || tile.getX() != (int)Math.floor(x) || tile.getY() != (int)Math.floor(y)
+                || tile.getZ() != z || tile.HasStairs() || !tile.TreatAsSolidFloor() || tile.haveFire()
+                || !PolygonalMap2.instance.canStandAt(x, y, tile.getZ(), this, false, true)
+                || !isCompanionMovementClear(x, y, z)) return false;
+        for (var mover : tile.getMovingObjects()) if (mover != this) return false;
+        setX(x);
+        setY(y);
+        setNextX(x);
+        setNextY(y);
+        setLastX(x);
+        setLastY(y);
+        restoredRest = getX() == x && getY() == y && getCurrentSquare() == tile && getMovingSquare() == tile;
+        return restoredRest;
+    }
+
+    /** A real marked leg injury outranks pending manual movement and new path commands.
+     * Native impact, grapple and death physics still own the body when necessary. */
+    public boolean holdCompanionInjury(boolean right) {
+        if (Thread.currentThread() != zombie.MainThread.mainThread || bridgeDisabled
+                || bridgeRemoteArrivalRetired || !SCBridge.isCompanion(this)
+                || getVehicle() != null || isDead() || isCompanionVerticalClimbProtected()) return false;
+        if (rescueRest != null) return rescueRest.right == right;
+        SCRescueRest rest = new SCRescueRest(this, right);
+        if (!(rest.leg().getFractureTime() > 0f)) return false;
+        rescueRest = rest;
+        if (restoredRest) rest.alreadyDown();
+        restoredRest = false;
+        suspendBridgeLocomotion();
+        setMoving(false);
+        setPath2(null);
+        clearBridgePathContinuation();
+        return true;
+    }
+
+    public boolean isCompanionRestingInjured() {
+        return rescueRest != null && rescueRest.seated();
+    }
+
+    /** Only the current local rescuer can operate a link. Its Java objects never
+     * escape to Kahlua, and a stale pair cannot drive a later interaction. */
+    private boolean rescueInput(IsoPlayer helper) {
+        return Thread.currentThread() == zombie.MainThread.mainThread && rescuePair(helper);
+    }
+
+    private boolean rescuePair(IsoPlayer helper) {
+        return !bridgeDisabled
+                && !bridgeRemoteArrivalRetired && helper != null && helper != this
+                && IsoPlayer.players[0] == helper && SCBridge.isCompanion(this)
+                && !GameClient.client && !GameServer.server && rescueRest != null;
+    }
+
+    public String beginCompanionRescue(IsoPlayer helper, boolean assisted) {
+        if (!rescueInput(helper) || rescueLink != null || !rescueRest.seated()
+                || !helper.hasAnimationPlayer()) return "unavailable";
+        SCRescueLink link = new SCRescueLink(this, helper, rescueRest, assisted);
+        if (!link.begin()) return "blocked_" + link.reason();
+        rescueLink = link;
+        return "lifting";
+    }
+
+    public String advanceCompanionRescue(IsoPlayer helper) {
+        SCRescueLink link = rescueLink;
+        if (link == null || !rescueInput(helper) || !link.belongs(helper)) return "unavailable";
+        try {
+            if (link.update()) return link.ready() ? "ready" : "busy";
+            String reason = link.reason();
+            return stopCompanionRescue(helper) ? reason : "cleanup_failed";
+        } catch (RuntimeException | LinkageError failure) {
+            stopCompanionRescue(helper);
+            return "interrupted_" + failure.getClass().getSimpleName();
+        }
+    }
+
+    public boolean lowerCompanionRescue(IsoPlayer helper) {
+        return rescueInput(helper) && rescueLink != null && rescueLink.belongs(helper) && rescueLink.lower();
+    }
+
+    public boolean stopCompanionRescue(IsoPlayer helper) {
+        if (Thread.currentThread() != zombie.MainThread.mainThread) return false;
+        if (rescueLink == null) return true;
+        if (!rescueLink.belongs(helper)) return false;
+        return endRescueLink();
+    }
+
+    private boolean endRescueLink() {
+        SCRescueLink link = rescueLink;
+        if (link == null) return true;
+        try { return link.stop(); }
+        finally { rescueLink = null; }
+    }
+
+    public boolean companionRescueSaveReady(IsoPlayer helper) {
+        return rescuePair(helper) && rescueLink != null && rescueLink.belongs(helper) && rescueLink.saveReady();
+    }
+
+    public boolean hasCompanionRescuePost() {
+        return rescueLink != null || rescueRest != null && rescueRest.post != null;
+    }
+
+    /** A save-only snapshot, never an instruction to put the patient down. */
+    public ArrayList<Double> companionRescuePost(IsoPlayer helper, boolean linked) {
+        if (linked != (rescueLink != null) || (linked && !rescueLink.belongs(helper))) return null;
+        try {
+            if (!rescuePair(helper)) return null;
+            SCRescueGround.Point p = linked ? rescueLink.savePost()
+                    : SCRescueGround.interruptedPost(this, helper, rescueRest);
+            if (p == null || !(rescueRest.leg().getFractureTime() > 0f)) return null;
+            ArrayList<Double> xyz = new ArrayList<>(3);
+            xyz.add((double)p.x);
+            xyz.add((double)p.y);
+            xyz.add((double)p.z);
+            return xyz;
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    public boolean planSupportedWalk(IsoPlayer helper, float x, float y, float z) {
+        return rescueInput(helper) && rescueLink != null && rescueLink.belongs(helper) && rescueLink.plan(x,y,z);
+    }
+
+    public boolean finishSupportedWalk(IsoPlayer helper) {
+        if (!rescueInput(helper) || rescueLink == null || !rescueLink.belongs(helper)) return false;
+        rescueLink.endPath();
+        return true;
+    }
+
+    // A paired step is the only route allowed to use the native injured gait.
+    // The ordinary path entry points below remain closed during the whole visit.
+    boolean startSupportedPath(SCRescueLink link, float x, float y, float z) {
+        if (link != rescueLink || !link.walking() || hasPendingMovement() || nativeOwnsBody()) return false;
+        super.pathToLocationF(x, y, z);
+        forceBridgePathfindingState(true);
+        if (getPathFindBehavior2().isTargetLocation(x, y, z)) return true;
+        endSupportedPath(link);
+        return false;
+    }
+
+    void endSupportedPath(SCRescueLink link) {
+        if (link != rescueLink) return;
+        suspendBridgeLocomotion();
+        setMoving(false);
+        setPath2(null);
+    }
+
+    private boolean supportedStep() {
+        return rescueLink != null && rescueLink.walking();
+    }
+
+    private void clearInjuryRest() {
+        endRescueLink();
+        SCRescueRest rest = rescueRest;
+        rescueRest = null;
+        if (rest != null) rest.stop();
+    }
+
+    private void updateInjuryRest() {
+        if (isDead() || rescueRest.leg().getFractureTime() <= 0f) {
+            clearInjuryRest();
+            return;
+        }
+        if (rescueLink == null) rescueRest.update();
+    }
+
     @Override
     public void pathToLocationF(float x, float y, float z) {
+        if (rescueRest != null) return;
         if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToLocationF(x, y, z);
@@ -2548,6 +2724,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToLocation(int x, int y, int z) {
+        if (rescueRest != null) return;
         if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToLocation(x, y, z);
@@ -2556,6 +2733,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToCharacter(IsoGameCharacter target) {
+        if (rescueRest != null) return;
         if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToCharacter(target);
@@ -2564,6 +2742,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToSound(int x, int y, int z) {
+        if (rescueRest != null) return;
         if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToSound(x, y, z);
@@ -2578,6 +2757,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      */
     @Override
     public void MoveForward(float distance, float x, float y, float soundDelta) {
+        if (rescueRest != null && !(genericUpdateActive && supportedStep())) return;
         if (!Float.isFinite(distance) || !Float.isFinite(x) || !Float.isFinite(y)) {
             recordInvalidMovement("MoveForward", x, y);
             if (!genericUpdateActive) setMoving(false);
@@ -2682,7 +2862,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     /** Attach an exact endpoint to the immediately preceding MoveForward input. */
     public boolean setCompanionMovementTarget(float x, float y, float z,
             float arrivalTolerance, int ttlMs) {
-        if (!bridgeMoveRequested || !validMovementTarget(x, y, z, getZ(),
+        if (rescueRest != null || !bridgeMoveRequested || !validMovementTarget(x, y, z, getZ(),
                 arrivalTolerance, ttlMs)) return false;
         bridgeMoveTargetX = x;
         bridgeMoveTargetY = y;
@@ -2735,7 +2915,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      * direction: X is lateral and Y is forward (negative Y walks backward).
      */
     public boolean setCompanionTacticalMovement(boolean enabled, float strafeX, float strafeY) {
-        if (enabled && isCompanionVerticalClimbProtected()) return false;
+        if (enabled && (rescueRest != null || isCompanionVerticalClimbProtected())) return false;
         bridgeTacticalMovement = enabled;
         bridgeStrafeX = enabled ? clampUnit(strafeX) : 0.0f;
         bridgeStrafeY = enabled ? clampUnit(strafeY) : 0.0f;
@@ -3453,7 +3633,8 @@ public final class SCNativeCompanion extends IsoPlayer {
             if (coldBootstrapHiddenForProbe) setSceneCulled(true);
             applyCompanionAim();
             refreshCompanionSpeech();
-            if (getVehicle() == null) applyBridgeMovement();
+            if (rescueRest != null) updateInjuryRest();
+            else if (getVehicle() == null) applyBridgeMovement();
             settleVerticalClimbProtection();
             // IsoPlayer.update() normally advances the character-owned FMOD
             // emitter, but this non-local actor deliberately runs the generic
@@ -3985,7 +4166,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      */
     public boolean bridgePathToNearest(KahluaTable locations,
             float hintX, float hintY, float hintZ) {
-        if (locations == null || getVehicle() != null || bridgeDisabled) return false;
+        if (rescueRest != null || locations == null || getVehicle() != null || bridgeDisabled) return false;
         try {
             PathFindBehavior2 behavior = getPathFindBehavior2();
             if (behavior == null) return false;
@@ -4464,6 +4645,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     }
 
     public void disableBridge(String reason) {
+        try { clearInjuryRest(); } catch (RuntimeException | LinkageError ignored) {}
         bridgeFailure = cleanReason(reason);
         bridgeDisabled = true;
         bridgeStoryZombieIgnored = false;

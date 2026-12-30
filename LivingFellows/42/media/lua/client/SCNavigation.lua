@@ -7435,6 +7435,7 @@ function Navigation._ladderRequest(actor, target, intent)
 end
 
 function Navigation.request(actor, target, movementMode, intent)
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then return false, "cannot_walk" end
     local accepted, reason = Navigation._ladderRequest(actor, target, intent)
     if accepted ~= nil then return accepted, reason end
     return Navigation._requestOrdinary(actor, target, movementMode, intent)
@@ -8532,6 +8533,7 @@ function Navigation._preferUnclaimedGoals(actor, valid, snapshot)
 end
 
 function Navigation.requestAny(actor, candidates, movementMode, intent)
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then return false, "cannot_walk" end
     local utility = U()
     if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
     intent = utility.copyShallow(intent)
@@ -8879,6 +8881,7 @@ function Navigation._settleEndedCrowdYield(actor, state)
 end
 
 function Navigation.serviceCrowdYield(actor, snapshot)
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then return false, "cannot_walk" end
     local utility = U()
     local state = actor and states[actor] or nil
     local ended, endedReason = Navigation._settleEndedCrowdYield(actor, state)
@@ -9122,6 +9125,7 @@ function Navigation.campFireEdge(actor, from, to)
 end
 
 function Navigation.campFireStep(actor, from, to, token)
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then return false, "cannot_walk" end
     local allowed, edge = Navigation.campFireEdge(actor, from, to)
     local utility = U()
     if not allowed then return false, "fire_route_cut_off" end

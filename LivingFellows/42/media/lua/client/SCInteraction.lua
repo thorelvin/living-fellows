@@ -73,10 +73,49 @@ function Interaction.choices(categoryId, row)
     return choices
 end
 
+-- These choices act on a nearby patient, never on an order or a whole squad.
+local carry = { action = "carry", key = "UI_SC_Rescue_Carry" }
+local care = {
+    down = { label = "UI_SC_Rescue_Down", carry },
+    assisted = { label = "UI_SC_Rescue_Assisted", carry,
+        { action = "help_walk", key = "UI_SC_Rescue_HelpWalk" } },
+    carry = { label = "UI_SC_Rescue_Carrying",
+        { action = "set_down", key = "UI_SC_Rescue_SetDown" } },
+    help_walk = { label = "UI_SC_Rescue_Helping",
+        { action = "set_down", key = "UI_SC_Rescue_StopHelping" } },
+}
+
+function Interaction.patient(row, player)
+    if not row or not row.actor or not player or not SC.Rescue or not SC.Rescue.status then return nil end
+    return care[SC.Rescue.status(row.actor, player)]
+end
+
+function Interaction.careAvailable(row, player, choices, action)
+    local record = row and SC.Registry and SC.Registry.byId and SC.Registry.byId(row.id)
+    if not record or record.actor ~= row.actor or record.recruited ~= true
+        or not choices or Interaction.patient(row, player) ~= choices then
+        return false, "UI_SC_Context_Changed"
+    end
+    return SC.Rescue.available(row.actor, player, action)
+end
+
+function Interaction.provideCare(row, player, choices, action)
+    local ok, reason = Interaction.careAvailable(row, player, choices, action)
+    if ok then ok, reason = SC.Rescue.act(row.actor, player, action) end
+    if not ok then return false, reason or "UI_SC_Context_Changed" end
+    if SC.UI and SC.UI.refresh then SC.UI.refresh() end
+    return true, action == "help_walk" and "UI_SC_Rescue_PickDestination"
+        or action == "carry" and "UI_SC_Rescue_CarryHelp" or nil
+end
+
 function Interaction.availability(row, action, player)
     local descriptor = Interaction.actions[action]
     if not descriptor then return false, "UI_SC_Disabled_CommandService" end
     if not row or not row.id or row.id == "" then return false, "UI_SC_Disabled_NoSelection" end
+    if descriptor.kind == "order" and row.actor and SC.Commands and SC.Commands.blocksOrder
+        and SC.Commands.blocksOrder(row.actor, action) then
+        return false, "UI_SC_Feedback_cannot_walk_cause"
+    end
     -- Someone on an add-on's escort only talks until the trip ends.
     if descriptor.kind ~= "talk" and SC.PeopleEscort then
         local lock, place = SC.PeopleEscort.lockFor(row.id)

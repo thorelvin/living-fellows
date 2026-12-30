@@ -1252,7 +1252,20 @@ local function actionTitle(action)
     return UI.stateText(action.action), false
 end
 
+local function patient(row)
+    return SC.Interaction and SC.Interaction.patient and SC.Interaction.patient(row, playerForUI())
+end
+
+function UI.orderText(row)
+    if patient(row) then return UI.text("UI_SC_Rescue_OnHold") end
+    return UI.stateText(row.order)
+end
+
 function UI.activityText(row, value)
+    local choices = patient(row)
+    if choices and (value or row.activity) ~= "receiving_player_medical_check" then
+        return UI.text(choices.label)
+    end
     value = value or row.activity
     local action = row.actionSummary
     if type(action) == "table" and action.active == true
@@ -1266,6 +1279,10 @@ end
 function UI.actionSummaryText(summary)
     if type(summary) ~= "table" then return UI.text("UI_SC_Value_Unknown") end
     if summary.active ~= true then return UI.text("UI_SC_ActionState_Idle") end
+    if summary.owner == "rescue" then
+        if summary.action == "carry" then return UI.text("UI_SC_Rescue_Carrying") end
+        if summary.action == "help_walk" then return UI.text("UI_SC_Rescue_Helping") end
+    end
     local title, usesTarget = actionTitle(summary)
     local value = title .. " - " .. UI.stateText(summary.phase)
     if not usesTarget and type(summary.targetLabel) == "string" and summary.targetLabel ~= "" then
@@ -1317,7 +1334,7 @@ local function summaryTooltip(row)
         tostring(row.name or unknownValue()),
         UI.text("UI_SC_Roster_Health", UI.healthText(row.health)),
         UI.text("UI_SC_Roster_Distance", UI.distanceText(row.distance)),
-        UI.text("UI_SC_Roster_Order", UI.stateText(row.order)),
+        UI.text("UI_SC_Roster_Order", UI.orderText(row)),
         UI.text("UI_SC_Roster_Activity", UI.activityText(row)),
     }, "\n")
 end
@@ -1413,7 +1430,7 @@ function SCUIRoster:doDrawItem(y, item, alternate)
         away and 0.56 or 0.72, away and 0.60 or 0.77,
         away and 0.59 or 0.72, 1, UIFont.Small)
     lineY = lineY + metrics.lineHeight
-    self:drawText(fitText(UIFont.Small, UI.text("UI_SC_Roster_Order", UI.stateText(row.order)), maximumWidth), 8, lineY,
+    self:drawText(fitText(UIFont.Small, UI.text("UI_SC_Roster_Order", UI.orderText(row)), maximumWidth), 8, lineY,
         away and 0.56 or 0.78, away and 0.60 or 0.80,
         away and 0.59 or 0.73, 1, UIFont.Small)
     lineY = lineY + metrics.lineHeight
@@ -1492,6 +1509,10 @@ local function usableGroup(group)
 end
 
 function UI.commandAvailability(row, command, payload)
+    if row and row.actor and SC.Commands and SC.Commands.blocksOrder
+        and SC.Commands.blocksOrder(row.actor, command) then
+        return false, "UI_SC_Feedback_cannot_walk_cause"
+    end
     if SC.HomeTrip and SC.HomeTrip.isMemberId then
         if (command == "follow" or command == "regroup") and type(payload) == "table"
             and payload.scope == "group" then
@@ -3243,6 +3264,7 @@ function SCUIDetail:refreshValues()
         end
     end
     local row = self.root and self.root.selectedRow or nil
+    if (self.tab == "loadout" or self.tab == "orders") and self.scPatient ~= patient(row) then return false end
     for _, control in ipairs(self.content and self.content.childrenInOrder or {}) do
         if control.scRowField ~= nil and control.isCombobox == true then
             local value = row and row[control.scRowField] or control.scValue
@@ -3266,6 +3288,10 @@ function SCUIDetail:refreshValues()
             control.tooltip = enabled and control.scLabel
                 or (reasonArgument ~= nil and UI.text(reasonKey, reasonArgument)
                     or UI.text(reasonKey))
+        elseif control.scCare then
+            if not row or row.actor ~= control.scCare.actor or row.id ~= control.scCare.id
+                or self.scCarePlayer ~= playerForUI() then return false end
+            self:refreshCareButton(control)
         elseif control.scCommand ~= nil then
             if control.scPayloadProvider then
                 local ok, payload = pcall(control.scPayloadProvider)
@@ -3934,7 +3960,7 @@ function SCUIDetail:buildStatus(panel, row)
             end
         end
         y = self:addInformationLine(panel, y, "UI_SC_Info_Order",
-            selectedRowValue(self, function(value) return UI.stateText(value.order) end))
+            selectedRowValue(self, UI.orderText))
         y = self:addInformationLine(panel, y, "UI_SC_Info_Intent",
             selectedRowValue(self, function(value)
                 return UI.activityText(value, value.intent)
@@ -4039,8 +4065,13 @@ function SCUIDetail:buildOrders(panel)
         if handled then return bottom end
     end
     y = self:addSection(panel, y, "UI_SC_Section_DirectOrders")
-    y = self:addCommandSelector(panel, y, "UI_SC_Select_MainOrder",
-        row and row.order or nil, MAIN_ORDERS)
+    self.scPatient = patient(row)
+    if self.scPatient then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Order", UI.text("UI_SC_Rescue_OnHold"))
+    else
+        y = self:addCommandSelector(panel, y, "UI_SC_Select_MainOrder",
+            row and row.order or nil, MAIN_ORDERS)
+    end
     if row and SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active() then
         y = self:addBaseRoleSelector(panel, y, row, false)
     end
@@ -4078,6 +4109,44 @@ function SCUIDetail:buildOrders(panel)
     return y
 end
 
+function SCUIDetail:refreshCareButton(button)
+    local ok, reason = SC.Interaction.careAvailable(button.scCare, self.scCarePlayer,
+        self.scPatient, button.scChoice.action)
+    button:setEnable(ok == true)
+    button.tooltip = UI.text(ok and button.scChoice.key or reason or "UI_SC_Context_Changed")
+end
+
+function SCUIDetail:onCareButton(button)
+    local row = self.root and self.root.selectedRow
+    local bound = button.scCare
+    if not row or row.actor ~= bound.actor or row.id ~= bound.id or playerForUI() ~= self.scCarePlayer then
+        setButtonFeedback(self, UI.text("UI_SC_Context_Changed"), false)
+        return
+    end
+    local ok, message = SC.Interaction.provideCare(bound, self.scCarePlayer, button.scPatient,
+        button.scChoice.action)
+    if message then setButtonFeedback(self, UI.text(message), ok) end
+end
+
+function SCUIDetail:addPatientActions(panel, y, row)
+    self.scPatient, self.scCarePlayer = patient(row), playerForUI()
+    if not self.scPatient then return y end
+    local metrics = self.metrics or UI.layoutMetrics()
+    local width = math.max(100, panel:getWidth() - 28)
+    for _, choice in ipairs(self.scPatient) do
+        local title = fitText(UIFont.Small, UI.text(choice.key), math.max(40, width - 16))
+        local button = ISButton:new(8, y, width, metrics.buttonHeight, title, self, self.onCareButton)
+        button:initialise()
+        makeButtonTranslucent(button)
+        button.scCare, button.scChoice = { id = row.id, actor = row.actor }, choice
+        button.scPatient = self.scPatient
+        self:refreshCareButton(button)
+        panel:addChild(button)
+        y = y + metrics.buttonHeight + 4
+    end
+    return y
+end
+
 function SCUIDetail:buildLoadout(panel, row)
     local y = 7
     -- Keep the primary inventory action visible even in the smallest detail pane.
@@ -4095,6 +4164,7 @@ function SCUIDetail:buildLoadout(panel, row)
     end
     y = self:addCommand(panel, y, "UI_SC_Action_OpenHealth", "open_health", nil)
     y = self:addCommand(panel, y, "UI_SC_Action_Bandage", "bandage", nil)
+    y = self:addPatientActions(panel, y, row)
     y = self:addSection(panel, y + 4, "UI_SC_Section_Gear")
     if row then
         y = self:addInformationLine(panel, y, "UI_SC_Info_EquippedWeapon",
@@ -6745,7 +6815,6 @@ function UI.showCollapsedLauncher(root)
         launcher:initialise()
         launcher:instantiate()
         launcher:addToUIManager()
-        launcher:setAlwaysOnTop(true)
         UI.launcher = launcher
     else
         launcher.root = root
@@ -6808,7 +6877,7 @@ function UI.ensureControl()
     root:initialise()
     root:instantiate()
     root:addToUIManager()
-    root:setAlwaysOnTop(true)
+    -- Keep both forms of the dashboard in the normal stack so the next world menu can cover them.
     root.lastScreenWidth = sw
     root.lastScreenHeight = sh
     UI.instance = root

@@ -1755,6 +1755,9 @@ local function available(record, player, current, radius, speechOnly)
     local utility = U()
     if actor == nil or not utility.isValidActor(actor) or utility.isDead(actor)
         or not awake(actor) or sleepHasPriority(actor) then return nil end
+    -- Routine remarks can usually overlap work. A rescue needs both people.
+    if SC.ActionSupervisor and SC.ActionSupervisor.peekOwner
+        and SC.ActionSupervisor.peekOwner(actor) == "rescue" then return nil end
     local commands = commandState(actor)
     if commands.recruited ~= true then return nil end
     if not calm(recordSnapshot(record)) then return nil end

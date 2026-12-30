@@ -1577,6 +1577,12 @@ local function usesActorPosition(group, member)
     if story.site.wake and SC.StableValue.isAddonKind(story.id) then return true end
     local id, control = member and member.actorId, SC.CompanionControl
     if not id then return false end
+    if member.hibernated then
+        if member.snapshot and member.snapshot.rescueLeg then return true end
+    elseif not member.away then
+        local current = SC.Registry.byId(id)
+        if current and current.rescueLeg then return true end
+    end
     if story.addonLeaving == id or control and control.movingPerson and control.movingPerson(id) then return true end
     -- After waking away from home the first walk is over. Do not put the
     -- body straight back to sleep beside the player on the way home.
@@ -1593,6 +1599,11 @@ local function chooseMemberSquare(group, memberIndex, excludeEntry, offset)
     local reserved = reservedSpawnPositions(group, excludeEntry)
     local story = type(group.oddball) == "table" and group.oddball or nil
     local member = group.members and group.members[memberIndex]
+    if member and member.hibernated and member.snapshot and member.snapshot.rescueLeg
+        and (not SC.FolkRescue or not SC.FolkRescue.seeded(group)
+            or not SC.FolkRescue.wake(group, member.snapshot)) then
+        return nil, nil, "oddball_member_post_unavailable"
+    end
     if story and member and member.captive == true then
         local positions = story.site and story.site.captiveSpawns
         local position = type(positions) == "table" and positions[memberIndex - 1] or nil
@@ -1607,7 +1618,8 @@ local function chooseMemberSquare(group, memberIndex, excludeEntry, offset)
         return nil, nil, "captive_cell_unavailable"
     end
     if story and type(story.site) == "table"
-        and type(story.site.memberSpawns) == "table" then
+        and type(story.site.memberSpawns) == "table"
+        and not (member and member.snapshot and member.snapshot.rescueLeg) then
         local position = story.site.memberSpawns[memberIndex]
         local key = spawnPositionKey(position)
         local square = key and not reserved[key]
@@ -2221,6 +2233,18 @@ local function beginNextSpawn(player)
     if type(square) == "table" and square.x ~= nil then
         square = U().gridSquare(square.x, square.y, square.z or 0)
     end
+    if entry.snapshot and entry.snapshot.rescueLeg then
+        local wake = story and story.site and story.site.wake
+        local index, called = U().call(player, "getPlayerNum")
+        if not SC.FolkRescue or not SC.FolkRescue.seeded(group)
+            or not SC.FolkRescue.wake(group, entry.snapshot) or member.snapshot ~= entry.snapshot
+            or not square or entry.square.x ~= wake.x or entry.square.y ~= wake.y or entry.square.z ~= wake.z
+            or U().canSee(player, square) ~= false
+            or not called or not tonumber(index) or U().call(square, "isCanSee", math.floor(index)) ~= false then
+            member.spawnQueued, member.waking = false, false
+            return false, "oddball_member_post_unavailable"
+        end
+    end
     if (entry.collectionHomeId and (not SC.FactionCollection
         or not SC.FactionCollection.mayWake(group, member, square, player)))
         or (entry.nightParty and (not SC.BanditRaidParty
@@ -2388,7 +2412,7 @@ local function pollSpawn(player)
         member.speechColorKey = record and record.speechColorKey or member.speechColorKey
         local story = group and group.oddball
         if entry.snapshot and story and story.site and story.site.kind ~= "roamer"
-            and story.site.wake and SC.StableValue.isAddonKind(story.id) then
+            and story.site.wake and (entry.snapshot.rescueLeg or SC.StableValue.isAddonKind(story.id)) then
             story.site.wake = nil
         end
         member.hibernated = false
@@ -3356,7 +3380,7 @@ function Factions.releaseOddballMember(id, memberKey, order)
     if not record or not record.actor then
         return false, "oddball_member_not_loaded"
     end
-    if record.factionId ~= id or record.recruited == true then
+    if record.factionId ~= id or record.recruited == true or record.rescueLeg then
         return false, "oddball_member_membership_changed"
     end
     if not SC.Commands or type(SC.Commands.releaseOddballMember) ~= "function" then
@@ -3392,6 +3416,8 @@ function Factions.detachMemberForRecruitment(id, memberKey)
     local actorId = member.actorId
     local record = actorId and SC.Registry and SC.Registry.byId(actorId) or nil
     if not record or not record.actor then return false, "faction_member_not_loaded" end
+    if record.rescueLeg and (not SC.FolkRescue or not SC.FolkRescue.patient(record, record.actor)
+        or not SC.Commands.patientAtRest(record.actor, record)) then return false, "candidate_unavailable" end
     if SC.Trade and type(SC.Trade.reconcileQuestRewardHolder) == "function" then
         local reconciled, reconcileReason = SC.Trade.reconcileQuestRewardHolder(group, actorId)
         if not reconciled then return false, reconcileReason end
@@ -3912,6 +3938,8 @@ local function hibernateMember(group, member, player, allowDetachedRecovery)
     if not record or not record.actor then
         return false, "member_not_safe_to_hibernate"
     end
+    if record.rescueLeg and (not SC.FolkRescue or not SC.FolkRescue.patient(record, record.actor)
+        or not SC.Rescue.atRest(record.actor)) then return false, "member_not_safe_to_hibernate" end
     local safe = actorHiddenFromPlayer(record.actor, player, record.runtime)
     local detachedSafe = false
     if not safe and allowDetachedRecovery == true then
@@ -3953,6 +3981,13 @@ local function hibernateMember(group, member, player, allowDetachedRecovery)
     end
     local snapshot, reason = SC.Persistence.captureRecord(record, nil, { preserveNativeIds = true })
     if not snapshot then return false, reason end
+    if snapshot.rescueLeg or record.rescueLeg then
+        if not wakePosition or not SC.FolkRescue.saved(group, snapshot)
+            or not SC.Rescue.atRest(record.actor) then return false, "member_not_safe_to_hibernate" end
+        local point = snapshot.position
+        if not point or wakePosition.x ~= math.floor(point.x) or wakePosition.y ~= math.floor(point.y)
+            or wakePosition.z ~= math.floor(point.z) then return false, "member_not_safe_to_hibernate" end
+    end
     local removed, result = SC.Actor.remove(record.actor)
     if not removed then return false, result end
     member.snapshot = snapshot
@@ -5666,6 +5701,10 @@ local function validGroup(source, id, path)
             end
         elseif member.captive == true then
             return restoreFailure(memberPath, "captive outside captive encounter")
+        end
+        if type(member.snapshot) == "table" and member.snapshot.rescueLeg
+            and (not member.hibernated or not SC.FolkRescue or not SC.FolkRescue.wake(source, member.snapshot)) then
+            return restoreFailure(memberPath, "invalid patient or wake position")
         end
         memberKeys[member.key] = true
         if member.actorId then actorIds[member.actorId] = true end

@@ -393,4 +393,48 @@ local pending, pendingReason = SC.NativeActions.dispatch(pathActor, "walk", nati
 check(pending and pendingReason == "path_continues" and nativePath.starts == 1,
     "a pending native stair path stays in progress while PFB reports no motion")
 
+-- A held key cannot take the patient away from ongoing work.
+do
+    local registry = SC.Registry
+    local protected = actor
+    SC.Registry = SC.Registry or {}
+    local oldBlock = SC.Registry.blocksMovement
+    SC.Registry.blocksMovement = function(a) return a == protected end
+    selected, fixedSquares, cursorFloor = actor, nil, nil
+    actor.x, actor.y, actor.z, cursorX, cursorY = 10, 10, 0, 11.5, 12.5
+    local treatment = SC.ActionSupervisor.begin(actor, {
+        owner = "work", action = "treatment", priority = SC.ActionSupervisor.Priority.WORK,
+        phase = "approaching", deadlines = { approaching = 0 }, interruptible = true })
+    check(treatment ~= nil, "a real interruptible treatment owns the patient")
+    local owners, notices, orders, halted = acquisitions, haloWrites, #moves, stops
+    held = true
+    local ok, refusal = tick()
+    check(ok == false and refusal == "cannot_walk" and Steering.status().held,
+        "steering is refused for a marked patient")
+    tick()
+    tick()
+    check(acquisitions == owners and SC.ActionSupervisor.current(actor) == treatment
+        and stops == halted and #moves == orders, "no claim, cancellation or movement during treatment")
+    check(haloWrites == notices + 1 and player.halo == "UI_SC_Feedback_cannot_walk_cause",
+        "one leg warning per held key")
+    held = false
+    tick()
+    held = true
+    tick()
+    check(haloWrites == notices + 2 and acquisitions == owners, "fresh key press warns once again")
+    SC.ActionSupervisor.cancel(actor, "test_complete", nil, true)
+    protected = nil
+    check(tick() and acquisitions == owners + 1 and #moves == orders + 1, "healthy steering still works")
+    protected = actor
+    check(not tick() and SC.ActionSupervisor.current(actor) == nil
+        and stops == halted + 1 and #moves == orders + 1, "mark cuts off only the existing steer")
+    tick()
+    check(acquisitions == owners + 1 and haloWrites == notices + 2,
+        "a still-held key cannot reacquire a patient or repeat the notice")
+    held = false
+    tick()
+    SC.Registry.blocksMovement = oldBlock
+    SC.Registry = registry
+end
+
 print("STEERING_KAHLUA_PASS checks=" .. tostring(checks))

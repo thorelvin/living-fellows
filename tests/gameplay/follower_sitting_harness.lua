@@ -214,4 +214,45 @@ check(before==nil and D.peek(unknown)==nil and report.kind=="none" and report.fa
     "rest diagnostics read native needs without creating idle state")
 check(passiveDiagnostic.kind=="passive_seat" and passiveDiagnostic.endurance==1,
     "diagnostics identify retained seating and stamina")
+-- Temporary holds are actor-local even though the saved Stay/Guard is unchanged.
+do
+    local allowed=select(13,D._furnitureForTests())
+    local held,visit
+    local oldStay,oldUI=SC.Commands.isTemporaryStay,SC.MedicalUI
+    SC.Commands.isTemporaryStay=function(who) return held==who end
+    SC.MedicalUI={current=function() return visit end}
+    local patient,doctor,rest=fellow("held")
+    local other=fellow("unrelated")
+    patient.commands.order,other.commands.order="stay","guard"
+    check(allowed(patient.commands,patient,doctor) and allowed(other.commands,other,doctor),
+        "ordinary Stay and Guard still allow idle activity")
+    held=patient
+    check(not allowed(patient.commands,patient,doctor) and allowed(other.commands,other,doctor),
+        "a borrowed Stay only blocks its owner")
+    local ok,why=D.update(patient,doctor,quiet,"sit")
+    check(not ok and why=="unsafe_or_busy" and rest.safeSince==nil and not rest.active,
+        "an inventory hold cannot start a seat route")
+    ok,why=D.update(patient,doctor,quiet,"rest_floor",nil,0.9)
+    check(not ok and why=="unsafe_or_busy" and rest.safeSince==nil and not rest.active,
+        "a floor recovery request respects the hold")
+    held,visit=nil,{actor=other,doctor=doctor}
+    check(allowed(patient.commands,patient,doctor) and not allowed(other.commands,other,doctor),
+        "only the actual medical patient is held")
+    visit=nil
+    check(allowed(other.commands,other,doctor) and not allowed({recruited=true,order="stay",temporaryStay=true},patient,doctor),
+        "Guard resumes and effective Stay still observes the token")
+    D.update(patient,doctor,quiet,"sit")
+    check(rest.safeSince==SC_READING_CLOCK and not rest.active,"release starts a fresh safety interval")
+    -- Health UI can own every decision between opening and closing.
+    D.cancel(patient,"inventory_opened")
+    SC_READING_CLOCK=SC_READING_CLOCK+U.config("downtimeSafeMs")+100
+    D.update(patient,doctor,quiet,"sit")
+    check(rest.safeSince==SC_READING_CLOCK and not rest.active,
+        "no immediate seat route after a long medical check with no downtime pulse")
+    SC_READING_CLOCK=SC_READING_CLOCK+U.config("downtimeSafeMs")+100
+    D.update(patient,doctor,quiet,"sit")
+    check(rest.active and rest.active.kind=="sit","ordinary Stay can choose a seat after release")
+    D.cancel(patient,"fixture_done")
+    SC.Commands.isTemporaryStay,SC.MedicalUI=oldStay,oldUI
+end
 SC_TEST_REPORT="FOLLOWER_SITTING_PASS checks="..checks

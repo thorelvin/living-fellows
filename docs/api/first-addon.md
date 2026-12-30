@@ -13,6 +13,7 @@ The starter prints the name of each recruit and saves the largest party it has s
 - **Remember a count.** Use `lf.save.data` to keep a small table. Update it when the operation completes. See [how Companion Log saves its peak](../modding-guide/13-saving.md).
 - **Add a companion line.** Register `lf.voice.define` at file load and keep the returned topic. Call `lf.voice.say(companionId, topic)` from an in-world event or a bounded background task.
 - **Bring a named visitor.** Call `lf.people.spawn` after `game.ready`. Use `spawn.finished` or `lf.people.spawnStatus(request)` for the outcome and the exact ID on success. [People guide](people.md)
+- **Offer a lift.** Check `lf.people.rescueStatus(id)` when the player opens a companion’s menu. Let the player choose whether to help. [A Steady Hand](../../addons/examples/steady-hand)
 - **Place an order in a ground menu.** Define the order, behavior and timed action at file load. Let the order return a plain intent. Let the behavior read that intent and offer a qualified timed action. Submit the stock action once from its `start` callback. [Hold the Doorway](../../addons/examples/hold-the-doorway)
 
 Run the kit from the Living Fellows checkout. It uses the installed game's JAR to check registration, text and a save, remove and restore cycle. Test native gameplay and custom items in a disposable save as well.

@@ -79,6 +79,8 @@ player.inventory:AddItem("Base.Bandage")
 choices = rescue.menuOptions(group, player)
 assert(choices[2].enabled == true,
     "player's splint and clean bandage enable native treatment")
+local savedGuide, reports = SC.Guidance, {}
+SC.Guidance = { report = function(event) reports[#reports + 1] = event end }
 local started = rescue.action(group, "treat_leg", player)
 assert(started == true and T.calls.panel == 1,
     "treatment opens the real player-as-doctor health panel")
@@ -91,6 +93,7 @@ T.ms = 3500
 rescue.pulse(group, player, T.ms)
 assert(not group.oddball.rescued,
     "a bandage without splint does not resolve the rescue")
+assert(#reports == 0, "partial care cannot finish the introduction")
 T.part.factor = 0.8
 T.ms = 4000
 rescue.pulse(group, player, T.ms)
@@ -99,6 +102,72 @@ assert(group.oddball.rescued and actor.lastAction == "stand_ground"
     "only observed native bandage and splint completion frees Eli")
 assert(rescue.intentFor(actor, player, { threatCount = 0 }, group).mode
     == "oddball_idle", "treated Eli leaves the forced waiting pose")
+assert(actor.secondary == nil and actor.inventory.items[1] == radio and #actor.inventory.items == 1,
+    "Eli stows the exact walkie after treatment and keeps it")
+local battery = radio:getDeviceData():getPower()
+assert(rescue.onSpawn(group, actor) and actor.secondary == nil
+    and actor.inventory.items[1] == radio and #actor.inventory.items == 1
+    and radio:getDeviceData():getPower() == battery, "reload does not replace, equip or recharge it")
+assert(#reports == 1 and reports[1] == "met" and not T.calls.recruited,
+    "treatment counts as meeting Eli exactly once and leaves recruitment to the player")
+SC.Guidance = savedGuide
+
+-- The story only requests confirmation. The player response belongs to LF.
+do
+    local lookup, text = SC.Registry.byId, SC.GameplayUtil.text
+    local entry = { actor = actor, id = group.members[1].actorId, factionId = group.id }
+    SC.Registry.byId = function(id) if id == entry.id then return entry end end
+    SC.GameplayUtil.text = function(key, fallback) return fallback end
+    local offered, rev, mode, willing, seated = {}, 1, nil, true, false
+    SC.FolkRescue = { willing = function(record, patient, helper)
+        return record == entry and patient == actor and helper == player and willing
+    end }
+    SC.Commands = { patientAtRest = function(patient, record)
+        return record == entry and patient == actor and seated
+    end }
+    SC.Rescue = {
+        status = function() return mode end, revision = function() return rev end,
+        offerCandidate = function(patient, helper, action)
+            return patient == actor and helper == player and (action == "set_down") == (mode ~= nil)
+        end,
+        offerFolk = function(patient, helper, action)
+            if patient ~= actor or helper ~= player then return false end
+            offered[#offered + 1] = action
+            return true, "pending"
+        end,
+    }
+    local function row(id)
+        for _, option in ipairs(rescue.menuOptions(group, player, actor)) do
+            if option.id == id then return option end
+        end
+    end
+    local function ask(choice)
+        return rescue.action(group, choice.id, player, choice.payload)
+    end
+    local walk, lift = row("help_walk"), row("carry")
+    assert(walk and lift and walk.enabled and lift.enabled and #offered == 0,
+        "opening the help menu neither starts an action nor asks to recruit")
+    assert(#rescue.menuOptions(group, player, {}) == 0, "reject the wrong speaker")
+    rev = 2
+    assert(not ask(walk) and #offered == 0, "discard an old confirmation")
+    willing = false
+    assert(not row("carry") and not row("help_walk"), "hide unsolicited help")
+    rev = 1
+    assert(not ask(lift) and #offered == 0, "check his willingness again at the click")
+    willing = true
+    assert(ask(walk) and ask(lift) and table.concat(offered, ",") == "help_walk,carry"
+        and not entry.rescueLeg and not T.calls.recruited, "only LF confirmation may enroll a patient")
+    entry.rescueLeg, mode = "left", "carry"
+    assert(not row("recruit").enabled and not ask(row("recruit")) and not T.calls.recruited,
+        "the grip blocks recruitment before the ledger changes")
+    assert(row("set_down").label == "Set down" and ask(row("set_down")), "request a safe landing")
+    mode = "help_walk"
+    assert(row("set_down").label == "Stop helping" and ask(row("set_down")), "request an end to support")
+    mode, seated = nil, true
+    assert(row("recruit").enabled and entry.rescueLeg == "left", "a lowered patient can still join")
+    SC.Registry.byId, SC.GameplayUtil.text = lookup, text
+    SC.FolkRescue, SC.Commands, SC.Rescue = nil, nil, nil
+end
 actor.inventory:Remove(radio)
 actor.secondary = nil
 local reloaded, reloadReason = rescue.onSpawn(group, actor)

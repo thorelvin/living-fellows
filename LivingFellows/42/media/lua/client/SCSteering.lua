@@ -70,6 +70,7 @@ local function showFailure(code)
     local keys = {
         no_selection = "UI_SC_Steer_NoSelection",
         cursor_unavailable = "UI_SC_Steer_NoCursor",
+        cannot_walk = "UI_SC_Feedback_cannot_walk_cause",
         actor_busy = "UI_SC_Steer_Busy",
     }
     local key = keys[code]
@@ -369,6 +370,7 @@ function Steering.update()
     local actor = held and selectedActor() or nil
     if not held then
         keyWasHeld = false
+        Steering._patientNotified = false
         busyNotified = false
         cursorNotified = false
         Steering._keyWasHeld = false
@@ -391,6 +393,17 @@ function Steering.update()
     end
     keyWasHeld = true
     Steering._keyWasHeld = true
+
+    -- Refuse before claiming player control or displacing a treatment.
+    if SC.Registry and SC.Registry.blocksMovement and SC.Registry.blocksMovement(actor) then
+        if not Steering._patientNotified then
+            showFailure("cannot_walk")
+            Steering._patientNotified = true
+        end
+        local done, why = release("cannot_walk")
+        if not done then return false, why end
+        return false, "cannot_walk"
+    end
 
     local supervisor = SC.ActionSupervisor
     if session ~= nil and (session.actor ~= actor
@@ -472,6 +485,7 @@ function Steering.reset()
     if released ~= true then return false, releaseReason end
     session = nil
     keyWasHeld = false
+    Steering._patientNotified = false
     busyNotified = false
     cursorNotified = false
     nextUpdateAt = -math.huge

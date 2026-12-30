@@ -9,6 +9,7 @@ public class PathFindBehavior2 {
     public float pathNextX;
     public float pathNextY;
     public void cancel() {}
+    public boolean isTargetLocation(float x, float y, float z) { return false; }
     public boolean getIsCancelled() { return false; }
     public boolean shouldBeMoving() { return false; }
     public boolean hasStartedMoving() { return false; }

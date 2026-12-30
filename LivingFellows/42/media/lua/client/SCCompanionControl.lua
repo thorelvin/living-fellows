@@ -661,6 +661,16 @@ function Control.pulse()
     return true
 end
 
+-- The patient's own Stay is already committed. Never issue a second
+-- player order, even when the add-on stops on a leg with a pending callback.
+function Control.interruptPatient(actor)
+    local move = byActor[actor]
+    if move and not move.people and SC.Rescue and SC.Rescue.blocksMovement(actor) then
+        return finish(move, "interrupted", "order_changed", false)
+    end
+    return true
+end
+
 -- Ends the add-on's own active move at once: the status reads interrupted,
 -- the companion stays if the move is still its order, and the callback runs
 -- before this returns.

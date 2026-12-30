@@ -87,6 +87,16 @@ The save keeps the accepted room positions for pending companions. If a spot bec
 
 Listen for the owner-only `scenario.started` after all arrivals settle. Read each person's `key` and `outcome` in `event.people`. A successful arrival gives `"spawned"` and an `id`. A failure gives `"failed"` and a `reason`. Use `lf.people.find(key)` when you need an ID again. People who joined stay when you remove the add-on. The saved answer remains.
 
+## Start with a broken leg
+
+To give the neighbour in the example a broken right leg, add `fracture = "right"` alongside `key = "neighbour"`. Tell the player what to expect in the description. For example, "Your neighbour broke a leg. Find a splint or carry them to safety."
+
+Use `"left"` or `"right"` for the lower leg. Omit `how` or use `"appear"`. With a fracture, `"walk_in"` fails with `scenario_invalid` at the person's `how` field. An invalid side gives the same reason at `fracture`. Only a starting companion can receive this injury. Leave `fracture` out of `lf.people.spawn` requests.
+
+Keep this person's key free even if the story has no `site`. An existing person with that key in your add-on prevents the story from starting. Once the game accepts the story, the key is reserved while the companion is due to arrive. Trying to use it in `lf.people.spawn` during that time gives `spawn_key_taken`.
+
+Living Fellows applies the fracture once when the companion joins, with an initial fracture time of 30. After a successful arrival, use the person's ID to [read the injury](people.md#read-a-starting-injury). Give the player time to care for the companion before asking either of them to travel.
+
 ## Pause features for the chosen story
 
 To give the opening scene a quiet hour, add `content = { strangeFolk = false, bandits = false }` to the story definition. The player can see which settings the story turns off before choosing. Omit anything you want to leave alone. Registering a story changes nothing in a world where the player chooses another start.

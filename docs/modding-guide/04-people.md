@@ -2,6 +2,10 @@
 
 A **companion** has joined the player's party. Read their current state with `lf.companions.get(id)`. The result is a snapshot, a copy of what Living Fellows knew at that moment. Read it again when the story needs a current answer.
 
+If your story gives a companion [a broken leg](11-stories.md#help-a-companion-with-a-broken-leg), call `lf.people.get(id)`. Look for `injury` on that snapshot when the companion is present. Only the add-on that brought them in can read it.
+
+To offer help to a recruit, use `lf.people.rescueStatus(id)`. Look for `canCarry`, `canAssist` and `canSetDown` when deciding which choices to show. [A Steady Hand](../../addons/examples/steady-hand) adds these choices without needing the companion’s private injury details.
+
 ## A visitor or a resident
 
 Use `lf.people.spawn` for a stranger your add-on requests while the game is running. Give the person a stable key such as `courier`. The call returns a request number when it accepts the arrival. Pass that number to `lf.people.spawnStatus` for the outcome. `lf.people.find(key)` can return the person's ID while the request is pending. Check `lf.people.get(id)` for a current person, and plan for the saved fates `died` and `left`.

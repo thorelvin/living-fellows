@@ -172,6 +172,37 @@ foreach ($name in @('hired-hand', 'zombie-pen', 'field-serum', 'hold-the-doorway
         throw "API 1.0 example or removal round trip failed: $name"
     }
 }
+# The installer and reinstaller must see the same three actions. The kit
+# exercises the listeners with synthetic data, without starting a rescue.
+$steady = Join-Path $ProjectRoot 'addons/examples/steady-hand'
+$frozenSteady = Join-Path $ProjectRoot 'tests/api/fixtures/1.0/steady-hand'
+if (((Get-AddonFiles $steady) -join "`n") -cne ((Get-AddonFiles $frozenSteady) -join "`n")) {
+    throw 'A Steady Hand differs from its frozen API 1.0 fixture.'
+}
+$steadyOutput = @(& $kit -AddonRoot $frozenSteady -GameRoot $GameRoot)
+$steadyResult = $LASTEXITCODE
+$steadyOutput | Write-Output
+$steadyLines = @($steadyOutput | ForEach-Object { ([string]$_).TrimEnd() })
+$steadyReady = '[LivingFellows/api] example.steady 1.0.0: 0 lines, 2 listeners, 3 of 3 definitions ready'
+if ($steadyResult -ne 0 -or @($steadyOutput -ceq $steadyReady).Count -ne 2) {
+    throw 'A Steady Hand did not register on installation and return.'
+}
+foreach ($expected in @(
+    "example.steady`texample.steady:carry@label`tinteractions-label`t1`tOffer a lift`t0",
+    "example.steady`texample.steady:assist@label`tinteractions-label`t1`tOffer an arm`t0",
+    "example.steady`texample.steady:rest@label`tinteractions-label`t1`tRest here`t0",
+    'ADDON_KIT_SCENARIO_PASS events=2 tasks=0',
+    'ADDON_KIT_REMOVAL_PASS',
+    'ADDON_KIT_RESTORE_PASS',
+    'VOICE_TEXT_PASS lines=3 twins=0 topics=3 errors=0 warnings=0',
+    'ADDON_TEST_PASS static stock_kahlua text'
+)) {
+    if (@($steadyLines -ceq $expected).Count -ne 1) {
+        throw "Unexpected A Steady Hand output for $expected"
+    }
+}
+Write-Output 'API_KIT_STEADY_HAND_PASS interactions=3 listeners=2'
+
 $starter = Join-Path $ProjectRoot 'addons/templates/lua-starter'
 $frozenStarter = Join-Path $ProjectRoot 'tests/api/fixtures/1.0/lua-starter'
 if (((Get-AddonFiles $frozenStarter) -join "`n") -cne ((Get-AddonFiles $starter) -join "`n")) {

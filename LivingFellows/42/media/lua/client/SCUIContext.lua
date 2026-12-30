@@ -448,11 +448,18 @@ local function stopWatchingFromContext(target, player)
     end
 end
 
+local function orderOption(menu, label, row, command, payload, player)
+    local blocked = row.actor and SC.Commands and SC.Commands.blocksOrder and SC.Commands.blocksOrder(row.actor, command)
+    local option = Menus.action(menu, "leaf:" .. tostring(row.id) .. ":" .. command,
+        label, row, not blocked and issueFromContext or nil, row.id, command, payload, player)
+    if blocked then Menus.reason(option, text("UI_SC_Feedback_cannot_walk_cause")) end
+    return option
+end
+
 local function addCommand(menu, labelKey, id, command, payload, player)
     local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(id)
     local bound = { id = id, actor = record and record.actor }
-    return Menus.action(menu, "leaf:" .. tostring(id) .. ":" .. command,
-        text(labelKey), bound, issueFromContext, id, command, payload, player)
+    return orderOption(menu, text(labelKey), bound, command, payload, player)
 end
 
 local function addChefOrder(menu, row, player, placement)
@@ -1864,6 +1871,73 @@ local function addWatchControl(menu, row, player)
     end
 end
 
+local function provideCare(row, player, choices, action)
+    local _, message = SC.Interaction.provideCare(row, player, choices, action)
+    if message then safeMethod(player, "setHaloNote", text(message)) end
+end
+
+function Context.addPatientActions(menu, row, player)
+    local choices = SC.Interaction and SC.Interaction.patient and SC.Interaction.patient(row, player)
+    if not choices then return end
+    for _, choice in ipairs(choices) do
+        local ok, reason = SC.Interaction.careAvailable(row, player, choices, choice.action)
+        local option = Menus.action(menu, "care:" .. choice.action, text(choice.key), row,
+            ok and provideCare or nil, player, choices, choice.action)
+        if not ok then Menus.reason(option, text(reason or "UI_SC_Context_Changed")) end
+    end
+end
+
+-- A visitor has no companion dashboard. Keep a way to let go even if
+-- consent for further travel was withdrawn during this particular grip.
+local function releaseVisitor(target, player)
+    local rescue = SC.Rescue
+    local entry = SC.Registry.byId(target.id)
+    if rescue and player == getSpecificPlayer(0) and entry == target.entry and entry.actor == target.actor
+        and entry.recruited == false and entry.rescueLeg and rescue.linked(player) == target.actor
+        and rescue.revision() == target.revision and rescue.status(target.actor, player) == target.mode then
+        local ok, reason = rescue.act(target.actor, player, "set_down")
+        if ok then return end
+        safeMethod(player, "setHaloNote", text(reason or "UI_SC_Context_Changed"))
+        return
+    end
+    safeMethod(player, "setHaloNote", text("UI_SC_Context_Changed"))
+end
+
+local function walkTogether(target, player)
+    local rescue = SC.Rescue
+    local square = safeMethod(getCell(), "getGridSquare", target.x, target.y, target.z)
+    if not square or square ~= target.square or not rescue or rescue.linked(player) ~= target.actor
+        or player ~= getSpecificPlayer(0) or rescue.revision() ~= target.revision
+        or rescue.status(target.actor, player) ~= "help_walk" then
+        safeMethod(player, "setHaloNote", text("UI_SC_Context_Changed"))
+        return
+    end
+    local ok, reason = rescue.walkWith(target.actor, player, square)
+    if not ok then safeMethod(player, "setHaloNote", text(reason or "UI_SC_Context_Changed")) end
+end
+
+function Context.addAssistedWalk(menu, player, square)
+    local rescue = SC.Rescue
+    local actor = rescue and rescue.linked and rescue.linked(player)
+    if not actor then return end
+    local mode = rescue.status(actor, player)
+    if mode ~= "carry" and mode ~= "help_walk" then return end
+    local entry = SC.Registry.byId(SC.Registry.idOf(actor))
+    if entry and entry.actor == actor and entry.recruited == false and entry.rescueLeg then
+        local ok, reason = rescue.available(actor, player, "set_down")
+        local key = mode == "carry" and "UI_SC_Rescue_SetDown" or "UI_SC_Rescue_StopHelping"
+        local release = { actor = actor, id = entry.id, entry = entry, mode = mode, revision = rescue.revision() }
+        local stop = Menus.action(menu, "care:release", text(key), release, ok and releaseVisitor or nil, player)
+        stop.scLFWorld = true
+        if not ok then Menus.reason(stop, text(reason or "UI_SC_Context_Changed")) end
+    end
+    if not square or mode ~= "help_walk" then return end
+    local target = { actor = actor, revision = rescue.revision(), square = square,
+        x = square:getX(), y = square:getY(), z = square:getZ() }
+    local option = Menus.action(menu, "care:walk", text("UI_SC_Rescue_WalkHere"), target, walkTogether, player)
+    option.scLFWorld = true
+end
+
 -- Offer Bandage when the player can treat this companion now. When it has a
 -- wound to dress but the player carries no bandage or stands too far away, show
 -- the option disabled with the reason instead of hiding it.
@@ -2147,8 +2221,7 @@ end
 
 local function addNamedShortcut(context, row, labelKey, command, payload, player)
     local label = text("UI_SC_Context_NamedAction", row.name, text(labelKey))
-    local option = Menus.action(context, "leaf:" .. row.id .. ":" .. command,
-        label, row, issueFromContext, row.id, command, payload, player)
+    local option = orderOption(context, label, row, command, payload, player)
     option.scLFWorld = true
     return option
 end
@@ -2345,6 +2418,7 @@ do
         { order = "bandage", placement = "person.care", label = "UI_SC_Action_Bandage",
             render = function(menu, facts, entry)
                 addCare(menu, facts.row, facts.player, entry)
+                Context.addPatientActions(menu, facts.row, facts.player)
             end },
         { render = function(menu, facts)
             if not facts.direct then OrderMenu.renderMenu("person.movement", menu, facts) end
@@ -2522,7 +2596,9 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
     local square, door, targetPayload, doorPayload, barricadeTarget, barricadePayload,
         containerTarget, removeBarricadeTarget, removeBarricadePayload,
         dismantleTarget, dismantlePayload, combatTarget, forceTarget, forcePayload = findTarget(worldObjects, player)
-    local clickSquare = clickedWorldSquare(playerIndex, context, player, square)
+    local clickSquare = clickedWorldSquare(playerIndex, context, player, nil)
+    Context.addAssistedWalk(context, player, clickSquare)
+    clickSquare = clickSquare or square
     if clickSquare then
         square = clickSquare
         targetPayload = squarePayload(clickSquare) or targetPayload

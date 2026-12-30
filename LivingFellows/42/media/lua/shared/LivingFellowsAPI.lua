@@ -425,6 +425,7 @@ local publicCatalog = {
         ["place.left"] = true,
         ["quest.dropped"] = true,
         ["relationship.changed"] = true,
+        ["rescue.changed"] = true,
         ["scenario.started"] = true,
         ["scene.finished"] = true,
         ["spawn.finished"] = true,

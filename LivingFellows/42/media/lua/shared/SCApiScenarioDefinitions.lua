@@ -14,7 +14,7 @@ local PER_ADDON, MAX_PEOPLE, LABEL_BYTES, DESCRIPTION_BYTES = 2, 4, 48, 400
 local FIELDS = { name = true, label = true, description = true, people = true, run = true, content = true, site = true }
 local PERSON_FIELDS = {
     key = true, how = true, identity = true, appearance = true, health = true, needs = true,
-    kit = true, skills = true, weapon = true, relationship = true,
+    kit = true, skills = true, weapon = true, relationship = true, fracture = true,
 }
 
 local SITE_FIELDS = { label = true, building = true, room = true, at = true, approach = true }
@@ -143,6 +143,15 @@ function Definitions.copy(host, record, value)
             end
             if entry.site and raw.how == "walk_in" then
                 return refuse(nil, path .. ".how", "must be appear at a required story location")
+            end
+            if raw.fracture ~= nil then
+                if raw.fracture ~= "left" and raw.fracture ~= "right" then
+                    return refuse(nil, path .. ".fracture", "must be left or right for a lower leg fracture")
+                end
+                if raw.how == "walk_in" then
+                    return refuse(nil, path .. ".how", "must be appear for a person with a fracture")
+                end
+                person.fracture = raw.fracture
             end
             keys[raw.key] = true
             person.key, person.how = raw.key, raw.how or "appear"

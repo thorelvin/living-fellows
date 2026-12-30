@@ -5311,6 +5311,18 @@ function decisionPreamble.medical_panel(ctx)
     end
 end
 
+function decisionPreamble.resting_patient(ctx)
+    local rescue = SC.Rescue
+    local actor = ctx.actor
+    if rescue and rescue.blocksMovement(actor) and rescue.mobility(actor) ~= "independent" then
+        local state = ctx.state
+        state.current, state.currentKey = "medical", "resting_patient"
+        state.intent = "waiting_for_help"
+        state.lastHandledAt = ctx.current
+        return true, true, state.intent
+    end
+end
+
 function decisionPreamble.convoy_survival(ctx)
     local snapshot, assessment, needs, commands = ctx.snapshot, ctx.assessment, ctx.needs, ctx.commands
     local actor, player = ctx.actor, ctx.player
@@ -5748,6 +5760,8 @@ decisionPreamble.steps = {
         run = decisionPreamble.ambient_dialogue },
     { name = "medical_panel", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.medical_panel },
+    { name = "resting_patient", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
+        run = decisionPreamble.resting_patient },
     { name = "convoy_survival", kind = "setup", protect = false, writes = {},
         run = decisionPreamble.convoy_survival },
     { name = "driving", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },

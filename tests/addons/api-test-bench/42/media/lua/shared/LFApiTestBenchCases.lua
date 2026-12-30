@@ -1204,6 +1204,31 @@ row { id = "lf.people.standoff", plan = "all", needs = "stranger", timeoutMs = 4
     t.note("a standoff started with the bench stranger and stopped: interrupted (standoff_stopped)")
 end }
 
+-- An empty ID can never match any person's id, even in an existing world.
+-- No confirmation card is opened and the bench never answers one.
+function C.noPatient(t, expected, value, why)
+    t.check(value == expected and why == "rescue_unavailable",
+        "no patient returned " .. tostring(value) .. "/" .. tostring(why))
+    t.check(not B.events["rescue.changed"], "unexpected rescue.changed without an offer")
+    t.note("No patient. Received rescue_unavailable without opening a card.")
+end
+
+row { id = "lf.people.rescueStatus", plan = "all", loadRow = true, run = function(t)
+    C.noPatient(t, nil, lf.people.rescueStatus(""))
+end }
+row { id = "lf.people.carry", plan = "all", loadRow = true, run = function(t)
+    C.noPatient(t, false, lf.people.carry(""))
+end }
+row { id = "lf.people.assist", plan = "all", loadRow = true, run = function(t)
+    C.noPatient(t, false, lf.people.assist(""))
+end }
+row { id = "lf.people.walkWith", plan = "all", loadRow = true, run = function(t)
+    C.noPatient(t, false, lf.people.walkWith("", { x = 1, y = 1, z = 0 }))
+end }
+row { id = "lf.people.setDown", plan = "all", loadRow = true, run = function(t)
+    C.noPatient(t, false, lf.people.setDown(""))
+end }
+
 row { id = "lf.people.say", plan = "all", needs = "hand", run = function(t)
     local id = B.personId("hand")
     C.refused(t, "empty text", "say_invalid", "text", lf.people.say(id, ""))

@@ -6,7 +6,7 @@ The Living Fellows add-on API runs in Project Zomboid Build 42 single-player sav
 
 Start with the [Event Logger](../../addons/examples/event-logger) for a complete add-on. The [Voice Pack](../../addons/examples/voice-pack) adds companion chatter and a topic of its own. [Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job, Whittling during downtime and a save section that counts completed rounds. The [API reference](reference.md) lists the published names, types, reasons and limits.
 
-[Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) shows a greeting, barter and recruitment. [Repair Supplies Search](../../addons/examples/repair-supplies-search) adds items to the expedition planner. Follow the [first add-on guide](first-addon.md), or look up [people and companion actions](people.md) and [API limits](limits.md).
+[Lynn's Repair Shop](../../addons/examples/lynn-repair-shop) shows a greeting, barter and recruitment. [Repair Supplies Search](../../addons/examples/repair-supplies-search) adds items to the expedition planner. Follow the [first add-on guide](first-addon.md), or look up [people and companion actions](people.md), [offering help to an injured companion](people.md#offer-help-to-an-injured-companion) and [API limits](limits.md).
 
 - [Conversations](conversations.md) and [encounters](encounters.md)
 - [Placed Folk](placed-people.md), [groups](groups.md) and [NPCs from other mods](other-npcs.md)
@@ -17,6 +17,7 @@ Start with the [Event Logger](../../addons/examples/event-logger) for a complete
 - [The Courier](../../addons/examples/the-courier) follows a stranger through a trade, a walk and a Notebook entry.
 - [The Last Nurse](../../addons/examples/the-last-nurse) opens recruitment after a promise.
 - [Old Friends](../../addons/examples/old-friends) gives three Folk homes and reasons to join.
+- [A Steady Hand](../../addons/examples/steady-hand) lets the player offer a lift or help a companion walk with a splint.
 
 ## Set up your mod folder
 

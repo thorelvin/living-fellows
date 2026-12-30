@@ -1145,6 +1145,164 @@ local function seededGroup(definition)
     return seeded and SC.Factions and SC.Factions.group(seeded.groupId) or nil
 end
 
+-- Story membership survives a change of mind. It can authorize a safe post or
+-- restoration, never a fresh grip without a separate willingness check.
+do
+    local Help = {}
+    SC.FolkRescue = Help
+
+    local function active(entry, actor)
+        return entry ~= nil and actor ~= nil and entry.actor == actor and entry.id ~= nil
+            and SC.Registry.byId(entry.id) == entry and SC.Registry.isActive(actor, entry.id)
+            and not (entry.runtime and entry.runtime.removalPending)
+    end
+
+    local function garage(group, id)
+        local story = group and group.oddball
+        local definition = type(story) == "table" and byId[story.id]
+        local members = group and group.members
+        local member = members and members[1]
+        if not definition or definition.module ~= "OddballGarageRescue"
+            or group.archetype ~= "oddball_resident" or group.lifecycle == "destroyed"
+            or group.lifecycle == "dispersed" or group.lifecycle == "departed"
+            or story.spawned ~= true or story.injurySeeded ~= true or story.doorOpened ~= true
+            or story.treatmentOpenedByPlayer ~= true or story.splintReceived ~= true
+            or story.bandageReceived ~= true or story.rescued ~= true
+            or not id or not member or #members ~= 1 or member.key ~= "member-1"
+            or member.role ~= "leader" or member.actorId ~= id or member.alive ~= true
+            or member.departed or member.captive then return nil end
+        return member, definition
+    end
+
+    local function belongs(group, entry)
+        if not entry or entry.recruited ~= false or entry.factionId ~= group.id
+            or entry.factionRole ~= "leader" or entry.factionLeader ~= true then return nil end
+        local member, definition = garage(group, entry.id)
+        if not member or member.away then return nil end
+        return member, definition
+    end
+
+    -- During import only the supplied ledger is authoritative. In particular a
+    -- hibernated snapshot has no registered native actor or active index.
+    function Help.saved(group, saved)
+        return type(group) == "table" and type(group.id) == "string"
+            and type(saved) == "table" and saved.rescueLeg == "left"
+            and type(saved.order) == "table" and saved.order.current == "faction_duty"
+            and belongs(group, saved) ~= nil
+    end
+
+    function Help.seeded(group)
+        local story = group and group.oddball
+        local definition = type(story) == "table" and byId[story.id]
+        return definition ~= nil and definition.module == "OddballGarageRescue"
+            and state.retired[story.id] == nil and seededGroup(definition) == group
+    end
+
+    function Help.wake(group, saved)
+        if not Help.saved(group, saved) then return false end
+        local site, point = group.oddball.site, saved.position
+        local wake = type(site) == "table" and site.wake
+        if type(wake) ~= "table" or type(point) ~= "table" then return false end
+        for _, key in ipairs({ "x", "y", "z" }) do
+            local v = point[key]
+            if type(v) ~= "number" or not (math.abs(v) < math.huge) or wake[key] ~= math.floor(v) then
+                return false
+            end
+        end
+        return true
+    end
+
+    local function resident(entry, actor)
+        if not active(entry, actor) then return nil end
+        local affiliation = SC.Factions.affiliation(entry)
+        local group = affiliation and affiliation.group
+        if not group then return nil end
+        local member = belongs(group, entry)
+        if not member or member ~= affiliation.member or member.hibernated
+            or member.snapshot or not Help.seeded(group) then return nil end
+        return group
+    end
+
+    function Help.patient(entry, actor)
+        return entry ~= nil and entry.rescueLeg == "left" and resident(entry, actor) ~= nil
+    end
+
+    function Help.willing(entry, actor, player)
+        local group = resident(entry, actor)
+        if not group or not player or player == actor or getSpecificPlayer(0) ~= player
+            or actor:isDead() or player:isDead() or group.lifecycle ~= "settled"
+            or group.standing ~= "Trusted" or group.permanentHostility
+            or group.recruitment and group.recruitment.status == "trial"
+            or group.members[1].oddballKitPending or group.members[1].oddballScenePending
+            or pendingSetups[group.id] and pendingSetups[group.id][entry.id]
+            or entry.rescueLeg and entry.rescueLeg ~= "left"
+            or SC.AddonScenes and SC.AddonScenes.hasPerson(entry.id)
+            or SC.MedicalUI and SC.MedicalUI.current()
+            or SC.Factions.isHostileBetween(actor, player, player) then return false end
+        local command = SC.Commands.peekExisting(actor)
+        local care = command and command.care
+        if not care or command.recruited ~= false or command.factionId ~= group.id
+            or command.order ~= "faction_duty" or care.playerHostile
+            or care.playerFightToDeath or care.playerCeasefire then return false end
+        local body = actor:getBodyDamage()
+        local part = body and body:getBodyPart(BodyPartType.LowerLeg_L)
+        local time = part and part:getFractureTime()
+        return type(time) == "number" and time > 0 and time < math.huge
+    end
+
+    -- Do not initialize or repair a recruitment record from a menu read.
+    function Help.trial(entry)
+        if not entry or not entry.id then return false end
+        for _, group in ipairs(SC.Factions.list(false)) do
+            local recruitment = group.recruitment
+            if recruitment and recruitment.status == "trial" and recruitment.actorId == entry.id then
+                return true
+            end
+            for _, member in ipairs(group.members) do
+                if member.actorId == entry.id and member.away == "recruitment_trial" then return true end
+            end
+        end
+        return false
+    end
+
+    function Help.joined(entry, actor)
+        if not active(entry, actor) or entry.recruited ~= true or entry.factionId then return false end
+        local command = SC.Commands.peekExisting(actor)
+        local folk = command and command.folk
+        local id = type(folk) == "string" and string.match(folk, "^([^/]+)")
+        local definition = id and byId[id]
+        local group = definition and not addonBehaviors[id] and seededGroup(definition)
+        local choice = group and group.recruitment
+        if not choice or state.retired[id] ~= "recruited" or choice.status ~= "joined"
+            or choice.joinedActorId ~= entry.id or choice.actorId ~= entry.id
+            or command.recruited ~= true or command.factionId then return false end
+        local member = SC.Factions.member(group, choice.candidateKey)
+        return member ~= nil and member.departed == true and member.actorId == nil
+            and member.departedActorId == entry.id and SC.FolkIdentity.fromGroup(group, member) == folk
+    end
+
+    -- Between detach and commit there is deliberately no live affiliation.
+    -- Validate the exact pending candidate, including rollback and repair.
+    function Help.transition(entry, actor, origin, phase)
+        if not active(entry, actor) or entry.rescueLeg ~= "left" or type(origin) ~= "table"
+            or origin.actorId ~= entry.id or origin.factionRole ~= "leader" then return false end
+        local group = SC.Factions.group(origin.factionId)
+        local member, definition = garage(group, entry.id)
+        local choice = group and group.recruitment
+        if not member or member.away ~= "recruitment_trial" or member.hibernated
+            or origin.memberKey ~= member.key or origin.folk ~= definition.id
+            or not Help.seeded(group)
+            or not choice or choice.candidateKey ~= member.key or choice.actorId ~= entry.id then return false end
+        if phase == "begin" then
+            return (choice.status == "candidate" or choice.status == "trial")
+                and entry.recruited == false and entry.factionId == group.id
+                and entry.factionRole == member.role and entry.factionLeader == true
+        end
+        return (phase == "return" or phase == "complete") and choice.status == "trial"
+            and entry.recruited == true and entry.factionId == nil
+    end
+end
+
 local function backgroundAvailable(remainingBudget)
     return type(remainingBudget) ~= "function"
         or (tonumber(remainingBudget()) or 0) > 0

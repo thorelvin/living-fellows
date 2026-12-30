@@ -6304,6 +6304,8 @@ function Dialogue.ambientPulse(actor, player, snapshot, suppliedCommands, curren
         or utility.isDead(actor) or utility.isDead(player) then return false, "ambient_invalid_actor" end
     local commands = commandState(actor, suppliedCommands)
     if commands.recruited ~= true then return false, "ambient_not_recruited" end
+    if SC.ActionSupervisor and SC.ActionSupervisor.peekOwner
+        and SC.ActionSupervisor.peekOwner(actor) == "rescue" then return false, "ambient_busy" end
     snapshot = type(snapshot) == "table" and snapshot or {}
     local threatCount = tonumber(snapshot.threatCount) or #(snapshot.threats or {})
     local immediate = tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})
