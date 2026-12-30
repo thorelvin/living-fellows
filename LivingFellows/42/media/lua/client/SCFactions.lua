@@ -1639,6 +1639,12 @@ local function chooseMemberSquare(group, memberIndex, excludeEntry, offset)
         local key = type(position) == "table" and spawnPositionKey(position) or nil
         local square = key and not reserved[key]
             and U().gridSquare(position.x, position.y, position.z or 0) or nil
+        if member and member.snapshot and member.snapshot.rescueLeg then
+            if square and SC.Actor.canRestorePatient and SC.Actor.canRestorePatient(square) then
+                return square, position, "safe"
+            end
+            return nil, nil, "oddball_member_post_unavailable"
+        end
         if square and U().isClearActorSpawnSquare(square) then
             return square, position, "safe"
         end
@@ -2239,6 +2245,7 @@ local function beginNextSpawn(player)
         if not SC.FolkRescue or not SC.FolkRescue.seeded(group)
             or not SC.FolkRescue.wake(group, entry.snapshot) or member.snapshot ~= entry.snapshot
             or not square or entry.square.x ~= wake.x or entry.square.y ~= wake.y or entry.square.z ~= wake.z
+            or not SC.Actor.canRestorePatient or not SC.Actor.canRestorePatient(square)
             or U().canSee(player, square) ~= false
             or not called or not tonumber(index) or U().call(square, "isCanSee", math.floor(index)) ~= false then
             member.spawnQueued, member.waking = false, false

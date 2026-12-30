@@ -219,6 +219,26 @@ function Rescue.savePosition(record, actor)
     return nil, "no safe landing"
 end
 
+-- An obstructed landing can retain the patient's latest care and possessions
+-- in a world save. The bridge must still own this grip or its interruption.
+-- This point never authorizes a live move or release.
+function Rescue.dormantPosition(record, actor)
+    local player = getSpecificPlayer(0)
+    if not record or record ~= active(actor, player) then return nil end
+    local side = record.rescueLeg
+    if side ~= "left" and side ~= "right" then return nil end
+    local s = session
+    local linked = s ~= nil and (s.actor == actor or s.entry == record)
+    if linked then
+        if not matches(s, actor, player) then return nil end
+    elseif not SC.Actor.pendingPatientPost(actor) or SC.ActionSupervisor and SC.ActionSupervisor.peekOwner(actor) then
+        return nil
+    end
+    local time = fracture(actor, side)
+    if type(time) ~= "number" or not (time > 0 and time < math.huge) then return nil end
+    return SC.Actor.dormantPatientPost(actor, player, linked, side == "right")
+end
+
 local function idle(player, preview)
     if not player:getCharacterActions():isEmpty() or player:getTimedActionToRetrigger() then return false end
     if ISTimedActionQueue then

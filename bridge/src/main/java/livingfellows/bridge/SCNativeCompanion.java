@@ -2549,11 +2549,11 @@ public final class SCNativeCompanion extends IsoPlayer {
                 || bridgeDisabled || !SCBridge.isCompanion(this) || isDead() || getVehicle() != null
                 || !Float.isFinite(x) || !Float.isFinite(y) || z != getZ()) return false;
         IsoGridSquare tile = getCurrentSquare();
-        if (tile == null || tile.getX() != (int)Math.floor(x) || tile.getY() != (int)Math.floor(y)
-                || tile.getZ() != z || tile.HasStairs() || !tile.TreatAsSolidFloor() || tile.haveFire()
-                || !PolygonalMap2.instance.canStandAt(x, y, tile.getZ(), this, false, true)
-                || !isCompanionMovementClear(x, y, z)) return false;
-        for (var mover : tile.getMovingObjects()) if (mover != this) return false;
+        // A late obstruction must leave this hidden actor eligible for cleanup and retry.
+        // Restoring a seat never uses the escape allowance for an actor stuck in furniture.
+        if (tile == null || tile.getCell() != getCell() || tile != getSquare() || tile != getMovingSquare()
+                || tile.getMovingObjects().size() != 1 || tile.getMovingObjects().get(0) != this
+                || !SCRescueRest.canRestore(this, tile, getX(), getY(), x, y, z)) return false;
         setX(x);
         setY(y);
         setNextX(x);
@@ -2655,15 +2655,33 @@ public final class SCNativeCompanion extends IsoPlayer {
             if (!rescuePair(helper)) return null;
             SCRescueGround.Point p = linked ? rescueLink.savePost()
                     : SCRescueGround.interruptedPost(this, helper, rescueRest);
-            if (p == null || !(rescueRest.leg().getFractureTime() > 0f)) return null;
-            ArrayList<Double> xyz = new ArrayList<>(3);
-            xyz.add((double)p.x);
-            xyz.add((double)p.y);
-            xyz.add((double)p.z);
-            return xyz;
+            return rescuePostCoordinates(p);
         } catch (RuntimeException | LinkageError unavailable) {
             return null;
         }
+    }
+
+    /** A blocked position can identify a pending record on disk only. It cannot
+     * satisfy normal save readiness, release the link or move either person. */
+    public ArrayList<Double> companionDormantPost(IsoPlayer helper, boolean linked, boolean right) {
+        try {
+            if (!rescuePair(helper) || linked != (rescueLink != null) || (linked && !rescueLink.belongs(helper))
+                    || rescueRest.right != right || isDead() || helper.isDead()
+                    || getVehicle() != null || helper.getVehicle() != null) return null;
+            return rescuePostCoordinates(linked ? rescueLink.dormantPost()
+                    : SCRescueGround.interruptedDormantPost(this, helper, rescueRest));
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    private ArrayList<Double> rescuePostCoordinates(SCRescueGround.Point p) {
+        if (p == null || !(rescueRest.leg().getFractureTime() > 0f)) return null;
+        ArrayList<Double> xyz = new ArrayList<>(3);
+        xyz.add((double)p.x);
+        xyz.add((double)p.y);
+        xyz.add((double)p.z);
+        return xyz;
     }
 
     public boolean planSupportedWalk(IsoPlayer helper, float x, float y, float z) {

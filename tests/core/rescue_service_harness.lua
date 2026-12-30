@@ -155,6 +155,10 @@ SC.Actor = {
     patientPost = function(a,p,linked)
         if a == f.actor and p == f.player and f.grip == linked then return f.dry end
     end,
+    dormantPatientPost = function(a,p,linked,right)
+        f.reads = (f.reads or 0) + 1
+        if a == f.actor and p == f.player and f.grip == linked and right then return f.dormant end
+    end,
     walkPatient = function(a,p,x,y,z)
         f.plans = f.plans + 1
         f.x, f.y, f.z = x,y,z
@@ -450,6 +454,44 @@ do
     f.pending=false
     dry,why = R.savePosition(f.entry,patient)
     check(not dry and not why,"ordinary patient still uses physical position")
+end
+-- Only the matching native pair and the same registered injury may retain
+-- current inventory against a blocked landing. No live solution is implied.
+do
+    local patient,helper,lease = begin("carry")
+    f.unsafe,f.dormant = true,{ x=9.875, y=10.25, z=1 }
+    local blocked, why = R.savePosition(f.entry,patient)
+    check(not blocked and why=="no safe landing" and not f.reads, "blocked save remains strict")
+    check(R.dormantPosition(f.entry,patient)==f.dormant and f.reads==1 and S.current(patient)==lease
+        and R.linked(helper)==patient, "exact held witness without a release")
+    denied("dormant point cannot lower", "UI_SC_Rescue_Landing",R.act(patient,helper,"set_down"))
+    local forged = { actor=patient,id=f.entry.id,rescueLeg="right",recruited=true }
+    check(not R.dormantPosition(forged,patient) and not R.dormantPosition(f.entry,f.replacement),
+        "refuse replacement patient or record")
+    f.localPlayer = f.replacement
+    check(not R.dormantPosition(f.entry,patient), "refuse changed local player")
+    f.localPlayer,f.active = helper,false
+    check(not R.dormantPosition(f.entry,patient), "refuse inactive patient")
+    f.active,f.entry.rescueLeg = true,"other"
+    local leg = patient.getBodyPart
+    patient.getBodyPart = function() return patient end
+    check(not R.dormantPosition(f.entry,patient) and f.reads == 1, "refuse unknown injury side")
+    patient.getBodyPart = leg
+    f.entry.rescueLeg,patient.wound = "right",0
+    check(not R.dormantPosition(f.entry,patient), "refuse healed injury")
+    patient.wound = 18
+    assert(S.complete(lease,"superseded"))
+    check(not R.dormantPosition(f.entry,patient) and f.reads==1, "stale token cannot borrow a witness")
+    f.pending = true
+    R.release()
+    check(R.dormantPosition(f.entry,patient)==f.dormant and not f.grip, "interruption retains its own witness")
+    local work = assert(S.begin(patient,{owner="work",action="medical",priority=S.Priority.WORK,phase="approaching"}))
+    check(not R.dormantPosition(f.entry,patient) and S.current(patient)==work, "foreign owner keeps its claim")
+    assert(S.complete(work,"complete"))
+    f.localPlayer = f.replacement
+    check(not R.dormantPosition(f.entry,patient), "native post rejects a different helper after interruption")
+    f.localPlayer,f.pending = helper,false
+    check(not R.dormantPosition(f.entry,patient), "an ordinary patient has no dormant witness")
 end
 -- Do not take a grip or a route for an exhausted or overburdened helper.
 do

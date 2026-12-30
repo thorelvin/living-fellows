@@ -1053,6 +1053,7 @@ isUseless	jar
 isUsingPlayer	jar
 isValidPerSquare	vanilla-lua
 isValidSquare	jar
+isVehicleIntersecting	jar
 isVisible	jar
 isVisited	jar
 isWallTo	jar

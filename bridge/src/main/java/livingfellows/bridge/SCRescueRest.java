@@ -67,7 +67,9 @@ final class SCRescueRest {
     private boolean floor(IsoGridSquare from, float px, float py) {
         IsoGridSquare tile = from.getCell().getGridSquare((int)Math.floor(px), (int)Math.floor(py), from.getZ());
         if (tile == null || tile.getChunk() == null || tile.HasStairs() || !tile.TreatAsSolidFloor()
-                || tile.isSolid() || tile.isSolidTrans() || tile.haveFire()) return false;
+                || tile.isSolid() || tile.isSolidTrans() || tile.hasSlopedSurface() || tile.haveFire()
+                || tile.getBrokenGlass() != null || tile.getVehicleContainer() != null
+                || tile.isVehicleIntersecting() || !tile.getStaticMovingObjects().isEmpty()) return false;
         if (from != tile && (from.isBlockedTo(tile) || tile.isBlockedTo(from))) return false;
         for (var other : tile.getMovingObjects()) {
             if (other == actor || !other.isCollidable()) continue;
@@ -121,6 +123,23 @@ final class SCRescueRest {
         if (neutral == null || neutral.anim != actor.getAnimationPlayer())
             throw new IllegalStateException("lost patient skeleton");
         return new SCCarryRig(neutral);
+    }
+
+    // Late check using the same seated silhouette as an actual set-down. Only
+    // this scratch pose is oriented here. The actor's injury selects the leg later.
+    static boolean canRestore(SCNativeCompanion actor, IsoGridSquare tile,
+            float startX, float startY, float px, float py, float pz) {
+        if (tile == null || tile.getZ() != pz || tile.getChunk() == null || tile.getCell() == null
+                || tile.getX() != Math.floor(startX) || tile.getY() != Math.floor(startY)
+                || tile.getX() != Math.floor(px) || tile.getY() != Math.floor(py)
+                || tile.getCell().getGridSquare(tile.getX(), tile.getY(), tile.getZ()) != tile
+                || !tile.isSafeToSpawn()) return false;
+        int level = tile.getZ();
+        PolygonalMap2 map = PolygonalMap2.instance;
+        return map.canStandAt(startX, startY, level, actor, false, true)
+                && map.canStandAt(px, py, level, actor, false, true)
+                && !map.lineClearCollide(startX, startY, px, py, level, actor, false, true)
+                && new SCRescueRest(actor, false).chooseFacing(tile, px, py, pz);
     }
 
     boolean canSettle(SCRescueGround.Point point) {

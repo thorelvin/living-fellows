@@ -360,6 +360,7 @@ public final class SCNativeApiSignatureTest {
         rescueMethod(companion, "companionRescueSaveReady", boolean.class, player);
         rescueMethod(companion, "hasCompanionRescuePost", boolean.class);
         rescueMethod(companion, "companionRescuePost", java.util.ArrayList.class, player, boolean.class);
+        rescueMethod(companion, "companionDormantPost", java.util.ArrayList.class, player, boolean.class, boolean.class);
         rescueMethod(companion, "planSupportedWalk", boolean.class, player, float.class, float.class, float.class);
         rescueMethod(companion, "finishSupportedWalk", boolean.class, player);
         require(companion.getField("RESERVED_NON_LOCAL_PLAYER_INDEX").getInt(null) == 3,

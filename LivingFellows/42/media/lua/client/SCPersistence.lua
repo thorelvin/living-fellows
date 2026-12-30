@@ -394,7 +394,11 @@ local function wholeFloorPosition(position)
         and position.x % 1 == 0 and position.y % 1 == 0 and position.z % 1 == 0
 end
 
-local rescueData = { invalidPosition = "invalid rescue put-down position" }
+local rescueData = {
+    invalidPosition = "invalid rescue put-down position",
+    blocked = "resting position no longer clear",
+    worldSave = {},
+}
 
 function rescueData.point(point)
     return type(point) == "table" and type(point.x) == "number" and type(point.y) == "number"
@@ -448,6 +452,9 @@ function persistence.noteStablePosition(record, current)
     -- owner can identify a verified place to put them down on reload.
     if record.rescueLeg ~= nil and SC.Rescue and type(SC.Rescue.savePosition) == "function" then
         local ok, point, reason, saveOnly = pcall(SC.Rescue.savePosition, record, record.actor)
+        if ok and point == nil and reason == "no safe landing" then
+            return nil, rescueData.invalidPosition, nil, true
+        end
         if not ok or point == nil and reason ~= nil or point ~= nil and not rescueData.point(point) then
             return nil, rescueData.invalidPosition
         end
@@ -494,10 +501,18 @@ function persistence.noteStablePosition(record, current)
     return copiedPosition(position)
 end
 
-local function capturePosition(record, actor)
-    local verified, reason, climbAnchor = persistence.noteStablePosition(record)
+local function capturePosition(record, actor, options)
+    local verified, reason, climbAnchor, blocked = persistence.noteStablePosition(record)
     if verified ~= nil then return verified end
-    if reason == rescueData.invalidPosition then return nil, reason end
+    if reason == rescueData.invalidPosition then
+        -- A pending restore can wait on a witnessed seat. Health samples,
+        -- hibernation and all other captures still require a safe post now.
+        if blocked and options == rescueData.worldSave and SC.Rescue.dormantPosition then
+            local read, point = pcall(SC.Rescue.dormantPosition, record, actor)
+            if read and rescueData.point(point) then return copiedPosition(point) end
+        end
+        return nil, reason
+    end
     if reason == climbPositionReason then
         return climbAnchor, climbAnchor and "last_verified_position" or reason
     end
@@ -1907,7 +1922,7 @@ function persistence.captureRecord(record, vehicleState, options)
         or (not merchant and not persistence.isPersistentRecord(record)) then
         return nil, "actor is not a persistent living survivor"
     end
-    local position = capturePosition(record, actor)
+    local position = capturePosition(record, actor, options)
     if position == nil or position.x == nil or position.y == nil then
         return nil, "actor has no stable position"
     end
@@ -2706,7 +2721,7 @@ local function scheduledActor(job, record)
         scheduledActorVehicleOwnership(vehicleState)
     if not ownershipOk then return false, ownershipReason end
     proof.vehicleOwnership = vehicleOwnership
-    local captured, reason = persistence.captureRecord(record, vehicleState)
+    local captured, reason = persistence.captureRecord(record, vehicleState, rescueData.worldSave)
     local after, afterReason = inventoryIdentitySequence(record.actor)
     if captured ~= nil and after ~= nil and sameIdentitySequence(before, after) then
         proof.inventory = after
@@ -2862,7 +2877,7 @@ local function verifyScheduledOwnership(job)
                     .. tostring(vehicleReason or ownershipReason or "identity mismatch")
             end
             if (vehicleState ~= nil or current.rescueLeg ~= nil) and proof.captured ~= nil then
-                local position = capturePosition(current, proof.actor)
+                local position = capturePosition(current, proof.actor, rescueData.worldSave)
                 if current.rescueLeg ~= nil and (vehicleState ~= nil or not rescueData.point(position)) then
                     return false, "actor rescue position unavailable before scheduled commit: "
                         .. tostring(proof.id)
@@ -3496,7 +3511,7 @@ local function saveWorld(arrival)
             else
                 local vehicleState = SC.Vehicle ~= nil and type(SC.Vehicle.stateFor) == "function"
                     and SC.Vehicle.stateFor(record.actor) or nil
-                local captured, reason = persistence.captureRecord(record, vehicleState)
+                local captured, reason = persistence.captureRecord(record, vehicleState, rescueData.worldSave)
                 if captured ~= nil then
                     if captured.rescueLeg and not captured.recruited and not rescueData.inDocument(captured, document) then
                         return false, "resident rescue owner missing from faction export"
@@ -5427,7 +5442,7 @@ local function initializeRestoredActor(actor, input, saved, waking)
     if saved.rescueLeg ~= nil then
         local point = saved.position
         local read, placed = invoke(actor, "restoreInjuryPosition", point.x, point.y, point.z)
-        if not read or placed ~= true then return false, "resting position no longer clear" end
+        if not read or placed ~= true then return false, rescueData.blocked end
     end
     restoreFitness(actor, saved.fitnessSnapshot)
     local appearanceOk, appearanceReason = applyAppearance(actor,
@@ -5689,19 +5704,6 @@ end
 persistence._nearbyRestoreSquareForTests = nearbyRestoreSquare
 persistence._validateRecordForTests = validateRecord
 
--- Do not spill a resting patient across a wall if somebody occupies the post.
-function rescueData.free(square)
-    local utility = SC.GameplayUtil
-    if not square or not utility or type(utility.isClearActorSpawnSquare) ~= "function"
-        or not utility.isClearActorSpawnSquare(square) then return false end
-    local checked, stairs = invoke(square, "HasStairs")
-    if not checked or stairs ~= false then return false end
-    local ok, moving = invoke(square, "getMovingObjects")
-    if not ok or moving == nil then return false end
-    local read, count = invoke(moving, "size")
-    return read and count == 0
-end
-
 -- A posted recruit keeps its native actor while the player is away. When the
 -- old chunk returns, choose a freshly loaded square at the last position that
 -- passed the native health contract; the old square reference may be stale.
@@ -5719,7 +5721,9 @@ function persistence.loadedRecoverySquare(record)
     local origin = SC.GameplayUtil and SC.GameplayUtil.gridSquare(x, y, position.z) or nil
     if origin == nil then return nil, "saved_square_unloaded" end
     if record.rescueLeg ~= nil then
-        if rescueData.free(origin) then return origin, "last_verified_position" end
+        if SC.Actor and SC.Actor.canRestorePatient and SC.Actor.canRestorePatient(origin) then
+            return origin, "last_verified_position"
+        end
         return nil, "no_safe_loaded_recovery_square"
     end
     local candidate = nearbyRestoreSquare(origin)
@@ -5775,7 +5779,10 @@ local function squareFor(record)
     local squareOk, square = invoke(cell, "getGridSquare",
         math.floor(position.x), math.floor(position.y), math.floor(position.z))
     if record.rescueLeg ~= nil then
-        if squareOk and rescueData.free(square) then return square end
+        if squareOk and square then
+            if SC.Actor and SC.Actor.canRestorePatient and SC.Actor.canRestorePatient(square) then return square end
+            return nil, rescueData.blocked
+        end
         return nil
     end
     if squareOk and record.restoreCamp then
@@ -5831,6 +5838,7 @@ local transientRestoreTokens = {
     "vehicle is not loaded", "spawn_pending",
     "spawn square is unsafe, obstructed, or unloaded",
     "spawn square became unsafe, obstructed, or unloaded",
+    rescueData.blocked,
 }
 
 local function classifyRestoreFailure(reason)
@@ -5949,10 +5957,10 @@ function persistence.restorePulse(player)
                         failRestore(id, entry, result, current)
                     end
                 else
-                    local square = squareFor(entry.record)
+                    local square, reason = squareFor(entry.record)
                     if square == nil then
                         entry.nextAt = current + SC.Config.get("restoreIntervalMs")
-                        entry.reason = "saved square is not currently loaded"
+                        entry.reason = reason or "saved square is not currently loaded"
                         entry.failureClass = "transient"
                         entry.status = "waiting_environment"
                     else

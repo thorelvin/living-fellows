@@ -570,6 +570,8 @@ public final class SCNativeBridgeExposureTest {
                 + "    and patient:hasCompanionRescuePost() == false\n"
                 + "    and patient:companionRescuePost(nil, false) == nil\n"
                 + "    and patient:companionRescuePost(nil, true) == nil\n"
+                + "    and patient:companionDormantPost(nil, true, false) == nil\n"
+                + "    and patient:companionDormantPost(patient, false, true) == nil\n"
                 + "    and patient:planSupportedWalk(nil, 1, 0, 0) == false\n"
                 + "    and patient:finishSupportedWalk(nil) == false\n"
                 + "    and patient:stopCompanionRescue(nil) == true\n"
@@ -651,7 +653,7 @@ public final class SCNativeBridgeExposureTest {
         thread.getClass().getMethod("call", Object.class, Object[].class)
                 .invoke(thread, closure, (Object) new Object[0]);
         Method rawget = tableClass.getMethod("rawget", Object.class);
-        require("42.22-isocompanion-42".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
+        require("42.22-isocompanion-43".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
                 "Lua received the wrong native bridge protocol");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_RESCUE_API")),
                 "Lua rescue methods unavailable or unsafe on an unowned companion");

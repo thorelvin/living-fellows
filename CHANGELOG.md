@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.505 - Carrying someone downstairs
+
+Bridge protocol 42.22-isocompanion-43.
+
+- Keep your grip when you step straight down onto the exact top edge of a staircase. Line up before you descend.
+- If the landing becomes unsafe while you carry someone, their injuries and inventory still save. On reload they wait for the last safe spot to clear. This prevents duplicate items and injuries from broken glass.
+
 ## 0.27.504 - Help someone with a broken leg
 
 Bridge protocol 42.22-isocompanion-42.

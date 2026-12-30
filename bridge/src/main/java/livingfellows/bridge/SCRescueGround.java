@@ -217,10 +217,11 @@ final class SCRescueGround {
     }
 
     private void accept() {
+        Point previous = lastPatient;
         lastHelper = currentHelper;
         lastPatient = currentPatient;
+        rememberSeat(previous);
         reason = "ok";
-        rememberSeat();
     }
 
     // A landing can be safe to cross and still fail the game's spawn test.
@@ -231,6 +232,7 @@ final class SCRescueGround {
         final WeakReference<IsoGridSquare> tile;
         final WeakReference<Object> chunk;
         final IsoObjectType stairs;
+        boolean certified;
 
         Mark(Point p) {
             x=p.x; y=p.y; z=p.z;
@@ -239,11 +241,14 @@ final class SCRescueGround {
             stairs=p.square.HasStairs() ? p.square.getStairs() : null;
         }
 
+        boolean sameTile(IsoGridSquare s) {
+            return s != null && s == tile.get() && s.getChunk() != null && s.getChunk() == chunk.get()
+                    && s.getX() == Math.floor(x) && s.getY() == Math.floor(y) && s.getZ() == Math.floor(z)
+                    && (stairs == null ? !s.HasStairs() : s.HasStairs() && s.getStairs() == stairs);
+        }
+
         boolean matches(Point p) {
-            return p != null && p.x == x && p.y == y && p.z == z && p.square == tile.get()
-                    && p.square.getChunk() != null && p.square.getChunk() == chunk.get()
-                    && (stairs == null ? !p.square.HasStairs()
-                            : p.square.HasStairs() && p.square.getStairs() == stairs);
+            return p != null && p.x == x && p.y == y && p.z == z && sameTile(p.square);
         }
     }
 
@@ -252,7 +257,11 @@ final class SCRescueGround {
         final WeakReference<IsoWorld> world;
         final WeakReference<IsoCell> cell;
         final WeakReference<IsoPlayer> helper;
+        private final WeakReference<IsoPlayer> patient;
+        private final WeakReference<SCRescueRest> rest;
         private final Mark[] approach = new Mark[4];
+        // Five members of the same run and the open square above its top.
+        private Mark[] run;
         private Mark stopped;
 
         void remember(Point p) {
@@ -264,11 +273,32 @@ final class SCRescueGround {
             approach[0] = next;
         }
 
-        Post(SCRescueGround g) {
+        void rememberRun(IsoGridSquare[] stairs, IsoGridSquare air) {
+            IsoGridSquare top = stairs[3];
+            if (run != null && run[3].x == top.getX() && run[3].y == top.getY()
+                    && run[3].z == top.getZ()) return;
+            Mark[] marks = new Mark[6];
+            for (int i = 0; i < marks.length; ++i) {
+                IsoGridSquare s = i < stairs.length ? stairs[i] : air;
+                marks[i] = new Mark(new Point(s.getX(), s.getY(), s.getZ(), s));
+            }
+            run = marks;
+        }
+
+        boolean recordedFloor(IsoGridSquare s) {
+            if (s.HasStairs()) return false;
+            if (run != null && (run[0].sameTile(s) || run[4].sameTile(s))) return true;
+            for (Mark m : approach) if (m != null && m.sameTile(s)) return true;
+            return false;
+        }
+
+        Post(SCRescueGround g, SCRescueRest injury) {
             owner=new WeakReference<>(g.owner);
             world=new WeakReference<>(IsoWorld.instance);
             cell=new WeakReference<>(g.cell);
             helper=new WeakReference<>(g.helper);
+            patient=new WeakReference<>(g.patient);
+            rest=new WeakReference<>(injury);
         }
 
         boolean owns(IsoPlayer player) {
@@ -286,11 +316,11 @@ final class SCRescueGround {
     void beginPosts(SCRescueRest rest) {
         seat = new SCRescueRest((SCNativeCompanion) patient, rest.right);
         Post old = rest.post;
-        post = old != null && old.owns(helper) && old.stopped != null && old.stopped.matches(lastPatient)
-                ? old : new Post(this);
+        post = old != null && old.owns(helper) && old.rest.get() == rest && old.patient.get() == patient
+                && old.stopped != null && old.stopped.matches(lastPatient) ? old : new Post(this, rest);
         post.stopped = null;
         rest.post = null;
-        rememberSeat();
+        rememberSeat(null);
     }
 
     private boolean fitsPost(Point p, SCRescueRest test) {
@@ -302,12 +332,32 @@ final class SCRescueGround {
                 && test.canSettle(p);
     }
 
-    private void rememberSeat() {
+    // Certify a real flat seat once as the patient departs. A movement goal
+    // or an older position on the same tile is never evidence for this mark.
+    private void certify(Mark m, Point p) {
+        if (m == null || m.certified || !m.matches(p) || p.square == helper.getCurrentSquare()) return;
+        try {
+            IsoGridSquare q = p.square;
+            if (loaded(q) && !q.HasStairs() && m.matches(point(q, m.x, m.y, patient))
+                    && available(q, p, seat)) m.certified = true;
+        } catch (RuntimeException | LinkageError blocked) {
+            // The step succeeded. Only a possible future save is affected.
+        }
+    }
+
+    private void rememberSeat(Point previous) {
         if (post == null) return;
         try {
+            if (columnChecked) {
+                IsoGridSquare top = stairs[3];
+                post.rememberRun(stairs, tile(top.getX(), top.getY(), top.getZ()+1));
+            }
+            if (previous != null && previous.square != lastPatient.square) certify(post.approach[0], previous);
             post.remember(lastPatient);
+            if (previous == null) certify(post.approach[0], lastPatient);
         } catch (RuntimeException | LinkageError ignored) {
             // Missing a link must invalidate the proof, never undo a live step.
+            post.run = null;
             for (int i = 0; i < post.approach.length; i++) post.approach[i] = null;
         }
     }
@@ -335,7 +385,7 @@ final class SCRescueGround {
                 && air.getZ() == deferred.square.getZ()+1 && helper.getZ() == lastHelper.z
                 && helper.getX() == deferred.x && helper.getY() == deferred.y, "changed_mouth");
         currentPatient = body(patient);
-        Point top = point(deferred.square, deferred.x, deferred.y, helper);
+        Point top = point(deferred.square, deferred.x, deferred.y, helper, true);
         check(top.same(deferred) && columnChecked && stairs[3] == top.square
                 && stairs[4] == lastPatient.square, "changed_column");
         spacing(top, currentPatient);
@@ -366,6 +416,61 @@ final class SCRescueGround {
         g.currentPatient = g.body(patient);
         if (!p.stopped.matches(g.currentPatient)) return null;
         return g.readPost(p, new SCRescueRest(patient, rest.right));
+    }
+
+    // Only a fresh, private reader may tolerate a temporary obstruction.
+    // Never relax the live geometry or expose this path to a physical step.
+    private Post dormant;
+    private boolean obstructed;
+
+    Point dormantPost(SCRescueRest rest) {
+        if (pending != null || post == null || post.stopped != null) return null;
+        return dormantPost((SCNativeCompanion) patient, helper, rest, post, this);
+    }
+
+    static Point interruptedDormantPost(SCNativeCompanion patient, IsoPlayer helper, SCRescueRest rest) {
+        if (rest == null || rest.post == null || rest.post.stopped == null) return null;
+        return dormantPost(patient, helper, rest, rest.post, null);
+    }
+
+    private static Point dormantPost(SCNativeCompanion patient, IsoPlayer helper, SCRescueRest rest,
+            Post post, SCRescueGround live) {
+        try {
+            if (!post.owns(helper) || patient == null || patient != post.patient.get() || rest == null
+                    || rest != post.rest.get() || !(rest.leg().getFractureTime() > 0f)) return null;
+            SCRescueGround g = new SCRescueGround(helper, patient, post.owner.get());
+            g.dormant = post;
+            if (live != null) {
+                g.lastPatient = live.lastPatient;
+                g.lastHelper = live.lastHelper;
+                g.deferred = live.deferred;
+                g.observedAt = live.observedAt;
+                if (g.deferred != null) g.readMouth();
+                else {
+                    g.begin(true);
+                    g.verifyMotion();
+                }
+                if (!g.currentPatient.same(live.lastPatient)) return null;
+            } else {
+                g.startRead(true);
+                g.currentPatient = g.body(patient);
+                if (!post.stopped.matches(g.currentPatient)) return null;
+            }
+            return g.readPost(post, new SCRescueRest(patient, rest.right));
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    private boolean available(IsoGridSquare q, Point at, SCRescueRest test) {
+        if (!q.isSafeToSpawn() || !fitsPost(at, test)) return false;
+        check(q == currentPatient.square || q.isFree(false) && q.isFree(true), "unusable_landing");
+        traffic(q.getX()+.5f, q.getY()+.5f, at.x, at.y, q.getZ());
+        if (helper.getCurrentSquare().getZ() == q.getZ()) {
+            float dx = helper.getX()-at.x, dy = helper.getY()-at.y;
+            swept(dx, dy, dx, dy);
+        }
+        return true;
     }
 
     private Point readPost(Post p, SCRescueRest test) {
@@ -400,13 +505,14 @@ final class SCRescueGround {
                 check(stairs[0] == low && stairs[4] == high, "other_column");
             }
             newer = at;
-            if (q == front || !q.isSafeToSpawn() || !fitsPost(at, test)) continue;
-            check(q == here || q.isFree(false) && q.isFree(true), "unusable_landing");
-            traffic(q.getX()+.5f, q.getY()+.5f, m.x, m.y, q.getZ());
-            if (front.getZ() == q.getZ()) {
-                float dx = helper.getX()-m.x, dy = helper.getY()-m.y;
-                swept(dx, dy, dx, dy);
+            if (q == front) continue;
+            if (dormant != null) {
+                if (!m.certified) continue;
+                return obstructed || !q.isSafeToSpawn() || q != here && (!q.isFree(false) || !q.isFree(true))
+                        || !fitsPost(at, test) ? at : null;
             }
+            if (!available(q, at, test)) continue;
+            m.certified = true;
             return at;
         }
         check(false, "no_saved_landing");
@@ -421,9 +527,11 @@ final class SCRescueGround {
         try {
             begin(true);
             verifyMotion();
-            return currentPatient.same(lastPatient) && currentPatient.square != currentHelper.square
+            boolean ready = currentPatient.same(lastPatient) && currentPatient.square != currentHelper.square
                     && !currentPatient.square.HasStairs() && !currentHelper.square.HasStairs()
                     && currentPatient.square.isSafeToSpawn() && fitsPost(currentPatient, seat);
+            if (ready && post != null) certify(post.approach[0], currentPatient);
+            return ready;
         } catch (Refused e) {
             return false;
         } catch (RuntimeException | LinkageError e) {
@@ -479,8 +587,9 @@ final class SCRescueGround {
                     && lastHelper.square == lastPatient.square && lastHelper.z == lastPatient.z
                     && !lastHelper.square.HasStairs(), "mouth_origin");
             if (deferred != null) {
-                // No extension. Even at rest the next update needs the real tread.
                 check(tick - observedAt >= 0 && tick - observedAt <= 250_000_000L, "mouth_expired");
+            }
+            if (deferred != null && helper.getCurrentSquare() == deferred.square) {
                 observe();
                 check(columnChecked && currentHelper.square == deferred.square
                         && currentHelper.square == stairs[3] && lastHelper.square == stairs[4]
@@ -497,32 +606,46 @@ final class SCRescueGround {
 
             startRead(false);
             IsoGridSquare air = memberSquare(helper);
+            Point from = deferred == null ? lastHelper : deferred;
             float x = helper.getX(), y = helper.getY();
             check(!air.HasStairs() && air.getZ() == lastHelper.z && helper.getZ() == lastHelper.z
                     && Math.floor(x) == air.getX() && Math.floor(y) == air.getY()
-                    && helper.getLastSquare() == lastHelper.square
-                    && helper.getLastX() == lastHelper.x && helper.getLastY() == lastHelper.y,
+                    && helper.getLastSquare() == (deferred == null ? lastHelper.square : air)
+                    && helper.getLastX() == from.x && helper.getLastY() == from.y,
                     "mouth_history");
-            check(distance2(x-lastHelper.x, y-lastHelper.y) <= .06f*.06f
-                    && distance2(aimX-lastPatient.x, aimY-lastPatient.y) <= .06f*.06f,
+            float contact = deferred == null ? .06f : .12f;
+            check(distance2(x-from.x, y-from.y) <= .06f*.06f
+                    && distance2(aimX-lastPatient.x, aimY-lastPatient.y) <= contact*contact,
                     "mouth_contact");
             currentPatient = body(patient);
             check(currentPatient.same(lastPatient), "mouth_patient");
             IsoGridSquare top = tile(air.getX(), air.getY(), air.getZ()-1);
             column(top);
             check(stairs[3] == top && stairs[4] == lastHelper.square, "mouth_column");
-            Point shadow = point(top, x, y, helper);
+            Point shadow = point(top, x, y, helper, true);
+            if (deferred != null) {
+                // On the exact high edge, the next native step may still own
+                // the air tile. Its projection must now be below the edge, so
+                // this cannot repeat. Keep the first observation's deadline.
+                boolean west = top.getX() != stairs[4].getX();
+                check(top == deferred.square && continuesUpperEdge(
+                        west ? from.x : from.y, west ? top.getX() : top.getY(), from.z,
+                        top.getZ(), west ? x : y, shadow.z), "mouth_unresolved");
+            }
             central(lastHelper);
             central(currentPatient);
             central(shadow);
             check(Math.abs(helper.getZ()-shadow.z) <= HEIGHT_EPS, "mouth_drop");
             spacing(shadow, currentPatient);
-            swept(lastHelper.x-currentPatient.x, lastHelper.y-currentPatient.y,
+            swept(from.x-currentPatient.x, from.y-currentPatient.y,
                     shadow.x-currentPatient.x, shadow.y-currentPatient.y);
-            advance(lastHelper, shadow, helper);
+            advance(from, shadow, helper);
             link(shadow, currentPatient, patient);
+            if (deferred == null) {
+                if (post != null) post.rememberRun(stairs, air);
+                observedAt = tick;
+            }
             deferred = shadow;
-            observedAt = tick;
             reason = "mouth_pending";
             return true;
         } catch (Refused e) {
@@ -625,13 +748,34 @@ final class SCRescueGround {
     }
 
     private Point point(IsoGridSquare s, float x, float y, IsoPlayer actor) {
+        return point(s, x, y, actor, false);
+    }
+
+    // A ramp can reach exactly the next storey at its high edge. This
+    // describes only a projection from air during one native helper step.
+    static boolean upperEdge(float axis, int border, float height, int level) {
+        return axis == border && height == level + 1;
+    }
+
+    static boolean continuesUpperEdge(float axis, int border, float height, int level,
+            float nextAxis, float nextHeight) {
+        return upperEdge(axis, border, height, level) && nextAxis > axis && nextAxis - axis <= .06f
+                && nextHeight < height && height - nextHeight <= HEIGHT_EPS;
+    }
+
+    private Point point(IsoGridSquare s, float x, float y, IsoPlayer actor, boolean projection) {
         check(Math.abs(x) < 1_000_000f && Math.abs(y) < 1_000_000f
                 && Math.floor(x) == s.getX() && Math.floor(y) == s.getY(), "wrong_tile");
         clear(s, true);
         if (s.HasStairs()) column(s);
         int level = s.getZ();
         float height = s.getApparentZ(x - s.getX(), y - s.getY());
-        check(Math.floor(height) == level && (s.HasStairs() || height == level), "invalid_height");
+        if (Math.floor(height) != level || !s.HasStairs() && height != level) {
+            check(projection && actor == helper && columnChecked && s == stairs[3]
+                    && lastHelper.square == stairs[4] && height == lastHelper.z, "invalid_height");
+            boolean west = s.getX() != stairs[4].getX();
+            check(upperEdge(west ? x : y, west ? s.getX() : s.getY(), height, level), "invalid_height");
+        }
         check(PolygonalMap2.instance.canStandAt(x, y, level, actor, false, true), "stand_blocked");
         return new Point(x, y, height, s);
     }
@@ -651,12 +795,17 @@ final class SCRescueGround {
         var list = s.getMovingObjects();
         int h = helper.getCurrentSquare() == s ? 1 : 0;
         int a = patient.getCurrentSquare() == s ? 1 : 0;
-        check(list.size() == h+a, "occupancy_count");
+        check(list.size() == h+a || dormant != null && list.size() <= 8 && dormant.recordedFloor(s),
+                "occupancy_count");
         for (int i=0; i<list.size(); ++i) {
             Object o = list.get(i);
             if (o == helper) --h;
             else if (o == patient) --a;
-            else check(false, "other_body");
+            else {
+                check(dormant != null && list.get(i).getMovingSquare() == s && dormant.recordedFloor(s),
+                        "other_body");
+                obstructed = true;
+            }
         }
         check(h == 0 && a == 0, "identity_count");
     }
@@ -667,8 +816,12 @@ final class SCRescueGround {
         check(objects.size() <= 64 && s.getSpecialObjects().size() <= 64
                 && s.getStaticMovingObjects().isEmpty(), "clutter");
         check(floor == s.TreatAsSolidFloor() && !s.hasSlopedSurface(), "floor");
-        check(!s.isSolid() && !s.isSolidTrans() && !s.haveFire() && s.getBrokenGlass() == null
-                && s.getVehicleContainer() == null && !s.isVehicleIntersecting(), "obstacle");
+        check(!s.isSolid() && !s.isSolidTrans(), "obstacle");
+        if (s.haveFire() || s.getBrokenGlass() != null
+                || s.getVehicleContainer() != null || s.isVehicleIntersecting()) {
+            check(dormant != null && dormant.recordedFloor(s), "obstacle");
+            obstructed = true;
+        }
         for (int i=0; i<objects.size(); ++i) {
             var o = objects.get(i);
             check(o != null && !o.isMovedThumpable() && o.getContainer() == null
@@ -716,6 +869,12 @@ final class SCRescueGround {
         IsoGridSquare mouth = tile(top.getX(), top.getY(), z+1);
         clear(mouth, false);
         edge(stairs[4], mouth);
+        if (dormant != null || deferred != null) {
+            Post witness = dormant != null ? dormant : post;
+            check(witness != null && witness.run != null && witness.run[5].sameTile(mouth), "changed_mouth");
+            for (int i = 0; i < stairs.length; i++)
+                check(witness.run[i].sameTile(stairs[i]), "changed_column");
+        }
         columnChecked = true;
     }
 
@@ -797,8 +956,12 @@ final class SCRescueGround {
                     }
                     float gap = width + o.getWidth() + .005f;
                     float dx = o.getX()-x, dy = o.getY()-y;
-                    check(gap > width && gap <= 1f && nearest(dx,dy,u-x,v-y) >= gap*gap,
-                            "nearby_body");
+                    check(gap > width && gap <= 1f, "nearby_body");
+                    if (!(nearest(dx,dy,u-x,v-y) >= gap*gap)) {
+                        check(dormant != null && o.getMovingSquare() == s && dormant.recordedFloor(s),
+                                "nearby_body");
+                        obstructed = true;
+                    }
                 }
             }
         }

@@ -670,6 +670,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCVitals.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCRescue.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCOddballContract.lua'),

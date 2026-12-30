@@ -353,6 +353,10 @@ final class SCRescueLink {
         return stopped || steps.rollbackFailed() ? null : ground.linkedPost();
     }
 
+    SCRescueGround.Point dormantPost() {
+        return stopped || steps.rollbackFailed() ? null : ground.dormantPost(rest);
+    }
+
     boolean saveReady() {
         return !stopped && !ground.deferred() && ground.saveReady();
     }

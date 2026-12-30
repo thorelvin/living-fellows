@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 -- Exercise the production save, actor initialization and registry commit. Mock
--- the native body, empty inventory and floor occupancy at the spawn boundary.
+-- the native body, inventory and floor occupancy at the spawn boundary.
 local SC = LivingFellows
 local P, R, G = SC.Persistence, SC.Rescue, SC.Registry
 local id, checks = "sc-rescue-patient", 0
@@ -28,15 +28,24 @@ local function leg(name)
         if string.lower(string.sub(key, 1, 3)) == "set" then return nothing end
     end })
 end
-local occupants, blocked, stairs = {}, false, false
+local occupants, blocked, stairs, late, starts = {}, false, false, false, 0
 local square = { getX = function() return 101 end, getY = function() return 202 end,
     HasStairs = function() return stairs end,
+    TreatAsSolidFloor = function(q) return not q.hole end,
+    getBrokenGlass = function(q) return q.glass end,
+    haveFire = function(q) return q.fire == true end,
+    getVehicleContainer = function(q) return q.vehicle end,
+    isVehicleIntersecting = function(q) return q.overlap == true end,
     getZ = function() return 1 end, getMovingObjects = function() return list(occupants) end }
 local function floorAt(x,y,z) if x == 101 and y == 202 and z == 1 then return square end end
 function getCell() return { getGridSquare = function(_, x,y,z) return floorAt(x,y,z) end } end
 SC.GameplayUtil = { gridSquare = floorAt, isClearActorSpawnSquare = function() return not blocked end }
+local helper, interrupted, suspended, dormant, reads = {}, false, nil, nil, 0
+function getSpecificPlayer(slot) if slot == 0 then return helper end end
+local provider = { testOnly = true, kind = SC.Identity.providers.native }
+assert(SC.Actor._setProviderForTests(provider))
 local function patient()
-    local a = { __class = "IsoSurvivor", data = {}, setHealth = nothing }
+    local a = { __class = "IsoSurvivor", data = {}, stock = {}, setHealth = nothing }
     local left, right = leg("LowerLeg_L"), leg("LowerLeg_R")
     local body = { setInfected = nothing, setInfectionTime = nothing,
         setInfectionMortalityDuration = nothing, setOverallBodyHealth = nothing }
@@ -44,15 +53,29 @@ local function patient()
     function body:getBodyPart(key) return self[key] end
     body.LowerLeg_L, body.LowerLeg_R = left, right
     function a:getBodyDamage() return body end
-    local inventory = { getItems = function() return list({}) end }
+    local inventory = { getItems = function() return list(a.stock) end }
     function a:getInventory() return inventory end
     function a:getModData() return self.data end
     function a:getCurrentSquare() return square end
     function a:getX() return self.x or 101.625 end
     function a:getY() return self.y or 202.375 end
     function a:getZ() return 1 end
+    function a:holdCompanionInjury() return true end
+    function a:hasCompanionRescuePost() return interrupted end
+    function a:companionRescuePost(player, linked)
+        if suspended and player == helper and linked == false then
+            return list({ suspended.x, suspended.y, suspended.z })
+        end
+    end
+    function a:companionDormantPost(player, linked, isRight)
+        reads = reads + 1
+        local current = G.byId(id)
+        if current and current.actor == self and player == helper and linked == false
+            and isRight == (current.rescueLeg == "right") then return dormant end
+    end
     function a:restoreInjuryPosition(x, y, z)
         check(x == 101.625 and y == 202.375 and z == 1, "restore patient offset before registration")
+        if late then return false end
         self.x, self.y = x, y
         return true
     end
@@ -60,18 +83,13 @@ local function patient()
     function a:getVehicle() return nil end
     return a, left, right
 end
-SC.Actor = { spawn = function(at, input)
+function SC.Actor.spawn(at, input)
     check(at == square, "only the verified landing is used")
+    starts = starts + 1
     local fresh = patient()
-    assert(input.initialize(fresh, input))
+    local ready, reason = input.initialize(fresh, input)
+    if not ready then return nil, "actor initialization failed: " .. tostring(reason) end
     return fresh, assert(G.register(fresh, input))
-end }
-
-local helper, interrupted, suspended = {}, false, nil
-function getSpecificPlayer(slot) if slot == 0 then return helper end end
-SC.Actor.pendingPatientPost = function() return interrupted end
-SC.Actor.patientPost = function(actor, player, linked)
-    if G.byId(id).actor == actor and player == helper and linked == false then return suspended end
 end
 local a, _, right = patient()
 local entry = assert(G.register(a, { id = id, recruited = true, state = { order = { current = "follow" } } }))
@@ -106,6 +124,43 @@ check(landingOnly.position.x==100.375 and landingOnly.position.z==0
     "interrupted post copied only to the saved position and Stay anchor")
 suspended = nil
 check(not P.captureRecord(entry),"blocked interrupted landing cannot reuse the live cache")
+do
+    local runtime = entry.runtime
+    local original, when = runtime.lastStablePosition, runtime.lastStablePositionAt
+    dormant = list({ 101.875, 202.125, 1 })
+    check(not P.captureRecord(entry) and not P.noteStablePosition(entry) and not R.savePosition(entry, a)
+        and reads == 0, "only the world transaction can use a dormant post")
+    suspended = { x = 101, y = 202, z = 0.5 }
+    check(not P.save({}) and reads == 0, "malformed normal landing cannot ask for a dormant post")
+    suspended = nil
+    local stock = { getFullType = function() return "Base.Pencil" end,
+        getModData = function() return { tag = "transferred" } end }
+    a.stock[1] = stock
+    local written, doc = P.save({})
+    check(written and reads == 1 and doc.companions[id].inventory.roots[1].modData.tag == "transferred",
+        "immediate save uses fresh stock at the dormant post")
+    a.stock[1] = nil
+    right.time = 11.5
+    local updated, latest = P.save({})
+    local row = updated and latest.companions[id]
+    check(row and #row.inventory.roots == 0 and row.vitals.parts[2].fractureTime == 11.5
+        and row.position.x == 101.875 and row.position.y == 202.125 and row.order.current == "stay"
+        and row.order.anchor.x == row.position.x and row.order.anchor.y == row.position.y,
+        "transferred pencil absent and current injury preserved on the exact post")
+    check(runtime.lastStablePosition == original and original.x == 101.625 and runtime.lastStablePositionAt == when
+        and entry.state.order.current == "follow" and a:getX() == 101.625, "live position and order untouched")
+    provider.kind = SC.Identity.providers.test
+    check(not SC.Actor.dormantPatientPost(a, helper, false, true), "non-native provider has no dormant post")
+    provider.kind = SC.Identity.providers.native
+    for _, xyz in ipairs({ {101.5, 202.5}, {101.5, 202.5, 1, 0}, {101, 202, 0.5}, {-1, 202, 1} }) do
+        dormant = list(xyz)
+        check(not P.save({}), "invalid dormant witness refused")
+    end
+    dormant = nil
+    check(not P.save({}) and ModData.getOrCreate(SC.Identity.worldSaveKey).document.companions[id].position.x
+        == 101.875, "no witnessed point leaves the prior document intact")
+    right.time = 12.25
+end
 interrupted = false
 check(P.loadedRecoverySquare(entry) == square, "clear landing available")
 stairs = true
@@ -117,6 +172,19 @@ occupants[1] = nil
 blocked = true
 check(not P.loadedRecoverySquare(entry), "blocked post is deferred")
 blocked = false
+for _, method in ipairs({ "getBrokenGlass", "getVehicleContainer" }) do
+    local ok, absent = SC.Call.method(square, method)
+    check(ok == true and absent == nil and P.loadedRecoverySquare(entry) == square,
+        "a successful nil read means no hazard for " .. method)
+end
+for _, method in ipairs({ "TreatAsSolidFloor", "HasStairs", "getBrokenGlass", "haveFire",
+    "getVehicleContainer", "isVehicleIntersecting", "getMovingObjects" }) do
+    local read = square[method]
+    square[method] = nil
+    check(SC.Call.method(square, method) == false and not P.loadedRecoverySquare(entry),
+        "unreadable " .. method .. " refuses recovery")
+    square[method] = read
+end
 local function invalid(change, label)
     local row = assert(P.captureRecord(entry))
     change(row)
@@ -148,7 +216,7 @@ check(revived.rescueLeg == "right" and R.mobility(revived.actor) == "down"
     and revived.actor:getBodyDamage().LowerLeg_R.time == 12.25, "exact injury survives replacement")
 
 -- Save across a hand-off, after capture and before publication.
-local function staged(change)
+local function staged(change, expectFailure)
     local clock, changed = getTimestampMs, false
     getTimestampMs = function() SC_TEST_CLOCK = SC_TEST_CLOCK + 0.2 return SC_TEST_CLOCK end
     local ok, why, job = P.requestScheduledSave({})
@@ -163,6 +231,13 @@ local function staged(change)
         end
     end
     getTimestampMs = clock
+    if expectFailure then
+        check(changed and job.restartAttempts > 0 and status == "failed"
+            and string.find(tostring(document), "actor has no stable position", 1, true),
+            "a vanished dormant witness aborts publication after revalidation")
+        SC_TEST_CLOCK = SC_TEST_CLOCK + SC.Config.get("persistenceRetryDelayMs") + 101
+        return
+    end
     check(changed and status == "complete", "interleaved save completed: " .. tostring(document))
     return document.companions[id], job
 end
@@ -181,6 +256,84 @@ check(stopped.position.x==100.625 and stopped.order.anchor.x==100.625
     and stopped.position.z==0 and stopped.order.anchor.z==0
     and revived.runtime.lastStablePosition.x==101.625, "interruption at commit uses checked save-only post")
 interrupted, suspended = false, nil
+
+do
+    local runtime = revived.runtime
+    local live, when = runtime.lastStablePosition, runtime.lastStablePositionAt
+    local current = revived.actor:getBodyDamage().LowerLeg_R
+    local stock = revived.actor.stock
+    stock[1] = { getFullType = function() return "Base.Pencil" end }
+    interrupted, dormant = true, list({101.25, 202.75, 1})
+    local final, job = staged(function()
+        stock[1] = nil
+        current:setFractureTime(12)
+        current:setSplint(true, 0.5)
+        current:setSplintItem("Base.Plank")
+        dormant = list({101.625, 202.375, 1})
+    end)
+    local injury = final.vitals.parts[2]
+    check(job.actorAttempts[id] and #final.inventory.roots == 0 and injury.splint and injury.splintFactor == 0.5
+        and injury.splintItem == "Base.Plank" and injury.fractureTime == 12, "dormant recapture after transfer and care")
+    local before = reads
+    local newer = staged(function() dormant = list({101.75, 202.125, 1}) end)
+    check(reads == before + 2 and newer.position.x == 101.75 and newer.order.anchor.y == 202.125
+        and runtime.lastStablePosition == live and live.x == 101.625 and runtime.lastStablePositionAt == when,
+        "scheduled commit revalidates the exact dormant post without moving the patient")
+    local prior = ModData.getOrCreate(SC.Identity.worldSaveKey).document
+    staged(function() dormant = nil end, true)
+    check(ModData.getOrCreate(SC.Identity.worldSaveKey).document == prior,
+        "a vanished dormant witness leaves the last complete document assigned")
+    interrupted, dormant = false, nil
+    G.unregister(revived.actor)
+    SC_TEST_SET_WORLD_STORE({ document = { schema = SC.Identity.saveSchema, companions = { [id] = final } } })
+    local count = starts
+    square.glass = {}
+    assert(P.restore({}))
+    local function waiting(issue)
+        local status = P.pendingSnapshot()[id]
+        check(status and status.status == "waiting_environment" and status.attempts == 0
+            and not status.firstAttemptAt and status.failureClass == "transient" and not G.byId(id)
+            and not status.hasSpawnTicket and not status.quarantinedAt
+            and string.find(status.reason, "resting position no longer clear", 1, true), issue)
+    end
+    local function pulse()
+        SC_TEST_CLOCK = SC_TEST_CLOCK + SC.Config.get("restoreIntervalMs") + 1
+        P.restorePulse({})
+    end
+    waiting("glass blocks the first activation")
+    local savedOk, resaved = P.save({})
+    check(savedOk and resaved.companions[id].position.x == 101.625 and not resaved.factionActors[id]
+        and #resaved.companions[id].inventory.roots == 0, "blocked raw row survives immediate resave")
+    local again = staged(function() waiting("still waiting before scheduled resave") end)
+    check(again and again.vitals.parts[2].splintItem == "Base.Plank" and again.order.anchor.y == 202.375
+        and #again.inventory.roots == 0, "blocked raw row survives scheduled resave")
+    for i = 1, SC.Config.get("restoreMaximumAttempts") + 1 do
+        pulse()
+        waiting("persistent glass cannot exhaust recovery attempts")
+    end
+    square.glass = nil
+    for _, obstacle in ipairs({ "fire", "hole", "vehicle", "overlap" }) do
+        square[obstacle] = true
+        pulse()
+        waiting("refuse " .. obstacle .. " before spawning")
+        square[obstacle] = nil
+    end
+    check(starts == count, "no hidden spawn on a known hazard")
+    late = true
+    for i = 1, SC.Config.get("restoreMaximumAttempts") + 1 do
+        pulse()
+        waiting("a late resting collision remains transient")
+    end
+    check(starts == count + SC.Config.get("restoreMaximumAttempts") + 1, "late denial rechecked each interval")
+    late = false
+    count = starts
+    pulse()
+    pulse()
+    revived = G.byId(id)
+    check(revived and not P.isPending(id) and starts == count + 1 and R.mobility(revived.actor) == "assisted"
+        and revived.actor:getX() == 101.625 and revived.actor:getY() == 202.375
+        and revived.actor:getBodyDamage().LowerLeg_R.time == 12, "one exact restoration after safe clearance")
+end
 
 -- Splint support and healing come from the native lower leg.
 local legNow = revived.actor:getBodyDamage().LowerLeg_R
@@ -250,7 +403,15 @@ check(row.position.x == 101.625 and row.order.anchor.x == row.position.x
     and row.order.anchor.y == 202.375 and row.order.anchor.z == 1 and not row.recruited
     and row.order.current == "faction_duty" and row.factionId == faction and resident.data.SC_AnchorX == 75,
     "actual landing copied without rewriting duty or the live command")
+interrupted, dormant = true, list({100.5, 202.75, 0})
+local heldOk, heldDoc = P.save({})
+local held = heldOk and heldDoc.factionActors[id]
+check(held and not heldDoc.companions[id] and held.position.x == 100.5 and held.order.current == "faction_duty"
+    and held.order.anchor.y == 202.75 and held.order.anchor.z == 0 and held.rescueLeg == "left"
+    and resident.data.SC_AnchorX == 75, "dormant left patient retains only the exact resident duty")
 home.members[1].actorId = "sc-garage-visitor"
+check(not P.save({}), "mismatched resident cannot retain a dormant post")
+interrupted, dormant = false, nil
 check(not P.captureRecord(registered), "another garage resident cannot inherit the marker")
 home.members[1].actorId, home.oddball.id = id, "window_spiffo_kevin"
 check(not P.captureRecord(registered), "a different resident story cannot retain the injury")

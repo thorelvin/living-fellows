@@ -111,7 +111,11 @@ Register `lf.events.on("rescue.changed", listener)` before making an offer. Your
 
 Only the add-on that asked receives updates for that action. If one add-on suggested `assist` and another suggested `setDown`, each hears `released` for its own action. There is no history or request handle. After a missed event or reload, read `rescueStatus(id)` again. A current position can help you decide whether the pair reached a destination. Never replay a choice automatically.
 
-A lift ends on reload. If the pair were on stairs or sharing a square, the patient can return to the last clear floor position they occupied. The player may need to go back a few steps to reach them. Plan a clear place to rest before asking the player to save.
+Line up with the stairs before starting down. A sharp turn at the edge can break contact. Stop on a clear landing to put the patient down.
+
+A lift ends on reload. If the pair were on stairs or sharing a square, the patient can return to a recent safe spot they occupied on level ground. The player may need to go back a few steps. Plan a clear place to rest before asking the player to save.
+
+If a hazard blocks that spot, Living Fellows can keep the patient's current treatment and belongings on file while waiting to restore them. Allow time for the area to load. Ask the player to clear the spot and step aside. A missing status during this wait does not mean the person died. Keep their original ID and check again when the player returns.
 
 ### If the card cannot open
 

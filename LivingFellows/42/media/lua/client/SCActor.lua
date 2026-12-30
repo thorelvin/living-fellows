@@ -1881,12 +1881,43 @@ function actorService.pendingPatientPost(actor)
     return actor:hasCompanionRescuePost() == true
 end
 
-function actorService.patientPost(actor, helper, linked)
-    if not rescueProvider(actor) then return nil end
-    local xyz = actor:companionRescuePost(helper, linked)
+local function patientPoint(xyz)
     if xyz and xyz:size() == 3 then
         return { x = xyz:get(0), y = xyz:get(1), z = xyz:get(2) }
     end
+end
+
+function actorService.patientPost(actor, helper, linked)
+    if not rescueProvider(actor) then return nil end
+    return patientPoint(actor:companionRescuePost(helper, linked))
+end
+
+function actorService.dormantPatientPost(actor, helper, linked, right)
+    if not rescueProvider(actor) then return nil end
+    return patientPoint(actor:companionDormantPost(helper, linked, right))
+end
+
+-- Both save restoration and a resident waking from hibernation must wait
+-- for the exact post. Missing observations cannot certify a clear floor.
+function actorService.canRestorePatient(square)
+    local utility = SC.GameplayUtil
+    if not square or not utility or type(utility.isClearActorSpawnSquare) ~= "function" then return false end
+    local safe, clear = pcall(utility.isClearActorSpawnSquare, square)
+    if not safe or clear ~= true then return false end
+    local checked, stairs = invoke(square, "HasStairs")
+    local solid, floor = invoke(square, "TreatAsSolidFloor")
+    local seen, glass = invoke(square, "getBrokenGlass")
+    local known, fire = invoke(square, "haveFire")
+    local scanned, vehicle = invoke(square, "getVehicleContainer")
+    local tested, overlap = invoke(square, "isVehicleIntersecting")
+    if not checked or stairs ~= false or not solid or floor ~= true or not seen or glass ~= nil
+        or not known or fire ~= false or not scanned or vehicle ~= nil or not tested or overlap ~= false then
+        return false
+    end
+    local ok, moving = invoke(square, "getMovingObjects")
+    if not ok or moving == nil then return false end
+    local read, count = invoke(moving, "size")
+    return read and count == 0
 end
 
 function actorService.walkPatient(actor, helper, x, y, z)

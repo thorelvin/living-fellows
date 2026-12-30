@@ -48,6 +48,11 @@ function floor:getY() return self.y end
 function floor:getZ() return self.z end
 function floor:TreatAsSolidFloor() return true end
 function floor:HasStairs() return false end
+function floor:haveFire() return false end
+function floor:getBrokenGlass() return self.glass end
+function floor:getVehicleContainer() return nil end
+function floor:isVehicleIntersecting() return false end
+function floor:getMovingObjects() return { size = function() return 0 end } end
 function floor:isCanSee() return self.visible == true end
 function patient:emitCompanionSpeech() return true end
 function patient:getModData() return self.data end
@@ -162,6 +167,9 @@ do
     blocked = true
     check(not F._chooseMemberSquareForTests(group, 1), "wait for the exact landing")
     blocked = false
+    floor.glass = {}
+    check(not F._chooseMemberSquareForTests(group, 1), "glass on the displaced post prevents wake selection")
+    floor.glass = nil
     local q = F._chooseMemberSquareForTests(group, 1)
     check(q == floor, "use the displaced floor")
     local function pulse(t)
@@ -177,7 +185,16 @@ do
     check(not F._beginNextSpawnForTests(player) and not member.waking and starts == 0,
         "reject visibility after queuing")
     floor.visible = false
-    for t = 13, 32 do
+    for t = 13, 24 do
+        pulse(t * 1000)
+        if member.waking then break end
+    end
+    check(member.waking and starts == 0, "same patient queued again")
+    floor.glass = {}
+    check(not F._beginNextSpawnForTests(player) and not member.waking and starts == 0 and member.snapshot
+        and member.hibernated and not member.spawnFailure, "glass after queueing keeps the same sleeping patient")
+    floor.glass = nil
+    for t = 25, 44 do
         pulse(t * 1000)
         if finishes == 1 then break end
     end
