@@ -20,7 +20,7 @@ Keep registration at file load. Move world calls into `game.ready` or a later cu
 
 ## 5. A name was refused
 
-Read the field path. `addon_id_invalid` points to the ID passed to `API.addon`. `addon_id_taken` means an add-on already claimed it. A local definition name has its own rules and may already exist under your add-on. Check [add-on registration](18-reference.md#apiaddon) and [Name](18-reference.md#name). Keep display text in the label.
+Read the field path. `addon_id_invalid` points to the ID passed to `API.addon`. `addon_id_taken` means an add-on already claimed it. A local definition name has its own rules and may already exist under your add-on. Check [add-on registration](../api/reference.md#apiaddon) and [Name](../api/reference.md#name). Keep display text in the label.
 
 ## 6. A definition or text key was refused
 

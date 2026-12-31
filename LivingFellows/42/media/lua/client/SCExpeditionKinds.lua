@@ -1140,6 +1140,7 @@ Kinds.rows = {
         },
         workSafety = { phase = "wood_working" },
         plannerUI = { option = task("wood", "Wood"), site = "forestSite", area = true,
+            noForestKey = "UI_SC_Expedition_WoodNoForest",
             previewMethod = "previewWoodCollection", refreshMethod = "refreshForestPreview",
             options = "wood", start = "startWoodCollection", startUnavailable = "wood_expedition_unavailable",
             previewFlag = "woodPreviewComplete", refreshKey = "UI_SC_Expedition_WoodRefreshForest",

@@ -2908,7 +2908,7 @@
     "UI_SC_Guide_meet_title": "Meet a survivor",
     "UI_SC_Guide_meet_text": "Find another survivor. They turn up in houses and along roads.",
     "UI_SC_Guide_invite_title": "Invite them",
-    "UI_SC_Guide_invite_text": "Right-click them, choose Talk to (their name), then Invite to join.",
+    "UI_SC_Guide_invite_text": "Right-click them, choose Talk to (their name), then Ask about joining.",
     "UI_SC_Guide_care_title": "Help your injured companion",
     "UI_SC_Guide_care_text": "Right-click your companion for Medical Check or Carry. A splint lets you help them walk.",
     "UI_SC_Guide_order_title": "Give an order",

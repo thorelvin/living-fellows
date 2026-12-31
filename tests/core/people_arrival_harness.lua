@@ -135,11 +135,17 @@ SC.Actor = {
         return true
     end,
 }
+local searchStep
 SC.Navigation = {
-    findPath = function(square, destination, options)
+    beginBoundedPathSearch = function(square, destination, options)
         assert(options.nodeBudget == 192 and options.reachabilityOnly == true and options.actor == nil,
             "arrival reachability borrowed the player's door keys")
-        if not square.seen then return { square, destination } end
+        return { square = square, destination = destination, options = options }
+    end,
+    resumeBoundedPathSearch = function(job)
+        if searchStep then return searchStep(job) end
+        if not job.square.seen then return "complete", { job.square, job.destination } end
+        return "failed", nil
     end,
     request = function(actor, target)
         actor.square = target
@@ -550,6 +556,77 @@ lateRefusal("late_provider", "appear", function(ticket)
     -- Even a matching diagnostic from a different source is not an LF refusal.
     ticket.reject = "actor initialization failed: square_unsafe"
 end, "spawn_interrupted")
+
+-- A long search for a way in goes on in later frames, a few milliseconds each.
+do
+    local stamp, clockMs, calls = getTimestampMs, 5000, 0
+    -- The game asks a task if it is on only when it starts. After that the
+    -- search must switch its own task on and off.
+    local scheduler, awake = SC.Scheduler, false
+    SC.Scheduler = { setEnabled = function(name, on)
+        assert(name == "people-search")
+        awake = on
+        return true
+    end }
+    local function tick() if awake then P.searchPulse() end end
+    getTimestampMs = function() return clockMs end
+    local function slow(turns, found)
+        return function(job)
+            calls = calls + 1
+            assert(job.options.sliceBudgetMs >= 1 and job.options.sliceBudgetMs <= 8, "a slice asked for more than its time")
+            clockMs = clockMs + job.options.sliceBudgetMs
+            job.turns = (job.turns or 0) + 1
+            if job.turns < turns then return "pending" end
+            if found then return "complete", { job.square, job.destination } end
+            return "failed", nil
+        end
+    end
+
+    reset()
+    searchStep = slow(5, true)
+    local began = clockMs
+    local handle = assert(P.spawn(request(nil, "slow_way", true, "walk_in")))
+    assert(clockMs - began <= 8, "the call itself waited for the search")
+    assert(P.searching() and #tickets == 0 and P.spawnStatus(handle) == "pending", "the request waits for its search")
+    assert(select(2, P.spawn(request(nil, "slow_way", true, "walk_in"))) == "spawn_key_taken", "the key is held during the search")
+    P.pulse()
+    assert(P.searching() and #tickets == 0, "the ordinary pulse leaves the search alone")
+    for _ = 1, 4 do
+        began = clockMs
+        tick()
+        assert(clockMs - began <= 4, "one slice took too long")
+    end
+    assert(not P.searching() and #tickets == 1, "the arrival starts once the way is found")
+    assert(not awake, "the search task rests afterwards")
+    tickets[1].pending = false
+    P.pulse()
+    assert(P.spawnStatus(handle) == "spawned", "the late arrival completes")
+
+    reset()
+    searchStep, calls = slow(3, false), 0
+    handle = assert(P.spawn(request(nil, "no_way", true, "walk_in")))
+    for _ = 1, 40 do tick() end
+    assert(calls == 12 and not P.searching(), "four starts of three slices each, then it gives up: " .. calls)
+    P.pulse()
+    local state, why = P.spawnStatus(handle)
+    assert(state == "failed" and why == "square_unsafe" and #tickets == 0, "no way in fails the request")
+    assert(P.find("test.people", "no_way") == nil and P.reservedCount() == 0, "a failed search frees the key and slot")
+
+    -- The same after a clear.
+    reset()
+    searchStep = slow(3, true)
+    local begin, finished = SC.PlaceClearing.begin, SC.PlaceClearing.finished
+    SC.PlaceClearing.begin, SC.PlaceClearing.finished = function() return {} end, function() return true end
+    local cleared = request(nil, "clear_way", true, "walk_in")
+    cleared.clear = 5
+    handle = assert(P.spawn(cleared))
+    P.pulse()
+    assert(P.searching() and awake, "after a clear the search goes on in the background")
+    for _ = 1, 4 do tick() end
+    assert(not P.searching() and not awake and #tickets == 1, "the arrival starts after its clear and search")
+    SC.PlaceClearing.begin, SC.PlaceClearing.finished = begin, finished
+    searchStep, getTimestampMs, SC.Scheduler = nil, stamp, scheduler
+end
 
 -- A spawn's clear (API 1.4): the arrival waits for it, then picks its square
 -- against the cleared ground; a clear that leaves a zombie on the spot does

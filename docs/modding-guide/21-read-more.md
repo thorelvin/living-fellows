@@ -11,4 +11,4 @@ These pages cover Project Zomboid itself. Other people write and maintain them, 
 
 Many older guides are for Builds 40 and 41. Their folders and item scripts don't work in Build 42 without changes.
 
-For Living Fellows calls, use the [reference](18-reference.md) in this guide.
+For Living Fellows calls, use the [reference](../api/reference.md) in this guide.

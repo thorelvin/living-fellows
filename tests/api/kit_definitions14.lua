@@ -51,7 +51,7 @@ local function quest(handle, owner)
 end
 
 function Definitions.collect()
-    local count = { dialogue = 0, folk = 0, groups = 0, npcs = 0, scenarios = 0, quests = 0 }
+    local count = { dialogue = 0, folk = 0, groups = 0, npcs = 0, scenarios = 0, quests = 0, notes = 0 }
     for _, owner in ipairs(SC.ApiHost.ordered()) do
         local record = assert(kit.records[owner.id])
         for _, entry in ipairs(owner.dialogueDefinitions or {}) do
@@ -91,10 +91,45 @@ function Definitions.collect()
             count.scenarios = count.scenarios + 1
         end
         count.quests = count.quests + quest(record.handle, owner.id)
+        for _, entry in ipairs(owner.noteDefinitions or {}) do
+            add(owner.id, owner.id .. ":" .. entry.name, "note-title", entry.title, 80)
+            add(owner.id, owner.id .. ":" .. entry.name, "note-text", entry.text, 3000)
+            count.notes = count.notes + 1
+        end
     end
-    local total = count.dialogue + count.folk + count.groups + count.npcs + count.scenarios + count.quests
+    local total = count.dialogue + count.folk + count.groups + count.npcs + count.scenarios + count.quests + count.notes
     if total == 0 then return end
     return "ADDON_KIT_DEFINITIONS_PASS dialogue=" .. count.dialogue .. " folk=" .. count.folk
         .. " groups=" .. count.groups .. " npcs=" .. count.npcs .. " scenarios=" .. count.scenarios
-        .. " quests=" .. count.quests
+        .. " quests=" .. count.quests .. (count.notes > 0 and " notes=" .. count.notes or "")
+end
+
+local function plural(count, one, many) return count .. " " .. (count == 1 and one or many) end
+
+-- Tell the author which parts of the add-on only a played save can test.
+function Definitions.untested()
+    local lines = {}
+    local function say(owner, text) lines[#lines + 1] = "ADDON_KIT_NOT_TESTED " .. owner .. ": " .. text end
+    for _, owner in ipairs(SC.ApiHost.ordered()) do
+        local record = assert(kit.records[owner.id])
+        local talks, choices = 0, 0
+        for _, entry in ipairs(owner.dialogueDefinitions or {}) do
+            talks = talks + 1
+            for _, node in pairs(entry.nodes) do choices = choices + #node.choices end
+        end
+        if talks > 0 then
+            say(owner.id, plural(talks, "conversation", "conversations") .. " with " .. plural(choices, "choice", "choices")
+                .. ". The text was checked, but no choice was picked.")
+        end
+        local actions = 0
+        for _, observed in pairs(record.interactions) do
+            if observed.calls == 0 then actions = actions + 1 end
+        end
+        if actions > 0 then say(owner.id, plural(actions, "menu action was", "menu actions were") .. " not used.") end
+        local entries = #assert(record.handle.quests.list())
+        say(owner.id, "Notebook text written later in the story. This run saw "
+            .. plural(entries, "entry", "entries") .. ".")
+        say(owner.id, "people arriving, talking or leaving, and lines sent with people.say or player.think.")
+    end
+    return table.concat(lines, "\n")
 end

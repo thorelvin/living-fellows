@@ -1,4 +1,132 @@
-# The Notebook and story starts
+# Stories and the Notebook
+
+## A whole small story
+
+Someone arrives, the player makes a choice and the ending lasts. Most stories grow from this shape. Copy this file into [the starter](02-first-addon.md#create-two-files) to play it.
+
+Ellen walks in and asks if she should go to her sister. Right-click her, open the talk and answer. If you tell her to go, she walks off and the Notebook closes the story once she is gone. If you ask her to stay, you can invite her to join.
+
+```lua
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf, reason = API.addon {
+    id = "yourname.ellen", name = "The Long Way Home", version = "1.0", api = "1.0",
+}
+if not lf then return print("[Ellen] " .. tostring(reason)) end
+
+-- new, met, going, gone, staying or lost
+local story = assert(lf.save.data({ stage = "new" }))
+local ready = false
+
+local pages = {
+    met = "Ellen is on her way to me. I should hear what she wants.",
+    going = "I told Ellen to go and find her sister.",
+    gone = "Ellen left to find her sister. I hope she makes it.",
+    staying = "Ellen is staying. I can invite her to join me.",
+    lost = "Ellen is gone. I won't hear from her again.",
+}
+local endings = { gone = "done", staying = "done", lost = "failed" }
+
+local function writeNotebook()
+    local entry = lf.quests.get("ellen")
+    if not pages[story.stage] or (entry and entry.state ~= "open") then return end
+    lf.quests.set("ellen", {
+        title = "The long way home", text = pages[story.stage], giver = "Ellen Marsh",
+    })
+    if endings[story.stage] then lf.quests.finish("ellen", endings[story.stage]) end
+end
+
+local function mayJoin() return story.stage == "staying" end
+assert(lf.people.setCanRecruit("ellen", mayJoin))
+
+local function askHerIn()
+    local player = getSpecificPlayer(0)
+    if not player then return end
+    local request, why = lf.people.spawn {
+        key = "ellen", how = "walk_in", recruited = false, stayGameHours = 48,
+        at = { x = math.floor(player:getX()), y = math.floor(player:getY()), z = math.floor(player:getZ()) },
+        identity = { gender = "female", forename = "Ellen", surname = "Marsh" },
+        canRecruit = mayJoin,
+    }
+    if not request then print("[Ellen] " .. why) end
+end
+
+-- Read what is true now, then move the story on. This is safe to repeat.
+local function update()
+    if not ready then return end
+    local id, fate = lf.people.find("ellen")
+    if story.stage == "new" then
+        if fate or (id and lf.people.get(id)) then
+            story.stage = "met"
+        elseif not id then
+            askHerIn()
+        end
+    end
+    if fate and (story.stage == "met" or story.stage == "going") then
+        story.stage = story.stage == "going" and fate == "left" and "gone" or "lost"
+    elseif id and story.stage == "going" then
+        lf.people.leave(id)
+    end
+    writeNotebook()
+end
+assert(lf.tasks.every { name = "story", intervalMs = 30000, lane = "background", run = update })
+for _, name in ipairs({ "dialogue.closed", "person.left", "person.died" }) do
+    assert(lf.events.on(name, update))
+end
+assert(lf.events.on("spawn.finished", function(event)
+    if event.outcome == "spawned" then update() end
+end))
+assert(lf.events.on("game.ready", function()
+    ready = true
+    update()
+end))
+
+local function decide(stage)
+    return function()
+        story.stage = stage
+        writeNotebook()
+        return true
+    end
+end
+
+assert(lf.dialogue.define {
+    name = "sister", start = "ask",
+    topic = {
+        label = "Ask where she's going", under = "get_to_know",
+        available = function(id) return story.stage == "met" and id == lf.people.find("ellen") end,
+    },
+    nodes = {
+        ask = {
+            text = "My sister's two towns over. Would you go, if it was you?",
+            choices = {
+                { label = "Go. She'll be waiting.", next = "going", run = decide("going") },
+                { label = "It's too far. Stay here.", next = "staying", run = decide("staying") },
+                { label = "Let me think about it.", close = true },
+            },
+        },
+        going = {
+            text = "Then I'd better start while it's light.",
+            choices = { { label = "Take care, Ellen.", close = true } },
+        },
+        staying = {
+            text = "All right. Ask me along and I'll come.",
+            choices = { { label = "I will.", close = true } },
+        },
+    },
+})
+```
+
+- **The stage is the story.** Each choice saves a new `story.stage`. The Notebook, the menu and `mayJoin` all read it, so nothing else needs saving.
+- **`update` can run at any time.** It looks up Ellen, compares that with the stage and moves on. The same code handles a failed arrival, a reload and an event you missed. A task can run before `game.ready`, so `ready` holds it back.
+- **A refused arrival is asked again** every half minute, and so is a failed one, because `find` then returns nothing. The player may be in a locked house or on another floor, so the first tries can fail.
+- **She can't leave while she is talking.** `lf.people.leave` returns `person_busy` until the conversation closes. The closing talk calls `update`, which asks again.
+- **A finished Notebook entry stays finished.** Another `lf.quests.set` returns `quest_finished`. Keep the entry open until the ending is certain, or start a new one under another name.
+
+To recruit Ellen, right-click her, choose **Talk to Ellen**, then **Ask about joining**. A person who may join but is never invited still leaves when `stayGameHours` runs out.
+
+Next, read [The Courier](../../addons/examples/the-courier). It adds a trade, a walk and a written note to the same shape. Try your own version with the [checklist for a story](15-testing.md#play-a-small-story).
+
+## Use the Notebook
 
 Use `lf.quests.set` to write a Notebook entry when the player learns something worth remembering. Update the open entry under the same name as the next step changes. Call `lf.quests.finish(name, "done")` or use `"failed"` for a failed ending. `lf.quests.get(name)` returns `state = "dropped"` while a dropped entry is retained.
 

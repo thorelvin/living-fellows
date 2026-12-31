@@ -299,19 +299,37 @@ local function awaited(square)
     return false
 end
 
-local function locate(how, at, player)
+local function locate(at, player)
     local reachable, unavailable = within(at, player)
     if not reachable then return nil, unavailable end
     local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
     if not target then return nil, "square_unavailable" end
-    if how == "appear" then
-        if arrivalOrigin(target) and not awaited(target) and SC.SpawnSafety.checkArrival(target)
-            and (not at.inRoom or SC.PlaceBuildings.hidden(player, target)) then
-            return target, nil, { x = at.x, y = at.y, z = at.z }
-        end
-        return nil, "square_unsafe"
+    if arrivalOrigin(target) and not awaited(target) and SC.SpawnSafety.checkArrival(target)
+        and (not at.inRoom or SC.PlaceBuildings.hidden(player, target)) then
+        return target, nil, { x = at.x, y = at.y, z = at.z }
     end
-    if not SC.Navigation or not SC.Navigation.findPath then return nil, "square_unavailable" end
+    return nil, "square_unsafe"
+end
+
+-- A walk-in needs a hidden square with a way to the player. One search over
+-- blocked ground costs most of a second and up to four are needed, so a long
+-- one goes on over the next frames instead of holding up the game.
+local SEARCH_NOW_MS, SEARCH_SLICE_MS = 8, 4
+local SEARCH_NODES, SEARCH_TRIES = 192, 4
+local SEARCH_RADII = { 14, 22, 30 }
+
+-- The scheduler asks whether its task is on only at startup.
+local function wakeSearch(on)
+    if SC.Scheduler and SC.Scheduler.setEnabled then SC.Scheduler.setEnabled("people-search", on) end
+end
+
+local function beginWalk(at, player)
+    local reachable, unavailable = within(at, player)
+    if not reachable then return nil, unavailable end
+    local target = U().gridSquare(math.floor(at.x), math.floor(at.y), at.z)
+    if not target or not SC.Navigation or not SC.Navigation.beginBoundedPathSearch then
+        return nil, "square_unavailable"
+    end
     if not welcomeSquare(target) then
         for _, offset in ipairs({ {1, 0}, {-1, 0}, {0, 1}, {0, -1} }) do
             local nearby = U().gridSquare(math.floor(at.x) + offset[1],
@@ -321,25 +339,45 @@ local function locate(how, at, player)
     end
     if not welcomeSquare(target) or not SC.SpawnSafety.checkArrival(target) then return nil, "square_unsafe" end
     local tx, ty, tz = U().position(target)
-    local welcome = { x = tx, y = ty, z = tz }
+    return { at = at, target = target, welcome = { x = tx, y = ty, z = tz }, next = 0, tries = 0 }
+end
 
-    local checks = 0
-    for _, radius in ipairs({ 14, 22, 30 }) do
-        for index = 0, 7 do
-            local angle = index * math.pi / 4
-            local square = U().gridSquare(math.floor(at.x + math.cos(angle) * radius),
-                math.floor(at.y + math.sin(angle) * radius), at.z)
-            if arrivalOrigin(square) and not awaited(square) and unseen(square, player) then
-                checks = checks + 1
-                if SC.SpawnSafety.checkArrival(square) then
-                    local path = SC.Navigation.findPath(square, target, { nodeBudget = 192, reachabilityOnly = true })
-                    if type(path) == "table" and #path > 1 then return square, nil, welcome end
-                end
-                if checks >= 4 then return nil, "square_unsafe" end
-            end
+-- The next hidden, safe square to try, out from the spot.
+local function nextStart(search, player)
+    local at = search.at
+    while search.next < #SEARCH_RADII * 8 and search.tries < SEARCH_TRIES do
+        local radius = SEARCH_RADII[math.floor(search.next / 8) + 1]
+        local angle = (search.next % 8) * math.pi / 4
+        search.next = search.next + 1
+        local square = U().gridSquare(math.floor(at.x + math.cos(angle) * radius),
+            math.floor(at.y + math.sin(angle) * radius), at.z)
+        if arrivalOrigin(square) and not awaited(square) and unseen(square, player) then
+            search.tries = search.tries + 1
+            if SC.SpawnSafety.checkArrival(square) then return square end
         end
     end
-    return nil, "square_unsafe"
+end
+
+-- "found" with the square, "none", or "pending" once the time is used up.
+local function stepWalk(search, player, budgetMs)
+    local clock = type(getTimestampMs) == "function" and getTimestampMs or nil
+    local started = clock and clock()
+    local function left() return clock and budgetMs - math.max(0, clock() - started) or budgetMs end
+    while true do
+        if not search.job then
+            search.square = nextStart(search, player)
+            if not search.square then return "none" end
+            search.options = { nodeBudget = SEARCH_NODES, reachabilityOnly = true }
+            search.job = SC.Navigation.beginBoundedPathSearch(search.square, search.target, search.options)
+        end
+        search.options.sliceBudgetMs = math.max(1, left())
+        local status, path = SC.Navigation.resumeBoundedPathSearch(search.job, SEARCH_NODES)
+        if status ~= "pending" then
+            search.job = nil
+            if type(path) == "table" and #path > 1 then return "found", search.square end
+        end
+        if left() <= 0 then return "pending" end
+    end
 end
 
 local function dispatch(handle, square, profile, onFinish)
@@ -437,29 +475,71 @@ local function launch(handle, id, spec, square)
     return dispatch(handle, square, profile, completed)
 end
 
--- After a spawn's clear: the square is chosen now, against the cleared ground.
+local function abandon(handle, session, reason)
+    active[handle] = { failed = true, reason = reason, onFinish = session.spec.onFinish }
+end
+
 -- The session's slot is overwritten, never emptied and refilled, because the
 -- pulse is walking the table.
-local function arriveAfterClear(handle, request, session)
-    local spec = session.spec
-    local square, unavailable, welcome = locate(spec.how, spec.at, primary())
-    if not square then
-        active[handle] = { failed = true, reason = unavailable, onFinish = spec.onFinish }
-        return
-    end
+local function arrive(handle, request, session, square, welcome)
     if welcome and (welcome.x ~= request.at.x or welcome.y ~= request.at.y or welcome.z ~= request.at.z) then
         local candidate = copy(ledger)
         local row = candidate and candidate.requests[handle]
         if row then
             row.at = welcome
-            if not publish(candidate) then
-                active[handle] = { failed = true, reason = "spawn_interrupted", onFinish = spec.onFinish }
-                return
-            end
+            if not publish(candidate) then return abandon(handle, session, "spawn_interrupted") end
         end
     end
-    launch(handle, request.id, spec, square)
+    launch(handle, request.id, session.spec, square)
     if active[handle] == session then active[handle] = nil end
+end
+
+local function searchOn(handle, request, session, budgetMs)
+    local search = session.searching
+    local state, square = stepWalk(search, primary(), budgetMs)
+    session.square = search.square
+    if state == "none" then return abandon(handle, session, "square_unsafe") end
+    if state == "found" then
+        session.square, session.searching = nil, nil
+        arrive(handle, request, session, square, search.welcome)
+    elseif state == "pending" then
+        wakeSearch(true)
+    end
+end
+
+-- After a spawn's clear: the square is chosen now, against the cleared ground.
+local function arriveAfterClear(handle, request, session)
+    local spec = session.spec
+    if spec.how == "walk_in" then
+        local search, unavailable = beginWalk(spec.at, primary())
+        if not search then return abandon(handle, session, unavailable) end
+        session.searching = search
+        return searchOn(handle, request, session, SEARCH_NOW_MS)
+    end
+    local square, unavailable, welcome = locate(spec.at, primary())
+    if not square then return abandon(handle, session, unavailable) end
+    arrive(handle, request, session, square, welcome)
+end
+
+-- True while someone's way in is still being looked for.
+function People.searching()
+    for _, session in pairs(active) do
+        if session.searching then return true end
+    end
+    return false
+end
+
+-- One short slice of the first open search.
+function People.searchPulse()
+    if settling then return end
+    for handle, session in pairs(active) do
+        local request = ledger.requests[handle]
+        if request and session.searching and not session.busy then
+            searchOn(handle, request, session, SEARCH_SLICE_MS)
+            break
+        end
+    end
+    if not People.searching() then wakeSearch(false) end
 end
 
 function People.beginRadio(id, square, at, profile, onFinish)
@@ -582,10 +662,24 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
     end
     -- Before the square: the person who has this key may be the one standing there.
     if keyTaken(key) then return nil, "spawn_key_taken", public and "key" or nil end
-    local square, unavailable, welcome = locate(request.how, at, player)
-    if not square then return nil, unavailable, public and "at" or nil end
+    local square, unavailable, welcome, search, state
+    if request.how == "walk_in" then
+        search, unavailable = beginWalk(at, player)
+        if search then
+            state, square = stepWalk(search, player, SEARCH_NOW_MS)
+            welcome, unavailable = search.welcome, "square_unsafe"
+        end
+    else
+        square, unavailable, welcome = locate(at, player)
+    end
+    if not square and state ~= "pending" then return nil, unavailable, public and "at" or nil end
     local handle, id = stage(request.owner, request.recruited, request.how, welcome, key, nil, public, guarded)
     if not handle then return nil, id, public and id == "spawn_key_taken" and "key" or nil end
+    if state == "pending" then
+        active[handle] = { searching = search, spec = spec, square = search.square }
+        wakeSearch(true)
+        return handle
+    end
     local started, failure, setupPath, setupFailed = launch(handle, id, spec, square)
     if setupFailed then
         if public then return handle end
@@ -825,7 +919,9 @@ function People.pulse(radio)
         local request = ledger.requests[handle]
         if request and not session.busy and (request.how == "radio") == (radio == true) then
             if session.spec then
-                if not session.clearing or SC.PlaceClearing.finished(session.clearing)
+                if session.searching then
+                    -- People.searchPulse has it.
+                elseif not session.clearing or SC.PlaceClearing.finished(session.clearing)
                     or U().nowMs() - session.since > CLEAR_WAIT_MS then
                     arriveAfterClear(handle, request, session)
                 end

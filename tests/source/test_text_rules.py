@@ -64,6 +64,13 @@ LABEL_CASES = [
     ("supply-label", "修" * 17, {("ERROR", "byte_cap")}),
     ("jobs-label", "\u00a0 \u3000", {("ERROR", "empty_line")}),
     ("jobs-label", "é" * 25, {("ERROR", "byte_cap")}),
+    ("note-title", "x" * 81, {("ERROR", "byte_cap")}),
+    ("note-text", "Sam,\n\n" + " ".join(["word"] * 19), set()),
+    ("note-text", "Damn this rain.", set()),
+    ("note-text", "x" * 3001, {("ERROR", "byte_cap")}),
+    ("note-text", "Tall\tgrass.", {("ERROR", "non_printable")}),
+    ("note-title", "Two\nlines", {("ERROR", "non_printable")}),
+    ("quest-text", "Two\nlines", {("ERROR", "non_printable")}),
 ]
 
 

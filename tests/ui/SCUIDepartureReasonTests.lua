@@ -53,6 +53,14 @@ DepartureReasonTests = function()
     for _, reason in ipairs({ "NO_ENTRY_CANDIDATE", "road_plan_failed", "a_new_internal_reason" }) do
         if describe(reason) ~= "UI_SC_Expedition_CannotLeave" then wrong[#wrong + 1] = reason end
     end
+    -- Wood trips and foraging fail with the same forest reasons.
+    for reason, forage in pairs({ no_suitable_forest = "UI_SC_Expedition_ForageNoForest",
+        no_reachable_forest = "UI_SC_Expedition_ForageNoRoute" }) do
+        for kind, key in pairs({ wood = "UI_SC_Expedition_WoodNoForest", forage = forage }) do
+            local shown = describe(reason, kind)
+            if shown ~= prefix .. key then wrong[#wrong + 1] = reason .. " on a " .. kind .. " trip shows " .. shown end
+        end
+    end
     table.sort(wrong)
     assert(#wrong == 0, table.concat(wrong, "\n"))
 end

@@ -596,8 +596,8 @@ def check_modding_guide_examples(project=PROJECT):
                 raise ValueError(f"{chapter.name}: Lua example differs from its tested fixture")
         count += len(blocks)
         published.extend(blocks)
-    if count != 26 or len(standalone) != 15 or any(published.count(code) != 1 for code in standalone):
-        raise ValueError("Expected 26 tested modding guide examples, including all 15 standalone files")
+    if count != 27 or len(standalone) != 16 or any(published.count(code) != 1 for code in standalone):
+        raise ValueError("Expected 27 tested modding guide examples, including all 16 standalone files")
 
 
 def check_home_walkthrough(project=PROJECT):
@@ -658,7 +658,7 @@ def check_modding_guide_index(declarations, project=PROJECT):
         if table[2:4] != ["| I want to | API call | Chapter |", "| --- | --- | --- |"] or not rows:
             raise ValueError(f"{table[0]}: expected a call and chapter table")
         for row in filter(None, rows):
-            match = re.fullmatch(r"\| [^|]+ \| \[`([^`]+)`\]\(18-reference\.md#([^()]+)\) \| [^|]+ \|", row)
+            match = re.fullmatch(r"\| [^|]+ \| \[`([^`]+)`\]\(\.\./api/reference\.md#([^()]+)\) \| [^|]+ \|", row)
             if not match:
                 raise ValueError(f"Invalid modding guide index row: {row}")
             count += 1

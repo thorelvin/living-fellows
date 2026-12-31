@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,7 +40,7 @@ public final class AddonKahluaRunner {
     private final KahluaThread thread = new KahluaThread(platform, environment);
     private final Map<String, Map<String, Source>> searchable = new HashMap<>();
     private final Map<Path, Object> returned = new HashMap<>();
-    private final Set<Path> loading = new HashSet<>();
+    private final Set<Path> loading = new LinkedHashSet<>();
     private final Set<String> loadOrder = new HashSet<>();
     private final List<String> completed = new ArrayList<>();
 
@@ -266,8 +267,17 @@ public final class AddonKahluaRunner {
             if (source != null) return load(source);
         }
         // In a full game unsupported dependencies yield nil and warn too.
-        if (!normalized.equals(API_FILE)) System.out.println("ADDON_REQUIRE_MISSING " + name);
+        if (!normalized.equals(API_FILE)) reportMissing(name);
         return null;
+    }
+
+    /** Name the add-on file at fault. The game's own files ask for some that are not there either. */
+    private void reportMissing(String name) {
+        Path asking = null;
+        for (Path file : loading) asking = file;
+        if (asking != null && asking.startsWith(game)) return;
+        String from = asking == null ? "" : " (asked for by " + asking.getFileName() + ")";
+        System.out.println("ADDON_REQUIRE_MISSING " + name + from);
     }
 
     private Object load(Source source) {

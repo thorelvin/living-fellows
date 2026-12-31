@@ -17,7 +17,7 @@ local nudgeDue,driveAwayAt = {},nil
 local definitions = {
     {id="bridge", title="Bridge ready", text="Living Fellows isn't fully running. Open More > Support and copy the report."},
     {id="meet", title="Meet a survivor", text="Find another survivor. They turn up in houses and along roads."},
-    {id="invite", title="Invite them", text="Right-click them, choose Talk to (their name), then Invite to join."},
+    {id="invite", title="Invite them", text="Right-click them, choose Talk to (their name), then Ask about joining."},
     {id="order", title="Give an order", text="Right-click your companion: Follow, Stay or Retreat. Orders holds the rest."},
     {id="camp", title="Establish a camp", text="Right-click the ground where you want to live > Living Fellows > Establish camp here..."},
     {id="storage", title="Mark storage", text="Right-click a container inside camp > Living Fellows > Mark storage as..."},

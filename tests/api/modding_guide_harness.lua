@@ -6,7 +6,7 @@ local Host, Bus, F, U = SC.ApiHost, SC.Lifecycle, SC.TestFixture, SC.GameplayUti
 local case = assert(string.match(SC_TEST_GROUP, "^modding%-guide%-(.+)$"))
 local storage, logs, thoughts, speech, tasks = {}, {}, {}, {}, {}
 local owner = ({
-    visitor = "yourname.wade", conversation = "yourname.creek", scene = "yourname.gate",
+    visitor = "yourname.wade", story = "yourname.ellen", conversation = "yourname.creek", scene = "yourname.gate",
     escort = "yourname.escort-nora", place = "yourname.pump", trade = "yourname.bandage-trade",
     job = "yourname.corner", downtime = "yourname.whittle", household = "yourname.price-house",
     notebook = "yourname.shed-note", mark = "yourname.pen-watch", recovery = "yourname.mabel",
@@ -207,7 +207,9 @@ Host.startRuntime({
     lowestStockPriority = function() return 2 end,
     register = function(name, _, _, callback) tasks[name] = callback; return true end,
     unregister = function(name) tasks[name] = nil; return true end,
-})
+}, case == "story" and {
+    preciseNowMs = function() return SC_TEST_CLOCK end, startSystemMinuteRates = function() end,
+} or nil)
 reload(nil)
 
 
@@ -231,6 +233,69 @@ function run.visitor()
     logs = {}
     ready()
     assert(logged("[Visitor] sc-wade"), "visitor finds the same person after reload")
+end
+
+function run.story()
+    local tick = assert(tasks["addon." .. owner .. ".story"])
+    local function stage() return save().stage end
+    local function page() return SC.Quests.get(owner, "ellen") end
+    local function pick(index, line)
+        assert(SC.AddonDialogue.openTopic(owner, arrival, "sister"))
+        assert(SC.AddonDialogue.choose(assert(SC.AddonDialogue.current()).view, index))
+        if line then assert(SC.AddonDialogue.current().text[1] == line, "Ellen answers the choice") end
+    end
+    tick(SC_TEST_CLOCK, 1000)
+    assert(not request and not page(), "a task before game.ready leaves the story alone")
+    spawnRefusal = true
+    ready()
+    assert(logged("[Ellen] square_unsafe") and stage() == "new", "a refused arrival leaves the story at the start")
+    spawnRefusal = false
+    tick(SC_TEST_CLOCK, 1000)
+    assert(request and request.key == "ellen" and stage() == "new", "the task asks again after a refusal")
+    local ellen = arrive("sc-ellen")
+    tick(SC_TEST_CLOCK, 1000)
+    assert(stage() == "met" and page().state == "open", "her arrival opens the Notebook entry")
+    local topics = SC.AddonDialogue.topics(ellen.id, "menu")
+    assert(#topics == 1 and topics[1].label == "Ask where she's going", "her menu offers the talk")
+    assert(not request.canRecruit(ellen.id), "she can't join before the choice")
+    pick(3)
+    assert(stage() == "met", "thinking about it decides nothing")
+    local asked, answer = 0, nil
+    SC.PeopleStrangers.leave = function(keyOwner, id)
+        assert(keyOwner == owner and id == ellen.id)
+        asked = asked + 1
+        return answer, not answer and "person_busy" or nil
+    end
+    pick(1, "Then I'd better start while it's light.")
+    assert(stage() == "going" and #SC.AddonDialogue.topics(ellen.id, "menu") == 0, "the choice is kept and closes the topic")
+    tick(SC_TEST_CLOCK, 1000)
+    answer = true
+    tick(SC_TEST_CLOCK, 1000)
+    assert(asked == 2 and page().state == "open", "a busy refusal is asked again")
+    save()
+    reload(storage.LF_AddonsV1)
+    ready()
+    assert(stage() == "going" and asked > 2, "she is sent on her way again after a reload")
+    arrival, fate = nil, "left"
+    tick(SC_TEST_CLOCK, 1000)
+    assert(stage() == "gone" and page().state == "done", "her departure ends the story")
+    save()
+    reload(storage.LF_AddonsV1)
+    ready()
+    assert(stage() == "gone" and page().state == "done", "the ending survives a reload")
+
+    -- The other answer, and a death, in fresh worlds.
+    arrival, fate = ellen.id, nil
+    reload(nil)
+    ready()
+    assert(stage() == "met")
+    pick(2, "All right. Ask me along and I'll come.")
+    assert(stage() == "staying" and request.canRecruit(ellen.id) and page().state == "done", "she may join once she stays")
+    reload(nil)
+    ready()
+    arrival, fate = nil, "died"
+    tick(SC_TEST_CLOCK, 1000)
+    assert(stage() == "lost" and page().state == "failed", "her death ends an unanswered story")
 end
 
 function run.conversation()

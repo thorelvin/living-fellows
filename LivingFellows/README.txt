@@ -1,4 +1,4 @@
-Living Fellows 0.27.516 - release
+Living Fellows 0.27.517 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
@@ -56,7 +56,7 @@ Use one edition at a time.
 
 GETTING STARTED
 - Press Home or click LF to open the companion panel.
-- Meet a survivor: right-click them, choose Talk to (name), then Invite to join.
+- Meet a survivor: right-click them, choose Talk to (name), then Ask about joining.
   Use Orders for behavior and Squad for groups.
 - First steps on Status follows your progress. A short reminder stays beside
   the collapsed launcher. Dismiss it or change Show tips in Mod Options.

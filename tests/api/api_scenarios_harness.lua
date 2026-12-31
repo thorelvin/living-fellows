@@ -161,7 +161,10 @@ SC.Actor = {
     cancelSpawn = function() return true end,
 }
 local walked = {}
-SC.Navigation = { findPath = function(from, to) return { from, to } end }
+SC.Navigation = {
+    beginBoundedPathSearch = function(from, to) return { from, to } end,
+    resumeBoundedPathSearch = function(job) return "complete", job end,
+}
 SC.Commands = { issue = function(id, order, at)
     walked[#walked + 1] = { id = id, order = order, at = at }
     return true

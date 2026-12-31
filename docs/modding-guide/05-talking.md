@@ -5,7 +5,7 @@
 | A conversation with choices | `lf.dialogue.define`, then a Talk topic or `lf.dialogue.open` |
 | One action in a person's menu | `lf.interactions.define` |
 | One line from a person you know | `lf.people.say` |
-| A pool of lines for the same cue | `lf.voice.extend` for a [built-in topic](18-reference.md#topics), or `lf.voice.define` and `lf.voice.say` for your own |
+| A pool of lines for the same cue | `lf.voice.extend` for a [built-in topic](../api/reference.md#topics), or `lf.voice.define` and `lf.voice.say` for your own |
 | Several people speaking in turn | `lf.people.playScene` |
 | A remark a companion can tell later | `lf.companions.remember` |
 

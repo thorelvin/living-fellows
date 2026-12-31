@@ -38,6 +38,116 @@ assert(lf.events.on("spawn.finished", function(event)
 end))
 end
 
+function examples.story()
+local API = require "LivingFellowsAPI"
+if not API then return end
+local lf, reason = API.addon {
+    id = "yourname.ellen", name = "The Long Way Home", version = "1.0", api = "1.0",
+}
+if not lf then return print("[Ellen] " .. tostring(reason)) end
+
+-- new, met, going, gone, staying or lost
+local story = assert(lf.save.data({ stage = "new" }))
+local ready = false
+
+local pages = {
+    met = "Ellen is on her way to me. I should hear what she wants.",
+    going = "I told Ellen to go and find her sister.",
+    gone = "Ellen left to find her sister. I hope she makes it.",
+    staying = "Ellen is staying. I can invite her to join me.",
+    lost = "Ellen is gone. I won't hear from her again.",
+}
+local endings = { gone = "done", staying = "done", lost = "failed" }
+
+local function writeNotebook()
+    local entry = lf.quests.get("ellen")
+    if not pages[story.stage] or (entry and entry.state ~= "open") then return end
+    lf.quests.set("ellen", {
+        title = "The long way home", text = pages[story.stage], giver = "Ellen Marsh",
+    })
+    if endings[story.stage] then lf.quests.finish("ellen", endings[story.stage]) end
+end
+
+local function mayJoin() return story.stage == "staying" end
+assert(lf.people.setCanRecruit("ellen", mayJoin))
+
+local function askHerIn()
+    local player = getSpecificPlayer(0)
+    if not player then return end
+    local request, why = lf.people.spawn {
+        key = "ellen", how = "walk_in", recruited = false, stayGameHours = 48,
+        at = { x = math.floor(player:getX()), y = math.floor(player:getY()), z = math.floor(player:getZ()) },
+        identity = { gender = "female", forename = "Ellen", surname = "Marsh" },
+        canRecruit = mayJoin,
+    }
+    if not request then print("[Ellen] " .. why) end
+end
+
+-- Read what is true now, then move the story on. This is safe to repeat.
+local function update()
+    if not ready then return end
+    local id, fate = lf.people.find("ellen")
+    if story.stage == "new" then
+        if fate or (id and lf.people.get(id)) then
+            story.stage = "met"
+        elseif not id then
+            askHerIn()
+        end
+    end
+    if fate and (story.stage == "met" or story.stage == "going") then
+        story.stage = story.stage == "going" and fate == "left" and "gone" or "lost"
+    elseif id and story.stage == "going" then
+        lf.people.leave(id)
+    end
+    writeNotebook()
+end
+assert(lf.tasks.every { name = "story", intervalMs = 30000, lane = "background", run = update })
+for _, name in ipairs({ "dialogue.closed", "person.left", "person.died" }) do
+    assert(lf.events.on(name, update))
+end
+assert(lf.events.on("spawn.finished", function(event)
+    if event.outcome == "spawned" then update() end
+end))
+assert(lf.events.on("game.ready", function()
+    ready = true
+    update()
+end))
+
+local function decide(stage)
+    return function()
+        story.stage = stage
+        writeNotebook()
+        return true
+    end
+end
+
+assert(lf.dialogue.define {
+    name = "sister", start = "ask",
+    topic = {
+        label = "Ask where she's going", under = "get_to_know",
+        available = function(id) return story.stage == "met" and id == lf.people.find("ellen") end,
+    },
+    nodes = {
+        ask = {
+            text = "My sister's two towns over. Would you go, if it was you?",
+            choices = {
+                { label = "Go. She'll be waiting.", next = "going", run = decide("going") },
+                { label = "It's too far. Stay here.", next = "staying", run = decide("staying") },
+                { label = "Let me think about it.", close = true },
+            },
+        },
+        going = {
+            text = "Then I'd better start while it's light.",
+            choices = { { label = "Take care, Ellen.", close = true } },
+        },
+        staying = {
+            text = "All right. Ask me along and I'll come.",
+            choices = { { label = "I will.", close = true } },
+        },
+    },
+})
+end
+
 function examples.conversation()
 local API = require "LivingFellowsAPI"
 if not API then return end

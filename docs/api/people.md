@@ -20,6 +20,8 @@ local request, reason, field = lf.people.spawn {
 
 A request number confirms that Living Fellows accepted the arrival. Wait for `spawn.finished` or call `lf.people.spawnStatus(request)` for the outcome and the actual person ID on success. Save the request number and your story stage to recover on reload. Resolve a returning named person with `lf.people.find("relief_worker")`. A key belongs to your add-on.
 
+A `walk_in` needs a hidden square with a way to the player. On blocked ground the search takes a few seconds, so the call returns a request number and the search goes on. If there is no way in, `spawn.finished` reports `failed` with `square_unsafe`. Ask again later, when the player may have moved.
+
 You can supply an outfit, clothing, body visuals, carried items and a held weapon. The game validates the item scripts, outfit, background, personality and perk IDs when you request the person. A loaded gun uses its native magazine or tube. The `weapon.ammo` field sets the count of loose reserve rounds. Input health, needs and perks set starting condition.
 
 Use `recruited = false` for a stranger. Give them a stay in game hours and optional greetings from voice topics your add-on owns. The player can approach and Talk through the ordinary interaction. A `canRecruit` callback receives `{ person = id }` and returns true when the player can recruit them. Add-on Folk recruitment also supplies the current story `stage`. While a check is unavailable, Talk refuses recruitment.

@@ -10,7 +10,7 @@ Use `lf.downtime.define` for a quiet activity. Living Fellows chooses among avai
 
 A timed action is a job the game runs over time. Submit the native action once. Give credit or apply story effects after it finishes successfully. A cancelled action should leave the player free to try again.
 
-[Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job and downtime. [Hold the Doorway](../../addons/examples/hold-the-doorway) shows a custom order and native action. The [work records](18-reference.md#jobdefinition) list the fields you can use.
+[Perimeter Walk](../../addons/examples/perimeter-walk) shows a camp job and downtime. [Hold the Doorway](../../addons/examples/hold-the-doorway) shows a custom order and native action. The [work records](../api/reference.md#jobdefinition) list the fields you can use.
 
 ## Send a worker to one corner
 

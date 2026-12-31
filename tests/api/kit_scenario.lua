@@ -401,6 +401,7 @@ appendStatus(localized)
 appendStatus(definitions14)
 appendStatus(folkStatus)
 appendStatus(searchStatus)
+appendStatus(SC_ADDON_KIT_DEFINITIONS14.untested())
 local folkAssets = kit.folkAssets()
 if #folkAssets > 0 then appendStatus(table.concat(folkAssets, "\n")) end
 if jobs > 0 or activities > 0 then

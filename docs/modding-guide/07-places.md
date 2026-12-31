@@ -30,7 +30,7 @@ Use `lf.places.clear` for a small arrival area. Clearing is best effort. Living 
 
 Use `lf.places.protect` to lock and strengthen eligible doors and windows in a loaded building. Protection can release as the player gets close. With room protection, doors to the room can stay locked until the player approaches them. Read `lf.places.protectStatus` and call `lf.places.release` when the story no longer needs the hold.
 
-An active protection can survive reload. See the [place calls](18-reference.md#lfplaceswatch) and the [timing table](../api/timing.md#actions-that-take-time).
+An active protection can survive reload. See the [place calls](../api/reference.md#lfplaceswatch) and the [timing table](../api/timing.md#actions-that-take-time).
 
 ## Mark the first visit to a place
 

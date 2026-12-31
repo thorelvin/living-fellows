@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.517 - Clearer help for players and authors
+
+Bridge protocol 42.22-isocompanion-45.
+
+- The tip about inviting someone now names the right button: **Ask about joining**.
+- If a wood trip can't find a forest, you are told to choose a logging area on the map. Before, you got the text for foraging.
+- When someone from an add-on couldn't find a way to walk in to you, the game could freeze for about three seconds. It now keeps looking in the background.
+- After you die, **Quit game** in The Handover now shows its question in front. Before, it opened behind the window and you couldn't answer it.
+- For add-on authors: the guide has a complete small story to copy, and says what a stranger does when arriving, joining and leaving. The author kit now lists what it could not test, checks the text of written notes, and only reports missing files that your own add-on asks for.
+
 ## 0.27.516 - More for add-on authors
 
 Bridge protocol 42.22-isocompanion-45.

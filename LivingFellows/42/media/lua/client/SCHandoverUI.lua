@@ -46,9 +46,7 @@ function Panel:createChildren()
     self.exitButton=button(self,20,502-shift,(w-50)/2,'Exit to menu',function()
         ISPostDeathUI.onExit(lastDeath or self)
     end)
-    self.quitButton=button(self,30+(w-50)/2,502-shift,(w-50)/2,'Quit game',function()
-        ISPostDeathUI.onQuitToDesktop(lastDeath or self)
-    end)
+    self.quitButton=button(self,30+(w-50)/2,502-shift,(w-50)/2,'Quit game',function() UI.quit(self) end)
     self:refresh()
 end
 function Panel:onGainJoypadFocus(joypad)
@@ -98,6 +96,14 @@ function Panel:prerender()
     local message=SC.Handover.error() or (not choosing and 'Finishing Handover. The world is paused.' or 'The world is paused while you choose. Camp danger remains when play resumes.')
     self:drawText(message:sub(1,100),20,440-shift,.86,.78,.59,1,UIFont.Small)
     if JoypadState and JoypadState.players[1] then self:drawText('On takeover: D-pad left/right chooses a companion. A selects; B goes back.',20,self.height-22,.7,.74,.69,1,UIFont.Small) end
+end
+-- This window stays on top, so the game's question has to as well. Otherwise it
+-- opens behind and nobody can answer it.
+function UI.quit(panel)
+    local owner=lastDeath or panel
+    ISPostDeathUI.onQuitToDesktop(owner)
+    local question=owner.quitToDesktopDialog
+    if question then question:setAlwaysOnTop(true);question:bringToTop() end
 end
 function UI.close()
     if window then

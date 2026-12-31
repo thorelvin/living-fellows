@@ -576,7 +576,13 @@ local function trapOptions(draft)
         vehicleSqlId = drive and draft.vehicleSqlId or nil }
 end
 
-local function woodReason(reason, knownOnly)
+-- Trips share the forest search and its reasons. One that can go to a logging
+-- area on the map instead has its own text for these.
+local FOREST_REASONS = { no_suitable_forest = true, no_reachable_forest = true }
+
+local function woodReason(reason, knownOnly, kind)
+    local policy = FOREST_REASONS[reason] and kind and Kinds.plannerPolicy(kind)
+    if policy and policy.noForestKey then return tr(policy.noForestKey) end
     if type(reason)=="string" and reason:match("^fuel_") and SC.ExpeditionFuel then
         local message = SC.ExpeditionFuel.reason(reason)
         if not knownOnly or message ~= reason then return message end
@@ -589,8 +595,6 @@ local function woodReason(reason, knownOnly)
         forest_scan_pending = "UI_SC_Expedition_WoodFindingForest",
         forest_not_found = "UI_SC_Expedition_WoodNoForest",
         forest_unavailable = "UI_SC_Expedition_WoodNoForest",
-        no_suitable_forest = "UI_SC_Expedition_WoodNoForest",
-        no_reachable_forest = "UI_SC_Expedition_WoodNoForest",
         wood_forest_too_far_from_road = "UI_SC_Expedition_WoodForestRoadAccess",
         forage_unavailable = "UI_SC_Expedition_Unavailable",
         no_suitable_forest = "UI_SC_Expedition_ForageNoForest",
@@ -673,7 +677,7 @@ local function woodReason(reason, knownOnly)
     if not knownOnly then return tostring(reason or "") end
 end
 
-function Planner.departureFailure(reason)
+function Planner.departureFailure(reason, kind)
     local keys = {
         repeat_squad_changed = "UI_SC_Expedition_RepeatCrewChanged",
         squad_empty = "UI_SC_Expedition_NoMembers",
@@ -736,7 +740,7 @@ function Planner.departureFailure(reason)
     elseif keys[reason] then message = tr(keys[reason])
     elseif type(reason) == "string" then
         if reason:match("^map_") and SC.ExpeditionMap then message = SC.ExpeditionMap.reason(reason, true) end
-        message = message or woodReason(reason, true)
+        message = message or woodReason(reason, true, kind)
     end
     if message then return tr("UI_SC_Expedition_CannotLeaveReason", message) end
     return tr("UI_SC_Expedition_CannotLeave")
@@ -1847,7 +1851,8 @@ function Planner.pulseLaunch(_, budgetMs)
     if advanced and not ready then return true, nil, true end
     if not advanced or reason then
         Planner.cancelLaunch(detail)
-        launch.finish(detail, false, launch.review and Planner.departureFailure(advanced and reason)
+        launch.finish(detail, false, launch.review
+            and Planner.departureFailure(advanced and reason, launch.draft and launch.draft.kind)
             or advanced and reason or nil)
         return
     end
@@ -2444,7 +2449,7 @@ local function buildDestination(detail, panel, y, draft)
     if policy.scanningKey then
         local site = draft[policy.site]
         local status = site and site.label
-            or draft[policy.previewFlag] and woodReason(draft.previewError)
+            or draft[policy.previewFlag] and woodReason(draft.previewError, nil, draft.kind)
             or tr(policy.scanningKey)
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", status)
         return addButton(detail, panel, y, policy.refreshKey, "refresh")
@@ -2473,7 +2478,7 @@ local function buildDestination(detail, panel, y, draft)
         local site = draft.forestSite or draft.fuelSite
         if site or draft.previewError then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                site and site.label or woodReason(draft.previewError))
+                site and site.label or woodReason(draft.previewError, nil, draft.kind))
         end
         y = addButton(detail, panel, y, policy.refreshKey, "refresh")
     end
@@ -2883,7 +2888,7 @@ function Planner.build(detail, panel)
                 or reason == "fuel_station_scan_pending" or reason == "DATA_NOT_READY"
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 checking and (woodReason(reason, true) or tr("UI_SC_Expedition_CheckingRoute"))
-                or Planner.departureFailure(reason))
+                or Planner.departureFailure(reason, draft.kind))
         end
         if draft.repeatTripId then
             for _, row in ipairs(draft.repeatReadiness or {}) do

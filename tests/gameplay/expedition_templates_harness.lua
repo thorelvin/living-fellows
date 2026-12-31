@@ -9,6 +9,7 @@ local additions = {
     ["expedition.1.integration"] = { floorCargo = false },
     ["expedition.2.integration"] = { rotateReceipts = true, floorCargo = true },
     ["expedition.2.plannerUI"] = { fillPacks = true },
+    ["expedition.6.plannerUI"] = { noForestKey = "UI_SC_Expedition_WoodNoForest" },
     ["expedition.3.integration"] = { rotateReceipts = true, floorCargo = true }, -- Fishing shares Search's policy.
     ["expedition.4.integration"] = { floorCargo = true },
     ["expedition.5.integration"] = { floorCargo = false },

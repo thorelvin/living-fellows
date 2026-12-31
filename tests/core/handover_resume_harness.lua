@@ -51,4 +51,17 @@ SCBridge.resumeHandoverBeforeLoad=function(...)
 end
 assert(MainScreen.continueLatestSaveAux()=='continued' and continued==4,
     'stable callers must still load with the original no-argument bridge')
+
+-- Quit game asks first, and the question must be above this always-on-top window.
+do
+    local calls,panel={},{}
+    local question={setAlwaysOnTop=function(_,on) assert(on==true);calls[#calls+1]='top' end,
+        bringToTop=function() calls[#calls+1]='front' end}
+    ISPostDeathUI={onQuitToDesktop=function(owner) assert(owner==panel);owner.quitToDesktopDialog=question end}
+    SC.HandoverUI.quit(panel)
+    assert(calls[1]=='top' and calls[2]=='front','the quit question opens behind The Handover')
+    -- The game asks nothing while its main menu is open.
+    ISPostDeathUI.onQuitToDesktop=function() end
+    SC.HandoverUI.quit({})
+end
 print('HANDOVER_RESUME_CONTINUE_PASS accepts booleans and rejects silent or thrown native errors')

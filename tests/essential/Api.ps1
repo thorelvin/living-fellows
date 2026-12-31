@@ -315,6 +315,23 @@ foreach ($name in $guideCases.Keys) {
     }
 }
 
+# The kit names the add-on file behind a missing require and says what it could not play.
+$output = @(& $kit -AddonRoot (Join-Path $guideFixtures 'missing-files') -GameRoot $GameRoot)
+if ($LASTEXITCODE -ne 0) { throw 'The missing-files fixture failed the author kit.' }
+$from = '(asked for by LFMissingFilesFixture.lua)'
+foreach ($expected in @(
+    "ADDON_REQUIRE_MISSING LFNoSuchFile $from",
+    'ADDON_KIT_DEFINITIONS_PASS dialogue=0 folk=0 groups=0 npcs=0 scenarios=0 quests=0 notes=1'
+)) {
+    # Once on installation and once on return.
+    if (@($output -ceq $expected).Count -ne 2) { throw "Expected on installation and return: $expected" }
+}
+if (@($output -cmatch '^ADDON_REQUIRE_').Count -ne 2) { throw 'The kit reported a file the add-on did not ask for.' }
+if (@($output -cmatch '^ADDON_KIT_NOT_TESTED fixture\.missing-files: ').Count -ne 2) {
+    throw 'The kit did not say what only a played save can test.'
+}
+Write-Output 'API_KIT_PLAIN_REPORT_PASS'
+
 $outputPath = [IO.Path]::GetTempFileName()
 $errorPath = [IO.Path]::GetTempFileName()
 try {

@@ -17,7 +17,7 @@ LABEL_BYTES = 48
 LABELS = frozenset({"folk-menu", "folk-name", "jobs-label", "downtime-label", "supply-label",
                     "orders-label", "interactions-label", "dialogue-topic", "group-label", "scenario-label"})
 TEXT_LIMITS = {"scenario-description": 400, "scenario-outfit": 120, "quest-title": 64, "quest-text": 400,
-               "quest-giver": 96, "quest-place": 96, "quest-step": 120}
+               "quest-giver": 96, "quest-place": 96, "quest-step": 120, "note-title": 80, "note-text": 3000}
 BLANK_SPACES = frozenset({0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000})
 WARN_WORD_COUNT = 18
 FAIL_WORDS = frozenset({
@@ -145,7 +145,8 @@ def check_shape(row: VoiceLine, value: str, label: str) -> list[Finding]:
     codes = tuple(map(ord, value))
     if all(code in BLANK_SPACES for code in codes):
         findings.append(Finding("ERROR", "empty_line", label, f"{text_kind} is empty"))
-    if any(code < 32 or 127 <= code <= 159 or code in {0x2028, 0x2029}
+    # A written note is the one text with line breaks.
+    if any((code < 32 and not (code == 10 and row.voice == "note-text")) or 127 <= code <= 159 or code in {0x2028, 0x2029}
             or 0xD800 <= code <= 0xDFFF for code in codes):
         findings.append(Finding("ERROR", "non_printable", label, f"{text_kind} must contain only printable text"))
     elif (size := len(value.encode("utf-8"))) > maximum:
@@ -172,7 +173,8 @@ def check_text(lines: Iterable[VoiceLine], plain_text_language: str = "EN") -> l
                 swears.add("christ")
             if swears and clean:
                 add("ERROR", "swear_in_twin", ", ".join(sorted(swears)))
-            if swears and not clean and not row.clean:
+            # The API gives a note no second, clean version to ask for.
+            if swears and not clean and not row.clean and not row.voice.startswith("note-"):
                 add("ERROR", "missing_clean_twin", ", ".join(sorted(swears)))
             if forbidden := tokens & FAIL_WORDS:
                 add("ERROR", "game_term", ", ".join(sorted(forbidden)))
@@ -182,7 +184,7 @@ def check_text(lines: Iterable[VoiceLine], plain_text_language: str = "EN") -> l
             if era:
                 add("ERROR", "post_july_1993", era.group())
             word_count = len(value.split())
-            if word_count > WARN_WORD_COUNT:
+            if word_count > WARN_WORD_COUNT and row.voice != "note-text":
                 add("WARN", "word_count", f"{word_count} words exceeds {WARN_WORD_COUNT}")
     return findings
 

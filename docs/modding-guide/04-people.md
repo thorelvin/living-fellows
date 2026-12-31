@@ -14,6 +14,13 @@ Use `lf.people.spawn` for a stranger your add-on requests while the game is runn
 
 Start with one person and decide how the player can leave the meeting. Then decide whether the person can join. Use [Bringing people into Living Fellows](../api/people.md), [Strange Folk](../api/strange-folk.md) and [Placed Folk](../api/placed-people.md) for the three sets of options.
 
+## What to expect from a stranger
+
+- **Arriving.** With `walk_in`, `spawned` means the person is in the world but out of sight. They still have to walk to you. With `appear`, they are at the spot you chose.
+- **Joining.** The player right-clicks them, chooses **Talk to** and their name, then **Ask about joining**. Your `canRecruit` check decides if they accept.
+- **Leaving.** After `lf.people.leave`, they walk away from the player. They are gone once nobody has seen them for a moment, and then `lf.people.find` returns `"left"`. In open ground they can stop at a distance and stay in view. They are gone as soon as the player looks away or walks off.
+- **Staying too long.** When `stayGameHours` runs out they leave the same way, even if they could have joined. An escort or a walk you started finishes first.
+
 ## Bring in a visitor
 
 Write the person's name and any lines they say using the [writing rules](../api/style.md).
@@ -54,4 +61,4 @@ assert(lf.events.on("spawn.finished", function(event)
 end))
 ```
 
-Change Wade's name and how long he stays first. In a safe area he can walk in near you. The console shows his person ID on arrival or the reason an accepted request failed. On reload the example reads the named record or request status. It makes one accepted request per world.
+Change Wade's name and how long he stays first. In a safe area he can walk in near you. The console shows his person ID on arrival or the reason an accepted request failed. On reload the example reads the named record or request status. It makes one accepted request per world, even if that arrival fails. To try again after a failure, use the pattern in [A whole small story](11-stories.md#a-whole-small-story).

@@ -1398,6 +1398,15 @@ local function registerTasks()
                 if SC.BuildingControls then guard("building-controls", nil, SC.BuildingControls.pulse, budget) end
                 return true
             end },
+        -- An arrival's search for a way in: a slice each frame, only while one runs.
+        { name = "people-search", intervalMs = 16, priority = 21, lane = "background", fixedInterval = true,
+            maxDelayMs = 100, enabled = function()
+                return SC.People ~= nil and SC.People.searching ~= nil and SC.People.searching()
+            end, run = function()
+                -- Its own few milliseconds: what the lane has left would stretch a search to minutes.
+                SC.Diagnostics.guard("people", nil, SC.People.searchPulse)
+                return true
+            end },
         { name = "place-watches", intervalMs = 1000, priority = 21, lane = "background",
             fixedInterval = true, continuations = true, enabled = function()
                 return SC.Places ~= nil and SC.Places.watchCount() > 0

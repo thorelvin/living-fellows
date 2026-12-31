@@ -4,7 +4,7 @@ Start with the author kit, which checks structure and registration without start
 
 ## Run the kit
 
-Open PowerShell in the Living Fellows checkout. The kit needs the installed game, Python 3.10 or later as `python.exe` on your path, and a JDK to compile its test driver. For Build 42.23.0 use JDK 25. If the kit cannot find it, set `SC_TEST_JAVA_HOME` to the JDK folder.
+Download or clone the [Living Fellows source](https://github.com/thorelvin/living-fellows) and open PowerShell in that folder. The Workshop copy does not include the kit. The kit needs the installed game, Python 3.10 or later as `python.exe` on your path, and a JDK to compile its test driver. For Build 42.23.0 use JDK 25. If the kit cannot find it, set `SC_TEST_JAVA_HOME` to the JDK folder.
 
 Point `-AddonRoot` at the folder containing `42/mod.info`. This command checks the Lua starter. Use your own folder to check Companion Log.
 
@@ -13,6 +13,27 @@ Point `-AddonRoot` at the folder containing `42/mod.info`. This command checks t
 ```
 
 The kit checks layout, definitions, authored text and loading through install, removal and return. If your game is in a different Steam library, pass its folder with `-GameRoot`. Read the printed reason and field path if a check fails. The kit uses Kahlua, the Lua runtime shipped with Project Zomboid.
+
+### Read the result
+
+`ADDON_TEST_PASS` means your files load, your definitions are accepted and the checked text follows the rules. It does not mean the story works. No one arrives and nobody clicks.
+
+Lines starting with `ADDON_KIT_NOT_TESTED` list what is left for you to play. They are reminders, not errors.
+
+| Line | What to do |
+| --- | --- |
+| `ADDON_REQUIRE_MISSING` | Your file asks for a Lua file that isn't there. Check the spelling, or the mod it comes from. |
+| An error inside one of the game's own files | Your file asks for a game file that needs a running game. Ask for it later, inside the function that uses it, and test that part in the game. |
+| `VOICE_TEXT_FAIL` | A line breaks a writing rule. The line above it names the text. |
+
+### Play a small story
+
+1. Start a disposable save. Wait for the person to arrive and read the Notebook.
+2. Save and reopen before you answer.
+3. Pick the first answer. Save and reopen at once, before the person has left.
+4. Play on to the ending. Reopen once more and check that it stayed.
+5. Do the same for the other answer in a second save.
+6. In a third save, let the person die or leave before you answer.
 
 The optional **Check exported add-on** step uses the author kit without opening a save. It cannot tell whether a household fits. Keep that answer unknown until you can [check the loaded building](10-groups.md#check-a-house-before-assigning-it). Try the exported files with the editor off, then reload the world and check that the same family is still there.
 

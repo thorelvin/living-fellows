@@ -151,10 +151,12 @@ def page(title, content, chapters, navigation=""):
 def build(output, source_ref):
     chapters = sorted(HERE.glob("[0-9][0-9]-*.md"))
     pages = {}
+    included = {}
     for path in chapters:
         markdown = path.read_text(encoding="utf-8").strip()
         if include := re.search(r"\n!include (\.\./api/[\w-]+\.md)$", markdown):
             source = (path.parent / include[1]).read_text(encoding="utf-8")
+            included[(path.parent / include[1]).resolve()] = path
             title_line = re.search(r"^# .+\n", source, re.M)
             if not title_line:
                 raise ValueError(f"{include[1]}: expected a document title")
@@ -186,6 +188,9 @@ def build(output, source_ref):
         if parts.scheme or parts.netloc or parts.query:
             raise ValueError(f"{path.name}: unsupported link {href}")
         target = (path.parent / parts.path).resolve() if parts.path else path
+        # A chapter that prints an API page stands in for it, except in its own link to the source.
+        if included.get(target, path) != path:
+            target = included[target]
         if not target.is_relative_to(ROOT) or not target.exists():
             raise ValueError(f"{path.name}: missing link target {href}")
         if parts.fragment:
