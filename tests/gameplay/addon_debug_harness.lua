@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 author tools (0.27.477): the debug menu's actions (SCAddonDebug)
+-- Add-on API author tools (0.27.477): the debug menu's actions (SCAddonDebug)
 -- on the real Folk registry (SCOddballs), factions (SCFactions), add-on
 -- groups (SCAddonGroups), placed homes (SCPlacedSites) and people events
 -- (SCPeopleStrangers). The world is a stand-in: loaded squares, five houses

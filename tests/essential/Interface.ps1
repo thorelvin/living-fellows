@@ -1213,6 +1213,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCMedicalUITests.lua')) }
 @{ Name = 'scinteraction-visuals-and-planner'; Extended = $true; Files = @(
     (Join-Path $UI 'SCBaseVisualsFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseVisuals.lua'),
     (Join-Path $UI 'SCBaseVisualsTests.lua'),
@@ -1241,6 +1242,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCInteractionTests.lua')) }
 @{ Name = 'scbase-visuals-redraw'; Extended = $true; Files = @(
     (Join-Path $UI 'SCBaseVisualsFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseVisuals.lua'),
     (Join-Path $UI 'SCBaseVisualsRedrawTests.lua')) }

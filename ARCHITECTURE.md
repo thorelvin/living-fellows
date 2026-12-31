@@ -106,7 +106,7 @@ companion IDs. `LF_AddonsV1` is separate from the Living Fellows save document.
 Save callbacks run after Living Fellows commits, and saved sections remain when
 their add-ons are absent. Since 0.27.450 the store also keeps `seen`: up to 256
 add-on IDs that have reached `game.ready` in the save, oldest first. It backs
-API 1.4's first-load flag. A loaded add-on's ID is never dropped, and an
+the add-on API's first-load flag. A loaded add-on's ID is never dropped, and an
 unreadable list is kept unchanged and reports no first load.
 
 Since 0.27.451, companion trust and bond changes reach add-ons as
@@ -117,7 +117,7 @@ roll back, so `issueOne` holds that actor's reports and reports once after the
 commit. Add-on trust and bond changes spend a per-companion daily budget kept
 in `record.addonAdjustments`.
 
-Since 0.27.453, `SCCompanionExchange` runs API 1.4's item exchange on top of
+Since 0.27.453, `SCCompanionExchange` runs the add-on API's item exchange on top of
 `Trade.exchangeCompanion`, and keeps the receipts in the world document
 section `companionExchange`. A receipt is scoped to its add-on and records the
 companion and the sorted request. A refusal before anything moves uses no
@@ -129,7 +129,7 @@ quarantined and blocks every exchange until a readable one loads. Its
 `audience = "owner"` makes the sender pass `{ owner }`, which `SCApiEvents`
 uses to queue the payload for that add-on alone.
 
-Since 0.27.454, `SCCompanionControl` gives API 1.4 add-ons LF's own entry
+Since 0.27.454, `SCCompanionControl` gives add-ons LF's own entry
 points into a companion: `order` issues follow, stay, guard or regroup through
 `Commands.issue`; `emote` plays one of the 23 stock emotes through
 `Relationship.playEmote` when the person stands still and no danger is near;
@@ -159,7 +159,7 @@ came in that same second, as a single move does. `stopMove` ends the add-on's
 own active move at once: it gives Stay if the move is still the order, and
 the callback runs before the call returns.
 
-Since 0.27.456, `SCPlaces` gives API 1.4 add-ons watched spots and place
+Since 0.27.456, `SCPlaces` gives add-ons watched spots and place
 words. A watch is a circle (1 to 100 m, measured from the middle of its
 square) or a box of whole squares (up to 200 m a side), with an optional
 floor. On the existing one-second services slice the module reads the local
@@ -176,7 +176,7 @@ the building's middle or from the point outdoors. It then writes the
 approved phrase. The last 128 described squares are kept for the session,
 because the street lookup reads the whole map's street data.
 
-Since 0.27.457, `SCPeopleEscort` lets an API 1.4 add-on escort a stranger it
+Since 0.27.457, `SCPeopleEscort` lets an add-on escort a stranger it
 spawned itself. The escort starts with `Commands.beginEscort`, the same
 membership transition as a household's field trial: the stranger becomes a
 following companion, so LF's follow, boarding and squad fighting apply as
@@ -209,10 +209,10 @@ add-on order or move, and `Commands.dropPendingOrder` removes the retry that
 refusal queued. Since 0.27.462, a move whose first leg is refused because
 another LF action owns the companion (`action_owned:*`, such as settling at a
 container to loot) is `companion_busy` too, not `move_refused`; later legs
-already wait such a refusal out within their limit. Job plans from 1.4 add-ons may add `{ "emote", name }` steps,
+already wait such a refusal out within their limit. Job plans from add-ons may add `{ "emote", name }` steps,
 which play once under the job's supervisor token.
 
-Since 0.27.458, `SCPlaceClearing` gives API 1.4 add-ons one-time zombie
+Since 0.27.458, `SCPlaceClearing` gives add-ons one-time zombie
 clearing. `lf.places.clear` runs one bounded pass of `SCSpawnSafety`, the same
 preparation LF uses before its own arrivals, in skip mode: a zombie the
 player can see, or one chasing someone, is counted as left and the pass goes
@@ -235,7 +235,7 @@ squares, including a body square in a world with zombies disabled. Blood
 squares count when those other squares are absent.
 
 Since 0.27.466, `SCDoorProtection` holds doors and windows shut for two
-owners: the Evacuation's shelter and API 1.4 add-on protections
+owners: the Evacuation's shelter and add-on protections
 (`SCPlaceProtection`, `lf.places.protect`). A protected object is an `IsoDoor`
 (every part of a double or garage door), a player-built door or an intact
 `IsoWindow`; barricaded, padlocked, broken, smashed and glass-removed ones,
@@ -275,7 +275,7 @@ one loads no protection starts and no marker is touched. `Factions` refuses a
 protected building to LF's own households, Strange Folk and quests
 (`house_protected`).
 
-Since 0.27.467, an API 1.4 Folk definition with `where = { at, radius }` is a
+Since 0.27.467, an add-on Folk definition with `where = { at, radius }` is a
 placed Folk. `SCFolkDefinition` copies the home (whole map coordinates, level
 -32 to 31, radius 1 to 30, default 20) and the optional `protect` and `clear`
 into the template's `placed` field; the binder refuses a home off the map. The
@@ -312,7 +312,7 @@ the radius, `moves = "post"` holds the home square and `"pace"` walks the room
 at the home or a small round outdoors (`SCFolkMoves` `anyArea`).
 
 Since 0.27.468, a placed Folk can take `moves = "route"` with `route = {
-points, hours }` (API 1.4 only, and only with `where.at`). `SCFolkDefinition`
+points, hours }` (only with `where.at`). `SCFolkDefinition`
 copies 2 to 16 points, each a whole map square within the radius of the home,
 on any level, with an optional `wait` (0 to 600 s, default 0), `emote` (letters
 only; the binder checks it against `SC.Relationship.isEmote` once the client
@@ -342,7 +342,7 @@ hitchhiker's scripted walks do: with LF's sliced search the update took about
 2.4 ms on average live (most of it the search, about 3.4 ms a call), with the
 engine about 0.13 ms. A live native path is left alone.
 
-Since 0.27.469, `lf.groups.define` (API 1.4) adds add-on households.
+Since 0.27.469, `lf.groups.define` (add-on API) adds add-on households.
 `SCGroupDefinition` (core) copies a definition at file load: `kind =
 "household"`, one to four members (an identity with a gender and both names or
 neither, an optional personality and background; `appearance`, a `kit` of up to
@@ -431,7 +431,7 @@ the rest join by handle. The one-second services slice judges each scene
 (owner missing, people gone, player dead, no contact in 60 s). Add-on
 strangers at once went from two to four in the same release.
 
-Since 0.27.459, `SCAddonDialogue` runs API 1.4 conversations: the model,
+Since 0.27.459, `SCAddonDialogue` runs add-on API conversations: the model,
 not yet a window. `lf.dialogue.define` copies a definition at file load
 (`SCApiDialogueDefinitions`): up to 32 nodes, each with one to four Text lines
 and one to eight choices that go to a node or close, with optional
@@ -481,7 +481,7 @@ prerender to grey them with LF's reason; and entries in the add-on's
 `addon.interactions:<id>` submenu after its 1.3 interactions, greyed with
 `SC.ContextMenu.reason`. A topic check the add-on's guard disables mid-list
 drops its add-on's topics (`dropOwner`); the walk is over a copy. A Folk menu
-choice may name `dialogue` instead of `run` (1.4 add-ons only, checked by
+choice may name `dialogue` instead of `run` (add-ons only, checked by
 `SCFolkDefinition.copy`'s `options.dialogue`); `SCAddonFolk` greys it with
 `SC.ApiDialogue.readiness` and opens it with `SC.ApiDialogue.open`, so a
 disabled dialogue area refuses it as `api_unavailable`. Downtime owns a
@@ -546,7 +546,7 @@ recruited while leaving. Once they have been unseen for LF's usual delay, the
 stay-expiry path removes them with `person.left` reason `addon_leave`.
 `personLeaving` is saved with the stranger and validated on restore.
 
-Since 0.27.464, an API 1.4 Folk definition may carry `identity.background` (a
+Since 0.27.464, an add-on Folk definition may carry `identity.background` (a
 Living Fellows background ID, checked by `SCBackground` when the add-ons seal,
 since background data is client-side), `skills` (exact `Perks` IDs mapped to
 whole levels 0-5, at most 64; the game's `Perks.FromString` is an exact map
@@ -580,7 +580,7 @@ ending, so a later notice never rewrites the first. A joined Folk's death is
 also read from the member record (`alive = false`).
 
 Since 0.27.465 the API test bench (`tests/addons/api-test-bench`, never
-packaged) registers as API 1.4 and holds one row for every call and event of
+packaged) registers as API 1.0 and holds one row for every call and event of
 the full 1.4 surface. Rows for planned 1.4 steps skip, and a planned row fails
 once its call exists, so each later step replaces its row with a real test.
 `tests/api/bench_checks.lua` runs it in the add-on kit, and the live probe
@@ -1438,7 +1438,7 @@ the legacy Send Home document verifier.
 
 `bridge/src/prototype` and `bridge/src/test` are audit/test inputs, never release inputs. Production Java lives under `bridge/src/main`; the build verifies that the JAR contains only `livingfellows` classes and no compile stubs or `zombie/*` classes. The payload owns exactly one versioned bridge JAR and forbids loose `.class` files.
 
-Add-ons on API 1.4 can name other mods' zombie-bodied NPCs with `lf.npcs.define` (`SCApiNpcDefinitions` binds them at the seal into `SCExternalNpcs`, the `addonNpcRecognition` role). A definition is a mod data key on the body, plus an optional hostile key that counts only when it is exactly `true`. `U.isExternalHuman` includes these bodies after Stay With Me, A-Life and Bandits, so they share the external-human path: `ZombieFacts` treats them as absent, Senses protects neutral ones and turns a visible hostile one into `externalThreat` (label `addon_npc`), Factions maps the hostile key to `externalHostile`, and native attacks refuse a non-hostile one (`addon_npc_target_not_hostile`). A neutral body that hits a party member (seen through `OnWeaponHitCharacter`, or on the one-second pulse through a party member's `getAttackedBy` within 2.5 m together with a new wound: scratch, cut, bite or deep wound. A health drop alone is not enough: zombie objects are pooled, so a bleeding member's stale `getAttackedBy` can point at a reused body) stays hostile to the party until no party member has seen it for 30 s. The module only reads mod data, keeps bounded weak tables (64 seen bodies a kind, 16 grudges), and keeps its definitions when an add-on is disabled. IsoPlayer-based NPCs are out of scope: LF scans read `getZombieList()` only.
+Add-ons can name other mods' zombie-bodied NPCs with `lf.npcs.define` (`SCApiNpcDefinitions` binds them at the seal into `SCExternalNpcs`, the `addonNpcRecognition` role). A definition is a mod data key on the body, plus an optional hostile key that counts only when it is exactly `true`. `U.isExternalHuman` includes these bodies after Stay With Me, A-Life and Bandits, so they share the external-human path: `ZombieFacts` treats them as absent, Senses protects neutral ones and turns a visible hostile one into `externalThreat` (label `addon_npc`), Factions maps the hostile key to `externalHostile`, and native attacks refuse a non-hostile one (`addon_npc_target_not_hostile`). A neutral body that hits a party member (seen through `OnWeaponHitCharacter`, or on the one-second pulse through a party member's `getAttackedBy` within 2.5 m together with a new wound: scratch, cut, bite or deep wound. A health drop alone is not enough: zombie objects are pooled, so a bleeding member's stale `getAttackedBy` can point at a reused body) stays hostile to the party until no party member has seen it for 30 s. The module only reads mod data, keeps bounded weak tables (64 seen bodies a kind, 16 grudges), and keeps its definitions when an add-on is disabled. IsoPlayer-based NPCs are out of scope: LF scans read `getZombieList()` only.
 
 Add-ons on API 1.0 add story starts with `lf.scenarios.define` (0.27.475). `SCApiScenarioDefinitions` copies a definition at file load (label up to 48 bytes, description up to 400, up to four people through `SCGroupDefinition.copyPerson`) and binds it at the seal into `SCScenarios`, where `SCPeopleSetup.validate` checks each person against the game's data.
 
@@ -1454,7 +1454,7 @@ Only the approved room can receive the player. A final owner, key and limit chec
 
 The pulse brings one person at a time through `SC.People.spawn`. An ordinary story uses a clear square the player could walk to without opening anything (breadth-first, 6 squares, 160 at most, four zombie checks a try, 5 s between tries). Both paths follow `SCPeople`'s own saved receipt, so a reload never makes anyone twice. After 24 game hours the rest count as failed. `scenario.started` goes to the owner once. If the add-on is absent when arrivals settle, it gets the event when it returns. `FirstMeeting.wants` waits while `keepsVisitorAway`.
 
-The add-on notebook (API 1.4) stores world entries in `LF_AddonsV1.quests`. `SCApiQuests` binds the field through `SCApiSave.field` and `SCRuntime` opens it before publishing `game.ready`. Its bounded array reader checks the envelope and copies rows separately, so a bad row is logged once and the rest load. A bad envelope is left untouched. `SCQuests` owns changes and limits and returns detached data. Creation and ending sequences keep the two sections of `SCUINotebook` ordered across reloads. Only active owners' entries are shown. A confirmed drop commits before `SCApiEvents` queues `quest.dropped` for its owner. Notebook thoughts share `SCAddonPlayer.think` with other add-on thoughts.
+The add-on notebook stores world entries in `LF_AddonsV1.quests`. `SCApiQuests` binds the field through `SCApiSave.field` and `SCRuntime` opens it before publishing `game.ready`. Its bounded array reader checks the envelope and copies rows separately, so a bad row is logged once and the rest load. A bad envelope is left untouched. `SCQuests` owns changes and limits and returns detached data. Creation and ending sequences keep the two sections of `SCUINotebook` ordered across reloads. Only active owners' entries are shown. A confirmed drop commits before `SCApiEvents` queues `quest.dropped` for its owner. Notebook thoughts share `SCAddonPlayer.think` with other add-on thoughts.
 
 Author tools (0.27.477). `Host.guard` and `Host.guardOnce` hand every add-on callback to the meter `SCApiHealth` binds: runs, errors, and wall-clock time from the bridge's precise clock (`SCPerformance.preciseNowMs`). Over 2 ms is slow; the console names the first callback to cross that threshold three times. Save callbacks and failed callbacks aren't timed. The tally lives on the add-on's record for the session and is one line in the support report. For an error the meter names the place: the VM's trace gives the function and line, and `getFilenameOfClosure` the callback's file, of which only the name is logged. `SCApiHealth` also hands two lists to tools outside the API (`bindRows`): the Support page's add-ons (`SCUIAddonList`), where `Host.refusedAddons` keeps those Living Fellows turned away as a whole, and the debug menu's Folk and groups (`SCAddonDebug`).
 

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 route style for placed Folk (0.27.468): the real SCFolkMoves
+-- Add-on API route style for placed Folk (0.27.468): the real SCFolkMoves
 -- "route" style against a fake map, navigation, clock and game time. The
 -- round's order, stop waits, emotes, lines (16 m, same floor, once every 10
 -- game minutes per stop), hours (both ways and past midnight), the nearest

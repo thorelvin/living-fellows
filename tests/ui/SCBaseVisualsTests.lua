@@ -26,6 +26,25 @@ local firstOverlay = fixture.worldElements[1]
 Events.OnRenderTick.callback()
 assert(#fixture.worldElements == 1 and fixture.worldElements[1] == firstOverlay,
     "an unchanged viewport must reuse its registered overlay")
+do
+    -- The engine clears its element list on entering a world, without telling anybody.
+    local oldManager = UIManager
+    firstOverlay.javaObject = firstOverlay
+    UIManager = { getUI = function()
+        return { contains = function(_, element) return element == fixture.worldElements[1] end }
+    end }
+    fixture.clock = fixture.clock + 1001
+    Events.OnRenderTick.callback()
+    assert(#fixture.worldElements == 1, "a listed overlay is left alone")
+    fixture.worldElements, firstOverlay.added = {}, false
+    Events.OnRenderTick.callback()
+    assert(#fixture.worldElements == 0, "the list is read once a second")
+    fixture.clock = fixture.clock + 1001
+    Events.OnRenderTick.callback()
+    assert(#fixture.worldElements == 1 and fixture.worldElements[1] == firstOverlay,
+        "names come back after the engine dropped their overlay")
+    UIManager, firstOverlay.javaObject = oldManager, nil
+end
 fixture.drawWorldNames()
 assert(#fixture.labels == 2 and fixture.labels[1].value == "Addy"
         and fixture.labels[2].value == "Addy",
@@ -43,8 +62,9 @@ assert(fixture.labels[2].red == 0.84 and fixture.labels[2].green == 0.92,
     "a name is blue without speech colours")
 -- With them, each name takes the colour of that person's voice lines.
 local voices = { ["sc-addy"] = { 0.7, 0.8, 0.9 }, ["sc-beth"] = { 0.9, 0.7, 0.6 } }
+local realRole = LivingFellows.role
 LivingFellows.role = function(name)
-    assert(name == "speechIdentity")
+    if name ~= "speechIdentity" then return realRole(name) end
     return { forRecord = function(record)
         local voice = voices[record.id]
         return voice[1], voice[2], voice[3]

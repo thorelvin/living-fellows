@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 lf.people.leave reaches the real independent-survivor routine: a
+-- lf.people.leave reaches the real independent-survivor routine: a
 -- stranger told to leave walks away from the player as LF's refugees do, and
 -- takes cover first when there is danger. The walk away itself is native and
 -- is proven by the live -EncounterProbe.

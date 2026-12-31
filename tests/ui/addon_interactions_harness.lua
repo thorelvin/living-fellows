@@ -13,10 +13,10 @@ end
 
 local member = { actorId = "sc-folk", alive = true }
 local group = { id = "f-c6-actor", oddball = { id = "zeta.owner:friendly" } }
--- An add-on's own bandit camp (API 1.4, 0.27.470).
+-- An add-on's own bandit camp (Add-on API, 0.27.470).
 local campMember = { actorId = "sc-raider", alive = true }
 local camp = { id = "f-c6-camp", archetype = "bandit_camp", addon = { id = "zeta.owner:raiders" } }
--- A robber held by an add-on's standoff (API 1.4, 0.27.471).
+-- A robber held by an add-on's standoff (Add-on API, 0.27.471).
 local robbing = {}
 SC.AddonStandoff = { holds = function(record) return robbing[record.id] == true end }
 SC.Registry = {

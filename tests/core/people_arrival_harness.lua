@@ -628,7 +628,7 @@ do
     searchStep, getTimestampMs, SC.Scheduler = nil, stamp, scheduler
 end
 
--- A spawn's clear (API 1.4): the arrival waits for it, then picks its square
+-- A spawn's clear (add-on API): the arrival waits for it, then picks its square
 -- against the cleared ground; a clear that leaves a zombie on the spot does
 -- not fail the spawn by itself, the usual arrival check does.
 local realClearing, realNow = SC.PlaceClearing, SC.GameplayUtil.nowMs

@@ -299,6 +299,21 @@ do
     assert(created == true and sentBack and not broughtForward
         and noninteractive and tiny,
         "the hygiene effect must draw from a tiny, mouse-transparent element behind UI")
+    -- The engine clears its element list on entering a world.
+    local oldManager, oldClock, clock, listed = UIManager, sc.GameplayUtil.nowMs, 900000000, true
+    sc.GameplayUtil.nowMs = function() return clock end
+    UIManager = { getUI = function() return { contains = function() return listed end } end }
+    for _, entry in ipairs(calls) do if entry.name == "new" then entry.value.javaObject = {} end end
+    local function adds()
+        calls, clock = {}, clock + 1001
+        assert(sc.HygieneEffects.ensureOverlay() == true)
+        return #calls
+    end
+    assert(adds() == 0, "a listed effect is left alone")
+    listed = false
+    assert(adds() == 2 and calls[1].name == "addToUIManager" and calls[2].name == "backMost",
+        "a dropped effect returns behind the windows")
+    UIManager, sc.GameplayUtil.nowMs = oldManager, oldClock
     sc.HygieneEffects.remove()
     ISUIElement, getCore, require = oldElement, oldCore, oldRequire
 end
@@ -310,4 +325,4 @@ getSpecificPlayer, isoToScreenX, isoToScreenY =
 getPlayerScreenLeft, getPlayerScreenTop,
     getPlayerScreenWidth, getPlayerScreenHeight =
     oldLeft, oldTop, oldWidth, oldHeight
-print("HYGIENE_EFFECTS_PASS checks=20")
+print("HYGIENE_EFFECTS_PASS checks=22")

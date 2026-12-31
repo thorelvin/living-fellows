@@ -6,6 +6,7 @@
 
 Bridge protocol 42.22-isocompanion-45.
 
+- Fix: companion names could be missing for a whole session. The game clears its screen elements when you enter a world, and names made before that never came back. The effect for outdoor toilet breaks had the same fault.
 - A companion's name now has the same colour as their voice lines. With white voice lines, the names are white too.
 - Your companions' names stay visible when you look away or a wall is between you, on the same floor and within 20 tiles.
 - The name of the companion selected in the panel is no longer gold. It is a little brighter than the others.
@@ -246,7 +247,7 @@ For add-on authors:
 
 - New [Modding Guide](docs/modding-guide/index.md): your first add-on in ten minutes, a chapter for each part of the API with examples that are tested, recipes built on the game's own code, and help when something doesn't work.
 - New example, The Turnoff: a woman asks you to walk her to a meeting point. It shows a scene that carries on after an interruption, an escort, the Notebook, a choice and two endings.
-- API 1.4: after a reload, `lf.people.escortStatus` and `lf.people.standoffStatus` say `pending` while the people are still loading, and can tell how the last 32 ended. The stop calls work then too.
+- For add-on authors: after a reload, `lf.people.escortStatus` and `lf.people.standoffStatus` say `pending` while the people are still loading, and can tell how the last 32 ended. The stop calls work then too.
 - The API reference explains each call in plain text, and the People page shows how to keep a stranger from being recruited and how to tell whether they've arrived.
 
 ## 0.27.488 - Tins in the pot, fuller packs
@@ -283,7 +284,7 @@ Bridge protocol 42.22-isocompanion-41.
 - Fix: a borrowed can opener goes back even when it ended up in a bag. An opener that has been returned or taken from them is no longer reserved.
 - When the shelf a can opener came from has been unmarked or moved, they put it in another marked Tools storage with room.
 
-For add-on authors, API 1.4:
+For add-on authors:
 
 - Fix: a walk or a stop started in a move's own callback now waits for the next update, and every handle ends exactly once.
 - Fix: a household or bandit camp isn't created when the world's record of add-on groups is full. It used to appear without a record.
@@ -292,7 +293,7 @@ For add-on authors, API 1.4:
 
 Bridge protocol 42.22-isocompanion-41.
 
-For add-on authors, API 1.4:
+For add-on authors:
 
 - `lf.people.playScene` lets one to four people speak in turn, with emotes, pauses and thoughts above the player. They stop what they're doing, turn towards the speaker and carry on when the scene ends. `lf.people.stopScene` ends a scene and `lf.people.sceneStatus` reads it.
 - A scene ends at once when danger comes near, someone becomes unavailable or moves away, or the player leaves, starts a conversation or gives one of them an order. The add-on gets the reason and the last beat played, in its callback and in `scene.finished`, and `from` carries on where it stopped.
@@ -304,7 +305,7 @@ For add-on authors, API 1.4:
 
 Bridge protocol 42.22-isocompanion-41.
 
-For add-on authors, API 1.4:
+For add-on authors:
 
 - `lf.definitions.list()` and `lf.definitions.get(kind, name)` say what became of everything an add-on defined: `queued`, `ready`, `refused` or `disabled`, with the reason and the field at fault. Read them in `game.ready`. The console and the Support report use the same list.
 - A missing translation in one job, downtime activity or voice topic only refuses that one. The rest of the add-on's jobs, activities and lines keep working.
@@ -344,34 +345,34 @@ Bridge protocol 42.22-isocompanion-41.
 
 ## 0.27.480 - Three add-on examples
 
-Bridge protocol 42.22-isocompanion-41. Three playable API 1.4 stories come with the source.
+Bridge protocol 42.22-isocompanion-41. Three playable add-on stories come with the source.
 
 - The Courier follows Jack Wexler's search for his brother through a trade, a walk and three Notebook steps.
 - The Last Nurse opens Sarah Miller's recruitment after a promise. Its conversation helper is included for add-on authors.
 - Old Friends gives three Folk homes in Muldraugh, Rosewood and West Point, with a delivery and a meeting that open recruitment.
-- Fix: since 0.27.448, right-clicking add-on Strange Folk made for API 1.3 or later never showed the choice to ask them to join, even when their add-on allowed it.
+- Fix: since 0.27.448, right-clicking add-on Strange Folk never showed the choice to ask them to join, even when their add-on allowed it.
 
-## 0.27.479 - Add-on API 1.4
+## 0.27.479 - Add-on API
 
 Bridge protocol 42.22-isocompanion-41.
 
 - Add-ons can give you branching conversations, regulars with places to be, households and bandit camps. They can bring in strangers who ask for an escort or make a demand you can answer, and offer a story start with companions when you begin a new world.
 - The Notebook keeps the things add-ons ask you to do, with steps and a map button when there's a place to find. The Support page shows which add-ons are working.
 - Authors can define starting skills and relationships, read their Folk and groups, and use exact-item trades with saved receipts. Companions can follow routes, speak at stops, emote or take built-in orders. Add-ons can watch places, describe them, protect a house or request a small clear before a scene.
-- The public API also adds saved add-on tables, a first-load flag, player thoughts and bounded wounds, recognition of zombie-bodied NPCs, and priority choices for downtime. Add-ons made for 1.0 to 1.3 work as before.
-- The [author guide](docs/api/README.md), [reference](docs/api/reference.md), kit and test bench cover API 1.4. The debug menu and copied Support report help authors check definitions and callback health.
+- The public API also adds saved add-on tables, a first-load flag, player thoughts and bounded wounds, recognition of zombie-bodied NPCs, and priority choices for downtime.
+- The [author guide](docs/api/README.md), [reference](docs/api/reference.md), kit and test bench cover the add-on API. The debug menu and copied Support report help authors check definitions and callback health.
 - Fix for add-ons: during the short pause after an action, `lf.companions.emote` answered `emote_refused`. It now answers `companion_busy`, so the add-on knows to try again.
 - Fix for add-ons: asking for two people on the same square at the same time accepted both, and the second never came. The second request now answers `square_unsafe` at once. People who walk in at the same time start from different squares.
 
-## 0.27.478 - API 1.4 groundwork: a notebook for add-ons
+## 0.27.478 - Add-on groundwork: a notebook for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
 - When an add-on writes something down for you, Notebook appears under More, just after Journal. It shows what is still to do and what is behind you. A note can include who asked, where to go and a list of steps. Some notes let you look up the spot on the map or let the note go.
-- On the API 1.4 preview, `lf.quests` can set, read, list, finish and remove notebook entries. Entries belong to the world and stay if their add-on is removed. If you let a note go, only the add-on that wrote it gets `quest.dropped`.
+- `lf.quests` can set, read, list, finish and remove notebook entries. Entries belong to the world and stay if their add-on is removed. If you let a note go, only the add-on that wrote it gets `quest.dropped`.
 - An add-on can keep ten things still to do and its last twenty endings. The notebook holds up to 120 entries. When the book is full, an old ending makes room, starting with endings from add-ons that are gone.
 
-## 0.27.477 - API 1.4 groundwork: tools for add-on authors
+## 0.27.477 - Add-on groundwork: tools for add-on authors
 
 Bridge protocol 42.22-isocompanion-41.
 
@@ -379,12 +380,12 @@ Bridge protocol 42.22-isocompanion-41.
 - For authors, only when the game runs in debug mode (`-debug`): right-click the ground for "Living Fellows add-ons". Every add-on's Strange Folk and groups are there by name. "Spawn near me" brings a random one into a fitting building near you, whatever the day and Living Fellows' own timing. "Show status" gives what `lf.folk.get` or `lf.groups.get` returns. A placed one has "Show home coordinates". "Remove and start over" takes someone away, also in plain sight, so they can appear again; anyone who joined you, is on trial or is your prisoner stays, and so do boards and dropped things. "Offer the story choice again" asks the story question once more. Answers show above you, and in full in console.txt. The game's own setting for hiding debug menu entries hides this one too.
 - Copy the support report and it has one new line for each add-on: how many callbacks ran, how many failed, how many took over 2 ms, and the slowest one. A callback that is slow three times is also named in console.txt.
 - When an add-on's callback fails, console.txt now names the function, the line and the file it happened in.
-- For add-ons on the API 1.4 preview, not yet public: `lf.downtime.define` takes `priority`: `low`, `normal` (also when left out) or `high`. High comes before television and ordinary reading, but never before what someone needs: resting when tired, washing, bandages or bed.
+- For add-on authors: `lf.downtime.define` takes `priority`: `low`, `normal` (also when left out) or `high`. High comes before television and ordinary reading, but never before what someone needs: resting when tired, washing, bandages or bed.
 - Fix: a companion in camp who carried books, magazines or farm supplies, or a medic short of supplies for their kit, went to storage before following Move here, Check room or Interact, and the order could run out of time. Now your order comes first. Someone you told to stay or guard also keeps their post instead of putting such things away. Too heavy a load, a gift and readying a weapon still come first.
 - Fix: Move here, Check room and the open and close door orders were refused while a companion was busy with something ordinary, such as putting things away, searching a cupboard, reading or a camp job. They now drop it and go, as with Follow. A resident who has to finish a last step first goes right after. Treatment, driving and firefighting still can't be interrupted this way. `lf.companions.moveTo` works the same.
 - Fix: the Support page and the support report said "unavailable" for the bridge's protocol while the bridge worked. They now show its version.
 
-## 0.27.476 - API 1.4 groundwork: the story window
+## 0.27.476 - Add-on groundwork: the story window
 
 Bridge protocol 42.22-isocompanion-41.
 
@@ -395,11 +396,11 @@ Bridge protocol 42.22-isocompanion-41.
 - If the answer can't be written to your save, the window closes, the world goes on, and you are asked again the next time you load.
 - Fix: in an add-on's conversation window, text wider than its line, as in languages written without spaces, ran out of the window. It now breaks at the edge.
 
-## 0.27.475 - API 1.4 groundwork: story starts
+## 0.27.475 - Add-on groundwork: story starts
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.scenarios.define { name, label, description, people, run }` adds a way to start a new world. A brand-new world (at most one game hour old, never saved with Living Fellows) with at least one story asks the player once: one of the add-ons' stories, or none. The question stays open across reloads until it is answered. The window that asks comes in the next release; until then the question is only kept.
+- For add-on authors: `lf.scenarios.define { name, label, description, people, run }` adds a way to start a new world. A brand-new world (at most one game hour old, never saved with Living Fellows) with at least one story asks the player once: one of the add-ons' stories, or none. The question stays open across reloads until it is answered. The window that asks comes in the next release; until then the question is only kept.
 - A story brings up to four people, who join as companions. Each has a `key`, an `identity`, and the same optional details `lf.people.spawn` takes: `appearance`, `health`, `needs`, `kit`, `skills`, `weapon` and `relationship`. With `how = "appear"` (the default) they are with you from the start; with `how = "walk_in"` they come walking from out of sight. When there is no safe spot, Living Fellows keeps trying for one game day, also after a reload; then that person counts as not coming.
 - `run(context)` is called once, right when the player picks the story. The event `scenario.started` comes once everyone has arrived or been given up on, with who came and who didn't. It goes only to the add-on whose story it is.
 - `lf.scenarios.current()` reads the world's story from `game.ready` on: its name (another add-on gets the full `addon:name`) and `"chosen"`, or `nil` with `"waiting"`, `"none"` or `"not_offered"`. The answer is saved with the world and stays if the add-on is removed.
@@ -417,11 +418,11 @@ Bridge protocol 42.22-isocompanion-41.
 - A zombie, or another mod's NPC, that keeps walking off just out of a swing's reach is now shoved to a stop and then struck. A shove lands sooner than a swing, so it still reaches.
 - Fix: in a fight with a person, a companion's swing could be cut short 0.6 seconds in, because the check that ends a swing at a dead target didn't know whom the swing was for. This affected fights with every kind of person, bandits included.
 
-## 0.27.473 - API 1.4 groundwork: other mods' NPCs
+## 0.27.473 - Add-on groundwork: other mods' NPCs
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.npcs.define { name, modDataKey, hostileKey }` tells Living Fellows which zombie bodies are another mod's people. A zombie with any value under `modDataKey` in its mod data is a person to Living Fellows, not a zombie: companions don't strike it, keep it out of their swings, and count it among the people they protect, as they already do for Stay With Me, A-Life and Bandits NPCs. Living Fellows only reads the mod data and never writes to the body.
+- For add-on authors: `lf.npcs.define { name, modDataKey, hostileKey }` tells Living Fellows which zombie bodies are another mod's people. A zombie with any value under `modDataKey` in its mod data is a person to Living Fellows, not a zombie: companions don't strike it, keep it out of their swings, and count it among the people they protect, as they already do for Stay With Me, A-Life and Bandits NPCs. Living Fellows only reads the mod data and never writes to the body.
 - Such an NPC is hostile to you and your companions while the value under its `hostileKey` is exactly `true`; companions then fight it as they fight a hostile stranger, and stop once the value changes. Any other value, or none, is neutral.
 - A neutral NPC that strikes you or a companion is hostile to all of you until none of you has seen it for 30 seconds. A blow from a weapon counts at once; a bite or scratch counts when it leaves a new wound on someone it stands next to.
 - `lf.npcs.status(name)` reads `{ neutral, hostile }`: how many NPCs of that kind Living Fellows came across in the last 5 seconds. A name the add-on didn't define, or one that was refused, reads `nil, "npc_not_found"`.
@@ -442,11 +443,11 @@ Bridge protocol 42.22-isocompanion-41.
 - The same rule holds for Living Fellows' own bandits and households, and for add-on camps and robbers: a group's fighters ringing one of your companions no longer freeze either, so they are a bit more dangerous up close.
 - Guns are unchanged: anyone with a friend in the line of fire still holds, as in zombie fights. A shove made with a gun in hand counts as a blow and gets the same shove.
 
-## 0.27.471 - API 1.4 groundwork: standoffs with an add-on's strangers
+## 0.27.471 - Add-on groundwork: standoffs with an add-on's strangers
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.people.standoff(ids, demand, onFinished)` has one to four of the add-on's own strangers rob you with Living Fellows' own bandit challenge and toll. It returns a handle; `lf.people.stopStandoff(handle)` ends it, and `lf.people.standoffStatus(handle)` reads `pending` or how it ended.
+- For add-on authors: `lf.people.standoff(ids, demand, onFinished)` has one to four of the add-on's own strangers rob you with Living Fellows' own bandit challenge and toll. It returns a handle; `lf.people.stopStandoff(handle)` ends it, and `lf.people.standoffStatus(handle)` reads `pending` or how it ended.
 - `demand.take` is `"toll"` (they pick, as Living Fellows' own bandits do) or a list of up to seven items in all as `{ type, count }`. They take what you have of those; if you have none, they tell you you've got nothing worth the trouble and it ends `paid` with no items. `demand.seconds` (10 to 60, default 20) is how long you have to set it down after the 3-second challenge.
 - A standoff ends once, at the turning point: `paid` when you set the items down, `refused` when you refuse or time runs out, `fought` when you aim a weapon at them, close in, run or strike one, and `fled` when you get out of their sight first. `standoff.finished` (sent only to the add-on that started it) and the callback carry the handle, the ending, the robbers' ids and the items set down. With no turning point it ends `interrupted` with a reason: `standoff_stopped`, `people_gone`, `player_died`, `no_contact` (nobody challenged you within 60 seconds), or, with no event, `addon_missing` and `addon_disabled`.
 - With `demand.after = "leave"` (the default) they pick up what you paid and walk off, walk off after you flee, and walk off after a fight once they have lost you for 30 seconds. With `"stay"` they stay after you pay and leave you alone (coming back for what you set down is still a fight), and after a refusal, a fight or a flight they attack on sight until their stay ends.
@@ -454,11 +455,11 @@ Bridge protocol 42.22-isocompanion-41.
 - While a standoff holds them, its robbers can't be talked to, escorted, recruited or given an add-on's menu actions, and `lf.people.leave` refuses them until it has ended. Starting one closes an open add-on conversation with them. One standoff runs at a time, and at least one robber must be within 30 meters of you.
 - Up to four add-on strangers can be around at once, all add-ons together (it was two). They still count toward the companion limit.
 
-## 0.27.470 - API 1.4 groundwork: bandit camps from add-ons
+## 0.27.470 - Add-on groundwork: bandit camps from add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.groups.define` takes `kind = "bandits"` for a bandit camp of one to four people, defined as households are (identities, appearance, kit, weapon, skills, relationship, label, roles by order, `firstDay`/`lastDay`, random or at a fixed home with `protect` and `clear`). An add-on camp is one of Living Fellows' own bandit camps with the add-on's people: hostile, patrolling, challenging you, asking for a toll, surrendering and being taken prisoner.
+- For add-on authors: `lf.groups.define` takes `kind = "bandits"` for a bandit camp of one to four people, defined as households are (identities, appearance, kit, weapon, skills, relationship, label, roles by order, `firstDay`/`lastDay`, random or at a fixed home with `protect` and `clear`). An add-on camp is one of Living Fellows' own bandit camps with the add-on's people: hostile, patrolling, challenging you, asking for a toll, surrendering and being taken prisoner.
 - A camp's arms come from its people's gear. A firearm in anyone's kit or weapon makes an armed camp, whose toll also asks for ammunition and whose stash holds it; kits with no firearm make a camp that fights hand to hand. If nobody brings gear, the camp is armed by Living Fellows' own rule for the day it appears, and the leader may get Living Fellows' gun.
 - A random camp waits for Living Fellows' camp roll and is made first when the roll succeeds; it shares the roll's days, wait and limit. A camp at a fixed home appears the first time you come within 100 meters and doesn't count toward the limit. Camps stay away while bandit camps are turned off in the sandbox options.
 - Camp members can be read with `lf.people.get` and send `person.died` and `person.left`, but an add-on's conversations, topics and menu actions are refused for them ("They can't talk right now."). `lf.groups.get` reads a captured member as `prisoner` (with their `person`) while held, `recruited` (with their `companion`) once they join you, and `left` if they walk off; their relationship values apply when they join.
@@ -467,11 +468,11 @@ Bridge protocol 42.22-isocompanion-41.
 - Fixed: households and camps at a fixed home no longer take a place from Living Fellows' own households and camps. In 0.27.469 a placed household could appear past the limit, but once there it counted toward it.
 - New worlds allow up to three bandit camps at once by default (it was one), set by the sandbox option Max bandit camps. A world keeps the setting it was made with.
 
-## 0.27.469 - API 1.4 groundwork: households from add-ons
+## 0.27.469 - Add-on groundwork: households from add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.groups.define { name, kind = "household", members = { ... } }` adds a household of one to four people. Each member has an `identity` (a gender, and both names or neither; optionally a `personality` and a `background`) and can have an `appearance`, a `kit`, a `weapon`, `skills` and a starting `relationship`, checked as `lf.people.spawn` checks them. A `label` (plain text or a translation key, up to 48 characters) names the household. Each add-on can define four, all add-ons together sixteen.
+- For add-on authors: `lf.groups.define { name, kind = "household", members = { ... } }` adds a household of one to four people. Each member has an `identity` (a gender, and both names or neither; optionally a `personality` and a `background`) and can have an `appearance`, a `kit`, a `weapon`, `skills` and a starting `relationship`, checked as `lf.people.spawn` checks them. A `label` (plain text or a translation key, up to 48 characters) names the household. Each add-on can define four, all add-ons together sixteen.
 - An add-on household is one of Living Fellows' own barricaded households with the add-on's people: they barricade, trade, ask for help, take in refugees and can join you like any household. Roles go by order: leader, watch, builder, then residents. Each household appears once per world.
 - Without `where`, a household waits for Living Fellows' daily household roll and is made first when the roll succeeds, in a house you have never seen. With `where = { at = { x, y, z }, radius = n }` it appears in the building at that spot the first time you come within 100 meters, on ground-floor squares you can't see at that moment; until then Living Fellows keeps its own groups out of that building. `protect` and `clear` work as for Strange Folk at a fixed home. A household at a fixed home doesn't count toward the households allowed around you, but it still waits for room for its people.
 - A member with a `kit` or a `weapon` gets exactly those and none of Living Fellows' gear, so a household that should barricade needs a hammer, planks and nails in someone's kit. A member with neither gets Living Fellows' gear for their role.
@@ -479,31 +480,31 @@ Bridge protocol 42.22-isocompanion-41.
 - `lf.groups.get(name)` reads one of the add-on's households: its `state` (waiting, active, retired, dispersed or destroyed), `discovered`, `standing`, each member's state (waiting, active with their `person`, recruited with their `companion`, left or dead) and its `home`.
 - Fixed: a household, bandit or Strange Folk who appeared just as you left (far enough for their area to unload within a few seconds) could keep the game from saving until you went back. Their position is now recorded the moment they appear.
 
-## 0.27.468 - API 1.4 groundwork: a round for Strange Folk at a fixed home
+## 0.27.468 - Add-on groundwork: a round for Strange Folk at a fixed home
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: a Strange Folk at a fixed home can take `moves = "route"` with `route = { points = { ... }, hours = { from, to } }`. They walk the points in order, from the first to the last and back to the first, again and again.
+- For add-on authors: a Strange Folk at a fixed home can take `moves = "route"` with `route = { points = { ... }, hours = { from, to } }`. They walk the points in order, from the first to the last and back to the first, again and again.
 - A route has 2 to 16 points, each within the home's `radius`, on any floor. Each point can have a `wait` (0 to 600 seconds), an `emote` (one of the game's emotes) and a `say` line (plain text or a translation key), spoken only when you are on the same floor within 16 meters, and each point's line at most once every 10 in-game minutes.
 - `hours` (whole in-game hours, 0 to 23, wrapping past midnight) limit when they walk; outside them they stay at their home square. With no `hours` they walk all day.
 - After a fight, or when the hours begin again, they carry on from the nearest point. A point they can't reach in time, or that isn't loaded, is skipped with one line in the support report; if they can't reach any, they wait at home for 30 seconds and try again.
 
-## 0.27.467 - API 1.4 groundwork: Strange Folk at a fixed home
+## 0.27.467 - Add-on groundwork: Strange Folk at a fixed home
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.folk.define` takes `where = { at = { x, y, z }, radius = n }` to put a Strange Folk at a fixed home. They are not part of the random Strange Folk: they don't count toward the number of Strange Folk around at once, don't wait for the days between encounters, and never change when Living Fellows' own Strange Folk appear. They still stay away while Strange Folk are turned off, and until their own `firstDay`.
+- For add-on authors: `lf.folk.define` takes `where = { at = { x, y, z }, radius = n }` to put a Strange Folk at a fixed home. They are not part of the random Strange Folk: they don't count toward the number of Strange Folk around at once, don't wait for the days between encounters, and never change when Living Fellows' own Strange Folk appear. They still stay away while Strange Folk are turned off, and until their own `firstDay`.
 - A placed Folk appears once, the first time you come within 100 meters of their home and it is loaded: on the home square, or on the nearest clear square within `radius` (1 to 30, default 20) that you can't see at that moment. That works even when you are already inside their house. If the home is in your camp, inside a safehouse, held by another group or protected by an add-on, or there is no clear square, they wait and try again later; the support report says why. They never appear twice, also after their death.
 - `moves = "post"` holds the home square; `moves = "pace"` walks the room at the home, or a small round outdoors. A placed Folk chases attackers as far as their radius instead of 20 meters.
 - `protect = "room"` or `"building"` shuts the home when the Folk appears, as `lf.places.protect` does, until you first come within 12 meters (no day limit), or until the Folk dies, leaves, joins you or the add-on is gone. `clear = n` clears zombies within n meters (1 to 30) of the home first, out of your sight, as spawn requests do.
 - Until a placed Folk has appeared, Living Fellows never puts its own households, bandit camps or Strange Folk in the building that holds their home.
 - `lf.folk.get` gives a placed Folk's `home` as `{ x, y, z }`.
 
-## 0.27.466 - API 1.4 groundwork: protected buildings for add-ons
+## 0.27.466 - Add-on groundwork: protected buildings for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.places.protect` keeps a building shut against zombies until you get there. Every outside door and unbroken window of the building is locked and made far stronger, every part of a double door too, and a door or window left open is closed once nobody can see it (an open garage door stays open). Zombies that open doors cannot open these. Barricaded, padlocked and broken ones are left as they are.
+- For add-on authors: `lf.places.protect` keeps a building shut against zombies until you get there. Every outside door and unbroken window of the building is locked and made far stronger, every part of a double door too, and a door or window left open is closed once nobody can see it (an open garage door stays open). Zombies that open doors cannot open these. Barricaded, padlocked and broken ones are left as they are.
 - The protection ends when you come within 12 meters of the building, when the add-on releases it with `lf.places.release`, when the add-on is turned off or missing, or after seven game days. Then each door and window gets back its own lock and its own strength, or less if zombies wore it down. With `scope = "room"`, the doors of the room at the spot are locked as well and stay locked until you reach each one. `lf.places.protectStatus` checks a protection. Each add-on can hold four at once, and all add-ons together sixteen. Protections are saved with the game.
 - Living Fellows never puts its own households, Strange Folk or quests in a building an add-on is protecting.
 - The Evacuation uses the same protection: the house's outside doors are now locked too, and its windows protected. Before, a zombie that opens doors could walk in through an outside door that was closed but not locked.
@@ -512,41 +513,41 @@ Bridge protocol 42.22-isocompanion-41.
 
 Bridge protocol 42.22-isocompanion-41.
 
-- New for add-on authors, kept in the repository and never shipped with the mod: the LF API Test Bench, a test add-on with an in-game window. Run all calls every function and event of API 1.4, which keeps every 1.0 to 1.3 call, on the bench's own companion and stranger. Each row shows pass, fail, skip or waiting with the reason. Rows that need you say what to do: step out of a circle and back, finish a conversation, or pick an entry on the bench companion's right-click menu. Tests that hurt you, clear zombies or turn the bench companion into a zombie run only if ticked. `scripts\Install-ApiTestBench.ps1` installs it.
-- Calls planned for later API 1.4 steps are listed as not built yet. When a step builds one, its row fails until that step adds a real test.
+- New for add-on authors, kept in the repository and never shipped with the mod: the LF API Test Bench, a test add-on with an in-game window. Run all calls every function and event of the add-on API on the bench's own companion and stranger. Each row shows pass, fail, skip or waiting with the reason. Rows that need you say what to do: step out of a circle and back, finish a conversation, or pick an entry on the bench companion's right-click menu. Tests that hurt you, clear zombies or turn the bench companion into a zombie run only if ticked. `scripts\Install-ApiTestBench.ps1` installs it.
+- Calls planned for later steps are listed as not built yet. When a step builds one, its row fails until that step adds a real test.
 - Fixed, found by the bench: a companion with loose loot to put away kept shelving it item by item after you told them to move somewhere, check a room or use something, and only went once the shelving was done. An add-on's move could run out of time this way. Shelving no longer pulls a companion off one of those orders, as it already didn't for Stay, Guard and camp work. Too much weight, a gift and a weapon to hand over still come first.
 
-## 0.27.464 - API 1.4 groundwork: Folk backgrounds, skills and status
+## 0.27.464 - Add-on groundwork: Folk backgrounds, skills and status
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: an add-on's Folk can start with one of Living Fellows' backgrounds, set skill levels from 0 to 5, and a starting trust and bond from 0 to 50. They get them once, when they first appear; recruiting them still adds the usual trust on top.
+- For add-on authors: an add-on's Folk can start with one of Living Fellows' backgrounds, set skill levels from 0 to 5, and a starting trust and bond from 0 to 50. They get them once, when they first appear; recruiting them still adds the usual trust on top.
 - An add-on can look up one of its own Folk by name: not yet appeared, out in the world, on a trial run with you, recruited, dead, gone, or their story over; whether you have met them; and the add-on's own stage for them. It reads what Living Fellows saved and never searches the world.
 - A Folk who joined you and is later dismissed, sent away or killed is now recorded that way on the Folk's own record. Before, they stayed recruited there.
 - An add-on Folk's story stage stays the add-on's own when they join you, die or walk off. Before, Living Fellows wrote its own ending over it.
 
-## 0.27.463 - API 1.4 groundwork: encounter helpers
+## 0.27.463 - Add-on groundwork: encounter helpers
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: an add-on can show a short thought above your character, in the game's own thought text, in white. One shows at a time, and each add-on waits 10 seconds between thoughts.
+- For add-on authors: an add-on can show a short thought above your character, in the game's own thought text, in white. One shows at a time, and each add-on waits 10 seconds between thoughts.
 - An add-on can give your character a scratch, a laceration or muscle pain, through the game's own wounds and never infected. It can't hurt you below half health, can't wound your neck with a laceration, and can't leave more than two body parts bleeding, so an add-on's scene can't bleed you to death.
 - An add-on can send one of its own strangers away. They walk off from you, as people leaving camp do, and once you can no longer see them they are gone. A stranger who is leaving can't be recruited, and still leaves after a reload.
 
-## 0.27.462 - API 1.4 groundwork: lines and conversations at stops
+## 0.27.462 - Add-on groundwork: lines and conversations at stops
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: a stop on a companion's route can have the companion say a line, or start one of the add-on's conversations. The line is said when the companion gets there, wherever you are. The conversation starts only if you are within 16 meters, on the same floor, with no danger near. The route then waits until you close it, and the stop's own wait starts after that.
+- For add-on authors: a stop on a companion's route can have the companion say a line, or start one of the add-on's conversations. The line is said when the companion gets there, wherever you are. The conversation starts only if you are within 16 meters, on the same floor, with no danger near. The route then waits until you close it, and the stop's own wait starts after that.
 - An escort can end the same way. Once the person has arrived and is a stranger again, they say the line or start the conversation. An escort that ends any other way skips it.
 - The add-on hears what happened in `move.reached` and `escort.finished`: the line was said, the conversation opened, or it was skipped, with the reason.
 - `lf.companions.moveTo` now answers `companion_busy` when another Living Fellows action holds the companion, such as looting a container. Before, it answered `move_refused`, which means there is no way there.
 
-## 0.27.461 - API 1.4 groundwork: conversation topics in Talk and right-click menus
+## 0.27.461 - Add-on groundwork: conversation topics in Talk and right-click menus
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Add-ons on the API 1.4 preview can offer a conversation as a topic. On a companion it shows in the Talk tab after Living Fellows' own choices, under Check in, Get to know or Support. On the add-on's own strangers and Folk it shows in the add-on's part of the right-click menu.
+- Add-ons can offer a conversation as a topic. On a companion it shows in the Talk tab after Living Fellows' own choices, under Check in, Get to know or Support. On the add-on's own strangers and Folk it shows in the add-on's part of the right-click menu.
 - A topic that cannot start now is greyed, and its tooltip says why: "Get within 16 meters to talk.", "Deal with the danger first.", "Move to the same floor to talk.", "Finish this conversation first." or "They can't talk right now."
 - An add-on's Folk can open one of its conversations from their own menu.
 - Each add-on can offer up to 4 topics, and up to 16 show in all.
@@ -554,96 +555,95 @@ Bridge protocol 42.22-isocompanion-41.
 - Someone walking over to talk no longer picks a spot another person is already standing on. Before, they could keep re-planning beside the player and arrive late. This also applies to Living Fellows' own Talk.
 - For these add-on conversations, the walk over now uses the game's own pathfinder. Before, with other people standing near the player and the game busy, the walk could take longer than the 30-second limit.
 
-## 0.27.460 - API 1.4 groundwork: the conversation window
+## 0.27.460 - Add-on groundwork: the conversation window
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Conversations started by add-ons on the API 1.4 preview now show in a small window of their own once the person has walked over. The window is titled with their name and shows only the current step: its lines, then one button per choice. The game keeps running while it is open.
+- Conversations started by add-ons now show in a small window of their own once the person has walked over. The window is titled with their name and shows only the current step: its lines, then one button per choice. The game keeps running while it is open.
 - When the add-on's code turns a choice down, the window says "You can't do that now." under the lines and stays on the step.
 - The X in the title bar and the Escape key close the conversation. With a gamepad, A picks the highlighted choice and B closes. The window sits low in the middle of the screen, above the Living Fellows panel, and grows wider when a step would not fit the screen's height.
 
-## 0.27.459 - API 1.4 groundwork: conversations for add-ons
+## 0.27.459 - Add-on groundwork: conversations for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.dialogue.define` sets up a small branching conversation while the game loads. Each step shows one to four lines and up to eight choices; a choice moves to another step or ends the conversation. An add-on's own check can hide a choice, and its own code can run when a choice is picked. If that code says no, the conversation stays on the step.
+- For add-on authors: `lf.dialogue.define` sets up a small branching conversation while the game loads. Each step shows one to four lines and up to eight choices; a choice moves to another step or ends the conversation. An add-on's own check can hide a choice, and its own code can run when a choice is picked. If that code says no, the conversation stays on the step.
 - `lf.dialogue.open` starts one with a companion, or with one of the add-on's own strangers or people, within 16 meters on your floor with no danger near. They walk over as they do for Talk and stay facing you while it lasts. It ends when you close it, when danger comes, when you move 16 meters apart or onto another floor, or when they leave or die. The add-on then hears `dialogue.closed` with the reason. Nothing about an open conversation is saved.
 - The window that shows these conversations comes in the next release; this one carries the model and its checks.
 
-## 0.27.458 - API 1.4 groundwork: zombie clearing for add-ons
+## 0.27.458 - Add-on groundwork: zombie clearing for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.places.clear` clears zombies once from a circle on one floor, up to 30 meters from its middle. Zombies you can see, and zombies chasing someone, are left alone; every other zombie inside is removed. The add-on hears `clear.finished` with how many were removed and how many were left, and `lf.places.clearStatus` checks a clear. Each add-on runs one clear at a time and at most ten a game day.
+- For add-on authors: `lf.places.clear` clears zombies once from a circle on one floor, up to 30 meters from its middle. Zombies you can see, and zombies chasing someone, are left alone; every other zombie inside is removed. The add-on hears `clear.finished` with how many were removed and how many were left, and `lf.places.clearStatus` checks a clear. Each add-on runs one clear at a time and at most ten a game day.
 - `lf.people.spawn` takes `clear`, a radius from 1 to 30 meters. The arrival waits for that clear around the spot, then makes its usual checks, so a zombie left close by still stops it.
 
-## 0.27.457 - API 1.4 groundwork: escorts for add-ons
+## 0.27.457 - Add-on groundwork: escorts for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.people.escort` has one of the add-on's own strangers follow you to a spot, riding along and fighting with the squad like a companion on trial. While escorted they talk but take no orders, items, camp jobs or trips; their order options say "They want you to take them to the house on Ash Street first." The escort ends when you both get there, when you leave them more than 100 meters behind for two minutes, when you or they die, or when the add-on's time limit runs out. Then they stay where they are as a stranger. `lf.people.stopEscort` and `lf.people.escortStatus` stop and check an escort, and the add-on hears `escort.finished`. Escorts are saved with the game.
+- For add-on authors: `lf.people.escort` has one of the add-on's own strangers follow you to a spot, riding along and fighting with the squad like a companion on trial. While escorted they talk but take no orders, items, camp jobs or trips; their order options say "They want you to take them to the house on Ash Street first." The escort ends when you both get there, when you leave them more than 100 meters behind for two minutes, when you or they die, or when the add-on's time limit runs out. Then they stay where they are as a stranger. `lf.people.stopEscort` and `lf.people.escortStatus` stop and check an escort, and the add-on hears `escort.finished`. Escorts are saved with the game.
 
-## 0.27.456 - API 1.4 groundwork: watched spots and place names for add-ons
+## 0.27.456 - Add-on groundwork: watched spots and place names for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.places.watch` calls back, and sends the add-on `place.entered`, each time the player steps into a circle or a box, about once a second. A watch can be limited to one floor. `lf.places.unwatch` ends it. Each add-on can keep 64 watches, and watches last until the game is closed, so add-ons set them again when the game is ready.
+- For add-on authors: `lf.places.watch` calls back, and sends the add-on `place.entered`, each time the player steps into a circle or a box, about once a second. A watch can be limited to one floor. `lf.places.unwatch` ends it. Each add-on can keep 64 watches, and watches last until the game is closed, so add-ons set them again when the game is ready.
 - `lf.places.describe` puts a spot into words from the game's street map and the building there, such as "the house on Ash Street" or "the store 60 meters north of Main Street", along with the parts the phrase is built from.
 
-## 0.27.455 - API 1.4 groundwork: routes for add-on moves
+## 0.27.455 - Add-on groundwork: routes for add-on moves
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.companions.moveTo` also takes a route of up to 16 points. Each point may hold the companion for up to 10 minutes and play one of the game's emotes, and a route may loop. The add-on hears `move.reached` at each stop and `move.finished` once, when the route ends.
+- For add-on authors: `lf.companions.moveTo` also takes a route of up to 16 points. Each point may hold the companion for up to 10 minutes and play one of the game's emotes, and a route may loop. The add-on hears `move.reached` at each stop and `move.finished` once, when the route ends.
 - Each leg of a route gets its own 30 seconds plus 1.5 seconds per meter. A looping route runs until the player gives an order, the add-on calls the new `lf.companions.stopMove`, or a leg fails. The next leg waits while danger is near. A stop's emote plays only when the companion stands still and safe, and is skipped otherwise.
 - `lf.companions.moveStatus` now also reports which point the companion is walking to or waiting at, and which round of a loop it is on.
 
-## 0.27.454 - API 1.4 groundwork: moves, orders and emotes for add-ons
+## 0.27.454 - Add-on groundwork: moves, orders and emotes for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.companions.moveTo` sends a recruited companion to a free square the way the player's Move Here does, and `lf.companions.moveStatus` reads the move as pending, arrived, interrupted or failed. The add-on that started the move hears `move.finished` and gets its optional callback once, after the move ends.
+- For add-on authors: `lf.companions.moveTo` sends a recruited companion to a free square the way the player's Move Here does, and `lf.companions.moveStatus` reads the move as pending, arrived, interrupted or failed. The add-on that started the move hears `move.finished` and gets its optional callback once, after the move ends.
 - A move replaces only follow, stay, guard, regroup or camp duty. It is refused while the companion is busy with a player's task or another move, in danger, in a vehicle or away on a trip. A new player order always wins. A move that finds no path, or runs past 30 seconds plus 1.5 seconds per meter (at most 5 minutes), fails and the companion stays where it stands.
 - `lf.companions.order` gives LF's built-in follow, stay, guard and regroup orders through the same checks as the player's. As with the player's orders, stay and guard inside the camp put the companion on camp duty, and a companion who arrives inside the camp goes on camp duty rather than standing on the square.
 - `lf.companions.emote` plays one of the game's 23 stock emotes on a companion, stranger or Strange Folk who stands still with no danger near. Job plans may add an `emote` step.
 - A camp worker who cannot stop their job yet now refuses an add-on's order or move outright, rather than taking it later.
 
-## 0.27.453 - API 1.4 groundwork: item exchange for add-ons
+## 0.27.453 - Add-on groundwork: item exchange for add-ons
 
 Bridge protocol 42.22-isocompanion-41.
 
-- For add-ons on the API 1.4 preview, not yet public: `lf.inventory.list` counts the items a companion could hand over, `lf.inventory.exchange` swaps exact items between the player and a companion who is here, and `lf.inventory.status` reads a receipt as unknown, pending, committed or rolled back.
+- For add-on authors: `lf.inventory.list` counts the items a companion could hand over, `lf.inventory.exchange` swaps exact items between the player and a companion who is here, and `lf.inventory.status` reads a receipt as unknown, pending, committed or rolled back.
 - An exchange moves the original objects, at most eight each way, and only loose items: nothing inside a bag, no bag that holds something, nothing in hand or worn, no favourite, and nothing a loan, keepsake, quest or camp job still holds, on either side.
 - Receipts make a repeated request safe: the same receipt and items return the known result without moving anything again, and other items under the same receipt are refused. Each add-on keeps up to 64 committed or pending receipts per save.
 - If an exchange fails half way, both sides go back. If that cannot be confirmed, the items stay in recovery, the receipt reads pending, and recovery finishes even after the add-on is removed.
 - The add-on that asked hears `inventory.transferred` after the exchange commits; no other add-on does.
 
-## 0.27.452 - API 1.4 groundwork: companion item exchange
+## 0.27.452 - Add-on groundwork: companion item exchange
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Groundwork for API 1.4's item exchange, not yet public: a recruited companion who is here can now swap exact items with the player through the same checked step and durable recovery as Strange Folk trades. Nothing moves unless both sides have the items; a failure puts the original objects back, or keeps them in recovery until they can be returned, also after a reload.
+- Groundwork for the add-on item exchange: a recruited companion who is here can now swap exact items with the player through the same checked step and durable recovery as Strange Folk trades. Nothing moves unless both sides have the items; a failure puts the original objects back, or keeps them in recovery until they can be returned, also after a reload.
 - A companion never hands over a favourite, an item in hand or worn, a keepsake, a loan, a quest item, or an item a camp job or chore still holds.
 - Support lists a pending companion return separately from Folk returns.
 - Strange Folk trades work as before; their test now also covers the trader changing between choosing the items and moving them.
 
-## 0.27.451 - API 1.4 groundwork: relationships
+## 0.27.451 - Add-on groundwork: relationships
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Groundwork for API 1.4, not yet public: `lf.companions.adjust` will accept whole-number `trust` and `bond` changes from -10 to 10. Each companion takes at most 10 trust and 10 bond change per game day from all add-ons together; a bigger request is refused with `relationship_limit_reached`. A clamp at 0 or 100 counts only what changed. A later failure in the same request puts trust and bond back.
-- 1.4 add-ons will see a `relationship` block (trust, bond, score and tier) on recruited companions in `lf.companions.get` and `lf.people.get`, and a `relationship.changed` event each time a recruited companion's trust or bond changes, from play or from an add-on. An order that rolls back sends nothing.
-- 1.4 spawn requests will be able to set a starting `relationship = { trust, bond }` from 0 to 50.
-- Add-ons for API 1.0 to 1.3 work as before.
+- Groundwork for the add-on API: `lf.companions.adjust` will accept whole-number `trust` and `bond` changes from -10 to 10. Each companion takes at most 10 trust and 10 bond change per game day from all add-ons together; a bigger request is refused with `relationship_limit_reached`. A clamp at 0 or 100 counts only what changed. A later failure in the same request puts trust and bond back.
+- Add-ons will see a `relationship` block (trust, bond, score and tier) on recruited companions in `lf.companions.get` and `lf.people.get`, and a `relationship.changed` event each time a recruited companion's trust or bond changes, from play or from an add-on. An order that rolls back sends nothing.
+- Spawn requests will be able to set a starting `relationship = { trust, bond }` from 0 to 50.
 
-## 0.27.450 - API 1.4 groundwork: save data and first load
+## 0.27.450 - Add-on groundwork: save data and first load
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Groundwork for API 1.4, not yet public: add-ons will be able to keep their save data in one table with `lf.save.data(defaults)`, and `game.ready` will tell each 1.4 add-on whether this is its first load in the save and the world's age in hours. Add-ons for API 1.0 to 1.3 work as before.
+- Groundwork for the add-on API: add-ons will be able to keep their save data in one table with `lf.save.data(defaults)`, and `game.ready` will tell each add-on whether this is its first load in the save and the world's age in hours.
 - The add-on save store now also lists which add-ons have loaded in the save, so a first load is reported once, also for add-ons without saved data.
 
-## 0.27.449 - API 1.3 review follow-up
+## 0.27.449 - Add-on API review follow-up
 
 Bridge protocol 42.22-isocompanion-41.
 
@@ -652,11 +652,11 @@ Bridge protocol 42.22-isocompanion-41.
 - The Lua compile check in the standalone, Workshop and offline-playtest builds no longer fails when the payload paths exceed the Windows command-line limit.
 - Test that `sendAway` refuses a companion in the frame `zombify` starts their death, and that an arrival refuses when its square becomes unsafe, seen or overcrowded just before the person appears.
 
-## 0.27.448 - Living Fellows API 1.3
+## 0.27.448 - Living Fellows API
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Add companion and stranger lifecycle calls, orders, behaviors, supervised timed actions, and four author examples. Add-ons requiring API 1.0 through 1.2 keep their existing callbacks.
+- Add companion and stranger lifecycle calls, orders, behaviors, supervised timed actions, and four author examples.
 
 ## 0.27.447 - Person interactions and save recovery
 
@@ -760,25 +760,25 @@ Bridge protocol 42.22-isocompanion-41.
 
 - Unified API definition names, field refusals, text and person shapes, updated the author kit and examples, and froze one active API surface.
 
-## 0.27.430 - API 1.2 examples and author kit
+## 0.27.430 - Add-on examples and author kit
 
 Bridge protocol 42.22-isocompanion-41.
 
 - Added examples for a recruitable Strange Folk trader and a named supply Search, expanded author-kit checks, and surfaced pending Folk item returns in the support report.
 
-## 0.27.429 - API 1.2 Folk events
+## 0.27.429 - Add-on Folk events
 
 Bridge protocol 42.22-isocompanion-41.
 
 - Added queued folk.met and folk.recruited for first meetings and permanent recruitment, using stable Folk and companion IDs.
 
-## 0.27.428 - API 1.2 add-on Strange Folk
+## 0.27.428 - Add-on Strange Folk
 
 Bridge protocol 42.22-isocompanion-41.
 
 - Register add-on Strange Folk with native placement and movement, guarded dialogue and recruitment, and verified item exchange.
 
-## 0.27.427 - API 1.2 add-on Search
+## 0.27.427 - Add-on Search
 
 Bridge protocol 42.22-isocompanion-41.
 
@@ -894,7 +894,7 @@ Bridge protocol 42.22-isocompanion-41.
 
 ### API
 
-- Ships the API 1.1 Perimeter Walk example with three camp stops, seated whittling, saved rounds, and add-on removal and reopen checks.
+- Ships the Perimeter Walk example with three camp stops, seated whittling, saved rounds, and add-on removal and reopen checks.
 
 ## 0.27.407 - Public work events
 
@@ -902,7 +902,7 @@ Bridge protocol 42.22-isocompanion-41.
 
 ### API
 
-- Adds API 1.1 job and downtime events and reports each add-on's registered work and planning cost.
+- Adds job and downtime events and reports each add-on's registered work and planning cost.
 
 ## 0.27.406 - Add-on downtime templates
 
@@ -928,7 +928,7 @@ Bridge protocol 42.22-isocompanion-41.
 
 - Adds supervised movement, native poses, bounded waits and spoken lines for the upcoming camp job and downtime API.
 
-## 0.27.403 - API 1.1 baselines
+## 0.27.403 - Add-on API baselines
 
 Bridge protocol 42.22-isocompanion-41.
 

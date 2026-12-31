@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 author tools (0.27.477): the debug menu itself, built by the real
+-- Add-on API author tools (0.27.477): the debug menu itself, built by the real
 -- world menu (SCUIContext) with the installed ISContextMenu. The owners it
 -- asks are recorders here; addon-debug runs them for real.
 local T, SC = MEDICAL_CONTEXT_TEST, LivingFellows

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q3a: the exact-item exchange step shared with Folk choices,
+-- Add-on API step Q3a: the exact-item exchange step shared with Folk choices,
 -- run for a recruited companion. No faction exists for the companion, and its
 -- durable recovery survives a cold restore without becoming a Folk return.
 

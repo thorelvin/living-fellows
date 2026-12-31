@@ -22,6 +22,7 @@ local highlightedObjects = {}
 local lastReportAt = {}
 local nameOverlayClass
 local nameOverlays = {}
+local overlayCheckDue = 0
 
 local REFRESH_MILLIS = 400
 local VIEW_DISTANCE = 48
@@ -855,6 +856,14 @@ local function renderCompanionLabels(index)
     end
 end
 
+-- Entering a world clears the engine's element list. An overlay made while the
+-- world still loads would then stay lost for the whole session.
+local function droppedByEngine(overlay)
+    if not UIManager or type(UIManager.getUI) ~= "function" or not overlay.javaObject then return false end
+    local ok, listed = pcall(function() return UIManager.getUI():contains(overlay.javaObject) end)
+    return ok and listed == false
+end
+
 local function ensureNameOverlays()
     if nameOverlayClass == nil then
         require "ISUI/ISUIElement"
@@ -865,6 +874,9 @@ local function ensureNameOverlays()
             if not ok then reportFailure("companion-name-labels", reason) end
         end
     end
+    local current = now()
+    local check = current >= overlayCheckDue
+    if check then overlayCheckDue = current + 1000 end
     for index = 0, 3 do
         local overlay = nameOverlays[index]
         local active = viewPlayer(index) ~= nil
@@ -879,6 +891,8 @@ local function ensureNameOverlays()
             overlay:setRenderThisPlayerOnly(index)
             overlay:addToUIManager()
             nameOverlays[index] = overlay
+        elseif active and check and droppedByEngine(overlay) then
+            overlay:addToUIManager()
         elseif overlay and not active then
             overlay:removeFromUIManager()
             nameOverlays[index] = nil
@@ -1092,6 +1106,7 @@ end
 
 function Visuals.reset()
     removeNameOverlays()
+    overlayCheckDue = 0
     Visuals.setEnabled(false)
     refreshDue = 0
     constructionRefreshDue, externalReconcileDue = 0, 0

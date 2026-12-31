@@ -7,6 +7,7 @@ local Effects = SC.HygieneEffects
 local cachedActors, refreshAt = {}, 0
 local overlay, overlayClass
 local lastReportAt = 0
+local overlayCheckDue = 0
 Effects.nativeDepthSuppressions = Effects.nativeDepthSuppressions or 0
 Effects.uiStreamFallbacks = Effects.uiStreamFallbacks or 0
 
@@ -329,8 +330,25 @@ function Effects.renderScreen(canvas)
     return drawn
 end
 
+-- Entering a world clears the engine's element list, also of an overlay made
+-- while the world still loads.
+local function droppedByEngine()
+    local now = SC.GameplayUtil and SC.GameplayUtil.nowMs and SC.GameplayUtil.nowMs() or 0
+    if now < overlayCheckDue or not UIManager or type(UIManager.getUI) ~= "function"
+        or not overlay.javaObject then return false end
+    overlayCheckDue = now + 1000
+    local ok, listed = pcall(function() return UIManager.getUI():contains(overlay.javaObject) end)
+    return ok and listed == false
+end
+
 function Effects.ensureOverlay()
-    if overlay and overlay.removed ~= true then return true end
+    if overlay and overlay.removed ~= true then
+        if droppedByEngine() then
+            overlay:addToUIManager()
+            overlay:backMost()
+        end
+        return true
+    end
     local loaded, failure = pcall(require, "ISUI/ISUIElement")
     if not loaded or type(ISUIElement) ~= "table" then
         return false, tostring(failure or "ui_element_unavailable")
@@ -374,6 +392,7 @@ function Effects.remove()
     end
     if overlay then overlay:removeFromUIManager() end
     overlay = nil
+    overlayCheckDue = 0
     cachedActors, refreshAt = {}, 0
     return true
 end

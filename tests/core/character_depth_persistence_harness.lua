@@ -2321,7 +2321,7 @@ do
     getGameTime = previousTime
 end
 
--- API 1.4 escorts: an add-on's stranger follows on trial, takes no orders,
+-- Add-on API escorts: an add-on's stranger follows on trial, takes no orders,
 -- saves with the escort, and becomes a stranger holding the spot at the end.
 do
     local previousTime = getGameTime
@@ -2473,7 +2473,7 @@ do
     SC.PeopleStrangers = previous
 end
 
--- API 1.4 lf.people.leave: a stranger walking away saves and loads still
+-- lf.people.leave: a stranger walking away saves and loads still
 -- leaving, so a reload never brings them back to stay. This group does not
 -- load SCPeopleStrangers; a stand-in says which record is an add-on stranger.
 do
@@ -2502,7 +2502,7 @@ do
     getGameTime, SC.PeopleStrangers = previousTime, previousStrangers
 end
 
--- API 1.4 standoffs (0.27.471): a robber saved mid-demand loads still held by
+-- Add-on API standoffs (0.27.471): a robber saved mid-demand loads still held by
 -- the standoff with the clock where it was; a row that is fighting before
 -- any ending refuses the person's row. A stand-in says who is an add-on
 -- stranger, as above.

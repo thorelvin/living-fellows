@@ -272,7 +272,7 @@ assert(#requests == plannerBefore + 1 and requests[#requests].tile == landmarkHo
 assert(step(landmark, outdoorActor, outdoorGroup) and #requests == plannerBefore + 1,
     "Landmark added a new route while the return lease was live")
 
--- Placed Folk (API 1.4, 0.27.467): the post is the home square, not the
+-- Placed Folk (Add-on API, 0.27.467): the post is the home square, not the
 -- spawn square, and pace (anyArea) walks the room at the home, or outdoors
 -- the small landmark round around it.
 navState = nil
