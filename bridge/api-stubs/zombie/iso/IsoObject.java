@@ -16,6 +16,7 @@ public class IsoObject {
     public IsoSpriteGrid getSpriteGrid() { return null; }
     public PropertyContainer getProperties() { return null; }
     public void setAlphaAndTarget(float alpha) {}
+    public void setAlphaAndTarget(int playerIndex, float alpha) {}
     public float getTargetAlpha(int playerIndex) { return 1.0f; }
     public IsoCell getCell() { return null; }
     public boolean isMovedThumpable() { return false; }

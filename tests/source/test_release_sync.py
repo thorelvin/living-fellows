@@ -139,7 +139,7 @@ with zipfile.ZipFile(payload_jar) as archive:
         "SCBracePose", "SCCarryHeight", "SCCarryRig", "SCGripArc", "SCRescueGround",
         "SCRescueGround$Mark", "SCRescueGround$Point", "SCRescueGround$Post", "SCRescueGround$Refused",
         "SCRescueLink", "SCRescueRest", "SCRescueStep", "SCRescueStep$Before", "SCRestPose",
-        "SCStepPace", "SCStepPace$Claim", "SCTreadDrop", "SCTreadRest",
+        "SCStepPace", "SCStepPace$Claim", "SCTreadDrop", "SCTreadRest", "SCWallSight",
     ):
         require(archive.namelist().count(f"livingfellows/bridge/{helper}.class") == 1,
                 f"packaged bridge needs exactly one {helper}")

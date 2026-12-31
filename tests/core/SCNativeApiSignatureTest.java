@@ -1326,6 +1326,13 @@ public final class SCNativeApiSignatureTest {
                 && method(character, "isBeingGrappled").getReturnType() == boolean.class
                 && method(character, "isGrappling").getReturnType() == boolean.class,
                 "root-motion and grapple-pair accessors used by the owner view changed");
+        Class<?> person = Class.forName("zombie.characters.IsoPlayer", false, companion.getClassLoader());
+        require(method(person, "isSeeEveryone").getReturnType() == boolean.class
+                && method(person, "setAlphaAndTarget", int.class, float.class).getReturnType() == void.class
+                && method(person, "renderShadow", float.class, float.class, float.class).getReturnType() == void.class
+                && method(Class.forName("zombie.iso.IsoGridSquare", false, companion.getClassLoader()),
+                        "isCouldSee", int.class).getReturnType() == boolean.class,
+                "drawing people behind walls changed shape");
 
         System.out.println("NATIVE_API_SIGNATURE_PASS IsoSurvivor-final=true IsoCompanion=true"
                 + " IsoPlayer-NPC-constructor=true AttackType=true room-facing=true"

@@ -259,6 +259,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public void render(float x, float y, float z,
             zombie.core.textures.ColorInfo color, boolean bDoChild,
             boolean bWallLightingPass, zombie.core.opengl.Shader shader) {}
+    public void renderShadow(float x, float y, float z) {}
     public void setAddedToModelManager(ModelManager manager, boolean added) {}
     public void setMovingSquare(IsoGridSquare square) {}
     public void setSquare(IsoGridSquare square) {}

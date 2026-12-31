@@ -523,7 +523,7 @@ local function dustAndCold(list, current)
     end
 end
 
--- Apply live preferences to every Living Fellows native actor, including
+-- Apply live preferences and who may be seen through walls to every Living Fellows native actor, including
 -- unrecruited residents. The setter keeps cold prevention in the native update
 -- chain even while no scripted gesture is eligible.
 function Gestures.applyNativeOptions(list)
@@ -534,6 +534,12 @@ function Gestures.applyNativeOptions(list)
         local actor = type(record) == "table" and record.actor or nil
         if actor ~= nil and U().isValidActor(actor) then
             local state = actorState(actor)
+            -- A wall hides everyone except the player's own companions.
+            local hidden = record.recruited ~= true
+            if state.nativeHiddenByWalls ~= hidden then
+                local _, nativeOk = U().call(actor, "setCompanionHiddenByWalls", hidden)
+                if nativeOk then state.nativeHiddenByWalls = hidden end
+            end
             if state.nativeSymptomMode ~= mode then
                 local _, nativeOk = U().call(actor, "setCompanionSymptomMode", mode)
                 if nativeOk then state.nativeSymptomMode = mode end

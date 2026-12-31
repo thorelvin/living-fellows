@@ -8,7 +8,7 @@ Recruit up to 16 persistent companions in Project Zomboid. Build a camp, give pe
 
 [Field Guide][guide] · [Quick reference][quick] · [Steam Workshop][workshop] · [Changelog](CHANGELOG.md) · [Make an add-on](docs/modding-guide/index.md)
 
-[![Source 0.27.518](https://img.shields.io/badge/release-0.27.518-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
+[![Source 0.27.519](https://img.shields.io/badge/release-0.27.519-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
 
 ![Base Watch shows the camp beside the player's view.](assets/features/base-watch.jpg)
 
@@ -21,7 +21,7 @@ For **Project Zomboid 42.23.0 Stable**, **single-player** only. Use one edition 
 | **[Steam Workshop][workshop]** (recommended) | Subscribe to Living Fellows and [ZombieBuddy][zombiebuddy] **2.3.3 or newer**. Complete ZombieBuddy's one-time setup, enable both mods and approve the bridge if asked. [What's in the Workshop version][workshop-notes] |
 | **[Windows standalone 0.27.185][standalone]** (older) | Extract the full ZIP, close the game and run **Install.bat**. Then enable Living Fellows. It doesn't need ZombieBuddy. [Release notes][release] |
 
-This page describes the **[0.27.518 source][source-tag]**. The downloads can be older, so some features below may not be in them yet.
+This page describes the **[0.27.519 source][source-tag]**. The downloads can be older, so some features below may not be in them yet.
 
 **Existing world?** Enable the mods for that save under **Load → More… → Choose Mods**. The [installation guide](INSTALL.md) covers updates from before 0.27.102, other Steam libraries and uninstalling.
 
@@ -101,7 +101,7 @@ Living Fellows is an independent Project Zomboid mod. Project Zomboid belongs to
 [workshop]: https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339
 [workshop-notes]: https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339
 [zombiebuddy]: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853
-[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.518
+[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.519
 [standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
 [release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
 [expedition]: https://thorelvin.github.io/living-fellows/#ch17_plan

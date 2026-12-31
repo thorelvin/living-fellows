@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.519 - No more seeing people through walls
+
+Bridge protocol 42.22-isocompanion-45.
+
+- Fix: strangers, families and bandits showed as dark figures through walls. They now disappear when a wall comes between you, and come back when you could see them. Your own companions stay visible.
+
 ## 0.27.518 - A livelier home
 
 Bridge protocol 42.22-isocompanion-45.

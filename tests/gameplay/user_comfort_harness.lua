@@ -78,6 +78,7 @@ function actor:isAsleep() return false end
 function actor:isSneaking() return false end
 function actor:setCompanionSymptomMode(mode) self.symptomMode = mode end
 function actor:setCompanionOrdinaryColdsEnabled(enabled) self.coldsEnabled = enabled end
+function actor:setCompanionHiddenByWalls(hidden) self.hiddenByWalls = hidden end
 function actor:canCompanionScriptedSymptom()
     if self.symptomMode == "off" then return false end
     local gap = self.symptomMode == "rare" and 300000 or 60000
@@ -93,6 +94,11 @@ SC.ComfortTestRoom = "storageunit"
 SC.ComfortTestNow = 100000
 gestures.update(nil, list, SC.ComfortTestNow)
 check(#gestures._partyForTests().pending == 1, "dust entry queues one scripted sneeze")
+check(actor.hiddenByWalls == false, "a companion stays visible behind walls")
+gestures.applyNativeOptions({ { actor = actor, recruited = false } })
+check(actor.hiddenByWalls == true, "a wall hides somebody who is not in the squad")
+gestures.applyNativeOptions(list)
+check(actor.hiddenByWalls == false, "joining the squad makes them visible again")
 SC.ComfortTestNow = 101500
 gestures.update(nil, list, SC.ComfortTestNow)
 check(actor.moves == 1 and actor.lastIntent.action == "ext_gesture"

@@ -206,6 +206,39 @@ public final class SCNativeCompanion extends IsoPlayer {
         return bridgeDriver;
     }
 
+    private final SCWallSight bridgeWallSight = new SCWallSight();
+    private volatile boolean bridgeHiddenByWalls;
+
+    /** The player's own companions stay visible behind walls. Others do not. */
+    public void setCompanionHiddenByWalls(boolean hidden) {
+        bridgeHiddenByWalls = hidden;
+    }
+
+    /**
+     * What this player sees now: 0 is hidden by a wall, 1 is as usual, and -1
+     * means the game did not try to draw the person, as off screen or under a roof.
+     */
+    public float getCompanionWallStrength(int playerIndex) {
+        if (!bridgeHiddenByWalls) return 1.0f;
+        return bridgeWallSight.recent(playerIndex, System.nanoTime())
+                ? bridgeWallSight.current(playerIndex) : -1.0f;
+    }
+
+    private float advanceWallSight(int playerIndex) {
+        if (!bridgeHiddenByWalls || bridgeCoopLeaderForProbe) return 1.0f;
+        IsoPlayer viewer = IsoPlayer.players == null || playerIndex < 0
+                || playerIndex >= IsoPlayer.players.length ? null : IsoPlayer.players[playerIndex];
+        IsoGridSquare here = getCurrentSquare();
+        if (viewer == null || viewer == this || here == null) return 1.0f;
+        boolean inSight = getVehicle() != null || viewer.isSeeEveryone() || here.isCouldSee(playerIndex);
+        return bridgeWallSight.advance(playerIndex, inSight, System.nanoTime());
+    }
+
+    private static int drawnPlayerIndex() {
+        IsoCamera.FrameState frame = IsoCamera.frameState;
+        return frame == null ? -1 : frame.playerIndex;
+    }
+
     /** Live Mod Options affect only this native companion's ordinary cold. */
     public void setCompanionOrdinaryColdsEnabled(boolean enabled) {
         bridgeComfort.setOrdinaryColdsEnabled(enabled, getBodyDamage());
@@ -900,6 +933,29 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void render(float x, float y, float z, ColorInfo color,
+            boolean bDoChild, boolean bWallLightingPass, Shader shader) {
+        int viewerIndex = drawnPlayerIndex();
+        float strength = advanceWallSight(viewerIndex);
+        if (strength <= 0.0f) return;
+        if (strength >= 1.0f) {
+            renderCompanion(x, y, z, color, bDoChild, bWallLightingPass, shader);
+            return;
+        }
+        // Fade the picture only. Everything outside this call sees full alpha.
+        setAlphaAndTarget(viewerIndex, strength);
+        try {
+            renderCompanion(x, y, z, color, bDoChild, bWallLightingPass, shader);
+        } finally {
+            setAlphaAndTarget(viewerIndex, 1.0f);
+        }
+    }
+
+    @Override
+    public void renderShadow(float x, float y, float z) {
+        if (!bridgeHiddenByWalls || bridgeWallSight.current(drawnPlayerIndex()) >= 0.5f) super.renderShadow(x, y, z);
+    }
+
+    private void renderCompanion(float x, float y, float z, ColorInfo color,
             boolean bDoChild, boolean bWallLightingPass, Shader shader) {
         IsoGridSquare pillow = bridgeOnBedRenderSquare;
         boolean liftModel = bridgeOnBedRenderLift > 0.0f && pillow != null
