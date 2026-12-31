@@ -3179,11 +3179,54 @@ function Navigation._resumeRouteSearchTracked(job, expansionQuota, currentSlice)
     return status, path, reason, expanded, report, used
 end
 
+-- A slice of three milliseconds spent nearly all of them reading the squares
+-- around its first node again. What one slice read is kept for the next slices
+-- of the same search, for five seconds at most. The search keeps its earlier nodes
+-- anyway, people and windows are never kept, and every step is checked again
+-- when it is walked.
+Navigation._searchReadsMs = 5000
 local function resumeRouteSearch(job, expansionQuota, currentSlice)
-    if SC.Topology and type(SC.Topology.withReadBatch) == "function" then
-        return SC.Topology.withReadBatch(Navigation._resumeRouteSearchTracked, job, expansionQuota, currentSlice)
+    local topology = SC.Topology
+    if topology and type(topology.withReadBatch) == "function" then
+        if type(job) ~= "table" or job.complete or type(topology.newReadScope) ~= "function" then
+            return topology.withReadBatch(Navigation._resumeRouteSearchTracked, job, expansionQuota, currentSlice)
+        end
+        local now = U().nowMs()
+        if not job.reads or now < job.readsAt or now - job.readsAt >= Navigation._searchReadsMs then
+            job.reads, job.readsAt = topology.newReadScope(), now
+        end
+        return job.reads(topology.withReadBatch, Navigation._resumeRouteSearchTracked,
+            job, expansionQuota, currentSlice)
     end
     return Navigation._resumeRouteSearchTracked(job, expansionQuota, currentSlice)
+end
+
+-- Requests come with decisions, a few times a second. A long way then took
+-- minutes to plan while the frames in between did nothing. One waiting search
+-- gets a slice each frame, in turn. The next request picks up the answer. The
+-- real time between frames decides: every second frame below 45 a second, none
+-- below 20. The mod's own load level would count this very work against itself.
+Navigation._pump = { turn = 0, frameMs = 16 }
+function Navigation.pumpSearch()
+    local pump = Navigation._pump
+    local now, pending, owner = U().nowMs(), nil, nil
+    if pump.at and now >= pump.at then pump.frameMs = pump.frameMs * 0.9 + math.min(now - pump.at, 200) * 0.1 end
+    pump.at, pump.turn = now, pump.turn + 1
+    if pump.frameMs > 50 or pump.frameMs > 22 and pump.turn % 2 == 0 then return false end
+    for actor, state in pairs(states) do
+        local search = state.pathSearch
+        local asked = search and search.requestedAt
+        if asked and now >= asked and now - asked <= 1000 and search.route and not search.route.complete
+            and not Navigation._pathSearchOverdue(search, now)
+            and (not pending or (search.pumpTurn or 0) < (pending.pumpTurn or 0)) then
+            pending, owner = search, actor
+        end
+    end
+    if not pending or U().isDead(owner) then return false end
+    pending.pumpTurn = pump.turn
+    local _, _, _, expanded, _, used = resumeRouteSearch(pending.route, U().config("navigationNodeBudget"))
+    Navigation._noteSearchSliceProgress(pending, expanded, used, now)
+    return true
 end
 
 function Navigation._noteSearchSliceProgress(pending, expanded, usedNodes, now)

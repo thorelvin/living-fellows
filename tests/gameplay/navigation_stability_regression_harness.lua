@@ -578,6 +578,29 @@ end
 check(penaltyKeyCount > 0 and numericPenaltyCount > 0,
     "alternative-route penalties were populated with numeric map keys")
 check(batchCalls == slices and not insideBatch, "each resumed route releases its topology read batch")
+do
+    -- Slices of one search keep what they read for five seconds at most.
+    local U, realScope, scopes, at = SC.GameplayUtil, SC.Topology.newReadScope, 0, 50000
+    local realNow = U.nowMs
+    U.nowMs = function() return at end
+    SC.Topology.newReadScope = function() scopes = scopes + 1 return realScope() end
+    edgeDelay = 0
+    local kept = N.beginPathSearch(square(0, 0), square(7, 0), { threats = {}, allies = {} }, { nodeBudget = 80 })
+    N.resumePathSearch(kept, 1)
+    at = at + 4999
+    N.resumePathSearch(kept, 1)
+    check(scopes == 1 and not kept.complete, "the next slice of a search uses the same reads")
+    at = at + 1
+    N.resumePathSearch(kept, 1)
+    check(scopes == 2 and not kept.complete, "reads older than five seconds are read again")
+    at = at - 500
+    N.resumePathSearch(kept, 1)
+    check(scopes == 3, "a clock that goes back does not keep old reads")
+    local other = N.beginPathSearch(square(0, 0), square(7, 0), { threats = {}, allies = {} }, { nodeBudget = 80 })
+    N.resumePathSearch(other, 1)
+    check(scopes == 4, "another search never sees those reads")
+    U.nowMs, SC.Topology.newReadScope = realNow, realScope
+end
 -- A search in one go and the bounded search share their reads the same way.
 edgeDelay, batchCalls = 0, 0
 local straight = N.findPath(square(0, 0), square(7, 0), { nodeBudget = 80 })
@@ -1888,6 +1911,44 @@ do
         "an in-tile formation advance needs native collision clearance")
     actor.x, actor.y = oldX, oldY
     actor.isCompanionMovementClear, U.move = oldProbe, oldMove
+end
+
+do
+    -- Waiting searches get one slice a frame, in turn, between the decisions.
+    local U = SC.GameplayUtil
+    local realNow, at, tick = U.nowMs, 90000, 0.4
+    U.nowMs = function() return at end
+    for _ = 1, 60 do N.pumpSearch() at = at + 16 end
+    local function waiting()
+        local who = setmetatable({ data = {} }, { __index = actor })
+        local state = N._stateForTests(who)
+        state.pathSearch = { startedAt = at, progressAt = at, requestedAt = at, lastExpanded = 0,
+            route = N.beginPathSearch(square(0, 0), square(7, 0), { threats = {}, allies = {} },
+                { nodeBudget = 80, sliceBudgetMs = 1, clock = function() elapsed = elapsed + tick return elapsed end }) }
+        return state.pathSearch
+    end
+    local first, second = waiting(), waiting()
+    local function work() return first.route.progressSerial or 0, second.route.progressSerial or 0 end
+    N.pumpSearch() N.pumpSearch()
+    local one, two = work()
+    check(one == 1 and two == 1, "two waiting searches take turns")
+    for _ = 1, 60 do first.requestedAt, second.requestedAt, at = nil, nil, at + 100 N.pumpSearch() end
+    first.requestedAt, second.requestedAt = at, at
+    first.progressAt, first.startedAt, second.progressAt, second.startedAt = at, at, at, at
+    N.pumpSearch()
+    one, two = work()
+    check(one == 1 and two == 1, "a game below twenty frames a second gets no extra search work")
+    for _ = 1, 60 do first.requestedAt, second.requestedAt, at = nil, nil, at + 16 N.pumpSearch() end
+    first.requestedAt, second.requestedAt = at, at - 1001
+    first.progressAt, first.startedAt = at, at
+    N.pumpSearch() N.pumpSearch()
+    one, two = work()
+    check(one == 3 and two == 1, "a search nobody asks for any more is left alone")
+    tick = 0.01
+    for _ = 1, 400 do if not N.pumpSearch() then break end end
+    check(first.route.complete and first.route.path and N.pumpSearch() == false,
+        "a finished search keeps its answer for the next request")
+    U.nowMs = realNow
 end
 
 SC_TEST_REPORT = "NAVIGATION_STABILITY_REGRESSION_PASS checks=" .. tostring(checks)

@@ -775,18 +775,40 @@ end
 
 -- With a search table the way is looked for in slices: "return_entry_searching"
 -- until it is known. The search starts again when the leader or the entry moves.
-function Route.verifyReturnEntry(route, actor, search)
+-- A way found a moment ago is only walked through again, step by step.
+local function stillOpen(path, actor)
+    local nav = SC.Navigation
+    if type(nav._adjacentStepForWorkRoutes) ~= "function"
+        or type(nav._passableEdgeForWorkRoutes) ~= "function" then return false end
+    local options = { actor = actor, allowHazards = false }
+    local function walk()
+        for index = 2, #path do
+            if not nav._adjacentStepForWorkRoutes(path[index - 1], path[index])
+                or nav._passableEdgeForWorkRoutes(path[index - 1], path[index], 1, options) ~= true then
+                return false
+            end
+        end
+        return true
+    end
+    if type(nav._withSearchReads) == "function" then return nav._withSearchReads(walk) end
+    return walk()
+end
+
+function Route.verifyReturnEntry(route, actor, search, known)
     if not SC.Navigation or not SC.Navigation.findPath then
         return nil, "return_entry_unavailable"
     end
     local entry, issue, source, destination = Route.loadedReturnEntry(route, actor)
     if not entry then return nil, issue end
     local path
-    if search and SC.Navigation.beginBoundedPathSearch and SC.Navigation.resumeBoundedPathSearch then
+    if known and #known >= 2 and #known <= 40 and known[1] == source
+        and known[#known] == destination and stillOpen(known, actor) then
+        path = known
+    elseif search and SC.Navigation.beginBoundedPathSearch and SC.Navigation.resumeBoundedPathSearch then
         if not search.job or search.source ~= source or search.destination ~= destination then
             search.source, search.destination = source, destination
             search.job = SC.Navigation.beginBoundedPathSearch(source, destination,
-                { actor = actor, nodeBudget = 600, sliceBudgetMs = 2 })
+                { actor = actor, nodeBudget = 600, sliceBudgetMs = 6 })
         end
         local status, found = SC.Navigation.resumeBoundedPathSearch(search.job, 48)
         if status == "pending" then

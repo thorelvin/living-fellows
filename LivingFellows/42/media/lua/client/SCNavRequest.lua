@@ -75,6 +75,7 @@ local function searchAndPublish(operations, utility, trace, actor, state,
         state.activeWorkRoute = nil
         SC.WorkRoutes.count("navigation.astar.started")
     end
+    state.pathSearch.requestedAt = now
     -- Only a frontier created with the actual camp admission may retain
     -- its longer trunk allowance. Reuse can revoke that proof, not grant
     -- it to an earlier ungated search through a later caller's flags.

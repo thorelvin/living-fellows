@@ -449,7 +449,7 @@ do
                 unsafeAdmissions = unsafeAdmissions + 1
             end
             corridorReads = corridorReads + 1
-            local job = { from = from, to = to, visits = 0 }
+            local job = { from = from, to = to, visits = 0, sliceMs = options.sliceBudgetMs }
             starts[#starts + 1] = job
             return job
         end,
@@ -505,6 +505,13 @@ do
             and corridorReads > 0 and unsafeAdmissions == 0 and staleStarts == 0,
         "the exact safe alternate indoor square can win while the nearest house remains blocked")
 
+    starts = {}
+    pollUntil({ sliceMs = 6 }, function() return #starts > 0 end)
+    check(starts[1].sliceMs == 6, "a caller can give the shelter search more time a call")
+    starts, visits = {}, {}
+    pollUntil({}, function() return #starts > 0 end)
+    check(starts[1].sliceMs == 1, "one millisecond is the ordinary time")
+    starts, visits = {}, {}
     local nearbyCalls, nearbyLookup = 0, Places.nearby
     Places.nearby = function(...)
         nearbyCalls = nearbyCalls + 1

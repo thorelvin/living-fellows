@@ -1118,7 +1118,7 @@ local function pollShelterJob(survey, house, nav, quota)
         if #goals == 0 then house.ready = false return 0 end
         house.job = nav.beginPathSearch(survey.source, goals[1], nil, {
             actor = survey.actor, goalSquares = goals, nodeBudget = 1800,
-            alternatives = false, sliceBudgetMs = 1,
+            alternatives = false, sliceBudgetMs = survey.sliceMs or 1,
             squareAdmission = survey.hazard and function(square, previous)
                 return shelterCorridorEdge(survey, previous, square)
             end or nil,
@@ -1182,6 +1182,9 @@ local function pollShelterSurvey(survey, nav, perf, expired)
     return nil, "shelter_search_pending", "pending", used
 end
 
+-- state.sliceMs is the time for one call. What a call learns about the tiles is
+-- gone when it returns, so calls of one millisecond need five times as much
+-- time for the same search.
 function Places.pollNearestLoadedShelter(actor, hazard, excluded, state)
     if type(state) ~= "table" then return nil, "shelter_area_unavailable", "failed" end
     local nav, perf = SC.Navigation, SC.Performance
@@ -1203,7 +1206,8 @@ function Places.pollNearestLoadedShelter(actor, hazard, excluded, state)
     state.lastFrame = frame
     local clock = perf and perf.preciseNowMs
     local began = type(clock) == "function" and clock() or nil
-    local function expired() return began ~= nil and clock() - began >= 1 end
+    local sliceMs = math.max(1, tonumber(state.sliceMs) or 1)
+    local function expired() return began ~= nil and clock() - began >= sliceMs end
     local current = readApproachInputs(actor)
     local shelter, reason, status, units
     if surveyExhausted(state) then
@@ -1214,6 +1218,7 @@ function Places.pollNearestLoadedShelter(actor, hazard, excluded, state)
         shelter, reason, status, units = pollShelterSurvey(state.survey, nav, perf, expired)
     else
         state.survey, reason = beginShelterSurvey(current, hazard, excluded)
+        if state.survey then state.survey.sliceMs = sliceMs end
         status = state.survey and "pending" or "failed"
         if state.survey then reason = "shelter_discovery_pending" end
     end

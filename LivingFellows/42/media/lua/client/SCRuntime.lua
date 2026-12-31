@@ -1609,6 +1609,10 @@ local function productionTickCore(current, tickStarted)
             math.max(0, schedulerStarted - tickStarted))
     end
     SC.Scheduler.tick()
+    if SC.Navigation and type(SC.Navigation.pumpSearch) == "function" then
+        local pumped, reason = pcall(SC.Navigation.pumpSearch)
+        if not pumped then SC.Diagnostics.report("navigation", nil, "route search step failed", reason) end
+    end
 end
 local function productionTick(current)
     frameSerial = frameSerial + 1

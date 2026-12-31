@@ -6089,7 +6089,7 @@ function Expedition._clearRoadWaypoint(actor, reason)
     if owned and SC.Navigation.cancel then SC.Navigation.cancel(actor, reason) end
 end
 
-function Expedition._resumeBlockedReturn(scout, pause, now, candidate, snapshot, idleRetreat, search)
+function Expedition._resumeBlockedReturn(scout, pause, now, candidate, snapshot, idleRetreat, search, known)
     local leader = mission.leader.actor
     if not Expedition._canReplaceRoadWaypoint(leader, now, idleRetreat) then
         return false, "return_movement_owned"
@@ -6098,7 +6098,7 @@ function Expedition._resumeBlockedReturn(scout, pause, now, candidate, snapshot,
     if not route then route, reason = SC.ExpeditionRoute.plan(leader, scout.returnPoint, true, pause.hazard) end
     if not route then return false, reason or "no_safe_return" end
     if search then search.route = route end
-    local entry, issue, path = SC.ExpeditionRoute.verifyReturnEntry(route, leader, search)
+    local entry, issue, path = SC.ExpeditionRoute.verifyReturnEntry(route, leader, search, known)
     if not entry then return false, issue end
     local threatLimit
     if snapshot then
@@ -6175,6 +6175,7 @@ function Expedition._pulseBlockedReturn(scout, pause, now)
     local idleRetreat = Expedition._heldRetreatPlanning(leader, state, now)
     if not Expedition._canReplaceRoadWaypoint(leader, now, idleRetreat) then
         state.clearRoute, state.clearPath, state.cursor, state.clearSince, state.clearAt = nil, nil, nil, nil, nil
+        state.resumeSearch = nil
         state.nextAt = now + 2000
         if SC.GameplayUtil.diagnostic then
             SC.GameplayUtil.diagnostic("expedition-return-recheck", leader,
@@ -6197,8 +6198,11 @@ function Expedition._pulseBlockedReturn(scout, pause, now)
                 state.clearSince, state.clearAt = now, observedAt
             elseif result == "clear" and now - state.clearSince >= 2500 and observedAt > state.clearAt then
                 local resumed
-                resumed, issue = Expedition._resumeBlockedReturn(scout, pause, now, state.clearRoute, snapshot, idleRetreat)
+                state.resumeSearch = state.resumeSearch or {}
+                resumed, issue = Expedition._resumeBlockedReturn(
+                    scout, pause, now, state.clearRoute, snapshot, idleRetreat, state.resumeSearch, state.clearPath)
                 if resumed then return true end
+                if issue == "return_entry_searching" then issue = nil end
             end
             if issue == nil then
                 state.nextAt = now + 25
@@ -6249,6 +6253,7 @@ function Expedition._pulseBlockedReturn(scout, pause, now)
         state.entrySearch, state.clearSearch = nil, nil
     end
     state.clearRoute, state.clearPath, state.cursor, state.clearSince, state.clearAt = nil, nil, nil, nil, nil
+    state.resumeSearch = nil
     state.failures = math.min(state.failures + 1, 4)
     state.nextAt = now + math.min(30000, 4000 * 2 ^ (state.failures - 1))
     if SC.GameplayUtil.diagnostic then
@@ -6539,7 +6544,7 @@ end
 function Expedition._pollRecoveryShelter(pause, leader, excluded)
     local places = SC.ExpeditionPlaces
     if places and type(places.pollNearestLoadedShelter) == "function" then
-        pause.shelterSurvey = pause.shelterSurvey or {}
+        pause.shelterSurvey = pause.shelterSurvey or { sliceMs = 3 }
         local shelter, reason, status = places.pollNearestLoadedShelter(
             leader, pause.hazard, excluded, pause.shelterSurvey)
         if status ~= "pending" then pause.shelterSurvey = nil end

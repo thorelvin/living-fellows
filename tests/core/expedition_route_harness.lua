@@ -656,7 +656,7 @@ do
         nav.findPath = function() error("a search in one go") end
         nav.beginBoundedPathSearch = function(start, finish, options)
             begun = begun + 1
-            check(options.nodeBudget == 600 and options.sliceBudgetMs == 2, "the slice has a time limit")
+            check(options.nodeBudget == 600 and options.sliceBudgetMs == 6, "the slice has a time limit")
             return { start = start, finish = finish }
         end
         nav.resumeBoundedPathSearch = function(job)
@@ -675,6 +675,20 @@ do
         search.source = last
         Route.verifyReturnEntry(distant, actor, search)
         check(begun == 3, "a leader who moved starts a new search")
+        -- A way found a moment ago is checked step by step instead of searched again.
+        local oldStep, oldEdge = nav._adjacentStepForWorkRoutes, nav._passableEdgeForWorkRoutes
+        local known, open, edges = {}, true, 0
+        for x = 10, 22 do known[#known + 1] = cell:getGridSquare(x, 10) end
+        nav._adjacentStepForWorkRoutes = function() return true end
+        nav._passableEdgeForWorkRoutes = function() edges = edges + 1 return open end
+        slices = 0
+        local _, _, kept = Route.verifyReturnEntry(distant, actor, {}, known)
+        check(kept == known and edges == #known - 1 and slices == 0 and begun == 3,
+            "an open known way needs no new search")
+        open = false
+        local _, why = Route.verifyReturnEntry(distant, actor, {}, known)
+        check(why == "return_entry_searching" and begun == 4, "a closed step on the known way starts a search")
+        nav._adjacentStepForWorkRoutes, nav._passableEdgeForWorkRoutes = oldStep, oldEdge
         nav.findPath, nav.beginBoundedPathSearch, nav.resumeBoundedPathSearch = oldFind, oldBegin, oldResume
     end
     check(Route.stalledReturnPathKey(actor, last, path) == "10:10:0>18:10:0>22:10:0",

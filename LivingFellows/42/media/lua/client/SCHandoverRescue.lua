@@ -301,6 +301,29 @@ function R.sheltering(actor,row,commands)
     copy.handoverShelter=row.phase=='seeking_shelter'
     return copy
 end
+local function searchShelter(actor,survey)
+    local places,point,_,status=SC.ExpeditionPlaces
+    -- Drawing a frame has no shared positions of its own. The search keeps its tile reads itself.
+    local reads=SC.GameplayUtil.withSpatialReadBatch
+    if reads then point,_,status=reads(places.pollNearestLoadedShelter,actor,nil,survey.excluded,survey.state)
+    else point,_,status=places.pollNearestLoadedShelter(actor,nil,survey.excluded,survey.state) end
+    if status~='pending' then survey.done,survey.point=true,point end
+end
+-- The search takes hundreds of small steps. Decisions come only once or twice a
+-- second, so the steps are taken here: two followers a frame, in turn.
+local shelterTurn=0
+function R.searchShelters()
+    local world,actor,survey=store(),nil,nil
+    for candidate,value in pairs(shelterSurveys) do
+        local id=SC.Registry.idOf(candidate)
+        if not alive(candidate) or not world.crew or world.crew[id]~=value.row then shelterSurveys[candidate]=nil
+        elseif not value.done and (not survey or value.turn<survey.turn) then actor,survey=candidate,value end
+    end
+    if not survey then return end
+    shelterTurn=shelterTurn+1;survey.turn=shelterTurn
+    searchShelter(actor,survey)
+    return true
+end
 -- Modify the decision's copy; preserve standing Follow and normal emergency control.
 function R.commands(actor,player,commands)
     local id=SC.Registry.idOf(actor);local world=store();local row=world.crew and world.crew[id]
@@ -311,11 +334,13 @@ function R.commands(actor,player,commands)
         local excluded,count=rejectedShelters(row,getTimestampMs())
         local point
         if count<8 then
-            -- A few milliseconds a frame. Until it is known they do what they did before.
-            local survey=shelterSurveys[actor] or {};shelterSurveys[actor]=survey
-            local _,status
-            point,_,status=SC.ExpeditionPlaces.pollNearestLoadedShelter(actor,nil,excluded,survey)
-            if status=='pending' then return R.sheltering(actor,row,commands) end
+            local survey=shelterSurveys[actor]
+            if not survey or survey.row~=row then
+                survey={row=row,excluded=excluded,state={sliceMs=3},turn=0};shelterSurveys[actor]=survey
+                searchShelter(actor,survey)
+            end
+            if not survey.done then return R.sheltering(actor,row,commands) end
+            point=survey.point
         end
         shelterSurveys[actor]=nil
         row.nextShelterAt=getTimestampMs()+30000
@@ -385,6 +410,7 @@ function R.pollPreparation()
 end
 function R.pulse()
     local player=primary();if not alive(player) or SC.Handover.isPaused() then return end
+    if R.searchShelters() then R.searchShelters() end
     local now=getTimestampMs();if now<nextPulse then return end;nextPulse=now+1000
     if SC.Handover.bridgeReady()~=true then return end
     local world=store()

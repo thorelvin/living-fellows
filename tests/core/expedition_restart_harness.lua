@@ -2801,6 +2801,24 @@ SC.ExpeditionRoute.plan = successfulRoadPlan
     expedition._pulseBlockedReturn(scout, pause, scoutClock)
     scoutClock = scoutClock + 2501
     observedAt = scoutClock
+    do
+        -- The last check before walking on is sliced like the others.
+        local verify, kept, before = route.verifyReturnEntry, nil, pause.recovery.failures
+        route.verifyReturnEntry = function(_, _, search, known)
+            check(known == pause.recovery.clearPath, "the last check starts from the way just seen clear")
+            check(search and (kept == nil or kept == search), "the last check keeps one search")
+            kept = search
+            return nil, "return_entry_searching"
+        end
+        for _ = 1, 2 do
+            check(not expedition._pulseBlockedReturn(scout, pause, scoutClock) and scout.pause == pause
+                    and pause.recovery.clearRoute and pause.recovery.failures == before,
+                "an unfinished last check is continued, not refused")
+            scoutClock = pause.recovery.nextAt
+            observedAt = scoutClock
+        end
+        route.verifyReturnEntry = verify
+    end
     check(expedition._pulseBlockedReturn(scout, pause, scoutClock)
             and scout.pause == nil and scout.road.avoidance == nil,
         "only sustained distinct clear evidence admits the freshly verified unavoided leg")

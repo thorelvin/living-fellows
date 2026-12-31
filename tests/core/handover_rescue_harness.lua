@@ -46,12 +46,16 @@ local function crew()
 end
 if not SC_TEST_SHELTER_REVIEW_CASE then
 local row=crew();F.shelter={x=802,y=803,z=0}
-F.slices=2
-for _=1,2 do
+F.slices=3
+for _=1,3 do
     local waiting=R.commands(F.driver,F.player,order)
     check(waiting.order=='stay' and waiting.anchor.x==math.floor(F.driver.x) and row.target==nil
         and waiting.handoverShelter==false and row.nextShelterAt==nil,'they wait where they are while a shelter is looked for')
 end
+check(F.slices==2,'a decision starts the search but does not have to carry it')
+for _=1,3 do R.searchShelters() end
+check(F.slices==0 and F.scans==1,'the search takes one step a frame until it is known')
+R.searchShelters();check(F.scans==1,'a finished search is not repeated')
 local copy=R.commands(F.driver,F.player,order)
 check(copy~=order and copy.order=='stay' and order.order=='follow','shelter uses decision copy and preserves saved Follow')
 check(copy.anchor.x==802 and row.phase=='seeking_shelter','verified shelter target drives companion-side anchor')
