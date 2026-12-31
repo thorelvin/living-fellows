@@ -26,7 +26,7 @@ local catalog = {
         diagnostic = "factions" },
     { ownerKey = "Oddballs", field = "oddballs", depth = 6, entries = 1024,
         diagnostic = "oddballs", resetWhenAbsent = true, optionalResetMethod = true },
-    { ownerKey = "FactionWorld", field = "factionWorld", depth = 8, entries = 16384,
+    { ownerKey = "FactionWorld", field = "factionWorld", depth = 8, entries = 81920,
         diagnostic = "faction-world" },
     { ownerKey = "BaseLife", field = "baseLife", depth = 24, entries = 65536,
         diagnostic = "base-life" },

@@ -7,7 +7,12 @@ SC.FactionWorld = SC.FactionWorld or {}
 
 local World = SC.FactionWorld
 local SCHEMA = 1
-local MAX_RELATIONS = 64
+-- Factions keeps at most 128 group records (MAX_SAVED_GROUPS), so every pair
+-- its groups can form must load again.
+local MAX_RELATIONS = 128 * 127 / 2
+-- Nine values a pair, plus the news and header. The faction-world row in
+-- SCSaveSections allows the same amount.
+local MAX_VALUES = 81920
 local MAX_NEWS = 48
 local state
 local spreading = false
@@ -247,7 +252,7 @@ end
 function World.transaction(operation)
     if type(operation) ~= "function" then return false, "invalid_faction_world_transaction" end
     local copied, checkpoint, checkpointReason = pcall(stableCopy,
-        state, 6, { count = 8192 })
+        state, 6, { count = MAX_VALUES })
     if not copied or checkpoint == nil then
         return false, "faction world checkpoint failed: "
             .. tostring(copied and checkpointReason or checkpoint)
@@ -468,7 +473,7 @@ function World.debugForceEvent(kind, leftId, rightId)
 end
 
 function World.export()
-    return stableCopy(state, 6, { count = 8192 })
+    return stableCopy(state, 6, { count = MAX_VALUES })
 end
 
 local function restoreFailure(path, detail)
@@ -494,7 +499,7 @@ function World.restore(document)
     if type(document) ~= "table" or document.schema ~= SCHEMA then
         return false, "invalid_faction_world_state"
     end
-    local source, copyReason = stableCopy(document, 6, { count = 8192 })
+    local source, copyReason = stableCopy(document, 6, { count = MAX_VALUES })
     if source == nil then return restoreFailure("$.factionWorld", copyReason or "copy failed") end
     if type(source.relations) ~= "table" then
         return restoreFailure("$.factionWorld.relations", "expected relation map")
@@ -519,13 +524,18 @@ function World.restore(document)
     restored.serial = source.serial
     restored.version = source.version
     restored.nextEventHour = source.nextEventHour
+    -- A set-aside section can outlive its groups, whose own removal never saw
+    -- it. Drop those pairs. With no household known at all, the groups may not
+    -- have loaded, so keep refusing and leave the saved copy alone.
+    local groupsKnown = #orderedGroups(false) > 0
     for key, relation in pairs(source.relations) do
         local path = "$.factionWorld.relations[" .. tostring(key) .. "]"
         if type(relation) ~= "table" then
             return restoreFailure(path, "expected relation")
         end
         local expected, leftId, rightId = pairKey(relation.leftId, relation.rightId)
-        if type(key) ~= "string" or expected ~= key or not group(leftId) or not group(rightId)
+        if type(key) ~= "string" or expected ~= key
+            or not groupsKnown and (not group(leftId) or not group(rightId))
             or not finiteNumber(relation.score)
             or relation.score < -100 or relation.score > 100
             or not finiteNumber(relation.contactCount) or relation.contactCount < 0
@@ -540,7 +550,7 @@ function World.restore(document)
             lastEventHour = relation.lastEventHour,
         }
         clean.status = relationStatus(clean.score)
-        restored.relations[key] = clean
+        if group(leftId) and group(rightId) then restored.relations[key] = clean end
     end
     for index = 1, newsCount do
         local entry = source.news[index]

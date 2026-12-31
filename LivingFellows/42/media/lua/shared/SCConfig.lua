@@ -1842,7 +1842,7 @@ local valueData = {
     -- The faction-world layer is deliberately slow and bounded. It creates
     -- social consequences and news, never off-screen actor deaths or damage.
     factionWorldEventIntervalHours = 24,
-    factionWorldRelationLimit = 64,
+    factionWorldRelationLimit = 8128,
     factionWorldNewsLimit = 48,
 
     restoreIntervalMs = 5000,

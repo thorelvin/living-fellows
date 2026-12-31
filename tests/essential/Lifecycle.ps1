@@ -608,6 +608,13 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCAddonEndings.lua'),
     (Join-Path $Client 'SCPeopleEscort.lua'),
     (Join-Path $Core 'persistence_bootstrap_harness.lua')) }
+@{ Name = 'household-relations-reload'; Files = @($lifecycleArrivalFiles) + @(
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCFactionWorld.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Core 'household_relations_harness.lua')) }
 @{ Name = 'evacuation-pending-restoration'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCCustody.lua'),

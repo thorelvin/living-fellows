@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.512 - Households remember each other
+
+Bridge protocol 42.22-isocompanion-45.
+
+- Relationships between households now come back after loading in worlds with twelve or more households and camps. Before, LF set them aside: scores, contacts and neighborhood news started over, though the old ones stayed in the save.
+- If that happened in your world, the old relationships return the first time you load it. Those of households that have since left are gone, and what happened between them in the meantime was never saved.
+
 ## 0.27.511 - Resting patients use what they carry
 
 Bridge protocol 42.22-isocompanion-45.
