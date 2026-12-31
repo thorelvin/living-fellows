@@ -22,7 +22,9 @@ end
 local catalog = {
     { ownerKey = "FirstMeeting", field = "firstMeeting", depth = 3, entries = 32,
         diagnostic = "first-meeting", resetWhenAbsent = true },
-    { ownerKey = "Factions", field = "factions", depth = 12, entries = 131072,
+    -- A sleeping member keeps their whole inventory here, and every bag inside
+    -- a bag adds two levels. One below the document limit in SCPersistence.
+    { ownerKey = "Factions", field = "factions", depth = 33, entries = 131072,
         diagnostic = "factions" },
     { ownerKey = "Oddballs", field = "oddballs", depth = 6, entries = 1024,
         diagnostic = "oddballs", resetWhenAbsent = true, optionalResetMethod = true },

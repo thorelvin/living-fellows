@@ -10,7 +10,7 @@ end
 
 local expected = {
     { "FirstMeeting", "firstMeeting", 3, 32, "first-meeting", true },
-    { "Factions", "factions", 12, 131072, "factions", false },
+    { "Factions", "factions", 33, 131072, "factions", false },
     { "Oddballs", "oddballs", 6, 1024, "oddballs", true },
     { "FactionWorld", "factionWorld", 8, 81920, "faction-world", false },
     { "BaseLife", "baseLife", 24, 65536, "base-life", false },

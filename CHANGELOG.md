@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.513 - Bags no longer stop a save
+
+Bridge protocol 42.22-isocompanion-45.
+
+- A household member or Strange Folk who is asleep far away can keep a bottle, or another bag, inside a bag. Before, that could stop Living Fellows from saving at all.
+
 ## 0.27.512 - Households remember each other
 
 Bridge protocol 42.22-isocompanion-45.

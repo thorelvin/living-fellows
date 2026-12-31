@@ -14,6 +14,8 @@ local Factions = SC.Factions
 local SCHEMA = 2
 local LEGACY_SCHEMA = 1
 local MAX_SAVED_GROUPS = 128
+-- Two levels below the factions row in SCSaveSections, for groups[id].
+local SAVED_GROUP_DEPTH = 31
 local groups = {}
 local groupOrder = {}
 local membersByActorId = {}
@@ -5172,7 +5174,7 @@ function Factions.export()
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
         if group then
-            local copy, copyReason = stableCopy(group, 14, { count = 131072 })
+            local copy, copyReason = stableCopy(group, SAVED_GROUP_DEPTH, { count = 131072 })
             if copy == nil then
                 return nil, "faction " .. tostring(id) .. " export failed: "
                     .. tostring(copyReason)
@@ -5893,7 +5895,7 @@ function Factions.restore(document)
             return restoreFailure("$.factions.order[" .. tostring(orderIndex) .. "]",
                 "missing or duplicate group id")
         end
-        local group, groupCopyReason = stableCopy(source, 14, { count = 131072 })
+        local group, groupCopyReason = stableCopy(source, SAVED_GROUP_DEPTH, { count = 131072 })
         if group == nil then
             return restoreFailure("$.factions.groups[" .. tostring(id) .. "]",
                 groupCopyReason or "copy failed")

@@ -615,6 +615,12 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCFactionWorld.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'household_relations_harness.lua')) }
+@{ Name = 'sleeping-household-inventory'; Files = @($lifecycleArrivalFiles) + @(
+    (Join-Path $Shared 'SCRegistry.lua'), (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Shared 'SCCustody.lua'), (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCFactions.lua'), (Join-Path $Client 'SCFactionWorld.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Core 'sleeping_household_inventory_harness.lua')) }
 @{ Name = 'evacuation-pending-restoration'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
