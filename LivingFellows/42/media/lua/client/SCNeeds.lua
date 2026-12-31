@@ -1157,6 +1157,7 @@ end
 
 -- A helper can hold the patient while the action is on the helper's queue.
 -- First aid queued in the health panel can also outlive the panel itself.
+local drinkItem
 local function beingTreated(actor)
     local medical = SC.Medical
     return medical and (medical.treatmentHolder and medical.treatmentHolder(actor) ~= nil
@@ -1186,18 +1187,25 @@ function Needs.restingMeal(actor, runtime, needs, snapshot, medical, commands)
     if not needs or needs.active then return end
     state.restingMeal = nil
     local now = U().nowMs()
-    if not needs.hungry or commands.order ~= "stay" or not commands.recruited
+    if not (needs.hungry or needs.thirsty) or commands.order ~= "stay" or not commands.recruited
         or now < (state.nextRestMealAt or 0) then return end
     state.nextRestMealAt = now + 2000
     local entry, serial = SC.Registry.byId(U().idOf(actor)), commands.commandSerial
     if not entry or not SC.Rescue.fullRecruit(entry) or not SC.Commands.patientAtRest(actor, entry) then return end
     if beingTreated(actor) then return end
     local food = carriedFoodFor(actor, false, state.foodRejected, now)
-    local function ready(item)
+    local function edible(item)
         return food(item) and not U().call(item, "getRequireInHandOrInventory")
             and not U().call(item, "isTaintedWater")
     end
-    local item, pending = firstInventoryItem(actor, "restingFood", ready)
+    local ready, item, pending = consumableFor(actor, isSafeWaterItem)
+    local drinking = needs.thirsty == true
+    if drinking then item, pending = firstInventoryItem(actor, "water", ready) end
+    -- Without carried water a thirsty patient can still eat.
+    if not item and not pending and needs.hungry then
+        drinking, ready = false, edible
+        item, pending = firstInventoryItem(actor, "restingFood", ready)
+    end
     if pending then state.nextRestMealAt = now + 250 end
     if not item then return end
     local meal = {}
@@ -1213,10 +1221,13 @@ function Needs.restingMeal(actor, runtime, needs, snapshot, medical, commands)
         end
     end
     state.restingMeal = meal
-    if not eat(actor, item, needs.hunger, meal) then state.restingMeal = nil end
+    local started
+    if drinking then started = drinkItem(actor, item, needs.thirst, meal)
+    else started = eat(actor, item, needs.hunger, meal) end
+    if not started then state.restingMeal = nil end
 end
 
-local function drinkItem(actor, item, thirst)
+drinkItem = function(actor, item, thirst, restingMeal)
     local fluid, fluidOk = U().call(item, "getFluidContainer")
     local amount, amountOk
     if fluidOk and fluid then amount, amountOk = U().call(fluid, "getAmount") end
@@ -1226,6 +1237,7 @@ local function drinkItem(actor, item, thirst)
         action = "drink_item",
         item = item,
         uses = uses,
+        restingMeal = restingMeal,
         transactional = true,
     })
 end

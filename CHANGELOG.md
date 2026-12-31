@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.511 - Resting patients use what they carry
+
+Bridge protocol 42.22-isocompanion-45.
+
+- A companion resting with a broken leg can bandage their own bleeding wound with a bandage they already carry.
+- They can also drink safe water they carry. They stay seated for both.
+- Without a bandage or water of their own, they wait for you. They never fit their own splint. People who have not joined you still need your help.
+
 ## 0.27.510 - The upstairs bedroom
 
 Bridge protocol 42.22-isocompanion-45.

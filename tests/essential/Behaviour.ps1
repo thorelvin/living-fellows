@@ -424,6 +424,9 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'behaviour.medical-procedures'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
     (Join-Path $Gameplay 'medical_procedures_harness.lua')) }
+@{ Name = 'behaviour.resting-care'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
+    (Join-Path $Gameplay 'resting_care_harness.lua')) }
 @{ Name = 'behaviour.medical-stitching'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
     (Join-Path $Gameplay 'medical_stitching_fixture.lua'),

@@ -663,6 +663,7 @@ no_water_for_bandages
 no_work_marker_cleanup_pending
 none
 not_barricade_job
+not_bleeding
 not_build_job
 not_chef
 not_cook_job
@@ -683,6 +684,7 @@ path_blocked:blocked_dynamic
 path_blocked:door
 patient_already_treated
 patient_no_longer_alive
+patient_not_resting
 patient_out_of_contact
 patient_taken_over
 player_build_in_progress
@@ -776,6 +778,7 @@ registered_unknown
 rescue_route_cooldown
 reserved
 restart_needs_recovery
+resting_care_waiting
 role_production_unavailable
 route_unreachable
 routine_audit_pending
@@ -853,6 +856,7 @@ unreadable
 unsafe_area
 unsafe_or_busy
 unsafe_rescue
+unsafe_self_care
 unverified
 upkeep_
 upkeep_action_rejected

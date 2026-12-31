@@ -1987,6 +1987,9 @@ barricade | none | sixth -> 6 | 360000 | false | true | false | true | false | t
 barricade | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 barricade | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 barricade | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+barricade | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+barricade | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+barricade | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 barricade | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 barricade | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 barricade | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -2048,6 +2051,9 @@ barricade | patient_already_treated | sixth -> 6 | 360000 | false | true | false
 barricade | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 barricade | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 barricade | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+barricade | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+barricade | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+barricade | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 barricade | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 barricade | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 barricade | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -2327,6 +2333,9 @@ barricade | reserved | sixth -> 6 | 360000 | false | true | false | true | false
 barricade | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 barricade | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 barricade | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+barricade | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+barricade | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+barricade | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 barricade | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 barricade | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 barricade | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -2558,6 +2567,9 @@ barricade | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | 
 barricade | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 barricade | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 barricade | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+barricade | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+barricade | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+barricade | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 barricade | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 barricade | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 barricade | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -4718,6 +4730,9 @@ build | none | sixth -> 6 | 360000 | false | true | false | true | false | true 
 build | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 build | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 build | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+build | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+build | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+build | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 build | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 build | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 build | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -4778,6 +4793,9 @@ build | patient_already_treated | sixth -> 6 | 360000 | false | true | false | t
 build | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 build | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 build | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+build | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+build | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+build | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 build | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 build | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 build | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -5057,6 +5075,9 @@ build | reserved | sixth -> 6 | 360000 | false | true | false | true | false | t
 build | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 build | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 build | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+build | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+build | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+build | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 build | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 build | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 build | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -5288,6 +5309,9 @@ build | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | fals
 build | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 build | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 build | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+build | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+build | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+build | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 build | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 build | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 build | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -8111,6 +8135,10 @@ camp_craft | not_barricade_job | field-unhandled -> false
 camp_craft | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 camp_craft | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 camp_craft | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+camp_craft | not_bleeding | field-unhandled -> false
+camp_craft | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+camp_craft | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+camp_craft | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 camp_craft | not_build_job | field-unhandled -> false
 camp_craft | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 camp_craft | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
@@ -8191,6 +8219,10 @@ camp_craft | patient_no_longer_alive | field-unhandled -> false
 camp_craft | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 camp_craft | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 camp_craft | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+camp_craft | patient_not_resting | field-unhandled -> false
+camp_craft | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+camp_craft | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+camp_craft | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 camp_craft | patient_out_of_contact | field-unhandled -> false
 camp_craft | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 camp_craft | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -8564,6 +8596,10 @@ camp_craft | restart_needs_recovery | field-unhandled -> false
 camp_craft | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 camp_craft | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 camp_craft | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+camp_craft | resting_care_waiting | field-unhandled -> false
+camp_craft | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+camp_craft | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+camp_craft | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 camp_craft | role_production_unavailable | field-unhandled -> false
 camp_craft | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 camp_craft | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -8872,6 +8908,10 @@ camp_craft | unsafe_rescue | field-unhandled -> false
 camp_craft | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 camp_craft | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 camp_craft | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+camp_craft | unsafe_self_care | field-unhandled -> false
+camp_craft | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+camp_craft | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+camp_craft | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 camp_craft | unverified | field-unhandled -> false
 camp_craft | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 camp_craft | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
@@ -11091,6 +11131,9 @@ clean | none | sixth -> 6 | 360000 | false | true | false | true | false | true 
 clean | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 clean | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 clean | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+clean | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+clean | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+clean | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 clean | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 clean | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 clean | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -11151,6 +11194,9 @@ clean | patient_already_treated | sixth -> 6 | 360000 | false | true | false | t
 clean | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 clean | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 clean | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+clean | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+clean | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+clean | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 clean | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 clean | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 clean | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -11430,6 +11476,9 @@ clean | reserved | sixth -> 6 | 360000 | false | true | false | true | false | t
 clean | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 clean | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 clean | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+clean | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+clean | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+clean | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 clean | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 clean | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 clean | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -11661,6 +11710,9 @@ clean | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | fals
 clean | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 clean | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 clean | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+clean | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+clean | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+clean | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 clean | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 clean | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 clean | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -13821,6 +13873,9 @@ cook | none | sixth -> 6 | 360000 | false | true | false | true | false | true |
 cook | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_barricade_job | -
 cook | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_barricade_job | -
 cook | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_barricade_job | -
+cook | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_bleeding | -
+cook | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_bleeding | -
+cook | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_bleeding | -
 cook | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_build_job | -
 cook | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_build_job | -
 cook | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_build_job | -
@@ -13881,6 +13936,9 @@ cook | patient_already_treated | sixth -> 6 | 360000 | false | true | false | tr
 cook | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 cook | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 cook | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_no_longer_alive | -
+cook | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_not_resting | -
+cook | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_not_resting | -
+cook | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_not_resting | -
 cook | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 cook | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 cook | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
@@ -14160,6 +14218,9 @@ cook | reserved | sixth -> 6 | 360000 | false | true | false | true | false | tr
 cook | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | restart_needs_recovery | -
 cook | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | restart_needs_recovery | -
 cook | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | restart_needs_recovery | -
+cook | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | resting_care_waiting | -
+cook | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | resting_care_waiting | -
+cook | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | resting_care_waiting | -
 cook | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | role_production_unavailable | -
 cook | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | role_production_unavailable | -
 cook | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | role_production_unavailable | -
@@ -14391,6 +14452,9 @@ cook | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | false
 cook | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_rescue | -
 cook | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_rescue | -
 cook | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_rescue | -
+cook | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_self_care | -
+cook | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_self_care | -
+cook | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_self_care | -
 cook | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unverified | -
 cook | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unverified | -
 cook | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unverified | -
@@ -16551,6 +16615,9 @@ craft_supply | none | sixth -> 6 | 360000 | false | true | false | true | false 
 craft_supply | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 craft_supply | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 craft_supply | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+craft_supply | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+craft_supply | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+craft_supply | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 craft_supply | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 craft_supply | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 craft_supply | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -16611,6 +16678,9 @@ craft_supply | patient_already_treated | sixth -> 6 | 360000 | false | true | fa
 craft_supply | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 craft_supply | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 craft_supply | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+craft_supply | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+craft_supply | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+craft_supply | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 craft_supply | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 craft_supply | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 craft_supply | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -16890,6 +16960,9 @@ craft_supply | reserved | sixth -> 6 | 360000 | false | true | false | true | fa
 craft_supply | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 craft_supply | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 craft_supply | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+craft_supply | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+craft_supply | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+craft_supply | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 craft_supply | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 craft_supply | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 craft_supply | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -17121,6 +17194,9 @@ craft_supply | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true
 craft_supply | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 craft_supply | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 craft_supply | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+craft_supply | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+craft_supply | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+craft_supply | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 craft_supply | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 craft_supply | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 craft_supply | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -19291,6 +19367,9 @@ farm | none | sixth -> 6 | 360000 | false | true | false | true | false | true |
 farm | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 farm | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 farm | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+farm | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+farm | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+farm | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 farm | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 farm | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 farm | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -19351,6 +19430,9 @@ farm | patient_already_treated | sixth -> 6 | 360000 | false | true | false | tr
 farm | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 farm | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 farm | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+farm | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+farm | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+farm | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 farm | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 farm | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 farm | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -19630,6 +19712,9 @@ farm | reserved | sixth -> 6 | 360000 | false | true | false | true | false | tr
 farm | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 farm | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 farm | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+farm | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+farm | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+farm | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 farm | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 farm | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 farm | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -19861,6 +19946,9 @@ farm | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | false
 farm | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 farm | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 farm | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+farm | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+farm | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+farm | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 farm | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 farm | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 farm | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -22021,6 +22109,9 @@ fetch | none | sixth -> 6 | 360000 | false | true | false | true | false | true 
 fetch | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 fetch | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 fetch | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+fetch | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+fetch | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+fetch | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 fetch | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 fetch | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 fetch | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -22081,6 +22172,9 @@ fetch | patient_already_treated | sixth -> 6 | 360000 | false | true | false | t
 fetch | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 fetch | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 fetch | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+fetch | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+fetch | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+fetch | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 fetch | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 fetch | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 fetch | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -22360,6 +22454,9 @@ fetch | reserved | sixth -> 6 | 360000 | false | true | false | true | false | t
 fetch | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 fetch | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 fetch | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+fetch | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+fetch | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+fetch | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 fetch | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 fetch | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 fetch | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -22591,6 +22688,9 @@ fetch | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | fals
 fetch | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 fetch | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 fetch | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+fetch | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+fetch | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+fetch | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 fetch | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 fetch | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 fetch | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -24751,6 +24851,9 @@ forage | none | sixth -> 6 | 360000 | false | true | false | true | false | true
 forage | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_barricade_job | -
 forage | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_barricade_job | -
 forage | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_barricade_job | -
+forage | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_bleeding | -
+forage | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_bleeding | -
+forage | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_bleeding | -
 forage | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_build_job | -
 forage | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_build_job | -
 forage | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_build_job | -
@@ -24811,6 +24914,9 @@ forage | patient_already_treated | sixth -> 6 | 360000 | false | true | false | 
 forage | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 forage | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 forage | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_no_longer_alive | -
+forage | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_not_resting | -
+forage | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_not_resting | -
+forage | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_not_resting | -
 forage | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 forage | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 forage | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
@@ -25090,6 +25196,9 @@ forage | reserved | sixth -> 6 | 360000 | false | true | false | true | false | 
 forage | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | restart_needs_recovery | -
 forage | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | restart_needs_recovery | -
 forage | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | restart_needs_recovery | -
+forage | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | resting_care_waiting | -
+forage | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | resting_care_waiting | -
+forage | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | resting_care_waiting | -
 forage | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | role_production_unavailable | -
 forage | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | role_production_unavailable | -
 forage | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | role_production_unavailable | -
@@ -25321,6 +25430,9 @@ forage | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | fal
 forage | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_rescue | -
 forage | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_rescue | -
 forage | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_rescue | -
+forage | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_self_care | -
+forage | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_self_care | -
+forage | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_self_care | -
 forage | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unverified | -
 forage | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unverified | -
 forage | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unverified | -
@@ -27482,6 +27594,9 @@ gather_materials | none | sixth -> 6 | 360000 | false | true | false | true | fa
 gather_materials | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | not_barricade_job | -
 gather_materials | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | not_barricade_job | -
 gather_materials | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | not_barricade_job | -
+gather_materials | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | not_bleeding | -
+gather_materials | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | not_bleeding | -
+gather_materials | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | not_bleeding | -
 gather_materials | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | not_build_job | -
 gather_materials | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | not_build_job | -
 gather_materials | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | not_build_job | -
@@ -27542,6 +27657,9 @@ gather_materials | patient_already_treated | sixth -> 6 | 360000 | false | true 
 gather_materials | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_no_longer_alive | -
 gather_materials | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | patient_no_longer_alive | -
 gather_materials | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | patient_no_longer_alive | -
+gather_materials | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_not_resting | -
+gather_materials | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | patient_not_resting | -
+gather_materials | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | patient_not_resting | -
 gather_materials | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_out_of_contact | -
 gather_materials | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_out_of_contact | -
 gather_materials | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_out_of_contact | -
@@ -27821,6 +27939,9 @@ gather_materials | reserved | sixth -> 6 | 360000 | false | true | false | true 
 gather_materials | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | restart_needs_recovery | -
 gather_materials | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | restart_needs_recovery | -
 gather_materials | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | restart_needs_recovery | -
+gather_materials | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | resting_care_waiting | -
+gather_materials | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | resting_care_waiting | -
+gather_materials | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | resting_care_waiting | -
 gather_materials | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | role_production_unavailable | -
 gather_materials | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | role_production_unavailable | -
 gather_materials | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | role_production_unavailable | -
@@ -28052,6 +28173,9 @@ gather_materials | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | 
 gather_materials | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | unsafe_rescue | -
 gather_materials | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | unsafe_rescue | -
 gather_materials | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | unsafe_rescue | -
+gather_materials | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | unsafe_self_care | -
+gather_materials | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | unsafe_self_care | -
+gather_materials | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | unsafe_self_care | -
 gather_materials | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | unverified | -
 gather_materials | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | unverified | -
 gather_materials | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | unverified | -
@@ -30212,6 +30336,9 @@ generator_service | none | sixth -> 6 | 360000 | false | true | false | true | f
 generator_service | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 generator_service | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 generator_service | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+generator_service | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+generator_service | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+generator_service | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 generator_service | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 generator_service | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 generator_service | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -30272,6 +30399,9 @@ generator_service | patient_already_treated | sixth -> 6 | 360000 | false | true
 generator_service | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 generator_service | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 generator_service | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+generator_service | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+generator_service | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+generator_service | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 generator_service | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 generator_service | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 generator_service | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -30551,6 +30681,9 @@ generator_service | reserved | sixth -> 6 | 360000 | false | true | false | true
 generator_service | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 generator_service | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 generator_service | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+generator_service | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+generator_service | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+generator_service | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 generator_service | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 generator_service | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 generator_service | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -30782,6 +30915,9 @@ generator_service | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false |
 generator_service | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 generator_service | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 generator_service | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+generator_service | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+generator_service | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+generator_service | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 generator_service | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 generator_service | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 generator_service | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -32942,6 +33078,9 @@ inflate_tires | none | sixth -> 6 | 360000 | false | true | false | true | false
 inflate_tires | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 inflate_tires | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 inflate_tires | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+inflate_tires | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+inflate_tires | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+inflate_tires | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 inflate_tires | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 inflate_tires | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 inflate_tires | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -33002,6 +33141,9 @@ inflate_tires | patient_already_treated | sixth -> 6 | 360000 | false | true | f
 inflate_tires | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 inflate_tires | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 inflate_tires | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+inflate_tires | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+inflate_tires | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+inflate_tires | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 inflate_tires | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 inflate_tires | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 inflate_tires | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -33281,6 +33423,9 @@ inflate_tires | reserved | sixth -> 6 | 360000 | false | true | false | true | f
 inflate_tires | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 inflate_tires | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 inflate_tires | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+inflate_tires | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+inflate_tires | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+inflate_tires | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 inflate_tires | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 inflate_tires | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 inflate_tires | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -33512,6 +33657,9 @@ inflate_tires | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | tru
 inflate_tires | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 inflate_tires | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 inflate_tires | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+inflate_tires | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+inflate_tires | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+inflate_tires | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 inflate_tires | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 inflate_tires | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 inflate_tires | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -35672,6 +35820,9 @@ preserve | none | sixth -> 6 | 360000 | false | true | false | true | false | tr
 preserve | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_barricade_job | -
 preserve | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_barricade_job | -
 preserve | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_barricade_job | -
+preserve | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_bleeding | -
+preserve | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_bleeding | -
+preserve | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_bleeding | -
 preserve | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_build_job | -
 preserve | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_build_job | -
 preserve | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_build_job | -
@@ -35732,6 +35883,9 @@ preserve | patient_already_treated | sixth -> 6 | 360000 | false | true | false 
 preserve | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 preserve | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 preserve | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_no_longer_alive | -
+preserve | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_not_resting | -
+preserve | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_not_resting | -
+preserve | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_not_resting | -
 preserve | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 preserve | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 preserve | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
@@ -36013,6 +36167,9 @@ preserve | reserved | sixth -> 6 | 360000 | false | true | false | true | false 
 preserve | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | restart_needs_recovery | -
 preserve | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | restart_needs_recovery | -
 preserve | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | restart_needs_recovery | -
+preserve | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | resting_care_waiting | -
+preserve | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | resting_care_waiting | -
+preserve | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | resting_care_waiting | -
 preserve | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | role_production_unavailable | -
 preserve | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | role_production_unavailable | -
 preserve | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | role_production_unavailable | -
@@ -36244,6 +36401,9 @@ preserve | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | f
 preserve | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_rescue | -
 preserve | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_rescue | -
 preserve | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_rescue | -
+preserve | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_self_care | -
+preserve | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_self_care | -
+preserve | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_self_care | -
 preserve | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unverified | -
 preserve | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unverified | -
 preserve | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unverified | -
@@ -38405,6 +38565,9 @@ production | none | sixth -> 6 | 360000 | false | true | false | true | false | 
 production | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | not_barricade_job | -
 production | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | not_barricade_job | -
 production | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | not_barricade_job | -
+production | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | not_bleeding | -
+production | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | not_bleeding | -
+production | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | not_bleeding | -
 production | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | not_build_job | -
 production | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | not_build_job | -
 production | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | not_build_job | -
@@ -38465,6 +38628,9 @@ production | patient_already_treated | sixth -> 6 | 360000 | false | true | fals
 production | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_no_longer_alive | -
 production | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | patient_no_longer_alive | -
 production | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | patient_no_longer_alive | -
+production | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_not_resting | -
+production | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | patient_not_resting | -
+production | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | patient_not_resting | -
 production | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_out_of_contact | -
 production | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_out_of_contact | -
 production | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | patient_out_of_contact | -
@@ -38744,6 +38910,9 @@ production | reserved | sixth -> 6 | 360000 | false | true | false | true | fals
 production | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | restart_needs_recovery | -
 production | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | restart_needs_recovery | -
 production | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | restart_needs_recovery | -
+production | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | resting_care_waiting | -
+production | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | resting_care_waiting | -
+production | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | resting_care_waiting | -
 production | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | role_production_unavailable | -
 production | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | role_production_unavailable | -
 production | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | role_production_unavailable | -
@@ -38975,6 +39144,9 @@ production | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true |
 production | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | unsafe_rescue | -
 production | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | unsafe_rescue | -
 production | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | unsafe_rescue | -
+production | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | unsafe_self_care | -
+production | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | unsafe_self_care | -
+production | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | unsafe_self_care | -
 production | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | running | false | true | 0 | unverified | -
 production | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | running | false | true | 0 | unverified | -
 production | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | running | false | true | 0 | unverified | -
@@ -41135,6 +41307,9 @@ radio_work | none | sixth -> 6 | 360000 | false | true | false | true | false | 
 radio_work | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 radio_work | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 radio_work | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+radio_work | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+radio_work | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+radio_work | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 radio_work | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 radio_work | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 radio_work | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -41195,6 +41370,9 @@ radio_work | patient_already_treated | sixth -> 6 | 360000 | false | true | fals
 radio_work | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 radio_work | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 radio_work | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+radio_work | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+radio_work | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+radio_work | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 radio_work | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 radio_work | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 radio_work | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -41476,6 +41654,9 @@ radio_work | reserved | sixth -> 6 | 360000 | false | true | false | true | fals
 radio_work | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 radio_work | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 radio_work | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+radio_work | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+radio_work | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+radio_work | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 radio_work | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 radio_work | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 radio_work | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -41707,6 +41888,9 @@ radio_work | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true |
 radio_work | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 radio_work | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 radio_work | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+radio_work | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+radio_work | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+radio_work | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 radio_work | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 radio_work | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 radio_work | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -43867,6 +44051,9 @@ refuel_generator | none | sixth -> 6 | 360000 | false | true | false | true | fa
 refuel_generator | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 refuel_generator | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 refuel_generator | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+refuel_generator | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+refuel_generator | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+refuel_generator | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 refuel_generator | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 refuel_generator | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 refuel_generator | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -43927,6 +44114,9 @@ refuel_generator | patient_already_treated | sixth -> 6 | 360000 | false | true 
 refuel_generator | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 refuel_generator | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 refuel_generator | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+refuel_generator | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+refuel_generator | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+refuel_generator | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 refuel_generator | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 refuel_generator | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 refuel_generator | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -44206,6 +44396,9 @@ refuel_generator | reserved | sixth -> 6 | 360000 | false | true | false | true 
 refuel_generator | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 refuel_generator | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 refuel_generator | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+refuel_generator | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+refuel_generator | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+refuel_generator | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 refuel_generator | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 refuel_generator | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 refuel_generator | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -44437,6 +44630,9 @@ refuel_generator | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | 
 refuel_generator | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 refuel_generator | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 refuel_generator | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+refuel_generator | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+refuel_generator | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+refuel_generator | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 refuel_generator | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 refuel_generator | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 refuel_generator | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -46598,6 +46794,9 @@ refuel_vehicle | none | sixth -> 6 | 360000 | false | true | false | true | fals
 refuel_vehicle | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 refuel_vehicle | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 refuel_vehicle | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+refuel_vehicle | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+refuel_vehicle | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+refuel_vehicle | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 refuel_vehicle | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 refuel_vehicle | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 refuel_vehicle | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -46658,6 +46857,9 @@ refuel_vehicle | patient_already_treated | sixth -> 6 | 360000 | false | true | 
 refuel_vehicle | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 refuel_vehicle | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 refuel_vehicle | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+refuel_vehicle | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+refuel_vehicle | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+refuel_vehicle | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 refuel_vehicle | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 refuel_vehicle | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 refuel_vehicle | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -46937,6 +47139,9 @@ refuel_vehicle | reserved | sixth -> 6 | 360000 | false | true | false | true | 
 refuel_vehicle | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 refuel_vehicle | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 refuel_vehicle | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+refuel_vehicle | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+refuel_vehicle | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+refuel_vehicle | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 refuel_vehicle | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 refuel_vehicle | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 refuel_vehicle | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -47168,6 +47373,9 @@ refuel_vehicle | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | tr
 refuel_vehicle | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 refuel_vehicle | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 refuel_vehicle | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+refuel_vehicle | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+refuel_vehicle | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+refuel_vehicle | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 refuel_vehicle | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 refuel_vehicle | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 refuel_vehicle | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -49328,6 +49536,9 @@ repair | none | sixth -> 6 | 360000 | false | true | false | true | false | true
 repair | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 repair | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 repair | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+repair | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+repair | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+repair | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 repair | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 repair | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 repair | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -49388,6 +49599,9 @@ repair | patient_already_treated | sixth -> 6 | 360000 | false | true | false | 
 repair | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 repair | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 repair | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+repair | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+repair | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+repair | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 repair | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 repair | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 repair | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -49667,6 +49881,9 @@ repair | reserved | sixth -> 6 | 360000 | false | true | false | true | false | 
 repair | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 repair | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 repair | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+repair | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+repair | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+repair | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 repair | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 repair | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 repair | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -49898,6 +50115,9 @@ repair | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | fal
 repair | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 repair | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 repair | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+repair | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+repair | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+repair | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 repair | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 repair | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 repair | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -52058,6 +52278,9 @@ replace_bandage | none | sixth -> 6 | 360000 | false | true | false | true | fal
 replace_bandage | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 replace_bandage | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 replace_bandage | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+replace_bandage | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+replace_bandage | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+replace_bandage | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 replace_bandage | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 replace_bandage | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 replace_bandage | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -52118,6 +52341,9 @@ replace_bandage | patient_already_treated | sixth -> 6 | 360000 | false | true |
 replace_bandage | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 replace_bandage | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 replace_bandage | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+replace_bandage | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+replace_bandage | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+replace_bandage | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 replace_bandage | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 replace_bandage | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 replace_bandage | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -52397,6 +52623,9 @@ replace_bandage | reserved | sixth -> 6 | 360000 | false | true | false | true |
 replace_bandage | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 replace_bandage | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 replace_bandage | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+replace_bandage | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+replace_bandage | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+replace_bandage | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 replace_bandage | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 replace_bandage | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 replace_bandage | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -52628,6 +52857,9 @@ replace_bandage | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | t
 replace_bandage | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 replace_bandage | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 replace_bandage | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+replace_bandage | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+replace_bandage | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+replace_bandage | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 replace_bandage | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 replace_bandage | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 replace_bandage | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -54792,6 +55024,9 @@ sort | none | sixth -> 6 | 360000 | false | true | false | true | false | true |
 sort | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 sort | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 sort | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+sort | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+sort | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+sort | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 sort | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 sort | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 sort | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -54852,6 +55087,9 @@ sort | patient_already_treated | sixth -> 6 | 360000 | false | true | false | tr
 sort | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 sort | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 sort | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+sort | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+sort | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+sort | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 sort | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 sort | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 sort | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -55131,6 +55369,9 @@ sort | reserved | sixth -> 6 | 360000 | false | true | false | true | false | tr
 sort | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 sort | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 sort | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+sort | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+sort | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+sort | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 sort | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 sort | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 sort | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -55362,6 +55603,9 @@ sort | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true | false
 sort | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 sort | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 sort | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+sort | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+sort | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+sort | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 sort | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 sort | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 sort | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -57522,6 +57766,9 @@ sort_floor | none | sixth -> 6 | 360000 | false | true | false | true | false | 
 sort_floor | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 sort_floor | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 sort_floor | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+sort_floor | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+sort_floor | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+sort_floor | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 sort_floor | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 sort_floor | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 sort_floor | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -57582,6 +57829,9 @@ sort_floor | patient_already_treated | sixth -> 6 | 360000 | false | true | fals
 sort_floor | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 sort_floor | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 sort_floor | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+sort_floor | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+sort_floor | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+sort_floor | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 sort_floor | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 sort_floor | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 sort_floor | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -57861,6 +58111,9 @@ sort_floor | reserved | sixth -> 6 | 360000 | false | true | false | true | fals
 sort_floor | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 sort_floor | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 sort_floor | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+sort_floor | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+sort_floor | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+sort_floor | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 sort_floor | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 sort_floor | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 sort_floor | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -58092,6 +58345,9 @@ sort_floor | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true |
 sort_floor | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 sort_floor | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 sort_floor | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+sort_floor | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+sort_floor | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+sort_floor | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 sort_floor | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 sort_floor | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 sort_floor | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -60252,6 +60508,9 @@ stack_logs | none | sixth -> 6 | 360000 | false | true | false | true | false | 
 stack_logs | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 stack_logs | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 stack_logs | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+stack_logs | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+stack_logs | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+stack_logs | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 stack_logs | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 stack_logs | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 stack_logs | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -60312,6 +60571,9 @@ stack_logs | patient_already_treated | sixth -> 6 | 360000 | false | true | fals
 stack_logs | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 stack_logs | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 stack_logs | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+stack_logs | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+stack_logs | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+stack_logs | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 stack_logs | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 stack_logs | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 stack_logs | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -60591,6 +60853,9 @@ stack_logs | reserved | sixth -> 6 | 360000 | false | true | false | true | fals
 stack_logs | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 stack_logs | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 stack_logs | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+stack_logs | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+stack_logs | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+stack_logs | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 stack_logs | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 stack_logs | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 stack_logs | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -60822,6 +61087,9 @@ stack_logs | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true |
 stack_logs | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 stack_logs | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 stack_logs | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+stack_logs | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+stack_logs | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+stack_logs | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 stack_logs | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 stack_logs | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 stack_logs | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -63644,6 +63912,10 @@ trap | not_barricade_job | field-unhandled -> false
 trap | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_barricade_job | -
 trap | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_barricade_job | -
 trap | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_barricade_job | -
+trap | not_bleeding | field-unhandled -> false
+trap | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_bleeding | -
+trap | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_bleeding | -
+trap | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_bleeding | -
 trap | not_build_job | field-unhandled -> false
 trap | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_build_job | -
 trap | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_build_job | -
@@ -63724,6 +63996,10 @@ trap | patient_no_longer_alive | field-unhandled -> false
 trap | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 trap | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 trap | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_no_longer_alive | -
+trap | patient_not_resting | field-unhandled -> false
+trap | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_not_resting | -
+trap | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_not_resting | -
+trap | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_not_resting | -
 trap | patient_out_of_contact | field-unhandled -> false
 trap | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 trap | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
@@ -64096,6 +64372,10 @@ trap | restart_needs_recovery | field-unhandled -> false
 trap | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | restart_needs_recovery | -
 trap | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | restart_needs_recovery | -
 trap | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | restart_needs_recovery | -
+trap | resting_care_waiting | field-unhandled -> false
+trap | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | resting_care_waiting | -
+trap | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | resting_care_waiting | -
+trap | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | resting_care_waiting | -
 trap | role_production_unavailable | field-unhandled -> false
 trap | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | role_production_unavailable | -
 trap | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | role_production_unavailable | -
@@ -64404,6 +64684,10 @@ trap | unsafe_rescue | field-unhandled -> false
 trap | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_rescue | -
 trap | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_rescue | -
 trap | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_rescue | -
+trap | unsafe_self_care | field-unhandled -> false
+trap | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_self_care | -
+trap | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_self_care | -
+trap | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_self_care | -
 trap | unverified | field-unhandled -> false
 trap | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unverified | -
 trap | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unverified | -
@@ -67285,6 +67569,10 @@ trap_supply | not_barricade_job | field-unhandled -> false
 trap_supply | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_barricade_job | -
 trap_supply | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_barricade_job | -
 trap_supply | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_barricade_job | -
+trap_supply | not_bleeding | field-unhandled -> false
+trap_supply | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_bleeding | -
+trap_supply | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_bleeding | -
+trap_supply | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | not_bleeding | -
 trap_supply | not_build_job | field-unhandled -> false
 trap_supply | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | not_build_job | -
 trap_supply | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | not_build_job | -
@@ -67365,6 +67653,10 @@ trap_supply | patient_no_longer_alive | field-unhandled -> false
 trap_supply | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 trap_supply | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_no_longer_alive | -
 trap_supply | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_no_longer_alive | -
+trap_supply | patient_not_resting | field-unhandled -> false
+trap_supply | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_not_resting | -
+trap_supply | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | patient_not_resting | -
+trap_supply | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | patient_not_resting | -
 trap_supply | patient_out_of_contact | field-unhandled -> false
 trap_supply | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
 trap_supply | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | patient_out_of_contact | -
@@ -67738,6 +68030,10 @@ trap_supply | restart_needs_recovery | field-unhandled -> false
 trap_supply | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | restart_needs_recovery | -
 trap_supply | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | restart_needs_recovery | -
 trap_supply | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | restart_needs_recovery | -
+trap_supply | resting_care_waiting | field-unhandled -> false
+trap_supply | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | resting_care_waiting | -
+trap_supply | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | resting_care_waiting | -
+trap_supply | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | resting_care_waiting | -
 trap_supply | role_production_unavailable | field-unhandled -> false
 trap_supply | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | role_production_unavailable | -
 trap_supply | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | role_production_unavailable | -
@@ -68046,6 +68342,10 @@ trap_supply | unsafe_rescue | field-unhandled -> false
 trap_supply | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_rescue | -
 trap_supply | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_rescue | -
 trap_supply | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_rescue | -
+trap_supply | unsafe_self_care | field-unhandled -> false
+trap_supply | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unsafe_self_care | -
+trap_supply | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unsafe_self_care | -
+trap_supply | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | false | 0 | unsafe_self_care | -
 trap_supply | unverified | field-unhandled -> false
 trap_supply | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | false | 0 | unverified | -
 trap_supply | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | false | 0 | unverified | -
@@ -70265,6 +70565,9 @@ unload_vehicle | none | sixth -> 6 | 360000 | false | true | false | true | fals
 unload_vehicle | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 unload_vehicle | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 unload_vehicle | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+unload_vehicle | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+unload_vehicle | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+unload_vehicle | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 unload_vehicle | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 unload_vehicle | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 unload_vehicle | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -70325,6 +70628,9 @@ unload_vehicle | patient_already_treated | sixth -> 6 | 360000 | false | true | 
 unload_vehicle | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 unload_vehicle | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 unload_vehicle | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+unload_vehicle | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+unload_vehicle | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+unload_vehicle | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 unload_vehicle | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 unload_vehicle | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 unload_vehicle | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -70604,6 +70910,9 @@ unload_vehicle | reserved | sixth -> 6 | 360000 | false | true | false | true | 
 unload_vehicle | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 unload_vehicle | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 unload_vehicle | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+unload_vehicle | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+unload_vehicle | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+unload_vehicle | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 unload_vehicle | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 unload_vehicle | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 unload_vehicle | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -70835,6 +71144,9 @@ unload_vehicle | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | tr
 unload_vehicle | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 unload_vehicle | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 unload_vehicle | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+unload_vehicle | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+unload_vehicle | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+unload_vehicle | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 unload_vehicle | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 unload_vehicle | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 unload_vehicle | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -73008,6 +73320,9 @@ wash_dressings | none | sixth -> 6 | 360000 | false | true | false | true | fals
 wash_dressings | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 wash_dressings | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 wash_dressings | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+wash_dressings | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+wash_dressings | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+wash_dressings | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 wash_dressings | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 wash_dressings | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 wash_dressings | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -73068,6 +73383,9 @@ wash_dressings | patient_already_treated | sixth -> 6 | 360000 | false | true | 
 wash_dressings | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 wash_dressings | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 wash_dressings | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+wash_dressings | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+wash_dressings | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+wash_dressings | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 wash_dressings | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 wash_dressings | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 wash_dressings | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -73347,6 +73665,9 @@ wash_dressings | reserved | sixth -> 6 | 360000 | false | true | false | true | 
 wash_dressings | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 wash_dressings | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 wash_dressings | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+wash_dressings | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+wash_dressings | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+wash_dressings | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 wash_dressings | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 wash_dressings | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 wash_dressings | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -73578,6 +73899,9 @@ wash_dressings | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | tr
 wash_dressings | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 wash_dressings | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 wash_dressings | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+wash_dressings | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+wash_dressings | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+wash_dressings | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 wash_dressings | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 wash_dressings | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 wash_dressings | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -
@@ -75738,6 +76062,9 @@ wash_vehicle | none | sixth -> 6 | 360000 | false | true | false | true | false 
 wash_vehicle | not_barricade_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_barricade_job | -
 wash_vehicle | not_barricade_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_barricade_job | -
 wash_vehicle | not_barricade_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_barricade_job | -
+wash_vehicle | not_bleeding | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_bleeding | -
+wash_vehicle | not_bleeding | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_bleeding | -
+wash_vehicle | not_bleeding | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_bleeding | -
 wash_vehicle | not_build_job | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | not_build_job | -
 wash_vehicle | not_build_job | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | not_build_job | -
 wash_vehicle | not_build_job | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | not_build_job | -
@@ -75798,6 +76125,9 @@ wash_vehicle | patient_already_treated | sixth -> 6 | 360000 | false | true | fa
 wash_vehicle | patient_no_longer_alive | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 wash_vehicle | patient_no_longer_alive | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_no_longer_alive | -
 wash_vehicle | patient_no_longer_alive | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_no_longer_alive | -
+wash_vehicle | patient_not_resting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_not_resting | -
+wash_vehicle | patient_not_resting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | patient_not_resting | -
+wash_vehicle | patient_not_resting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | patient_not_resting | -
 wash_vehicle | patient_out_of_contact | first -> 0 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 wash_vehicle | patient_out_of_contact | seventh -> 6 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
 wash_vehicle | patient_out_of_contact | sixth -> 5 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | patient_out_of_contact | -
@@ -76077,6 +76407,9 @@ wash_vehicle | reserved | sixth -> 6 | 360000 | false | true | false | true | fa
 wash_vehicle | restart_needs_recovery | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | restart_needs_recovery | -
 wash_vehicle | restart_needs_recovery | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | restart_needs_recovery | -
 wash_vehicle | restart_needs_recovery | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | restart_needs_recovery | -
+wash_vehicle | resting_care_waiting | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | resting_care_waiting | -
+wash_vehicle | resting_care_waiting | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | resting_care_waiting | -
+wash_vehicle | resting_care_waiting | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | resting_care_waiting | -
 wash_vehicle | role_production_unavailable | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | role_production_unavailable | -
 wash_vehicle | role_production_unavailable | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | role_production_unavailable | -
 wash_vehicle | role_production_unavailable | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | role_production_unavailable | -
@@ -76308,6 +76641,9 @@ wash_vehicle | unsafe_or_busy | sixth -> 5 | 60000 | false | true | false | true
 wash_vehicle | unsafe_rescue | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_rescue | -
 wash_vehicle | unsafe_rescue | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_rescue | -
 wash_vehicle | unsafe_rescue | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_rescue | -
+wash_vehicle | unsafe_self_care | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unsafe_self_care | -
+wash_vehicle | unsafe_self_care | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unsafe_self_care | -
+wash_vehicle | unsafe_self_care | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unsafe_self_care | -
 wash_vehicle | unverified | first -> 1 | 60000 | false | true | false | true | false | true | 60000 | true | pending | false | true | 0 | unverified | -
 wash_vehicle | unverified | seventh -> 7 | 420000 | false | true | false | true | false | true | 420000 | true | pending | false | true | 0 | unverified | -
 wash_vehicle | unverified | sixth -> 6 | 360000 | false | true | false | true | false | true | 360000 | true | pending | false | true | 0 | unverified | -

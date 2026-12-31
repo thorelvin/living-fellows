@@ -2200,6 +2200,9 @@
     "not_barricade_job": [
       "client/SCBaseWork.lua"
     ],
+    "not_bleeding": [
+      "client/SCMedical.lua"
+    ],
     "not_build_job": [
       "client/SCBaseWork.lua"
     ],
@@ -2258,6 +2261,9 @@
       "client/SCMedical.lua"
     ],
     "patient_no_longer_alive": [
+      "client/SCMedical.lua"
+    ],
+    "patient_not_resting": [
       "client/SCMedical.lua"
     ],
     "patient_out_of_contact": [
@@ -2559,6 +2565,9 @@
     "restart_needs_recovery": [
       "shared/SCCampJobs.lua"
     ],
+    "resting_care_waiting": [
+      "client/SCMedical.lua"
+    ],
     "role_production_unavailable": [
       "client/SCBaseWork.lua"
     ],
@@ -2810,6 +2819,9 @@
       "shared/SCCampJobs.lua"
     ],
     "unsafe_rescue": [
+      "client/SCMedical.lua"
+    ],
+    "unsafe_self_care": [
       "client/SCMedical.lua"
     ],
     "unverified": [

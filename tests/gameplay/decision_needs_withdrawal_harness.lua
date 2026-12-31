@@ -863,6 +863,89 @@ do
         c:step()
         assert(c.queue.current and c.queue.current ~= action, "interrupted meal was not retried")
     end)
+    local originalDrink = ISDrinkFromBottle
+    local function thirsty()
+        local c = patient()
+        local water = supplyItem(true)
+        function water:getContainer() return c.bag end
+        c.item, c.bag.items, c.stats.THIRST, c.sips = water, { water }, 0.9, 0
+        c:spy("GameplayUtil.move", function(actor, mode, intent)
+            c.moves = c.moves + 1
+            assert(intent.action == "drink_item" and intent.item == water)
+            return native.dispatch(actor, mode, intent, { directNative = true })
+        end)
+        ISDrinkFromBottle = { new = function(_, actor, item, uses)
+            assert(actor == c.actor and item == water and uses >= 1)
+            local action = ISBaseTimedAction:new(actor)
+            action.item, action.uses = item, uses
+            function action:isValid() return c.bag:contains(self.item) end
+            function action:getJobDelta() return c.progress or 0.5 end
+            function action:drink(_, share) c.sips = c.sips + share end
+            function action:complete() self:drink(self.item, 1) return true end
+            return action
+        end }
+        return c, water
+    end
+    case("patient drinks carried water where they sit", function()
+        local c, water = thirsty()
+        c:step()
+        local active, kind = native.needsStatus(c.actor)
+        assert(active and kind == "drink" and c.queue.current.item == water, "no seated drink")
+        assert(not c.getUp and c.commands.order == "stay" and c.state.currentKey == "resting_patient"
+            and not c.transfers and c.moves == 1 and c.sips == 0, "the drink moved the patient")
+        local action = c.queue.current
+        c:step()
+        assert(c.moves == 1 and c.queue.current == action, "duplicate seated drink")
+        action:complete()
+        action:stop()
+        assert(c.sips == 1 and #c.receipts == 0, "a drink was repeated or logged as a meal")
+    end)
+    case("danger stops a seated drink after the share swallowed", function()
+        local c = thirsty()
+        c:step()
+        local action = c.queue.current
+        c.snapshot.immediateCount = 1
+        c:step()
+        assert(action.forcedStop and not c.queue.current and c.sips == 0.5, "the drink was not stopped once")
+    end)
+    for _, fault in ipairs({ "none", "tainted", "shelf", "trial", "notResting", "treated" }) do
+        case("patient waits for a drink " .. fault, function()
+            local c, water = thirsty()
+            if fault == "none" then c.bag.items = {}
+            elseif fault == "tainted" then
+                local fluid = water:getFluidContainer()
+                function fluid:isTainted() return true end
+                function fluid:contains(kind) return kind == Fluid.TaintedWater end
+                function water:getFluidContainer() return fluid end
+            elseif fault == "shelf" then c.bag.items, c.bin.items = {}, { water }
+            elseif fault == "trial" then c:set("Rescue.fullRecruit", false)
+            elseif fault == "notResting" then c:set("Commands.patientAtRest", false)
+            else c:set("Medical.treatmentHolder", c.player) end
+            c:step()
+            assert(c.moves == 0 and not c.queue.current and not c.pickups and not c.getUp, "the patient went for water")
+        end)
+    end
+    ISDrinkFromBottle = originalDrink
+    case("patient without water still eats", function()
+        local c = patient()
+        c.stats.THIRST = 0.9
+        c:beginMeal()
+    end)
+    case("resting patient reaches seated first aid only", function()
+        local c = patient()
+        local calls, whole = 0, 0
+        c:spy("Medical.restingCare", function(actor, runtime, assessment)
+            assert(actor == c.actor, "wrong actor")
+            assert(type(runtime) == "table" and runtime.decision == c.state, "wrong runtime")
+            assert(assessment.bleedingCount == 1, "wrong assessment")
+            calls = calls + 1
+            return true
+        end)
+        c:spy("Medical.update", function() whole = whole + 1 return true end)
+        c.assessment.bleedingCount = 1
+        c:step()
+        assert(calls == 1 and whole == 0 and c.state.currentKey == "resting_patient", "seated care was not asked")
+    end)
     ISEatFoodAction = original
 end
 

@@ -2297,15 +2297,19 @@ end
 
 -- Only the resting patient's own instance gets a consumption witness. The
 -- stock callbacks decide the bite size, including a partial bite on stop.
+-- A drink follows the same rules. The stock bottle has no serverStop, so its
+-- own drink method takes the share swallowed before an interruption.
 local function startRestingMeal(actor, intent)
+    local drinking = intent.action == "drink_item"
     local carried, stock = SC.NativeCarriedActions, ISEatFoodAction
+    if drinking then stock = ISDrinkFromBottle end
     local meal, item = intent.restingMeal, intent.item
     if activeNeeds[actor] or not carried or type(stock) ~= "table"
         or type(meal) ~= "table" or type(meal.valid) ~= "function" or not meal.valid(item) then
         return false, "resting_meal_unavailable"
     end
     local _, inventory = invoke(actor, "getInventory")
-    local record = { actor = actor, inventory = inventory, staged = {}, kind = "eat",
+    local record = { actor = actor, inventory = inventory, staged = {}, kind = drinking and "drink" or "eat",
         item = item, restingMeal = meal, startedAt = nowMs() }
     local queue = carried.queue(record)
     if not queue or queue.current or type(queue.queue) ~= "table" or #queue.queue > 0 then
@@ -2316,7 +2320,11 @@ local function startRestingMeal(actor, intent)
         if not carried.restore(record) then activeNeeds[actor] = record end
         return false, reason
     end
-    local made, action = pcall(stock.new, stock, actor, item, intent.percentage)
+    local made, action = pcall(stock.new, stock, actor, item,
+        drinking and intent.uses or intent.percentage)
+    if made and action and drinking and type(action.drink) == "function" then
+        action.serverStop = function(self) return self:drink(self.item, self:getJobDelta()) end
+    end
     if not made or not action or type(action.complete) ~= "function"
         or type(action.serverStop) ~= "function" or type(action.isValid) ~= "function" then
         return failed("resting_meal_unavailable")
@@ -2335,11 +2343,11 @@ local function startRestingMeal(actor, intent)
         end
         record.settled = true
         local hunger = SC.GameplayUtil.characterStatValue
-        local before = hunger(actor, "HUNGER")
+        local before = not drinking and hunger(actor, "HUNGER")
         local _, amount = invoke(item, "getHungChange")
         local _, name = invoke(item, "getFullType")
         local called, result = pcall(interrupted and partial or complete, self)
-        local after = hunger(actor, "HUNGER")
+        local after = not drinking and hunger(actor, "HUNGER")
         if before and after and after < before then
             local lost = carried.consumed(record, item)
             if not lost and carried.rootOwns(record, item) then
@@ -2366,12 +2374,14 @@ local function startRestingMeal(actor, intent)
     local queued, why = carried.enqueue(record, action)
     if not queued then return failed(why) end
     activeNeeds[actor] = record
-    return true, "eat_timed_action_started"
+    return true, record.kind .. "_timed_action_started"
 end
 
 local function startNeedsAction(actor, action, intent, provider)
     if not provider.directNative then return false, "direct native needs actions are unavailable" end
-    if action == "eat_food" and intent.restingMeal then return startRestingMeal(actor, intent) end
+    if intent.restingMeal and (action == "eat_food" or action == "drink_item") then
+        return startRestingMeal(actor, intent)
+    end
     local item = intent.item
     local originalContainer
     if item ~= nil then
@@ -5362,7 +5372,7 @@ function Dispatch.visual(actor, action, urgent, intent)
 end
 
 function Dispatch.seating(actor, action, intent)
-    if action == "eat_food" and intent.restingMeal then return true end
+    if intent.restingMeal and (action == "eat_food" or action == "drink_item") then return true end
     -- Reading, light repair and crafting may continue while seated. Every
     -- movement, combat, rescue, construction, window and vehicle action must
     -- first leave furniture or the engine can retain a seated animation/state.

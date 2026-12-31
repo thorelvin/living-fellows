@@ -5321,6 +5321,10 @@ function decisionPreamble.resting_patient(ctx, step)
             decisionPreamble.call(ctx, step, "resting-meal", SC.Needs.restingMeal,
                 actor, ctx.runtime, ctx.needs, ctx.snapshot, ctx.assessment, ctx.commands)
         end
+        if SC.Medical and SC.Medical.restingCare then
+            decisionPreamble.call(ctx, step, "resting-care", SC.Medical.restingCare,
+                actor, ctx.runtime, ctx.assessment, ctx.snapshot)
+        end
         state.current, state.currentKey = "medical", "resting_patient"
         state.intent = "waiting_for_help"
         state.lastHandledAt = ctx.current

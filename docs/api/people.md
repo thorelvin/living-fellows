@@ -88,6 +88,8 @@ Treatment records give `kind` (`"bandage"` or `"splint"`), `state` (`"completed"
 
 A hungry companion who cannot stand can eat safe, ready food they already carry. Give them time and space. First aid takes priority over eating. They stay seated and cannot go to a shelf. A handoff alone gives no meal record. An interrupted bite counts only when some food was consumed and hunger fell.
 
+From 0.27.511, a recruited companion resting this way also uses a bandage they already carry when a wound is bleeding, and drinks safe water they already carry when thirsty. A bandage on the broken leg is recorded with `by = "self"`. A drink gives no record. They never fetch supplies, tear clothing or fit their own splint. Without supplies they wait for someone to help.
+
 ```lua
 local person = lf.people.get(id)
 local care = person and person.care

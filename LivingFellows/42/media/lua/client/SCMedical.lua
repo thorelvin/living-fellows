@@ -2704,6 +2704,7 @@ local function treatmentCapability(helper,patient,options,assessment,exactStock,
     end
     local complete
     common.bandage,common.inventory,complete=findBandage(helper,urgent,wound,observeContainer)
+    if not common.bandage and options.carriedOnly then return nil,"no_bandage" end
     if not common.bandage then
         local clothing,source,candidate,reason=emergencyClothing(helper)
         if not clothing then
@@ -3557,6 +3558,25 @@ function Medical.preferredStitchHelper(patient,snapshot,player,assessment)
         end
     end
     return best
+end
+
+-- A resting patient can press a dressing they already carry onto a bleeding
+-- wound. They never fetch one, tear clothes or splint themselves. The broken
+-- leg stays a job for someone else, and so does an unrecruited patient.
+local restingCareAt = setmetatable({}, { __mode = "k" })
+function Medical.restingCare(actor, runtime, assessment, snapshot)
+    local active = treatmentState[actor]
+    if active then return Medical.treat(actor, active.patient, runtime) end
+    if (tonumber(assessment and assessment.bleedingCount) or 0) <= 0 then return false, "not_bleeding" end
+    local now = U().nowMs()
+    if now < (restingCareAt[actor] or 0) then return false, "resting_care_waiting" end
+    if not bandageSemiSafe(actor, snapshot) then return false, "unsafe_self_care" end
+    restingCareAt[actor] = now + 2000
+    local entry = SC.Registry.byId(U().idOf(actor))
+    if not entry or not SC.Rescue.fullRecruit(entry) or not SC.Commands.patientAtRest(actor, entry) then
+        return false, "patient_not_resting"
+    end
+    return Medical.treat(actor, actor, runtime, { careKind = "bandage", carriedOnly = true })
 end
 
 function Medical.update(actor, player, runtime)
