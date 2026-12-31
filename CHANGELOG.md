@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.516 - More for add-on authors
+
+Bridge protocol 42.22-isocompanion-45.
+
+- The author guide has three new recipes: lead zombies with a noise, find zombies near a spot and notice when one dies. A new Read more page points to the best places to learn modding for Project Zomboid itself.
+
 ## 0.27.515 - Turning together
 
 Bridge protocol 42.22-isocompanion-45.

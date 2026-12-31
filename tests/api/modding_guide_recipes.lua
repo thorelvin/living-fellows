@@ -1,7 +1,14 @@
 -- SPDX-License-Identifier: MIT
--- Stock engine seams for the seven recipe chunks in docs/modding-guide.
+-- Stock engine seams for the ten recipe chunks in docs/modding-guide.
 local onMerge
-Events = { OnPreDistributionMerge = { Add = function(callback) onMerge = callback end } }
+local dead = {}
+Events = { OnPreDistributionMerge = { Add = function(callback) onMerge = callback end },
+    OnZombieDead = {
+        Add = function(callback) dead[#dead + 1] = callback end,
+        Remove = function(callback)
+            for index = #dead, 1, -1 do if dead[index] == callback then table.remove(dead, index) end end
+        end,
+    } }
 
 local function tunedRadio(radio, frequency)
     local data = radio and radio:getDeviceData()
@@ -25,6 +32,36 @@ local function spawnTestHorde(x, y)
     local square = cell and cell:getGridSquare(x, y, 0)
     if not square or not square:isOutside() or not square:isFree(false) then return end
     return addZombiesInOutfit(x, y, 0, 3, nil, 50)
+end
+
+local function makeNoise(player, x, y)
+    if not player then return end
+    addSound(player, x, y, 0, 40, 40)
+end
+
+local function zombiesNear(x, y, radius)
+    local found = {}
+    local cell = getCell()
+    local zombies = cell and cell:getZombieList()
+    if not zombies then return found end
+    for index = 0, zombies:size() - 1 do
+        local zombie = zombies:get(index)
+        local dx, dy = zombie:getX() - x, zombie:getY() - y
+        if not zombie:isDead() and dx * dx + dy * dy <= radius * radius then
+            found[#found + 1] = zombie
+        end
+    end
+    return found
+end
+
+local function watchForDeath(zombie, onDeath)
+    local function died(body)
+        if body ~= zombie then return end
+        Events.OnZombieDead.Remove(died)
+        onDeath(body)
+    end
+    Events.OnZombieDead.Add(died)
+    return function() Events.OnZombieDead.Remove(died) end
 end
 
 local function spawnTestCar(x, y)
@@ -81,6 +118,40 @@ local player = { getEmitter = function()
     end }
 end }
 assert(playRummage(nil) == nil and playRummage(player) == 17, "sound uses the player emitter")
+
+local noise
+function addSound(...) noise = { ... } end
+makeNoise(nil, 5, 6)
+assert(noise == nil, "no noise without a player")
+makeNoise(player, 5, 6)
+assert(#noise == 6 and noise[1] == player and noise[2] == 5 and noise[3] == 6 and noise[4] == 0
+    and noise[5] == 40 and noise[6] == 40, "stock world sound arguments")
+
+local function body(x, y, isDead)
+    return { getX = function() return x end, getY = function() return y end, isDead = function() return isDead end }
+end
+local crowd = { body(10, 10), body(13, 14), body(13.1, 14), body(10, 11, true) }
+function getCell() return nil end
+assert(#zombiesNear(10, 10, 5) == 0, "no cell means no zombies")
+function getCell()
+    return { getZombieList = function()
+        return { size = function() return #crowd end, get = function(_, index) return assert(crowd[index + 1]) end }
+    end }
+end
+local close = zombiesNear(10, 10, 5)
+assert(#close == 2 and close[1] == crowd[1] and close[2] == crowd[2], "only living zombies within the distance")
+
+local calls = 0
+local stop = watchForDeath(crowd[1], function(zombie) assert(zombie == crowd[1]); calls = calls + 1 end)
+assert(#dead == 1, "one listener")
+dead[1](crowd[2])
+assert(calls == 0 and #dead == 1, "another zombie's death changes nothing")
+dead[1](crowd[1])
+assert(calls == 1 and #dead == 0, "called once, then removed")
+stop()
+stop = watchForDeath(crowd[2], function() calls = calls + 1 end)
+stop()
+assert(calls == 1 and #dead == 0, "stopped before the death")
 
 local outside, free = true, true
 local square = {

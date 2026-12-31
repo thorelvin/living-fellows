@@ -60,6 +60,60 @@ end
 
 The stock `FenrisScenario.lua` uses the six-argument spawn call. For a story, store that the one-time trigger fired so entering the area again cannot start a second horde.
 
+## Lead zombies with a noise
+
+Make a noise at a ground-level point. The first number after the coordinates is the floor. The last two are how far the noise reaches, in tiles, and how loud it is. The player hears nothing, so play a sound as well if they should notice.
+
+```lua
+local function makeNoise(player, x, y)
+    if not player then return end
+    addSound(player, x, y, 0, 40, 40)
+end
+```
+
+A zombie that hears the noise may walk towards it. The game chooses who reacts and the way they walk. A zombie that already sees someone may ignore it. The game's own tutorial draws zombies the same way in `Steps.lua`.
+
+## Find zombies near a spot
+
+Pass a point and a distance in tiles. The answer is a list of living zombies on every floor. It only covers the area the game has loaded around the player, so an empty list doesn't prove a distant place is safe.
+
+```lua
+local function zombiesNear(x, y, radius)
+    local found = {}
+    local cell = getCell()
+    local zombies = cell and cell:getZombieList()
+    if not zombies then return found end
+    for index = 0, zombies:size() - 1 do
+        local zombie = zombies:get(index)
+        local dx, dy = zombie:getX() - x, zombie:getY() - y
+        if not zombie:isDead() and dx * dx + dy * dy <= radius * radius then
+            found[#found + 1] = zombie
+        end
+    end
+    return found
+end
+```
+
+Call this when something happens, such as the player reaching a place. Don't call it on every tick. Some mods use zombie bodies for their people, so check for [NPCs from other mods](../api/other-npcs.md) before you treat the result as enemies.
+
+## Notice when a zombie dies
+
+Pass a zombie you just found or created and a function to call once when it dies. Keep the function you get back and call it to stop waiting.
+
+```lua
+local function watchForDeath(zombie, onDeath)
+    local function died(body)
+        if body ~= zombie then return end
+        Events.OnZombieDead.Remove(died)
+        onDeath(body)
+    end
+    Events.OnZombieDead.Add(died)
+    return function() Events.OnZombieDead.Remove(died) end
+end
+```
+
+The wait ends when the player quits. The game can also unload a zombie and use the same object for another one later. Stop waiting when the player leaves the area, and save your story's progress yourself. To react to every zombie, add your function to `Events.OnZombieDead` directly.
+
 ## A test vehicle
 
 In a disposable save, choose a loaded outdoor ground square with enough open room for an SUV. Use whole-number coordinates. The square check is small. You still need to choose a location with space around it. Call this once from your test command and check the returned vehicle.

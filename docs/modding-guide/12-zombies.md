@@ -4,6 +4,8 @@ A mark is data another mod puts on a zombie. Use `lf.targets.define` to describe
 
 Keep zombie navigation in the game engine. Living Fellows may let zombies detect and target companions as they would target players. If companions need to wait or withdraw, move or hold the companions through Living Fellows.
 
+To make a noise that draws zombies, find the ones near a spot or notice when one dies, use the [recipes from the game itself](17-stock-recipes.md#lead-zombies-with-a-noise).
+
 ## Recognize another mod's people
 
 Some mods put their people in zombie bodies. Use `lf.npcs.define` to tell Living Fellows how to recognize that kind. Agree on the mark with the other author and only match their own actors. This API covers zombie-bodied NPCs. Check `lf.npcs.status` and test with the provider enabled, absent and updated.
