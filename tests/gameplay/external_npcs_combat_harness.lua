@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q8 in combat: an add-on's NPC on a zombie body, through the
+-- Add-on API step Q8 in combat: an add-on's NPC on a zombie body, through the
 -- production perception, friendly-fire guard, native combat dispatch and
 -- human combat. LF never writes to the body or steers it.
 local SC, f = LivingFellows, LivingFellows.TestFixture

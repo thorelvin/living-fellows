@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 standoffs (0.27.471): an add-on's strangers rob the player through
+-- Add-on API standoffs (0.27.471): an add-on's strangers rob the player through
 -- LF's real bandit encounter, toll, allegiance, strangers and escort rules.
 -- The world, the trade catalog and the faction step are stand-ins.
 

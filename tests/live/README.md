@@ -55,7 +55,7 @@ Run `-SkillTrainingResume -SeedSave <the stage clone's save>` to require the
 same XP and the book multiplier after a real reload. Solo melee and firearms
 results include each fight's XP gains.
 
-`-InventoryExchangeProbe` checks API 1.4's item exchange on real
+`-InventoryExchangeProbe` checks the add-on API's item exchange on real
 inventories. One fresh companion beside the observer gets a saw, a hammer, a
 favourite saw and a school bag holding nails; `SC.CompanionExchange.list` must
 count only the free loose items. A two-way exchange must move the exact
@@ -69,7 +69,7 @@ loaded, and the same request must then run again. LF rebuilds companion
 inventories from its own save, so the resume matches companion items by the
 probe's mark rather than native item ID.
 
-`-CompanionControlProbe` checks API 1.4's companion control on a fresh
+`-CompanionControlProbe` checks the add-on API's companion control on a fresh
 companion beside the observer, with the decision loop running normally. Built-in
 orders must change the order (inside the camp, stay becomes camp duty), a wave
 must reach the native emote variables, and a move to a blocked square must be
@@ -82,15 +82,15 @@ while the wave plays, and arrive at the third. A two-point loop must reach
 round two, and `stopMove` must end it as `interrupted` / `move_stopped` with
 the callback already run.
 
-`-PlacesProbe` checks API 1.4's places on the real map. The player's own spot
+`-PlacesProbe` checks the add-on API's places on the real map. The player's own spot
 and a spot 150 m east must be described in the approved word forms, and the
 player's spot must name a street from the game's street data. A 2 m circle 8
 to 12 m away must call back once when the harness places the player inside,
 stay quiet while the player stays, call back again after the player leaves
 and returns, and stay quiet after `unwatch`.
 
-`-EscortProbe` checks API 1.4 escorts on a real stranger. Only in that run, a
-test add-on registers on the 1.4 preview while the game loads, then spawns its
+`-EscortProbe` checks add-on API escorts on a real stranger. Only in that run, a
+test add-on registers while the game loads, then spawns its
 own stranger beside the player. It escorts them to a spot 5 to 16 m away down
 a clear line, which closes the stranger's orders with the lock line while Talk
 stays open. The harness places the player at the spot, and LF's own follow
@@ -98,8 +98,8 @@ must bring the stranger inside the 3 m circle. They must arrive, become a
 stranger holding the spot with a fresh 24-hour stay, stay put when the player
 leaves, and end a second escort as interrupted when the add-on stops it.
 
-`-ClearProbe` checks API 1.4 zombie clearing on the real map. A test add-on
-registers on the 1.4 preview while the game loads. The harness spawns zombies
+`-ClearProbe` checks add-on API zombie clearing on the real map. A test add-on
+registers while the game loads. The harness spawns zombies
 3 to 8 m from the player, on squares the player can see and squares they
 cannot, plus one 14 m away, then clears a 10 m circle around the player. Every
 decision the pass makes is recorded: each removed zombie must have been
@@ -108,7 +108,7 @@ and the callback must report the same counts as the world. Then a hidden
 zombie is put 1 to 2 m from a free spot, which makes the spot fail the arrival
 check, and a spawn there with `clear = 5` must arrive with the zombie gone.
 
-`-DoorProtectionProbe` checks API 1.4 door protection on a real building 15
+`-DoorProtectionProbe` checks add-on API door protection on a real building 15
 to 40 m from the player. Of the first twelve it finds, it picks the one with
 a double door, an unseen closed door or window it can open, and an
 unprotected inside door, in that order. The surplus of the seed player's
@@ -134,8 +134,8 @@ pulse may visit, must stay under 1 ms), and the game is saved. Run
 the locks and the strength must come back, and walking within 12 m must put
 every value back.
 
-`-PlacedFolkProbe` checks API 1.4 placed Folk on the real map. A test add-on
-registers on the 1.4 preview while the game loads and defines Walt Tester at a
+`-PlacedFolkProbe` checks add-on API placed Folk on the real map. A test add-on
+registers while the game loads and defines Walt Tester at a
 fixed home in a two-storey house about 190 m east of the seed camp
 (12093,6729,0; `-PlacedFolkHome x,y,z` moves it), radius 12, `protect = "building"`, `clear = 8`, and a second
 placed Folk far away that is never visited. Households, bandits and arrivals
@@ -181,8 +181,8 @@ the time of the Folk's behaviour update (the route style) and of its
 navigation calls, and `placed_route_phase_cost` the same for each phase; the
 off-hours hold is the plain walk home, a baseline.
 
-`-AddonHouseholdProbe` (0.27.469) checks API 1.4 add-on households on the real
-map. A test add-on registers on the 1.4 preview while the game loads and
+`-AddonHouseholdProbe` (0.27.469) checks add-on households on the real
+map. A test add-on registers while the game loads and
 defines two households: `testers`, placed at the probe house (12093,6729,0),
 radius 12, `protect = "building"`, with Ida Tester (leader, her own loaded
 pistol), a watchman with only a bat as his kit, and Hank Tester (builder, a
@@ -212,7 +212,7 @@ the add-on: both households must leave once nobody can see them (five
 protection must be put back with no marker left, and the ledger must keep both
 for a return.
 
-`-AddonCampProbe` (0.27.470) checks API 1.4 add-on bandit camps the same way.
+`-AddonCampProbe` (0.27.470) checks add-on bandit camps the same way.
 The test add-on defines `raiders`, placed at the probe house, radius 14,
 `protect = "building"`, with Rex Raider (leader, his own pistol), a woman with
 only a bat as her kit and a man with no gear; `rovers`, two men with no gear,
@@ -238,8 +238,8 @@ prisoner, and make neither again; `-AddonCampRemoved` with it must see both
 camps leave unseen (four `person.left` with `addon_missing`), end `dispersed`,
 put the protection back and keep both in the ledger.
 
-`-AddonStandoffProbe` (0.27.471) checks API 1.4 standoffs on real strangers.
-A test add-on registers on the 1.4 preview while the game loads. The seed
+`-AddonStandoffProbe` (0.27.471) checks add-on API standoffs on real strangers.
+A test add-on registers while the game loads. The seed
 save's own companions are told to stay where they are and the player moves to
 open ground 28 to 60 m away (at least 20 m from all of them: a crowd round one
 robber blocks every melee swing). The player is emptied to worn clothes (the
@@ -279,8 +279,8 @@ may hold its swing for a friend in the blow (`friendly_in_attack_lane`) for
 more than 8 s without a break. A line every 3 s gives each companion's
 distance, decision, hostility, weapon and who stands in its swing.
 
-`-AddonNpcProbe` (0.27.473) checks API 1.4 `lf.npcs.define` on the real map. A
-test add-on registers on the 1.4 preview while the game loads and defines NPCs
+`-AddonNpcProbe` (0.27.473) checks `lf.npcs.define` on the real map. A
+test add-on registers while the game loads and defines NPCs
 by the mod data key `LiveProbe_NPC` with the hostile key `LiveProbe_Hostile`.
 The seed save's companions are told to follow, the player moves to open ground
 and is emptied to worn clothes, and has god and ghost mode, so the engine's
@@ -331,8 +331,8 @@ must take a companion blow within 20 s, and at least 6 within 10 s. It does not
 reproduce the long trails of `-AddonNpcProbe` (with the 0.27.474 slowdown put
 back it still passed 8 of 8), so read that probe's `_follow` notes for those.
 
-`-ScenarioProbe <mode>` (0.27.475) checks API 1.4 `lf.scenarios` on the real
-map. A test add-on registers on the 1.4 preview while the game loads and
+`-ScenarioProbe <mode>` (0.27.475) checks `lf.scenarios` on the real
+map. A test add-on registers while the game loads and
 defines two stories: one brings Nora Storey (close by) and Emil Storey (walks
 in), one brings nobody. Since 0.27.476 the probe answers in LF's own window, with
 clicks and keys handed out as `UIManager` does. The player stays where the game
@@ -356,7 +356,7 @@ put them, with god and ghost mode.
   two people after the reload, no window, and nothing is run, told or made again.
 - `existing` uses an ordinary save: `not_offered`, no window, and choosing is refused.
 
-`-QuestLogProbe stage|resume` checks the API 1.4 notebook in a disposable clone.
+`-QuestLogProbe stage|resume` checks the add-on API notebook in a disposable clone.
 Use a quiet seed with the stock world map enabled. The switch isolates Living
 Fellows and the harness from other add-ons. The harness registers its own
 preview add-on before the seal.
@@ -391,7 +391,7 @@ and a task that fails.
   on every error, caught or not; the probe switches that off as the game's debug
   toolstrip does.
 
-`-StoryProbe stage` (0.27.485) plays API 1.4 scenes with real people. One companion
+`-StoryProbe stage` (0.27.485) plays add-on API scenes with real people. One companion
 walks to another, a stranger appears, and the three speak in turn: the lines, the
 thought, the emotes, the pace and who faces whom are measured, and nobody may move
 or lose their order. Six more scenes end early: stopped by the add-on, the player
@@ -450,8 +450,8 @@ reports a dynamic block, then have them step aside. Leave the worker alone so
 the probe can time reuse and completion of the same job through the camp's
 ordinary scheduler.
 
-`-DialogueProbe` checks API 1.4 conversations on a real companion. A test
-add-on registers on the 1.4 preview while the game loads and defines a
+`-DialogueProbe` checks add-on API conversations on a real companion. A test
+add-on registers while the game loads and defines a
 two-node conversation. A companion told to stay at the end of a straight
 clear line 5 to 9 m from the player is asked to talk: LF's Talk approach must
 walk them within 3.2 m before the first node opens, with its hidden choice
@@ -508,8 +508,8 @@ and the player is moved there. `escort.finished` must report `arrived` and
 `opened`, the person must be a stranger again, and the window titled "Menu
 Tester" must show (`lf-dialogue-escort.png`) and close as `finished`.
 
-`-EncounterProbe` checks the API 1.4 encounter helpers (0.27.463). A test
-add-on registers on the 1.4 preview as the game loads. It shows a thought above
+`-EncounterProbe` checks the add-on API encounter helpers (0.27.463). A test
+add-on registers as the game loads. It shows a thought above
 the player: the game's halo timer must be running, a second thought must be
 refused `think_cooldown`, and `lf-encounter-think.png` shows the text. It
 wounds the player with a scratch on the left forearm and a laceration on the
@@ -527,8 +527,8 @@ is then moved 45 to 70 m away, and within 30 s the stranger must be removed
 with `person.left` reason `addon_leave`. The probe prints one
 `SC_ENCOUNTER_TRACE` line a second during the walk.
 
-`-FolkStatusProbe` checks API 1.4 Folk starts and `lf.folk.get` (0.27.464). A
-test add-on registers on the 1.4 preview as the game loads and defines the Folk
+`-FolkStatusProbe` checks add-on API Folk starts and `lf.folk.get` (0.27.464). A
+test add-on registers as the game loads and defines the Folk
 "Rook Tester" with background `carpenter`, skills Carpentry (perk ID
 `Woodwork`) 2 and First Aid (`Doctor`) 3 (a carpenter starts at 4 and 0, so
 both differ and Woodwork must be set lower), and trust 37 and bond 14. Before

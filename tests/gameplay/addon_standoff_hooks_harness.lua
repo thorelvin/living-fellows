@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 standoffs (0.27.471): the hooks in LF's real faction code. The
+-- Add-on API standoffs (0.27.471): the hooks in LF's real faction code. The
 -- allegiance facts and target finder in SCFactions, the rule in
 -- SCAllegiance, the hit handler, and SCFactionBehavior's standoff step and
 -- chase distance. The standoff itself is a stand-in that reports a phase.

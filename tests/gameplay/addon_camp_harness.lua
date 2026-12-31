@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 add-on bandit camps (0.27.470): SCAddonGroups with the real
+-- Add-on bandit camps (0.27.470): SCAddonGroups with the real
 -- factions (SCFactions), placed homes (SCPlacedSites), faction behaviour's
 -- chase distance and patrol ring (SCFactionBehavior), captivity
 -- (SCBanditCaptivity) and the people events (SCPeopleStrangers). The world

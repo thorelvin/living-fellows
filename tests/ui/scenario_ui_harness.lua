@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q9b: the window that asks how a brand-new world begins
+-- Add-on API step Q9b: the window that asks how a brand-new world begins
 -- (SCScenarioUI), over the real SCScenarios and the game's own list, button,
 -- panel and gamepad Lua. The engine under them is the fixture's; the live
 -- -ScenarioProbe clicks the real window in the real game.

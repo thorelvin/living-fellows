@@ -551,7 +551,7 @@ lateRefusal("late_provider", "appear", function(ticket)
     ticket.reject = "actor initialization failed: square_unsafe"
 end, "spawn_interrupted")
 
--- A spawn's clear (API 1.4): the arrival waits for it, then picks its square
+-- A spawn's clear (add-on API): the arrival waits for it, then picks its square
 -- against the cleared ground; a clear that leaves a zombie on the spot does
 -- not fail the spawn by itself, the usual arrival check does.
 local realClearing, realNow = SC.PlaceClearing, SC.GameplayUtil.nowMs

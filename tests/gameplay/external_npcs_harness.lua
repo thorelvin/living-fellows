@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 step Q8: other mods' NPCs on zombie bodies (SCExternalNpcs), in
+-- Add-on API step Q8: other mods' NPCs on zombie bodies (SCExternalNpcs), in
 -- the gameplay world with the real GameplayUtil, Factions, Senses, Combat
 -- and ZombieFacts. The public lf.npcs calls are covered in api-npcs.
 local SC, f = LivingFellows, LivingFellows.TestFixture

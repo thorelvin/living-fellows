@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
--- API 1.4 placed Folk (0.27.467): a Folk at a fixed home (SCPlacedSites)
+-- Add-on API placed Folk (0.27.467): a Folk at a fixed home (SCPlacedSites)
 -- with the real Folk registry (SCOddballs), factions (SCFactions) and the
 -- faction leash (SCFactionBehavior). The world is a stand-in: loaded
 -- squares, two small houses, squares in view or blocked, a native spawn

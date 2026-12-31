@@ -171,7 +171,7 @@ invalid({ identity = identity, weapon = { type = "Base.Bandage" } }, "weapon.typ
 invalid({ identity = identity, appearance = { clothes = { "Base.Bandage" } } }, "appearance.clothes[1]")
 invalid({ identity = identity, weapon = { type = "Base.Crowbar", loaded = true } }, "weapon.loaded")
 
--- API 1.4 starting relationship: whole numbers 0-50 seeded into the saved
+-- Add-on API starting relationship: whole numbers 0-50 seeded into the saved
 -- personality the command state reads first.
 local warm = assert(setup.validate({ identity = { gender = "female", personality = "brave" },
     relationship = { trust = 30, bond = 12 } }))
@@ -191,7 +191,7 @@ invalid({ identity = identity, relationship = { trust = 5, morale = 5 } }, "rela
 invalid({ identity = identity, relationship = {} }, "relationship")
 invalid({ identity = identity, relationship = 20 }, "relationship")
 
--- An add-on household member (API 1.4, 0.27.469): the same personality,
+-- An add-on household member (Add-on API, 0.27.469): the same personality,
 -- relationship, appearance and skills; items only when asked (their kit or
 -- weapon replaces LF's role gear).
 check(setup.startingPersonality(warm).trust == 30 and setup.startingPersonality(warm).profile.archetype == "brave",
