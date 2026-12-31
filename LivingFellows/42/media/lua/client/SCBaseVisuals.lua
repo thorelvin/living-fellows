@@ -26,7 +26,6 @@ local nameOverlays = {}
 local REFRESH_MILLIS = 400
 local VIEW_DISTANCE = 48
 local COMPANION_NAME_COLOR = { r = 0.84, g = 0.92, b = 1.00 }
-local SELECTED_COMPANION_NAME_COLOR = { r = 0.99, g = 0.86, b = 0.46 }
 
 local ZONE_COLORS = {
     area = { r = 0.92, g = 0.92, b = 0.86 },
@@ -773,18 +772,12 @@ local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex, m
     local dx, dy = x - px, y - py
     local distanceSq = dx * dx + dy * dy
     if distanceSq > maximum * maximum then return nil end
+    -- The player's own companions are drawn behind walls and outside the view
+    -- cone. Their names stay with them. Only a person nobody draws has none.
     local square, squareOk = safeMethod(actor, "getCurrentSquare")
     if not squareOk or square == nil then return nil end
-    local canSee, canSeeOk = safeMethod(square, "getCanSee", playerIndex)
-    local couldSee, couldSeeOk = safeMethod(square, "isCouldSee", playerIndex)
     local renderedAlpha, renderedAlphaOk = safeMethod(actor, "getAlpha", playerIndex)
     renderedAlpha = renderedAlphaOk and tonumber(renderedAlpha) or nil
-    -- If visibility flags lag behind the rendered actor, still require line of sight.
-    if canSee ~= true and not (couldSeeOk and couldSee == true
-        and renderedAlpha and renderedAlpha > 0.05) then
-        return nil
-    end
-    if not canSeeOk and not couldSeeOk then return nil end
     local targetAlpha, targetAlphaOk = safeMethod(actor, "getTargetAlpha", playerIndex)
     if renderedAlpha and renderedAlpha <= 0.05
         and targetAlphaOk and tonumber(targetAlpha) and tonumber(targetAlpha) <= 0.05 then
@@ -797,6 +790,14 @@ local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex, m
     local distance = math.sqrt(distanceSq)
     local alpha = 0.92 - (distance / maximum) * 0.30
     return name, actor, x, y, z, math.max(0.55, alpha)
+end
+
+-- The colour of the companion's voice lines, following the player's option.
+local function nameColor(record)
+    local speech = type(SC.role) == "function" and SC.role("speechIdentity") or nil
+    if not speech then return COMPANION_NAME_COLOR end
+    local r, g, b = speech.forRecord(record)
+    return { r = r, g = g, b = b }
 end
 
 local function viewPlayer(index)
@@ -847,9 +848,8 @@ local function renderCompanionLabels(index)
         if name then
             local sx, sy = companionNamePosition(actor, x, y, z, index, zoom, labelRise)
             if sx then
-                local color = record.id == selectedId
-                    and SELECTED_COMPANION_NAME_COLOR or COMPANION_NAME_COLOR
-                drawCompanionScreenLabel(name, sx, sy, color, rectangles, alpha, viewport, manager, fontHeight)
+                if record.id == selectedId then alpha = 1 end
+                drawCompanionScreenLabel(name, sx, sy, nameColor(record), rectangles, alpha, viewport, manager, fontHeight)
             end
         end
     end

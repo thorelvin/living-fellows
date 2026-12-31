@@ -40,7 +40,16 @@ assert(fixture.labels[2].x == 321 - fixture.companion.renderOffsetX / fixture.zo
         and fixture.nameCoordsCall == nil,
     "companion names must project through the player's explicit camera")
 assert(fixture.labels[2].red == 0.84 and fixture.labels[2].green == 0.92,
-    "unselected companion names must keep their usual blue color")
+    "a name is blue without speech colours")
+-- With them, each name takes the colour of that person's voice lines.
+local voices = { ["sc-addy"] = { 0.7, 0.8, 0.9 }, ["sc-beth"] = { 0.9, 0.7, 0.6 } }
+LivingFellows.role = function(name)
+    assert(name == "speechIdentity")
+    return { forRecord = function(record)
+        local voice = voices[record.id]
+        return voice[1], voice[2], voice[3]
+    end }
+end
 local baseLabelY = fixture.labels[2].y
 
 do
@@ -62,7 +71,7 @@ do
     actor.square.visible, actor.square.couldSee = false, false
     fixture.labels = {}
     drawFrame()
-    assert(#fixture.labels == 0, "lifting a name must not reveal a hidden patient")
+    assert(#fixture.labels == 2, "the name of a companion in bed stays when out of sight")
     actor.square.visible, actor.square.couldSee = true, true
     actor.getCompanionInjuryBedRise, fixture.zoom = nil, oldZoom
 end
@@ -91,8 +100,10 @@ local actorX, actorY = actor.x, actor.y
 for frame = 1, 6 do
     fixture.clock = fixture.clock + 8
     actor.x, actor.y = actorX + frame / 4, actorY - frame / 8
+    -- Out of sight on the second frame, and not drawn at all on the third.
     local visible = frame ~= 3
-    actor.square.visible, actor.square.couldSee = visible, visible
+    actor.square.visible, actor.square.couldSee = frame ~= 2 and visible, frame ~= 2 and visible
+    actor.alpha, actor.targetAlpha = visible and 1 or 0, visible and 1 or 0
     fixture.cameraShift[0] = 3 * frame
     fixture.labels = {}
     if frame == 2 then Events.OnPreUIDraw.callback() end
@@ -108,7 +119,7 @@ for frame = 1, 6 do
                 and fixture.labels[2].y == sy and fixture.labels[2].view == 0,
             "every visible world frame needs a name at the current actor and camera position: " .. frame)
     else
-        assert(#fixture.labels == 0, "occlusion must hide a moving name even without a UI redraw")
+        assert(#fixture.labels == 0, "a person nobody draws has no name, even without a UI redraw")
     end
 end
 actor.x, actor.y = actorX, actorY
@@ -183,9 +194,10 @@ assert(#fixture.labels == 4 and fixture.labels[2].x == 318
         and fixture.labels[4].x == 1278
         and fixture.labels[2].y == fixture.labels[4].y,
     "each split-screen view must anchor the same companion over its own camera")
-assert(fixture.labels[2].red == 0.99 and fixture.labels[2].green == 0.86
-        and fixture.labels[4].red == 0.99 and fixture.labels[4].green == 0.86,
-    "the roster-selected companion's overhead name must be gold in each view")
+assert(fixture.labels[2].red == 0.7 and fixture.labels[2].green == 0.8
+        and fixture.labels[4].red == 0.7 and fixture.labels[4].blue == 0.9
+        and fixture.labels[2].alpha == 1 and fixture.labels[4].alpha == 1,
+    "the selected companion's name has their voice colour at full strength in each view")
 fixture.labels = {}
 fixture.viewportTop[1] = 120
 fixture.drawWorldNames()
@@ -218,9 +230,10 @@ assert(#fixture.labels == 6 and fixture.labels[2].value == "Addy"
         and fixture.labels[6].value == "Beth"
         and fixture.labels[6].x > 960,
     "a companion leading the second view sees teammates' names there, not her own")
-assert(fixture.labels[2].red == 0.84 and fixture.labels[4].red == 0.99
-        and fixture.labels[6].red == 0.99,
-    "changing roster selection must return the old name to blue and turn the new one gold")
+assert(fixture.labels[2].red == 0.7 and fixture.labels[4].red == 0.9
+        and fixture.labels[6].red == 0.9 and fixture.labels[2].alpha < 1
+        and fixture.labels[4].alpha == 1 and fixture.labels[6].alpha == 1,
+    "each name keeps its own voice colour, and only the selected one has full strength")
 local originalPlayerX, originalPlayerY = fixture.player.x, fixture.player.y
 fixture.player.x, fixture.player.y = 1000, 1000
 fixture.labels = {}
@@ -436,8 +449,13 @@ fixture.companion.square.visible = false
 fixture.companion.square.couldSee = false
 fixture.labels = {}
 drawFrame()
-assert(#fixture.labels == 6,
-    "companion names must not render through a wall or outside the player's visible squares")
+assert(#fixture.labels == 8 and fixture.labels[8].value == "Addy",
+    "a companion's name must stay through a wall and outside the view cone")
+fixture.records[1].recruited = false
+fixture.labels = {}
+drawFrame()
+assert(#fixture.labels == 6, "somebody outside the squad has no name")
+fixture.records[1].recruited = true
 fixture.companion.square.visible = true
 fixture.companion.square.couldSee = true
 fixture.companion.speech = "One zombie ahead."

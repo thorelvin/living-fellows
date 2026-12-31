@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.520 - Names you can follow
+
+Bridge protocol 42.22-isocompanion-45.
+
+- A companion's name now has the same colour as their voice lines. With white voice lines, the names are white too.
+- Your companions' names stay visible when you look away or a wall is between you, on the same floor and within 20 tiles.
+- The name of the companion selected in the panel is no longer gold. It is a little brighter than the others.
+
 ## 0.27.519 - No more seeing people through walls
 
 Bridge protocol 42.22-isocompanion-45.
