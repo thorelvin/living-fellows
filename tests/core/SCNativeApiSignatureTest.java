@@ -402,6 +402,7 @@ public final class SCNativeApiSignatureTest {
         rescueMethod(companion, "companionRescuePost", java.util.ArrayList.class, player, boolean.class);
         rescueMethod(companion, "companionDormantPost", java.util.ArrayList.class, player, boolean.class, boolean.class);
         rescueMethod(companion, "planSupportedWalk", boolean.class, player, float.class, float.class, float.class);
+        rescueMethod(companion, "faceSupportedWalk", boolean.class, player, float.class, float.class, float.class);
         rescueMethod(companion, "finishSupportedWalk", boolean.class, player);
         require(companion.getField("RESERVED_NON_LOCAL_PLAYER_INDEX").getInt(null) == 3,
                 "SCNativeCompanion reserved player index changed");
@@ -1071,6 +1072,13 @@ public final class SCNativeApiSignatureTest {
                         && method(fluidContainer, "isTainted").getReturnType() == boolean.class
                         && method(fluidContainer, "canPlayerEmpty").getReturnType() == boolean.class,
                 "FluidContainer clean-water safety signatures changed");
+        // An assisted pair replaces a route with its already checked straight lane.
+        Class<?> route = Class.forName("zombie.pathfind.Path");
+        require(method(route, "clear").getReturnType() == void.class && method(route, "size").getReturnType() == int.class
+                        && method(route, "getNode", int.class).getReturnType() == Class.forName("zombie.pathfind.PathNode")
+                        && method(route, "addNode", float.class, float.class, float.class).getReturnType()
+                                == Class.forName("zombie.pathfind.PathNode"),
+                "a walking route can no longer be replaced by a straight lane");
         require(method(pathBehavior, "pathToLocationF", float.class, float.class,
                 float.class).getReturnType() == void.class, "pathToLocationF signature changed");
         require(method(pathBehavior, "isTargetLocation", float.class, float.class,

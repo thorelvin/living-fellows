@@ -2395,7 +2395,7 @@ Saved with the world. The world keeps up to 32 escort and 32 standoff results pe
 
 **Detail**
 
-Asks the player to walk with a recruit already supported in help_walk. Use one loaded, level square straight ahead, 1 to 12 tiles between square centres. Allow room for both. Direction and safe passage are checked again when the player accepts.
+Asks the player to walk with a recruit already supported in help_walk. Use one loaded, level square with a clear straight path, 1 to 12 tiles between square centres. The pair turns on the spot first if needed. Allow room for both. The turn and safe passage are checked again when the player accepts.
 
 **When it answers**
 

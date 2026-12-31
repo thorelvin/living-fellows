@@ -123,7 +123,7 @@ Before the first lift, have the player stand beside the patient on a separate cl
 | --- | --- |
 | `lf.people.carry(id)` | **Carry**. The player controls travel after the lift. A splint is optional. |
 | `lf.people.assist(id)` | **Help walk**. The splint must provide support. Wait until the pair are ready before offering a destination. |
-| `lf.people.walkWith(id, target)` | **Walk here together**. For a pair in `help_walk`, supply one [exact map point](reference.md#exactmappoint) with only whole `x`, `y` and `z`. Choose a clear, loaded square straight ahead on the same level, 1 to 12 tiles between square centres. Leave space for both along the entire stretch. |
+| `lf.people.walkWith(id, target)` | **Walk here together**. For a pair in `help_walk`, supply one [exact map point](reference.md#exactmappoint) with only whole `x`, `y` and `z`. Choose a loaded square with a clear straight path on the same level, 1 to 12 tiles between square centres. The pair turns on the spot first if needed. Leave space for both along the entire stretch. |
 | `lf.people.setDown(id)` | **Set down** or **Stop helping**. Stop on a clear, level landing first. Even when `canSetDown` is true, the game checks for a safe resting place when the player accepts. |
 
 Each call returns `true` when the card appears, or `false, reason` if Living Fellows cannot show it. A card names your add-on and the companion. A walk also shows its destination. Only one card can be open across all add-ons. Leave the choice to the player and allow another way through the story.
@@ -154,7 +154,7 @@ If a hazard blocks that spot, Living Fellows can keep the patient's current trea
 | `rescue_busy` | Let an existing offer, action or transition finish. |
 | `rescue_hands_full`, `rescue_too_far` | Free both people's hands and bring them side by side on clear ground. |
 | `rescue_tired`, `rescue_overloaded` | Give the player a rest or lighten their load. |
-| `rescue_target_invalid` | Check the target fields, distance and floor. Pick a clear stretch straight ahead. |
+| `rescue_target_invalid` | Check the target fields, distance and floor. Pick a clear straight path with room to turn. Doorways and stairs need a carry. |
 | `rescue_landing_required` | Finish walking and stop on a clear landing before trying to set down. |
 | `rescue_unavailable` | Check the ID, recruit, injury and current help. A missing square or lack of room for the card can also prevent an offer. |
 | `api_unavailable` | Leave the offer out while the add-on or people API is inactive. |

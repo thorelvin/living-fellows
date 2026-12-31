@@ -2969,7 +2969,7 @@
     "UI_SC_Rescue_Busy": "Finish the current action first.",
     "UI_SC_Rescue_Wait": "Wait for them to get into position.",
     "UI_SC_Rescue_Landing": "Stand still on clear, level ground and leave room to set them down.",
-    "UI_SC_Rescue_Destination": "Pick a clear spot a short way straight ahead on this floor.",
+    "UI_SC_Rescue_Destination": "Pick a clear spot with room for you both, side by side. Carry them through doorways and on stairs.",
     "UI_SC_Rescue_Interrupted": "You lost contact. Check on your companion.",
     "UI_SC_Rescue_CarryHelp": "Walk carefully. Choose Set down on clear ground.",
     "UI_SC_Feedback_cannot_walk_cause": "This companion cannot walk unaided.",

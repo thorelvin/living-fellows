@@ -461,8 +461,14 @@ local function walkTarget(actor, player, square)
     return distance2 >= 1 and distance2 <= 144
 end
 
-local function walk(s, square)
+local function walk(s, square, turned)
     if not idle(s.player) or s.walk then return false end
+    -- The pair turns on the spot first. advance starts the walk afterwards.
+    if not turned and SC.Actor.facePatient(s.actor, s.player, square:getX() + .5, square:getY() + .5,
+        square:getZ()) == true then
+        s.facing, s.ready = square, false
+        return true
+    end
     if not ISTimedActionQueue then require "TimedActions/ISTimedActionQueue" end
     if not ISWalkToTimedAction then require "TimedActions/WalkToTimedAction" end
     local x, y, z = square:getX(), square:getY(), square:getZ()
@@ -693,6 +699,13 @@ local function advance(s)
     local state = SC.Actor.supportPatient(s.actor, s.player)
     if state ~= "ready" and state ~= "busy" then return state or "interrupted" end
     s.ready = state == "ready"
+    if s.ready and s.facing then
+        local square = s.facing
+        s.facing = nil
+        if effort(s.player) or not walkTarget(s.actor, s.player, square) or not walk(s, square, true) then
+            return "walk_failed"
+        end
+    end
     if s.ready and not s.lowering and not s.warned then pcall(warnHelper, s) end
     if not SC.ActionSupervisor.progress(s.token, state) then return "interrupted" end
     if completedWalk then

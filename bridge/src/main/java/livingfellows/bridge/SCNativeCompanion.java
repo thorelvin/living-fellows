@@ -2715,6 +2715,11 @@ public final class SCNativeCompanion extends IsoPlayer {
         return rescueInput(helper) && rescueLink != null && rescueLink.belongs(helper) && rescueLink.plan(x,y,z);
     }
 
+    /** True when the held pair began turning on the spot toward this walk. */
+    public boolean faceSupportedWalk(IsoPlayer helper, float x, float y, float z) {
+        return rescueInput(helper) && rescueLink != null && rescueLink.belongs(helper) && rescueLink.face(x,y,z);
+    }
+
     public boolean finishSupportedWalk(IsoPlayer helper) {
         if (!rescueInput(helper) || rescueLink == null || !rescueLink.belongs(helper)) return false;
         rescueLink.endPath();

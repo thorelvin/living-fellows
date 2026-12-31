@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.515 - Turning together
+
+Bridge protocol 42.22-isocompanion-45.
+
+- When you help someone walk, the two of you can now turn on the spot. Pick any clear spot in a straight line on the same floor, not only the one right in front of you. Go around corners one stretch at a time without setting them down. Carry them through doorways and on stairs.
+- The injured person no longer drifts sideways and lets go just after you start walking together.
+
 ## 0.27.514 - A calmer exit
 
 Bridge protocol 42.22-isocompanion-45.

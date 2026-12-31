@@ -623,7 +623,7 @@ local Descriptor = {
             returns = { "offered:boolean", "reason?:string" },
             reasons = { "api_unavailable", "rescue_unavailable", "rescue_busy", "rescue_target_invalid",
                 "rescue_tired", "rescue_overloaded" },
-            detail = "Asks the player to walk with a recruit already supported in help_walk. Use one loaded, level square straight ahead, 1 to 12 tiles between square centres. Allow room for both. Direction and safe passage are checked again when the player accepts.",
+            detail = "Asks the player to walk with a recruit already supported in help_walk. Use one loaded, level square with a clear straight path, 1 to 12 tiles between square centres. The pair turns on the spot first if needed. Allow room for both. The turn and safe passage are checked again when the player accepts.",
             when = "Starts now. Reports on a later update. True means the card opened. The walk has its own rescue.changed reports. Only arrived confirms the destination.",
             lifetime = "Session only. The player has 15 seconds to answer. An arrival leaves the pair together.",
         },

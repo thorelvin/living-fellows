@@ -3,6 +3,7 @@ package livingfellows.bridge;
 
 import zombie.characters.IsoPlayer;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
+import zombie.pathfind.Path;
 
 /** A single use, game-thread grip between the local player and a living patient.
  * Neither the player input state nor the patient's medical data is changed here. */
@@ -25,6 +26,11 @@ final class SCRescueLink {
     private float direction, progress, seatedAt;
     private long last;
     private boolean carrying, lowering, walking, stopped;
+    // An assisted pair turns on the spot before a walk in another direction.
+    private static final float TURN_RATE = 1.2f, MAX_TURN = .06f;
+    private float turnLeft, turnX, turnY;
+    private boolean turning;
+    private float goalX, goalY;
     private SCRescueGround.Point landing;
     private String reason;
 
@@ -103,7 +109,8 @@ final class SCRescueLink {
     boolean belongs(IsoPlayer player) { return helper == player; }
     boolean walking() { return walking; }
     boolean assisted() { return assisted; }
-    boolean ready() { return carrying && !lowering && !ground.deferred(); }
+    boolean ready() { return carrying && !lowering && !turning && !ground.deferred(); }
+    boolean turning() { return turning; }
 
     private boolean adjust(float x, float y) {
         if (x == patient.getX() && y == patient.getY()) return ground.pair();
@@ -250,7 +257,50 @@ final class SCRescueLink {
         return true;
     }
 
+    // The helper's feet stay put. The patient swings around them in checked
+    // steps far below the ordinary step limit.
+    private boolean swing(float seconds) {
+        if (helper.isPlayerMoving() || !helper.getCharacterActions().isEmpty()
+                || Math.hypot(helper.getX() - turnX, helper.getY() - turnY) > .02) return fail("moved_during_turn");
+        float limit = Math.min(MAX_TURN, TURN_RATE * seconds);
+        float by = Math.max(-limit, Math.min(limit, turnLeft));
+        if (!pose(1f)) return false;
+        direction = wrap(direction + by);
+        if (!adjust(helper.getX() + offsetX(), helper.getY() + offsetY())) return false;
+        turn(helper, direction);
+        turn(patient, direction);
+        turnLeft -= by;
+        if (Math.abs(turnLeft) < .0005f) {
+            turnLeft = 0f;
+            turning = false;
+        }
+        pace.step();
+        return true;
+    }
+
+    // Both lanes were checked as straight lines. The route finder can still
+    // lead one person through the middle of their square first, which pulls
+    // the pair apart. Replace the route as the game does for a clear line.
+    private static void straighten(IsoPlayer actor, float x, float y) {
+        Path route = actor.getPath2();
+        int size = route == null ? 0 : route.size();
+        if (size < 2) return;
+        var end = route.getNode(size - 1);
+        float z = actor.getZ();
+        if (Math.floor(end.x) != Math.floor(x) || Math.floor(end.y) != Math.floor(y)
+                || Math.abs(end.z - z) > .05f) return;
+        // Near a tile edge the finder also ends in the middle of the square.
+        if (size == 2 && Math.abs(end.x - x) < .001f && Math.abs(end.y - y) < .001f) return;
+        route.clear();
+        route.addNode(actor.getX(), actor.getY(), z);
+        route.addNode(x, y, z);
+    }
+
     private boolean transport() {
+        if (walking) {
+            straighten(helper, goalX, goalY);
+            straighten(patient, goalX + offsetX(), goalY + offsetY());
+        }
         if (!assisted && ground.checkMouth()) {
             if (lift == null || rider == null || !lift.held() || !rider.held()
                     || lift.anim != helper.getAnimationPlayer() || rider.anim != patient.getAnimationPlayer())
@@ -288,6 +338,32 @@ final class SCRescueLink {
         return true;
     }
 
+    /** Starts a turn toward a walk that is not straight ahead yet. False when
+     * no turn is needed or neither way round is clear. Nothing has moved then. */
+    boolean face(float x, float y, float z) {
+        if (!assisted || !ready() || walking || z != patient.getZ() || z != helper.getZ()
+                || !Float.isFinite(x) || !Float.isFinite(y)) return false;
+        double tiles = Math.hypot(Math.floor(x) - Math.floor(helper.getX()),
+                Math.floor(y) - Math.floor(helper.getY()));
+        float wanted = (float)Math.atan2(x - helper.getX(), helper.getY() - y);
+        float by = wrap(wanted - direction);
+        if (tiles < 1 || tiles > 12 || Math.abs(by) <= .02f || !eligible() || helper.isPlayerMoving()
+                || !helper.getCharacterActions().isEmpty() || !ground.pair()) return false;
+        float dx = BRACE * (float)Math.cos(wanted), dy = BRACE * (float)Math.sin(wanted);
+        float around = by > 0f ? by - 6.2831853f : by + 6.2831853f;
+        // The short way round first. Never more than half a turn the other way.
+        if (!ground.supportsTurn(direction, by, BRACE, x, y, x + dx, y + dy)) {
+            if (Math.abs(around) > 3.3f
+                    || !ground.supportsTurn(direction, around, BRACE, x, y, x + dx, y + dy)) return false;
+            by = around;
+        }
+        turnLeft = by;
+        turnX = helper.getX();
+        turnY = helper.getY();
+        turning = true;
+        return true;
+    }
+
     boolean plan(float x, float y, float z) {
         if (!assisted || !ready() || walking || z != patient.getZ() || z != helper.getZ()
                 || !Float.isFinite(x) || !Float.isFinite(y)) return false;
@@ -299,6 +375,8 @@ final class SCRescueLink {
         if (!ground.pair() || !eligible()) return false;
         float tx = x + offsetX(), ty = y + offsetY();
         if (!ground.supportsWalk(x, y, tx, ty) || !patient.isCompanionMovementClear(tx, ty, z)) return false;
+        goalX = x;
+        goalY = y;
         walking = true;
         if (!patient.startSupportedPath(this, tx, ty, z)) {
             walking = false;
@@ -315,7 +393,7 @@ final class SCRescueLink {
     }
 
     boolean lower() {
-        if (!carrying || lowering || stopped || ground.deferred() || !ground.pair()) return false;
+        if (!carrying || lowering || turning || stopped || ground.deferred() || !ground.pair()) return false;
         landing = ground.release();
         if (landing == null || !rest.canSettle(landing)) return false;
         if (!assisted && (helper.getZ() != patient.getZ()
@@ -354,10 +432,12 @@ final class SCRescueLink {
 
     boolean update() {
         long now = System.nanoTime();
-        progress += Math.min(.06f, Math.max(0f, (now - last) * 1e-9f));
+        float seconds = Math.min(.06f, Math.max(0f, (now - last) * 1e-9f));
+        progress += seconds;
         last = now;
         if (stopped || !eligible()) return fail("interrupted");
         if (!carrying) return raise();
+        if (turning) return swing(seconds);
         return lowering ? descend() : transport();
     }
 

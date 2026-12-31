@@ -159,6 +159,12 @@ SC.Actor = {
         f.reads = (f.reads or 0) + 1
         if a == f.actor and p == f.player and f.grip == linked and right then return f.dormant end
     end,
+    facePatient = function(a,p,x,y,z)
+        f.faces = (f.faces or 0) + 1
+        if not f.crooked then return false end
+        f.crooked, f.phase = nil, "busy"
+        return true
+    end,
     walkPatient = function(a,p,x,y,z)
         f.plans = f.plans + 1
         f.x, f.y, f.z = x,y,z
@@ -193,6 +199,34 @@ local function walking()
     assert(R.walkWith(a,p,f.target))
     local queue = ISTimedActionQueue.getTimedActionQueue(p)
     return a,p,token,queue,queue.current
+end
+-- A walk in another direction: turn on the spot, then the same single walk.
+do
+    local a,p,token = begin("help_walk")
+    local queue = ISTimedActionQueue.getTimedActionQueue(p)
+    f.crooked = true
+    check(R.walkWith(a,p,f.target) and f.plans==0 and not queue.current and R.linked(p)==a,
+        "the pair turns before any walk is queued")
+    tick()
+    denied("no second walk while turning",wait,R.walkWith(a,p,f.target))
+    denied("no release while turning",wait,R.act(a,p,"set_down"))
+    f.phase = "ready"
+    tick()
+    check(f.plans==1 and f.faces==1 and queue.current and #queue.queue==1 and R.linked(p)==a,
+        "the walk starts once the turn is done")
+    f.crooked = nil
+    a,p = begin("help_walk")
+    f.crooked = true
+    assert(R.walkWith(a,p,f.target))
+    p.cancel = true
+    tick()
+    check(not R.linked(p) and f.plans==0 and f.releases==1, "cancelling the turn lets go and never walks")
+    a,p = begin("help_walk")
+    f.crooked = true
+    assert(R.walkWith(a,p,f.target))
+    f.blocked, f.phase = true, "ready"
+    tick()
+    check(not R.linked(p) and f.releases==1, "a way blocked during the turn ends the help")
 end
 local a,p = fresh()
 local other = f.replacement

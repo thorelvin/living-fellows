@@ -576,6 +576,7 @@ public final class SCNativeBridgeExposureTest {
                 + "    and patient:companionDormantPost(nil, true, false) == nil\n"
                 + "    and patient:companionDormantPost(patient, false, true) == nil\n"
                 + "    and patient:planSupportedWalk(nil, 1, 0, 0) == false\n"
+                + "    and patient:faceSupportedWalk(nil, 1, 0, 0) == false\n"
                 + "    and patient:finishSupportedWalk(nil) == false\n"
                 + "    and patient:stopCompanionRescue(nil) == true\n"
                 + "SC_TEST_READY = SCBridge.checkReady()\n"

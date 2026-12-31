@@ -1936,6 +1936,10 @@ function actorService.walkPatient(actor, helper, x, y, z)
     return rescueProvider(actor) and actor:planSupportedWalk(helper, x, y, z)
 end
 
+function actorService.facePatient(actor, helper, x, y, z)
+    return rescueProvider(actor) and actor:faceSupportedWalk(helper, x, y, z)
+end
+
 function actorService.finishPatientWalk(actor, helper)
     return rescueProvider(actor) and actor:finishSupportedWalk(helper)
 end

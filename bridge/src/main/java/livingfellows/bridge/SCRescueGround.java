@@ -89,24 +89,69 @@ final class SCRescueGround {
     // either actor starts moving. This grants no permission for a later step.
     boolean supportsWalk(float x, float y, float tx, float ty) {
         try {
-            Point h = currentHelper, a = currentPatient;
-            float travel = Math.max(Math.max(Math.abs(x-h.x), Math.abs(y-h.y)),
-                    Math.max(Math.abs(tx-a.x), Math.abs(ty-a.y)));
-            int count = 1 + (int)Math.floor(travel);
-            // At most twelve tiles plus fractional offsets at the two ends.
-            check(count > 0 && count <= 14 && !h.square.HasStairs() && !a.square.HasStairs(), "invalid_lane");
-            for (int i=1; i<=count; ++i) {
-                h = laneStep(currentHelper, h, x, y, i, count, helper);
-                a = laneStep(currentPatient, a, tx, ty, i, count, patient);
-                // Two unobstructed lanes may still have a wall between them.
-                spacing(h, a);
-                link(h, a, patient);
-            }
-            return true;
+            return lanes(currentHelper, currentPatient, x, y, tx, ty);
         } catch (Refused e) {
             return false;
         } catch (RuntimeException | LinkageError e) {
             return unavailable(e);
+        }
+    }
+
+    private boolean lanes(Point fromHelper, Point fromPatient, float x, float y, float tx, float ty) {
+        Point h = fromHelper, a = fromPatient;
+        float travel = Math.max(Math.max(Math.abs(x-h.x), Math.abs(y-h.y)),
+                Math.max(Math.abs(tx-a.x), Math.abs(ty-a.y)));
+        int count = 1 + (int)Math.floor(travel);
+        // At most twelve tiles plus fractional offsets at the two ends.
+        check(count > 0 && count <= 14 && !h.square.HasStairs() && !a.square.HasStairs(), "invalid_lane");
+        for (int i=1; i<=count; ++i) {
+            h = laneStep(fromHelper, h, x, y, i, count, helper);
+            a = laneStep(fromPatient, a, tx, ty, i, count, patient);
+            // Two unobstructed lanes may still have a wall between them.
+            spacing(h, a);
+            link(h, a, patient);
+        }
+        return true;
+    }
+
+    // Called immediately after pair(). Preview the patient's whole swing around
+    // a helper who stands still, then both lanes from where the swing ends.
+    // Every later step is still checked again before the patient moves.
+    boolean supportsTurn(float from, float by, float reach, float x, float y, float tx, float ty) {
+        try {
+            Point h = currentHelper, a = currentPatient;
+            check(!h.square.HasStairs() && !a.square.HasStairs(), "stairs_in_turn");
+            int count = Math.max(1, (int)Math.ceil(Math.abs(by) / .15f));
+            check(count <= 22, "invalid_turn");
+            for (int i=1; i<=count; ++i) {
+                float d = from + by*i/count;
+                float u = h.x + reach*(float)Math.cos(d), v = h.y + reach*(float)Math.sin(d);
+                IsoGridSquare s = tile((int)Math.floor(u), (int)Math.floor(v), h.square.getZ());
+                check(!s.HasStairs(), "stairs_in_turn");
+                Point next = point(s, u, v, patient);
+                spacing(h, next);
+                swept(a.x-h.x, a.y-h.y, next.x-h.x, next.y-h.y);
+                link(a, next, patient);
+                link(h, next, patient);
+                a = next;
+            }
+            return lanes(h, a, x, y, tx, ty);
+        } catch (Refused e) {
+            return false;
+        } catch (RuntimeException | LinkageError e) {
+            return unavailable(e);
+        }
+    }
+
+    // A tree stops a walking body without making its square solid.
+    private void treeless(Point from, Point to) {
+        for (int i=0; i<=4; ++i) {
+            float x = from.x + (to.x-from.x)*i/4f, y = from.y + (to.y-from.y)*i/4f;
+            for (int k=0; k<4; ++k) {
+                IsoGridSquare s = cell.getGridSquare((int)Math.floor(x + ((k & 1) == 0 ? -.34f : .34f)),
+                        (int)Math.floor(y + (k < 2 ? -.34f : .34f)), from.square.getZ());
+                check(s == null || !s.HasTree(), "tree_in_lane");
+            }
         }
     }
 
@@ -119,6 +164,7 @@ final class SCRescueGround {
         // Each segment is shorter than one tile on either axis. A
         // diagonal crossing also checks the two squares at the corner.
         link(prev, next, actor);
+        treeless(prev, next);
         return next;
     }
 

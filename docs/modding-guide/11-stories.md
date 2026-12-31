@@ -44,7 +44,7 @@ Give the player space to help. Both people need empty hands. Stand beside the co
 
 - To move them before treatment, choose **Carry**. Walk carefully, stop on clear, level ground and choose **Set down**.
 - To treat them at rest, open **Medical Check**. Use a splint on the broken lower leg.
-- Once the splint supports the leg, choose **Help walk**. Wait for the companion to get into position. Right-click a clear spot straight ahead on the same floor and choose **Walk here together**. Leave room for both people and choose a spot 1 to 12 tiles away, measured between square centres. Come to a stop and choose **Stop helping** when you're done.
+- Once the splint supports the leg, choose **Help walk**. Wait for the companion to get into position. Right-click a clear spot on the same floor and choose **Walk here together**. The two turn on the spot first if needed, then walk in a straight line. Doorways and stairs are too narrow to walk side by side, so plan a carry there. Leave room for both people and choose a spot 1 to 12 tiles away, measured between square centres. Come to a stop and choose **Stop helping** when you're done.
 
 The player can also carry a companion who has a splint. Plan the opening around short, clear stretches. The neighbour still needs help to move after treatment. If the two lose contact, check on the companion before trying again.
 
