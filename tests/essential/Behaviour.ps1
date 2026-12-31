@@ -1569,6 +1569,7 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCPeopleSetup.lua'),
     (Join-Path $Client 'SCPeopleStrangers.lua'),
     (Join-Path $Client 'SCAddonGroups.lua'),
+    (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Gameplay 'addon_household_harness.lua')) }
 
 @{ Name = 'addon-debug'; Files = @(

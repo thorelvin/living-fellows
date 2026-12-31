@@ -213,6 +213,10 @@ check(lf.groups.define({ name = "kirbys", kind = "household", label = "The Kirby
     members = { roy, beverly, { identity = { gender = "female" } } },
     where = { at = { x = 203, y = 202, z = 0 }, radius = 10 }, protect = "building", clear = 6 }) == true,
     "a placed household registers")
+for _, bad in ipairs({ { "household", "friendly" }, { "household", true }, { "bandits", "welcome" } }) do
+    local accepted, _, path = lf.groups.define({ name = "wrong", kind = bad[1], visitors = bad[2], members = { beverly } })
+    check(not accepted and path == "visitors", "visitors refuses " .. tostring(bad[2]) .. " for " .. bad[1])
+end
 check(lf.groups.define({ name = "raiders", kind = "bandits", spawn = "manual", members = { beverly } }),
     "a bandit camp registers")
 SC.ApiHost.bindGroups(bind)
@@ -546,6 +550,167 @@ do
         "an invited visit clears trespass without changing standing")
     check(select(2, contracts.safeRestStatus(group, player)) == "safe_rest_not_granted",
         "a visitor cannot rest on an invitation alone")
+    -- The household's own manner, without an invitation.
+    local template = SC.AddonGroups.template(group.addon.id)
+    local until0, state0 = access.invitedUntilHour, access.state
+    access.invitedUntilHour, access.state = 0, "threshold"
+    for _, manner in ipairs({ "welcome", "ignore" }) do
+        template.visitors, group.warningLevel = manner, nil
+        for _ = 1, 3 do
+            tick(13000)
+            SC.FactionBehavior.intentFor(actor, player, {})
+        end
+        check(not group.trespassStartedAt and not group.warningLevel and group.standing == "Wary"
+            and not contracts.hasAccess(group, player), manner .. " lets the player in without guest rights")
+        check((group.life.representative.requested == true) == false, manner .. " sends nobody to the door indoors")
+    end
+    template.visitors = nil
+    SC.FactionBehavior.intentFor(actor, player, {})
+    check(group.trespassStartedAt and group.warningLevel == 2, "without the field the household warns")
+    group.trespassStartedAt, group.warningLevel = nil, nil
+    access.invitedUntilHour, access.state = until0, state0
+    -- A day at home: people keep apart, move on, and stay in a chair they took.
+    do
+        local saved = { nav = SC.Navigation, native = SC.NativeActions, downtime = SC.Downtime, move = U.move,
+            stop = U.stop, roll = ZombRand,
+            topology = SC.Topology, edge = U.edgeBlocked }
+        local dice, moves, sitting, wants = 0, {}, {}, 0
+        function ZombRand(limit) dice = dice + 7 return dice % limit end
+        SC.Navigation = { request = function(who, square)
+            wants = wants + 1
+            who.x, who.y, who.z = square.x + 0.5, square.y + 0.5, square.z
+            return true, "moving"
+        end }
+        -- A locked back room behind x = 205, and a plain wall to the outside.
+        local function wall(from, to)
+            return (from.x >= 205) ~= (to.x >= 205) or (from:getRoom() == nil) ~= (to:getRoom() == nil)
+        end
+        SC.Topology = { squareHasStairs = function() return false end, objectBarricaded = function() return false end,
+            objectLocked = function() return true end, doorOpensFromInside = function() return false end,
+            barrierBetween = function() return {} end }
+        U.edgeBlocked = wall
+        for _, square in pairs(loaded) do square.isDoorTo = function(self, to) return wall(self, to) end end
+        SC.NativeActions = { furnitureStatus = function(who) return sitting[who] and "entered" or "none" end }
+        SC.Downtime = { hasChair = function(square) return square.y == 204 and square.x < 205 end,
+            freeChair = function(_, square, taken)
+                local chair = "chair-" .. square.x
+                if not taken[chair] then return chair, square end
+            end }
+        U.stop = function() return true end
+        U.move = function(who, _, intent)
+            moves[#moves + 1] = intent
+            if intent.action == "sit" then sitting[who] = intent.object end
+            return true
+        end
+        local home = {}
+        for _, id in ipairs(ids) do
+            local record = records[id]
+            if record and record.actor then home[#home + 1] = record.actor end
+        end
+        check(#home >= 2, "two residents are home")
+        for index, who in ipairs(home) do who.x, who.y, who.z = 200.5 + index, 201.5, 0 end
+        local function live(phase, rounds)
+            for _, member in ipairs(group.members) do
+                group.life.routines[member.key] = { phase = phase, target = group.house.interior[1] }
+            end
+            for _ = 1, rounds do
+                for _, who in ipairs(home) do
+                    SC.FactionLife.updateActor(who, player, nil, { mode = "life_routine" }, group)
+                    check(who.x < 205 and who.x > 200, "nobody sets out for the locked room or the street")
+                end
+            end
+        end
+        live("organize", 3)
+        for left = 1, #home do
+            for right = left + 1, #home do
+                check(U.distance(home[left], home[right]) >= 1.4, "residents keep apart")
+            end
+        end
+        check(SC.FactionLife.patrolSquare(home[1], group).x < 205, "a guard stays on this side too")
+        local before, first = wants, home[1].x .. ":" .. home[1].y
+        live("organize", 3)
+        check(wants == before, "they stay at their spot for a while")
+        local moved = false
+        for _ = 1, 4 do
+            tick(80000)
+            live("organize", 2)
+            moved = moved or first ~= home[1].x .. ":" .. home[1].y
+        end
+        check(wants > before and moved, "then they move on")
+        live("meal", 3)
+        tick(20000)
+        live("meal", 1)
+        check(sitting[home[1]] and sitting[home[2]] and sitting[home[1]] ~= sitting[home[2]],
+            "each eats in a chair of their own")
+        local ate = false
+        for _, intent in ipairs(moves) do ate = ate or intent.action == "ambient_eat" and intent.seated == true end
+        check(ate, "and eats without getting up")
+        local chair = sitting[home[1]]
+        sitting[home[1]] = nil
+        live("meal", 3)
+        check(sitting[home[1]] == chair, "after a break they take the same chair again")
+        -- Boarding up: a window behind the locked door is given up, the other
+        -- one gets done, and the day goes on in between and at meals.
+        do
+            local jobs, lifecycle = group.jobs, group.lifecycle
+            local function window(x)
+                local pane = { x = x, y = 203, z = 0 }
+                function pane:getSquare() return loaded[key(x, 203, 0)] end
+                loaded[key(x, 203, 0)].getObjects = function() return { pane } end
+                return { id = "job:" .. x, kind = "barricade", targetPlanks = 1, status = "open", attempts = 0,
+                    target = { kind = "window", x = x, y = 203, z = 0, objectIndex = 0 } }
+            end
+            local locked, near = window(206), window(202)
+            group.jobs, group.lifecycle = { locked, near }, "fortifying"
+            moveTo(190.5, 190.5)
+            local boarded = false
+            U.move = function(_, _, intent) boarded = boarded or intent.action == "barricade" return true end
+            -- What the day calls for comes from the clock, so fix the phase here.
+            local lifeIntent, phase = SC.FactionLife.intentFor, "meal"
+            SC.FactionLife.intentFor = function() return { priority = 24, mode = "life_routine", routine = { phase = phase } } end
+            local function mode() return SC.FactionBehavior.intentFor(home[1], player, {}).mode end
+            check(mode() == "life_routine", "a meal comes before boarding up")
+            phase = "organize"
+            check(mode() == "fortify", "then the windows")
+            local tries = 0
+            for _ = 1, 30 do
+                if locked.status == "cancelled" then break end
+                SC.FactionBehavior.update(home[1], player, nil, { mode = "fortify" })
+                check(home[1].x < 205, "nobody walks to the locked window")
+                near.status = "completed"
+                tries = tries + 1
+            end
+            check(locked.status == "cancelled" and tries == 1, "the locked window is dropped at the first check")
+            check(mode() == "life_routine" and group.lifecycle == "settled", "and the house is settled")
+            near.status, group.lifecycle = "open", "fortifying"
+            for _ = 1, 6 do SC.FactionBehavior.update(home[1], player, nil, { mode = "fortify" }) end
+            check(boarded, "a window within reach is boarded up")
+            -- Boards on the sill push the window one place along.
+            local pane = loaded[key(202, 203, 0)].getObjects()[1]
+            local boards, target = { barricade = true }, nil
+            local isKind = instanceof
+            instanceof = function(value, class) return class == "IsoBarricade" and value == boards
+                or class == "IsoWindow" and value == pane end
+            loaded[key(202, 203, 0)].getObjects = function() return { boards, pane } end
+            U.move = function(_, _, intent) target = intent.object return false, "companion needs a hammer" end
+            near.status, locked.status = "open", "open"
+            SC.FactionBehavior.reset(home[1])
+            home[1].x, home[1].y = 202.5, 203.5
+            for _ = 1, 4 do SC.FactionBehavior.update(home[1], player, nil, { mode = "fortify" }) end
+            check(target == pane, "the window is found behind its boards")
+            check(near.status == "blocked" and locked.status ~= "open" and mode() == "life_routine",
+                "without a hammer they get on with the day")
+            instanceof = isKind
+            SC.FactionLife.intentFor = lifeIntent
+            group.jobs, group.lifecycle = jobs, lifecycle
+            moveTo(202.5, 202.5)
+        end
+        SC.Navigation, SC.NativeActions, SC.Downtime = saved.nav, saved.native, saved.downtime
+        U.move, U.stop, ZombRand = saved.move, saved.stop, saved.roll
+        SC.Topology, U.edgeBlocked = saved.topology, saved.edge
+        SC.FactionLife.reset(home[1])
+        SC.FactionLife.reset(home[2])
+    end
     aiming = true
     SC.FactionBehavior.intentFor(actor, player, {})
     check(access.reason == "aim" and not contracts.hasAccess(group, player) and group.reputation < reputation,

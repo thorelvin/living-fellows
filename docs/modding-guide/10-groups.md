@@ -80,6 +80,12 @@ A malformed draft or a missing home can return `nil`, followed by the reason and
 
 A successful search can stop as soon as it finds two places. Use `site.availableSquares` only when present. It counts usable positions out of sight. Check when the author settles on a building, since large buildings can take more than one frame's work. A preview never clears, protects or reserves a home. See [waiting reasons and next steps](../api/groups.md#why-is-the-group-still-waiting).
 
+## Decide how they treat the player
+
+A household warns strangers away. To change that, add `visitors = "welcome"` to the household's definition.
+
+Use `"warn"`, `"welcome"`, `"ignore"` or `"attack"`. A friendly family still remembers it when the player aims at them or steals. See [what each choice does](../api/groups.md#choose-how-a-household-treats-visitors).
+
 ## Give a family a home at runtime
 
 ```lua

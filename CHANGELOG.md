@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.518 - A livelier home
+
+Bridge protocol 42.22-isocompanion-45.
+
+- People in a household no longer stand in a row in the middle of the house. They spread out over the rooms they can reach, move on after a while and sit on free chairs to eat, read, talk and rest. Whoever is on watch walks through the house.
+- Fix: a household could spend its days at a locked door, trying to board up a window it couldn't reach. Windows nobody can stand at, such as those high in a stairway, are now dropped at once. They board up the others from inside, and meals and sleep come first.
+- Fix: once a window had boards, a household could mistake the boards for the window, which caused an error.
+- Without a hammer, planks or nails, a household waits five minutes before trying to board up again.
+- For add-on authors: `visitors` decides how a household treats the player: `warn` (as before), `welcome`, `ignore` or `attack`.
+- The README is new: shorter, up to date and with a section for people who want to make their own stories.
+
 ## 0.27.517 - Clearer help for players and authors
 
 Bridge protocol 42.22-isocompanion-45.

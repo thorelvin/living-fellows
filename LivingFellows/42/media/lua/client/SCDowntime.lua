@@ -1718,6 +1718,43 @@ local function freeFurnitureAccess(actor, object)
     return false, free, reason
 end
 
+local function isChair(object)
+    -- A bed (rank 1 or 2) is no chair. A sofa is.
+    return furnitureKind(object) ~= nil and (Downtime.sleepPriority(object) or 3) >= 3
+end
+
+-- Is there a chair on this tile? Not the seat in a bathroom.
+function Downtime.hasChair(square)
+    local room = select(1, U().call(square, "getRoom"))
+    local name = room and select(1, U().call(room, "getName"))
+    if name and string.find(string.lower(tostring(name)), "bath", 1, true) then return false end
+    local found = false
+    U().squareObjects(square, function(object)
+        if isChair(object) then
+            found = true
+            return false
+        end
+    end, 32)
+    return found
+end
+
+-- A chair on this tile that is free now, and the tile to sit down from.
+function Downtime.freeChair(actor, square, taken)
+    local utility = U()
+    local chair, from
+    utility.squareObjects(square, function(object)
+        if taken and taken[object] or not isChair(object)
+            or reservationHeldByOther(object, actor, utility.nowMs())
+            or select(1, utility.call(object, "isFurnitureOccupied", actor)) == true then return end
+        local arrived, targets = freeFurnitureAccess(actor, object)
+        if arrived or #targets > 0 then
+            chair, from = object, arrived and utility.squareOf(actor) or targets[1]
+            return false
+        end
+    end, 32)
+    return chair, from
+end
+
 function Downtime._noteSleepBackup(actor, state, current, object, square, rank)
     if not rank or rank < 2 or not state.sleepSelectionBackups
         or state.sleepSelectionBackups[rank]

@@ -1133,6 +1133,7 @@ local Descriptor = {
                 kinds = "GroupKind[] in order, household then bandits",
                 defaultRadius = "squares by kind, household = 20 and bandits = 24",
                 maxKitItems = "20 per member",
+                visitors = "HouseholdVisitors[] in order, warn first",
             },
         },
         DialogueLimits = {
@@ -1493,6 +1494,7 @@ local Descriptor = {
                 clear = "optional radius in metres from 1 to 30, requires where or manual spawning",
                 firstDay = "optional whole day from 0 to 1000000, default 0",
                 lastDay = "optional whole day from firstDay to 1000000",
+                visitors = "optional HouseholdVisitors, only for a household, default warn",
             },
         },
         GroupPlacement = {
@@ -1738,6 +1740,7 @@ local Descriptor = {
         StopTalk = { added = "1.0", values = { "said", "opened", "skipped" } },
         FolkState = { added = "1.0", values = { "waiting", "active", "recruited", "dead", "left", "retired" } },
         GroupKind = { added = "1.0", values = { "household", "bandits" } },
+        HouseholdVisitors = { added = "1.0", values = { "warn", "welcome", "ignore", "attack" } },
         GroupState = { added = "1.0", values = { "waiting", "retired", "active", "destroyed", "dispersed" } },
         GroupMemberState = { added = "1.0", values = { "waiting", "active", "recruited", "dead", "left", "prisoner" } },
         ScenarioState = { added = "1.0", values = { "chosen", "waiting", "none", "not_offered" } },

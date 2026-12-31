@@ -4913,6 +4913,12 @@ local pools = {
         caring = { "You're here. I was hoping you'd keep being here." },
         practical = { "A known quantity. Those are getting scarce." },
     },
+    ["faction.life.greeting.Welcome"] = {
+        common = {
+            "Come in. The door's open.", "Come on in. Mind the step.",
+            "You're welcome inside. Shut the door behind you.", "Company! Come in, sit down.",
+        },
+    },
     ["faction.life.supply_crisis"] = {
         common = {
             "We are running out of %1.", "Our stock of %1 is almost gone.",

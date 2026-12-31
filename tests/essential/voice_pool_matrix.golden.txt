@@ -206,6 +206,7 @@ load/faction.life.dispute -> SCDialogue | keys=common:7 | lines=598261816 | plac
 load/faction.life.greeting.Tolerated -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=1398497212 | placeholders= | twins=0
 load/faction.life.greeting.Trusted -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=1080527024 | placeholders= | twins=0
 load/faction.life.greeting.Wary -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=812748384 | placeholders= | twins=0
+load/faction.life.greeting.Welcome -> SCDialogue | keys=common:4 | lines=1296841192 | placeholders= | twins=0
 load/faction.life.illness -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=1372904960 | placeholders= | twins=0
 load/faction.life.need_rest -> SCDialogue | keys=common:4 | lines=459704172 | placeholders= | twins=0
 load/faction.life.plan -> SCDialogue | keys=common:4 | lines=1652844816 | placeholders= | twins=0
@@ -1237,6 +1238,7 @@ used/faction.life.dispute -> SCDialogue | keys=common:7 | lines=598261816 | plac
 used/faction.life.greeting.Tolerated -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=1398497212 | placeholders= | twins=0
 used/faction.life.greeting.Trusted -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=1080527024 | placeholders= | twins=0
 used/faction.life.greeting.Wary -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=812748384 | placeholders= | twins=0
+used/faction.life.greeting.Welcome -> SCDialogue | keys=common:4 | lines=1296841192 | placeholders= | twins=0
 used/faction.life.illness -> SCDialogue | keys=brave:1,caring:1,cautious:1,common:8,practical:1 | lines=1372904960 | placeholders= | twins=0
 used/faction.life.need_rest -> SCDialogue | keys=common:4 | lines=459704172 | placeholders= | twins=0
 used/faction.life.plan -> SCDialogue | keys=common:4 | lines=1652844816 | placeholders= | twins=0

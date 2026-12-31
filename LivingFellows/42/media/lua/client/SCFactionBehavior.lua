@@ -192,6 +192,10 @@ local function updateTerritory(group, player)
     local hasAccess = SC.FactionContracts
         and type(SC.FactionContracts.hasAccess) == "function"
         and SC.FactionContracts.hasAccess(group, player) == true
+    -- An open house lets the player in, but it is no invitation: it grants no
+    -- guest rights, and it ends when the household turns hostile.
+    local manner = SC.AddonGroups and SC.AddonGroups.visitors and SC.AddonGroups.visitors(group)
+    if (manner == "welcome" or manner == "ignore") and group.standing ~= "Hostile" then hasAccess = true end
     if distance <= outer then
         SC.Factions.markDiscovered(group.id)
         if not hasAccess and (not group.warningLevel or group.warningLevel < 1) then
@@ -253,9 +257,18 @@ local function resolveObject(target)
     local objects, ok = U().call(square, "getObjects")
     if not ok or objects == nil then return nil end
     local index = math.floor(tonumber(target.objectIndex) or -1)
-    if type(objects) == "table" then return objects[index + 1] end
-    local object, called = U().call(objects, "get", index)
-    return called and object or nil
+    local count = SC.NativeList and SC.NativeList.size(objects) or 0
+    local object
+    if type(objects) == "table" then object = objects[index + 1]
+    elseif index >= 0 and index < count then object = SC.NativeList.get(objects, index) end
+    if object and not U().instanceOf(object, "IsoBarricade") then return object end
+    -- Boards are an object of their own and move the window along in the list.
+    local class = target.kind == "door" and "IsoDoor" or "IsoWindow"
+    for step = 1, math.min(count, 64) do
+        local other = SC.NativeList.get(objects, (math.max(index, 0) + step) % count)
+        if U().instanceOf(other, class) then return other end
+    end
+    return nil
 end
 
 local function planksOn(object)
@@ -336,6 +349,45 @@ local function ensureEmergencyJobs(group, threatCount)
     end
 end
 
+-- Is there something to board up now for this resident? Asks, takes nothing.
+local function jobWaiting(group, actorId)
+    for _, job in ipairs(group.jobs or {}) do
+        if job.status == "active" and job.assignedId == actorId or job.status == "open"
+            or job.status == "blocked" and U().nowMs() >= (job.retryAt or 0) then return true end
+    end
+    return false
+end
+
+-- Every house has windows nobody can stand at: high in a stairway, in a locked
+-- room, or on a tile that is not there. Those are dropped at once, not retried.
+local function dropJob(job, state, reason)
+    job.status, job.assignedId, job.lastFailure, state.jobWalk = "cancelled", nil, reason, nil
+    return false, reason
+end
+
+-- The tile inside the house from which someone who lives there can reach this
+-- window or door. false when nobody can, nil while that is being looked up.
+local function standingTile(group, object)
+    local life = SC.FactionLife
+    local square = U().squareOf(object)
+    if not life or not life.canReach then return square end
+    local opposite = select(1, U().call(object, "getOppositeSquare"))
+    local pending = false
+    for _, member in ipairs(group.members or {}) do
+        local record = member.alive ~= false and member.away == nil and member.departed ~= true
+            and member.actorId and SC.Registry.byId(member.actorId)
+        if record and record.actor then
+            for _, side in ipairs({ square, opposite }) do
+                local reachable = life.canReach(record.actor, group, side)
+                if reachable then return side end
+                pending = pending or reachable == nil
+            end
+        end
+    end
+    if pending then return nil end
+    return false
+end
+
 local function nextJob(group, actorId)
     for _, job in ipairs(group.jobs or {}) do
         if job.status == "active" and job.assignedId == actorId then return job end
@@ -392,6 +444,12 @@ local function fortify(actor, group, state)
         return false, "no_fortification_job"
     end
     local object = resolveObject(job.target)
+    local place = job.target or {}
+    if not object and group.archetype == "barricaded_household" and place.x
+        and U().gridSquare(place.x, place.y, 0) ~= nil then
+        -- The house is loaded, so the tile or its window does not exist (any more).
+        return dropJob(job, state, "fortification_target_gone")
+    end
     if not object then
         job.status, job.assignedId, job.retryAt = "blocked", nil, U().nowMs() + 15000
         job.lastFailure = "fortification_target_unloaded"
@@ -410,9 +468,28 @@ local function fortify(actor, group, state)
         if not square or not SC.Navigation or type(SC.Navigation.request) ~= "function" then
             return false, "fortification_navigation_unavailable"
         end
-        return SC.Navigation.request(actor, square, "walk", factionNavigationIntent(group, {
+        local household = group.archetype == "barricaded_household"
+        if household then
+            square = standingTile(group, object)
+            if square == nil then return true, "fortification_looking_around" end
+            if square == false then return dropJob(job, state, "fortification_out_of_reach") end
+            local walk = state.jobWalk
+            -- A meal or a night in between does not count as walking.
+            if not walk or walk.id ~= job.id or U().nowMs() - walk.at > 5000 then
+                walk = { id = job.id, since = U().nowMs(), at = 0 }
+                state.jobWalk = walk
+            end
+            walk.at = U().nowMs()
+            if walk.at - walk.since > 60000 then return dropJob(job, state, "fortification_walk_too_long") end
+        end
+        local walking, why = SC.Navigation.request(actor, square, "walk", factionNavigationIntent(group, {
             action = "faction_approach_barricade", targetSquare = square,
         }))
+        if household and not walking and type(why) == "string"
+            and (why:find("path_blocked:", 1, true) == 1 or why:find("recovery_exhausted:", 1, true) == 1) then
+            return dropJob(job, state, "fortification_no_path")
+        end
+        return walking, why
     end
     local action = job.kind == "remove_barricade" and "remove_barricade" or "barricade"
     local started, reason = U().move(actor, "walk", {
@@ -421,6 +498,14 @@ local function fortify(actor, group, state)
     if not started then
         job.status, job.assignedId, job.retryAt = "blocked", nil, U().nowMs() + 10000
         job.lastFailure = tostring(reason)
+        if job.lastFailure:find("companion needs", 1, true) then
+            -- No hammer, planks or nails: the next window needs them just as much.
+            for _, other in ipairs(group.jobs or {}) do
+                if other.status == "open" or other.status == "blocked" then
+                    other.status, other.retryAt = "blocked", U().nowMs() + 300000
+                end
+            end
+        end
         return false, reason
     end
     state.workJob, state.workBefore = job.id, currentPlanks
@@ -1305,7 +1390,11 @@ local function guard(actor, group, state, role)
     local anchor = roleGuardsEntry(group, role)
         and entryGuardPosition(group) or group.house and group.house.anchor
     if not anchor then return false, "territory_anchor_missing" end
-    if U().distance(actor, anchor) > (roleGuardsEntry(group, role) and 4 or 8) then
+    -- A post behind a locked door is no post: walk the rooms they can get to.
+    local household = group.archetype == "barricaded_household" and SC.FactionLife
+        and SC.FactionLife.canReach ~= nil
+    local free = household and SC.FactionLife.canReach(actor, group, U().loadedSquare(anchor)) ~= true
+    if not free and U().distance(actor, anchor) > (roleGuardsEntry(group, role) and 4 or 8) then
         if state.banditGuardUntil and worldHour() < state.banditGuardUntil then
             return true, "bandit_guarding_here"
         end
@@ -1349,16 +1438,37 @@ local function guard(actor, group, state, role)
         end
     end
     if U().nowMs() < (state.nextPatrolAt or 0) then
+        -- Finish the walk to the last post before standing there.
+        local goal = state.patrolGoal
+        if goal and U().distance(actor, goal) > 1 and U().isSquareFree(goal) and SC.Navigation then
+            local walking, why = SC.Navigation.request(actor, goal, "walk", factionNavigationIntent(group, {
+                action = "faction_guard_patrol", targetSquare = goal,
+            }))
+            if walking then return walking, why end
+        end
+        state.patrolGoal = nil
         U().stop(actor)
         return true, "guarding_household"
     end
     local interior = group.house and group.house.interior or {}
     state.nextPatrolAt = U().nowMs() + 18000 + ((state.patrolIndex or 0) % 4) * 1500
     state.patrolIndex = ((state.patrolIndex or 0) % math.max(1, #interior)) + 1
+    -- A household walks through all of its house: the next tile in the list is
+    -- only one step away, and it can lie behind a locked door.
+    local round = household and SC.FactionLife.patrolSquare(actor, group)
     local patrol = interior[state.patrolIndex] or anchor
-    if roleGuardsEntry(group, role) and U().distance(patrol, anchor) > 4 then patrol = anchor end
+    if free and not round then
+        state.nextPatrolAt = 0
+        return true, "guarding_household"
+    end
+    if round then
+        local x, y, z = U().position(round)
+        patrol = { x = math.floor(x), y = math.floor(y), z = z or 0 }
+    end
+    if not free and roleGuardsEntry(group, role) and U().distance(patrol, anchor) > 4 then patrol = anchor end
     local square = U().gridSquare(patrol.x, patrol.y, patrol.z or 0)
     if square and U().isSquareFree(square) and SC.Navigation then
+        state.patrolGoal = household and square or nil
         return SC.Navigation.request(actor, square, "walk", factionNavigationIntent(group, {
             action = "faction_guard_patrol", targetSquare = square,
         }))
@@ -1535,7 +1645,13 @@ function Behavior.intentFor(actor, player, snapshot)
         return { priority = lifeIntent.priority, kind = "faction", mode = lifeIntent.mode,
             factionId = group.id, life = lifeIntent }
     end
-    if group.lifecycle == "fortifying" and not allJobsComplete(group) then
+    -- Meals and sleep come first, and while nothing can be boarded up now the
+    -- day goes on.
+    local routine = lifeIntent and lifeIntent.routine
+    local resting = routine and (routine.phase == "sleep" or routine.phase == "meal")
+    if group.lifecycle == "fortifying" and allJobsComplete(group) then group.lifecycle = "settled" end
+    if group.lifecycle == "fortifying" and not resting
+        and (not lifeIntent or jobWaiting(group, U().idOf(actor))) then
         return { priority = 57, kind = "faction", mode = "fortify", factionId = group.id }
     end
     if lifeIntent then
@@ -1643,7 +1759,7 @@ function Behavior.update(actor, player, runtime, intent)
             actor, player, runtime, intent.life or intent, group, affiliation)
         if handled or reason ~= "delegate_guard" then return handled, reason end
     end
-    if mode == "fortify" or group.lifecycle == "fortifying" then
+    if mode == "fortify" or group.lifecycle == "fortifying" and mode ~= "life_routine" then
         local handled, reason = fortify(actor, group, state)
         if handled or reason ~= "no_fortification_job" then return handled, reason end
     end

@@ -1,4 +1,4 @@
-Living Fellows 0.27.517 - release
+Living Fellows 0.27.518 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
@@ -47,7 +47,7 @@ TAKE THE OTHERS WITH YOU
 INSTALL
 Workshop: subscribe to ZombieBuddy 2.3.3 or newer, complete its one-time loader
 setup, then enable both mods. For an existing save, use More... > Choose Mods.
-When updating an older save to 0.27.102, select Living Fellows in that save's
+When updating a save from before 0.27.102, select Living Fellows in that save's
 mod list before playing and clear the unavailable entry from the earlier release.
 Standalone Windows: extract the whole package, close the game and run
 Install.bat. Enable Living Fellows for the game and the save. No ZombieBuddy
@@ -60,7 +60,7 @@ GETTING STARTED
   Use Orders for behavior and Squad for groups.
 - First steps on Status follows your progress. A short reminder stays beside
   the collapsed launcher. Dismiss it or change Show tips in Mod Options.
-- Right-click the ground: Living Fellows > Set camp core here.
+- Right-click the ground: Living Fellows > Establish camp here...
   Mark storage and assign jobs at the top of More > Base.
 - Hold keypad 1 to Peek, press keypad 2 for Watch and hold keypad 3 to Steer.
   These keys can be rebound.

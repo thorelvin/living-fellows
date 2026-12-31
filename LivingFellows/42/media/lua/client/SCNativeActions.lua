@@ -5373,6 +5373,7 @@ end
 
 function Dispatch.seating(actor, action, intent)
     if intent.restingMeal and (action == "eat_food" or action == "drink_item") then return true end
+    if intent.seated and action == "ambient_eat" then return true end
     -- Reading, light repair and crafting may continue while seated. Every
     -- movement, combat, rescue, construction, window and vehicle action must
     -- first leave furniture or the engine can retain a seated animation/state.

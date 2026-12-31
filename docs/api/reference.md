@@ -4355,6 +4355,7 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 - `name` — Name
 - `protect` — optional ProtectionScope, requires where or manual spawning
 - `spawn` — optional manual, exclusive with where
+- `visitors` — optional HouseholdVisitors, only for a household, default warn
 - `where` — optional GroupPlacement
 
 ### `GroupHandle`
@@ -4395,6 +4396,7 @@ A fresh plain-data copy within depth four and 64 entries. Only a returned choice
 - `maxPerAddon` — 4 groups per add-on
 - `members` — inclusive integer bounds, min = 1 and max = 4
 - `radius` — inclusive integer bounds, min = 1 and max = 30
+- `visitors` — HouseholdVisitors[] in order, warn first
 
 ### `GroupMember`
 
@@ -4518,6 +4520,15 @@ Valid means enough positions are usable now. Invalid means a rule fails. Unknown
 - `home_waiting_unseen`
 - `households_disabled`
 - `native_actor_capacity_reached`
+
+### `HouseholdVisitors`
+
+**Values**
+
+- `warn`
+- `welcome`
+- `ignore`
+- `attack`
 
 ### `InteractionDefinition`
 

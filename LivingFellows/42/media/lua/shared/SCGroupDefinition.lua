@@ -19,6 +19,7 @@ SC.GroupDefinition = Definition
 local fields = {
     name = true, kind = true, label = true, members = true, where = true,
     protect = true, clear = true, firstDay = true, lastDay = true, spawn = true,
+    visitors = true,
 }
 local memberFields = {
     dialogue = true, identity = true, appearance = true, kit = true, skills = true, weapon = true, relationship = true,
@@ -224,16 +225,21 @@ Definition.copyPerson = copyMember
 -- camps chase 24 m (user, 2026-12-25), households 20.
 local HOUSEHOLD, BANDITS = "household", "bandits"
 local DEFAULT_RADIUS = { [HOUSEHOLD] = 20, [BANDITS] = 24 }
+-- How a household treats a player who comes near. Without it: warn.
+local VISITORS = { "warn", "welcome", "ignore", "attack" }
 Definition.defaultRadius = function(kind) return DEFAULT_RADIUS[kind] end
 
 function Definition.limits()
     local kinds, defaults = { HOUSEHOLD, BANDITS }, {}
     for _, kind in ipairs(kinds) do defaults[kind] = DEFAULT_RADIUS[kind] end
+    local visitors = {}
+    for index, name in ipairs(VISITORS) do visitors[index] = name end
     return {
         maxPerAddon = Definition.maxAdded, maxGlobal = Definition.maxTotal,
         members = { min = MIN_MEMBERS, max = Definition.maxMembers },
         radius = { min = MIN_RADIUS, max = MAX_RADIUS },
         kinds = kinds, defaultRadius = defaults, maxKitItems = MAX_KIT_ITEMS,
+        visitors = visitors,
     }
 end
 
@@ -282,6 +288,12 @@ function Definition.copy(value, owner, textCopier)
     if value.spawn ~= nil and value.spawn ~= "manual" then return reject("spawn", "must be manual") end
     local manual = value.spawn == "manual"
     if manual and value.where ~= nil then return reject("where", "cannot be used with manual spawning") end
+    if value.visitors ~= nil then
+        if value.kind ~= HOUSEHOLD then return reject("visitors", "is only for a household") end
+        local known = false
+        for _, name in ipairs(VISITORS) do known = known or value.visitors == name end
+        if not known then return reject("visitors", "must be warn, welcome, ignore or attack") end
+    end
     local label
     if value.label ~= nil then
         local labelReason, labelPath, labelRule
@@ -336,7 +348,7 @@ function Definition.copy(value, owner, textCopier)
         id = owner .. ":" .. value.name, owner = owner, name = value.name, kind = value.kind,
         label = label, members = members, placed = placed,
         manual = manual or nil, protect = manual and value.protect or nil, clear = manual and value.clear or nil,
-        firstDay = value.firstDay, lastDay = value.lastDay,
+        firstDay = value.firstDay, lastDay = value.lastDay, visitors = value.visitors,
     }
 end
 

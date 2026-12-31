@@ -140,7 +140,8 @@ check(calls == 0, "malformed keys cannot execute callbacks")
 local gl = limits("groups")
 check(same(gl, { maxPerAddon = 4, maxGlobal = 16, members = { min = 1, max = 4 },
     radius = { min = 1, max = 30 }, defaultRadius = { household = 20, bandits = 24 },
-    kinds = { "household", "bandits" }, maxKitItems = 20 }), "group limits")
+    kinds = { "household", "bandits" }, maxKitItems = 20,
+    visitors = { "warn", "welcome", "ignore", "attack" } }), "group limits")
 local initial = snapshot(gl)
 gl.members.max, gl.defaultRadius.household, gl.kinds[1], gl.radius.min = 0, 0, "", 22
 gl = limits("groups")

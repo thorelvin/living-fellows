@@ -733,6 +733,7 @@ local function updateRepresentative(group, player)
     local canMeet = group.discovered == true and group.standing ~= "Hostile"
         and group.lifecycle ~= "hostile" and not playerInside(group, player)
         and not (aimingOk and aiming == true)
+        and not (SC.AddonGroups and SC.AddonGroups.visitors and SC.AddonGroups.visitors(group) == "ignore")
     if canMeet and distance <= outer then
         local member = representativeMember(group)
         if isLaidUp(group, member) then member = nil end
@@ -864,7 +865,7 @@ local function approach(actor, target, action, mode, group)
     return SC.Navigation.request(actor, square, mode or "walk", intent)
 end
 
-local function visual(actor, action, state, cooldown)
+local function visual(actor, action, state, cooldown, seated)
     if SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
         local status = SC.NativeActions.visualStatus(actor)
         if status == "active" then return true, "life_visual_active" end
@@ -874,11 +875,11 @@ local function visual(actor, action, state, cooldown)
     end
     local current = U().nowMs()
     if current < (tonumber(state.nextActionAt) or 0) then
-        U().stop(actor)
+        if not seated then U().stop(actor) end
         return true, "life_activity_idle"
     end
     state.nextActionAt = current + (cooldown or 14000)
-    return U().move(actor, "walk", { action = action })
+    return U().move(actor, "walk", { action = action, seated = seated })
 end
 
 local function sayOnce(actor, state, topic, fallback, arguments, cooldown)
@@ -1009,8 +1010,10 @@ local function announceAtEntry(group, player, now, snapshot, speak)
         end
     elseif signature == nil
         and (visit.greeted ~= true or visit.standing ~= group.standing) then
-        topic = "faction.life.greeting." .. tostring(group.standing or "Wary")
-        line = group.standing == "Trusted" and "Good to see a familiar face."
+        local open = SC.AddonGroups and SC.AddonGroups.visitors and SC.AddonGroups.visitors(group) == "welcome"
+        topic = "faction.life.greeting." .. (open and "Welcome" or tostring(group.standing or "Wary"))
+        line = open and "Come in. The door's open."
+            or group.standing == "Trusted" and "Good to see a familiar face."
             or group.standing == "Tolerated" and "We can talk here. Do not enter the house."
             or "State your business from there."
     end
@@ -1063,13 +1066,263 @@ local function updateDispute(actor, group, member, active, state)
     return conversationPose(actor, state, other.actor, "shrug", 7000)
 end
 
+-- Real time at one spot before moving on, and the rooms people like for it.
+local SPOT_TRIES = 16
+local SPOTS = {
+    sleep = { stay = 600000, seat = true, rooms = { bedroom = true, livingroom = true } },
+    meal = { stay = 75000, seat = true, rooms = { kitchen = true, diningroom = true, livingroom = true } },
+    read = { stay = 100000, seat = true, rooms = { livingroom = true, bedroom = true } },
+    mourning = { stay = 120000, seat = true, rooms = { bedroom = true, livingroom = true } },
+    socialize = { stay = 60000, seat = true, together = true },
+    inventory_check = { stay = 40000, rooms = { kitchen = true, storage = true, closet = true } },
+}
+local DEFAULT_SPOT = { stay = 45000 }
+
+local function roll(limit)
+    return type(ZombRand) == "function" and math.floor(tonumber(ZombRand(limit)) or 0) or 0
+end
+
+-- The part of the house someone can walk to without going outside. A house can
+-- hold a flat with its own street door, or a room that is locked.
+local REACH_SLICE, REACH_LIMIT, REACH_MS = 60, 900, 180000
+local WALK_LIMIT_MS = 45000
+
+local function indoors(square, building)
+    return square ~= nil and select(1, U().call(square, "getRoom")) ~= nil
+        and select(1, U().call(square, "getBuilding")) == building
+end
+
+local function passable(actor, from, to)
+    if not U().edgeBlocked(from, to) then return true end
+    if select(1, U().call(from, "isDoorTo", to)) ~= true then return false end
+    local door = SC.Topology.barrierBetween(from, to)
+    return door ~= nil and not SC.Topology.objectBarricaded(door)
+        and (not SC.Topology.objectLocked(door) or SC.Topology.doorOpensFromInside(actor, door, from))
+end
+
+local function reachStart(actor, group)
+    local house = group.house or {}
+    local here = U().squareOf(actor)
+    -- The front door can be recorded on its outside tile, so start from inside.
+    local home = U().loadedSquare(house.anchor)
+    local building = home and select(1, U().call(home, "getBuilding"))
+    if building == nil then return nil end
+    return indoors(here, building) and here or home, building
+end
+
+-- A few tiles each time it is asked. Returns the finished list, or nil while
+-- it is still looking.
+local function homeReach(actor, group, state)
+    local reach, now = state.reach, U().nowMs()
+    if reach and reach.done and now < reach.untilMs then return reach.tiles end
+    if not reach or reach.done then
+        local start, building = reachStart(actor, group)
+        if not start or not SC.Topology then return {} end
+        reach = { tiles = { start }, seen = { [start] = true }, head = 1, building = building, chairs = {} }
+        state.reach = reach
+    end
+    local function add(square)
+        if square and not reach.seen[square] and #reach.tiles < REACH_LIMIT
+            and indoors(square, reach.building) and not SC.Topology.squareHasStairs(square) then
+            reach.seen[square] = true
+            reach.tiles[#reach.tiles + 1] = square
+            if SC.Downtime and SC.Downtime.hasChair and SC.Downtime.hasChair(square) then
+                reach.chairs[#reach.chairs + 1] = square
+            end
+        end
+    end
+    local function flight(x, y, z, dx, dy)
+        for step = 1, 3 do
+            local stair = U().gridSquare(x + dx * step, y + dy * step, z)
+            if not stair or not SC.Topology.squareHasStairs(stair) then return false end
+        end
+        return true
+    end
+    for _ = 1, REACH_SLICE do
+        local square = reach.tiles[reach.head]
+        if not square then
+            reach.done, reach.untilMs = true, now + REACH_MS
+            return reach.tiles
+        end
+        reach.head = reach.head + 1
+        local x, y, z = U().position(square)
+        for _, side in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+            local dx, dy = side[1], side[2]
+            local beside = U().gridSquare(x + dx, y + dy, z)
+            if beside and not reach.seen[beside] and passable(actor, square, beside) then
+                if SC.Topology.squareHasStairs(beside) then
+                    -- Up: three treads and then the landing.
+                    if flight(x, y, z, dx, dy) then add(U().gridSquare(x + 4 * dx, y + 4 * dy, z + 1)) end
+                else
+                    add(beside)
+                end
+            end
+            -- Down: the same three treads, one floor lower, from their landing.
+            local tread = U().gridSquare(x + dx, y + dy, z - 1)
+            if tread and SC.Topology.squareHasStairs(tread) and flight(x, y, z - 1, dx, dy) then
+                add(U().gridSquare(x + 4 * dx, y + 4 * dy, z - 1))
+            end
+        end
+    end
+    return nil
+end
+
+-- Can this resident get to a square without leaving the house?
+-- nil while that is still being looked up.
+function Life.canReach(actor, group, square)
+    local state = actorState(actor)
+    local tiles = homeReach(actor, group, state)
+    if tiles == nil then return nil end
+    if #tiles == 0 then return true end
+    return square ~= nil and state.reach.seen[square] == true
+end
+
+-- A free tile in their part of the house, for a guard's round.
+function Life.patrolSquare(actor, group)
+    local tiles = homeReach(actor, group, actorState(actor))
+    for _ = 1, tiles and #tiles > 0 and 6 or 0 do
+        local square = tiles[roll(#tiles) + 1]
+        if U().isSquareFree(square) then return square end
+    end
+end
+
+-- Where everyone else in the house is, or is going.
+local function othersAtHome(group, member)
+    local others = {}
+    for _, candidate in ipairs(livingMembers(group)) do
+        local record = candidate.key ~= member.key and recordForMember(candidate) or nil
+        if record and record.actor then
+            local their = actorStates[record.actor]
+            others[#others + 1] = their and their.spot and their.spot.position or record.actor
+        end
+    end
+    return others
+end
+
+-- A free chair in their part of the house that nobody else is heading for.
+local function chooseChair(actor, group, member, state)
+    local chairs = state.reach and state.reach.chairs or {}
+    if #chairs == 0 then return nil end
+    local taken = {}
+    for _, candidate in ipairs(livingMembers(group)) do
+        local record = candidate.key ~= member.key and recordForMember(candidate) or nil
+        local their = record and record.actor and actorStates[record.actor]
+        if their and their.spot and their.spot.seat then taken[their.spot.seat] = true end
+    end
+    local first = roll(#chairs)
+    for offset = 0, math.min(#chairs, SPOT_TRIES) - 1 do
+        local square = chairs[(first + offset) % #chairs + 1]
+        local seat, from = SC.Downtime.freeChair(actor, square, taken)
+        local x, y, z = U().position(from)
+        if seat and x ~= nil then
+            return { position = { x = math.floor(x), y = math.floor(y), z = z or 0 }, seat = seat,
+                room = select(1, U().call(square, "getRoom")) }
+        end
+    end
+end
+
+-- Somewhere in the house for this part of the day: away from the others, or
+-- near one of them for a chat, and preferably in another room than last time.
+local function chooseSpot(actor, group, member, routine, state, tiles)
+    local rule = SPOTS[routine.phase] or DEFAULT_SPOT
+    local others = othersAtHome(group, member)
+    local prior, best, bestScore = state.spot, nil, nil
+    if rule.seat then best = chooseChair(actor, group, member, state) end
+    for _ = 1, best and 0 or math.min(SPOT_TRIES, #tiles) do
+        local square = tiles[roll(#tiles) + 1]
+        if U().isSquareFree(square) then
+            local nearest = 7
+            for _, other in ipairs(others) do
+                if U().sameFloor(square, other) then nearest = math.min(nearest, U().distance(square, other)) end
+            end
+            local room = select(1, U().call(square, "getRoom"))
+            local name = room and select(1, U().call(room, "getName"))
+            local score = nearest
+            if rule.together and #others > 0 then score = -math.abs(nearest - 2) end
+            -- Nobody eats, reads or sleeps in the bathroom if there is another room.
+            if name and string.find(string.lower(tostring(name)), "bath", 1, true) then score = score - 20 end
+            if rule.rooms and name and rule.rooms[string.lower(tostring(name))] then score = score + 5 end
+            if prior and prior.room ~= room then score = score + 3 end
+            if nearest >= 1.4 and (bestScore == nil or score > bestScore) then
+                local x, y, z = U().position(square)
+                best = { position = { x = math.floor(x), y = math.floor(y), z = z or 0 }, room = room }
+                bestScore = score
+            end
+        end
+    end
+    -- Nowhere better: stay here, never set out for a place out of reach.
+    if not best then
+        local x, y, z = U().position(actor)
+        local outside = select(1, U().call(U().squareOf(actor), "getRoom")) == nil
+        best = outside and routine.target and { position = routine.target } or { position = { x = math.floor(x), y = math.floor(y), z = z or 0 } }
+    end
+    best.phase = routine.phase
+    state.nextActionAt = 0
+    best.sinceMs = U().nowMs()
+    best.untilMs = best.sinceMs + rule.stay + roll(math.floor(rule.stay / 2))
+    return best
+end
+
+-- Sitting on the spot's chair: true while seated or on the way down.
+local function takeSeat(actor, spot)
+    local native = SC.NativeActions
+    if not spot.seat or not native or not native.furnitureStatus then return false end
+    local status = native.furnitureStatus(actor)
+    if spot.seatTaken then
+        if status == "entered" then return true, "seated" end
+        if status == "entering" then return true, "life_taking_seat" end
+        -- Up for a moment, for a bathroom break or a noise: sit down again.
+        spot.seatTaken, spot.seatTries = nil, (spot.seatTries or 0) + 1
+        if spot.seatTries >= 3 then spot.seat = nil end
+        return true, "life_back_to_seat"
+    end
+    local taken, reason = U().move(actor, "walk", { action = "sit", object = spot.seat })
+    if taken then spot.seatTaken = true return true, "life_taking_seat" end
+    if type(reason) == "string" and reason:find("standing_from_", 1, true) then return true, reason end
+    spot.seat = nil
+    return false
+end
+
 local function updateRoutine(actor, group, member, routine, state)
     if not routine then return false, "routine_unavailable" end
-    if routine.phase == "watch" then return false, "delegate_guard" end
-    local reached, reason = approach(actor, routine.target,
-        "faction_routine_" .. routine.phase, "walk", group)
-    if not reached or reason ~= "life_target_reached" then return reached, reason end
-    U().stop(actor)
+    if routine.phase == "watch" then
+        state.spot = nil
+        return false, "delegate_guard"
+    end
+    local spot = state.spot
+    if not spot or spot.phase ~= routine.phase or U().nowMs() >= spot.untilMs then
+        local tiles = homeReach(actor, group, state)
+        if tiles == nil then
+            U().stop(actor)
+            return true, "life_looking_around"
+        end
+        spot = chooseSpot(actor, group, member, routine, state, tiles)
+        state.spot = spot
+    end
+    if not spot.seatTaken then
+        local reached, reason = approach(actor, spot.position,
+            "faction_routine_" .. routine.phase, "walk", group)
+        if not reached then
+            -- No way there: try another place soon, not every tick.
+            spot.untilMs = math.min(spot.untilMs, U().nowMs() + 4000)
+            return reached, reason
+        end
+        if reason ~= "life_target_reached" then
+            if U().nowMs() - spot.sinceMs > WALK_LIMIT_MS then state.spot, state.reach = nil, nil end
+            return reached, reason
+        end
+        U().stop(actor)
+    end
+    local seated, seatReason = takeSeat(actor, spot)
+    if seated and seatReason ~= "seated" then return true, seatReason end
+    if seated then
+        if routine.phase == "meal" then
+            return visual(actor, "ambient_eat", state, 16000, true)
+        elseif routine.phase == "read" then
+            return visual(actor, "read", state, 20000, true)
+        end
+        return true, "life_resting_seated"
+    end
     if routine.phase == "sleep" then return visual(actor, "sit_ground", state, 22000)
     elseif routine.phase == "meal" then return visual(actor, "ambient_eat", state, 16000)
     elseif routine.phase == "read" then return visual(actor, "read", state, 20000)

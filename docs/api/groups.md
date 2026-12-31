@@ -35,6 +35,19 @@ Each definition has one to four members. Each member can bring skills by their e
 
 `firstDay` and `lastDay` control when a group may first appear. Living Fellows still checks the sandbox and the site. `lf.groups.get(name)` reads the saved group and member states. Permanent recruits stay if the add-on is removed. See [Compatibility and saves](compatibility.md).
 
+## Choose how a household treats visitors
+
+Set `visitors` on a household to decide what happens when the player comes near. Leave it out for `"warn"`.
+
+| `visitors` | What the player meets |
+| --- | --- |
+| `"warn"` | The ordinary household. They call out, warn an uninvited visitor indoors and then turn hostile. |
+| `"welcome"` | Someone greets the player and invites them in. Walking in is fine. |
+| `"ignore"` | Nobody comes to the door or minds a visitor. The player can still talk to them. |
+| `"attack"` | They are hostile from the start. |
+
+Aiming at the residents, stealing and violence still count against the player, also in an open house. Once a household turns hostile, the ordinary rules apply. An open house does not make the player a guest: only an agreement grants safe rest. The setting is read from the definition each time, so a later version of the add-on can change `warn`, `welcome` and `ignore` in an existing save. `attack` sets how the household feels when it is created. Bandit camps refuse the field.
+
 ## Invite a visitor
 
 Once your household has formed, a story event, a letter or a conversation can grant the player a visit. The residents can be off screen. Check the result before telling the player they are welcome.

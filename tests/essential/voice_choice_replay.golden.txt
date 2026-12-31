@@ -313,16 +313,17 @@ common/faction.life.dispute -> chosen | We cannot keep wasting supplies like thi
 common/faction.life.greeting.Tolerated -> chosen | We remember you. Say what you came to say. | rendered=417483178 | size=9
 common/faction.life.greeting.Trusted -> chosen | You're welcome at the entry. Let's hear what you need. | rendered=715217974 | size=9
 common/faction.life.greeting.Wary -> chosen | Tell us what you need. Leave out the promises. | rendered=1857094257 | size=9
-common/faction.life.illness -> chosen | Someone here is sick. Keep your distance. | rendered=120889696 | size=9
+common/faction.life.greeting.Welcome -> chosen | Come in. The door's open. | rendered=1665323800 | size=4
+common/faction.life.illness -> chosen | We've got illness in the house. Talk from there. | rendered=2005408809 | size=9
 common/faction.life.need_rest -> chosen | Give me a quiet place to sit. | rendered=1291030368 | size=4
 common/faction.life.plan -> chosen | We should review tomorrow's plan. | rendered=1768464517 | size=4
-common/faction.life.shelter_request -> chosen | We made this house last longer than anybody figured. Can we come with you? | rendered=352385632 | size=5
+common/faction.life.shelter_request -> chosen | The bags are packed. Think we could set them down at your camp? | rendered=624567548 | size=5
 common/faction.life.supply_crisis -> chosen | We need %1. More than we need another promise. | rendered=79999594 | size=9
-common/faction.recruit.candidate -> chosen | I can try one run with you. Then I decide. | rendered=1252141511 | size=4
+common/faction.recruit.candidate -> chosen | I will come for a trial run, nothing more yet. | rendered=938032956 | size=4
 common/faction.recruit.join -> chosen | I have made my choice. I am staying with you. | rendered=1290180380 | size=4
 common/faction.recruit.more_time -> chosen | I need more time before I make that choice. | rendered=976610676 | size=4
 common/faction.recruit.return -> chosen | I am going home. This is where I belong. | rendered=357343800 | size=4
-common/faction.recruit.trial -> chosen | One run. I am still responsible for getting myself home. | rendered=863968312 | size=4
+common/faction.recruit.trial -> chosen | I am coming, but my place here is not settled yet. | rendered=1006054810 | size=4
 common/faction.restitution -> chosen | Leave the restitution where we can see it. | rendered=1707930780 | size=4
 common/faction.status.mourning -> chosen | We lost %1. We are keeping watch, but give us time to grieve. | rendered=624984120 | size=4
 common/faction.status.normal -> chosen | Right now we are %1. Supply levels remain %2. | rendered=2105263970 | size=4
@@ -330,32 +331,32 @@ common/faction.tone.Desperate -> chosen | We will be honest: | rendered=19283438
 common/faction.tone.Generous -> chosen | Straight answer: | rendered=192051662 | size=4
 common/faction.tone.Isolationist -> chosen | This stays at the gate: | rendered=1304751040 | size=4
 common/faction.tone.Militarized -> chosen | Situation report: | rendered=932393048 | size=4
-common/faction.tone.Paranoid -> chosen | Careful answer: | rendered=53853128 | size=4
+common/faction.tone.Paranoid -> chosen | This is all we are saying: | rendered=1949611250 | size=4
 common/faction.tone.Resourceful -> chosen | Here is what matters: | rendered=1861243626 | size=4
-common/faction.warn.inner -> chosen | Back up. Now. | rendered=1341472302 | size=5
+common/faction.warn.inner -> chosen | Stop right there. | rendered=719541968 | size=5
 common/faction.warn.leave -> chosen | Leave our house. Last warning. | rendered=965690297 | size=4
-common/faction.warn.outer -> chosen | We see you. Do not approach the house. | rendered=1420327036 | size=6
+common/faction.warn.outer -> chosen | Keep your distance and nobody gets hurt. | rendered=1867861440 | size=6
 common/faction.warn.weapon -> chosen | Lower your weapon! | rendered=270082488 | size=7
-common/farm.crop.diseased -> chosen | This patch needs treatment. | rendered=440936488 | size=10
-common/farm.crop.ruined -> chosen | This crop is gone. I'll clear it and start again. | rendered=1086378236 | size=10
-common/farm.harvest.done -> chosen | Food is ready for storage. | rendered=490045444 | size=10
-common/farm.harvest.start -> chosen | I'll clear the ripe plants. | rendered=508228644 | size=10
+common/farm.crop.diseased -> chosen | The crop is sick. Apparently we needed one more problem. | rendered=1745128756 | size=10
+common/farm.crop.ruined -> chosen | Nothing left to save here. We replant. | rendered=777354067 | size=10
+common/farm.harvest.done -> chosen | Harvest is in. | rendered=1103036848 | size=10
+common/farm.harvest.start -> chosen | It grew. Best not to look surprised. | rendered=2130587556 | size=10
 common/farm.plot.start -> chosen | I'll get this patch into shape. | rendered=179202084 | size=10
 common/farm.sow.start -> chosen | Sowing at a useful spacing. | rendered=1582549416 | size=10
-common/farm.tool.trouble -> chosen | Work blocked: no digging tool. | rendered=1564135696 | size=10
-common/farm.water.start -> chosen | Water level is low. Correcting it. | rendered=921499128 | size=10
+common/farm.tool.trouble -> chosen | No tool. The dirt has earned a short reprieve. | rendered=896829948 | size=10
+common/farm.water.start -> chosen | I'll water this patch. | rendered=854673308 | size=10
 common/fishing.bite -> chosen | Bite confirmed. Keeping the tension steady. | rendered=1955999934 | size=11
-common/fishing.cast -> chosen | Casting again. Dinner hasn't agreed to the terms. | rendered=1850578764 | size=11
-common/fishing.catch -> chosen | Got it. That will make a meal. | rendered=29288552 | size=11
-common/fishing.lost -> chosen | Shit. That's another fish with a story about me. | rendered=1535528184 | size=11
+common/fishing.cast -> chosen | Cast is out. Now we wait. | rendered=701122312 | size=11
+common/fishing.catch -> chosen | That is one more supper we did not have before. | rendered=462189448 | size=11
+common/fishing.lost -> chosen | That one got away. I felt the line go slack. | rendered=645185168 | size=11
 common/fishing.trash -> chosen | Another piece of junk. Apparently the fish recycle. | rendered=35421340 | size=11
-common/forage.empty -> chosen | This patch could use a little rain and a few days to itself. | rendered=806489408 | size=3
+common/forage.empty -> chosen | Nothing else worth picking here today. | rendered=1882133464 | size=3
 common/forage.found -> chosen | Got %1. The ground keeps giving. | rendered=855637960 | size=3
 common/forage.found.food -> chosen | Got %1. Beats another can of beans. | rendered=829708996 | size=4
-common/forage.found.herb -> chosen | Got %1. Good for what ails you. Mostly. | rendered=1494292072 | size=4
-common/forage.poison.discard -> chosen | Tossed a bad one. That would have killed somebody. | rendered=125426524 | size=3
-common/gestures.cough -> chosen | Cough noted. Cold air, poor timing. | rendered=1122395696 | size=9
-common/gestures.sneeze -> chosen | Allergic to the apocalypse, apparently. | rendered=475961336 | size=9
+common/forage.found.herb -> chosen | Look at that, %1. My grandmother would be proud. | rendered=615879038 | size=4
+common/forage.poison.discard -> chosen | Poisonous. I'm leaving those on the ground. | rendered=7262808 | size=3
+common/gestures.cough -> chosen | Cold's getting into my chest. | rendered=1756967772 | size=9
+common/gestures.sneeze -> chosen | That's three. I'm counting. | rendered=2021650460 | size=9
 common/gestures.sneeze.sneaking -> chosen | I'm fine. Keep going. Quietly. | rendered=516528027 | size=7
 common/gestures.stretch -> chosen | Every part of me has an opinion this morning. | rendered=236838700 | size=8
 common/gestures.workout.count -> chosen | Eleven... twelve... thirteen-ish. | rendered=254036432 | size=7
@@ -366,10 +367,10 @@ common/gestures.workout.struggle -> chosen | My arms have filed a complaint. | r
 common/gestures.yawn.catch -> chosen | Yawns spreading. Time to rotate the watch. | rendered=1806808422 | size=9
 common/gift.accepted -> chosen | Good. I'm glad you took it. | rendered=882352280 | size=8
 common/gift.declined -> chosen | All right. I'll keep it safe. | rendered=328637012 | size=8
-common/gift.offer -> chosen | I set this aside for you. It might help. | rendered=920682781 | size=5
+common/gift.offer -> chosen | Here. I thought you might like this. | rendered=2000853185 | size=5
 common/gift.weapon.thanks -> chosen | Thanks for trusting me with this. | rendered=2036259924 | size=7
 common/grab.escaped -> chosen | Off me - I'm up! | rendered=1806814644 | size=7
-common/grab.pinned -> chosen | They're on me - help! | rendered=1331847324 | size=8
+common/grab.pinned -> chosen | They've got me! Get them off! | rendered=1230271340 | size=8
 common/grab.rescued -> chosen | Up and clear. Thanks. | rendered=737473220 | size=7
 common/grief.mourn -> chosen | Give me a moment. I was just thinking about %1. | rendered=683636190 | size=9
 common/guidance.camp_jobs -> chosen | We could be working. Tell us what needs doing. | rendered=624394360 | size=1
@@ -380,13 +381,13 @@ common/guidance.recruit_hint -> chosen | I'll stick close. Tell me if you'd rath
 common/guidance.send_home -> chosen | Next time, send us home in the car. We know the way. | rendered=43630720 | size=1
 common/guidance.storage_hint -> chosen | If this is home, we need a place for things. Show us which shelf. | rendered=152951336 | size=1
 common/home.arrival -> chosen | Home. Kettle's still where I left it. | rendered=413252212 | size=4
-common/home.departure -> chosen | Heading home. | rendered=1533522052 | size=4
+common/home.departure -> chosen | All right. We'll meet you back at camp. | rendered=2046631540 | size=4
 common/home.holding -> chosen | Copy. We'll hold here. | rendered=1850692037 | size=2
 common/home.push_on -> chosen | Copy. Moving on. | rendered=2132906624 | size=1
-common/home.turning_back -> chosen | Copy. Turning back to your position. | rendered=1868957384 | size=3
+common/home.turning_back -> chosen | Heard you. We'll meet you there. | rendered=228717080 | size=3
 common/hygiene.pee_corpse -> chosen | Not on the body. Beside it. There's a line. | rendered=296651184 | size=4
 common/hygiene.pee_dirty -> chosen | That's one weapon I refuse to holster in a hurry. | rendered=899968204 | size=12
-common/hygiene.pee_done -> chosen | Nobody followed me. We're clear. | rendered=1808504824 | size=12
+common/hygiene.pee_done -> chosen | All right. I'm ready. | rendered=921617046 | size=12
 common/hygiene.pee_gnome -> chosen | Sorry, little fellow. Wrong side of the garden. | rendered=255190872 | size=4
 common/hygiene.pee_hydrant -> chosen | Sorry, hydrant. The fire trucks aren't coming. | rendered=1377654480 | size=4
 common/hygiene.pee_outdoor -> chosen | I've got the tree line. Watch the road. | rendered=742025716 | size=18
@@ -396,9 +397,9 @@ common/hygiene.pee_start -> chosen | Cover the path a second, would you? | rende
 common/hygiene.pee_toilet -> chosen | A real toilet. Civilization lives another minute. | rendered=447746356 | size=12
 common/hygiene.shower_done -> chosen | A shower doesn't fix the world. It helps with this hour. | rendered=968164056 | size=12
 common/hygiene.shower_sing -> chosen | North wind, hold your breath till morning... | rendered=1990046386 | size=16
-common/hygiene.shower_start -> chosen | I'm washing the road off before it becomes part of me. | rendered=305664453 | size=16
+common/hygiene.shower_start -> chosen | There's dirt in places the sun has forgotten. | rendered=660210632 | size=16
 common/joy.bold -> chosen | Readiness is high. This is the time for the hard job. | rendered=1475027972 | size=6
-common/joy.caretaker -> chosen | Quick health check, then we return to work. | rendered=129660983 | size=6
+common/joy.caretaker -> chosen | We are safe for a moment. Let me check on everyone. | rendered=1508780512 | size=6
 common/joy.focused -> chosen | I know what needs doing. Let me get through the list. | rendered=2034633948 | size=6
 common/joy.organizer -> chosen | We are turning this place into something worth defending. | rendered=1053306200 | size=6
 common/joy.rallying -> chosen | Look at us. We are still here, and we are getting better at this. | rendered=1904246524 | size=6
@@ -406,79 +407,79 @@ common/ladder.danger -> chosen | There's something waiting down there. I'm stayi
 common/ladder.down -> chosen | I'll go first. Leave space at the bottom. | rendered=1164826584 | size=2
 common/ladder.hands -> chosen | I need a free hand for that ladder. | rendered=1686683242 | size=2
 common/ladder.up -> chosen | Going up. Don't shake it. | rendered=177324439 | size=2
-common/lastwords.health -> chosen | Don't let this room become my whole story. | rendered=1929370208 | size=25
-common/lastwords.pinned -> chosen | We survived too much for it to end here! | rendered=1216239476 | size=25
-common/lastwords.turning -> chosen | Record the time, lock the door, and leave, %1. | rendered=1982522016 | size=25
-common/lastwords.zombies -> chosen | One survivor leaving is better than two bodies here. | rendered=768069936 | size=25
+common/lastwords.health -> chosen | Don't call this failure. We made a life in impossible days. | rendered=1529501202 | size=25
+common/lastwords.pinned -> chosen | Hit the one over my shoulders first! | rendered=36441061 | size=25
+common/lastwords.turning -> chosen | Don't let me hurt you, %1. I couldn't bear that. | rendered=2021706896 | size=25
+common/lastwords.zombies -> chosen | No rescue possible. Withdraw, %1. | rendered=23203152 | size=25
 common/medic.poultice.apply -> chosen | There. Give the poultice time to work. | rendered=277634457 | size=3
 common/medical.after.extraction -> chosen | Son of a bitch. Is it out? | rendered=680120810 | size=8
-common/medical.after.healed -> chosen | Feels strange. Good strange. | rendered=269728068 | size=8
+common/medical.after.healed -> chosen | Thank you. I'll be more careful. | rendered=138897346 | size=8
 common/medical.after.sting -> chosen | Clean, at least. Thank you. | rendered=714148828 | size=8
 common/medical.after.stitch -> chosen | Thanks. How many stitches? | rendered=1150530564 | size=8
 common/medical.antibiotics -> chosen | That wound's turned. These will help. | rendered=820713938 | size=10
 common/medical.antibiotics.self -> chosen | Taking something for the infection. | rendered=676641351 | size=8
 common/medical.antibiotics.taken -> chosen | Thanks. Hope it's not too late. | rendered=1575274316 | size=8
-common/medical.bandage.minor -> chosen | I've seen worse on a fence post. | rendered=1956970560 | size=14
+common/medical.bandage.minor -> chosen | We'll keep the Kentucky dust out of this one. | rendered=332478272 | size=14
 common/medical.bandage.replace -> chosen | That dressing's filthy. Let's change it. | rendered=559232676 | size=12
 common/medical.bandage.serious -> chosen | Shit, that looks bad. Hold still. | rendered=185084312 | size=16
 common/medical.clean_burn -> chosen | Skin's angry. Can't blame it. | rendered=1701971144 | size=10
-common/medical.disinfect -> chosen | This'll burn like hell. Sorry. | rendered=661988394 | size=10
+common/medical.disinfect -> chosen | A little alcohol, then a clean dressing. | rendered=1893281232 | size=10
 common/medical.painkillers -> chosen | These should take the edge off. | rendered=653813806 | size=10
 common/medical.painkillers.self -> chosen | Taking something for the pain. | rendered=1289015373 | size=8
-common/medical.painkillers.taken -> chosen | Thanks. I'll note the time. | rendered=1048647672 | size=8
+common/medical.painkillers.taken -> chosen | Thanks. Waiting for them to kick in. | rendered=1314949883 | size=8
 common/medical.remove_bullet -> chosen | Bite down on something if you need to. | rendered=1863153408 | size=10
 common/medical.remove_glass -> chosen | Pick it out, check twice, wrap it. | rendered=220154644 | size=10
-common/medical.remove_splint -> chosen | Bone's knit. The splint comes off. | rendered=1590488034 | size=8
+common/medical.remove_splint -> chosen | Healed. Don't go jumping off anything. | rendered=665193276 | size=8
 common/medical.remove_stitches -> chosen | Damn fine scar. You're welcome. | rendered=1024368597 | size=10
 common/medical.splint -> chosen | The brace is crude, but it'll hold. | rendered=658926358 | size=8
 common/medical.stitch -> chosen | Don't watch. Watching makes it worse. | rendered=1661115052 | size=10
 common/medical.thanks -> chosen | Appreciate it. | rendered=361186944 | size=9
-common/memory.companion_died -> chosen | I still catch myself remembering %1 at the strangest moments. | rendered=1130162320 | size=5
+common/memory.companion_died -> chosen | I remember %1. I don't want any of us to forget. | rendered=995890464 | size=5
 common/need.fatigue.noted -> chosen | Eyes are getting heavy. | rendered=1321300267 | size=8
-common/need.fatigue.serious -> chosen | I've got to rest soon. | rendered=565047868 | size=8
-common/need.fatigue.urgent -> chosen | Can't keep watch like this. I'd miss a parade. | rendered=1440333132 | size=8
+common/need.fatigue.serious -> chosen | Damn, I'm tired. My teeth hurt. | rendered=2028152650 | size=8
+common/need.fatigue.urgent -> chosen | I'm a liability like this. Let me sleep. | rendered=1875703136 | size=8
 common/need.hunger.noted -> chosen | Hungry. The ordinary kind, for now. | rendered=902359908 | size=8
 common/need.hunger.serious -> chosen | I need to eat soon. | rendered=1450184782 | size=8
-common/need.hunger.urgent -> chosen | Feed me or bury me. I'm not joking, damn it. | rendered=639783114 | size=8
+common/need.hunger.urgent -> chosen | Whatever you've got. I'm past being picky. | rendered=1475463326 | size=8
 common/need.thirst.noted -> chosen | Keep an eye out for water, would you? | rendered=573601864 | size=8
 common/need.thirst.serious -> chosen | I need water soon. | rendered=1956531636 | size=8
-common/need.thirst.urgent -> chosen | Christ, I need water. Anything wet. | rendered=623223758 | size=8
-common/nickname.coin -> chosen | After that performance, %1, I think we've found our %2. | rendered=902735320 | size=5
+common/need.thirst.urgent -> chosen | Water. Now. | rendered=79317928 | size=8
+common/nickname.coin -> chosen | %1, that settles it. %2 is going to stick. | rendered=1283638164 | size=5
 common/nickname.coin.accept -> chosen | %2. Huh. I've been called worse. | rendered=1502914802 | size=5
 common/nickname.coin.reject -> chosen | Call me %2 again and see what happens. | rendered=2123239964 | size=5
-common/nickname.grief -> chosen | %1 made that sound funny. I can't get the voice right. | rendered=253876830 | size=5
+common/nickname.grief -> chosen | Nobody says %1 anymore. Feels wrong. | rendered=281104996 | size=5
 common/nickname.intro -> chosen | %1 is the old name. %2 seems to have survived. | rendered=1870300356 | size=5
 common/nickname.namesake -> chosen | Yeah. I've heard it. | rendered=1188258256 | size=5
-common/nickname.player.accept -> chosen | %1 works. I'll try not to disgrace it. | rendered=548673964 | size=5
+common/nickname.player.accept -> chosen | All right, %1. Sounds like someone who might make it. | rendered=2022292374 | size=5
 common/nickname.player.reject -> chosen | I'd rather answer to my own name than %1. | rendered=198987256 | size=5
 common/noise.alarm -> chosen | That noise carries a lot further than we can run. | rendered=2090430332 | size=6
 common/noise.breaking -> chosen | That's a door losing an argument. | rendered=1254765910 | size=8
-common/noise.helicopter -> chosen | Every dead thing in the county just got a direction. | rendered=1601595988 | size=6
+common/noise.helicopter -> chosen | Look up if you want. It won't look back. | rendered=54277171 | size=6
 common/noise.horn -> chosen | Somebody leaned on a horn. On purpose, by the sound of it. | rendered=95964772 | size=8
 common/noise.loud -> chosen | The dead can still hear. | rendered=1731380220 | size=8
-common/opinion.camp -> chosen | I miss having neighbors I didn't have to count ammunition for. | rendered=1857626632 | size=8
+common/opinion.camp -> chosen | It's ours, for now. I try not to ask more than that. | rendered=1559467980 | size=8
 common/opinion.danger -> chosen | This is getting dangerous. We need an exit plan now. | rendered=612918156 | size=8
 common/opinion.general -> chosen | I'd like one plan that ends with supper. | rendered=1813716528 | size=8
 common/opinion.guard -> chosen | This position can work, but I am keeping an eye on the exits. | rendered=508960404 | size=8
 common/opinion.scavenge -> chosen | I'll search as we go. Your stuff stays your stuff. | rendered=1550093594 | size=8
-common/plans.find_something_to_read -> chosen | I would like to find something worth reading when things are quiet. | rendered=2124428600 | size=7
-common/plans.improve_shelter -> chosen | I'd like to sleep knowing we fixed the weakest parts of this place. | rendered=1449439695 | size=7
+common/plans.find_something_to_read -> chosen | If we see anything worth reading, I would like to bring it home. | rendered=1011907100 | size=7
+common/plans.improve_shelter -> chosen | I keep seeing weak points in the base. I want to fix them. | rendered=2084288288 | size=7
 common/plans.keep_medical_ready -> chosen | I would feel better if we kept two clean bandages ready. | rendered=1883967452 | size=7
-common/plans.none -> chosen | Right now I am focused on getting through the day. | rendered=590860478 | size=7
-common/plans.put_gear_in_order -> chosen | I want to repair our worn gear before it fails us. | rendered=1520553992 | size=7
+common/plans.none -> chosen | Ask me again later. Nothing has settled into a goal yet. | rendered=612694092 | size=7
+common/plans.put_gear_in_order -> chosen | I want our gear ready before we depend on it again. | rendered=1425989848 | size=7
 common/plans.recover_keepsake -> chosen | I left a part of my life somewhere. I'd like to bring it home. | rendered=1338138082 | size=7
 common/plans.reserved -> chosen | I am not ready to talk about that yet. | rendered=1575196342 | size=7
 common/plans.share_a_proper_meal -> chosen | If we get a quiet minute, I'd like to eat with you. | rendered=186471222 | size=7
 common/player_hit.after_ceasefire -> chosen | I offered peace. You answered with a blow. | rendered=1893947712 | size=21
-common/player_hit.angered -> chosen | Are you even looking at who you're hitting? | rendered=495307064 | size=20
+common/player_hit.angered -> chosen | I warned you. Don't come close right now. | rendered=878266467 | size=20
 common/player_hit.ceasefire -> chosen | This fight is over if you let it be. | rendered=1368183924 | size=20
-common/player_hit.hostile -> chosen | Leave me be or I'll put you down! | rendered=188807934 | size=20
-common/player_hit.last_warning -> chosen | Back off. I'm not taking a fourth hit. | rendered=1381091966 | size=20
-common/player_hit.warning -> chosen | Watch the backswing, will you? | rendered=1260656545 | size=20
+common/player_hit.hostile -> chosen | I gave you every chance to stop! | rendered=518919808 | size=20
+common/player_hit.last_warning -> chosen | The next blow ends whatever trust we had. | rendered=1363316396 | size=20
+common/player_hit.warning -> chosen | You caught me with that one. Slow down. | rendered=568748834 | size=20
 common/power_night.comment -> chosen | For a minute, that almost felt normal. | rendered=69478488 | size=3
-common/praise.accept -> chosen | I was just doing my part, but I appreciate you saying it. | rendered=673359698 | size=10
+common/praise.accept -> chosen | We still know how to do something besides lose things. | rendered=1134222614 | size=10
 common/praise.none -> chosen | Thanks, but let us save the celebration until the work is done. | rendered=23081720 | size=8
-common/radio_work.banter -> chosen | County's awfully quiet for somewhere with this many people walking around. | rendered=69766702 | size=8
+common/radio_work.banter -> chosen | Another dead channel. At least that kind stays quiet. | rendered=197568104 | size=8
 common/radio_work.found_female -> chosen | Someone answered. A woman. Doesn't sound like she's got much left. | rendered=1297719080 | size=3
 common/radio_work.found_male -> chosen | Got a live one. He needs somewhere safe, and soon. | rendered=831200284 | size=3
 common/radio_work.quiet -> chosen | No answer. Doesn't mean there's nobody left. Just means no answer. | rendered=426493826 | size=3
@@ -486,14 +487,14 @@ common/radio_work.start -> chosen | I'll keep an ear on the county. Somebody's g
 common/reading.choose -> chosen | I'm taking %1 along. Better company than my own thoughts. | rendered=1503712544 | size=10
 common/reading.finished -> chosen | I didn't agree with every page. That's why it was worth reading. | rendered=235942407 | size=10
 common/reading.philosophy -> chosen | A page can't bring anyone back. It can keep their questions alive. | rendered=77441980 | size=10
-common/reading.progress -> chosen | I had to reread that page. It landed differently the second time. | rendered=419768008 | size=10
+common/reading.progress -> chosen | The middle of a book always makes me think harder than the beginning. | rendered=1492342224 | size=10
 common/recall.alarm -> chosen | I remember the alarm at {place}, {when}, and being able to call it clear afterwards. | rendered=282194056 | size=8
 common/recall.bite -> chosen | The bite involving {name}, {when}, is something I know about. I won't invent the rest. | rendered=1692202579 | size=8
-common/recall.burial -> chosen | I remember the burial at {place}, {when}. It deserved the time we gave it. | rendered=377533886 | size=8
+common/recall.burial -> chosen | That burial at {place}, {when}, still asks for a gentle sort of quiet. | rendered=697371751 | size=8
 common/recall.camp_night -> chosen | I keep the first camp night at {place}, {when}, separate from all the nights since. | rendered=1364070692 | size=8
 common/recall.counted_fight -> chosen | {who} accounted for {count} of them at {place}, {when}, with {weapon}. | rendered=151491100 | size=8
-common/recall.cover -> chosen | That moment at {place}, {when}: cover, then {you} getting free. | rendered=1284456327 | size=8
-common/recall.death -> chosen | The loss of {name}, {when}, is part of what this place means to me now. | rendered=259110192 | size=8
+common/recall.cover -> chosen | There was cover while {you} got free at {place}, {when}. I remember that. | rendered=1051333596 | size=8
+common/recall.death -> chosen | I remember losing {name}, {when}. Some quiet moments still belong to that loss. | rendered=397272908 | size=8
 common/recall.detail_agree -> chosen | {who} was there. That's another part of the plain story. | rendered=1833983122 | size=1
 common/recall.detail_comfort -> chosen | {who} was there. We can remember the people without rushing it. | rendered=283841132 | size=1
 common/recall.detail_deflect -> chosen | {who} was there. That's the detail I can add. | rendered=1758938638 | size=1
@@ -501,39 +502,39 @@ common/recall.detail_pushback -> chosen | {who} was there. Let's keep the rest s
 common/recall.detail_tease -> chosen | {who} was there. Don't add a second copy for dramatic effect. | rendered=1127486612 | size=1
 common/recall.escape -> chosen | I remember the close call at {place}, {when}. A quiet seat means more after that. | rendered=2016251812 | size=8
 common/recall.fight_plain -> chosen | {who} accounted for {count} of them {when}, {place}. That's the number I remember. | rendered=755053170 | size=8
-common/recall.haul -> chosen | I remember the expedition haul at {place}, {when}. {count} items made it back. | rendered=752959587 | size=8
-common/recall.heard -> chosen | What I know of {summary} came from {heard_from}. The event was {when}. | rendered=1207023048 | size=8
+common/recall.haul -> chosen | That expedition returned {count} items at {place}, {when}. Actual supplies, not promises. | rendered=859485727 | size=8
+common/recall.heard -> chosen | {heard_from} told me about {summary}. It happened {when}; I wasn't there myself. | rendered=833784292 | size=8
 common/recall.heard_undated -> chosen | {heard_from} told me about {summary}. I wasn't given a date, and I wasn't there myself. | rendered=1354278104 | size=4
-common/recall.homecoming -> chosen | I remember that expedition coming home to {place}, {when}. A return is worth remembering. | rendered=954303360 | size=8
+common/recall.homecoming -> chosen | I think of the homecoming at {place}, {when}. A little less road in the world for a moment. | rendered=1015135700 | size=8
 common/recall.meeting -> chosen | I remember meeting {name}, {when}. A stranger becoming a familiar face starts somewhere. | rendered=1341829240 | size=8
-common/recall.milestone -> chosen | Day {count}, {when}. It was worth noticing that the days were still adding up. | rendered=235527888 | size=8
+common/recall.milestone -> chosen | Day {count} was {when}. I like keeping a few ordinary dates among the hard ones. | rendered=1633048120 | size=8
 common/recall.player_free -> chosen | That close call with {you} at {place}, {when}, stays with me. | rendered=1027432630 | size=8
 common/recall.recruitment -> chosen | That decision to join, {when}, is a beginning I haven't forgotten. | rendered=821098490 | size=8
-common/recognition.grief -> chosen | %1? No. We already lost you. Walker ahead. | rendered=177267158 | size=10
+common/recognition.grief -> chosen | Resemblance to %1 confirmed. Identity irrelevant. Threat remains. | rendered=1377084488 | size=10
 common/recognition.local -> chosen | %1 used to wave from across the road. Now that walker is crossing it dead. | rendered=1660135956 | size=16
 common/recognition.resolve.grief -> chosen | No. We said goodbye once already. | rendered=1121215386 | size=7
-common/recognition.resolve.local -> chosen | Not %1. Resemblance resolved. | rendered=1447578472 | size=10
+common/recognition.resolve.local -> chosen | Wrong face once it stopped moving. | rendered=167855198 | size=10
 common/relationship.ally -> chosen | I don't trust easy. You're making it inconvenient. | rendered=725941812 | size=9
-common/relationship.cautious -> chosen | We can share a road. The rest takes longer. | rendered=1663957048 | size=9
+common/relationship.cautious -> chosen | I'm still deciding what your word is worth. | rendered=2081230160 | size=9
 common/relationship.close -> chosen | We have become close. Closer than I expected anyone to get. | rendered=1640460154 | size=9
 common/relationship.family -> chosen | Whatever place we find, I want you there. | rendered=1217686360 | size=9
-common/relationship.trusted -> chosen | I still watch the door. I don't watch you the same way. | rendered=355309740 | size=9
-common/respects.act -> chosen | You fought it as long as you could. I'd bet on it. | rendered=1287161752 | size=10
+common/relationship.trusted -> chosen | We have been through enough that I know you will be there. | rendered=2083498108 | size=9
+common/respects.act -> chosen | Done now. That's something. | rendered=1498706970 | size=10
 common/respects.gesture -> chosen | Hang on. This one deserves a second. | rendered=1186990238 | size=8
 common/respects.memento -> chosen | Their %1. That stays. It's theirs. | rendered=207245188 | size=6
 common/respects.reaction -> chosen | Right. Moving on. | rendered=85660570 | size=7
-common/ritual.bourbon_blessing -> chosen | Ridiculous. Repeatable. Surprisingly effective. | rendered=1806103668 | size=5
+common/ritual.bourbon_blessing -> chosen | Kentucky made this before Kentucky tried to eat us. Respect. | rendered=1735533865 | size=5
 common/ritual.duck.discovery -> chosen | Well now. The Duck has found me. | rendered=1773811732 | size=8
 common/ritual.duck.quirk -> chosen | Okay, little duck. One minute. Then back in the bag. | rendered=1567130372 | size=12
 common/ritual.duck.routine -> chosen | We gather under the yellow wing once more. | rendered=346205748 | size=12
-common/ritual.duck.tradition -> chosen | Protocol Duck-Seven: breathe, inventory, survive. | rendered=1031859700 | size=12
-common/ritual.gnome_commander -> chosen | Commander, the enemy remains numerous and badly dressed. | rendered=663999368 | size=5
-common/ritual.mannequin_apology -> chosen | Sorry, ma'am. Thought you were dead. Different kind of unsettling. | rendered=444472158 | size=5
-common/ritual.spiffo_salute -> chosen | Permission to survive another shift, Commander Spiffo. | rendered=1000365920 | size=5
+common/ritual.duck.tradition -> chosen | The First Duck takes the floor. Let all bad luck wait outside. | rendered=1129783432 | size=12
+common/ritual.gnome_commander -> chosen | *salutes the gnome* No casualties on your lawn, sir. | rendered=382720806 | size=5
+common/ritual.mannequin_apology -> chosen | Morning, Mister Plastic. Still judging the outfit, I see. | rendered=1679286752 | size=5
+common/ritual.spiffo_salute -> chosen | *salutes the Spiffo sign* Still open for business, sir. | rendered=116902984 | size=5
 common/ritual.sports_pep_talk -> chosen | Coach used to say finish through contact. He meant football. | rendered=2020020382 | size=5
 common/scavenge.loot.disappointed -> chosen | I got %1. Try not to spend it all in one place. | rendered=44586717 | size=24
 common/scavenge.loot.excited -> chosen | Found %1. Tell me that isn't beautiful. | rendered=2059191316 | size=24
-common/scavenge.loot.gross -> chosen | Found %1. I need a different pair of gloves. | rendered=790678376 | size=24
+common/scavenge.loot.gross -> chosen | %1. Quarantine it until we've cleaned it. | rendered=914972128 | size=24
 common/scene.after_alarm.close -> chosen | Let the quiet stay a little. | rendered=1444363724 | size=3
 common/scene.after_alarm.follow_agree -> chosen | Good. Just let it be quiet. | rendered=1440589916 | size=1
 common/scene.after_alarm.follow_comfort -> chosen | Thanks. Company helps with the ringing. | rendered=1025891928 | size=1
@@ -545,7 +546,7 @@ common/scene.after_alarm.reply_agree -> chosen | A quiet second. That's a fair r
 common/scene.after_alarm.reply_comfort -> chosen | Take the moment. I'm close by. | rendered=365374008 | size=2
 common/scene.after_alarm.reply_deflect -> chosen | The discussion can be quiet too. | rendered=2008878684 | size=2
 common/scene.after_alarm.reply_pushback -> chosen | Once we're settled, we should agree what to do if it happens again. | rendered=1059729204 | size=2
-common/scene.after_alarm.reply_tease -> chosen | I'll put the silence in charge of entertainment. | rendered=1274954288 | size=2
+common/scene.after_alarm.reply_tease -> chosen | No encore requested. I'll write that down. | rendered=265485108 | size=2
 common/scene.after_close.close -> chosen | Nobody needs to rush back out to prove anything. | rendered=147852476 | size=3
 common/scene.after_close.follow_agree -> chosen | Yes. One breath at a time for now. | rendered=1640947616 | size=1
 common/scene.after_close.follow_comfort -> chosen | Thank you. I could use the company. | rendered=1334744210 | size=1
@@ -553,20 +554,20 @@ common/scene.after_close.follow_deflect -> chosen | Fine by me. The details can 
 common/scene.after_close.follow_pushback -> chosen | Agreed. Rest first, then a better plan. | rendered=864902772 | size=1
 common/scene.after_close.follow_tease -> chosen | A chair with no lesson attached would suit me. | rendered=42187122 | size=1
 common/scene.after_close.open -> chosen | That close call at {place}. I need a moment to let it sink in. | rendered=844488816 | size=4
-common/scene.after_close.reply_agree -> chosen | We're here for this conversation. Hold on to that. | rendered=1417424144 | size=2
+common/scene.after_close.reply_agree -> chosen | A minute sounds right. Let the breathing settle. | rendered=55819908 | size=2
 common/scene.after_close.reply_comfort -> chosen | Stay near me while it settles. | rendered=1424959710 | size=2
 common/scene.after_close.reply_deflect -> chosen | I'd rather not go through every second of it yet. | rendered=1188454103 | size=2
 common/scene.after_close.reply_pushback -> chosen | We should talk about what to change before we try it again. | rendered=130603804 | size=2
 common/scene.after_close.reply_tease -> chosen | We could find a less demanding way to appreciate sitting down. | rendered=1601624678 | size=2
-common/scene.after_death.close -> chosen | We'll remember the person, together. | rendered=1943014340 | size=3
+common/scene.after_death.close -> chosen | Nobody has to hurry this part. | rendered=1863799736 | size=3
 common/scene.after_death.follow_agree -> chosen | Thank you. A moment together is what I needed. | rendered=770529590 | size=1
 common/scene.after_death.follow_comfort -> chosen | I'd like that. I don't want to sit with this alone. | rendered=920287312 | size=1
 common/scene.after_death.follow_deflect -> chosen | Staying is enough. Thank you. | rendered=1699405970 | size=1
 common/scene.after_death.follow_pushback -> chosen | I know. It's hard to put any of it down. | rendered=1132258108 | size=1
-common/scene.after_death.open -> chosen | I need to say the name out loud. {name}. We shouldn't have to carry this alone. | rendered=1223777632 | size=4
+common/scene.after_death.open -> chosen | {name} is gone. I keep expecting to hear that voice again. | rendered=539780566 | size=4
 common/scene.after_death.reply_agree -> chosen | We can take that moment. Nothing needs to fill it. | rendered=106214076 | size=2
 common/scene.after_death.reply_comfort -> chosen | I'm here. We can remember {name} together. | rendered=1627429768 | size=2
-common/scene.after_death.reply_deflect -> chosen | I can't find much to say either. I can stay. | rendered=1720129524 | size=2
+common/scene.after_death.reply_deflect -> chosen | We don't have to talk beyond the name just now. | rendered=18402000 | size=2
 common/scene.after_death.reply_pushback -> chosen | Don't ask yourself to carry everyone's grief as well as your own. | rendered=211604300 | size=2
 common/scene.after_home.close -> chosen | Stay together a little. There's time to unpack. | rendered=302240680 | size=3
 common/scene.after_home.follow_agree -> chosen | A seat first would be good. Then we can talk. | rendered=1300149528 | size=1
@@ -577,7 +578,7 @@ common/scene.after_home.follow_tease -> chosen | If it knocks, tell it we're clo
 common/scene.after_home.open -> chosen | We're back from the expedition. It's good to say that where you can hear it. | rendered=710945836 | size=4
 common/scene.after_home.reply_agree -> chosen | Good to hear it from you. Take a seat before the report. | rendered=341183196 | size=2
 common/scene.after_home.reply_comfort -> chosen | I'm glad you're here to tell us about it. | rendered=1185143152 | size=2
-common/scene.after_home.reply_deflect -> chosen | We can leave the inventory for another moment. | rendered=1115880327 | size=2
+common/scene.after_home.reply_deflect -> chosen | A quiet minute first. No questions until you're ready. | rendered=2128483474 | size=2
 common/scene.after_home.reply_pushback -> chosen | Rest first, but tell us what we need to know before anyone goes out again. | rendered=1600081100 | size=2
 common/scene.after_home.reply_tease -> chosen | I'll put 'sitting down' at the top of the welcome. | rendered=1438534680 | size=2
 common/scene.argument_bite.close -> chosen | Keep talking to each other. Don't decide everything in anger. | rendered=1610761980 | size=3
@@ -608,13 +609,13 @@ common/scene.argument_fled.follow_comfort -> chosen | Then we find a signal we c
 common/scene.argument_fled.follow_deflect -> chosen | Room now. We still have to settle a warning later. | rendered=1782406392 | size=1
 common/scene.argument_fled.follow_pushback -> chosen | I'm asking for a warning, not a person without fear. | rendered=1222574652 | size=1
 common/scene.argument_fled.follow_tease -> chosen | Keep the joke. Give me a warning next time. | rendered=860678512 | size=1
-common/scene.argument_fled.open -> chosen | When you ran from that fight, it left something between us. We need to talk. | rendered=1780176888 | size=4
+common/scene.argument_fled.open -> chosen | About leaving the fight: I need to know how we warn each other next time. | rendered=1340459339 | size=4
 common/scene.argument_fled.reply_agree -> chosen | I panicked. Next time I need to call it before I run. | rendered=854255048 | size=2
 common/scene.argument_fled.reply_comfort -> chosen | I don't want that to happen between us again. | rendered=1778479152 | size=2
-common/scene.argument_fled.reply_deflect -> chosen | Give me a little room before we go through it. | rendered=453697504 | size=2
+common/scene.argument_fled.reply_deflect -> chosen | I'm not ready to unpack that fight while we're angry. | rendered=802404507 | size=2
 common/scene.argument_fled.reply_pushback -> chosen | I was frightened. Calling me a coward won't make us safer. | rendered=471175302 | size=2
 common/scene.argument_fled.reply_tease -> chosen | My legs made the decision before the committee could meet. | rendered=1030949140 | size=2
-common/scene.argument_food.close -> chosen | A fair meal matters more than a winning argument. | rendered=117143390 | size=3
+common/scene.argument_food.close -> chosen | Nobody should have to guess what is set aside. | rendered=1758024364 | size=3
 common/scene.argument_food.follow_agree -> chosen | Good. Clear reserve, clear agreement. | rendered=1183548681 | size=1
 common/scene.argument_food.follow_comfort -> chosen | Thank you. Asking for more should be possible without hiding it. | rendered=847969433 | size=1
 common/scene.argument_food.follow_deflect -> chosen | A minute, then. The reserve still needs an agreement. | rendered=753132648 | size=1
@@ -626,7 +627,7 @@ common/scene.argument_food.reply_comfort -> chosen | I'm sorry. Let's agree on w
 common/scene.argument_food.reply_deflect -> chosen | Can we settle this when hunger isn't doing the talking? | rendered=223062824 | size=2
 common/scene.argument_food.reply_pushback -> chosen | I was hungry. We need a fair rule, not a trial over a meal. | rendered=1812662256 | size=2
 common/scene.argument_food.reply_tease -> chosen | The supper committee has discovered its first scandal. | rendered=802121032 | size=2
-common/scene.argument_run.close -> chosen | Let it cool. Nobody needs another fight tonight. | rendered=603270779 | size=3
+common/scene.argument_run.close -> chosen | A better plan is worth more than winning this argument. | rendered=786622008 | size=3
 common/scene.argument_run.follow_agree -> chosen | Then we start with that, before we're out there again. | rendered=1062418049 | size=1
 common/scene.argument_run.follow_comfort -> chosen | Thank you. Being heard takes some of the heat out of it. | rendered=907111550 | size=1
 common/scene.argument_run.follow_deflect -> chosen | All right. Space now, a proper conversation later. | rendered=776700111 | size=1
@@ -636,9 +637,9 @@ common/scene.argument_run.open -> chosen | That last run still bothers me. We ne
 common/scene.argument_run.reply_agree -> chosen | All right. Next run, we agree on a way back first. | rendered=2018554756 | size=2
 common/scene.argument_run.reply_comfort -> chosen | It shook you. I hear that. Let's work out what would help. | rendered=579226112 | size=2
 common/scene.argument_run.reply_deflect -> chosen | Not while we're both this wound up. Give it a little time. | rendered=999963224 | size=2
-common/scene.argument_run.reply_pushback -> chosen | You had the same few seconds I did. Don't make it sound easy now. | rendered=866057000 | size=2
+common/scene.argument_run.reply_pushback -> chosen | Talk about the decision. Don't put the whole run on me. | rendered=589566677 | size=2
 common/scene.argument_run.reply_tease -> chosen | I didn't enjoy the excursion enough to book another. | rendered=59682920 | size=2
-common/scene.boots.close -> chosen | Dry socks and a sit down. A modest peace treaty. | rendered=501600216 | size=3
+common/scene.boots.close -> chosen | Nobody is making a speech about the other boot. | rendered=90876332 | size=3
 common/scene.boots.follow_agree -> chosen | Dry socks belong in the constitution. | rendered=909147812 | size=2
 common/scene.boots.follow_comfort -> chosen | Thanks. Sitting makes my argument much stronger. | rendered=1152608593 | size=2
 common/scene.boots.follow_deflect -> chosen | Separate ends it is. Diplomatic relations remain open. | rendered=2005177030 | size=2
@@ -649,26 +650,26 @@ common/scene.boots.reply_agree -> chosen | Feet do a lot of work for very little
 common/scene.boots.reply_comfort -> chosen | Take the weight off them for a while. | rendered=925583960 | size=2
 common/scene.boots.reply_deflect -> chosen | Let's discuss this from separate ends of the room. | rendered=361696412 | size=2
 common/scene.boots.reply_pushback -> chosen | Look after them before a small sore becomes a real problem. | rendered=1634373920 | size=2
-common/scene.boots.reply_tease -> chosen | Your boots have always shown better judgement. | rendered=94542432 | size=2
+common/scene.boots.reply_tease -> chosen | Maybe they want a walking partner with fewer complaints. | rendered=1642431105 | size=2
 common/scene.camp_name.close -> chosen | Whatever the name, wipe your boots before coming in. | rendered=187196111 | size=3
 common/scene.camp_name.follow_agree -> chosen | Then it's settled until something better needs painting. | rendered=1165801328 | size=2
-common/scene.camp_name.follow_comfort -> chosen | I'd settle for belonging before branding. | rendered=1491965084 | size=2
-common/scene.camp_name.follow_deflect -> chosen | That chair will let the fame go to its legs. | rendered=1440820580 | size=2
+common/scene.camp_name.follow_comfort -> chosen | Yes. A home can start with trying. | rendered=402354235 | size=2
+common/scene.camp_name.follow_deflect -> chosen | Ceremony postponed on account of hunger. | rendered=1896599780 | size=2
 common/scene.camp_name.follow_pushback -> chosen | Private joke, then. No roadside attractions. | rendered=88307047 | size=2
 common/scene.camp_name.follow_tease -> chosen | Almost has vacancies. Mostly in the roof. | rendered=369946368 | size=2
-common/scene.camp_name.open -> chosen | If this camp needs a name, I suggest Something Else To Repair. | rendered=764603632 | size=4
+common/scene.camp_name.open -> chosen | Every respectable establishment needs a sign. Ours could say 'Trying'. | rendered=330969576 | size=4
 common/scene.camp_name.reply_agree -> chosen | Work To Be Done would age well. | rendered=33700680 | size=2
 common/scene.camp_name.reply_comfort -> chosen | Whatever we call it, I'd like it to feel like somewhere we belong. | rendered=133211558 | size=2
 common/scene.camp_name.reply_deflect -> chosen | I refuse to attend a naming ceremony before supper. | rendered=1977896788 | size=2
 common/scene.camp_name.reply_pushback -> chosen | Let's keep it off a sign strangers can see from the road. | rendered=1092367576 | size=2
 common/scene.camp_name.reply_tease -> chosen | Put your name underneath. Management should take credit. | rendered=1902844124 | size=2
-common/scene.chores.close -> chosen | Nobody sees every job. We can help each other notice. | rendered=860680411 | size=3
+common/scene.chores.close -> chosen | Ask before resentment starts answering for you. | rendered=1489899138 | size=3
 common/scene.chores.follow_agree -> chosen | Good. Ask early and notice the work. | rendered=864421616 | size=2
 common/scene.chores.follow_comfort -> chosen | Thanks. It's easier to ask after hearing that. | rendered=1239243354 | size=2
 common/scene.chores.follow_deflect -> chosen | One small job, after a proper rest. | rendered=1019495648 | size=2
-common/scene.chores.follow_pushback -> chosen | Agreed. Ask first, then divide what remains. | rendered=1781275884 | size=2
+common/scene.chores.follow_pushback -> chosen | Fair. Help should begin by listening. | rendered=446851644 | size=2
 common/scene.chores.follow_tease -> chosen | Chair inspection concludes shortly. The broom will want its interview. | rendered=26268810 | size=2
-common/scene.chores.open -> chosen | We ought to share the little jobs before they all become somebody's whole day. | rendered=673343604 | size=4
+common/scene.chores.open -> chosen | Can we agree that asking for a hand isn't a declaration of defeat? | rendered=1914693820 | size=4
 common/scene.chores.reply_agree -> chosen | Fair. A small job shared is less likely to become a grudge. | rendered=828980279 | size=2
 common/scene.chores.reply_comfort -> chosen | You can ask me. I don't want you wearing yourself down in silence. | rendered=965440704 | size=2
 common/scene.chores.reply_deflect -> chosen | Let's choose one little job. A whole list is making me tired. | rendered=798357616 | size=2
@@ -676,10 +677,10 @@ common/scene.chores.reply_pushback -> chosen | Sharing doesn't mean guessing who
 common/scene.chores.reply_tease -> chosen | I volunteer for inspecting whether the chairs still work. | rendered=120859490 | size=2
 common/scene.committee.close -> chosen | Meeting closed. Please leave the chairs where people can use them. | rendered=870424956 | size=3
 common/scene.committee.follow_agree -> chosen | Excellent. Democracy has earned a sit down. | rendered=1763597383 | size=2
-common/scene.committee.follow_comfort -> chosen | Good. I was running out of words worth hearing. | rendered=151144278 | size=2
+common/scene.committee.follow_comfort -> chosen | I'd take that quiet minute, thanks. | rendered=649349014 | size=2
 common/scene.committee.follow_deflect -> chosen | Your abstention has been quietly noted. | rendered=1662586212 | size=2
-common/scene.committee.follow_pushback -> chosen | Fair. Useful decisions, very short speeches. | rendered=321185568 | size=2
-common/scene.committee.follow_tease -> chosen | I resign before the stationery arrives. | rendered=1596396468 | size=2
+common/scene.committee.follow_pushback -> chosen | Then we're agreed on the part that matters. | rendered=920720092 | size=2
+common/scene.committee.follow_tease -> chosen | Deputy silence is a demanding position. | rendered=674753544 | size=2
 common/scene.committee.open -> chosen | I nominate this silence for chair of the next meeting. | rendered=835381776 | size=4
 common/scene.committee.reply_agree -> chosen | A short meeting is a rare public service. | rendered=1568130952 | size=2
 common/scene.committee.reply_comfort -> chosen | You look as though a quiet minute would help. | rendered=1494632440 | size=2
@@ -688,17 +689,17 @@ common/scene.committee.reply_pushback -> chosen | Some things do need agreeing o
 common/scene.committee.reply_tease -> chosen | Your proposal will need three copies and a better chair. | rendered=1520858668 | size=2
 common/scene.food.close -> chosen | A clear shelf would be a fine start. | rendered=336025880 | size=3
 common/scene.food.follow_agree -> chosen | Then we can save our arguments for something worth one. | rendered=764135716 | size=2
-common/scene.food.follow_comfort -> chosen | Thanks. I get tired of turning every meal into sums. | rendered=734286760 | size=2
+common/scene.food.follow_comfort -> chosen | That would take a weight off. | rendered=1887542710 | size=2
 common/scene.food.follow_deflect -> chosen | Supper first. The committee can chew quietly. | rendered=1702614548 | size=2
 common/scene.food.follow_pushback -> chosen | Fair point. We agree on the portions together. | rendered=847312901 | size=2
 common/scene.food.follow_tease -> chosen | A filing cabinet with edible contents would do. | rendered=932849112 | size=2
 common/scene.food.open -> chosen | I'd like the food put where a hungry person can find it without a search party. | rendered=1680094220 | size=4
-common/scene.food.reply_agree -> chosen | Mark the reserve clearly. Nobody should have to guess. | rendered=655674232 | size=2
+common/scene.food.reply_agree -> chosen | A little order would help us share it fairly. | rendered=2010389506 | size=2
 common/scene.food.reply_comfort -> chosen | We can sort it together. You don't have to count every tin alone. | rendered=54462246 | size=2
 common/scene.food.reply_deflect -> chosen | Could the discussion include something to eat? | rendered=742070556 | size=2
-common/scene.food.reply_pushback -> chosen | Leave room for people who need more after hard work. | rendered=794562492 | size=2
+common/scene.food.reply_pushback -> chosen | Labels won't help if only one person decides the portions. | rendered=350026802 | size=2
 common/scene.food.reply_tease -> chosen | Should the beans sign themselves out? | rendered=1305274976 | size=2
-common/scene.luxury.close -> chosen | Keep the list. We ought to remember what ordinary felt like. | rendered=1054194288 | size=3
+common/scene.luxury.close -> chosen | Luxury can begin with getting off our feet. | rendered=291793990 | size=3
 common/scene.luxury.follow_agree -> chosen | Boring. That's exactly the luxury I'm after. | rendered=945932116 | size=2
 common/scene.luxury.follow_comfort -> chosen | A proper rest sounds almost unreal. | rendered=473381680 | size=2
 common/scene.luxury.follow_deflect -> chosen | A blanket goes on the first page. | rendered=1657712058 | size=2
@@ -706,11 +707,11 @@ common/scene.luxury.follow_pushback -> chosen | Fair. A small comfort now is sti
 common/scene.luxury.follow_tease -> chosen | I'll remember the common people when I have my chair. | rendered=1578970740 | size=2
 common/scene.luxury.open -> chosen | My idea of luxury is a sock with no opinion about my toes. | rendered=718594052 | size=4
 common/scene.luxury.reply_agree -> chosen | A small ordinary thing would feel extravagant now. | rendered=537840056 | size=2
-common/scene.luxury.reply_comfort -> chosen | You deserve a little ordinary comfort. | rendered=1449524064 | size=2
-common/scene.luxury.reply_deflect -> chosen | Can the catalogue supply another blanket? | rendered=1638816252 | size=2
+common/scene.luxury.reply_comfort -> chosen | I hope you get it. I'd like to see you properly rested. | rendered=1490507996 | size=2
+common/scene.luxury.reply_deflect -> chosen | I'll settle for a meal without standing up. | rendered=2045634710 | size=2
 common/scene.luxury.reply_pushback -> chosen | Don't spend all evening waiting for after. We still need a little comfort now. | rendered=580150050 | size=2
 common/scene.luxury.reply_tease -> chosen | A quiet morning? Somebody's getting above their station. | rendered=1355737842 | size=2
-common/scene.makeup.close -> chosen | Keep talking before it grows teeth again. | rendered=653741456 | size=3
+common/scene.makeup.close -> chosen | A quieter start is still a start. | rendered=887375523 | size=3
 common/scene.makeup.follow_agree -> chosen | Good. Next time, the useful part first. | rendered=266499540 | size=1
 common/scene.makeup.follow_comfort -> chosen | Neither do I. I'd like the space gone. | rendered=2122101136 | size=1
 common/scene.makeup.follow_deflect -> chosen | Slowly is fine. I'm here. | rendered=209253832 | size=1
@@ -719,11 +720,11 @@ common/scene.makeup.open -> chosen | I don't want {reason} to be the only thing 
 common/scene.makeup.reply_agree -> chosen | Yes. Let's keep the useful part and lose the shouting. | rendered=1651160426 | size=2
 common/scene.makeup.reply_comfort -> chosen | I'm glad you asked. I don't like the space it put between us. | rendered=609700362 | size=2
 common/scene.makeup.reply_deflect -> chosen | Slowly, then. I'm willing to try. | rendered=1585341602 | size=2
-common/scene.makeup.reply_pushback -> chosen | I'll let the anger go. The agreement still matters. | rendered=1456248798 | size=2
+common/scene.makeup.reply_pushback -> chosen | We can start again. I still need you to hear my side. | rendered=2112576481 | size=2
 common/scene.memory_agree -> chosen | That one stays with you, doesn't it? | rendered=749738775 | size=8
 common/scene.memory_close -> chosen | All right. Let it rest beside us a while. | rendered=721046486 | size=8
-common/scene.memory_comfort -> chosen | I can sit with you while you tell it. | rendered=554371728 | size=8
-common/scene.memory_deflect -> chosen | I haven't got much to add, but I'm listening. | rendered=466117732 | size=8
+common/scene.memory_comfort -> chosen | You don't have to make it sound smaller for us. | rendered=2030160974 | size=8
+common/scene.memory_deflect -> chosen | I can keep you company without interrupting it. | rendered=1589277113 | size=8
 common/scene.memory_grief_agree -> chosen | We can take that moment. Nothing needs to fill it. | rendered=106214076 | size=2
 common/scene.memory_grief_close -> chosen | We can sit a little longer. | rendered=1093960424 | size=3
 common/scene.memory_grief_comfort -> chosen | There's room for the grief here. Stay with us a while. | rendered=2125044020 | size=1
@@ -744,16 +745,16 @@ common/scene.moving.reply_deflect -> chosen | Can we leave the bags empty until 
 common/scene.moving.reply_pushback -> chosen | Every place looks better before you know what's wrong with it. | rendered=991301014 | size=2
 common/scene.moving.reply_tease -> chosen | Can the next place come with fewer stairs and better chairs? | rendered=1123171388 | size=2
 common/scene.quiet.close -> chosen | One breath, then the next. The conversation can wait. | rendered=1443173672 | size=3
-common/scene.quiet.follow_agree -> chosen | That sounds like something I can manage. | rendered=373864344 | size=2
+common/scene.quiet.follow_agree -> chosen | Thanks. Quiet company is what I meant. | rendered=1119363795 | size=2
 common/scene.quiet.follow_comfort -> chosen | Thank you for staying. | rendered=541794992 | size=2
-common/scene.quiet.follow_deflect -> chosen | Another time sounds fine. | rendered=1048427182 | size=2
+common/scene.quiet.follow_deflect -> chosen | It would help. I'm grateful. | rendered=1625321374 | size=2
 common/scene.quiet.follow_pushback -> chosen | I know. Sometimes it takes another person saying it. | rendered=1480497888 | size=2
 common/scene.quiet.open -> chosen | I could use company without having to be good company. | rendered=1634881616 | size=4
 common/scene.quiet.reply_agree -> chosen | Quiet company counts. We don't need to fill the space. | rendered=1006785392 | size=2
 common/scene.quiet.reply_comfort -> chosen | I'll stay a while. You don't have to find the right words. | rendered=162100823 | size=2
 common/scene.quiet.reply_deflect -> chosen | We can leave the hard conversation for another time. | rendered=1126403668 | size=2
 common/scene.quiet.reply_pushback -> chosen | You don't have to earn rest. You're allowed to need it. | rendered=820210510 | size=2
-common/scene.route.close -> chosen | Keep the map handy. We can settle the details before we leave. | rendered=756247724 | size=3
+common/scene.route.close -> chosen | Nobody wins a prize for taking the worst road. | rendered=1720105008 | size=3
 common/scene.route.follow_agree -> chosen | Good. Distance is cheaper than a funeral. | rendered=1663257544 | size=2
 common/scene.route.follow_comfort -> chosen | I'd appreciate another pair of eyes. | rendered=1622464738 | size=2
 common/scene.route.follow_deflect -> chosen | Your feet can chair the meeting after a rest. | rendered=318985794 | size=2
@@ -763,7 +764,7 @@ common/scene.route.open -> chosen | I'd rather take the long road home than argu
 common/scene.route.reply_agree -> chosen | A way back first. Then we can talk about the rest. | rendered=411952740 | size=2
 common/scene.route.reply_comfort -> chosen | We can slow down and check it together. | rendered=1061877984 | size=2
 common/scene.route.reply_deflect -> chosen | Can we pick the road after we've sat down a while? | rendered=472802452 | size=2
-common/scene.route.reply_pushback -> chosen | The long way has blind corners too. I'd want a look at both. | rendered=280039144 | size=2
+common/scene.route.reply_pushback -> chosen | An exit on paper isn't an exit if the road is blocked. | rendered=850138070 | size=2
 common/scene.route.reply_tease -> chosen | You make a walk sound like a bank job. | rendered=1069465128 | size=2
 common/scene.shaken.close -> chosen | Let your shoulders come down when they're ready. | rendered=812499314 | size=3
 common/scene.shaken.follow_agree -> chosen | A minute. I can try for that. | rendered=936170008 | size=2
@@ -774,9 +775,9 @@ common/scene.shaken.open -> chosen | I'm here, but I don't feel settled inside m
 common/scene.shaken.reply_agree -> chosen | Small improvements still count. | rendered=771618212 | size=2
 common/scene.shaken.reply_comfort -> chosen | I'm close by. Take your time finding your breath. | rendered=1856334244 | size=2
 common/scene.shaken.reply_deflect -> chosen | Let's leave tomorrow out of this minute. | rendered=109651700 | size=2
-common/scene.shaken.reply_pushback -> chosen | You can be frightened and still deserve a quiet seat. | rendered=1105352812 | size=2
+common/scene.shaken.reply_pushback -> chosen | Rest isn't letting anybody down. | rendered=1353796456 | size=2
 common/scene.visitors.close -> chosen | Clear rules are kinder than a surprise at the gate. | rendered=1154332976 | size=3
-common/scene.visitors.follow_agree -> chosen | That's the balance I was trying to find. | rendered=383780046 | size=2
+common/scene.visitors.follow_agree -> chosen | Careful and decent. I'd like us to manage both. | rendered=418587752 | size=2
 common/scene.visitors.follow_comfort -> chosen | Thank you. It's a hard thing to decide on the spot. | rendered=709881328 | size=2
 common/scene.visitors.follow_deflect -> chosen | A calm hello first. That sounds sensible. | rendered=1189070808 | size=2
 common/scene.visitors.follow_pushback -> chosen | Yes. Space for them and space for us. | rendered=1580871216 | size=2
@@ -787,13 +788,13 @@ common/scene.visitors.reply_comfort -> chosen | Wanting to help is a good start.
 common/scene.visitors.reply_deflect -> chosen | Let's work out the first hello before we offer a bed. | rendered=811445070 | size=2
 common/scene.visitors.reply_pushback -> chosen | A friendly voice doesn't tell us what they're carrying. | rendered=1866686933 | size=2
 common/scene.visitors.reply_tease -> chosen | A reception desk might be ambitious. | rendered=1180141917 | size=2
-common/scene.watch.close -> chosen | A short plan might earn us a longer rest. | rendered=405767812 | size=3
+common/scene.watch.close -> chosen | Make sure the next person answers. That's the rule. | rendered=196063952 | size=3
 common/scene.watch.follow_agree -> chosen | Exactly. Heard and answered, then off your feet. | rendered=1159691608 | size=2
 common/scene.watch.follow_comfort -> chosen | Simple would be a relief. | rendered=1102837504 | size=2
 common/scene.watch.follow_deflect -> chosen | Practice begins now. Meeting nearly over. | rendered=1318303196 | size=2
 common/scene.watch.follow_pushback -> chosen | Agreed. No shame in asking for relief. | rendered=1607250968 | size=2
 common/scene.watch.follow_tease -> chosen | The trumpet proposal is unanimously dead. | rendered=1736374054 | size=2
-common/scene.watch.open -> chosen | I'd like us to agree how to hand over a watch without waking the whole place. | rendered=1468698716 | size=4
+common/scene.watch.open -> chosen | A watch is easier if you know exactly who takes over. | rendered=950060612 | size=4
 common/scene.watch.reply_agree -> chosen | Say the name, wait for an answer, then finish the handover. | rendered=1426590612 | size=2
 common/scene.watch.reply_comfort -> chosen | We can keep the handover simple. Nobody has to do it perfectly. | rendered=1365891892 | size=2
 common/scene.watch.reply_deflect -> chosen | Can we practise the quiet part right now? | rendered=787967444 | size=2
@@ -802,10 +803,10 @@ common/scene.watch.reply_tease -> chosen | I vote against a trumpet. | rendered=
 common/scene.water.close -> chosen | Better to ask twice than drink from the wrong container. | rendered=31082196 | size=3
 common/scene.water.follow_agree -> chosen | Good. Clear labels and no heroic guessing. | rendered=247275544 | size=2
 common/scene.water.follow_comfort -> chosen | Thanks. A finished small job would feel good. | rendered=1238602964 | size=2
-common/scene.water.follow_deflect -> chosen | Near a drink is an excellent location. | rendered=1880813864 | size=2
+common/scene.water.follow_deflect -> chosen | Find the cup. We'll start with the practical demonstration. | rendered=1992629100 | size=2
 common/scene.water.follow_pushback -> chosen | Right. Drinking, washing, and a way to refill both. | rendered=1399768592 | size=2
 common/scene.water.follow_tease -> chosen | Only the advanced bucket course has an exam. | rendered=1204224492 | size=2
-common/scene.water.open -> chosen | Can we put the water plan somewhere other than inside one person's head? | rendered=1910532524 | size=4
+common/scene.water.open -> chosen | I'd like our drinking water kept where nobody can mistake it for wash water. | rendered=1101430640 | size=4
 common/scene.water.reply_agree -> chosen | Label the containers and keep the drinking supply separate. | rendered=1453472106 | size=2
 common/scene.water.reply_comfort -> chosen | I'll help mark them. It's a small job we can finish. | rendered=1139468626 | size=2
 common/scene.water.reply_deflect -> chosen | First let me remember where I put my cup. | rendered=47301541 | size=2
@@ -819,61 +820,61 @@ common/scene.winter.follow_pushback -> chosen | One finished job beats ten worri
 common/scene.winter.follow_tease -> chosen | I'll underline the part about being unreasonable. | rendered=244447356 | size=2
 common/scene.winter.open -> chosen | I'd rather think about cold weather while I can still feel my fingers. | rendered=661924296 | size=4
 common/scene.winter.reply_agree -> chosen | Dry clothes, dry bedding, somewhere sheltered. Start there. | rendered=630881674 | size=2
-common/scene.winter.reply_comfort -> chosen | We'll work through it a little at a time. | rendered=659921666 | size=2
+common/scene.winter.reply_comfort -> chosen | There are enough hands here to help with the preparations. | rendered=1388610972 | size=2
 common/scene.winter.reply_deflect -> chosen | Can we think about one season at a time for a minute? | rendered=1732425117 | size=2
 common/scene.winter.reply_pushback -> chosen | We still have today's needs. We can't put everything aside for winter. | rendered=2138256604 | size=2
 common/scene.winter.reply_tease -> chosen | Planning to send winter a strongly worded letter? | rendered=1555370312 | size=2
-common/signal.crowd -> chosen | *both hands wide, then a flat palm down: everyone stay low* | rendered=1165274096 | size=10
-common/signal.group -> chosen | *counts four on one hand and gestures for quiet* | rendered=2031495000 | size=10
-common/signal.horde -> chosen | *draws a line across their throat and points away from the horde* | rendered=320158824 | size=7
+common/signal.crowd -> chosen | *makes a wide circling motion: big pack* | rendered=625814760 | size=10
+common/signal.group -> chosen | *four fingers, then a fist: hold and let them bunch* | rendered=457350584 | size=10
+common/signal.horde -> chosen | *makes a wide crowd signal, then urgently motions everyone back* | rendered=1748211852 | size=7
 common/signal.one -> chosen | *points low, then shows one finger* | rendered=235626189 | size=10
 common/signal.pair -> chosen | *signals two contacts and marks the nearer one* | rendered=1581097352 | size=10
 common/spot.carkey -> chosen | Car keys down here. I'd bet on that %1 to the %2. | rendered=483624668 | size=6
 common/spot.carkey.near -> chosen | Keys on the ground, right by this %1. | rendered=1434526626 | size=4
 common/spot.carkey.unknown -> chosen | Car keys down here. No car around I can match them to. | rendered=637134868 | size=4
-common/status.ammunition -> chosen | I'm counting rounds. It's a short count. | rendered=1007410740 | size=9
-common/status.bandages -> chosen | We need more clean bandages in reserve. | rendered=1008640492 | size=9
-common/status.food -> chosen | I could eat a can cold, label and all. | rendered=756421976 | size=9
-common/status.grief -> chosen | Honestly? I am still grieving %1. | rendered=225863780 | size=8
+common/status.ammunition -> chosen | My ammunition is nearly gone. | rendered=458133496 | size=9
+common/status.bandages -> chosen | Somebody find me a clean rag. Several. | rendered=1478107764 | size=9
+common/status.food -> chosen | I am hungry enough that it is getting hard to focus. | rendered=917881880 | size=9
+common/status.grief -> chosen | I am not all right yet. %1 is gone, and I need time. | rendered=717350248 | size=8
 common/status.knox -> chosen | I need you to know something is wrong. It feels like Knox symptoms. | rendered=1951319202 | size=8
-common/status.medical -> chosen | I'm hurt. Not dying. Probably. | rendered=1593416508 | size=9
+common/status.medical -> chosen | I still work. I'm just leaking a little. | rendered=434639274 | size=9
 common/status.ready -> chosen | All in one piece. Mostly my piece. | rendered=235747928 | size=11
 common/status.rest -> chosen | I'm starting to dream with my eyes open. The dreams are better organized. | rendered=1191035670 | size=8
-common/status.safety -> chosen | Somewhere with a lock and four walls. Ten minutes. | rendered=1197748324 | size=9
+common/status.safety -> chosen | I need a room where nothing's breathing but us. | rendered=323531928 | size=9
 common/status.shaken -> chosen | The adrenaline's wearing off. I'll be useful in ten minutes. | rendered=1547827016 | size=8
-common/status.water -> chosen | I'd trade my boots for a canteen. Almost. | rendered=1805137976 | size=9
+common/status.water -> chosen | My mouth tastes like a road. Water, please. | rendered=1483109426 | size=9
 common/stress.minor.confronter -> chosen | The plan failed in specific ways. Let's name them. | rendered=829773282 | size=6
 common/stress.minor.restless -> chosen | Give me a job. Any useful job. | rendered=1120738506 | size=6
 common/stress.minor.shutdown -> chosen | I am operating below safe capacity. | rendered=1870198118 | size=6
-common/stress.minor.venter -> chosen | I need to let some of this out. | rendered=1675822892 | size=6
-common/stress.minor.withdrawer -> chosen | Let me get my thoughts back in order. | rendered=111237480 | size=6
-common/stress.shutdown -> chosen | I can't do this right now. Please leave me alone. | rendered=1735303112 | size=6
-common/stress.vent -> chosen | Every little thing is starting to get under my skin. | rendered=776267404 | size=8
-common/stress.withdraw -> chosen | I can't do another argument right now. | rendered=158168390 | size=6
+common/stress.minor.venter -> chosen | I'm wound too tight. Give me a second. | rendered=1629522180 | size=6
+common/stress.minor.withdrawer -> chosen | I could use a little space. | rendered=1572972200 | size=6
+common/stress.shutdown -> chosen | Let me be still for a bit. I can't think. | rendered=1358201656 | size=6
+common/stress.vent -> chosen | I swear, one more bad surprise and I'm going to lose it. | rendered=837683758 | size=8
+common/stress.withdraw -> chosen | I'm stepping away before I say something I regret. | rendered=2084321820 | size=6
 common/study.again -> chosen | More %1. Must have emptied the whole building. | rendered=1795383768 | size=9
 common/study.close -> chosen | Alright. Seen enough. | rendered=1604304152 | size=6
 common/study.crawler -> chosen | No legs. Still dragged itself after us. That's commitment. | rendered=1704253160 | size=4
-common/study.fresh -> chosen | Fresh. Blood's barely dark. Somebody put this one down today. | rendered=1787470329 | size=3
+common/study.fresh -> chosen | Recent. Which means whatever's walking around here is recent too. | rendered=832924172 | size=3
 common/study.home -> chosen | Could have been my neighbor back in %1. Might have been. | rendered=887530778 | size=3
 common/study.kentucky -> chosen | The Ohio's right there. The river doesn't care what floats in it anymore. | rendered=1275837056 | size=10
-common/study.lore -> chosen | The man on TV said it was contained. Contained where? | rendered=284278984 | size=17
-common/study.night -> chosen | Keep the light low. We're not the only ones looking. | rendered=973943720 | size=8
+common/study.lore -> chosen | LBMW kept saying there was NO evidence of fatalities. I'd like to show them some evidence. | rendered=519066140 | size=17
+common/study.night -> chosen | Faces look worse by flashlight. I didn't think that was possible. | rendered=1380908032 | size=8
 common/study.old -> chosen | This one's been baking in the sun for days. The smell is its own enemy. | rendered=2082566452 | size=3
-common/study.open -> chosen | Hold on. Let me look at this one. | rendered=1018063406 | size=8
+common/study.open -> chosen | Don't mind me. Checking on the neighbors. | rendered=810798858 | size=8
 common/study.ours.self -> chosen | Mine. Sorry, friend. You were in the way of the rest of us. | rendered=902992600 | size=3
 common/study.ours.team -> chosen | That's our work. Team effort. Well, one very determined team member. | rendered=1216457272 | size=3
 common/study.outfit.clergy -> chosen | Congregation must have needed them. Right to the end. | rendered=1712147626 | size=8
 common/study.outfit.farm -> chosen | Pocketknife and twine. Farmers carry the right things. | rendered=1441039770 | size=9
 common/study.outfit.fire -> chosen | Reflective strips still shine. Nothing left to see by. | rendered=449717040 | size=8
 common/study.outfit.food -> chosen | Somebody's order never made it out of the kitchen. | rendered=240845912 | size=8
-common/study.outfit.hazmat -> chosen | Hazmat suit. Didn't help. Nothing helped. | rendered=704897164 | size=8
+common/study.outfit.hazmat -> chosen | I'd like to ask what they knew. Bad time for questions. | rendered=366478298 | size=8
 common/study.outfit.home -> chosen | Bathrobe and slippers. It came for them at home, on an ordinary morning. | rendered=1414066912 | size=8
-common/study.outfit.inmate -> chosen | Don't know their sentence. This wasn't in it. | rendered=616190853 | size=8
+common/study.outfit.inmate -> chosen | Number on the shirt. I wonder whether anyone remembers the name. | rendered=27373548 | size=8
 common/study.outfit.jockey -> chosen | Light as a feather. Easy carry, hard look. | rendered=755416650 | size=9
 common/study.outfit.law -> chosen | Badge still pinned on. Served and protected right up to the end. | rendered=1013179516 | size=8
 common/study.outfit.medic -> chosen | Nurse's watch, pinned upside down. Stopped at the wrong hour. | rendered=354566052 | size=8
 common/study.outfit.military -> chosen | Rifle's gone. Somebody took it. Hope it was one of us. | rendered=335925029 | size=8
-common/study.outfit.office -> chosen | Tie still knotted. Stuck on Monday morning forever. | rendered=262002996 | size=8
+common/study.outfit.office -> chosen | Pen in the pocket. Still clicks. | rendered=155692776 | size=8
 common/study.outfit.party -> chosen | Party clothes. Last good night out in Kentucky. | rendered=1309207056 | size=8
 common/study.outfit.patient -> chosen | Hospital socks. The grippy kind. Didn't help. | rendered=1561830920 | size=9
 common/study.outfit.raider -> chosen | Bandit gear. Lived by taking. Died the same as everybody. | rendered=162608387 | size=8
@@ -882,48 +883,48 @@ common/study.outfit.santa -> chosen | A Santa suit in July. There's a story here
 common/study.outfit.sports -> chosen | Wildcats shirt. Somebody's going to miss basketball season. | rendered=410961472 | size=8
 common/study.outfit.student -> chosen | Backpack full of summer reading. Unread. | rendered=1319935016 | size=8
 common/study.outfit.survivor -> chosen | Notebook in the pocket. The last page says 'go west'. | rendered=642517746 | size=8
-common/study.outfit.traveler -> chosen | Evacuee. They told them where to go. Nobody said what would be waiting. | rendered=847229730 | size=8
-common/study.outfit.wedding -> chosen | Wedding clothes. 'Til death do us part. Death did its part. Then kept going. | rendered=1868715802 | size=8
+common/study.outfit.traveler -> chosen | Suitcase tag from Indianapolis. Never made it home. | rendered=1260344122 | size=8
+common/study.outfit.wedding -> chosen | Somebody was getting married that week. Somebody's still waiting at the altar. | rendered=705566132 | size=8
 common/study.outfit.worker -> chosen | Tool belt's still on. Somebody grab that screwdriver. | rendered=1462885296 | size=9
 common/study.profession.burglar -> chosen | Pockets already turned out. Somebody got here first. Professional courtesy. | rendered=1584783656 | size=8
 common/study.profession.chef -> chosen | Grey meat. I wouldn't serve it to a raccoon. | rendered=97247328 | size=8
 common/study.profession.doctor -> chosen | Medical school promised me the dead don't bite. I want a refund. | rendered=197793868 | size=8
-common/study.profession.farmer -> chosen | Seen a calf born dead. This is backwards. | rendered=1366651202 | size=8
+common/study.profession.farmer -> chosen | Fields taught me every season ends. Didn't teach me this one. | rendered=709380037 | size=8
 common/study.profession.fireofficer -> chosen | Worst part used to be telling the family. Can't even find them now. | rendered=874929040 | size=8
 common/study.profession.mechanics -> chosen | Every joint seized. Like an engine run dry. | rendered=655903172 | size=8
 common/study.profession.nurse -> chosen | Cold hands. I'd have brought a blanket once. | rendered=433787845 | size=8
-common/study.profession.parkranger -> chosen | Tracks, scat, bodies. Same job, meaner animal. | rendered=19134282 | size=8
+common/study.profession.parkranger -> chosen | Wildlife usually knows when to leave a carcass alone. | rendered=1461918518 | size=8
 common/study.profession.policeofficer -> chosen | I've seen worse at roadside wrecks. Not by much. | rendered=1806131793 | size=8
 common/study.profession.securityguard -> chosen | Night shift, I'd bet. Walked the same loop forever. Still doing it, in a way. | rendered=916841543 | size=8
 common/study.profession.veteran -> chosen | Somebody gave the order to fence us in. I'd like a word. | rendered=1044027035 | size=8
-common/study.psa -> chosen | Safety tip from your friendly neighborhood survivor: if they're lying still, assume they're lying. | rendered=1731278502 | size=14
+common/study.psa -> chosen | Did you know? Nine out of ten doctors are now patients. | rendered=1676274020 | size=14
 common/study.rain -> chosen | Water running off the clothes. Looks almost ordinary. | rendered=1716226672 | size=8
 common/study.ritual.bourbon_blessing -> chosen | By the barrel and the bluegrass, rest easy. I'd pour one out, but we're rationing. | rendered=2122278840 | size=4
-common/study.ritual.gnome_commander -> chosen | Gnome Command, be advised: one more hostile neutralized. Requesting tiny medals. | rendered=2039928106 | size=4
+common/study.ritual.gnome_commander -> chosen | Gnome Command, stranger down. Send someone who remembers their name. | rendered=603411760 | size=4
 common/study.ritual.mannequin_apology -> chosen | Sorry. You're real, aren't you? I thought you were a mannequin. I'm so sorry. | rendered=538066354 | size=4
-common/study.ritual.rubber_duck_oracle -> chosen | The Duck sees all. The Duck says this one is done. Squeak. | rendered=297332712 | size=4
+common/study.ritual.rubber_duck_oracle -> chosen | Even the Duck knows when to stop joking. Rest now. | rendered=800990504 | size=4
 common/study.ritual.spiffo_salute -> chosen | Spiffo, keep your bright eyes on the road they took alone. | rendered=561414738 | size=4
 common/study.ritual.sports_pep_talk -> chosen | Hey. You played the whole game. Final whistle, champ. | rendered=899164820 | size=4
 common/study.skeleton -> chosen | Picked clean. The crows ate better than we did this week. | rendered=423796970 | size=3
-common/study.symptoms -> chosen | Vomit down the front of the shirt. Fevers and vomiting. First-week symptoms. | rendered=17320326 | size=13
+common/study.symptoms -> chosen | The legs rot slower than the rest. Good to know when you're running. | rendered=1023456508 | size=13
 common/supply.answer.cannot -> chosen | We'll make it work. We always do. | rendered=2050925512 | size=8
 common/supply.answer.join -> chosen | Count me in. Give me five minutes. | rendered=161321374 | size=8
-common/supply.answer.later -> chosen | Fine. But we can't keep putting it off. | rendered=1821997758 | size=8
-common/supply.answer.soon -> chosen | Soon. I'll hold you to it. | rendered=413491267 | size=8
+common/supply.answer.later -> chosen | Later, then. The pantry won't wait forever. | rendered=1611549862 | size=8
+common/supply.answer.soon -> chosen | Noted. I'll make a list. | rendered=375789584 | size=8
 common/supply.question -> chosen | I checked our stores. We need to schedule another supply run. | rendered=83428258 | size=7
 common/tales.appeal -> chosen | Boss. Honestly. How many was it? Round up. | rendered=1848096428 | size=7
-common/tales.body -> chosen | %2 of 'em. Came out of nowhere, %6. | rendered=530127765 | size=8
+common/tales.body -> chosen | Me, my %5, and %2 very unhappy people. | rendered=1543046040 | size=8
 common/tales.close -> chosen | And that's why I stay away from %1 now. | rendered=151963208 | size=9
 common/tales.correction -> chosen | %2, %4. It was %2. I counted. | rendered=1749621000 | size=7
 common/tales.dark -> chosen | Middle of the night, mind you. No moon. | rendered=1055558476 | size=7
-common/tales.doubledown -> chosen | You were facing the wrong way, %4. | rendered=258743692 | size=7
+common/tales.doubledown -> chosen | It goes up because I remember more every time, %4. That's science. | rendered=1286255018 | size=7
 common/tales.grabbed -> chosen | Dragged down in the mud. Came up swinging. | rendered=869229344 | size=7
-common/tales.guest -> chosen | And %3. I'm not saying it was involved. I'm saying it was there. | rendered=102027399 | size=7
-common/tales.hurt -> chosen | I was bleeding. They were worse off. | rendered=1002697588 | size=7
+common/tales.guest -> chosen | Did I mention %3? Because there was %3. | rendered=1084003624 | size=7
+common/tales.hurt -> chosen | Took a hit that should've put me down. Didn't. | rendered=256491680 | size=7
 common/tales.injury -> chosen | Did it all with one arm, by the way. | rendered=739980355 | size=7
 common/tales.open -> chosen | Let me tell you about %1. | rendered=113437564 | size=9
-common/team.dismiss -> chosen | Understood. I'll take only what is mine. | rendered=170367214 | size=7
-common/team.recruit -> chosen | Fine by me. You won't have to do this alone. | rendered=534109976 | size=7
+common/team.dismiss -> chosen | All right. This is where we part ways. | rendered=1249263386 | size=7
+common/team.recruit -> chosen | Agreed. Two people can cover more ground. | rendered=857941231 | size=7
 common/terminal.lock.cardSwipe -> chosen | You're wearing their badge now? | rendered=280469512 | size=4
 common/terminal.lock.clutch -> chosen | I was about to suggest a crowbar. | rendered=367740440 | size=6
 common/terminal.lock.failure -> chosen | It has had years to practise saying no. | rendered=808154604 | size=4
@@ -942,21 +943,21 @@ common/terminal.lock.persona_ellis -> chosen | We can leave whenever you want. |
 common/terminal.lock.persona_spiffy -> chosen | Customer service outlived the customers. | rendered=486626304 | size=3
 common/terminal.lock.phone -> chosen | Is that a telephone? Here? | rendered=1579975712 | size=4
 common/terminal.lock.radio -> chosen | Turn that down when it finishes. | rendered=931288152 | size=4
-common/terminal.lock.storyDeath -> chosen | I object to that version of events. | rendered=111239644 | size=4
+common/terminal.lock.storyDeath -> chosen | That is a very unfair game. | rendered=230494710 | size=4
 common/terminal.lock.storyWin -> chosen | Dennis owes us fifteen dollars. | rendered=986380264 | size=4
 common/terminal.lock.unlock -> chosen | There. One less locked thing in the county. | rendered=1050955903 | size=4
-common/traversal.wall.fail -> chosen | Kentucky property law remains undefeated. | rendered=1708563544 | size=12
-common/traversal.wall.struggle -> chosen | Kentucky gravity is feeling personal today. | rendered=1835961000 | size=12
+common/traversal.wall.fail -> chosen | Too high, bad grip. Pick another route. | rendered=1310154301 | size=12
+common/traversal.wall.struggle -> chosen | Over. Barely, but over. | rendered=1161031240 | size=12
 common/traversal.wall.success -> chosen | *drops onto the far side* Still got it. | rendered=1115029532 | size=12
 common/vehicle.hotwire.failure -> chosen | Not today. This one's fighting back. | rendered=638629923 | size=5
 common/vehicle.hotwire.success -> chosen | That should start without a key. Try it. | rendered=812046694 | size=5
-common/vehicle.trunk.unlocked -> chosen | There we go. Apparently I had to ask from inside. | rendered=1396342868 | size=8
+common/vehicle.trunk.unlocked -> chosen | There. The trunk was just being stubborn. | rendered=403969541 | size=8
 common/voice.banter.camp_work.close -> chosen | It doesn't. Eat something. | rendered=43875884 | size=3
 common/voice.banter.camp_work.open -> chosen | Who left the damn gate open? | rendered=131013320 | size=14
-common/voice.banter.camp_work.reply -> chosen | Coffee counts. | rendered=1971165192 | size=28
+common/voice.banter.camp_work.reply -> chosen | Cold. | rendered=2087806164 | size=28
 common/voice.banter.drive.close -> chosen | Glovebox says Linda. Thanks, Linda. | rendered=60233952 | size=2
 common/voice.banter.drive.open -> chosen | Whose car was this? | rendered=1939546081 | size=12
-common/voice.banter.drive.reply -> chosen | Hum something. | rendered=1620314852 | size=24
+common/voice.banter.drive.reply -> chosen | Generator. Or a ghost. | rendered=2114521140 | size=24
 common/voice.banter.field.open -> chosen | Boss wants it all by dusk. | rendered=88559408 | size=10
 common/voice.banter.field.reply -> chosen | Then we hurry. | rendered=229114928 | size=20
 common/voice.banter.fishing.open -> chosen | Anything biting? | rendered=153381568 | size=10
@@ -966,111 +967,111 @@ common/voice.banter.march.open -> chosen | How far now? | rendered=2102535492 | 
 common/voice.banter.march.reply -> chosen | Bet it was boring. | rendered=1013975308 | size=30
 common/voice.banter.search.close -> chosen | Then we both don't. | rendered=943908618 | size=3
 common/voice.banter.search.open -> chosen | %1, keep your voice down. | rendered=24191836 | size=12
-common/voice.banter.search.reply -> chosen | They're in the yard. Some of them. | rendered=182216956 | size=24
+common/voice.banter.search.reply -> chosen | I'm whispering. | rendered=6319596 | size=24
 common/voice.banter.wood.close -> chosen | Right. Echo. | rendered=1053732267 | size=2
-common/voice.banter.wood.open -> chosen | How many more? | rendered=673261967 | size=12
-common/voice.banter.wood.reply -> chosen | Left it at camp. Swing harder. | rendered=2061015438 | size=24
+common/voice.banter.wood.open -> chosen | Pass me the whetstone? | rendered=1400484480 | size=12
+common/voice.banter.wood.reply -> chosen | Too quiet. | rendered=1333316240 | size=24
 common/voice.delivery.blocked -> chosen | Nowhere to put it. Storage is full or out of reach. | rendered=1900934632 | size=6
-common/voice.delivery.done -> chosen | Done. Every last piece is where it belongs. | rendered=866504102 | size=6
-common/voice.delivery.stored -> chosen | Shelved. Somebody write it down. | rendered=810497508 | size=8
-common/voice.delivery.unload -> chosen | Let's get this out of the car before somebody else does. | rendered=742103466 | size=7
-common/voice.expedition.drive_home -> chosen | Count the turns. A dozen more and we're behind a wall. | rendered=632112886 | size=11
-common/voice.expedition.drive_out -> chosen | Go slow past the church. Something always sits on those steps. | rendered=851734782 | size=12
-common/voice.expedition.near_home -> chosen | I can see the fence. Never thought a fence could look this good. | rendered=625579792 | size=9
+common/voice.delivery.done -> chosen | All of it stored. Now I want coffee. | rendered=1169874052 | size=6
+common/voice.delivery.stored -> chosen | There. One less thing lying around. | rendered=304403984 | size=8
+common/voice.delivery.unload -> chosen | Out it comes. Mind your backs. | rendered=1466656094 | size=7
+common/voice.expedition.drive_home -> chosen | If the engine dies now, I'm walking. Not waiting. | rendered=1725685798 | size=11
+common/voice.expedition.drive_out -> chosen | Half a tank. Enough to get there and argue about getting back. | rendered=574690232 | size=12
+common/voice.expedition.near_home -> chosen | Home. Or the closest damn thing to it. | rendered=1507654346 | size=9
 common/voice.expedition.park_site -> chosen | Car stays. We go on foot from here. | rendered=485690397 | size=9
-common/voice.expedition.turn_home.danger -> chosen | Too many of them. We leave. Now. | rendered=1615194185 | size=6
-common/voice.expedition.turn_home.done -> chosen | That's enough. We head back. | rendered=1667936464 | size=6
-common/voice.expedition.turn_home.empty -> chosen | Whatever was here left before we did. | rendered=1189834040 | size=7
+common/voice.expedition.turn_home.danger -> chosen | Back. Back to the car. Don't argue, damn it. | rendered=1762587022 | size=6
+common/voice.expedition.turn_home.done -> chosen | Good. Now the hard part. Getting it home. | rendered=1347075840 | size=6
+common/voice.expedition.turn_home.empty -> chosen | We tried. It isn't here. Turning back. | rendered=1714894727 | size=7
 common/voice.expedition.turn_home.full -> chosen | Can't carry another thing. Back we go. | rendered=1212891912 | size=6
 common/voice.expedition.turn_home.generic -> chosen | Turning back. Stay together. | rendered=849022436 | size=4
 common/voice.expedition.turn_home.night -> chosen | Can't see the trees anymore. We stop. | rendered=2081347844 | size=5
 common/voice.expedition.turn_home.radio -> chosen | Camp's calling us in. Nobody argue with the radio. | rendered=2041438788 | size=5
-common/voice.expedition.turn_home.spent -> chosen | We're spent. Better home tired than not home at all. | rendered=1086345696 | size=5
-common/voice.expedition.turn_home.time -> chosen | Getting late. We go now or we go in the dark. | rendered=323998795 | size=5
+common/voice.expedition.turn_home.spent -> chosen | That's all the work in me today. | rendered=1237022975 | size=5
+common/voice.expedition.turn_home.time -> chosen | Clock's run out. Home. | rendered=1337230400 | size=5
 common/voice.expedition.wood_arrive -> chosen | Good stand of trees. Nobody's touched it since July. | rendered=2016239240 | size=10
-common/voice.field.chop -> chosen | Swinging. Keep clear. | rendered=449172188 | size=9
+common/voice.field.chop -> chosen | Right. Another tree. | rendered=1179119523 | size=9
 common/voice.field.done -> chosen | Finished. My hands will remember tomorrow. | rendered=1579954332 | size=6
 common/voice.field.full -> chosen | Can't carry more. | rendered=641958348 | size=5
 common/voice.field.harvest -> chosen | Somebody planted these. They aren't coming back for them. | rendered=644480765 | size=8
-common/voice.field.load -> chosen | Stacked in the back. Next. | rendered=1595575720 | size=5
-common/voice.field.picked -> chosen | Got it. | rendered=1733892380 | size=6
-common/voice.field.timber -> chosen | Tree's down. | rendered=648069552 | size=6
+common/voice.field.load -> chosen | Car's filling up. | rendered=279049908 | size=5
+common/voice.field.picked -> chosen | That's one more meal. | rendered=480049371 | size=6
+common/voice.field.timber -> chosen | One more down. The woods are getting thinner. | rendered=1369650724 | size=6
 common/voice.job.blocked -> chosen | Not working. Give me a while. | rendered=1414557900 | size=9
-common/voice.job.done.barricade -> chosen | Boarded. They'll have to work for it. | rendered=1924446882 | size=5
+common/voice.job.done.barricade -> chosen | Done. One less way in. | rendered=869879980 | size=5
 common/voice.job.done.build -> chosen | There. Something new in a world that only takes. | rendered=1236817274 | size=6
-common/voice.job.done.clean -> chosen | That stain's gone. The memory isn't. | rendered=119705482 | size=5
-common/voice.job.done.cook -> chosen | Food's ready. Eat it while it's hot. | rendered=662983108 | size=6
+common/voice.job.done.clean -> chosen | Spotless. Close enough for the end of the world. | rendered=1069742440 | size=5
+common/voice.job.done.cook -> chosen | Done. It isn't good, but it's warm. | rendered=1537586595 | size=6
 common/voice.job.done.dressings -> chosen | That's the bandages clean. Don't bleed on them. | rendered=1830162160 | size=4
 common/voice.job.done.fuel -> chosen | Full tank. First good news today. | rendered=1783251650 | size=5
 common/voice.job.done.gather -> chosen | Pile's growing. | rendered=139831821 | size=4
 common/voice.job.done.generator -> chosen | Generator's full. Lights stay on. | rendered=1908294366 | size=5
 common/voice.job.done.repair -> chosen | Fixed. For now. Everything is for now. | rendered=728894682 | size=5
 common/voice.job.done.store -> chosen | Shelves are in order. | rendered=303030080 | size=7
-common/voice.job.done.tires -> chosen | Pumped. She'll roll. | rendered=1617575764 | size=5
+common/voice.job.done.tires -> chosen | All four hold air. For now. | rendered=1316947320 | size=5
 common/voice.job.done.unload -> chosen | That's the last of it out. | rendered=1308732618 | size=5
-common/voice.job.done.wash -> chosen | Done. The water isn't clear anymore. | rendered=2005490368 | size=5
-common/voice.job.start.barricade -> chosen | Nailing it shut. Nobody's getting in this way. | rendered=2006146453 | size=6
+common/voice.job.done.wash -> chosen | Clean enough. Nobody will ever know what it hit. | rendered=1132378824 | size=5
+common/voice.job.start.barricade -> chosen | Window first. They always come through windows. | rendered=53548354 | size=6
 common/voice.job.start.build -> chosen | Let's put up something that stays up. | rendered=1315802596 | size=7
 common/voice.job.start.clean -> chosen | Cleaning. The blood doesn't wash itself. | rendered=138169040 | size=5
 common/voice.job.start.cook -> chosen | Pots on. Somebody watch the window, the smell carries. | rendered=948669712 | size=6
 common/voice.job.start.dressings -> chosen | We're running low on clean bandages. I'll get these washed. | rendered=1121391218 | size=4
 common/voice.job.start.fuel -> chosen | Gas in the tank. The good stuff's getting rare. | rendered=792308198 | size=6
 common/voice.job.start.gather -> chosen | Gathering for the pile. | rendered=1320448398 | size=4
-common/voice.job.start.generator -> chosen | Fueling the machine that keeps the dark out. | rendered=527521128 | size=6
+common/voice.job.start.generator -> chosen | Topping up the generator. Don't touch anything humming. | rendered=1886567296 | size=6
 common/voice.job.start.repair -> chosen | Hold still, you old junk. I'm helping. | rendered=373529056 | size=5
-common/voice.job.start.store -> chosen | Cans with cans, nails with nails. Order keeps us alive. | rendered=89746022 | size=9
-common/voice.job.start.tires -> chosen | Pumping tires. Glamorous work. | rendered=1578414656 | size=5
+common/voice.job.start.store -> chosen | Let's make the shelves make sense. | rendered=1031206380 | size=9
+common/voice.job.start.tires -> chosen | Tires first. You don't outrun anything on a flat. | rendered=1878234492 | size=5
 common/voice.job.start.unload -> chosen | Unloading the car. | rendered=594548828 | size=6
 common/voice.job.start.wash -> chosen | If anyone sees us coming, better they see us clean. | rendered=1228493956 | size=5
-common/voice.prep.daylight -> chosen | Nobody walks into those woods at night. Sit. | rendered=1111620600 | size=5
+common/voice.prep.daylight -> chosen | Waiting for light. The dark doesn't need our help. | rendered=2091629388 | size=5
 common/voice.prep.fetch -> chosen | Checking the shelves. Somebody always moves things. | rendered=117397565 | size=8
 common/voice.prep.missing -> chosen | Nothing to use in storage. We can't go like this. | rendered=1885872336 | size=6
 common/voice.search.blocked -> chosen | Can't reach it from here. Moving on. | rendered=499820968 | size=5
-common/voice.search.empty -> chosen | Nothing. Not a damn thing. | rendered=1737786220 | size=8
+common/voice.search.empty -> chosen | Nothing here. Not even dust worth taking. | rendered=2118471028 | size=8
 common/voice.wood.chop -> chosen | This one's been waiting for me. | rendered=1370399280 | size=11
-common/voice.wood.full -> chosen | That's it. Not one more log fits. | rendered=323237156 | size=7
-common/voice.wood.haul -> chosen | One log, two hands. Moving. | rendered=40888752 | size=9
-common/voice.wood.load -> chosen | In the trunk. Next. | rendered=866556232 | size=8
-common/voice.wood.rest -> chosen | Give me a breath. Just one. | rendered=529570860 | size=7
-common/voice.wood.timber -> chosen | Down. Now the carrying, which is the worse part. | rendered=100825881 | size=10
+common/voice.wood.full -> chosen | No room left. Heading back. | rendered=1756970585 | size=7
+common/voice.wood.haul -> chosen | This log weighs a damn ton. | rendered=918568662 | size=9
+common/voice.wood.load -> chosen | Trunk's filling. Slowly. Like everything. | rendered=1557321096 | size=8
+common/voice.wood.rest -> chosen | Catching my wind. Watch the trees for me. | rendered=334375134 | size=7
+common/voice.wood.timber -> chosen | Timber! | rendered=307037324 | size=10
 common/voice.wood.wait -> chosen | Nothing to carry yet. I'll watch the road. | rendered=1346519444 | size=6
 common/work.blowtorch -> chosen | A torch and some fuel would let me finish this. | rendered=1550641744 | size=10
-common/work.busy -> chosen | I'm already on another job. Ask me again when this is done. | rendered=1282036644 | size=10
-common/work.cannot -> chosen | This position won't let me work. I'll need a clear place. | rendered=70724760 | size=10
+common/work.busy -> chosen | I need to finish what I'm doing first. | rendered=1605984848 | size=10
+common/work.cannot -> chosen | I can't do that safely. | rendered=2039112144 | size=10
 common/work.fell.start -> chosen | Axe, tree, sweat. In that order. | rendered=1736489062 | size=9
 common/work.fell.timber -> chosen | Tree's down. The birds can file a complaint. | rendered=2041927668 | size=9
 common/work.fell.tired -> chosen | Resting before I hurt myself. Efficient, not lazy. | rendered=1604425192 | size=9
-common/work.hammer -> chosen | Find a hammer. The nails aren't going to persuade themselves. | rendered=1227215376 | size=10
+common/work.hammer -> chosen | I can't start without a hammer. | rendered=916456580 | size=10
 common/work.missing.axe -> chosen | Got an axe tucked away somewhere? I could use it now. | rendered=2066392238 | size=12
-common/work.missing.bait -> chosen | No bait. The fish have negotiated well. | rendered=1482400744 | size=9
-common/work.missing.blowtorch -> chosen | I need a fueled blowtorch for this metalwork. | rendered=1126259984 | size=8
+common/work.missing.bait -> chosen | Can we search for worms or a lure? | rendered=1749320964 | size=9
+common/work.missing.blowtorch -> chosen | I've got the job lined up, but no flame to do it with. | rendered=1118822774 | size=8
 common/work.missing.bowl -> chosen | I need bowls before I can serve this. | rendered=1880674996 | size=9
 common/work.missing.hammer -> chosen | There's no hammer in our tools. | rendered=1851874696 | size=8
-common/work.missing.heat_source -> chosen | I can't cook this cold. We need a heat source. | rendered=1965275893 | size=9
+common/work.missing.heat_source -> chosen | I need a working stove or a lit campfire for this. | rendered=1661024716 | size=9
 common/work.missing.knife -> chosen | I can't clean that fish with my bare hands. Find me a knife. | rendered=158854296 | size=9
 common/work.missing.pan -> chosen | I can't put dinner straight on the burner. Find me a pan. | rendered=2018396922 | size=9
-common/work.missing.pot -> chosen | This stew needs a pot. I'm still looking for one. | rendered=81956452 | size=9
-common/work.missing.pry -> chosen | Could we look for a crowbar before I try that again? | rendered=780783913 | size=8
-common/work.missing.rod -> chosen | I can't fish with my hands. Not these fish, anyway. | rendered=1879951228 | size=9
+common/work.missing.pot -> chosen | Bring me a pot and I'll make something of this. | rendered=1055469308 | size=9
+common/work.missing.pry -> chosen | The boards are stuck fast. We need a proper tool. | rendered=628182102 | size=8
+common/work.missing.rod -> chosen | Got a spare rod? The water looks worth a try. | rendered=354122284 | size=9
 common/work.missing.saw -> chosen | This wood won't cut itself. We need a saw. | rendered=1345378208 | size=12
-common/work.missing.screwdriver -> chosen | Find me a screwdriver and I'll get back to dismantling. | rendered=220964016 | size=8
-common/work.missing.shovel -> chosen | I can stand over the ground and look useful. That's about it. | rendered=547428624 | size=12
+common/work.missing.screwdriver -> chosen | These screws aren't coming out with my fingers. | rendered=1619801752 | size=8
+common/work.missing.shovel -> chosen | I can't dig without a shovel. | rendered=2021331858 | size=12
 common/work.nails -> chosen | I can't secure this without nails. | rendered=858395990 | size=10
-common/work.plank -> chosen | No plank means no progress. Find me one solid piece. | rendered=214697700 | size=10
+common/work.plank -> chosen | No lumber. That's put a firm limit on the carpentry. | rendered=1800077724 | size=10
 common/work.pry -> chosen | I need a proper pry tool before this barricade comes loose. | rendered=881119586 | size=10
-common/work.saw -> chosen | Find me a saw first. | rendered=928192600 | size=10
+common/work.saw -> chosen | I need a saw. This wood won't cut itself. | rendered=1948807668 | size=10
 common/work.saw.done -> chosen | Sawdust in my teeth. Worth it. | rendered=98840604 | size=7
-common/work.screwdriver -> chosen | Find me a screwdriver. This needs a proper fit. | rendered=2071494420 | size=10
+common/work.screwdriver -> chosen | No screwdriver. It gets to remain assembled for now. | rendered=314251849 | size=10
 common/work.tool.broken -> chosen | Broke the %1. Put it on my tab. | rendered=1053508439 | size=9
 key/bond_ally/lastwords.health -> chosen | Keep doing the work we started. It mattered to me. | rendered=54397804 | size=3
-key/bond_cautious/lastwords.health -> chosen | Maybe with more time I would have told you more. I wanted to. | rendered=190551874 | size=3
+key/bond_cautious/lastwords.health -> chosen | Thank you for giving a stranger somewhere safe to stop. | rendered=520060544 | size=3
 key/bond_close/lastwords.health -> chosen | I hate that I will miss all your tomorrows. | rendered=1516203176 | size=3
 key/bond_family/lastwords.health -> chosen | I need you to hear it once more: you are my family, and I love you. | rendered=2047908454 | size=3
-key/bond_trusted/lastwords.health -> chosen | You earned every piece of trust I had left to give. | rendered=1284659568 | size=3
+key/bond_trusted/lastwords.health -> chosen | I knew I was safe whenever you took the watch, %1. | rendered=3762192 | size=3
 key/brave/ambient.dusk -> chosen | Dusk is coming. One more job, then we get inside. | rendered=248312536 | size=2
 key/caring/ambient.dusk -> chosen | It is getting dark. I'd rather have everyone inside. | rendered=2043657442 | size=2
 key/cautious/ambient.dusk -> chosen | We're losing daylight. I want walls around us soon. | rendered=2092708478 | size=2
-key/hopeful/banter.follow -> chosen | Somewhere out there's a town with the lights on. I'd bet my boots. | rendered=1584317598 | size=2
+key/hopeful/banter.follow -> chosen | Keep this pace and we'll outlast the whole county. | rendered=128336796 | size=2
 key/low/ambient.dusk -> chosen | Dusk settles over houses that will not turn their lamps on. | rendered=558227260 | size=2
 key/practical/ambient.dusk -> chosen | Daylight is nearly gone. Shelter should be the next objective. | rendered=36705376 | size=2
 key/steady/banter.follow -> chosen | Same road, same rules. Eyes open. | rendered=1594145216 | size=3
@@ -1081,6 +1082,6 @@ arguments/alternate -> chosen | The author skips a step. Can you spot it, %1? | 
 profanity/on -> chosen | Over here, you bastard! Pick on me! | rendered=233286340 | size=1
 profanity/off -> chosen | Over here, you bastard! Pick on me! | rendered=1245941644 | size=1
 excluded/all -> dialogue_recent_exhausted
-layers/trusted -> chosen | If a billboard still promises tomorrow, that's bold of it. | rendered=2103109192 | size=38
-layers/cautious -> chosen | If a horse looks out of a barn, I'm stopping to say hello. | rendered=1421299620 | size=34
+layers/trusted -> chosen | A Kentucky mile always was longer than it looks. | rendered=1463158064 | size=38
+layers/cautious -> chosen | They call it bluegrass country. Nobody told the dead. | rendered=1961412936 | size=34
 topic/missing -> dialogue_pool_empty

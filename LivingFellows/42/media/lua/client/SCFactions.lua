@@ -1884,12 +1884,14 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
         return nil, "native_actor_capacity_reached"
     end
     local profile = archetypeProfile(archetype)
+    -- An add-on household that attacks visitors starts out hostile, not for good.
+    local attacks = template ~= nil and template.visitors == "attack"
     local group = {
         id = nextGroupId(archetype), archetype = archetype,
         name = isOddball and oddballSpec.name or template and template.label
             and SC.AddonText.resolve(template.label, 48) or nil,
-        lifecycle = "forming", standing = profile.permanentlyHostile and "Hostile" or "Wary",
-        reputation = profile.permanentlyHostile and -100 or -20,
+        lifecycle = "forming", standing = (profile.permanentlyHostile or attacks) and "Hostile" or "Wary",
+        reputation = profile.permanentlyHostile and -100 or attacks and -70 or -20,
         -- An add-on author's debug spawn still has to be met (folk.met).
         discovered = debugCreated == true and not authored, debugCreated = debugCreated == true,
         createdDay = worldDay(), lastInteractionDay = worldDay(),

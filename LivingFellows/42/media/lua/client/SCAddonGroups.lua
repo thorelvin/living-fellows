@@ -140,7 +140,7 @@ function Groups.binder(spawnRule)
             id = entry.id, owner = record.id, kind = kind, archetype = KINDS[kind].archetype,
             label = entry.label, setups = setups, placed = home, conversations = conversations,
             manual = entry.manual, protect = entry.protect, clear = entry.clear,
-            firstDay = entry.firstDay, lastDay = entry.lastDay,
+            firstDay = entry.firstDay, lastDay = entry.lastDay, visitors = entry.visitors,
             arms = kind == "bandits" and Groups.arms(setups) or nil,
         }
         templates[#templates + 1] = template
@@ -338,6 +338,15 @@ local function savedGroup(id)
     local group = entry and SC.Factions and SC.Factions.group(entry.group) or nil
     if group and (type(group.addon) ~= "table" or group.addon.id ~= id) then group = nil end
     return entry, group
+end
+
+-- How this household treats a player who comes near, from the definition as it
+-- is now. LF's own households, and those of a missing add-on, warn.
+function Groups.visitors(group)
+    local addon = type(group) == "table" and group.addon
+    local template = type(addon) == "table" and byId[addon.id]
+    if not template or ownerPresent and not ownerPresent(template.owner) then return "warn" end
+    return template.visitors or "warn"
 end
 
 -- Membership is a live fact. Check the faction index against both the
