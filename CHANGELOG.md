@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.514 - A calmer exit
+
+Bridge protocol 42.22-isocompanion-45.
+
+- Closing the game no longer sometimes writes a false bridge error to the log. Your save was not affected.
+
 ## 0.27.513 - Bags no longer stop a save
 
 Bridge protocol 42.22-isocompanion-45.

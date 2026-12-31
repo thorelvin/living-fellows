@@ -67,6 +67,44 @@ public final class SCBootstrapLifecycleTest {
         while (MainThread.queuedForTests() > 0) MainThread.runNextForTests();
     }
 
+    private static void setReady(boolean value) throws Exception {
+        Field field = SCBootstrap.class.getDeclaredField("ready");
+        field.setAccessible(true);
+        field.setBoolean(null, value);
+    }
+
+    private static void verifyClosingGame() throws Exception {
+        Thread mainThread = MainThread.mainThread;
+        SCBootstrap.start();
+        waitForQueue();
+        Object run = activeRun();
+        setReady(true);
+        String status = SCBootstrap.getStatus();
+        // The game first clears its thread, then its running flag.
+        MainThread.mainThread = null;
+        MainThread.runNextForTests();
+        require(SCBootstrap.isReady() && activeRun() == run && status.equals(SCBootstrap.getStatus()),
+                "a callback after the main thread was cleared counted as a failure");
+        waitForQueue();
+        MainThread.setRunningForTests(false);
+        MainThread.runNextForTests();
+        require(SCBootstrap.isReady() && activeRun() == run && status.equals(SCBootstrap.getStatus()),
+                "a callback after the game stopped counted as a failure");
+        MainThread.mainThread = mainThread;
+        MainThread.setRunningForTests(true);
+        // While the game runs, a callback that cannot expose must still fail.
+        waitForQueue();
+        MainThread.runNextForTests();
+        require(!SCBootstrap.isReady() && activeRun() == null && !SCBootstrap.isStarted(),
+                "a failed callback during play was hidden");
+        drainQueue();
+        // A ready worker sleeps for a second between checks.
+        long deadline = System.nanoTime() + 3_000_000_000L;
+        while (bootstrapWorkers() > 0 && System.nanoTime() < deadline) Thread.sleep(20L);
+        require(bootstrapWorkers() == 0, "closing test left a bootstrap worker alive");
+        System.out.println("BOOTSTRAP_CLOSING_PASS ready=kept running_failure=reported");
+    }
+
     private static Path sourceOf(Class<?> type) throws Exception {
         return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI())
                 .toRealPath();
@@ -169,6 +207,7 @@ public final class SCBootstrapLifecycleTest {
         Thread.sleep(150L);
         require(bootstrapWorkers() == 0 && MainThread.queuedForTests() == 0,
                 "replacement bootstrap worker did not retire cleanly");
+        verifyClosingGame();
         SCBootstrap.start();
         waitForQueue();
         drainQueue();

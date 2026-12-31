@@ -90,9 +90,18 @@ public final class SCBootstrap {
                 && generation == run.generation;
     }
 
+    /**
+     * The game clears its main thread, then runs its closing save. A callback
+     * that arrives in between is no failure. Callbacks are queued only after
+     * the game has started, so this never hides a failed start.
+     */
+    private static boolean gameClosing() {
+        return MainThread.mainThread == null || !MainThread.isRunning();
+    }
+
     private static void exposeOnMainThread(BootstrapRun run) {
         try {
-            if (!isCurrent(run)) return;
+            if (!isCurrent(run) || gameClosing()) return;
             String versionFailure = SCGameVersion.failure();
             if (!versionFailure.isEmpty()) {
                 stopAfterFailure(run, versionFailure);
