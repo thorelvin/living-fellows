@@ -648,6 +648,35 @@ do
     local path
     verified, _, path = Route.verifyReturnEntry(distant, actor)
     check(verified.x == 22 and path[#path] == last, "a bounded loaded first leg can be verified")
+    do
+        -- The same proof in slices: one search, kept until it is known.
+        local nav, oldFind = SC.Navigation, SC.Navigation.findPath
+        local oldBegin, oldResume = nav.beginBoundedPathSearch, nav.resumeBoundedPathSearch
+        local begun, slices, search = 0, 0, {}
+        nav.findPath = function() error("a search in one go") end
+        nav.beginBoundedPathSearch = function(start, finish, options)
+            begun = begun + 1
+            check(options.nodeBudget == 600 and options.sliceBudgetMs == 2, "the slice has a time limit")
+            return { start = start, finish = finish }
+        end
+        nav.resumeBoundedPathSearch = function(job)
+            slices = slices + 1
+            if slices % 3 ~= 0 then return "pending", nil, "searching" end
+            return "complete", { job.start, cell:getGridSquare(18, 10), job.finish }
+        end
+        for _ = 1, 2 do
+            local none, why = Route.verifyReturnEntry(distant, actor, search)
+            check(none == nil and why == "return_entry_searching", "an unfinished search is not a refusal")
+        end
+        local entry, _, sliced = Route.verifyReturnEntry(distant, actor, search)
+        check(entry and entry.x == 22 and sliced[#sliced] == last and begun == 1 and search.job == nil,
+            "one search finishes over three frames")
+        Route.verifyReturnEntry(distant, actor, search)
+        search.source = last
+        Route.verifyReturnEntry(distant, actor, search)
+        check(begun == 3, "a leader who moved starts a new search")
+        nav.findPath, nav.beginBoundedPathSearch, nav.resumeBoundedPathSearch = oldFind, oldBegin, oldResume
+    end
     check(Route.stalledReturnPathKey(actor, last, path) == "10:10:0>18:10:0>22:10:0",
         "a generic return signs the complete exact exterior geometry")
     unloaded = "18:10"

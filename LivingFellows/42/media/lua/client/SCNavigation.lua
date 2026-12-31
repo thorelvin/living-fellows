@@ -1702,9 +1702,22 @@ local function newBoundedPathJob(startSquare, goalSquare, options)
     return P().new(startSquare, goalSquare, options, adapter)
 end
 
+-- Every step asks about up to eight edges, and each edge about the squares
+-- around it. Without the shared reads the same squares are read from the engine
+-- again and again: four times slower for the same route, measured in the game.
+-- The world cannot change inside one synchronous slice.
+function Navigation._withSearchReads(callback, ...)
+    local topology, utility = SC.Topology, U()
+    if not topology or type(topology.withReadBatch) ~= "function" then return callback(...) end
+    if utility and type(utility.withSpatialReadBatch) == "function" then
+        return utility.withSpatialReadBatch(topology.withReadBatch, callback, ...)
+    end
+    return topology.withReadBatch(callback, ...)
+end
+
 local function boundedPath(startSquare, goalSquare, options)
     local job = newBoundedPathJob(startSquare, goalSquare, options)
-    local status, path, reason, expanded = P().resume(job, job.nodeBudget or 1)
+    local status, path, reason, expanded = Navigation._withSearchReads(P().resume, job, job.nodeBudget or 1)
     if status == "pending" then return nil, "budget", expanded end
     return path, reason, expanded
 end
@@ -7165,7 +7178,9 @@ function Navigation._seedVerifiedRoute(actor, state, sourceSquare, goalSquare,
     if state.verifiedPathAttemptKey == attemptKey
         and not requestIntent.expeditionEntryPortal then return end
     state.verifiedPathAttemptKey = attemptKey
-    local options = { actor = actor, nodeBudget = 900,
+    -- A short way is taken at once. A longer one is left to the ordinary
+    -- planner below, which works in slices, so the game never stops for it.
+    local options = { actor = actor, nodeBudget = 900, sliceBudgetMs = 8,
         draggingBody = requestIntent.draggingBody == true,
         blockedEdges = state.blockedEdges, blockedSquares = state.blockedSquares,
         routeMemory = state.routeMemory, now = now }
@@ -9163,7 +9178,7 @@ function Navigation.beginBoundedPathSearch(sourceSquare, destinationSquare, opti
 end
 
 function Navigation.resumeBoundedPathSearch(job, nodeQuota)
-    return P().resume(job, nodeQuota)
+    return Navigation._withSearchReads(P().resume, job, nodeQuota)
 end
 
 function Navigation.verifyBoundedPathStart(path, options)

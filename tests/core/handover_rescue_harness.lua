@@ -17,12 +17,18 @@ F.driver.id='crew';records.crew={id='crew',actor=F.driver}
 function F.driver:getCurrentSquare() return {getRoom=function() return F.inside and {} or nil end} end
 function F.player:setHaloNote() F.halos=(F.halos or 0)+1 end
 SC.Commands={peek=function() return order end}
-SC.ExpeditionPlaces={nearestLoadedShelter=function(_,_,excluded)
+SC.ExpeditionPlaces={pollNearestLoadedShelter=function(_,_,excluded,survey)
+    if (F.slices or 0)>0 then
+        check(survey.seen==nil or survey.seen==F.survey,'one search is kept from frame to frame')
+        F.slices=F.slices-1;F.survey={};survey.seen=F.survey
+        return nil,'shelter_search_pending','pending'
+    end
     F.scans=(F.scans or 0)+1
     for _,point in ipairs(F.shelters or {F.shelter}) do
         local key=point.buildingId or point.x..':'..point.y..':'..point.z
-        if not excluded or not excluded[key] then return point end
+        if not excluded or not excluded[key] then return point,nil,'complete' end
     end
+    return nil,'shelter_no_loaded_path','failed'
 end}
 SC.ViewSession={owner=function() return owner end,slotSqlId=function() return 2 end,
     claim=function(_,actor) owner,secondary='handover',actor;return true end,
@@ -40,6 +46,12 @@ local function crew()
 end
 if not SC_TEST_SHELTER_REVIEW_CASE then
 local row=crew();F.shelter={x=802,y=803,z=0}
+F.slices=2
+for _=1,2 do
+    local waiting=R.commands(F.driver,F.player,order)
+    check(waiting.order=='stay' and waiting.anchor.x==math.floor(F.driver.x) and row.target==nil
+        and waiting.handoverShelter==false and row.nextShelterAt==nil,'they wait where they are while a shelter is looked for')
+end
 local copy=R.commands(F.driver,F.player,order)
 check(copy~=order and copy.order=='stay' and order.order=='follow','shelter uses decision copy and preserves saved Follow')
 check(copy.anchor.x==802 and row.phase=='seeking_shelter','verified shelter target drives companion-side anchor')

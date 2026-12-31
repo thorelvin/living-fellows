@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.521 - No more freezes while they look for a way
+
+Bridge protocol 42.22-isocompanion-45.
+
+- Fix: the game could freeze for a moment, up to several seconds, while a companion looked for a way that was long or blocked. This could happen when scavenging, on expeditions, around cars and in raids. These searches are now more than three times faster, and the long ones are spread over many frames.
+- Fix: an expedition that turned back from danger, and followers looking for shelter after your death, could freeze the game in the same way.
+
 ## 0.27.520 - Names you can follow
 
 Bridge protocol 42.22-isocompanion-45.

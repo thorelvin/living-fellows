@@ -5,6 +5,7 @@ local R={} SC.HandoverRescue=R
 local nextPulse,loadingId,bootstrap,detachedUI=0,nil,nil,nil
 local foreignSlot
 local shelterAttempts=setmetatable({},{__mode='k'})
+local shelterSurveys=setmetatable({},{__mode='k'})
 local function store() return ModData.getOrCreate(SC.Handover.KEY) end
 local function alive(actor) return actor and not SC.GameplayUtil.isDead(actor) end
 local function primary() return getSpecificPlayer(0) end
@@ -291,6 +292,15 @@ function R.navigationResult(actor,target,handled,reason)
     if now-attempt.progressAt>=20000 then rejectShelter(actor,row,'shelter_no_progress',now)
     elseif row.shelterActiveMs>=attemptLimit(row.target) then rejectShelter(actor,row,'shelter_attempt_timeout',now) end
 end
+function R.sheltering(actor,row,commands)
+    local x,y,z=SC.GameplayUtil.position(actor)
+    if row.target and atShelter(actor,row.target,x,y,z) then row.phase='sheltered' end
+    local copy={};for key,value in pairs(commands) do copy[key]=value end
+    -- Without a target yet they wait where they are.
+    copy.order,copy.anchor,copy.scavenge='stay',row.target or {x=math.floor(x),y=math.floor(y),z=math.floor(z)},false
+    copy.handoverShelter=row.phase=='seeking_shelter'
+    return copy
+end
 -- Modify the decision's copy; preserve standing Follow and normal emergency control.
 function R.commands(actor,player,commands)
     local id=SC.Registry.idOf(actor);local world=store();local row=world.crew and world.crew[id]
@@ -298,24 +308,23 @@ function R.commands(actor,player,commands)
     if commands.order~='follow' and commands.order~='regroup' or (commands.commandSerial or 0)~=row.serial then world.crew[id]=nil;shelterAttempts[actor]=nil;return commands end
     if near(actor,player) then world.crew[id]=nil;shelterAttempts[actor]=nil;return commands end
     if (not row.target or row.phase=='holding') and getTimestampMs()>=(row.nextShelterAt or 0) then
-        row.nextShelterAt=getTimestampMs()+30000
         local excluded,count=rejectedShelters(row,getTimestampMs())
         local point
-        if count<8 then point=SC.ExpeditionPlaces.nearestLoadedShelter(actor,nil,excluded) end
+        if count<8 then
+            -- A few milliseconds a frame. Until it is known they do what they did before.
+            local survey=shelterSurveys[actor] or {};shelterSurveys[actor]=survey
+            local _,status
+            point,_,status=SC.ExpeditionPlaces.pollNearestLoadedShelter(actor,nil,excluded,survey)
+            if status=='pending' then return R.sheltering(actor,row,commands) end
+        end
+        shelterSurveys[actor]=nil
+        row.nextShelterAt=getTimestampMs()+30000
         if point then
             row.target={x=point.x,y=point.y,z=point.z,buildingId=point.buildingId,pathNodes=pathNodes(point.pathNodes)}
             row.phase,row.shelterActiveMs='seeking_shelter',0
         else local x,y,z=SC.GameplayUtil.position(actor);row.target={x=math.floor(x),y=math.floor(y),z=math.floor(z)};row.phase='holding' end
     end
-    if row.target then
-        local x,y,z=SC.GameplayUtil.position(actor)
-        if atShelter(actor,row.target,x,y,z) then row.phase='sheltered' end
-        local copy={};for key,value in pairs(commands) do copy[key]=value end
-        copy.order,copy.anchor,copy.scavenge='stay',row.target,false
-        copy.handoverShelter=row.phase=='seeking_shelter'
-        return copy
-    end
-    return commands
+    return R.sheltering(actor,row,commands)
 end
 local function parkCrew(world,player)
     if foreignView() then return false end
@@ -426,5 +435,6 @@ end
 function R.reset()
     nextPulse,loadingId,bootstrap,detachedUI,foreignSlot=0,nil,nil,nil,nil
     shelterAttempts=setmetatable({},{__mode='k'})
+    shelterSurveys=setmetatable({},{__mode='k'})
 end
 return R

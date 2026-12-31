@@ -2742,9 +2742,28 @@ SC.ExpeditionRoute.plan = successfulRoadPlan
     check(expedition.stageRouteWaypoint(reserve, 131, 20, 0), "a prior shelter waypoint is staged")
     SC.Senses.cached = function() return { usable = true } end
     route.returnObservation = function(_, view) return view and view.usable end
-    route.verifyReturnEntry = function() return { x = 136, y = 20, z = 0 }, nil, {} end
     route.returnEntryObserved = function() return true end
     expedition._pulseBlockedReturn(scout, pause, scoutClock)
+    do
+        -- While the way is looked for in slices, nothing counts as a failure
+        -- and the street route is planned once.
+        local plans, realPlan, kept = 0, route.plan, nil
+        route.plan = function(...) plans = plans + 1 return realPlan(...) end
+        route.verifyReturnEntry = function(_, _, search)
+            check(search and (kept == nil or kept == search), "one search is kept between pulses")
+            kept, search.job = search, {}
+            return nil, "return_entry_searching"
+        end
+        for _ = 1, 3 do
+            scoutClock = pause.recovery.nextAt
+            check(not expedition._pulseBlockedReturn(scout, pause, scoutClock) and pause.recovery.failures == 0
+                    and pause.recovery.nextAt == scoutClock + 25 and scout.pause == pause,
+                "an unfinished search is continued, not refused")
+        end
+        check(plans == 1, "the street route is planned once per search")
+        route.plan = realPlan
+    end
+    route.verifyReturnEntry = function() return { x = 136, y = 20, z = 0 }, nil, {} end
     scoutClock = pause.recovery.nextAt
     check(expedition._pulseBlockedReturn(scout, pause, scoutClock)
             and scout.pause == nil and scout.roadRoute.recoveryEntry.x == 136

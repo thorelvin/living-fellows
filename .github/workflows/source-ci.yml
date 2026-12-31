@@ -2,9 +2,8 @@ name: Source CI
 
 on:
   push:
-    # Living Fellows release branches are versioned independently from the
-    # separate PZ Radio Link history retained in this repository.
-    branches: ['living_fellows/**']
+    # PZ Radio Link keeps its own history on a separate branch.
+    branches: ['main']
   pull_request:
   workflow_dispatch:
 

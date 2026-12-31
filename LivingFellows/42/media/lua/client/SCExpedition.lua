@@ -6089,15 +6089,16 @@ function Expedition._clearRoadWaypoint(actor, reason)
     if owned and SC.Navigation.cancel then SC.Navigation.cancel(actor, reason) end
 end
 
-function Expedition._resumeBlockedReturn(scout, pause, now, candidate, snapshot, idleRetreat)
+function Expedition._resumeBlockedReturn(scout, pause, now, candidate, snapshot, idleRetreat, search)
     local leader = mission.leader.actor
     if not Expedition._canReplaceRoadWaypoint(leader, now, idleRetreat) then
         return false, "return_movement_owned"
     end
-    local route, reason = candidate, nil
+    local route, reason = candidate or search and search.job and search.route, nil
     if not route then route, reason = SC.ExpeditionRoute.plan(leader, scout.returnPoint, true, pause.hazard) end
     if not route then return false, reason or "no_safe_return" end
-    local entry, issue, path = SC.ExpeditionRoute.verifyReturnEntry(route, leader)
+    if search then search.route = route end
+    local entry, issue, path = SC.ExpeditionRoute.verifyReturnEntry(route, leader, search)
     if not entry then return false, issue end
     local threatLimit
     if snapshot then
@@ -6207,19 +6208,36 @@ function Expedition._pulseBlockedReturn(scout, pause, now)
         issue = issue or "hazard_clearance_unobserved"
     else
         local origin = SC.ExpeditionRoute.returnObservation(leader, snapshot, now)
-        if origin then
+        state.entrySearch, state.clearSearch = state.entrySearch or {}, state.clearSearch or {}
+        if origin and state.clearSearch.job then
+            -- The way around the danger was refused. The search through the old
+            -- danger area goes on, in case it has cleared.
+            issue = state.entryIssue
+        elseif origin then
             local resumed
-            resumed, issue = Expedition._resumeBlockedReturn(scout, pause, now, nil, snapshot, idleRetreat)
+            resumed, issue = Expedition._resumeBlockedReturn(
+                scout, pause, now, nil, snapshot, idleRetreat, state.entrySearch)
             if resumed then return true end
+            if issue == "return_entry_searching" then
+                state.nextAt = now + 25
+                return false
+            end
+            state.entryIssue = issue
         else
             issue = "return_entry_unobserved"
         end
         if origin and senses and senses.isCompleteObservation and senses.isCompleteObservation(snapshot, 1500)
             and distanceToPoint(leader, { x = pause.hazard.x, y = pause.hazard.y, z = 0 })
                 + pause.hazard.radius + 2 <= snapshot.radius then
-            local route = SC.ExpeditionRoute.plan(leader, scout.returnPoint, true)
+            local search = state.clearSearch
+            local route = search.job and search.route or SC.ExpeditionRoute.plan(leader, scout.returnPoint, true)
             if route then
-                local entry, _, path = SC.ExpeditionRoute.verifyReturnEntry(route, leader)
+                search.route = route
+                local entry, why, path = SC.ExpeditionRoute.verifyReturnEntry(route, leader, search)
+                if why == "return_entry_searching" then
+                    state.nextAt = now + 25
+                    return false
+                end
                 if entry then
                     state.clearRoute, state.clearPath = route, path
                     state.nextAt = now + 25
@@ -6228,6 +6246,7 @@ function Expedition._pulseBlockedReturn(scout, pause, now)
             end
         end
         if state.clearRoute then return false end
+        state.entrySearch, state.clearSearch = nil, nil
     end
     state.clearRoute, state.clearPath, state.cursor, state.clearSince, state.clearAt = nil, nil, nil, nil, nil
     state.failures = math.min(state.failures + 1, 4)

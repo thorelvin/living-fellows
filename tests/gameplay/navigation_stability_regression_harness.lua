@@ -578,8 +578,16 @@ end
 check(penaltyKeyCount > 0 and numericPenaltyCount > 0,
     "alternative-route penalties were populated with numeric map keys")
 check(batchCalls == slices and not insideBatch, "each resumed route releases its topology read batch")
+-- A search in one go and the bounded search share their reads the same way.
+edgeDelay, batchCalls = 0, 0
+local straight = N.findPath(square(0, 0), square(7, 0), { nodeBudget = 80 })
+check(straight and straight[#straight] == square(7, 0) and batchCalls == 1 and not insideBatch,
+    "a search in one go reads the squares once")
+local boundedJob = N.beginBoundedPathSearch(square(0, 0), square(7, 0), { nodeBudget = 80 })
+N.resumeBoundedPathSearch(boundedJob, 2)
+N.resumeBoundedPathSearch(boundedJob, 2)
+check(batchCalls == 3 and not insideBatch, "each bounded slice reads the squares once")
 SC.Topology.withReadBatch, SC.Topology.classifyEdge = savedBatch, oldClassify
-edgeDelay = 0
 local baselineReport = N.evaluateRoutes(square(0, 0), square(7, 0),
     { threats = {}, allies = {} }, { nodeBudget = 80 })
 check(routeJob.report.candidateCount == baselineReport.candidateCount

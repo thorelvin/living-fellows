@@ -773,14 +773,29 @@ function Route.loadedReturnEntry(route, actor)
     return entry, nil, source, destination
 end
 
-function Route.verifyReturnEntry(route, actor)
+-- With a search table the way is looked for in slices: "return_entry_searching"
+-- until it is known. The search starts again when the leader or the entry moves.
+function Route.verifyReturnEntry(route, actor, search)
     if not SC.Navigation or not SC.Navigation.findPath then
         return nil, "return_entry_unavailable"
     end
     local entry, issue, source, destination = Route.loadedReturnEntry(route, actor)
     if not entry then return nil, issue end
-    local path = SC.Navigation.findPath(source, destination,
-        { actor = actor, nodeBudget = 600 })
+    local path
+    if search and SC.Navigation.beginBoundedPathSearch and SC.Navigation.resumeBoundedPathSearch then
+        if not search.job or search.source ~= source or search.destination ~= destination then
+            search.source, search.destination = source, destination
+            search.job = SC.Navigation.beginBoundedPathSearch(source, destination,
+                { actor = actor, nodeBudget = 600, sliceBudgetMs = 2 })
+        end
+        local status, found = SC.Navigation.resumeBoundedPathSearch(search.job, 48)
+        if status == "pending" then
+            return nil, "return_entry_searching"
+        end
+        search.job, path = nil, found
+    else
+        path = SC.Navigation.findPath(source, destination, { actor = actor, nodeBudget = 600 })
+    end
     if path == nil or #path < 2 or #path > 40 or path[1] ~= source
         or path[#path] ~= destination then return nil, "return_entry_unreachable" end
     if not Route.withinCorridor(route, path) then return nil, "return_entry_crosses_hazard" end
