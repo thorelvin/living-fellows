@@ -162,4 +162,17 @@ check(not startedGesture and disabledGesture == "gestures_disabled"
         and actor.moves == movesBeforeDisable and #gestures._partyForTests().pending == 0,
     "the disabled gesture switch prevents a scripted sneeze from queuing and starting")
 
+do -- Chatting with each other is small talk; a talk of another kind isn't.
+    local party, prior = SC.Banter._partyForTests(), SC.Positioning
+    local pose, other = { exchangeId = "x1" }, {}
+    party.exchange = { id = "x1", first = actor, second = other }
+    SC.Positioning = { activeConversation = function() return pose end }
+    check(SC.Banter.inSmallTalk(actor) and SC.Banter.inSmallTalk(other) and not SC.Banter.inSmallTalk({}), "both in the chat")
+    pose = { action = "camp_talk" }
+    check(not SC.Banter.inSmallTalk(actor), "another talk took over")
+    party.exchange, pose = nil, { exchangeId = "x1" }
+    check(not SC.Banter.inSmallTalk(actor), "the chat is over")
+    SC.Positioning = prior
+end
+
 print("USER_COMFORT_PASS checks=" .. tostring(checks))

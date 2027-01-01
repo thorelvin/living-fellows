@@ -3651,6 +3651,7 @@ local function beginSupervisedActivity(actor, state, activity)
         return false, reason or "downtime_owner_rejected"
     end
     activity.supervisorToken = token
+    if SC.BodyLanguage then SC.BodyLanguage.begun(actor, activity) end
     local resources = {}
     if activity.object and not (definition and definition.sharedDevice) then
         resources[#resources + 1] = activity.object

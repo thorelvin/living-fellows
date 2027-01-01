@@ -100,8 +100,14 @@ local function choices(actor, commands, state, current)
     if nature == "cautious" or current - (state.dangerAt or -math.huge) < WORRIED_MS then
         add({ "ChewNails", 4 }, { "PullAtColar", 3 })
     end
+    if nature == "brave" then add({ "WipeTorso1", 2 }, { "2", 2 }) end
+    if nature == "practical" then add({ "WipeArmL", 2 }, { "WipeTorso1", 2 }) end
+    if nature == "caring" then add({ "3", 2 }, { "4", 2 }) end
     if warm(actor) then add({ "WipeBrow", 5 }, { "WipeHead", 2 }, { "WipeArmL", 1 }, { "WipeTorso1", 2 }) end
     if tired(actor) then add({ "Yawn", 2 }, { "TiredStretch", 3 }, { "BridgeNose", 3 }) end
+    if SC.BodyLanguage then
+        for _, entry in ipairs(SC.BodyLanguage.hints(actor)) do list[#list + 1] = entry end
+    end
     return list
 end
 
@@ -167,6 +173,7 @@ function Idle.update(player, list, current)
         action = "ext_gesture", ext = name, humanAnimationOnly = true,
     }) ~= true then return false, "idle_rejected" end
     dueState.last, dueState.playedAt = name, current
+    if SC.BodyLanguage then SC.BodyLanguage.started(due, name, current) end
     return true, name
 end
 

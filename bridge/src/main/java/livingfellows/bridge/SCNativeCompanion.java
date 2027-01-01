@@ -4223,6 +4223,13 @@ public final class SCNativeCompanion extends IsoPlayer {
         applyCompanionTacticalMovement();
         try {
             updateMovementRates();
+            // The game breathes hard only when endurance is low. SCBodyLanguage
+            // asks for more after a run or a fight; the pose takes the higher.
+            String asked = moving ? null : GetVariable("LFBreath");
+            if (asked != null && !asked.isEmpty()) {
+                float breath = Math.min(1.0f, Float.parseFloat(asked));
+                if (breath > Float.parseFloat(GetVariable("IdleSpeed"))) setVariable("IdleSpeed", breath);
+            }
         } catch (RuntimeException | LinkageError rateFailure) {
             // updateMovementRates -> calculateWalkSpeed -> calculateSneakLimpSpeedScale
             // reads a limp/sneak animation-variable slot that is momentarily null on

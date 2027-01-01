@@ -422,6 +422,20 @@ local changes = 0
 Dialogue.listen(function() changes = changes + 1 end)
 Dialogue.listen(function() error("a broken window") end)
 ally.actor.x = player.x + 12
+do -- Two of LF's people chatting give way to the player. Any other talk doesn't.
+    local let, chatting = 0, false
+    SC.Banter = { inSmallTalk = function(actor) return chatting and actor == ally.actor end,
+        releaseExchangeFor = function(actors) let = let + (actors[1] == ally.actor and 1 or 0)
+            if chatting then Positioning.cancelConversation(ally.actor, "conversation_interrupted") end end }
+    Positioning.beginConversation(ally.actor, player, { action = "camp_talk" })
+    check(select(2, one.dialogue.open("sc-ally", "delivery")) == "person_unavailable" and let == 0,
+        "someone in a real talk is left alone")
+    chatting = true
+    check(Dialogue.readiness("dg.a1", "sc-ally", "delivery") == nil, "small talk is no hindrance")
+    check(one.dialogue.open("sc-ally", "delivery") == true and let == 1, "and ends when the player asks")
+    Dialogue.close()
+    SC.Banter, changes = nil, 0
+end
 check(one.dialogue.open("sc-ally", "delivery") == true, "a companion 12 m away is asked over")
 check(taskOn == true and Dialogue.isOpen() and changes == 1, "the conversation task wakes and the window hears it")
 check(select(2, two.dialogue.open("sc-walker", "delivery")) == "dialogue_busy",

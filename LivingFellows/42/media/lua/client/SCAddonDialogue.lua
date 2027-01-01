@@ -295,6 +295,7 @@ local function finish(state, reason)
     session = nil
     wake(false)
     if ours(state.actor) then SC.Positioning.cancelConversation(state.actor, "addon_dialogue_closed") end
+    if reason == "player" and state.phase == "open" and SC.BodyLanguage then SC.BodyLanguage.talkEnded(state.actor) end
     changed()
     local closed = state.hooks.closed
     if closed then pcall(closed, state.id, state.name, reason) end
@@ -509,7 +510,8 @@ local function refusal(owner, id, name)
     local actor = record.actor
     if U().isDead(actor) or away(record) or select(1, U().call(player, "getVehicle")) ~= nil
         or SC.AddonStandoff and SC.AddonStandoff.holds(record)
-        or positioning.activeConversation(actor) then
+        or positioning.activeConversation(actor)
+            and not (SC.Banter and SC.Banter.inSmallTalk and SC.Banter.inSmallTalk(actor)) then
         local expedition = SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor)
         return "person_unavailable", expedition and "expedition" or nil
     end
@@ -565,6 +567,8 @@ function Dialogue.open(owner, id, name, options)
         entry = entry, values = values, rendered = rendered, bedside = patient(actor),
         definition = entry.definition, hooks = entry.hooks, phase = "approaching", view = 0 }
     session = state
+    -- Small talk between two of LF's people gives way.
+    if SC.Banter and SC.Banter.releaseExchangeFor then SC.Banter.releaseExchangeFor({ actor }) end
     -- How LF's approach or hold ends, as a close reason.
     state.onCancel = function(why)
         if session == state then

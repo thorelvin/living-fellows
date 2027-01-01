@@ -132,6 +132,7 @@ livingfellows/42/media/lua/client/scpreserverack.lua
 livingfellows/42/media/lua/client/scpreservejar.lua
 livingfellows/42/media/lua/client/scpreserve.lua
 livingfellows/42/media/lua/client/scbasework.lua
+livingfellows/42/media/lua/client/scbodylanguage.lua
 livingfellows/42/media/lua/client/scuseroptions.lua
 livingfellows/42/media/lua/client/scnames.lua
 livingfellows/42/media/lua/client/scperformance.lua
@@ -374,6 +375,7 @@ livingfellows/42/media/lua/client/scworkvoicelines.lua
 livingfellows/42/media/lua/client/scworkvoice.lua
 livingfellows/42/media/lua/client/scgestures.lua
 livingfellows/42/media/lua/client/scidle.lua
+livingfellows/42/media/lua/client/scloadwarning.lua
 livingfellows/42/media/lua/client/scbroadcastmemory.lua
 livingfellows/42/media/lua/client/scbroadcaststudio.lua
 livingfellows/42/media/lua/client/scbroadcast.lua

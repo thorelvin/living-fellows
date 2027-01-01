@@ -3829,6 +3829,15 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCNativeVisualActions.lua'),
     (Join-Path $Client 'SCIdle.lua'),
     (Join-Path $Gameplay 'idle_movements_harness.lua')) }
+@{ Name = 'body-language'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCBodyLanguage.lua'),
+    (Join-Path $Gameplay 'body_language_harness.lua')) }
+@{ Name = 'load-warning'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $ProjectRoot 'tests\ui\load_warning_fixture.lua'),
+    (Join-Path $Client 'SCLoadWarning.lua'),
+    (Join-Path $ProjectRoot 'tests\ui\load_warning_harness.lua')) }
 @{ Name = 'broadcast-studio'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBroadcastStudio.lua'),

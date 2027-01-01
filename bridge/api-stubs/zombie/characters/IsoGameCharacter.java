@@ -271,6 +271,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public void setDoShove(boolean value) {}
     public void setShoveStompAnim(boolean value) {}
     public boolean getVariableBoolean(String key) { return false; }
+    public String GetVariable(String key) { return null; }
     public boolean isPerformingAttackAnimation() { return performingAttackAnimation; }
     public void setPerformingAttackAnimation(boolean value) { performingAttackAnimation = value; }
     public boolean isPerformingShoveAnimation() { return performingShoveAnimation; }

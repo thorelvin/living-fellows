@@ -291,7 +291,9 @@ require "SCFolkVoice"
 require "SCWorkVoiceLines"
 require "SCWorkVoice"
 require "SCGestures"
+require "SCBodyLanguage"
 require "SCIdle"
+require "SCLoadWarning"
 require "SCBroadcastMemory"
 require "SCBroadcastStudio"
 require "SCBroadcast"
@@ -845,6 +847,7 @@ local function onMainMenuEnter()
     if SC.BroadcastMarla then SC.BroadcastMarla.reset() end
     if SC.BroadcastMall then SC.BroadcastMall.reset() end
     if SC.BroadcastEnding then SC.BroadcastEnding.reset() end
+    if SC.LoadWarning then SC.LoadWarning.install() end
     if SC.HandoverUI then SC.HandoverUI.installResume() end
     if SC.HandoverRescue then
         local okay,reason=SC.HandoverRescue.prepareReset()

@@ -247,7 +247,10 @@ Visual.EXT_GESTURES = { Yawn = true, TiredStretch = true, Sneeze1 = true, Sneeze
     BridgeNose = true, PullAtColar = true, ChewNails = true, WipeBrow = true,
     WipeHead = true, WipeArmL = true, WipeTorso1 = true,
     -- A hand held to the side of the head: pressing a headphone closer.
-    PainHead1 = true }
+    PainHead1 = true,
+    -- Cold, and a hand on what hurts (SCBodyLanguage ends these itself).
+    Shiver = true, PainArmL = true, PainArmR = true, PainHandL = true, PainHandR = true,
+    PainLegL = true, PainLegR = true, PainTorso = true }
 -- The stock voice for a sneeze or cough (VoiceMale/VoiceFemale + name); the
 -- Ext animations themselves carry no sound. Heard only; no world noise.
 Visual.EXT_VOICES = { Sneeze1 = "SneezeLight", Sneeze2 = "SneezeHeavy", Cough = "Cough" }

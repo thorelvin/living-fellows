@@ -1961,6 +1961,14 @@ local function releaseExchangePositions(exchange, reason)
     end
 end
 
+-- Whether this person is only chatting with another one of LF's people.
+function Banter.inSmallTalk(actor)
+    local exchange = party.exchange
+    if not exchange or actor ~= exchange.first and actor ~= exchange.second then return false end
+    local pose = SC.Positioning and SC.Positioning.activeConversation(actor)
+    return pose ~= nil and pose.exchangeId == exchange.id
+end
+
 function Banter.releaseExchangeFor(actors)
     local exchange = party.exchange
     if not exchange then return end

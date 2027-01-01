@@ -1267,6 +1267,9 @@ local function gesturesTask(current)
     if SC.Gestures ~= nil and type(SC.Gestures.update) == "function" then
         SC.Gestures.update(player(), serviceRoster(), current)
     end
+    if SC.BodyLanguage ~= nil and type(SC.BodyLanguage.update) == "function" then
+        SC.BodyLanguage.update(player(), serviceRoster(), current)
+    end
     if SC.Idle ~= nil and type(SC.Idle.update) == "function" then
         SC.Idle.update(player(), serviceRoster(), current)
     end

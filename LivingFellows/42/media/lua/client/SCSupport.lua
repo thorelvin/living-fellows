@@ -99,6 +99,14 @@ local function bridgeAdvice(status)
     return "The native bridge did not become ready. Restart once, then copy this report if the problem remains."
 end
 
+-- The same advice before a save opens (SCLoadWarning).
+function support.bridgeHelp(status)
+    if type(status) == "table" and status.editions == nil and SC.Actor.editionStatus then
+        status.editions = safeCall(SC.Actor.editionStatus, nil)
+    end
+    return bridgeAdvice(status)
+end
+
 local function redact(value)
     local text = tostring(value or "")
     text = string.gsub(text, "[A-Za-z]:[\\/][^\r\n]*", "<local-path>")
