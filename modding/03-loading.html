@@ -90,11 +90,11 @@
 <li>The save keeps your add-on data, Notebook entries, notes, named people, companion memories and story records such as a chosen start or a household. It also keeps some action records, such as spawn requests and exchange receipts.</li>
 <li>Register definitions, event listeners and tasks again when Lua loads. After <code>game.ready</code>, recreate watches, reopen conversations and restart any session-only work you still need. Old callback functions and queued events are gone.</li>
 </ul>
-<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.526-pz42.23.0/docs/api/timing.md#actions-that-take-time">what each action leaves after reload</a>.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/timing.md#actions-that-take-time">what each action leaves after reload</a>.</p>
 <h2 id="keep-callbacks-short">Keep callbacks short</h2>
 <p>A callback is a function you give the API to run later. An event listener is one kind of callback. A callback passed to a walk can run as soon as you stop the walk, before the stop call returns. An event listener runs on a later update.</p>
 <p>Use <code>lf.tasks.every</code> for small background checks. Prefer a cue such as a conversation choice over searching on a schedule. Respect the task&#x27;s time budget and return <code>&quot;pending&quot;</code> only when you have bounded work to resume. Avoid checks on every frame.</p>
-<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.526-pz42.23.0/docs/api/timing.md">Timing and recovery</a> for the order of returns, callbacks and events.</p>
+<p>See <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.527-pz42.23.0/docs/api/timing.md">Timing and recovery</a> for the order of returns, callbacks and events.</p>
 <nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="02-first-addon.html">Your first add-on in ten minutes</a></p><p><span>Next</span> <a href="04-people.html">People in a story</a></p></nav>
 </main>
 </div>
