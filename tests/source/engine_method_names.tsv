@@ -535,6 +535,7 @@ getNestBoxDirt	jar
 getNightStrength	jar
 getNonAttachedHair	jar
 getNorth	jar
+getNumChasingZombies	jar
 getNumPartsBitten	jar
 getNumPartsBleeding	jar
 getNumPartsScratched	jar
