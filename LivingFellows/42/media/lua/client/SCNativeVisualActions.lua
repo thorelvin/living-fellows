@@ -246,6 +246,8 @@ Visual.EXT_GESTURES = { Yawn = true, TiredStretch = true, Sneeze1 = true, Sneeze
     ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true, ShiftWeight = true,
     BridgeNose = true, PullAtColar = true, ChewNails = true, WipeBrow = true,
     WipeHead = true, WipeArmL = true, WipeTorso1 = true,
+    -- The head turns to the side and stays free to follow someone (SCGaze).
+    LFLook = true,
     -- A hand held to the side of the head: pressing a headphone closer.
     PainHead1 = true,
     -- Cold, and a hand on what hurts (SCBodyLanguage ends these itself).
@@ -256,10 +258,13 @@ Visual.EXT_GESTURES = { Yawn = true, TiredStretch = true, Sneeze1 = true, Sneeze
 Visual.EXT_VOICES = { Sneeze1 = "SneezeLight", Sneeze2 = "SneezeHeavy", Cough = "Cough" }
 
 local extSince = setmetatable({}, { __mode = "k" })
+local extName = setmetatable({}, { __mode = "k" })
 
 function Visual.extGesture(actor, intent, provider)
     local name = intent.ext
     if Visual.EXT_GESTURES[name] ~= true then return false, "unsupported ext gesture" end
+    -- One at a time: the next movement waits until the head is back.
+    if Visual.extPlaying(actor) == "LFLook" then return false, "looking_at_someone" end
     local handled, reason = context.useProvider(provider, "ext", actor, name, intent)
     if handled ~= nil then return handled, reason end
     if not provider.directNative then return false, reason end
@@ -269,8 +274,15 @@ function Visual.extGesture(actor, intent, provider)
     if not reported then return false, reportFailure end
     local voice = Visual.EXT_VOICES[name]
     if voice ~= nil then invoke(actor, "playerVoiceSound", voice) end
-    extSince[actor] = context.nowMs()
+    extSince[actor], extName[actor] = context.nowMs(), name
     return true, "ext_gesture_started"
+end
+
+-- The movement that plays now, or nil. The game does not say when one is over,
+-- so this counts on the longest of them.
+function Visual.extPlaying(actor)
+    local since = extSince[actor]
+    return since ~= nil and context.nowMs() - since <= 8000 and extName[actor] or nil
 end
 
 -- Someone who has to go must not finish a stretch first. The graph holds the

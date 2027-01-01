@@ -189,5 +189,8 @@ check(not visual.endExtGesture(body) and #told == 2, "and only once")
 visual.extGesture(body, { ext = "WipeBrow" }, { directNative = true })
 now = 30000
 check(not visual.endExtGesture(body) and #told == 3, "a movement long over needs no ending")
+visual.extGesture(body, { ext = "LFLook" }, { directNative = true })
+check(visual.extPlaying(body) == "LFLook" and not visual.extGesture(body, { ext = "Yawn" }, { directNative = true }), "no yawn while the head follows someone")
+visual.endExtGesture(body) check(visual.extPlaying(body) == nil and visual.extGesture(body, { ext = "Yawn" }, { directNative = true }), "afterwards it may")
 
 print("IDLE_MOVEMENTS_PASS checks=" .. checks)

@@ -3833,6 +3833,10 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBodyLanguage.lua'),
     (Join-Path $Gameplay 'body_language_harness.lua')) }
+@{ Name = 'gaze'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCGaze.lua'),
+    (Join-Path $Gameplay 'gaze_harness.lua')) }
 @{ Name = 'load-warning'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $ProjectRoot 'tests\ui\load_warning_fixture.lua'),

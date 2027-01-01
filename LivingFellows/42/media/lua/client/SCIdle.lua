@@ -210,6 +210,9 @@ function Idle.place(square, working)
     return score, lookX and { x = x + 0.5 + lookX * 3, y = y + 0.5 + lookY * 3, z = z or 0 } or nil
 end
 
+-- No danger around this person.
+function Idle.isCalm(record) return calm(record) end
+
 -- Whether someone's body is free for a small movement right now.
 function Idle.isFree(actor, player) return free(actor, commandsOf(actor), player) end
 

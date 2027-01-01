@@ -375,6 +375,7 @@ livingfellows/42/media/lua/client/scworkvoicelines.lua
 livingfellows/42/media/lua/client/scworkvoice.lua
 livingfellows/42/media/lua/client/scgestures.lua
 livingfellows/42/media/lua/client/scidle.lua
+livingfellows/42/media/lua/client/scgaze.lua
 livingfellows/42/media/lua/client/scloadwarning.lua
 livingfellows/42/media/lua/client/scbroadcastmemory.lua
 livingfellows/42/media/lua/client/scbroadcaststudio.lua
