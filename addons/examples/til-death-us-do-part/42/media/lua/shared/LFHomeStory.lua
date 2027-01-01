@@ -1,20 +1,32 @@
 -- SPDX-License-Identifier: MIT
 -- Example 1. All story state belongs to this add-on and this world.
+-- The longest example: a story with its own start, house and people. Read The
+-- Courier and The Turnoff first. They show the same ideas in less code.
+-- How it works: the player picks the story before the game begins. accept()
+-- starts it. After that, update() looks at the house every 1.5 seconds and
+-- "story" remembers what has happened.
 local API = require "LivingFellowsAPI"
 if not API or not API.supports("1.0") then return end
 local TITLE, OWNER = "Til Death Us Do Part", "example.tildeath"
 local lf = assert(API.addon { id = OWNER, name = TITLE, version = "1.0.0", api = "1.0" })
+-- This function came later than the first API. Ask for the function itself and
+-- tell the player what is needed.
 if not lf.places.trackZone then print(TITLE .. " needs Living Fellows 0.27.510 or later.") return end
 
+-- One real house on the map. To move the story, change all of these and the
+-- building and room further down.
 local HOME = { x1 = 10744, y1 = 9407, x2 = 10753, y2 = 9416 }
 local STOVE = { x = 10746, y = 9410, z = 0 }
 local WEST = { x = 10744, y = 9413, z = 0 }
 local SOUTH = { x = 10750, y = 9414, z = 0 }
 local PORCH = { x = 10743, y = 9413, z = 0 }
 local HALF_HOUR = 0.5
+-- "story" is saved. The line below it is for this session only.
 local story = assert(lf.save.data { started = false, attempts = 0 })
 local ready, active, armed, watch, lastNote
 
+-- Small helpers. Each gives nothing when the answer isn't known, and every
+-- caller must be ready for that.
 local function now()
     local clock = getGameTime and getGameTime()
     return clock and clock:getWorldAgeHours()
@@ -47,6 +59,7 @@ local function clearOutside(p)
         and t.onFire == false and t.burntOut == false
 end
 
+-- Is the player carrying Kate or holding her up right now?
 local function linked(rescue)
     return rescue and (rescue.state == "carry" or rescue.state == "help_walk")
 end
@@ -84,6 +97,7 @@ local function quietBedroom()
     end
 end
 
+-- The player's choice. Runs once, when the story begins.
 local function accept()
     if story.started then return end
     story.started, story.since = true, now()
@@ -93,6 +107,8 @@ local function accept()
     quietBedroom()
 end
 
+-- The story start: its name in the list, the place, the clothes and who is
+-- there. Living Fellows brings everyone in and reports with scenario.started.
 assert(lf.scenarios.define {
     name = "home", label = TITLE,
     description = "You play Bob Smith. Your wife Kate Smith broke her leg. Someone is trying the door.",
@@ -107,6 +123,7 @@ assert(lf.scenarios.define {
         clothes = { "Base.Shirt_Denim", "Base.Trousers_Black", "Base.Shoes_Black" },
     },
     people = { {
+        -- Kate starts in bed with a broken right leg.
         key = "kate", fracture = "right", relationship = "family",
         bed = { x = 10746, y = 9412, z = 1 },
         identity = { forename = "Kate", surname = "Smith", gender = "female" },
@@ -127,6 +144,7 @@ local function care(kate)
     if c.lastMeal and c.lastMeal.hungerRelief > 0 then story.ate = true end
 end
 
+-- One word for what the kitchen is like now, or nothing when it can't be seen.
 local function kitchen()
     local tile = lf.places.inspect(STOVE)
     if not tile or not tile.loaded or tile.room ~= "kitchen" then return end
@@ -142,6 +160,7 @@ local function kitchen()
     if oven.active == false then return "off" end
 end
 
+-- Say it once for each change, and only when the player stands close.
 local function observeKitchen(player)
     if not near(player, STOVE, 3) then return end
     local changed = kitchen()
@@ -197,16 +216,19 @@ end
 local function refuseRecruitment() return false end
 assert(lf.people.setCanRecruit("bobby", refuseRecruitment))
 
+-- The first ending wins. Everything else can call this safely.
 local function finish(result, reason)
     if story.outcome then return end
     story.outcome, story.reason = result, reason
 end
 
+-- Ask how the demand went. Needed after a load, when nobody tells us.
 local function readDemand()
     local outcome, reason = lf.people.standoffStatus(story.demand)
     if outcome and outcome ~= "pending" then finish(outcome, reason) end
 end
 
+-- "open", "closed", or nothing when the door isn't loaded.
 local function door(point, side)
     local d = lf.places.door(point, side)
     if not d or not d.loaded or not d.present then return end
@@ -214,12 +236,15 @@ local function door(point, side)
     if d.open and d.barricaded == false and d.passageBlocked == false then return "open" end
 end
 
+-- Can the player see that square?
 local function visible(p)
     local cell = getCell and getCell()
     local spot = cell and cell:getGridSquare(p.x, p.y, p.z)
     return spot and spot:isCanSee(getPlayer():getPlayerNum()) == true
 end
 
+-- Three tries to bring Bobby to the porch, and only when it is free and the
+-- player is close enough to notice.
 local function arrive(hour, player)
     if story.attempts >= 3 then finish("passed") return end
     if not near(player, PORCH, 18) or hour < (story.retryAt or 0) or not clearOutside(PORCH) then return end
@@ -258,6 +283,8 @@ local function tap()
     end
 end
 
+-- The game first asks if the menu would have anything in it. Answer that, and
+-- add nothing yet.
 local function doorstep(index, menu, objects, test)
     if index ~= 0 or not canTap() then return end
     if test then return ISWorldObjectContextMenu.setTest() end
@@ -267,6 +294,8 @@ if Events and Events.OnFillWorldObjectContextMenu then
     Events.OnFillWorldObjectContextMenu.Add(doorstep)
 end
 
+-- The visit, one step at a time: wait for the hour, bring him in, let him
+-- knock, let him speak, then make the demand. Each step checks the one before.
 local function visitor(hour, player, patient, rescue)
     if story.outcome then return end
     if story.demand then readDemand() return end
@@ -275,6 +304,7 @@ local function visitor(hour, player, patient, rescue)
         return
     end
     if not story.due then return end
+    -- Two hours without a visit: let it go.
     if hour >= story.due + 2 then finish("passed") return end
     if not patient or not rescue then return end
     if linked(rescue) or player.z ~= 0 or not inBox(patient) then return end
@@ -297,6 +327,7 @@ local function visitor(hour, player, patient, rescue)
     if not clearOutside(at) then return end
     story.bobby = bobby
     local west, south = door(WEST, "west"), door(SOUTH, "south")
+    -- He knocks once. What the player and Kate notice depends on where they are.
     if not story.knock then
         story.knock = hour
         if near(player, PORCH, 7) then
@@ -317,9 +348,11 @@ local function visitor(hour, player, patient, rescue)
         end
         return
     end
+    -- They must stand face to face before he speaks.
     if not near(player, at, 5) or not visible(at) or hour < (story.nextAsk or 0) then return end
     -- Outside, meet on the same side of the house. Inside, stand by the open west doorway.
     if outside and player.x >= WEST.x or not outside and not near(player, WEST, 2) then return end
+    -- Words first. The demand comes a game minute later.
     if not story.warning then
         story.nextAsk = hour + 1/60
         if lf.people.say(bobby, "My boy cut his hand. One clean bandage. Don't make me use this hammer.") then
@@ -328,11 +361,13 @@ local function visitor(hour, player, patient, rescue)
         return
     end
     story.nextAsk = hour + 0.05
+    -- Living Fellows runs the demand: pay, refuse, flee or fight.
     story.demand = lf.people.standoff({ bobby }, {
         take = { { type = "Base.Bandage", count = 1 } }, seconds = 40, after = "leave",
     })
 end
 
+-- One notebook line for each ending.
 local endings = {
     paid = "I gave him a clean bandage. He said it was for his boy.",
     refused = "I refused. Find cover and check on Kate.",
@@ -343,6 +378,7 @@ local endings = {
     held = "We kept the doors shut. Check the yard before going out.",
     passed = "The house is quiet for now. We can choose our own time to leave.",
 }
+-- Writes the notebook from the saved story, and only when the text changed.
 local function notebook()
     local text
     if story.loss == "died" then text = "Kate died. I keep waiting to hear those two taps."
@@ -388,6 +424,7 @@ local function line(kate)
     return "You shut the door, didn't you? I heard the handle turn while you were up here."
 end
 
+-- What she says about her leg depends on how it really is.
 local function leg(kate)
     if kate.injury and kate.injury.mobility == "assisted" then
         return "That splint holds. Lend me your shoulder here. You'll have to carry me downstairs."
@@ -402,6 +439,7 @@ local function leg(kate)
     return "Take a look at it first. Tell me what you see."
 end
 
+-- Every choice asks this first, so no other companion gets Kate's lines.
 local function ourPartner(id)
     return active and not story.loss and story.kate == id and lf.people.find("kate") == id
 end
@@ -412,6 +450,7 @@ local function agree(id)
     return true
 end
 
+-- {greeting} and {leg} are filled in when the conversation opens.
 assert(lf.dialogue.define {
     name = "coffee", start = "bedside",
     nodes = {
@@ -455,6 +494,7 @@ assert(lf.dialogue.define {
     },
 })
 
+-- Opens the conversation, and then marks what has been said.
 assert(lf.interactions.define {
     name = "bedside", label = "Check in with Kate", available = ourPartner,
     run = function(id)
@@ -509,12 +549,15 @@ local function greet(id, hour, player, patient)
     end
 end
 
+-- Runs every 1.5 seconds. First it makes sure everyone is here, then it looks
+-- at the house, the visitor and the notebook, in that order.
 local function update()
     if not ready or not active then return end
     local hour, player = now(), position()
     if not hour or not player then return end
     local id, fate = lf.people.find("kate")
     if fate == "left" or fate == "died" then story.loss = fate end
+    -- Kate is gone. Finish what was under way and stop.
     if story.loss then
         if story.demand and not story.outcome then readDemand() end
         if not story.demand then finish(story.loss) end
@@ -536,19 +579,23 @@ local function update()
         observeKitchen(player)
     end
     if not linked(rescue) then greet(id, hour, player, patient) end
+    -- Kate keeps the signal as a memory of her own. Four tries, then let it be.
     if story.signal and not story.remembered and (story.memoryTries or 0) < 4 then
         story.memoryTries = (story.memoryTries or 0) + 1
         story.remembered = lf.companions.remember(id, "Two taps meant the coffee was ready. Now they mean you're home.") == true
     end
+    -- The timer may have run out while the game was loading. The clock decides.
     if not story.due and hour >= story.since + HALF_HOUR then
         local _, why = lf.timers.get("visitor")
         if not story.timer or why == "timer_not_found" then story.due = hour end
     end
     visitor(hour, player, patient, rescue)
+    -- The story has ended, so the watches around the house can stop.
     if story.outcome then
         if watch then lf.places.unwatch(watch) watch = nil end
         if armed and lf.places.stopZone("home") then armed = nil end
     end
+    -- Bobby came, but it never came to a demand. Ask him to go.
     if story.outcome and not story.demand and not story.sentAway and (story.request or story.bobby)
         and hour < (story.due or story.since) + 3 and hour >= (story.leaveAt or 0) then
         story.leaveAt = hour + 0.05
@@ -558,12 +605,14 @@ local function update()
     notebook()
 end
 
+-- Go on only if this world was started with this story.
 assert(lf.events.on("game.ready", function()
     ready, watch, armed, lastNote = true, nil, nil, nil
     local name, answer = lf.scenarios.current()
     active = name == "home" and answer == "chosen" and story.started == true
     if active then arm() end
 end))
+-- Tells who really arrived. Never assume it: look at the outcome.
 assert(lf.events.on("scenario.started", function(event)
     if event.name ~= "home" or not story.started then return end
     for _, row in ipairs(event.people) do
@@ -579,6 +628,7 @@ assert(lf.events.on("scenario.started", function(event)
         end
     end
 end))
+-- Half an hour has passed. From now on somebody may come to the door.
 assert(lf.events.on("timer.finished", function(event)
     if active and event.name == "visitor" and not story.due then story.due = now() end
 end))

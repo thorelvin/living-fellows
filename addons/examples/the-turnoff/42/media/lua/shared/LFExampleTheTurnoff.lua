@@ -1,4 +1,9 @@
 -- SPDX-License-Identifier: MIT
+-- The Turnoff. Nora walks in, tells her story and asks you to walk with her.
+-- In the end you choose: stay together, or let her go on alone. Shows a scene
+-- with several lines, a walk together, and a story that survives any reload.
+-- How it works: story.stage says where we are. Every 2.5 seconds advance()
+-- looks at the stage and does one small thing. Nothing depends on one event.
 local API = require "LivingFellowsAPI"
 if not API or not API.supports("1.0") then return end
 
@@ -6,15 +11,22 @@ local lf = assert(API.addon {
     id = "example.turnoff", name = "The Turnoff", version = "1.0.0", api = "1.0",
 })
 local NORA, QUEST, RADIUS = "nora", "turnoff", 4
+-- Saved with the world. The stages, in order: waiting, approaching,
+-- introduction, invitation, preparing, escorting, deciding, then joining or
+-- leaving. It ends with together, apart or lost.
 local story = assert(lf.save.data { stage = "waiting", nextBeat = 1, attempts = 0 })
 local ready, noteDirty = false, true
+-- These belong to this session only. They are made again after a load.
 local scene, watch
+-- The opening. "who" speaks, "think" is the player's thought, and "wait" is a
+-- pause in seconds.
 local introduction = {
     { who = NORA, say = "My brother said he'd wait at the turnoff. That's where I was headed.", wait = 3 },
     { think = "She keeps looking past me, back the way I came.", wait = 3 },
     { who = NORA, say = "Walk back there with me? I don't much like that road on my own." },
 }
 
+-- Always change the stage here, so the notebook is written again too.
 local function setStage(stage)
     story.stage, noteDirty = stage, true
 end
@@ -23,14 +35,17 @@ local function ended()
     return story.stage == "together" or story.stage == "apart" or story.stage == "lost"
 end
 
+-- She can only join after the player chose to stay together.
 local function canRecruit(context)
     return ready and story.stage == "joining" and context.person == lf.people.find(NORA)
 end
 
 
+-- Writes the notebook from the saved story, and only when something changed.
 local function updateNotebook()
     if not noteDirty or not story.heard then return end
     local entry = lf.quests.get(QUEST)
+    -- A finished entry stays as it is.
     if entry and entry.state ~= "open" then
         noteDirty = false
         return
@@ -62,6 +77,8 @@ local function updateNotebook()
     end
 end
 
+-- Four tries, half an hour apart. The position is remembered: it becomes the
+-- turnoff she talks about.
 local function startArrival(hour)
     if story.attempts >= 4 or hour < (story.retryAt or 0) then return end
     local player = getPlayer()
@@ -98,6 +115,7 @@ local function readScene()
     end
 end
 
+-- "from" carries on where an interrupted scene stopped.
 local function hearNora(id)
     if story.stage ~= "introduction" or scene or id ~= lf.people.find(NORA) then return end
     scene = lf.people.playScene { people = { [NORA] = id }, beats = introduction, from = story.nextBeat }
@@ -108,6 +126,7 @@ local function markVisit()
     story.visited, noteDirty = true, true
 end
 
+-- Watch the place only while it matters, and take the watch away afterwards.
 local function watchTurnoff()
     if story.heard and not ended() and not story.visited then
         if not watch then
@@ -120,6 +139,7 @@ local function watchTurnoff()
     end
 end
 
+-- The walk is over. This is the one place that decides what it meant.
 local function settleEscort(id, outcome)
     story.escort = nil
     if outcome == "arrived" then
@@ -150,6 +170,8 @@ local function readEscort(id)
     settleEscort(id, outcome)
 end
 
+-- A tidy end when the story can't go on: stop the scene, stop the walk and let
+-- her leave.
 local function closeUnfinished(id)
     setStage("lost")
     if scene then
@@ -163,9 +185,11 @@ local function closeUnfinished(id)
     if id and not story.departureRequested then lf.people.leave(id) end
 end
 
+-- The heart of the story: one look, one step.
 local function advance(hour)
     if ended() then return end
     local id, fate = lf.people.find(NORA)
+    -- She is gone. If she left because we agreed on it, that is an ending too.
     if fate then
         if fate == "left" and story.stage == "leaving" and story.departureRequested then
             setStage("apart")
@@ -175,6 +199,7 @@ local function advance(hour)
         return
     end
 
+    -- A day is the limit. An open story with no end would stay in the save forever.
     local expired = hour >= story.deadline
     if story.stage == "joining" and id and lf.companions.get(id) then
         if lf.companions.remember(id, "You walked back to the turnoff with me when I needed to look.") or expired then
@@ -192,6 +217,7 @@ local function advance(hour)
         if id and lf.people.get(id) then
             setStage("introduction")
         else
+            -- Two of these reasons mean "don't know". Only a certain failure counts.
             local status, reason = lf.people.spawnStatus(story.request)
             if status == "failed" and reason ~= "spawn_not_found" and reason ~= "api_unavailable" then
                 story.request = nil
@@ -224,6 +250,8 @@ local function checkStory()
     updateNotebook()
 end
 
+-- Two small helpers for the conversations: is it this stage, and go from one
+-- stage to the next. choose checks again when the player clicks.
 local function stageIs(stage)
     return function(id) return ready and story.stage == stage and id == lf.people.find(NORA) end
 end
@@ -237,8 +265,10 @@ local function choose(from, to)
     end
 end
 
+-- Functions aren't saved. Connect the rule again each time the game loads.
 assert(lf.people.setCanRecruit(NORA, canRecruit))
 assert(lf.dialogue.define {
+    -- Before the walk.
     name = "turnoff", start = "talk",
     nodes = {
         talk = {
@@ -252,6 +282,7 @@ assert(lf.dialogue.define {
     },
 })
 assert(lf.dialogue.define {
+    -- At the turnoff.
     name = "decision", start = "talk",
     nodes = {
         talk = {
@@ -289,6 +320,7 @@ assert(lf.interactions.define {
     end,
 })
 
+-- Forget the last session and look at the saved story at once.
 assert(lf.events.on("game.ready", function()
     ready, noteDirty = true, true
     scene, watch = nil, nil

@@ -1,7 +1,12 @@
 -- SPDX-License-Identifier: MIT
+-- Put up a notice and a carpenter walks in, works for three days and leaves. Pay
+-- her in canned food and she stays another day. Shows how to bring a person in,
+-- wait for them safely, and follow an agreement across saves.
 local API = require "LivingFellowsAPI"
 if not API or not API.supports("1.0") then return end
 
+-- "key" is your own name for this person. With it you find the same Nora again
+-- after any load, whatever ID she has.
 local owner, key = "example.hired-hand", "nora_pike"
 local lf, reason = API.addon { id = owner, name = "Hired Hand", version = "1.0.0", api = "1.0" }
 if not lf then
@@ -9,6 +14,7 @@ if not lf then
     return
 end
 
+-- Three topics that only this story uses. Nobody says them by chance.
 local arrival = assert(lf.voice.define("arrival", { common = {
     "I can give you three days. Show me what needs doing.",
 } }))
@@ -21,9 +27,13 @@ local departure = assert(lf.voice.define("departure", { common = {
 
 local noticeType = "LFExampleHiredHand.HiringNotice"
 local cannedFood = { "Base.TinnedBeans", "Base.TinnedSoup", "Base.CannedCarrots2", "Base.CannedCorn", "Base.CannedPeas" }
+-- All times are in game hours, so they follow the player's day length.
 local waitHours, contractHours, extensionHours = 3, 72, 24
+-- The whole agreement. It is empty, waiting (due), asked for (request) or
+-- running (id and ends). Every function below looks here first.
 local contract = {}
 
+-- Saved numbers can be missing or broken. Never trust them blindly.
 local function finite(value)
     return type(value) == "number" and value >= 0 and value < math.huge
 end
@@ -39,6 +49,7 @@ local function player()
     if character and not character:isDead() then return character end
 end
 
+-- Remove, then look again. Only a real removal counts as payment.
 local function removeOne(item)
     local container = item and item:getContainer()
     if not container or not container:contains(item) then return false end
@@ -51,6 +62,7 @@ local function near(character, location, radius)
         and (location.x - character:getX())^2 + (location.y - character:getY())^2 <= radius^2
 end
 
+-- Is this really our Nora, alive and still with us? IDs alone aren't enough.
 local function worker(id)
     if id == nil or id ~= lf.people.find(key) then return nil end
     local person = lf.people.get(id)
@@ -58,6 +70,8 @@ local function worker(id)
         and person.alive and person.recruited then return person end
 end
 
+-- Used twice: to show the choice and again when it is clicked. The player may
+-- have walked away or eaten the food between the two.
 local function canPay(id)
     local now = gameHour()
     if id ~= contract.id or not now or not contract.ends or contract.ends <= now
@@ -71,12 +85,14 @@ local function canPay(id)
     end
 end
 
+-- The choice only shows for Nora, close by, while you carry a listed can.
 assert(lf.interactions.define {
     name = "pay_another_day",
     label = "Pay another day",
     available = function(id) return canPay(id) ~= nil end,
     run = function(id)
         local item = canPay(id)
+        -- Take the payment first, then give the extra day.
         if item and removeOne(item) then
             contract.ends = contract.ends + extensionHours
             lf.voice.say(id, payment)
@@ -84,6 +100,8 @@ assert(lf.interactions.define {
     end,
 })
 
+-- Three places can find out that she arrived. The first one starts the contract
+-- and the others find it done.
 local function completeArrival(id, now)
     if not contract.id and now then
         local person = worker(id)
@@ -93,6 +111,8 @@ local function completeArrival(id, now)
     end
 end
 
+-- Spawning takes time. This event gives the answer. It can also be missed, for
+-- example by a load in between, so update() below asks again.
 assert(lf.events.on("spawn.finished", function(event)
     if event.source ~= owner or event.key ~= key or event.request ~= contract.request then return end
     if event.outcome == "spawned" then
@@ -104,18 +124,22 @@ local function clearFor(id)
     if id == contract.id then contract = {} end
 end
 
+-- If she leaves or dies, the agreement is over and a new notice can go up.
 assert(lf.events.on("companion.left", function(event) clearFor(event.companion) end))
 assert(lf.events.on("companion.died", function(event) clearFor(event.companion) end))
 
+-- Runs every ten seconds and moves the agreement one step at a time.
 local function update()
     local now = gameHour()
     if not now or not lf.isActive() then return end
     local expected, fate = lf.people.find(key)
     if contract.id then
+        -- find gives nothing but a fate when the person is gone for good.
         if not expected and fate then contract = {}; return end
         if contract.departing then return end
         if contract.ends <= now then
             local id = contract.id
+            -- say can be refused when she is busy. Then it is tried on the next round.
             if not contract.farewell then contract.farewell = lf.voice.say(id, departure) == true end
             contract.departing = lf.companions.sendAway(id, "End of contract") == true
         elseif not contract.greeted and near(player(), worker(contract.id), 6) then
@@ -128,15 +152,19 @@ local function update()
         return
     end
     if contract.request then
+        -- The safety net for a missed event: ask how the request went.
         local state, id = lf.people.spawnStatus(contract.request)
         if state == "spawned" then
             completeArrival(id, now)
         elseif state == "failed" and not expected then
+            -- It failed for certain. Try again in an hour.
             contract.request, contract.due = nil, now + 1
         end
         return
     end
+    -- Wait for the hour, and for a player near the place where the notice went up.
     if expected or not contract.due or now < contract.due or not near(player(), contract.at, 30) then return end
+    -- "walk_in" lets her come on foot from out of sight.
     local request = lf.people.spawn {
         key = key,
         how = "walk_in",
@@ -146,9 +174,11 @@ local function update()
             background = "carpenter", personality = "practical" },
         weapon = { type = "Base.Hammer" },
     }
+    -- Keep the request number. Without it a load could bring two Noras.
     if request then contract.request = request else contract.due = now + 1 end
 end
 
+-- One notice at a time.
 local function canPost()
     return lf.isActive() and not contract.due and not contract.id and not contract.request and not lf.people.find(key)
 end
@@ -161,12 +191,14 @@ local function post(item)
 end
 
 Events.OnFillInventoryObjectContextMenu.Add(function(playerIndex, context, items)
+    -- Only the first local player can hire.
     if playerIndex ~= 0 or not canPost() then return end
     local character = player()
     if not character then return end
     local inventory = character:getInventory()
     for _, entry in ipairs(items) do
         local item = entry
+        -- The game sends either an item or a stack of items. Handle both.
         if type(entry) == "table" and type(entry.items) == "table" then item = entry.items[1] end
         if item and item:getFullType() == noticeType and inventory:containsRecursive(item) then
             context:addOption("Post hiring notice", item, post)
@@ -177,6 +209,7 @@ end)
 
 assert(lf.tasks.every { name = "contract", intervalMs = 10000, lane = "background", run = update })
 
+-- Plain values only. The position is a table inside the table, so depth is 2.
 assert(lf.save.section {
     depth = 2,
     entries = 12,
@@ -184,6 +217,7 @@ assert(lf.save.section {
     restore = function(data)
         contract = {}
         if type(data) ~= "table" then return end
+        -- Rebuild the agreement field by field. Anything odd is left out.
         if type(data.id) == "string" and finite(data.ends) then
             contract = { id = data.id, ends = data.ends, greeted = data.greeted == true,
                 farewell = data.farewell == true, departing = data.departing == true }

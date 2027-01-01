@@ -4,6 +4,8 @@
 local API = require "LivingFellowsAPI"
 if not API or not API.supports("1.0") then return end
 
+-- To make your own: change the id, the names and the places. Find a position by
+-- standing there in debug mode and reading x, y and z.
 local lf, reason = API.addon {
     id = "example.old-friends",
     name = "Old Friends",
@@ -25,9 +27,13 @@ assert(lf.folk.define {
     },
     skills = { Woodwork = 5, Axe = 3 },
     appearance = { outfit = "ConstructionWorker" },
+    -- His home on the map. He turns up there, out of sight, when you come near.
+    -- "radius" is how far the home reaches, in metres.
     where = { at = { x = 11019, y = 9421, z = 0 }, radius = 20 },
     moves = "post",
     lines = { greet = { "Lowell Embry. I built half the porches on this road. Mind the second step." } },
+    -- Always true: he says yes to anyone. Leave canRecruit out for someone who
+    -- should never join.
     canRecruit = function() return true end,
 })
 
@@ -51,11 +57,14 @@ assert(lf.folk.define {
             name = "supplies",
             label = "Give Beverly two bandages",
             available = function(story)
+                -- The choice only shows when the player carries both bandages and hasn't given
+                -- them yet.
                 local player = getPlayer()
                 return story.stage ~= "supplied" and player ~= nil
                     and player:getInventory():getItemCountRecurse("Base.Bandage") >= BANDAGES
             end,
             run = function()
+                -- One answer does it all: what she says, the new stage and what she takes.
                 return { say = "thanks", stage = "supplied", ask = { "Base.Bandage", "Base.Bandage" } }
             end,
         },
@@ -73,6 +82,7 @@ assert(lf.folk.define {
     moves = "post",
     lines = { greet = { "Roy Mattingly. You haven't run into a carpenter named Lowell, have you? Down in Muldraugh?" } },
     canRecruit = function()
+        -- Ask about another person by the short name. nil until the world knows him.
         local lowell = lf.folk.get("lowell")
         return lowell ~= nil and lowell.met == true
     end,

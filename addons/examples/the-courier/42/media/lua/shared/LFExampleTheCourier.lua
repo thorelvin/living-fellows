@@ -16,8 +16,11 @@ if not lf then
     return
 end
 
+-- Your own name for him. It finds the same person after every load.
 local JACK = "jack"
 
+-- A letter that can lie on the ground or be carried. The text between [[ and
+-- ]] may run over several lines.
 assert(lf.notes.define {
     name = "brother",
     title = "Note for Jack",
@@ -142,6 +145,7 @@ end
 
 -- He walks to the place, looks around for a moment and stays there. Refused
 -- while the place is too far away to be loaded, or while he is busy.
+-- To change the errand, change the points and what happens on "arrived".
 local function checkPlace(id)
     local place = story.place
     story.stage = "checking"
@@ -173,6 +177,7 @@ local function checkPlace(id)
     return true
 end
 
+-- The end of the story. Finish the notebook entry after the last update.
 local function writeNote()
     story.stage = "done"
     note()
@@ -180,8 +185,12 @@ local function writeNote()
     return true
 end
 
+-- Makes a small test for one stage. Keeps the conversation below easy to read.
 local function at(stage) return function() return story.stage == stage end end
 
+-- The whole conversation. Each node is what Jack says and what can be answered.
+-- "next" goes to another node and "close" ends it. A choice whose "available"
+-- says no isn't shown, so the same start works for the whole story.
 assert(lf.dialogue.define {
     name = "delivery",
     start = "talk",
@@ -218,6 +227,7 @@ assert(lf.dialogue.define {
     },
 })
 
+-- The choice in Jack's own menu that opens the conversation.
 assert(lf.interactions.define {
     name = "delivery",
     label = "Ask Jack about the delivery",

@@ -1,11 +1,17 @@
 -- SPDX-License-Identifier: MIT
+-- Mark two corners and companions leave the zombies in between alone. Now and
+-- then one zombie in a work jacket is wanted first. Shows target marks, and how
+-- to go through many zombies without slowing the game down.
 local API = require "LivingFellowsAPI"
 if not API or not API.supports("1.0") then return end
 local lf = API.addon { id = "example.zombie-pen", name = "Zombie Pen", version = "1.0.0", api = "1.0" }
 if not lf then return end
 
 local stakesType = "LFExampleZombiePen.StockyardStakes"
+-- A mark is a value on the zombie itself. Use your own prefix, or another mod
+-- may use the same name.
 local ignoreKey, priorityKey = "LFExampleZombiePen.ignore", "LFExampleZombiePen.priority"
+-- Living Fellows reads the marks. You only put them on and take them off.
 assert(lf.targets.define { name = "inside_pen", modDataKey = ignoreKey, rule = "ignore" })
 assert(lf.targets.define { name = "wanted", modDataKey = priorityKey, rule = "priority" })
 local warning = assert(lf.voice.define("wanted", { common = {
@@ -16,6 +22,7 @@ local pen, corner, nextBounty
 local bounty, bountyEnds
 local cursor, scanned, needsCleanup = 0, 0, true
 local everMarked, cleanChunkX, cleanChunkY, cleanFloor = false
+-- Look at 48 zombies each time, never all of them at once.
 local batchSize, maxSide = 48, 24
 
 local function worldHour()
@@ -27,6 +34,7 @@ local function validCoordinate(value)
     return type(value) == "number" and math.abs(value) <= 1000000 and value % 1 == 0
 end
 
+-- Used for loading: three whole numbers, or nothing.
 local function position(value)
     if type(value) == "table" and validCoordinate(value.x) and validCoordinate(value.y)
         and validCoordinate(value.z) then
@@ -34,6 +42,7 @@ local function position(value)
     end
 end
 
+-- Two corners in any order, on the same floor, at most 24 squares a side.
 local function rectangle(first, last)
     if not first or not last or first.z ~= last.z then return end
     local x1, x2 = math.min(first.x, last.x), math.max(first.x, last.x)
@@ -43,6 +52,7 @@ local function rectangle(first, last)
     end
 end
 
+-- Something changed, so start the round from the beginning.
 local function resetScan()
     bounty, bountyEnds = nil, nil
     cursor, scanned, needsCleanup = 0, 0, true
@@ -59,6 +69,7 @@ local function markCorner(player, item)
     local square = player:getSquare()
     if not square then return end
     local here = { x = square:getX(), y = square:getY(), z = square:getZ() }
+    -- First corner. A second click on the same square removes the pen.
     if not corner or corner.z ~= here.z then
         corner = here
     elseif corner.x == here.x and corner.y == here.y then
@@ -77,6 +88,7 @@ local function markCorner(player, item)
     end
 end
 
+-- Adds the choice to the stakes in the player's own inventory.
 if Events.OnFillInventoryObjectContextMenu then
     Events.OnFillInventoryObjectContextMenu.Add(function(playerIndex, context, items)
         if not lf.isActive() or not ISInventoryPane then return end
@@ -97,6 +109,7 @@ local function inPen(square)
     return x >= pen.first.x and x <= pen.last.x and y >= pen.first.y and y <= pen.last.y
 end
 
+-- Only the nearest companion speaks, within eight squares.
 local function sayWarning(player)
     local closest, best = nil, 64
     for _, id in ipairs(lf.companions.list()) do
@@ -116,6 +129,7 @@ local function bountyCandidate(zombie, square, player)
     return dx * dx + dy * dy <= 400
 end
 
+-- Write only when the value changes. nil removes the mark completely.
 local function mark(data, key, active)
     if active then
         if data[key] ~= true then data[key] = true end
@@ -124,9 +138,13 @@ local function mark(data, key, active)
     end
 end
 
+-- Runs twice a second. remainingMs is the time left for add-on work. With too
+-- little left, "pending" asks to come back soon.
 local function refresh(remainingMs)
     if not pen and not everMarked then return end
     if type(remainingMs) == "number" and remainingMs < 0.75 then return "pending" end
+    -- The pen is gone, but marks may be left on zombies further away. Clean up once
+    -- around each new place the player comes to.
     if not pen then
         local player = getSpecificPlayer(0)
         if not player or not player:getSquare() then return end
@@ -149,6 +167,7 @@ local function refresh(remainingMs)
     local hour = pen and worldHour()
     if bounty and (not hour or hour >= bountyEnds) then bounty, bountyEnds = nil, nil end
     if hour and not nextBounty then nextBounty = hour + 1 end
+    -- Choose a wanted zombie only when everybody has been looked at.
     local choosing = hour and not bounty and hour >= nextBounty and scanned >= count
     local player = choosing and getSpecificPlayer(0) or nil
     local limit = math.min(count, batchSize)
@@ -158,12 +177,14 @@ local function refresh(remainingMs)
         cursor = cursor + 1
         local square = not zombie:isDead() and zombie:getSquare() or nil
         local ignore = inPen(square)
+        -- The wanted one died or walked into the pen: no longer wanted.
         if zombie == bounty and (ignore or not square) then bounty, bountyEnds = nil, nil end
         if choosing and not bounty and not ignore and bountyCandidate(zombie, square, player) then
             bounty, bountyEnds, nextBounty = zombie, hour + 1, hour + 6
             sayWarning(player)
         end
         local priority = zombie == bounty
+        -- Most zombies carry no data. Don't create any for them.
         if ignore or priority or zombie:hasModData() then
             local data = zombie:getModData()
             mark(data, ignoreKey, ignore)
@@ -175,6 +196,7 @@ local function refresh(remainingMs)
 end
 
 assert(lf.tasks.every { name = "update_pen", intervalMs = 500, lane = "background", run = refresh })
+-- The marks aren't saved here. They are put on again after a load.
 assert(lf.save.section {
     depth = 3, entries = 16,
     capture = function()

@@ -39,12 +39,14 @@ function LastNurseStory(info)
         if type(survivor) ~= "table" or type(survivor.key) ~= "string" or type(survivor.name) ~= "string" then
             return false, "invalid_survivor"
         end
+        -- "Sarah Miller" becomes a first and a last name.
         local forename, surname = survivor.name:match("^(%S+)%s+(.+)$")
         if not forename then return false, "invalid_survivor" end
 
         -- Recruitment stays closed until everything below is registered.
         local saved, open = nil, false
         local definition, invalid = conversation(survivor, function()
+            -- This runs when the player makes the promise. It is saved with the world.
             saved.promised = true
             return true
         end)
@@ -54,12 +56,15 @@ function LastNurseStory(info)
         local why
         saved, why = lf.save.data { promised = false }
         if not saved then return false, why end
+        -- Living Fellows asks this each time. Both must hold: set up, and promised.
         local function canRecruit() return open and saved.promised == true end
         local ok
+        -- Functions aren't saved. Connect the rule again each time the game loads.
         ok, why = lf.people.setCanRecruit(survivor.key, canRecruit)
         if not ok then return false, why end
         ok, why = lf.dialogue.define(definition)
         if not ok then return false, why end
+        -- Only for her, and only until she has joined or got her promise.
         local function offerAvailable(id)
             if not open or saved.promised or id ~= lf.people.find(survivor.key) then return false end
             local person = lf.people.get(id)
@@ -80,6 +85,7 @@ function LastNurseStory(info)
         ok, why = lf.events.on("game.ready", function()
             local id, fate = lf.people.find(survivor.key)
             local player = getPlayer()
+            -- id means she is here. fate means she died or left. Either way: no new one.
             if id or fate or not player then return end
             if saved.request then
                 local status, detail = lf.people.spawnStatus(saved.request)
@@ -98,6 +104,7 @@ function LastNurseStory(info)
                 skills = survivor.skills,
                 canRecruit = canRecruit,
             }
+            -- Save the number at once. It stops a second Sarah after a load.
             if request then
                 saved.request = request
             else
