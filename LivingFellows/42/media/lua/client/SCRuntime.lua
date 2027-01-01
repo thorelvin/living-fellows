@@ -1396,6 +1396,7 @@ local function registerTasks()
                 if SC.PowerNight then guard("power-night", nil, SC.PowerNight.pulse) end
                 if SC.Broadcast then guard("last-broadcast", nil, SC.Broadcast.pulse, player(), current) end
                 if SC.BroadcastMarla then guard("last-broadcast-marla", nil, SC.BroadcastMarla.pulse, player(), current) end
+                if SC.BroadcastMall then guard("last-broadcast-mall", nil, SC.BroadcastMall.pulse, current) end
                 if current - generatorPulseAt >= 1000 or current < generatorPulseAt then
                     generatorPulseAt = current
                     if SC.GeneratorServices then guard("generator-services", nil, SC.GeneratorServices.pulse) end

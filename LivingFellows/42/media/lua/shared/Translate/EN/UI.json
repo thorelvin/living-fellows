@@ -3190,6 +3190,8 @@
     "UI_SC_Story_Choose": "Choose",
     "UI_SC_Story_Once": "You only choose once.",
     "UI_SC_Story_Recheck": "Your story couldn't start. Choose another story or start on your own.",
+    "UI_SC_Broadcast_Stuck": "It clicks. The light stays on.",
+    "UI_SC_Broadcast_Dial": "It turns. Nothing changes.",
     "UI_SC_Broadcast_Key": "Radio station key",
     "UI_SC_Broadcast_Title": "The Last Broadcast",
     "UI_SC_Broadcast_Text": "Marla Vance still sits at the night desk of a radio station in Irvington. Every night she hears somebody sending from the Crossroads Mall, and she writes it all down. She could use a second pair of ears. This story deals with suicide. You can also choose it without that ending.",
