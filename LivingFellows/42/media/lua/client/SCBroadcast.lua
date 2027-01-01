@@ -53,12 +53,20 @@ local function clock()
     return age, tod
 end
 
+-- The voice tells of the town. The station is where Marla sits listening.
+local function station(def)
+    local at = SC.BroadcastStudio and SC.BroadcastStudio.player
+    local x, y, x2, y2 = tonumber(call(def, "getX")), tonumber(call(def, "getY")), tonumber(call(def, "getX2")), tonumber(call(def, "getY2"))
+    return at ~= nil and x ~= nil and y ~= nil and x2 ~= nil and y2 ~= nil and at.x >= x and at.x < x2 and at.y >= y and at.y < y2
+end
+
 local function place(actor)
     local square = call(actor, "getCurrentSquare")
     local building = square and call(square, "getBuilding")
     if not building then return nil end
     if building == placeOf then return placeWords end
-    local found = SC.ExpeditionPlaces.describeBuilding(call(building, "getDef") or building)
+    local def = call(building, "getDef") or building
+    local found = not station(def) and SC.ExpeditionPlaces.describeBuilding(def) or nil
     placeOf = building
     placeWords = found and { id = found.id, noun = Memory.noun(found.rooms), street = Memory.street(found.street) } or nil
     return placeWords
@@ -114,6 +122,13 @@ function B.message(clarity)
 end
 
 function B.isGentle() return saved() ~= nil and store.gentle == true end
+
+-- What the story itself remembers (SCBroadcastMarla), saved with the world.
+function B.story()
+    if not saved() then return nil end
+    if type(store.story) ~= "table" then store.story = {} end
+    return store.story
+end
 
 function B.memory() return saved() and doc or nil end
 

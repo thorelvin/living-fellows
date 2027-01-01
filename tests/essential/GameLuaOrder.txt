@@ -377,6 +377,7 @@ livingfellows/42/media/lua/client/scidle.lua
 livingfellows/42/media/lua/client/scbroadcastmemory.lua
 livingfellows/42/media/lua/client/scbroadcaststudio.lua
 livingfellows/42/media/lua/client/scbroadcast.lua
+livingfellows/42/media/lua/client/scbroadcastmarla.lua
 livingfellows/42/media/lua/client/scbroadcaststory.lua
 livingfellows/42/media/lua/client/screscue.lua
 livingfellows/42/media/lua/client/scpatientcare.lua

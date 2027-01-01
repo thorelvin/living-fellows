@@ -1088,6 +1088,13 @@
   "LF_LOCK_ESCROW": {
     "kind": "not_item"
   },
+  "LF_LAST_BROADCAST": {
+    "kind": "not_item"
+  },
+  "LF_LB_": {
+    "kind": "not_item",
+    "prefix": true
+  },
   "LF_LarchDrawerBroken": {
     "kind": "not_item"
   },

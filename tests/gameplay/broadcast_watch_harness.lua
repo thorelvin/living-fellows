@@ -37,6 +37,13 @@ B.reset() same(B.isActive(), true, "the story goes on after a load") pass(3)
 same(#B.memory().moments, 3, "nothing lost, nothing new") same(B.memory().moments[2].kind, "ran", "ran") same(B.memory().moments[3].kind, "hurt", "hurt")
 same(B.note("met", "Ann Lee", me), true, "met") me.dead = true same(B.pulse(me, now + 9999), false, "the dead aren't watched")
 local message = B.message(3) same(message.kind, "hurt", "hurt first") B.reset() message = B.message(3) same(message.kind, "met", "what was told is saved too")
+-- The station itself is never told of.
+B.reset() me.dead = false SC.BroadcastStudio = { player = { x = 880, y = 13045, z = 3 } }
+local station = { x = 870, x2 = 900 } function station:getDef() return { id = "9:9:9:9", rooms = { "bar" }, street = "KY-79", getX = function() return station.x end, getX2 = function() return station.x2 end, getY = function() return 13030 end, getY2 = function() return 13060 end } end
+local read = described local function told() local n = 0 for _, m in ipairs(B.memory().moments) do if m.place == "9:9:9:9" then n = n + 1 end end return n > 0 end
+me.inside = station pass(30) same(told(), false, "going home to the station") same(described, read, "not even read")
+me.inside = nil pass(3) station = { x = 881, x2 = 900, getDef = station.getDef } me.inside = station pass(30) same(told(), true, "the house next door counts") me.inside = nil
+local kept = #B.memory().moments
 -- Begin again changes nothing. A damaged table is no story.
-same(B.begin(), true, "again") same(#B.memory().moments, 4, "kept") B.reset() world[B.KEY] = { active = true, memory = 7 } same(#B.memory().moments, 0, "damaged memory") B.reset() world[B.KEY] = { memory = {} } same(B.isActive(), false, "not begun")
+same(B.begin(), true, "again") same(#B.memory().moments, kept, "kept") B.reset() world[B.KEY] = { active = true, memory = 7 } same(#B.memory().moments, 0, "damaged memory") B.reset() world[B.KEY] = { memory = {} } same(B.isActive(), false, "not begun")
 print("BROADCAST_WATCH_PASS checks=" .. checks)

@@ -296,11 +296,16 @@ local function speak(actor,id,current)
     if okay then mark(id,false) end
     return okay==true
 end
+-- "I'll stick close" is only for someone who does follow.
+local function following(actor)
+    local state=SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor)
+    return not state or state.order==nil or state.order=="follow"
+end
 function G.teach(player,current,f)
     if not enabled() or not lastSafe then return end
     if recruitHint then
         if current>recruitHint.expires or needsHelp(recruitHint.actor) then recruitHint=nil
-        elseif speak(recruitHint.actor,"recruit_hint",current) then recruitHint=nil;return end
+        elseif following(recruitHint.actor) and speak(recruitHint.actor,"recruit_hint",current) then recruitHint=nil;return end
     end
     if not f then return end
     local h=worldHours()

@@ -52,6 +52,10 @@ end
 -- Once a game start, when the add-ons' stories are in. A second world in the
 -- same session finds them already there.
 function Story.bind()
+    if SC.BroadcastMarla then
+        SC.BroadcastMarla.bind()
+        SC.BroadcastMarla.install()
+    end
     local Studio = SC.BroadcastStudio
     for _, choice in ipairs(choices()) do
         local accepted, reason, path = SC.Scenarios.define({

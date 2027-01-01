@@ -295,6 +295,7 @@ require "SCIdle"
 require "SCBroadcastMemory"
 require "SCBroadcastStudio"
 require "SCBroadcast"
+require "SCBroadcastMarla"
 require "SCBroadcastStory"
 require "SCRescue"
 require "SCPatientCare"
@@ -812,6 +813,7 @@ local function onInitGlobalModData(isNewGame)
     if SC.Diagnostics and SC.Diagnostics.clearReportLines then SC.Diagnostics.clearReportLines() end
     if SC.PowerNight then SC.PowerNight.reset() end
     if SC.Broadcast then SC.Broadcast.reset() end
+    if SC.BroadcastMarla then SC.BroadcastMarla.reset() end
     if SC.TerminalLockPhone then SC.TerminalLockPhone.reset() end
     if SC.TerminalLockRadio then SC.TerminalLockRadio.reset() end
     if SC.TerminalLocks then SC.TerminalLocks.reset() end
@@ -836,6 +838,7 @@ end
 local function onMainMenuEnter()
     if SC.PowerNight then SC.PowerNight.reset() end
     if SC.Broadcast then SC.Broadcast.reset() end
+    if SC.BroadcastMarla then SC.BroadcastMarla.reset() end
     if SC.HandoverUI then SC.HandoverUI.installResume() end
     if SC.HandoverRescue then
         local okay,reason=SC.HandoverRescue.prepareReset()

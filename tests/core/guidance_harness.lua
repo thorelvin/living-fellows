@@ -155,7 +155,11 @@ check(G.view().title=="Give an order" and #spoken==0,"healing restores tips with
 G.resetTips();clock=100000;records={{id="sc-test",actor=actor,recruited=true}}
 G.report("recruited",{actor=actor});show=false;clock=100000;G.pulse(player,clock)
 check(#spoken==0,"tips off also silences the first recruit's teaching line")
-show=true;clock=101000;G.pulse(player,clock)
+local commandsBefore,hintOrder=SC.Commands,"stay"
+SC.Commands={peekExisting=function() return {order=hintOrder} end}
+show=true;clock=100500;G.pulse(player,clock)
+check(#spoken==0,"someone told to stay doesn't promise to stick close")
+hintOrder="follow";clock=101000;G.pulse(player,clock);SC.Commands=commandsBefore
 check(spoken[1]=="guidance.recruit_hint","the recruit speaks after the joining line ends")
 clock=102000;G.pulse(player,clock);check(#spoken==1,"a teaching line never repeats on this install")
 G.report("ordered");G.report("camp");G.report("storage");G.report("job")
