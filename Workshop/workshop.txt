@@ -66,5 +66,5 @@ description=Need a hand? Open More > Support for a diagnostic report. [url=https
 description=
 description=Workshop ID: 3805760339
 description=Mod ID: LivingFellows
-tags=Build 42;Balance;Building;Farming;Food;Framework;Interface;Map;Misc;Pop Culture;QoL;Realistic;Silly/Fun
+tags=Build 42;Balance;Building;Farming;Food;Framework;Interface;Map;Misc;Pop Culture;QoL;Realistic
 visibility=public
