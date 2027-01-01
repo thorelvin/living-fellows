@@ -245,7 +245,9 @@ Visual.EXT_GESTURES = { Yawn = true, TiredStretch = true, Sneeze1 = true, Sneeze
     -- Small idle movements (SCIdle). "PullAtColar" is the game's own spelling.
     ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true, ShiftWeight = true,
     BridgeNose = true, PullAtColar = true, ChewNails = true, WipeBrow = true,
-    WipeHead = true, WipeArmL = true, WipeTorso1 = true }
+    WipeHead = true, WipeArmL = true, WipeTorso1 = true,
+    -- A hand held to the side of the head: pressing a headphone closer.
+    PainHead1 = true }
 -- The stock voice for a sneeze or cough (VoiceMale/VoiceFemale + name); the
 -- Ext animations themselves carry no sound. Heard only; no world noise.
 Visual.EXT_VOICES = { Sneeze1 = "SneezeLight", Sneeze2 = "SneezeHeavy", Cough = "Cough" }

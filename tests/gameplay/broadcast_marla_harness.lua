@@ -36,7 +36,7 @@ SC.GameplayUtil = {
     isDead = function(a) return a.dead == true end, position = function(a) return a.x, a.y, a.z end, nowMs = function() return clock end,
     sameFloor = function(a, b) return a.z == b.z end, distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end,
     isSleeping = function(a) return a.asleep == true end, nameOf = function(a) return a.name end, config = method(5),
-    text = function(_, fallback) return fallback end,
+    text = function(_, fallback) return fallback end, move = method(true),
     squareOf = function() return { getBuilding = function() return { getDef = function() return { getKeyId = method(4711) } end } end } end,
 }
 SC.Registry = { byId = function(id) return id == "m1" and record or nil end, isActive = method(true) }
@@ -139,8 +139,12 @@ me.setHaloNote = function(_, text) notes = text end
 -- The microphone: not before they know each other, nor before the voice has been heard.
 local s = new(false) s.heard = 1 E.menu(0, context, { "radio" }) same(#options, 0, "nothing to say yet") s.heard = 3 E.menu(0, context, { "chair" }) same(#options, 0, "not to a chair") E.menu(0, context, { "radio" }) same(#options, 1, "say something")
 same(E.speak(me), true, "said") same(E.speak(me), false, "once") same(s.signs, 0, "no sign yet")
--- Beside her every evening: three signs, and she never goes.
-night() night() night() same(s.signs, 3, "three signs on three evenings") same(E.care(s), 3, "three evenings of company") same(E.safe(s), true, "she is safe") night() same(last, "I was going to walk out to the mall one of these nights. I'm not now. I wanted you to know that.", "and says so") night() same(saying("I've got: "), false, "no voice any more")
+-- Beside her every evening: three signs, and she never goes. She presses a
+-- headphone closer once an evening, unless small movements are off.
+local moved, small = {}, "full"
+SC.GameplayUtil.move = function(who, _, intent) moved[#moved + 1] = { who, intent.ext } return true end
+SC.UserOptions = { get = function() return small end }
+night() same(#moved, 1, "once") same(moved[1][1], her, "she does") same(moved[1][2], "PainHead1", "a hand to her ear") small = "off" night() night() same(#moved, 1, "not when it is off") small = "full" same(s.signs, 3, "three signs on three evenings") same(E.care(s), 3, "three evenings of company") same(E.safe(s), true, "she is safe") night() same(last, "I was going to walk out to the mall one of these nights. I'm not now. I wanted you to know that.", "and says so") night() same(saying("I've got: "), false, "no voice any more")
 for _ = 1, 5 do me.x = 900 night(22) end same(s.gone, nil, "safe stays safe")
 
 -- Away with the radio: the signs arrive that way, and then she goes.
