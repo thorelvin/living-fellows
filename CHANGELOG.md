@@ -9,6 +9,7 @@ Bridge protocol 42.22-isocompanion-45.
 - A household no longer turns on you for one short press of the aim button. Everyone in the room counted the same aim as an offence of their own, so a family of three could attack within a second, also one that welcomes visitors. One aim is now one offence. After "Lower your weapon!" you have five seconds to do so.
 - Aiming with empty hands, or with something that is no weapon, threatens nobody. The right mouse button also opens menus.
 - A family's own house no longer has a live burglar alarm. This also covers families in existing saves.
+- People no longer stand beside an enemy without striking when that enemy is exactly on a tile corner, as after a teleport. They thought a wall on the far side of the room was in the way.
 
 ## 0.27.521 - Quicker to find their way, and no more freezes
 

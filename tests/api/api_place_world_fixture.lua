@@ -184,6 +184,7 @@ SC.Factions = {
         if W.owned and W.owned[house.id] and W.owned[house.id] ~= owner then return "home_claimed" end
         return house.def.rejected
     end,
+    quietHome = function() return true end,
     describeLocation = function()
         return { nearestStreet = { name = "Oak St" }, distance = 5, direction = "N" }
     end,

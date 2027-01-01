@@ -46,7 +46,7 @@ Set `visitors` on a household to decide what happens when the player comes near.
 | `"ignore"` | Nobody comes to the door or minds a visitor. The player can still talk to them. |
 | `"attack"` | They are hostile from the start. |
 
-Aiming at the residents, stealing and violence still count against the player, also in an open house. Once a household turns hostile, the ordinary rules apply. An open house does not make the player a guest: only an agreement grants safe rest. The setting is read from the definition each time, so a later version of the add-on can change `warn`, `welcome` and `ignore` in an existing save. `attack` sets how the household feels when it is created. Bandit camps refuse the field.
+Aiming a weapon at the residents, stealing and violence still count against the player, also in an open house. Empty hands never count. A raised weapon counts once, and again if the player keeps it raised for another five seconds. Once a household turns hostile, the ordinary rules apply. An open house does not make the player a guest: only an agreement grants safe rest. The setting is read from the definition each time, so a later version of the add-on can change `warn`, `welcome` and `ignore` in an existing save. `attack` sets how the household feels when it is created. Bandit camps refuse the field.
 
 ## Invite a visitor
 

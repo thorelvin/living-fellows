@@ -195,6 +195,20 @@ strike("wall", { los = "Unknown" }, "melee", ordinary, true,
 strike("open", { los = "Unknown" }, "melee", ordinary, false,
     "unknown native LOS without a definite blocker remains open")
 
+-- A teleport leaves the player exactly on a tile corner. The ray used to pass
+-- the target there and stop at the first wall behind it (live, 1 January).
+for _, case in ipairs({ { "open", false, "open floor" }, { "wall", true, "a real wall" } }) do
+    for _, from in ipairs({ { 0.5, 0.4 }, { 0.19, 0.43 }, { 0.69, 0.64 }, { 0.5, 0.5 } }) do
+        local actor, target = fixture(case[1], { los = "Clear" })
+        actor.x, actor.y, target.x, target.y = from[1], from[2], 1, 0
+        local there = Topology.strikeBarrier(actor, target, "melee", ordinary)
+        check(there == case[2], case[3] .. " before a target on a tile corner")
+        actor.x, actor.y, target.x, target.y = 1.5, 0.4, 0, 0
+        actor.tile, target.tile = target.tile, actor.tile
+        check(Topology.strikeBarrier(actor, target, "melee", ordinary) == case[2], case[3] .. " from the other side")
+    end
+end
+
 -- Exercise the combat action seam as well: geometry must remove a tempting
 -- in-range swing and offer navigation an explicit route instead.
 local Combat = LivingFellows.Combat

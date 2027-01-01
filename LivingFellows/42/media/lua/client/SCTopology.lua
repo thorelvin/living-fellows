@@ -916,6 +916,10 @@ function Topology.strikeBarrier(actor, target, action, weapon, options, readBarr
     end
     for _ = 1, 12 do
         if x == tx and y == ty then return false end
+        -- Once in the target's row or column the ray crosses no more of them.
+        -- A target exactly on a tile corner would otherwise be passed by.
+        if x == tx then crossX = math.huge end
+        if y == ty then crossY = math.huge end
         if crossX < crossY - 0.000001 then
             local blocked, reason = edgeBlocked(x, y, x + stepX, y)
             if blocked then return true, reason end

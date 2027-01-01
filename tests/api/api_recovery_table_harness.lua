@@ -412,6 +412,7 @@ case("groups.place", function()
     -- Supply the household and actor at the faction boundary. The placement
     -- scheduler, creation ledger, manual home and status reads are real.
     local family
+    SC.Factions.quietHome = function() return true end
     SC.Factions.placedHouseholdAt = function(square, home, addon)
         assert(addon == owner and square.x == 80)
         return { id = house.id, anchor = home, interior = { home, { x = 81, y = 100, z = 0 } },

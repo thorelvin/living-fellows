@@ -590,9 +590,18 @@ do
     visit(1)
     check(#group.offenses == 1, "unrecorded legacy visits still incur the first penalty")
     group = loadHouse(first)
-    player.aiming = true
+    local hand, kindOf, weapon = player.getPrimaryHandItem, instanceof, { __class = "HandWeapon" }
+    player.aiming, player.getPrimaryHandItem = true, function() return nil end
+    visit(0)
+    check(#group.offenses == 0, "empty hands are no threat")
+    player.getPrimaryHandItem = function() return weapon end
+    instanceof = function(value, class)
+        if value == weapon then return class == "HandWeapon" end
+        return kindOf ~= nil and kindOf(value, class)
+    end
     visit(0)
     check(#group.offenses == 1 and group.offenses[1].kind == "aim", "aiming still incurs an immediate offense")
+    player.getPrimaryHandItem, instanceof = hand, kindOf
     registry[resident.id] = nil
     player.worldX, player.worldY, player.aiming, f.clock = x, y, aim, wall
     U.playMs, SC.Dialogue.say = clock, say
