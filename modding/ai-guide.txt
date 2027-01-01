@@ -4,11 +4,17 @@ This one file is the whole API. Living Fellows is a companion mod for Project Zo
 
 ## Rules for the AI
 
+0. **Check that you got all of it.** The last line of this file is `END OF THE AI GUIDE`. If you can't see that line, the file was cut. Say so and ask for the rest before you write any code.
 1. **Use only the calls listed under "Every call" below.** If a name isn't there, it doesn't exist. Don't guess a name, an argument or an event from what would be logical.
 2. Check every call you write against its line: the arguments, their order and the record they take. Most calls take one table or one or two plain values.
 3. Say plainly when an idea needs something the API doesn't have, and suggest the nearest thing it can do. Don't fill the gap with an invented call.
 4. Start from the working add-on below and change it. Keep its first lines exactly as they are.
-5. Before you answer, list every `lf.` call in your code and find each one in this file.
+5. Write the whole add-on. No placeholder coordinates, no definition left half filled, no "see note".
+6. Before you answer, check your code:
+   - every `lf.` call is in this file, and every field is in its record
+   - everything you use is also made: the person is spawned, the Notebook entry is set before it is finished, the walk is started before you ask how it went
+   - every stage of the story can be reached, and something happens in each
+   - every bracket and every `end` has its partner
 
 ## What an add-on looks like
 
@@ -30,6 +36,7 @@ require=\LivingFellows
 
 - **While the file loads:** `API.addon`, every call marked FILE LOAD ONLY (later they are refused with `api_sealed`), and your `lf.events.on` listeners, so that you don't miss `game.ready`.
 - **From the `game.ready` event on:** everything that touches the world or a person.
+- **Anything that takes time answers twice.** The call only says it was accepted. The end comes later as an event: `spawn.finished`, `move.finished`, `escort.finished`, `scene.finished`. A person you spawned isn't there yet on the next line.
 - Definitions are made once. Never define a conversation, a menu choice or a story inside a callback.
 - A refused call returns `nil` or `false`, then a reason, then sometimes the field that was wrong. Check it, and print the reason.
 - Only what you keep in `lf.save.data` survives a reload, and only text, numbers, true/false and tables of them. Callbacks are never saved. Read the world again at `game.ready`.
@@ -45,6 +52,10 @@ require=\LivingFellows
 | `lf.interactions.define` on a radio, a door or a tower | It adds a choice to a **person's** right-click menu. For a place, use `lf.places.watch`. For things in the world, use Project Zomboid's own `Events.OnFillWorldObjectContextMenu` |
 | `onComplete`, `onInteract`, `objectives` and other fields that seem natural | Only the fields listed in the record do anything |
 | `lf.timers.start("x", { hours = 1, onComplete = f })` | `lf.timers.start("x", 1)`, then listen for `timer.finished` |
+| `assert` around a definition with a field missing or wrong | The file stops there and nothing below it runs. Fill in every field that isn't marked optional |
+| Made-up map coordinates | Use the player's own position, as the add-on below does, or `lf.places.find` for a building |
+| `lf.companions.get` for a stranger | It reads recruited companions only. `lf.people.get` reads your strangers too |
+| Comparing a status with a word you guessed | Look up what the call returns. `lf.people.rescueStatus` gives a table with `state`, `canCarry` and more, not a word |
 | Quest goals that complete themselves | You set the text and call `lf.quests.finish` yourself |
 | An ending returned from a story start | `lf.scenarios.define` only offers a start. Keep the story's stage in `lf.save.data` |
 | `lf.places.describe` to name a place | It **reads** street and building words for a map square |
@@ -166,1128 +177,983 @@ assert(lf.dialogue.define {
 
 ## How to read the list
 
-- `name(argument: Type, optional?: Type) -> result: Type, ...`
+- `name(argument:Type, optional?:Type) -> result:Type, ...` A `?` or the word optional means you can leave it out.
+- `why` as the last result means a reason as text, and sometimes the field that was wrong.
+- Texts are shortened here. The full text, and the voice topics for `lf.voice.extend`, are in the API reference on the website.
 - FILE LOAD ONLY means it is refused once the world starts.
 - A type with a capital letter, such as `PersonSpawnRequest`, is a record. Its fields are under "Records".
 - `Name` is a short local name of your own. `Text` is a string for the player.
 
 ## Every call
 
-- API.addon(definition: AddonDefinition) -> lf: AddonHandle|nil, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Final when the call returns. The handle collects registrations before the world starts.
-- API.addons() -> addons: AddonSummary[]
-  Final when the call returns.
-- API.supports(requested: string) -> supported: boolean
-  Final when the call returns.
-- lf.behaviors.define(definition: BehaviorDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Defines a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue. Queued until the world starts.
-- lf.camp.get() -> snapshot: CampSnapshot|nil
-  Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil. Final when the call returns.
-- lf.companions.adjust(id: string, changes: CompanionAdjustment) -> measured: CompanionAdjustment|nil, reason?: string, fieldPath?: string
-  Returns measured deltas after the normal health, need and perk limits. A failed native change follows the checked rollback. A changed perk can change once per person per game day. Trust and bond each have a saved daily change budget of ten per companion. Final when the call returns.
-- lf.companions.emote(id: string, name: EmoteName) -> accepted: boolean, reason?: string
-  Plays a stock emote when the person is still and safe. Final when the call returns.
-- lf.companions.get(id: string) -> snapshot: CompanionSnapshot|nil
-  Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness. Read after an event or on a slow interval. Final when the call returns.
-- lf.companions.list() -> ids: string[]
-  Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list. Final when the call returns.
-- lf.companions.moveStatus(handle: string) -> outcome: MoveOutcome|nil, reason?: string, point?: number, round?: number
-  Point and round are one-based. An ended move can report order_changed, companion_lost, addon_disabled, move_stopped, no_path or move_timed_out. Final when the call returns.
-- lf.companions.moveTo(id: string, target: ExactMapPoint|CompanionRoute, onFinished?: function(MoveFinished)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it. Arrival leaves the companion on Stay. During a scene the answer is companion_busy. Starts now. Reports on a later update. About once per second. Read the callback, move.finished or moveStatus.
-- lf.companions.order(id: string, name: BuiltinCompanionOrder) -> accepted: boolean, reason?: string
-  Issues Follow, Stay, Guard or Regroup through ordinary companion commands. During a scene the answer is companion_busy. Final when the call returns.
-- lf.companions.remember(id: string, text: Text) -> accepted: boolean, reason?: string, fieldPath?: string
-  Keeps up to eight memories from this add-on per recruited companion. Repeating the same text moves it to the newest position. Text is limited to 189 bytes and resolved in the player's language when called. The journal shows the text and Talk gives untold story memories priority. Final when the call returns.
-- lf.companions.sendAway(id: string, reason?: string) -> accepted: boolean, reason?: string, fieldPath?: string
-  The optional reason is private printable text up to 120 UTF-8 bytes. The event reason is sent_away. Starts now. Reports on a later update. Dismissal finishes through companion.left after departure.
-- lf.companions.stopMove(handle: string) -> accepted: boolean, reason?: string
-  Ends the owner's active move. If the move still owns the order it gives Stay. The finish callback runs before the call returns. move.finished is queued for later delivery.
-- lf.companions.zombify(id: string) -> accepted: boolean, reason?: string
-  The sandbox must allow reanimation. One transformation may start per in-game hour. Starts now. Reports on a later update. The native injury is accepted before return. Death follows through the normal update and companion.died.
-- lf.content.get(name: ContentKey) -> enabled: boolean|nil, reason?: string
-  Only the chosen story's owner may read a switch. False means the player or the story turned it off. A refused read returns nil and a reason. Each switch is independent. Other requirements such as a working terminal or room to arrive still apply. Final when the call returns.
-- lf.content.set(name: ContentKey, enabled: boolean) -> accepted: boolean, reason?: string
-  Only the chosen story's owner may change a switch. False suspends the feature. True releases it to the player's setting. Turning off arrivals keeps existing people and does not stop authored arrivals. Turning off EMMA closes the terminal, including radio controls. A failed write leaves the previous choice in effect. Final when the call returns.
-- lf.definitions.get(kind: DefinitionKind, name: Name|string) -> row: DefinitionStatus|nil, reason?: string
-  Returns a copy. If several attempts use the same name, prefers the one that holds it. For voice.extend use the topic. Available at file load and when the add-on is inactive or disabled. Final when the call returns.
-- lf.definitions.limits(kind: groups|dialogue) -> limits: GroupLimits|DialogueLimits|nil, reason?: string
-  Reads the fixed limits for groups or dialogue. No world or registration required. Does not report remaining slots. Final when the call returns.
-- lf.definitions.list() -> rows: DefinitionStatus[]
-  One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on. Available at file load and when the add-on is inactive or disabled. Final when the call returns.
-- lf.definitions.validate(kind: DraftKind, draft: GroupDefinition|DialogueDefinition|NpcDefinition|ScenarioDefinition|NoteDefinition|FolkDefinition) -> ok: boolean, reason?: string, fieldPath?: string
-  Checks the shape of a draft and references within it, including conversation branches. Uses note for a note. Returns the first structural error. Name conflicts, quotas, translations, external references and world checks wait for registration, binding or placement. Does not call author functions, log refusals or register a definition. Final when the call returns. Available before and after registration closes.
-- lf.dialogue.define(definition: DialogueDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Define up to 16 conversations and four Talk topics per add-on. Up to 16 topics bind across all add-ons. A refused topic leaves its conversation ready with the topic reason and fieldPath. Queued until the world starts.
-- lf.dialogue.open(id: string, name: Name, options?: DialogueOptions) -> accepted: boolean, reason?: string, fieldPath?: string
-  Opens a conversation for a companion or your own eligible stranger or Folk. Your unrecruited household members can open their assigned conversation. The player and speaker must be on the same floor and within 16 metres. Only one conversation can be held at once. A missing value returns dialogue_value_missing and the missing name as the third result. Final when the call returns. Opens the conversation before return. Its later close queues dialogue.closed.
-- lf.downtime.define(definition: DowntimeDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Living Fellows manages selection, safe approach, interruption and per-companion cooldown. Use definitions.get to check it at game.ready. Queued until the world starts.
-- lf.events.off(event: string) -> accepted: boolean, reason?: string
-  Final when the call returns. The subscription is removed before return.
-- lf.events.on(event: string, fn: function(EventPayload)) -> accepted: boolean, reason?: string
-  Registering again replaces this add-on's listener for the event. Final when the call returns. The listener attaches at seal or immediately after seal. Future events arrive on a later scheduler slice.
-- lf.folk.define(definition: FolkDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Defines a Strange Folk. Up to 32 bind in add-on ID order. Random definitions share the stock spawn pool. Use definitions.get to check it at game.ready. Placed definitions wait for their own home and use a separate placement pass. They appear once per world. Queued until the world starts.
-- lf.folk.get(name: Name) -> folk: FolkStatus|nil, reason?: string
-  Reads a detached copy of the caller's own Folk state by local name. Final when the call returns.
-- lf.folk.leave(name: Name) -> accepted: boolean, reason?: string
-  Request permanent departure for your active, unrecruited Strange Folk character from any distance. Wait for a busy character to finish their current interaction or trip. A repeat request while leaving returns folk_busy. Starts now. Reports on a later update. The character leaves when unseen. Watch person.left for addon_leave.
-- lf.folk.setStage(name: Name, stage: string) -> accepted: boolean, reason?: string
-  Change the story stage of your own active Strange Folk character after their first appearance. They can be away from the player. Use a nonempty stage of at most 64 bytes. Recruitment, death and departure end control. Final when the call returns.
-- lf.groups.checkSite(draft: GroupDefinition, place?: string) -> site: GroupSite|nil, reason?: string, fieldPath?: string
-  Checks whether this household or bandit camp fits now. The optional building ID from places.find previews a manual home and takes precedence over where.at. Without either, the error points to where.at. Read site.status even when a result was returned. Does not change the draft, reserve a home, clear, protect or create people. Final when the call returns. Use from game.ready onward.
-- lf.groups.define(definition: GroupDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Defines a household or bandit camp with one to four members. Each add-on can define four and all add-ons together can define sixteen. Each group forms at most once in a world. Unrecruited group members retire when unseen after removal. Queued until the world starts.
-- lf.groups.get(name: Name) -> group: GroupStatus|nil, reason?: string
-  Reads a detached copy of the caller's group. An unspawned group past its last day reads retired. Final when the call returns.
-- lf.groups.invite(name: Name, hours: number) -> accepted: boolean, reason?: string
-  Invites the player into your own formed household, even from a distance. Ask for at least one game minute and at most the normal visit length (12 game hours by default). A home with no remaining resident, hostile group, bandit camp, raised weapon or unresolved objection blocks the invitation. Grants entry only. Final when the call returns. Repeating the call can extend a visit but never shorten it.
-- lf.groups.place(name: Name, id: string) -> accepted: boolean, reason?: string
-  Chooses a building for the calling add-on's manual group. Before the group is created, a different building can replace a home that is blocked for its owner or can no longer be found. Its people appear when the player is near the loaded building and their squares are reachable and out of sight. Starts now. Reports on a later update. Read groups.get for the group's status and home.
-- lf.interactions.define(definition: InteractionDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Allows up to four definitions per add-on. Up to 16 bind in add-on ID order. Entries appear on companions and that add-on's own strangers or Folk under a submenu with its registered display name. Queued until the world starts.
-- lf.inventory.exchange(id: string, request: InventoryExchange) -> receipt: Name|nil, reason?: string, fieldPath?: string
-  Trades with a nearby companion or your own nearby unrecruited household member. Bandits are excluded. Moves the whole request or puts the items back. Repeat a committed receipt with the same person, storage and item lists to read it without moving items again. Final when the call returns unless recovery is pending. A successful transfer queues inventory.transferred. If it returns pending, check inventory.status for recovery.
-- lf.inventory.list(id: string) -> items: ItemCount[]|nil, reason?: string
-  Lists exact script item types and counts from the companion's exchangeable inventory. Equipped or protected items and containers with contents can be excluded. Final when the call returns.
-- lf.inventory.status(receipt: Name) -> state: ReceiptState, reason?: string
-  Returns unknown when no receipt is available. A pending receipt can become rolled_back. Final when the call returns.
-- lf.isActive() -> active: boolean
-  Final when the call returns.
-- lf.jobs.define(definition: JobDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Defines a camp job under the add-on's namespace. Use definitions.get to check it at game.ready. Queued until the world starts.
-- lf.notes.create(name: Name) -> item: InventoryItem|nil, reason?: string
-  Creates one new copy of a note in no container. You can create more than one copy. Final when the call returns. Available from game.ready.
-- lf.notes.define(definition: NoteDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Registers a note under the add-on's local name. Allows 64 per add-on and 256 overall. Check definitions.get with kind note at game.ready. Queued until the world starts.
-- lf.notes.readAt(name: Name) -> gameHour: number|nil, reason?: string
-  Returns the world age in hours when Living Fellows first noticed the player had read a copy. Returns nil before a reading is recorded. Final when the call returns. Living Fellows checks for new readings in bounded pulses after game.ready.
-- lf.npcs.define(definition: NpcDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Recognizes a zombie-bodied kind by mod data. Allows two definitions per add-on and eight overall. Queued until the world starts.
-- lf.npcs.status(name: Name) -> counts: NpcStatus|nil, reason?: string
-  Reads the counts of observed neutral and hostile bodies for the caller's definition. Final when the call returns.
-- lf.orders.define(definition: OrderDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Defines an order for a person or ground menu. A rejected intent leaves the current order in place. All squad members must prepare successfully before a group order commits. Queued until the world starts.
-- lf.people.assist(id: string) -> offered: boolean, reason?: string
-  Asks the player to support a nearby recruit with an effective lower leg splint. Both need empty hands. An ordinary recruit first rests on acceptance. Ask separately for each stretch of walking. Starts now. Reports on a later update. True means the card opened. Wait for rescue.changed with action assist and state ready before offering walkWith.
-- lf.people.carry(id: string) -> offered: boolean, reason?: string
-  Asks the player to carry a nearby recruit with a fractured lower leg, with or without a splint. Both need empty hands. On first acceptance for an ordinary recruit, the companion stays to rest before the lift. The player controls travel. Starts now. Reports on a later update. True means the card opened. Wait for rescue.changed with action carry and state ready before counting on the lift.
-- lf.people.escort(id: string, target: EscortTarget, onFinished?: function(EscortFinished)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Lets the caller's stranger follow as an escorted person. Arrival requires both people on foot inside the target circle, and waits for a scene with that person to end. A missing owner ends it quietly. Starts now. Reports on a later update. About once per second. Read the callback, escort.finished or escortStatus.
-- lf.people.escortStatus(handle: string) -> outcome: EscortOutcome|nil, reason?: string
-  Reads status for the caller's own escort. It is pending while the person is still loading after a reload. Final when the call returns.
-- lf.people.find(key: Name) -> id: string|nil, fate?: PersonFate
-  Locates the calling add-on's named person, including an accepted arrival still in progress. A finished person's last fate is left or died. Final when the call returns.
-- lf.people.get(id: string) -> person: PersonSnapshot|nil
-  Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member. A neutral person's order, activity and camp role are absent. Final when the call returns.
-- lf.people.leave(id: string) -> accepted: true|nil, reason?: string
-  Recruitment closes while the stranger leaves. The event reason is addon_leave. Starts now. Reports on a later update. The stranger leaves when unseen. Read person.left or find by their saved key.
-- lf.people.moveStatus(handle: string) -> outcome: MoveOutcome|nil, reason?: string, point?: number, round?: number
-  Point and round start at one. An ended walk can report order_changed, person_lost, addon_disabled, move_stopped, no_path or move_timed_out. Companion handles belong to a separate list. Final when the call returns.
-- lf.people.moveTo(id: string, target: ExactMapPoint|CompanionRoute, onFinished?: function(MoveFinished)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Send one of your loaded, unrecruited strangers or Strange Folk to a point or along a route. They pause for conversations and can defend themselves. A completed route leaves them at its final destination. Daily routes start from there. Starts now. Reports on a later update. About once per second. Read the callback, move.finished or moveStatus.
-- lf.people.playScene(scene: Scene, onFinished?: function(SceneFinished)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Runs copied beats for companions and your own strangers and Folk. They stop and stay until the scene ends, then carry on with the same order. The player's order to one of them or their group ends it. Someone on the way somewhere gives person_busy: on a moveTo route, also at its stops, or on the player's Move here. At most four scenes can run across add-ons. People must start within 12 metres of the first named person in alphabetical order, and the player within 20 metres of someone on the same floor. Starts now. Reports on a later update. The first beat plays on a later update. Read the callback, scene.finished or sceneStatus.
-- lf.people.rescueStatus(id: string) -> status: RescueStatus|nil, reason?: string
-  Reads the current assistance and preliminary choices for a loaded recruit. Any active add-on can ask. Does not show a card, put the companion on Stay or return medical details. An ordinary recruit with a broken lower leg appears here only when eligible for help. Final when the call returns.
-- lf.people.say(id: string, text: Text) -> accepted: boolean, reason?: string, fieldPath?: string
-  Speaks exact text of up to 189 bytes for a companion or your own stranger or Folk. Danger is allowed. A displayed line or an active scene can refuse the request. Final when the call returns.
-- lf.people.sceneStatus(handle: string) -> outcome: SceneOutcome|nil, reason?: string, beat?: number
-  Reads the caller's scene and the number of the last beat played. That is one less than from before the first one. Final when the call returns.
-- lf.people.setCanRecruit(key: Name, callback: function(PersonRecruitContext):boolean) -> accepted: boolean, reason?: string, fieldPath?: string
-  Sets the check for an exact guarded stranger or pending request. Talk matches the check to the restored identity. Up to 64 named checks per add-on. Final when the call returns. Runtime replacement is immediate. A file-load check binds at world start.
-- lf.people.setDown(id: string) -> offered: boolean, reason?: string
-  Asks the player to set down a carried companion or stop supporting a walk. Stop on clear, level ground first. Even with canSetDown true, the game must find a safe resting place when the player accepts. Starts now. Reports on a later update. True means the card opened. Wait for rescue.changed with state released for a completed set-down.
-- lf.people.spawn(request: PersonSpawnRequest) -> handle: number|nil, reason?: string, fieldPath?: string
-  Two people can't arrive on the same square at the same time: the second gets square_unsafe. Four requests may be pending globally and two per add-on. Named people allow up to 64 keys per add-on. At most four add-on strangers exist at once, all add-ons together, and they count toward the companion cap. An optional clear prepares the arrival site first. Visible or chasing zombies remain, and the spawn still needs a safe square. With appear, at can give a building ID as place and optionally a room name. The chosen room square must be loaded, clear, reachable and out of sight. A sealed room can fall back to the nearest suitable room. If no square qualifies, the call returns square_unsafe. Starts now. Reports on a later update. Arrival is reported by spawn.finished and spawnStatus.
-- lf.people.spawnStatus(handle: number) -> status: SpawnStatus, idOrReason?: string
-  Checks a retained request from the calling add-on. Pending has no second value. Spawned returns the exact person ID and failed returns a reason. Final when the call returns.
-- lf.people.standoff(ids: string[], demand: StandoffDemand, onFinished?: function(StandoffFinished)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Challenges the player with one to four distinct strangers the add-on brought in. At least one must be within 30 metres on the player's floor. The player can pay, refuse, flee or fight. Missing owners' strangers retire. Starts now. Reports on a later update. About once per second for ongoing checks. Read the callback, standoff.finished or standoffStatus.
-- lf.people.standoffStatus(handle: string) -> outcome: StandoffOutcome|nil, reason?: string
-  Reads status for the caller's own scene. It is pending while its people are still loading after a reload. Final when the call returns.
-- lf.people.stopEscort(handle: string) -> accepted: boolean, reason?: string
-  Ends the owner's active escort as interrupted. A seated person is released when on foot. The finish callback runs before the call returns. escort.finished is queued for later delivery.
-- lf.people.stopMove(handle: string) -> accepted: boolean, reason?: string
-  Stop a walk that your add-on started for this person. Stopping does not save an unfinished destination. The finish callback runs before the call returns. move.finished is queued for later delivery.
-- lf.people.stopScene(handle: string) -> accepted: boolean, reason?: string
-  Interrupts the caller's active scene with scene_stopped. The finish callback runs before the call returns. scene.finished is queued for later delivery.
-- lf.people.stopStandoff(handle: string) -> accepted: boolean, reason?: string
-  Interrupts an owned scene and releases its people. The finish callback runs before the call returns. standoff.finished is queued for later delivery.
-- lf.people.walkWith(id: string, target: ExactMapPoint) -> offered: boolean, reason?: string
-  Asks the player to walk with a recruit already supported in help_walk. Use one loaded, level square with a clear straight path, 1 to 12 tiles between square centres. The pair turns on the spot first if needed. Allow room for both. The turn and safe passage are checked again when the player accepts. Starts now. Reports on a later update. True means the card opened. The walk has its own rescue.changed reports. Only arrived confirms the destination.
-- lf.places.clear(area: ClearArea, onFinished?: function(ClearFinished)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Makes a bounded sweep of loaded squares. Visible or chasing zombies are left alone. One clear per add-on can run at a time, with ten starts per game day. Starts now. Reports on a later update. The clear steps about ten times per second. Read the callback, clear.finished or clearStatus.
-- lf.places.clearStatus(handle: string) -> outcome: ClearOutcome|nil, reason?: string
-  Returns the counts of zombies removed and left. Final when the call returns.
-- lf.places.describe(point: DescribePoint) -> place: PlaceDescription|nil, reason?: string, fieldPath?: string
-  Returns building and street words for a square. Street details are absent when unavailable. Final when the call returns.
-- lf.places.door(point: ExactMapPoint, side: string) -> door: DoorSnapshot|nil, reason?: string, fieldPath?: string
-  Reads a door on the north, south, east or west edge of a square. Supply the side in lowercase. Both squares must be loaded. Unknown readings are absent. Final when the call returns. Use from game.ready onward.
-- lf.places.find(options: PlaceSearch) -> place: FoundBuilding|nil, reason?: string, fieldPath?: string
-  Chooses a matching available building from map data. Distance is to the nearest wall. Room names are compared without case. Final when the call returns.
-- lf.places.inspect(point: ExactMapPoint) -> tile: TileSnapshot|nil, reason?: string, fieldPath?: string
-  Reads one square on the exact floor, including basements. Never loads it. A missing square gives loaded = false. A missing world or failed grid lookup gives api_unavailable. Unknown properties are absent. Final when the call returns. Use from game.ready onward.
-- lf.places.prepare(request: PlacePreparation) -> accepted: boolean, reason?: string, fieldPath?: string
-  Records an order for up to sixteen things including up to three bodies. Room placements accept large connected areas or a way to another room or outdoors through open ways, doors or stairs. A window alone does not qualify as an exit. The search tries other parts of the requested room name, then the nearest suitable room. If no square qualifies, the order fails with home_no_clear_square. Exact x, y and z coordinates skip the room access check. A repeated order with the same name and content is accepted. Allows 32 names per add-on and 128 per world, found ones included, and then returns prepare_limit_reached. An order reserves its building until found or failed. Starts now. Reports on a later update. Sets things out when the player is near, the site is loaded and the squares are out of sight. When only sight blocks placement, it rechecks the chosen squares and searches again if one becomes unusable.
-- lf.places.prepareStatus(name: Name) -> status: PreparationStatus|nil, reason?: string
-  Reads the calling add-on's order. A failed order includes a reason. A found order stays found after reload. Final when the call returns.
-- lf.places.protect(point: ExactMapPoint, options?: ProtectionOptions) -> handle: string|nil, reason?: string, fieldPath?: string
-  Locks and strengthens eligible doors and windows of a loaded house. Allows four active protections per add-on and sixteen overall. Caps the house at 96 exterior openings and 128 objects. Ends on release, removal, a player within 12 metres, or after 168 game hours. Final when the call returns.
-- lf.places.protectStatus(handle: string) -> protection: ProtectionStatus|nil, reason?: string
-  Returns state, reason, scope, counts and bounds. Final when the call returns.
-- lf.places.release(handle: string) -> accepted: boolean, reason?: string
-  Opens room locks still held by the caller's protection. Final when the call returns. The protection ends before return. Unloaded openings are restored when their squares load.
-- lf.places.stopZone(name: Name) -> accepted: boolean, reason?: string
-  Forget one of your active or saved zones and all its hours. The name becomes available immediately. Final when the call returns. Use from game.ready onward.
-- lf.places.stove(point: ExactMapPoint) -> stove: StoveSnapshot|nil, reason?: string, fieldPath?: string
-  Reads one stove or microwave on the selected square, including its switch, power and food. Unknown readings are absent. Never loads an area or changes the appliance. Final when the call returns. Use from game.ready onward.
-- lf.places.trackZone(name: Name, area: WatchCircle|WatchBox) -> accepted: boolean, reason?: string, fieldPath?: string
-  Track the single player in a named circle or box. Omit who or set it to player. Your add-on can save 16 names. Repeating the same bounds keeps progress. Stop the zone before changing its bounds. Final when the call returns. Call on every game.ready. Checks the player now, about once a second, on reads and on saves. For crossing events use watch.
-- lf.places.unwatch(handle: string) -> accepted: boolean, reason?: string
-  Removes a watch belonging to the caller. Final when the call returns.
-- lf.places.watch(area: WatchCircle|WatchBox, onEnter?: function(PlaceEntered), onLeave?: function(PlaceLeft)) -> handle: string|nil, reason?: string, fieldPath?: string
-  Watch the player, companions or your own strangers and Strange Folk. An escort counts as one of your people. First observations are silent. Loading, death and disappearance do not count as crossings. Up to 64 watches per add-on. Starts now. Reports on a later update. Checks about once a second. Confirmed crossings reach the matching callback and place.entered or place.left.
-- lf.places.zoneStatus(name: Name) -> zone: ZoneSnapshot|nil, reason?: string
-  Read one of your active player zones. Check known before using the side or hours. Total time includes the current interval once. A gap in observation breaks the interval and keeps confirmed totals. Final when the call returns. Samples now. A crossing counts when observed. A trip between samples can be missed.
-- lf.player.hurt(wounds: PlayerWound[]) -> accepted: true|nil, reason?: string, fieldPath?: string
-  Applies one or two wounds to different parts. Refuses below 50 health or if the result would leave more than two parts bleeding. Scratches and lacerations carry no zombie infection. Final when the call returns.
-- lf.player.think(text: Text) -> accepted: true|nil, reason?: string, fieldPath?: string
-  Shows a thought over the living, awake local player. Wait five real seconds across add-ons and ten per add-on. Final when the call returns.
-- lf.quests.finish(name: Name, outcome?: QuestOutcome) -> accepted: boolean|nil, reason?: string, fieldPath?: string
-  Ends an open entry as done or failed. Leaving the outcome out means done. Final when the call returns.
-- lf.quests.get(name: Name) -> entry: QuestSnapshot|nil, reason?: string, fieldPath?: string
-  Returns a detached copy of one owned Notebook entry. Final when the call returns.
-- lf.quests.list() -> names: Name[]|nil, reason?: string
-  Returns an array of the caller's entry names. Read each entry with get. Final when the call returns.
-- lf.quests.remove(name: Name) -> accepted: boolean|nil, reason?: string, fieldPath?: string
-  Deletes an owned open or ended entry. Final when the call returns.
-- lf.quests.set(name: Name, entry: QuestEntry) -> accepted: boolean|nil, reason?: string, fieldPath?: string
-  Creates or updates the caller's open Notebook entry. Repeating the same entry has no effect. Allows ten open entries per add-on and 300 rows overall. Final when the call returns.
-- lf.save.data(defaults: table) -> data: table|nil, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Restore copies defaults then overlays saved top-level keys. Limits are 2048 values, depth eight and 4096 UTF-16 code units per string. A rejected capture leaves the previous section intact. Final when the call returns. Returns the stable root at file load. Restore refills it before game.ready.
-- lf.save.section(section: SaveSection) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Uses the LF_AddonsV1 global ModData key. Final when the call returns. Registers callbacks at file load. Restore runs before game.ready and capture runs on save.
-- lf.scenarios.current() -> name: string|nil, state: ScenarioState|api_unavailable
-  Reads the saved answer or waiting state. The owner gets its local name and others get the qualified ID. An unavailable handle returns nil and api_unavailable as its second result. Final when the call returns.
-- lf.scenarios.define(definition: ScenarioDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Allows two story starts per add-on and eight overall. Solo setup previews stories. The new world checks the choice again and saves it before the optional callback runs. At game.ready you can read the accepted choice or see that the in-world question is still waiting. Pending arrivals retry for one game day. Joined companions stay after the owner is removed. Queued until the world starts.
-- lf.supplies.define(definition: SupplyDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Adds a copied category for Search for supplies under Supplies to find. Up to 16 bind globally in add-on ID order. Use definitions.get to check it at game.ready. Queued until the world starts.
-- lf.targets.define(definition: TargetRuleDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Allows up to two rules per add-on. Up to eight bind in add-on ID order. Native combat retains its close self-defence and active-grab priorities. Queued until the world starts.
-- lf.tasks.every(definition: TaskDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Queued until the world starts. Task callbacks run on later scheduler slices.
-- lf.timedActions.define(definition: TimedActionDefinition) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. The exact actor and work kit are available for the duration of the supervised start callback. Queued until the world starts.
-- lf.timers.get(name: Name) -> hours: number|nil, reason?: string
-  Returns game hours remaining or zero while the finish awaits delivery. An absent timer returns nil and timer_not_found. Final when the call returns. Use from game.ready onward.
-- lf.timers.start(name: Name, hours: number) -> accepted: boolean, reason?: string
-  Choose 1/60 to 8760 game hours inclusive. Each add-on can have 32 timers. Reusing a name leaves the old deadline intact, even when its finish is due. Final when the call returns. Use from game.ready onward.
-- lf.timers.stop(name: Name) -> accepted: boolean, reason?: string
-  Cancels the timer and any undelivered finish for this add-on. The name can be used again. Final when the call returns. Use from game.ready onward.
-- lf.voice.define(name: Name, lines: VoiceSpecification) -> topic: string|nil, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Returns the qualified topic. Use definitions.get with the local name to check it at game.ready. Queued until the world starts.
-- lf.voice.extend(topic: string, lines: VoiceSpecification) -> accepted: boolean, reason?: string, fieldPath?: string
-  FILE LOAD ONLY. Copies the lines. A seal conflict disables this add-on's voice. Use definitions.list to check the extension at game.ready. Queued until the world starts.
-- lf.voice.say(companionId: string, topic: string, arguments?: VoiceArguments) -> spoken: boolean, reason?: string
-  One successful line per add-on per 30 seconds, subject to the existing party speech budget. Final when the call returns.
+API.addon(definition:AddonDefinition) -> lf:AddonHandle|nil, why
+  FILE LOAD ONLY.
+API.addons() -> addons:AddonSummary[]
+
+API.supports(requested:string) -> supported:boolean
+
+lf.behaviors.define(definition:BehaviorDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Defines a bounded idle or routine decision. Living Fellows owns priority, interruption and the native queue.
+lf.camp.get() -> snapshot:CampSnapshot|nil
+  Returns a fresh copy of the active camp. Inactive handles and sessions without an active camp return nil.
+lf.companions.adjust(id:string, changes:CompanionAdjustment) -> measured:CompanionAdjustment|nil, why
+  Returns measured deltas after the normal health, need and perk limits.
+lf.companions.emote(id:string, name:EmoteName) -> accepted:boolean, why
+  Plays a stock emote when the person is still and safe.
+lf.companions.get(id:string) -> snapshot:CompanionSnapshot|nil
+  Reads the full companion state. A measured 16-companion batch averaged 4.44 ms in the stock Kahlua harness.
+lf.companions.list() -> ids:string[]
+  Returns a fresh sorted list of recruited companion IDs. Inactive handles return an empty list.
+lf.companions.moveStatus(handle:string) -> outcome:MoveOutcome|nil, why, point?:number, round?:number
+  Point and round are one-based.
+lf.companions.moveTo(id:string, target:ExactMapPoint|CompanionRoute, onFinished?:function(MoveFinished)) -> handle:string|nil, why
+  Moves a loaded companion with a standing order along a point or route. A newer command or disabling the owner ends it.
+lf.companions.order(id:string, name:BuiltinCompanionOrder) -> accepted:boolean, why
+  Issues Follow, Stay, Guard or Regroup through ordinary companion commands. During a scene the answer is companion_busy.
+lf.companions.remember(id:string, text:Text) -> accepted:boolean, why
+  Keeps up to eight memories from this add-on per recruited companion.
+lf.companions.sendAway(id:string, reason?:string) -> accepted:boolean, why
+  The optional reason is private printable text up to 120 UTF-8 bytes. The event reason is sent_away.
+lf.companions.stopMove(handle:string) -> accepted:boolean, why
+  Ends the owner's active move. If the move still owns the order it gives Stay.
+lf.companions.zombify(id:string) -> accepted:boolean, why
+  The sandbox must allow reanimation. One transformation may start per in-game hour.
+lf.content.get(name:ContentKey) -> enabled:boolean|nil, why
+  Only the chosen story's owner may read a switch. False means the player or the story turned it off.
+lf.content.set(name:ContentKey, enabled:boolean) -> accepted:boolean, why
+  Only the chosen story's owner may change a switch. False suspends the feature. True releases it to the player's setting.
+lf.definitions.get(kind:DefinitionKind, name:Name|string) -> row:DefinitionStatus|nil, why
+  Returns a copy. If several attempts use the same name, prefers the one that holds it. For voice.extend use the topic.
+lf.definitions.limits(kind:groups|dialogue) -> limits:GroupLimits|DialogueLimits|nil, why
+  Reads the fixed limits for groups or dialogue. No world or registration required. Does not report remaining slots.
+lf.definitions.list() -> rows:DefinitionStatus[]
+  One copy per define or extend call in call order. Keeps at most 64 immediate refusals per add-on.
+lf.definitions.validate(kind:DraftKind, draft:GroupDefinition|DialogueDefinition|NpcDefinition|ScenarioDefinition|NoteDefinition|FolkDefinition) -> ok:boolean, why
+  Checks the shape of a draft and references within it, including conversation branches. Uses note for a note.
+lf.dialogue.define(definition:DialogueDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Define up to 16 conversations and four Talk topics per add-on. Up to 16 topics bind across all add-ons.
+lf.dialogue.open(id:string, name:Name, options?:DialogueOptions) -> accepted:boolean, why
+  Opens a conversation for a companion or your own eligible stranger or Folk.
+lf.downtime.define(definition:DowntimeDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Living Fellows manages selection, safe approach, interruption and per-companion cooldown.
+lf.events.off(event:string) -> accepted:boolean, why
+
+lf.events.on(event:string, fn:function(EventPayload)) -> accepted:boolean, why
+  Registering again replaces this add-on's listener for the event.
+lf.folk.define(definition:FolkDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Defines a Strange Folk. Up to 32 bind in add-on ID order. Random definitions share the stock spawn pool.
+lf.folk.get(name:Name) -> folk:FolkStatus|nil, why
+  Reads a detached copy of the caller's own Folk state by local name.
+lf.folk.leave(name:Name) -> accepted:boolean, why
+  Request permanent departure for your active, unrecruited Strange Folk character from any distance.
+lf.folk.setStage(name:Name, stage:string) -> accepted:boolean, why
+  Change the story stage of your own active Strange Folk character after their first appearance.
+lf.groups.checkSite(draft:GroupDefinition, place?:string) -> site:GroupSite|nil, why
+  Checks whether this household or bandit camp fits now.
+lf.groups.define(definition:GroupDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Defines a household or bandit camp with one to four members.
+lf.groups.get(name:Name) -> group:GroupStatus|nil, why
+  Reads a detached copy of the caller's group. An unspawned group past its last day reads retired.
+lf.groups.invite(name:Name, hours:number) -> accepted:boolean, why
+  Invites the player into your own formed household, even from a distance.
+lf.groups.place(name:Name, id:string) -> accepted:boolean, why
+  Chooses a building for the calling add-on's manual group.
+lf.interactions.define(definition:InteractionDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Allows up to four definitions per add-on. Up to 16 bind in add-on ID order.
+lf.inventory.exchange(id:string, request:InventoryExchange) -> receipt:Name|nil, why
+  Trades with a nearby companion or your own nearby unrecruited household member. Bandits are excluded.
+lf.inventory.list(id:string) -> items:ItemCount[]|nil, why
+  Lists exact script item types and counts from the companion's exchangeable inventory.
+lf.inventory.status(receipt:Name) -> state:ReceiptState, why
+  Returns unknown when no receipt is available. A pending receipt can become rolled_back.
+lf.isActive() -> active:boolean
+
+lf.jobs.define(definition:JobDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Defines a camp job under the add-on's namespace. Use definitions.get to check it at game.ready.
+lf.notes.create(name:Name) -> item:InventoryItem|nil, why
+  Creates one new copy of a note in no container. You can create more than one copy.
+lf.notes.define(definition:NoteDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Registers a note under the add-on's local name. Allows 64 per add-on and 256 overall.
+lf.notes.readAt(name:Name) -> gameHour:number|nil, why
+  Returns the world age in hours when Living Fellows first noticed the player had read a copy.
+lf.npcs.define(definition:NpcDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Recognizes a zombie-bodied kind by mod data. Allows two definitions per add-on and eight overall.
+lf.npcs.status(name:Name) -> counts:NpcStatus|nil, why
+  Reads the counts of observed neutral and hostile bodies for the caller's definition.
+lf.orders.define(definition:OrderDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Defines an order for a person or ground menu. A rejected intent leaves the current order in place.
+lf.people.assist(id:string) -> offered:boolean, why
+  Asks the player to support a nearby recruit with an effective lower leg splint. Both need empty hands.
+lf.people.carry(id:string) -> offered:boolean, why
+  Asks the player to carry a nearby recruit with a fractured lower leg, with or without a splint. Both need empty hands.
+lf.people.escort(id:string, target:EscortTarget, onFinished?:function(EscortFinished)) -> handle:string|nil, why
+  Lets the caller's stranger follow as an escorted person.
+lf.people.escortStatus(handle:string) -> outcome:EscortOutcome|nil, why
+  Reads status for the caller's own escort. It is pending while the person is still loading after a reload.
+lf.people.find(key:Name) -> id:string|nil, fate?:PersonFate
+  Locates the calling add-on's named person, including an accepted arrival still in progress.
+lf.people.get(id:string) -> person:PersonSnapshot|nil
+  Returns a fresh snapshot of a companion, a spawned add-on stranger or an add-on Folk member.
+lf.people.leave(id:string) -> accepted:true|nil, why
+  Recruitment closes while the stranger leaves. The event reason is addon_leave.
+lf.people.moveStatus(handle:string) -> outcome:MoveOutcome|nil, why, point?:number, round?:number
+  Point and round start at one.
+lf.people.moveTo(id:string, target:ExactMapPoint|CompanionRoute, onFinished?:function(MoveFinished)) -> handle:string|nil, why
+  Send one of your loaded, unrecruited strangers or Strange Folk to a point or along a route.
+lf.people.playScene(scene:Scene, onFinished?:function(SceneFinished)) -> handle:string|nil, why
+  Runs copied beats for companions and your own strangers and Folk.
+lf.people.rescueStatus(id:string) -> status:RescueStatus|nil, why
+  Reads the current assistance and preliminary choices for a loaded recruit. Any active add-on can ask.
+lf.people.say(id:string, text:Text) -> accepted:boolean, why
+  Speaks exact text of up to 189 bytes for a companion or your own stranger or Folk. Danger is allowed.
+lf.people.sceneStatus(handle:string) -> outcome:SceneOutcome|nil, why, beat?:number
+  Reads the caller's scene and the number of the last beat played. That is one less than from before the first one.
+lf.people.setCanRecruit(key:Name, callback:function(PersonRecruitContext):boolean) -> accepted:boolean, why
+  Sets the check for an exact guarded stranger or pending request. Talk matches the check to the restored identity.
+lf.people.setDown(id:string) -> offered:boolean, why
+  Asks the player to set down a carried companion or stop supporting a walk. Stop on clear, level ground first.
+lf.people.spawn(request:PersonSpawnRequest) -> handle:number|nil, why
+  Two people can't arrive on the same square at the same time: the second gets square_unsafe.
+lf.people.spawnStatus(handle:number) -> status:SpawnStatus, idOrReason?:string
+  Checks a retained request from the calling add-on. Pending has no second value.
+lf.people.standoff(ids:string[], demand:StandoffDemand, onFinished?:function(StandoffFinished)) -> handle:string|nil, why
+  Challenges the player with one to four distinct strangers the add-on brought in.
+lf.people.standoffStatus(handle:string) -> outcome:StandoffOutcome|nil, why
+  Reads status for the caller's own scene. It is pending while its people are still loading after a reload.
+lf.people.stopEscort(handle:string) -> accepted:boolean, why
+  Ends the owner's active escort as interrupted. A seated person is released when on foot.
+lf.people.stopMove(handle:string) -> accepted:boolean, why
+  Stop a walk that your add-on started for this person. Stopping does not save an unfinished destination.
+lf.people.stopScene(handle:string) -> accepted:boolean, why
+  Interrupts the caller's active scene with scene_stopped.
+lf.people.stopStandoff(handle:string) -> accepted:boolean, why
+  Interrupts an owned scene and releases its people.
+lf.people.walkWith(id:string, target:ExactMapPoint) -> offered:boolean, why
+  Asks the player to walk with a recruit already supported in help_walk.
+lf.places.clear(area:ClearArea, onFinished?:function(ClearFinished)) -> handle:string|nil, why
+  Makes a bounded sweep of loaded squares. Visible or chasing zombies are left alone.
+lf.places.clearStatus(handle:string) -> outcome:ClearOutcome|nil, why
+  Returns the counts of zombies removed and left.
+lf.places.describe(point:DescribePoint) -> place:PlaceDescription|nil, why
+  Returns building and street words for a square. Street details are absent when unavailable.
+lf.places.door(point:ExactMapPoint, side:string) -> door:DoorSnapshot|nil, why
+  Reads a door on the north, south, east or west edge of a square. Supply the side in lowercase.
+lf.places.find(options:PlaceSearch) -> place:FoundBuilding|nil, why
+  Chooses a matching available building from map data. Distance is to the nearest wall.
+lf.places.inspect(point:ExactMapPoint) -> tile:TileSnapshot|nil, why
+  Reads one square on the exact floor, including basements. Never loads it. A missing square gives loaded = false.
+lf.places.prepare(request:PlacePreparation) -> accepted:boolean, why
+  Records an order for up to sixteen things including up to three bodies.
+lf.places.prepareStatus(name:Name) -> status:PreparationStatus|nil, why
+  Reads the calling add-on's order. A failed order includes a reason. A found order stays found after reload.
+lf.places.protect(point:ExactMapPoint, options?:ProtectionOptions) -> handle:string|nil, why
+  Locks and strengthens eligible doors and windows of a loaded house.
+lf.places.protectStatus(handle:string) -> protection:ProtectionStatus|nil, why
+  Returns state, reason, scope, counts and bounds.
+lf.places.release(handle:string) -> accepted:boolean, why
+  Opens room locks still held by the caller's protection.
+lf.places.stopZone(name:Name) -> accepted:boolean, why
+  Forget one of your active or saved zones and all its hours. The name becomes available immediately.
+lf.places.stove(point:ExactMapPoint) -> stove:StoveSnapshot|nil, why
+  Reads one stove or microwave on the selected square, including its switch, power and food. Unknown readings are absent.
+lf.places.trackZone(name:Name, area:WatchCircle|WatchBox) -> accepted:boolean, why
+  Track the single player in a named circle or box. Omit who or set it to player. Your add-on can save 16 names.
+lf.places.unwatch(handle:string) -> accepted:boolean, why
+  Removes a watch belonging to the caller.
+lf.places.watch(area:WatchCircle|WatchBox, onEnter?:function(PlaceEntered), onLeave?:function(PlaceLeft)) -> handle:string|nil, why
+  Watch the player, companions or your own strangers and Strange Folk. An escort counts as one of your people.
+lf.places.zoneStatus(name:Name) -> zone:ZoneSnapshot|nil, why
+  Read one of your active player zones. Check known before using the side or hours.
+lf.player.hurt(wounds:PlayerWound[]) -> accepted:true|nil, why
+  Applies one or two wounds to different parts.
+lf.player.think(text:Text) -> accepted:true|nil, why
+  Shows a thought over the living, awake local player. Wait five real seconds across add-ons and ten per add-on.
+lf.quests.finish(name:Name, outcome?:QuestOutcome) -> accepted:boolean|nil, why
+  Ends an open entry as done or failed. Leaving the outcome out means done.
+lf.quests.get(name:Name) -> entry:QuestSnapshot|nil, why
+  Returns a detached copy of one owned Notebook entry.
+lf.quests.list() -> names:Name[]|nil, why
+  Returns an array of the caller's entry names. Read each entry with get.
+lf.quests.remove(name:Name) -> accepted:boolean|nil, why
+  Deletes an owned open or ended entry.
+lf.quests.set(name:Name, entry:QuestEntry) -> accepted:boolean|nil, why
+  Creates or updates the caller's open Notebook entry. Repeating the same entry has no effect.
+lf.save.data(defaults:table) -> data:table|nil, why
+  FILE LOAD ONLY. Restore copies defaults then overlays saved top-level keys.
+lf.save.section(section:SaveSection) -> accepted:boolean, why
+  FILE LOAD ONLY. Uses the LF_AddonsV1 global ModData key.
+lf.scenarios.current() -> name:string|nil, state:ScenarioState|api_unavailable
+  Reads the saved answer or waiting state. The owner gets its local name and others get the qualified ID.
+lf.scenarios.define(definition:ScenarioDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Allows two story starts per add-on and eight overall. Solo setup previews stories.
+lf.supplies.define(definition:SupplyDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Adds a copied category for Search for supplies under Supplies to find. Up to 16 bind globally in add-on ID order.
+lf.targets.define(definition:TargetRuleDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. Allows up to two rules per add-on. Up to eight bind in add-on ID order.
+lf.tasks.every(definition:TaskDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY.
+lf.timedActions.define(definition:TimedActionDefinition) -> accepted:boolean, why
+  FILE LOAD ONLY. The exact actor and work kit are available for the duration of the supervised start callback.
+lf.timers.get(name:Name) -> hours:number|nil, why
+  Returns game hours remaining or zero while the finish awaits delivery. An absent timer returns nil and timer_not_found.
+lf.timers.start(name:Name, hours:number) -> accepted:boolean, why
+  Choose 1/60 to 8760 game hours inclusive. Each add-on can have 32 timers.
+lf.timers.stop(name:Name) -> accepted:boolean, why
+  Cancels the timer and any undelivered finish for this add-on. The name can be used again.
+lf.voice.define(name:Name, lines:VoiceSpecification) -> topic:string|nil, why
+  FILE LOAD ONLY. Returns the qualified topic. Use definitions.get with the local name to check it at game.ready.
+lf.voice.extend(topic:string, lines:VoiceSpecification) -> accepted:boolean, why
+  FILE LOAD ONLY. Copies the lines. A seal conflict disables this add-on's voice.
+lf.voice.say(companionId:string, topic:string, arguments?:VoiceArguments) -> spoken:boolean, why
+  One successful line per add-on per 30 seconds, subject to the existing party speech budget.
 
 ## Records
 
-- AddonDefinition:
-  - api — required API major.minor version string
-  - id — string, 3–48 bytes using lowercase letters, digits, dots or dashes
-  - name — Label, up to 96 UTF-8 bytes
-  - version — string, 1–32 UTF-16 code units
-- AddonSummary:
-  - id — string
-  - name — string
-  - version — string
-- BehaviorDefinition: Context holds the current order, position and known threat count. An explicit order also provides data and recentThreats, which indicates danger observed within five real-time seconds. Define up to four behaviors per add-on. Sixteen bind globally.
-  - intervalMs — whole milliseconds from 250 to 60000
-  - name — Name
-  - propose — function(id, context):BehaviorOffer or nil
-  - tier — idle or routine
-- BehaviorOffer:
-  - action — qualified timed action ID owned by this add-on
-  - data — optional bounded plain data
-- BodyPartName: Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.
-- BuiltinCompanionOrder: one of follow, stay, guard, regroup
-- CampArea:
-  - x1 — number
-  - x2 — number
-  - y1 — number
-  - y2 — number
-  - z — number
-- CampPoint:
-  - x — number
-  - y — number
-  - z — number
-- CampResident:
-  - companion — stable companion ID
-  - onDuty — boolean
-  - role — CampRole
-- CampRole: one of generalist, guard, builder, quartermaster, medic, farmer, angler, trapper, forager, chef, woodcutter, corpsekeeper, maintainer
-- ClearArea:
-  - radius — metres from 1 to 30
-  - x — whole map coordinate from -1000000 to 1000000
-  - y — whole map coordinate from -1000000 to 1000000
-  - z — whole map level from -32 to 31
-- ClearFinished: Reports a clear's ending and counts.
-  - handle — string, owner-scoped handle
-  - left — whole number left
-  - outcome — ClearOutcome other than pending
-  - reason — optional string
-  - removed — whole number removed
-- ClearOutcome: one of pending, cleared, failed, interrupted
-- ClothingEntry:
-  - baseTexture — optional zero-based base texture supported by the clothing item
-  - texture — optional zero-based texture selection supported by the clothing item
-  - tint — optional array of three finite RGB values from 0 to 1
-  - type — exact wearable item type
-- CompanionAdjustment:
-  - bond — optional whole bond delta from -10 to 10
-  - health — optional delta up to 50 points in either direction, clamped to 25–100
-  - needs — optional hunger, thirst, fatigue and stress deltas from -1 to 1, clamped to 0–1
-  - skills — optional exact perk IDs with whole deltas from -1 to 1, clamped to levels 0–10
-  - trust — optional whole trust delta from -10 to 10
-- CompanionRoute:
-  - loop — optional boolean, default false, needs at least two points
-  - points — CompanionStop[], 1 to 16
-- CompanionStop: Set say or dialogue for stop talk. A conversation holds the route until it closes. Wait and emote start afterward.
-  - dialogue — optional Name of a bound conversation owned by the add-on
-  - emote — optional EmoteName
-  - say — optional Text, up to 189 UTF-8 bytes
-  - wait — optional real seconds from 0 to 600, default 0
-  - x — whole map coordinate from -1000000 to 1000000
-  - y — whole map coordinate from -1000000 to 1000000
-  - z — whole map level from -32 to 31
-- ContentKey: one of strangeFolk, survivors, firstMeeting, households, bandits, emma, lockedComputers, rareComputers, diaries, nicknames, famousNames, intrusiveThoughts
-- DefinitionKind: one of behaviors, dialogue, downtime, folk, groups, interactions, jobs, note, npcs, orders, scenarios, supplies, targets, timedActions, voice
-- DefinitionState: one of queued, ready, refused, disabled
-- DefinitionStatus: An unusable local name is omitted. queued and ready have no reason except when a ready conversation's Talk topic was refused. In that case the row carries the topic reason and path.
-  - fieldPath — optional string
-  - kind — DefinitionKind
-  - name — optional string
-  - reason — optional string
-  - state — DefinitionState
-- DescribePoint:
-  - x — whole map coordinate from -1000000 to 1000000
-  - y — whole map coordinate from -1000000 to 1000000
-  - z — optional map level, default 0
-- DialogueChoice:
-  - available — optional function(id) returning true to allow the choice, false to hide it or false and a reason to grey it out
-  - close — optional true, exactly one of next or close is required
-  - label — Text, up to 189 UTF-8 bytes
-  - next — optional Name of a node
-  - run — optional function(id) returning true to proceed and optionally a table of changed values for the following lines
-- DialogueCloseReason: one of finished, player, danger, distance, departed, died, disabled, error
-- DialogueDefinition:
-  - name — Name
-  - nodes — table mapping 1 to 32 Names to DialogueNode
-  - start — Name of the first node
-  - topic — optional DialogueTopic
-  - values — optional function(id) returning a table of up to 32 named text or number values when the conversation opens
-- DialogueLimits:
-  - maxChoices — 8 choices per node
-  - maxLines — 4 text lines per node
-  - maxNodes — 32 nodes per conversation
-  - maxTextBytes — 189 UTF-8 bytes per text line or choice label
-  - maxTopicLabelBytes — 48 UTF-8 bytes for a Talk topic label
-  - maxValues — 32 named values per conversation
-- DialogueNode:
-  - choices — DialogueChoice[], 1 to 8
-  - text — Text or a dense list of 1 to 4 Text lines
-- DialogueOptions: These entries override values(id) at opening. Use {count} in text, labels or reasons. Double each brace to print it literally. Expanded text must fit 189 UTF-8 bytes.
-  - values — optional table of up to 32 Names mapped to printable text or finite numbers
-- DialogueTopic:
-  - available — optional function(id) returning true to show the topic
-  - label — Label
-  - under — DialogueTopicCategory
-- DialogueTopicCategory: one of check_in, get_to_know, support
-- DoorSnapshot:
-  - barricaded — optional boolean, a barricade is attached
-  - doorBlocksSight — optional boolean, the door itself blocks sight. Other obstacles can block the view
-  - instance — optional number, compare only during this session while the object is observed
-  - loaded — boolean, both squares are loaded
-  - locked — optional boolean, false while open
-  - open — optional boolean
-  - passageBlocked — optional boolean, movement across the edge is blocked from the selected side
-  - planks — optional whole number, boards on both sides combined
-  - present — optional boolean, an intact game door is on this edge
-- DowntimeDefinition: Return true to offer a seat or floor activity. Return a plain x, y, z point inside camp work reach for point activities. Living Fellows evaluates candidates only during eligible camp downtime; false, nil or an error offers no activity. The scores for low, normal and high are 14, 24 and 39. Needs such as rest still take priority.
-  - candidate — function(companionId, CampSnapshot): true or CampPoint or nil
-  - cooldownMs — nonnegative whole milliseconds after verified completion for the same companion and activity
-  - durationMs — whole milliseconds from 1 to 1,200,000 (20 minutes)
-  - family — DowntimeFamily
-  - finish — optional function(companionId, WorkOutcome), called on the deferred delivery slice
-  - label — Label
-  - name — Name
-  - place — DowntimePlace
-  - pose — WorkPose supported by the place
-  - priority — optional DowntimePriority, default normal
-- DowntimeFamily: one of chores, habits, media, other, reading_and_writing, rest, the_dead, washing
-- DowntimePlace: The keys name the available places. A bed takes real sleep to play its native lying animation in Build 42.23.0, so none of the light poses is offered for beds. Use a chair, the floor or a standing point instead.
-- DowntimePriority: one of low, normal, high
-- DraftKind: one of dialogue, folk, groups, note, npcs, scenarios
-- EmoteName: one of wavehi, wavebye, clap, thumbsup, thankyou, insult, stop, surrender, thumbsdown, followme, comehere, yes, no, shrug, undecided, ceasefire, signalok, moveout, freeze, followbehind, signalfire, comefront, salute
-- EscortFinished: Reports the end after the person is released. A missing owner ends the escort quietly.
-  - handle — string, owner-scoped handle
-  - id — string, stable person ID
-  - outcome — EscortOutcome other than pending
-  - reason — optional string
-  - talk — optional StopTalk
-  - talkReason — optional string, present only when skipped
-- EscortOutcome: one of pending, arrived, died, abandoned, timed_out, interrupted
-- EscortTarget: Use at most one of say or dialogue. The talk runs on arrival after release.
-  - at — DescribePoint
-  - dialogue — optional Name of a bound conversation owned by the add-on
-  - hours — optional game hours from 1 to 72
-  - radius — metres from 1 to 100
-  - say — optional Text, up to 189 UTF-8 bytes
-  - stayGameHours — optional game hours from 1 to 72, default 24
-- ExactMapPoint:
-  - x — whole map coordinate from -1000000 to 1000000
-  - y — whole map coordinate from -1000000 to 1000000
-  - z — whole map level from -32 to 31
-- FolkChoiceResult: Repeating an item type requires another physical item. Living Fellows verifies exact transfers before committing stage and speech. Failed transfers are rolled back or kept in custody for recovery. The give list also accepts NoteReference entries for notes the Folk member carries.
-  - ask — optional list of up to eight exact item types taken from the player
-  - give — optional list of up to eight exact item types handed over by the Folk member
-  - say — optional beat ID from this template's lines
-  - stage — optional nonblank stage value, up to 64 bytes
-- FolkContext:
-  - day — integer world day
-  - hour — world hour from 0 up to 24
-  - near — boolean
-  - standing — FolkStanding
-- FolkDefinition: A placed Folk waits for the player to approach its loaded home, then looks for a safe unseen square. It does not use a random Folk slot. It appears once per world and stays dead after death. The kit also accepts NoteReference entries.
-  - appearance — PersonAppearance; outfit required for Folk
-  - canRecruit — optional function(FolkStory):boolean, only true allows the normal recruitment checks
-  - clear — optional radius in metres from 1 to 30, needs where.at
-  - firstDay — optional nonnegative whole world day, with the global first eligible day as a minimum
-  - identity — PersonIdentity
-  - kit — optional dense array of up to eight distinct exact item types, seeded once at spawn
-  - lines — optional FolkLines
-  - menu — optional ordered array of up to eight FolkMenuChoice rows with distinct names
-  - moves — FolkMovement that fits the placement
-  - name — Name
-  - protect — optional ProtectionScope, needs where.at
-  - relationship — optional StartingRelationship
-  - route — optional FolkRoute, required when moves is route
-  - skills — optional StartingSkills
-  - where — FolkPlacement, exactly one selector
-- FolkLines: Up to 16 local Name beat IDs with one to four Text lines each. Greet supplies the opening greeting when present. Menu choices can refer to any declared beat.
-- FolkMenuChoice: A click revalidates the current actor interaction and passes fresh plain data to the guarded callbacks. A nil result declines the choice.
-  - available — optional function(FolkStory, FolkContext):boolean, defaults to normal availability
-  - dialogue — optional Name of an owned conversation, used in place of run
-  - label — Label
-  - name — Name, unique within the Folk menu
-  - run — function(FolkStory, FolkContext):FolkChoiceResult or nil
-- FolkMovement: one of post, pace, landmark, roadside, route
-- FolkPlacement: Each room name or fragment is at most 160 bytes. Post and Pace use a room selector. Roadside and Landmark each require the matching outside selector.
-  - at — ExactMapPoint, exclusive with the other selectors
-  - landmark — one of four selectors, true
-  - radius — optional whole metres from 1 to 30, default 20, requires at
-  - roadside — one of four selectors, true
-  - roomContains — one of four selectors, dense array of 1–16 case-insensitive literal room fragments
-  - rooms — one of four selectors, dense array of 1–16 case-insensitive exact room names
-- FolkRoute:
-  - hours — optional FolkRouteHours
-  - points — FolkRoutePoint[], 2 to 16, inside the home radius
-- FolkRouteHours: The window can wrap midnight. Outside it the person holds the home.
-  - from — whole hour 0 to 23
-  - to — whole hour 0 to 23, distinct from from
-- FolkRoutePoint:
-  - emote — optional EmoteName
-  - say — optional Text, up to 189 UTF-8 bytes
-  - wait — optional real seconds from 0 to 600, default 0
-  - x — whole map coordinate from -1000000 to 1000000
-  - y — whole map coordinate from -1000000 to 1000000
-  - z — whole map level from -32 to 31
-- FolkStanding: one of wary, tolerated, trusted, hostile
-- FolkState: one of waiting, active, recruited, dead, left, retired
-- FolkStatus:
-  - companion — optional string, recruited companion ID
-  - folk — string, qualified Folk ID
-  - met — boolean
-  - person — optional string, active person ID
-  - stage — string, initially unmet
-  - state — FolkState
-- FolkStory: A fresh plain-data copy within depth four and 64 entries. Only a returned choice stage commits a public story change.
-  - stage — current stage, starts at unmet
-- FoundBuilding:
-  - id — string, building ID
-  - kind — PlaceKind
-  - rooms — list of game room names
-  - text — string
-  - x — whole map x coordinate
-  - y — whole map y coordinate
-  - z — whole map level
-- GroupDefinition:
-  - clear — optional radius in metres from 1 to 30, requires where or manual spawning
-  - firstDay — optional whole day from 0 to 1000000, default 0
-  - kind — GroupKind
-  - label — optional Label
-  - lastDay — optional whole day from firstDay to 1000000
-  - members — GroupMember[], 1 to 4
-  - name — Name
-  - protect — optional ProtectionScope, requires where or manual spawning
-  - spawn — optional manual, exclusive with where
-  - visitors — optional HouseholdVisitors, only for a household, default warn
-  - where — optional GroupPlacement
-- GroupIdentity:
-  - background — optional Living Fellows background ID
-  - forename — optional Label, supply both names or neither
-  - gender — female or male
-  - personality — optional Personality
-  - surname — optional Label, supply both names or neither
-- GroupKind: one of household, bandits
-- GroupLimits:
-  - defaultRadius — squares by kind, household = 20 and bandits = 24
-  - kinds — GroupKind[] in order, household then bandits
-  - maxGlobal — 16 groups across all add-ons
-  - maxKitItems — 20 per member
-  - maxPerAddon — 4 groups per add-on
-  - members — inclusive integer bounds, min = 1 and max = 4
-  - radius — inclusive integer bounds, min = 1 and max = 30
-  - visitors — HouseholdVisitors[] in order, warn first
-- GroupMember:
-  - appearance — optional PersonAppearance
-  - dialogue — optional local Name of this household member's extra conversation. Excludes bandits. A missing binding reports dialogue_not_found when definitions are sealed
-  - identity — GroupIdentity
-  - kit — optional list of exact item types or NoteReference entries, up to 20
-  - relationship — optional StartingRelationship
-  - skills — optional StartingSkills
-  - weapon — optional PersonSpawnWeapon
-- GroupMemberState: one of waiting, active, recruited, dead, left, prisoner
-- GroupMemberStatus:
-  - companion — optional string, companion ID
-  - person — optional string, person ID
-  - state — GroupMemberState
-- GroupPlacement:
-  - at — ExactMapPoint
-  - radius — optional whole home and chase radius from 1 to 30 metres, default 20 for households or 24 for bandits
-- GroupSite: Valid means enough positions are usable now. Invalid means a rule fails. Unknown means the area is unavailable, the search was incomplete or the player needs to look away.
-  - availableSquares — optional number of usable out-of-sight squares, only after a complete count
-  - issues — GroupSiteIssue[] empty when valid, otherwise one entry
-  - requiredSquares — number of distinct positions needed
-  - status — valid, invalid or unknown
-- GroupSiteIssue:
-  - code — GroupSiteReason
-  - fieldPath — optional string, place or where.at
-- GroupSiteReason: one of home_burned, home_claimed, home_has_no_ground_floor, home_in_camp, home_no_clear_square, home_not_a_house, home_protected, home_safehouse, home_searching, home_unloaded, home_waiting_unseen
-- GroupState: one of waiting, retired, active, destroyed, dispersed
-- GroupStatus:
-  - availableSquares — optional usable out-of-sight positions from a complete current check
-  - discovered — boolean
-  - firstDay — optional first eligible world day while waiting for that day
-  - group — string, qualified group ID
-  - home — optional ExactMapPoint
-  - kind — GroupKind
-  - members — GroupMemberStatus[] in definition order
-  - requiredSquares — optional count of positions needed while waiting at a site
-  - standing — FolkStanding
-  - state — GroupState
-  - waitingReason — optional GroupWaitReason, only while waiting and known to the owner
-- GroupWaitReason: one of actor_provider_unavailable, bandits_disabled, clearing, faction_save_limit_reached, first_day_not_reached, home_burned, home_claimed, home_has_no_ground_floor, home_in_camp, home_no_clear_square, home_not_a_house, home_protected, home_safehouse, home_searching, home_unloaded, home_waiting_unseen, households_disabled, native_actor_capacity_reached
-- HouseholdVisitors: one of warn, welcome, ignore, attack
-- InteractionDefinition: Available must return true. A valid click executes once and its result is informational.
-  - available — function(id):boolean
-  - label — Label
-  - name — Name
-  - run — function(id)
-- InventoryExchange: At least one item must move. Repeat a type to transfer multiple items. The both option takes from the resident first, then the stash, and puts payment in the stash. For stash or both, both people must be home and at least one must have direct access to the unlocked stash. A save can hold receipts for 16 add-ons. Each can keep 64 committed or pending and 16 rolled-back receipts.
-  - receipt — Name, stable for this transaction
-  - storage — omit for companions, required for a resident. Use resident, stash or both
-  - toPerson — optional exact item types, up to 20, default empty
-  - toPlayer — optional list of exact item types or NoteReference entries, up to 20, default empty
-- ItemCount:
-  - count — positive whole number
-  - type — string, exact item type
-- JobDefinition:
-  - affinity — CampRole to number, 0–25 with at least one positive weight
-  - finish — optional function(JobRun, WorkOutcome), called on the deferred delivery slice
-  - intervalMs — integer, at least 30000
-  - label — Label
-  - limit — integer, 1–3 open jobs of this kind, 8 total per add-on
-  - name — Name
-  - outdoor — optional boolean, marks the entire job as outdoor work
-  - plan — function(CampSnapshot): JobPlan or nil
-  - retryMs — optional integer, at least 30000. Fixed delay in milliseconds between attempts. Omit to use the camp schedule. The third consecutive failure ends the job.
-- JobKind: one of barricade, build, camp_craft, clean, cook, craft_supply, farm, fetch, forage, gather_materials, generator_service, haul, inflate_tires, maintain, preserve, production, radio_work, refuel_generator, refuel_vehicle, repair, replace_bandage, sort, sort_floor, stack_logs, trap, trap_supply, unload_vehicle, wash_dressings, wash_vehicle
-- JobPlan: The target can contain tables up to two levels below its root. String keys and values are limited to 189 UTF-16 code units. Rejected plans are discarded during admission. Reasons include job_plan_invalid, job_plan_target_invalid, work_steps_invalid, work_steps_limit_reached, pose_not_found, work_target_unavailable, job_limit_reached, and camp_unavailable. Steps may include emote. The first move step supplies the work position. Without a move step, the plan uses the camp centre as its target position.
-  - steps — WorkStep[]
-  - target — plain data table with up to 64 values, including the root
-- JobRun:
-  - companion — string
-  - id — string
-  - kind — string
-  - target — plain data table
-- Label: Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.
-- MoveFinished: Reports a move's terminal state after it can be read.
-  - handle — string, owner-scoped handle
-  - id — string, stable person ID
-  - outcome — MoveOutcome other than pending
-  - reason — optional string
-- MoveOutcome: one of pending, arrived, interrupted, failed
-- Name: A local ID of 1–47 ASCII bytes. Start with a lowercase letter or digit, followed by lowercase letters, digits, underscores or hyphens.
-- NoteDefinition:
-  - item — optional exact type of a nonwritable literature item, default Base.Note
-  - look — optional handwritten or typed, default handwritten
-  - name — Name
-  - text — Text with optional line breaks, up to 3000 UTF-8 bytes
-  - title — Text, up to 80 UTF-8 bytes
-- NoteReference:
-  - note — Name of a note defined by the calling add-on
-- NpcDefinition:
-  - hostileKey — optional nonblank printable string, hostile only when its value is true
-  - modDataKey — nonblank printable string whose presence marks the kind
-  - name — Name
-- NpcStatus:
-  - hostile — whole number of observed hostile bodies
-  - neutral — whole number of observed neutral bodies
-- OrderDefinition: Context holds the menu location and at for a ground target. Define up to four orders per add-on. Sixteen bind globally.
-  - apply — function(id, payload, context):OrderIntent or nil
-  - available — function(id, context):boolean
-  - groupable — optional boolean
-  - label — Label
-  - menu — person or ground
-  - name — Name
-  - payload — optional function(id, context):plain data
-- OrderIntent:
-  - behavior — qualified behavior ID owned by this add-on
-  - data — optional bounded plain data
-- PersonAppearance: The outfit and clothes field limits above are for Folk. A spawn takes an outfit ID up to 96 UTF-8 bytes and up to 24 distinct wearable items.
-  - beard — spawn only, optional native beard model name up to 96 UTF-8 bytes
-  - bodyVisuals — spawn only, optional dense list of up to eight exact item types with a body visual
-  - clothes — optional dense array of up to eight exact clothing item types or ClothingEntry records
-  - hair — spawn only, optional native hair model name up to 96 UTF-8 bytes
-  - hairColor — spawn only, optional array of three finite RGB values from 0 to 1
-  - outfit — exact native outfit ID, up to 160 bytes
-  - skin — spawn only, optional native skin index from 0 to 31
-- PersonFate: one of left, died
-- PersonIdentity: Folk require both names. A spawn can omit either name to use the native name generator. A Folk definition may also supply background. Its value must name a Living Fellows background.
-  - background — optional Living Fellows background ID for spawn
-  - forename — Label
-  - gender — female or male
-  - personality — optional Personality, defaults to practical for Folk
-  - surname — Label
-- PersonRecruitContext:
-  - person — exact person ID
-  - stage — only for add-on Folk, current story stage
-- PersonSnapshot: The CompanionSnapshot fields with recruited added. Neutral people have no order, activity or camp role. A recruited person can include the relationship block. A neutral person has no relationship block.
-  - care — optional table for the add-on that owns this named companion under care. Read part (LowerLeg_L or LowerLeg_R) and current booleans fractured, bandaged, bleeding and splinted. Optional lastAttempt, lastBandage and lastSplint report kind (bandage or splint), state (completed or cancelled), by (player, self or companion), helperId for another companion, fullType and worldAgeHours. Optional lastMeal gives fullType, hungerRelief, interrupted and worldAgeHours.
-  - injury — optional table for the add-on that owns this named companion while a lower leg fracture under care can be read. Read part (LowerLeg_L or LowerLeg_R), fractureTime (positive number), splinted (boolean), splintFactor (nonnegative number) and mobility (down or assisted).
-  - recruited — boolean
-- PersonSpawnPoint:
-  - x — finite map coordinate
-  - y — finite map coordinate
-  - z — finite whole map level
-- PersonSpawnRequest: Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.
-  - appearance — optional PersonAppearance
-  - at — PersonSpawnPoint
-  - canRecruit — stranger only, optional function(PersonRecruitContext):boolean
-  - clear — optional radius in metres from 1 to 30, best-effort clear before arrival
-  - greeting — stranger only, optional own dialogue topic
-  - health — optional starting health from 25 to 100
-  - how — appear or walk_in
-  - identity — PersonIdentity
-  - key — optional local Name scoped to the calling add-on
-  - kit — optional dense list of up to 20 exact item types or NoteReference entries
-  - needs — optional hunger, thirst, fatigue and stress values from 0 to 1
-  - recruited — boolean
-  - refusal — stranger only, optional own dialogue topic
-  - relationship — optional StartingRelationship
-  - skills — optional exact native perk IDs mapped to whole starting levels from 0 to 5, up to 64
-  - stayGameHours — stranger only, optional stay from 1 to 72 game hours, defaults to 24
-  - weapon — optional PersonSpawnWeapon
-- PersonSpawnWeapon: A loaded ranged weapon receives a full native magazine or tube and a chambered round if supported.
-  - ammo — optional whole loose reserve rounds from 0 to 60 for a ranged weapon
-  - loaded — optional boolean for a ranged weapon
-  - type — exact weapon item type
-- Personality: one of brave, caring, cautious, practical
-- PlaceDescription:
-  - direction — optional compass direction in words
-  - kind — PlaceKind
-  - meters — optional number
-  - street — optional string
-  - text — optional string, display phrase
-- PlaceEntered: The observed position just inside the watched area.
-  - handle — string, owner-scoped handle
-  - id — stable person ID, omitted for the player
-  - who — player, companion or person
-  - x — whole map x coordinate
-  - y — whole map y coordinate
-  - z — whole map level
-- PlaceKind: one of house, store, gas_station, police, fire_station, building, outdoors
-- PlaceLeft: The observed position just outside the watched area.
-  - handle — string, owner-scoped handle
-  - id — stable person ID, omitted for the player
-  - who — player, companion or person
-  - x — whole map x coordinate
-  - y — whole map y coordinate
-  - z — whole map level
-- PlacePreparation:
-  - name — Name
-  - place — optional building ID, required when using a room
-  - things — list of 1 to 16 PreparedThing entries
-- PlaceSearch:
-  - allowVisited — optional boolean, default false
-  - kind — optional PlaceKind, excluding outdoors
-  - maxDistance — optional metres, default and maximum 500
-  - minDistance — optional metres, default 0
-  - near — optional table with x and y, defaults to the player
-  - rooms — optional list of game room names
-- PlayerWound: Lacerations are refused on the neck. Pain raises stiffness to at least 40.
-  - part — BodyPartName
-  - wound — PlayerWoundKind
-- PlayerWoundKind: one of scratch, laceration, pain
-- PreparationStatus: one of pending, placed, found, failed
-- PreparedBody: The game chooses which way the body lies.
-  - gender — male or female
-  - items — optional list of up to eight exact item types
-  - outfit — optional outfit name
-- PreparedThing: Give one of note, item, body or blood, and one of room or at.
-  - at — ExactMapPoint
-  - blood — whole count from 1 to 30
-  - body — PreparedBody
-  - inside — optional boolean for note or item
-  - item — exact item type
-  - note — Name of a defined note
-  - room — game room name
-- ProtectionBounds:
-  - x1 — whole first x coordinate
-  - x2 — whole last x coordinate
-  - y1 — whole first y coordinate
-  - y2 — whole last y coordinate
-  - z — map level
-- ProtectionOptions: Room scope includes up to eight interior room doors.
-  - scope — optional ProtectionScope, default building
-- ProtectionScope: one of building, room
-- ProtectionState: one of protected, ended
-- ProtectionStatus:
-  - bounds — ProtectionBounds
-  - doors — number
-  - handle — string, owner-scoped handle
-  - reason — optional string
-  - scope — ProtectionScope
-  - state — ProtectionState
-  - windows — number
-- QuestEntry:
-  - at — optional ExactMapPoint
-  - canDrop — optional boolean, default false
-  - giver — optional Text, up to 96 UTF-8 bytes
-  - place — optional Text, up to 96 UTF-8 bytes
-  - quiet — optional boolean, default false
-  - steps — optional QuestStep[], up to 8
-  - text — optional Text, up to 400 UTF-8 bytes
-  - title — Text, up to 64 UTF-8 bytes
-- QuestOutcome: one of done, failed
-- QuestSnapshot:
-  - at — optional ExactMapPoint
-  - canDrop — optional boolean, default false
-  - giver — optional Text, up to 96 UTF-8 bytes
-  - name — Name
-  - place — optional Text, up to 96 UTF-8 bytes
-  - quiet — optional boolean, default false
-  - state — QuestState
-  - steps — optional QuestStep[], up to 8
-  - text — optional Text, up to 400 UTF-8 bytes
-  - title — Text, up to 64 UTF-8 bytes
-- QuestState: one of open, done, failed, dropped
-- QuestStep:
-  - done — optional boolean, default false
-  - text — Text, up to 120 UTF-8 bytes
-- ReceiptState: one of unknown, committed, pending, rolled_back
-- RelationshipSnapshot:
-  - bond — number, 0 to 100
-  - score — number
-  - tier — RelationshipTier
-  - trust — number, 0 to 100
-- RelationshipTier: one of cautious, ally, trusted, close, family
-- RescueStatus: Assisted means a splint can support the leg. The active walking mode is help_walk. Active modes include transitions. This read does not reserve a card or confirm an earlier action.
-  - canAssist — boolean, preliminary check for assist
-  - canCarry — boolean, preliminary check for carry
-  - canSetDown — boolean, preliminary check for setDown, with final landing safety checked on acceptance
-  - state — available for a recruit who can enter care, down or assisted when the player is not helping, carry or help_walk while the player is helping
-- SaveSection: The root counts toward the entry cap and starts at depth zero. Strings and string keys are capped at 4096 UTF-16 code units. All sections share a 32768-entry cap. Restore may refuse by returning false.
-  - capture — function returning plain data
-  - depth — integer from 0 to 8
-  - entries — integer from 1 to 8192
-  - restore — function receiving a fresh data copy or nil for a new section
-- ScenarioArrival:
-  - id — optional string, present on spawn
-  - key — Name
-  - outcome — spawned or failed
-  - reason — optional string, present on failure
-- ScenarioContext:
-  - name — Name
-- ScenarioDefinition:
-  - content — optional StoryContent, applied only when this story is chosen
-  - description — Text, up to 400 UTF-8 bytes
-  - label — Label
-  - name — Name
-  - outfit — optional ScenarioOutfit. Requires site. Solo setup lets the player keep their clothes or opt in.
-  - people — optional ScenarioPerson[], 0 to 4, default empty
-  - run — optional function(ScenarioContext), called once after the choice is saved
-  - site — optional ScenarioSite for a fresh Solo start. Only appear is allowed. The choice stays waiting through game.ready and the loaded house check.
-- ScenarioOutfit: Only a player who opts in during Solo setup can change clothes. The change is tried once after the house is accepted. Displaced clothing stays in inventory. Set the companion's clothes separately in ScenarioPerson.appearance.
-  - clothes — dense list of 1 to 8 distinct exact Base clothing types for the player
-  - partner — Text describing the companion look, up to 120 UTF-8 bytes
-  - player — Text describing the optional player look, up to 120 UTF-8 bytes
-- ScenarioPerson:
-  - appearance — optional PersonAppearance
-  - bed — optional map point { x, y, z } at the foot of the east lane of a south-facing double bed. Requires fracture. The person stays seated if the bed or its approach is unsuitable.
-  - fracture — optional left or right lower leg fracture. Requires appear. The initial fracture time is 30.
-  - health — optional starting health from 25 to 100
-  - how — optional appear or walk_in, default appear
-  - identity — GroupIdentity
-  - key — Name, unique within the story
-  - kit — optional list of exact item types or NoteReference entries, up to 20
-  - needs — optional hunger, thirst, fatigue and stress values from 0 to 1
-  - relationship — optional StartingRelationship or family to start with 80 trust and 80 bond
-  - skills — optional StartingSkills
-  - weapon — optional PersonSpawnWeapon
-- ScenarioSite:
-  - approach — ExactMapPoint outdoors on level 0, 8 to 24 squares from the house. Used only if the house needs to load.
-  - at — ExactMapPoint inside that room, on the ground floor or higher
-  - building — exact lf.places building ID for a house up to 40 squares wide and deep
-  - label — Label shown with the story before play
-  - room — room type at the anchor, up to 64 UTF-8 bytes, case insensitive
-- ScenarioState: one of chosen, waiting, none, not_offered
-- Scene: The scene is copied and validated before it starts. Beats keep their number in the list, also when the scene starts later in it.
-  - beats — ordered SceneBeat[] with 1 to 32 beats
-  - from — optional whole number, the first beat to play. 1 when left out. One past the last beat finishes the scene without a line
-  - people — table mapping 1 to 4 local Names to distinct person IDs
-- SceneBeat: Use who with say or emote. A thought can have a wait, and a wait can stand alone. A busy actor may skip an emote.
-  - emote — optional EmoteName
-  - say — optional Text up to 189 bytes
-  - think — optional Text up to 189 bytes
-  - wait — optional number from 0.5 to 60 seconds
-  - who — optional Name from people
-- SceneFinished: An interruption reports danger_nearby, person_unavailable, person_busy, order_changed, person_too_far, player_too_far, player_unavailable or scene_stopped.
-  - beat — whole number from 0 to 32, last beat played
-  - handle — string, owner-scoped handle
-  - outcome — SceneOutcome other than pending
-  - reason — optional interruption reason
-- SceneOutcome: one of pending, finished, interrupted
-- SpawnStatus: one of pending, spawned, failed
-- StandoffDemand:
-  - after — optional leave or stay, default leave
-  - seconds — optional real seconds from 10 to 60, default 20
-  - take — toll or ItemCount[], at most seven items in all
-- StandoffFinished: Reports the scene's outcome when decided.
-  - handle — string, owner-scoped handle
-  - items — ItemCount[] of paid goods
-  - outcome — StandoffOutcome other than pending
-  - people — string[] of robber IDs
-  - reason — optional string
-- StandoffOutcome: one of pending, paid, refused, fought, fled, interrupted
-- StartingRelationship: Supply at least one. These are starting values.
-  - bond — optional whole number from 0 to 50
-  - trust — optional whole number from 0 to 50
-- StartingSkills: Map up to 64 exact native perk IDs to whole levels from 0 to 5.
-- StopTalk: one of said, opened, skipped
-- StoryContent:
-  - bandits — optional boolean, false suspends new LF bandit camps
-  - diaries — optional boolean, false suspends new diary writing
-  - emma — optional boolean, false suspends all terminal services
-  - famousNames — optional boolean, false suspends new famous names and recognition
-  - firstMeeting — optional boolean, false suspends the first visitor
-  - households — optional boolean, false suspends new LF households
-  - intrusiveThoughts — optional boolean, false suspends intrusive thoughts
-  - lockedComputers — optional boolean, false suspends ordinary locks on newly opened computers
-  - nicknames — optional boolean, false suspends nickname features
-  - rareComputers — optional boolean, false suspends discovery of new unusual computers
-  - strangeFolk — optional boolean, false suspends new LF Strange Folk
-  - survivors — optional boolean, false suspends random LF survivor encounters
-- StoveFood:
-  - burnt — optional boolean
-  - cooked — optional boolean
-  - cookingTime — optional number, current cooking progress reported by the game
-  - fullType — full item type
-  - itemId — game item number
-  - rotten — optional boolean
-- StoveSnapshot:
-  - active — optional boolean, switched on
-  - broken — optional boolean
-  - foods — optional list of StoveFood, direct contents only. Absent with more than 16 total items or uncertain identity
-  - instance — optional number, compare only during this session while the object is observed
-  - loaded — boolean, the selected square is loaded
-  - microwave — optional boolean
-  - powered — optional boolean, electricity is available
-  - present — optional boolean, a single stove or microwave was found
-  - temperature — optional number, game appliance temperature
-- SupplyDefinition: Exact script item types are case-sensitive. Use tag:Name for a base tag, or tag:namespace:name for a qualified tag. Tag matching is case-insensitive. The author kit checks item types against the installed game.
-  - items — dense array of 1–64 exact script item types or tag references, 160 UTF-16 code units per entry
-  - label — Label
-  - maxQuantity — optional integer from 1 to 16, defaults to 8
-  - name — Name
-  - roomContains — optional list of up to 16 literal case-insensitive room fragments, 160 UTF-16 code units per entry
-  - storage — optional stock storage category ID, defaults to general
-- TargetRuleDefinition: A zombie matches when the exact mod-data key has boolean value true.
-  - modDataKey — nonblank plain string
-  - name — Name
-  - rule — ignore or priority
-- TaskDefinition:
-  - intervalMs — finite number of milliseconds, at least 250; rounded down
-  - lane — normal or background
-  - name — Name
-  - run — function(remainingMs:number) -> pending or nil
-- Tasks:
-  - every — function
-- Text: Nonblank, printable single-line text in any language or a TranslationKey. Limits count UTF-8 bytes. Lines and clean twins allow 189 bytes.
-- TileSnapshot:
-  - burntOut — optional boolean, the game marks the square as burnt out
-  - hasBuilding — optional boolean
-  - hasFloor — optional boolean, supports standing
-  - loaded — boolean, true if the square was available to read
-  - occupied — optional boolean, whether the square has any moving objects
-  - onFire — optional boolean, the square currently has fire or is burning
-  - outside — optional boolean
-  - room — optional game room name
-  - walkable — optional boolean, solid floor and locally free without moving objects. Does not check a route.
-  - x — whole map coordinate
-  - y — whole map coordinate
-  - z — selected floor
-- TimedActionDefinition: The start callback can queue one exact supervised action on that actor. Define up to four timed actions per add-on. Sixteen bind globally.
-  - name — Name
-  - start — function(actor, kit:TimedActionKit, data)
-- TimedActionKit: Use dot calls during start. The kit belongs to the exact actor and expires when start returns. Queue one stock timed action. Living Fellows observes completion or cancellation before restoring staged inventory.
-  - invoke — function(object, method, ...):called, result
-  - limitWorkWaterFill — function(action, maximum):accepted, reason
-  - prepareWorkInventory — function(items, primary?, secondary?):accepted, reason
-  - queueTrackedWork — function(action):accepted, reason
-  - restoreWorkInventory — function():accepted, reason
-- TranslationKey: Provide English text in the game translation files. Living Fellows resolves the current language when it shows a label, name or line. Missing or malformed localized values use English. Voice lines retain their numbered placeholders and use the same values in every language.
-  - translate — a stock game translation key, up to 160 UTF-8 bytes
-- VoiceArguments: A dense array of strings, finite numbers or booleans supplied to the numbered placeholders. `16` `189`
-- VoiceSpecification: Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs. The personalityMoods.brave.steady key selects a personality and mood together. An extension uses the keys and placeholders declared by its public topic. `189` `16` `8192` `Name`
-- WatchBox:
-  - who — optional player (default), companions or people
-  - x1 — whole first x coordinate
-  - x2 — whole last x coordinate, at most 200 more than x1
-  - y1 — whole first y coordinate
-  - y2 — whole last y coordinate, at most 200 more than y1
-  - z — optional map level, omit for all floors
-- WatchCircle:
-  - radius — metres from 1 to 100, measured from the square centre
-  - who — optional player (default), companions or people
-  - x — whole map coordinate from -1000000 to 1000000
-  - y — whole map coordinate from -1000000 to 1000000
-  - z — optional map level, omit for all floors
-- WorkOutcome: one of completed, cancelled, failed
-- WorkPose: one of work_hands, search, kneel, read, look_around
-- WorkStep: one of move_to, pose, wait, say, emote
-- ZoneSnapshot:
-  - inside — boolean when known, true inside the zone
-  - insideHours — current stay in game hours, zero while outside
-  - known — boolean, false when the player or game time is uncertain. All other fields are then absent
-  - lastInsideHours — optional game hours of the last completed stay
-  - lastOutsideHours — optional game hours of the last completed trip
-  - outsideHours — current trip in game hours, zero while inside
-  - totalInsideHours — confirmed game hours inside, including this stay
-  - totalOutsideHours — confirmed game hours outside, including this trip
+AddonDefinition:
+ api: required API major.minor version string
+ id: string, 3–48 bytes using lowercase letters, digits, dots or dashes
+ name: Label, up to 96 bytes
+ version: string, 1–32 bytes
+AddonSummary:
+ id: string
+ name: string
+ version: string
+BehaviorDefinition: Context holds the current order, position and known threat count.
+ intervalMs: whole milliseconds from 250 to 60000
+ name: Name
+ propose: function(id, context):BehaviorOffer or nil
+ tier: idle or routine
+BehaviorOffer:
+ action: qualified timed action ID owned by this add-on
+ data?: bounded plain data
+BodyPartName: Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.
+BuiltinCompanionOrder: one of follow, stay, guard, regroup
+CampArea:
+ x1: number
+ x2: number
+ y1: number
+ y2: number
+ z: number
+CampPoint:
+ x: number
+ y: number
+ z: number
+CampResident:
+ companion
+ onDuty: boolean
+ role: CampRole
+CampRole: one of generalist, guard, builder, quartermaster, medic, farmer, angler, trapper, forager, chef, woodcutter, corpsekeeper, maintainer
+ClearArea:
+ radius: metres from 1 to 30
+ x: whole map coordinate from -1000000 to 1000000
+ y: whole map coordinate from -1000000 to 1000000
+ z: whole map level from -32 to 31
+ClearFinished: Reports a clear's ending and counts.
+ handle
+ left: number left
+ outcome: ClearOutcome other than pending
+ reason?: string
+ removed: number removed
+ClearOutcome: one of pending, cleared, failed, interrupted
+ClothingEntry:
+ baseTexture?: zero-based base texture supported by the clothing item
+ texture?: zero-based texture selection supported by the clothing item
+ tint?: array of three finite RGB values from 0 to 1
+ type: exact wearable item type
+CompanionAdjustment:
+ bond?: whole bond delta from -10 to 10
+ health?: delta up to 50 points in either direction, clamped to 25–100
+ needs?: hunger, thirst, fatigue and stress deltas from -1 to 1, clamped to 0–1
+ skills?: exact perk IDs with whole deltas from -1 to 1, clamped to levels 0–10
+ trust?: whole trust delta from -10 to 10
+CompanionRoute:
+ loop?: boolean, default false, needs at least two points
+ points: CompanionStop[], 1 to 16
+CompanionStop: Set say or dialogue for stop talk. A conversation holds the route until it closes.
+ dialogue?: Name of a bound conversation owned by the add-on
+ emote?: EmoteName
+ say?: Text, up to 189 bytes
+ wait?: real seconds from 0 to 600, default 0
+ x: whole map coordinate from -1000000 to 1000000
+ y: whole map coordinate from -1000000 to 1000000
+ z: whole map level from -32 to 31
+ContentKey: one of strangeFolk, survivors, firstMeeting, households, bandits, emma, lockedComputers, rareComputers, diaries, nicknames, famousNames, intrusiveThoughts
+DefinitionKind: one of behaviors, dialogue, downtime, folk, groups, interactions, jobs, note, npcs, orders, scenarios, supplies, targets, timedActions, voice
+DefinitionState: one of queued, ready, refused, disabled
+DefinitionStatus:
+ fieldPath?: string
+ kind: DefinitionKind
+ name?: string
+ reason?: string
+ state: DefinitionState
+DescribePoint:
+ x: whole map coordinate from -1000000 to 1000000
+ y: whole map coordinate from -1000000 to 1000000
+ z?: map level, default 0
+DialogueChoice:
+ available?: function(id) returning true to allow the choice
+ close?: true, exactly one of next or close is required
+ label: Text, up to 189 bytes
+ next?: Name of a node
+ run?: function(id) returning true to proceed and optionally a table of changed values for the following lines
+DialogueCloseReason: one of finished, player, danger, distance, departed, died, disabled, error
+DialogueDefinition:
+ name: Name
+ nodes: table mapping 1 to 32 Names to DialogueNode
+ start: Name of the first node
+ topic?: DialogueTopic
+ values?: function(id) returning a table of up to 32 named text or number values when the conversation opens
+DialogueNode:
+ choices: DialogueChoice[], 1 to 8
+ text: Text or a dense list of 1 to 4 Text lines
+DialogueOptions: These entries override values(id) at opening. Use {count} in text, labels or reasons.
+ values?: table of up to 32 Names mapped to printable text or finite numbers
+DialogueTopic:
+ available?: function(id) returning true to show the topic
+ label: Label
+ under: DialogueTopicCategory
+DialogueTopicCategory: one of check_in, get_to_know, support
+DoorSnapshot:
+ barricaded?: boolean, a barricade is attached
+ doorBlocksSight?: boolean, the door itself blocks sight.
+ instance?: number, compare only during this session while the object is observed
+ loaded: boolean, both squares are loaded
+ locked?: boolean, false while open
+ open?: boolean
+ passageBlocked?: boolean, movement across the edge is blocked from the selected side
+ planks?: number, boards on both sides combined
+ present?: boolean, an intact game door is on this edge
+DowntimeDefinition: Return true to offer a seat or floor activity.
+ candidate: function(companionId, CampSnapshot): true or CampPoint or nil
+ cooldownMs: nonnegative whole milliseconds after verified completion for the same companion and activity
+ durationMs: whole milliseconds from 1 to 1,200,000 (20 minutes)
+ family: DowntimeFamily
+ finish?: function(companionId, WorkOutcome), called on the deferred delivery slice
+ label: Label
+ name: Name
+ place: DowntimePlace
+ pose: WorkPose supported by the place
+ priority?: DowntimePriority, default normal
+DowntimeFamily: one of chores, habits, media, other, reading_and_writing, rest, the_dead, washing
+DowntimePlace: The keys name the available places.
+DowntimePriority: one of low, normal, high
+DraftKind: one of dialogue, folk, groups, note, npcs, scenarios
+EmoteName: one of wavehi, wavebye, clap, thumbsup, thankyou, insult, stop, surrender, thumbsdown, followme, comehere, yes, no, shrug, undecided, ceasefire, signalok, moveout, freeze, followbehind, signalfire, comefront, salute
+EscortFinished: Reports the end after the person is released. A missing owner ends the escort quietly.
+ handle
+ id
+ outcome: EscortOutcome other than pending
+ reason?: string
+ talk?: StopTalk
+ talkReason?: string, present only when skipped
+EscortOutcome: one of pending, arrived, died, abandoned, timed_out, interrupted
+EscortTarget: Use at most one of say or dialogue. The talk runs on arrival after release.
+ at: DescribePoint
+ dialogue?: Name of a bound conversation owned by the add-on
+ hours?: game hours from 1 to 72
+ radius: metres from 1 to 100
+ say?: Text, up to 189 bytes
+ stayGameHours?: game hours from 1 to 72, default 24
+ExactMapPoint:
+ x: whole map coordinate from -1000000 to 1000000
+ y: whole map coordinate from -1000000 to 1000000
+ z: whole map level from -32 to 31
+FolkChoiceResult: Repeating an item type requires another physical item.
+ ask?: list of up to eight exact item types taken from the player
+ give?: list of up to eight exact item types handed over by the Folk member
+ say?: beat ID from this template's lines
+ stage?: nonblank stage value, up to 64 bytes
+FolkContext:
+ day: integer world day
+ hour: world hour from 0 up to 24
+ near: boolean
+ standing: FolkStanding
+FolkDefinition:
+ appearance: PersonAppearance; outfit required for Folk
+ canRecruit?: function(FolkStory):boolean, only true allows the normal recruitment checks
+ clear?: radius in metres from 1 to 30, needs where.at
+ firstDay?: nonnegative whole world day
+ identity: PersonIdentity
+ kit?: dense array of up to eight distinct exact item types, seeded once at spawn
+ lines?: FolkLines
+ menu?: ordered array of up to eight FolkMenuChoice rows with distinct names
+ moves: FolkMovement that fits the placement
+ name: Name
+ protect?: ProtectionScope, needs where.at
+ relationship?: StartingRelationship
+ route?: FolkRoute, required when moves is route
+ skills?: StartingSkills
+ where: FolkPlacement, exactly one selector
+FolkLines: Up to 16 local Name beat IDs with one to four Text lines each.
+FolkMenuChoice:
+ available?: function(FolkStory, FolkContext):boolean, defaults to normal availability
+ dialogue?: Name of an owned conversation, used in place of run
+ label: Label
+ name: Name, unique within the Folk menu
+ run: function(FolkStory, FolkContext):FolkChoiceResult or nil
+FolkMovement: one of post, pace, landmark, roadside, route
+FolkPlacement: Each room name or fragment is at most 160 bytes. Post and Pace use a room selector.
+ at: ExactMapPoint, exclusive with the other selectors
+ landmark: one of four selectors, true
+ radius?: whole metres from 1 to 30, default 20, requires at
+ roadside: one of four selectors, true
+ roomContains: one of four selectors
+ rooms: one of four selectors
+FolkRoute:
+ hours?: FolkRouteHours
+ points: FolkRoutePoint[], 2 to 16, inside the home radius
+FolkRouteHours: The window can wrap midnight. Outside it the person holds the home.
+ from: whole hour 0 to 23
+ to: whole hour 0 to 23, distinct from from
+FolkRoutePoint:
+ emote?: EmoteName
+ say?: Text, up to 189 bytes
+ wait?: real seconds from 0 to 600, default 0
+ x: whole map coordinate from -1000000 to 1000000
+ y: whole map coordinate from -1000000 to 1000000
+ z: whole map level from -32 to 31
+FolkStanding: one of wary, tolerated, trusted, hostile
+FolkState: one of waiting, active, recruited, dead, left, retired
+FolkStatus:
+ companion?: string, recruited companion ID
+ folk: string, qualified Folk ID
+ met: boolean
+ person?: string, active person ID
+ stage: string, initially unmet
+ state: FolkState
+FolkStory: A fresh plain-data copy within depth four and 64 entries.
+ stage: current stage, starts at unmet
+FoundBuilding:
+ id: string, building ID
+ kind: PlaceKind
+ rooms: list of game room names
+ text: string
+ x
+ y
+ z
+GroupDefinition:
+ clear?: radius in metres from 1 to 30, requires where or manual spawning
+ firstDay?: whole day from 0 to 1000000, default 0
+ kind: GroupKind
+ label?: Label
+ lastDay?: whole day from firstDay to 1000000
+ members: GroupMember[], 1 to 4
+ name: Name
+ protect?: ProtectionScope, requires where or manual spawning
+ spawn?: manual, exclusive with where
+ visitors?: HouseholdVisitors, only for a household, default warn
+ where?: GroupPlacement
+GroupIdentity:
+ background?: Living Fellows background ID
+ forename?: Label, supply both names or neither
+ gender: female or male
+ personality?: Personality
+ surname?: Label, supply both names or neither
+GroupKind: one of household, bandits
+GroupMember:
+ appearance?: PersonAppearance
+ dialogue?: local Name of this household member's extra conversation.
+ identity: GroupIdentity
+ kit?: list of exact item types or NoteReference entries, up to 20
+ relationship?: StartingRelationship
+ skills?: StartingSkills
+ weapon?: PersonSpawnWeapon
+GroupMemberState: one of waiting, active, recruited, dead, left, prisoner
+GroupMemberStatus:
+ companion?
+ person?
+ state: GroupMemberState
+GroupPlacement:
+ at: ExactMapPoint
+ radius?: whole home and chase radius from 1 to 30 metres
+GroupSite: Valid means enough positions are usable now. Invalid means a rule fails.
+ availableSquares?: number of usable out-of-sight squares, only after a complete count
+ issues: GroupSiteIssue[] empty when valid, otherwise one entry
+ requiredSquares: number of distinct positions needed
+ status: valid, invalid or unknown
+GroupSiteIssue:
+ code: GroupSiteReason
+ fieldPath?: string, place or where.at
+GroupState: one of waiting, retired, active, destroyed, dispersed
+GroupStatus:
+ availableSquares?: usable out-of-sight positions from a complete current check
+ discovered: boolean
+ firstDay?: first eligible world day while waiting for that day
+ group: string, qualified group ID
+ home?: ExactMapPoint
+ kind: GroupKind
+ members: GroupMemberStatus[] in definition order
+ requiredSquares?: count of positions needed while waiting at a site
+ standing: FolkStanding
+ state: GroupState
+ waitingReason?: GroupWaitReason, only while waiting and known to the owner
+HouseholdVisitors: one of warn, welcome, ignore, attack
+InteractionDefinition: Available must return true. A valid click executes once and its result is informational.
+ available: function(id):boolean
+ label: Label
+ name: Name
+ run: function(id)
+InventoryExchange: At least one item must move. Repeat a type to transfer multiple items.
+ receipt: Name, stable for this transaction
+ storage: omit for companions, required for a resident.
+ toPerson?: exact item types, up to 20, default empty
+ toPlayer?: list of exact item types or NoteReference entries, up to 20, default empty
+ItemCount:
+ count: positive number
+ type: string, exact item type
+JobDefinition:
+ affinity: CampRole to number, 0–25 with at least one positive weight
+ finish?: function(JobRun, WorkOutcome), called on the deferred delivery slice
+ intervalMs: integer, at least 30000
+ label: Label
+ limit: integer, 1–3 open jobs of this kind, 8 total per add-on
+ name: Name
+ outdoor?: boolean, marks the entire job as outdoor work
+ plan: function(CampSnapshot): JobPlan or nil
+ retryMs?: integer, at least 30000.
+JobKind: one of barricade, build, camp_craft, clean, cook, craft_supply, farm, fetch, forage, gather_materials, generator_service, haul, inflate_tires, maintain, preserve, production, radio_work, refuel_generator, refuel_vehicle, repair, replace_bandage, sort, sort_floor, stack_logs, trap, trap_supply, unload_vehicle, wash_dressings, wash_vehicle
+JobPlan: The target can contain tables up to two levels below its root.
+ steps: WorkStep[]
+ target: plain data table with up to 64 values, including the root
+JobRun:
+ companion: string
+ id: string
+ kind: string
+ target: plain data table
+Label: Display Text with a limit of 48 UTF-8 bytes unless the field specifies a different cap.
+MoveFinished: Reports a move's terminal state after it can be read.
+ handle
+ id
+ outcome: MoveOutcome other than pending
+ reason?: string
+MoveOutcome: one of pending, arrived, interrupted, failed
+Name: A local ID of 1–47 ASCII bytes.
+NoteDefinition:
+ item?: exact type of a nonwritable literature item, default Base.Note
+ look?: handwritten or typed, default handwritten
+ name: Name
+ text: Text with optional line breaks, up to 3000 bytes
+ title: Text, up to 80 bytes
+NoteReference:
+ note: Name of a note defined by the calling add-on
+NpcDefinition:
+ hostileKey?: nonblank printable string, hostile only when its value is true
+ modDataKey: nonblank printable string whose presence marks the kind
+ name: Name
+NpcStatus:
+ hostile: number of observed hostile bodies
+ neutral: number of observed neutral bodies
+OrderDefinition: Context holds the menu location and at for a ground target.
+ apply: function(id, payload, context):OrderIntent or nil
+ available: function(id, context):boolean
+ groupable?: boolean
+ label: Label
+ menu: person or ground
+ name: Name
+ payload?: function(id, context):plain data
+OrderIntent:
+ behavior: qualified behavior ID owned by this add-on
+ data?: bounded plain data
+PersonAppearance: The outfit and clothes field limits above are for Folk.
+ beard?: spawn only, optional native beard model name up to 96 bytes
+ bodyVisuals?: spawn only
+ clothes?: dense array of up to eight exact clothing item types or ClothingEntry records
+ hair?: spawn only, optional native hair model name up to 96 bytes
+ hairColor?: spawn only, optional array of three finite RGB values from 0 to 1
+ outfit: exact native outfit ID, up to 160 bytes
+ skin?: spawn only, optional native skin index from 0 to 31
+PersonFate: one of left, died
+PersonIdentity: Folk require both names. A spawn can omit either name to use the native name generator.
+ background?: Living Fellows background ID for spawn
+ forename: Label
+ gender: female or male
+ personality?: Personality, defaults to practical for Folk
+ surname: Label
+PersonRecruitContext:
+ person
+ stage: only for add-on Folk, current story stage
+PersonSnapshot: The CompanionSnapshot fields with recruited added.
+ care?: table for the add-on that owns this named companion under care.
+ injury?: table for the add-on that owns this named companion while a lower leg fracture under care can be read.
+ recruited: boolean
+PersonSpawnPoint:
+ x: finite map coordinate
+ y: finite map coordinate
+ z
+PersonSpawnRequest: Appear uses a loaded safe square within 30 m.
+ appearance?: PersonAppearance
+ at: PersonSpawnPoint
+ canRecruit?: stranger only, optional function(PersonRecruitContext):boolean
+ clear?: radius in metres from 1 to 30, best-effort clear before arrival
+ greeting?: stranger only, optional own dialogue topic
+ health?: starting health from 25 to 100
+ how: appear or walk_in
+ identity: PersonIdentity
+ key?: local Name scoped to the calling add-on
+ kit?: dense list of up to 20 exact item types or NoteReference entries
+ needs?: hunger, thirst, fatigue and stress values from 0 to 1
+ recruited: boolean
+ refusal?: stranger only, optional own dialogue topic
+ relationship?: StartingRelationship
+ skills?: exact native perk IDs mapped to whole starting levels from 0 to 5, up to 64
+ stayGameHours?: stranger only, optional stay from 1 to 72 game hours, defaults to 24
+ weapon?: PersonSpawnWeapon
+PersonSpawnWeapon:
+ ammo?: whole loose reserve rounds from 0 to 60 for a ranged weapon
+ loaded?: boolean for a ranged weapon
+ type: exact weapon item type
+Personality: one of brave, caring, cautious, practical
+PlaceDescription:
+ direction?: compass direction in words
+ kind: PlaceKind
+ meters?: number
+ street?: string
+ text?: string, display phrase
+PlaceEntered: The observed position just inside the watched area.
+ handle
+ id: stable person ID, omitted for the player
+ who: player, companion or person
+ x
+ y
+ z
+PlaceKind: one of house, store, gas_station, police, fire_station, building, outdoors
+PlaceLeft: The observed position just outside the watched area.
+ handle
+ id: stable person ID, omitted for the player
+ who: player, companion or person
+ x
+ y
+ z
+PlacePreparation:
+ name: Name
+ place?: building ID, required when using a room
+ things: list of 1 to 16 PreparedThing entries
+PlaceSearch:
+ allowVisited?: boolean, default false
+ kind?: PlaceKind, excluding outdoors
+ maxDistance?: metres, default and maximum 500
+ minDistance?: metres, default 0
+ near?: table with x and y, defaults to the player
+ rooms?: list of game room names
+PlayerWound: Lacerations are refused on the neck. Pain raises stiffness to at least 40.
+ part: BodyPartName
+ wound: PlayerWoundKind
+PlayerWoundKind: one of scratch, laceration, pain
+PreparationStatus: one of pending, placed, found, failed
+PreparedBody: The game chooses which way the body lies.
+ gender: male or female
+ items?: list of up to eight exact item types
+ outfit?: outfit name
+PreparedThing: Give one of note, item, body or blood, and one of room or at.
+ at: ExactMapPoint
+ blood: whole count from 1 to 30
+ body: PreparedBody
+ inside?: boolean for note or item
+ item: exact item type
+ note: Name of a defined note
+ room: game room name
+ProtectionBounds:
+ x1: whole first x coordinate
+ x2: whole last x coordinate
+ y1: whole first y coordinate
+ y2: whole last y coordinate
+ z: map level
+ProtectionOptions: Room scope includes up to eight interior room doors.
+ scope?: ProtectionScope, default building
+ProtectionScope: one of building, room
+ProtectionState: one of protected, ended
+ProtectionStatus:
+ bounds: ProtectionBounds
+ doors: number
+ handle
+ reason?: string
+ scope: ProtectionScope
+ state: ProtectionState
+ windows: number
+QuestEntry:
+ at?: ExactMapPoint
+ canDrop?: boolean, default false
+ giver?: Text, up to 96 bytes
+ place?: Text, up to 96 bytes
+ quiet?: boolean, default false
+ steps?: QuestStep[], up to 8
+ text?: Text, up to 400 bytes
+ title: Text, up to 64 bytes
+QuestOutcome: one of done, failed
+QuestSnapshot:
+ at?: ExactMapPoint
+ canDrop?: boolean, default false
+ giver?: Text, up to 96 bytes
+ name: Name
+ place?: Text, up to 96 bytes
+ quiet?: boolean, default false
+ state: QuestState
+ steps?: QuestStep[], up to 8
+ text?: Text, up to 400 bytes
+ title: Text, up to 64 bytes
+QuestState: one of open, done, failed, dropped
+QuestStep:
+ done?: boolean, default false
+ text: Text, up to 120 bytes
+ReceiptState: one of unknown, committed, pending, rolled_back
+RelationshipSnapshot:
+ bond: number, 0 to 100
+ score: number
+ tier: RelationshipTier
+ trust: number, 0 to 100
+RelationshipTier: one of cautious, ally, trusted, close, family
+RescueStatus: Assisted means a splint can support the leg. The active walking mode is help_walk.
+ canAssist: boolean, preliminary check for assist
+ canCarry: boolean, preliminary check for carry
+ canSetDown: boolean, preliminary check for setDown
+ state: available for a recruit who can enter care
+SaveSection: The root counts toward the entry cap and starts at depth zero.
+ capture: function returning plain data
+ depth: integer from 0 to 8
+ entries: integer from 1 to 8192
+ restore: function receiving a fresh data copy or nil for a new section
+ScenarioArrival:
+ id?: string, present on spawn
+ key: Name
+ outcome: spawned or failed
+ reason?: string, present on failure
+ScenarioContext:
+ name: Name
+ScenarioDefinition:
+ content?: StoryContent, applied only when this story is chosen
+ description: Text, up to 400 bytes
+ label: Label
+ name: Name
+ outfit?: ScenarioOutfit. Requires site.
+ people?: ScenarioPerson[], 0 to 4, default empty
+ run?: function(ScenarioContext), called once after the choice is saved
+ site?: ScenarioSite for a fresh Solo start. Only appear is allowed.
+ScenarioOutfit: Only a player who opts in during Solo setup can change clothes.
+ clothes: dense list of 1 to 8 distinct exact Base clothing types for the player
+ partner: Text describing the companion look, up to 120 bytes
+ player: Text describing the optional player look, up to 120 bytes
+ScenarioPerson:
+ appearance?: PersonAppearance
+ bed?: map point { x, y
+ fracture?: left or right lower leg fracture. Requires appear.
+ health?: starting health from 25 to 100
+ how?: appear or walk_in, default appear
+ identity: GroupIdentity
+ key: Name, unique within the story
+ kit?: list of exact item types or NoteReference entries, up to 20
+ needs?: hunger, thirst, fatigue and stress values from 0 to 1
+ relationship?: StartingRelationship or family to start with 80 trust and 80 bond
+ skills?: StartingSkills
+ weapon?: PersonSpawnWeapon
+ScenarioSite:
+ approach: ExactMapPoint outdoors on level 0, 8 to 24 squares from the house.
+ at: ExactMapPoint inside that room, on the ground floor or higher
+ building: exact lf.places building ID for a house up to 40 squares wide and deep
+ label: Label shown with the story before play
+ room: room type at the anchor, up to 64 bytes, case insensitive
+ScenarioState: one of chosen, waiting, none, not_offered
+Scene: The scene is copied and validated before it starts.
+ beats: ordered SceneBeat[] with 1 to 32 beats
+ from?: number, the first beat to play. 1 when left out.
+ people: table mapping 1 to 4 local Names to distinct person IDs
+SceneBeat: Use who with say or emote. A thought can have a wait, and a wait can stand alone.
+ emote?: EmoteName
+ say?: Text up to 189 bytes
+ think?: Text up to 189 bytes
+ wait?: number from 0.5 to 60 seconds
+ who?: Name from people
+SceneFinished:
+ beat: number from 0 to 32, last beat played
+ handle
+ outcome: SceneOutcome other than pending
+ reason?: interruption reason
+SceneOutcome: one of pending, finished, interrupted
+SpawnStatus: one of pending, spawned, failed
+StandoffDemand:
+ after?: leave or stay, default leave
+ seconds?: real seconds from 10 to 60, default 20
+ take: toll or ItemCount[], at most seven items in all
+StandoffFinished: Reports the scene's outcome when decided.
+ handle
+ items: ItemCount[] of paid goods
+ outcome: StandoffOutcome other than pending
+ people: string[] of robber IDs
+ reason?: string
+StandoffOutcome: one of pending, paid, refused, fought, fled, interrupted
+StartingRelationship: Supply at least one. These are starting values.
+ bond?: number from 0 to 50
+ trust?: number from 0 to 50
+StartingSkills: Map up to 64 exact native perk IDs to whole levels from 0 to 5.
+StopTalk: one of said, opened, skipped
+StoryContent:
+ bandits?: boolean, false suspends new LF bandit camps
+ diaries?: boolean, false suspends new diary writing
+ emma?: boolean, false suspends all terminal services
+ famousNames?: boolean, false suspends new famous names and recognition
+ firstMeeting?: boolean, false suspends the first visitor
+ households?: boolean, false suspends new LF households
+ intrusiveThoughts?: boolean, false suspends intrusive thoughts
+ lockedComputers?: boolean, false suspends ordinary locks on newly opened computers
+ nicknames?: boolean, false suspends nickname features
+ rareComputers?: boolean, false suspends discovery of new unusual computers
+ strangeFolk?: boolean, false suspends new LF Strange Folk
+ survivors?: boolean, false suspends random LF survivor encounters
+StoveFood:
+ burnt?: boolean
+ cooked?: boolean
+ cookingTime?: number, current cooking progress reported by the game
+ fullType: full item type
+ itemId: game item number
+ rotten?: boolean
+StoveSnapshot:
+ active?: boolean, switched on
+ broken?: boolean
+ foods?: list of StoveFood, direct contents only.
+ instance?: number, compare only during this session while the object is observed
+ loaded: boolean, the selected square is loaded
+ microwave?: boolean
+ powered?: boolean, electricity is available
+ present?: boolean, a single stove or microwave was found
+ temperature?: number, game appliance temperature
+SupplyDefinition: Exact script item types are case-sensitive.
+ items: dense array of 1–64 exact script item types or tag references
+ label: Label
+ maxQuantity?: integer from 1 to 16, defaults to 8
+ name: Name
+ roomContains?: list of up to 16 literal case-insensitive room fragments
+ storage?: stock storage category ID, defaults to general
+TargetRuleDefinition: A zombie matches when the exact mod-data key has boolean value true.
+ modDataKey: nonblank plain string
+ name: Name
+ rule: ignore or priority
+TaskDefinition:
+ intervalMs: finite number of milliseconds, at least 250; rounded down
+ lane: normal or background
+ name: Name
+ run: function(remainingMs:number) -> pending or nil
+Tasks:
+ every: function
+Text: Nonblank, printable single-line text in any language or a TranslationKey.
+TileSnapshot:
+ burntOut?: boolean, the game marks the square as burnt out
+ hasBuilding?: boolean
+ hasFloor?: boolean, supports standing
+ loaded: boolean, true if the square was available to read
+ occupied?: boolean, whether the square has any moving objects
+ onFire?: boolean, the square currently has fire or is burning
+ outside?: boolean
+ room?: game room name
+ walkable?: boolean, solid floor and locally free without moving objects.
+ x: whole map coordinate
+ y: whole map coordinate
+ z: selected floor
+TimedActionDefinition: The start callback can queue one exact supervised action on that actor.
+ name: Name
+ start: function(actor, kit:TimedActionKit, data)
+TimedActionKit: Use dot calls during start.
+ invoke: function(object, method, ...):called, result
+ limitWorkWaterFill: function(action, maximum):accepted, reason
+ prepareWorkInventory: function(items, primary?, secondary?):accepted, reason
+ queueTrackedWork: function(action):accepted, reason
+ restoreWorkInventory: function():accepted, reason
+TranslationKey: Provide English text in the game translation files.
+ translate: a stock game translation key, up to 160 bytes
+VoiceArguments: A dense array of strings, finite numbers or booleans supplied to the numbered placeholders. `16` `189`
+VoiceSpecification: Voice keys map to nonempty arrays of Text or {Text, clean = Text} pairs.
+WatchBox:
+ who?: player (default), companions or people
+ x1: whole first x coordinate
+ x2: whole last x coordinate, at most 200 more than x1
+ y1: whole first y coordinate
+ y2: whole last y coordinate, at most 200 more than y1
+ z?: map level, omit for all floors
+WatchCircle:
+ radius: metres from 1 to 100, measured from the square centre
+ who?: player (default), companions or people
+ x: whole map coordinate from -1000000 to 1000000
+ y: whole map coordinate from -1000000 to 1000000
+ z?: map level, omit for all floors
+WorkOutcome: one of completed, cancelled, failed
+WorkPose: one of work_hands, search, kneel, read, look_around
+WorkStep: one of move_to, pose, wait, say, emote
+ZoneSnapshot:
+ inside: boolean when known, true inside the zone
+ insideHours: current stay in game hours, zero while outside
+ known: boolean, false when the player or game time is uncertain.
+ lastInsideHours?: game hours of the last completed stay
+ lastOutsideHours?: game hours of the last completed trip
+ outsideHours: current trip in game hours, zero while inside
+ totalInsideHours: confirmed game hours inside, including this stay
+ totalOutsideHours: confirmed game hours outside, including this trip
 
 ## Events, for lf.events.on(name, function(event) ... end)
 
-- activity.finished:
-  - event.companion — companion ID
-  - event.kind — ActivityId or exact namespaced add-on activity ID
-  - event.outcome — WorkOutcome
-- activity.started:
-  - event.companion — companion ID
-  - event.kind — ActivityId or exact namespaced add-on activity ID
-- clear.finished: Reports a clear's ending and counts.
-  - event.handle — string, owner-scoped handle
-  - event.left — whole number left
-  - event.outcome — ClearOutcome other than pending
-  - event.reason — optional string
-  - event.removed — whole number removed
-- companion.died:
-  - event.at — real-time milliseconds
-  - event.companion — companion ID
-  - event.cause — optional zombified cause
-- companion.left: A companion's death is followed by this event with reason retired once removal commits.
-  - event.at — real-time milliseconds
-  - event.companion — companion ID
-  - event.reason — departure reason
-  - event.source — origin add-on ID or builtin
-- companion.recruited:
-  - event.at — real-time milliseconds
-  - event.companion — companion ID
-  - event.key — optional local Name
-  - event.source — origin add-on ID or builtin
-- dialogue.closed: Reports why a conversation closed.
-  - event.id — string, stable person ID
-  - event.name — Name
-  - event.reason — DialogueCloseReason
-- escort.finished: Reports the end after the person is released. A missing owner ends the escort quietly.
-  - event.handle — string, owner-scoped handle
-  - event.id — string, stable person ID
-  - event.outcome — EscortOutcome other than pending
-  - event.reason — optional string
-  - event.talk — optional StopTalk
-  - event.talkReason — optional string, present only when skipped
-- folk.met: Queued once when a Strange Folk group is first discovered through contact.
-  - event.folk — builtin for stock Strange Folk or the exact namespaced add-on Folk ID
-  - event.person — optional exact add-on Folk member ID
-- folk.recruited: Queued after companion.recruited when a Strange Folk companion joins permanently.
-  - event.companion — committed companion ID
-  - event.folk — builtin for stock Strange Folk or the exact namespaced add-on Folk ID
-- game.ready: World state and saved add-on data are available. The save keeps a bounded list of up to 256 seen add-ons.
-  - event.firstLoad — boolean, first recorded load of this add-on in the world
-  - event.worldAgeHours — optional number, engine world age in game hours
-- inventory.transferred: Reports a committed exchange once. Checking or repeating a receipt does not publish it again.
-  - event.id — string, stable person ID
-  - event.receipt — Name
-  - event.toPerson — string[] of exact types
-  - event.toPlayer — list of exact types or NoteReference entries
-- job.finished:
-  - event.companion — companion ID
-  - event.job — stable camp job ID
-  - event.kind — JobKind or exact namespaced add-on job ID
-  - event.outcome — WorkOutcome
-- job.started:
-  - event.companion — companion ID
-  - event.job — stable camp job ID
-  - event.kind — JobKind or exact namespaced add-on job ID
-- move.finished: Reports a move's terminal state after it can be read.
-  - event.handle — string, owner-scoped handle
-  - event.id — string, stable person ID
-  - event.outcome — MoveOutcome other than pending
-  - event.reason — optional string
-- move.reached: Reports arrival at a route stop after attempting its talk.
-  - event.handle — string, owner-scoped handle
-  - event.id — string, stable person ID
-  - event.point — whole point index, 1 to 16
-  - event.round — whole loop round, starting at 1
-  - event.talk — optional StopTalk
-  - event.talkReason — optional string, present only when skipped
-- note.read: Reports the first reading of a note in this world. Use notes.readAt to recover after a missed event.
-  - event.gameHour — number, world age in hours
-  - event.name — Name
-- order.changed:
-  - event.companion — companion ID
-  - event.order — new order
-  - event.previous — previous order or nil
-  - event.serial — order change sequence number
-- person.died:
-  - event.at — real-time milliseconds
-  - event.id — exact person ID
-  - event.key — optional local Name
-  - event.source — creating add-on ID
-- person.left:
-  - event.at — real-time milliseconds
-  - event.id — exact person ID
-  - event.key — optional local Name
-  - event.reason — stay_ended, addon_missing, addon_leave, captured or departed
-  - event.source — creating add-on ID
-- place.entered: The observed position just inside the watched area.
-  - event.handle — string, owner-scoped handle
-  - event.id — stable person ID, omitted for the player
-  - event.who — player, companion or person
-  - event.x — whole map x coordinate
-  - event.y — whole map y coordinate
-  - event.z — whole map level
-- place.found: Reports the first sighting within six metres of a prepared note, item or body square, including the saved square of a body omitted in a world without zombies. Blood squares count when there are no note, item or body squares to find. It is checked about once a second. Read places.prepareStatus after a missed event or reload.
-  - event.gameHour — number, world age in hours
-  - event.name — Name
-  - event.x — whole map x coordinate
-  - event.y — whole map y coordinate
-  - event.z — whole map level
-- place.left: The observed position just outside the watched area.
-  - event.handle — string, owner-scoped handle
-  - event.id — stable person ID, omitted for the player
-  - event.who — player, companion or person
-  - event.x — whole map x coordinate
-  - event.y — whole map y coordinate
-  - event.z — whole map level
-- quest.dropped: Reports that the player confirmed letting go of an entry. Read it back with state dropped.
-  - event.name — Name
-- relationship.changed: Reports committed changes to a recruited companion's relationship.
-  - event.bond — number
-  - event.id — string, stable person ID
-  - event.tier — string
-  - event.trust — number
-- rescue.changed: Queued only for the add-on that suggested this action. Before movement the player can decline, the card can expire or a change can prevent a start. After started, a lift reports ready, a walk reports arrived and a set-down reports released. The original carry or assist also reports released when it ends. Interruption can end a started action. Read rescueStatus for current help after a missed event.
-  - event.action — carry, assist, walkWith or setDown
-  - event.id — string, recruited companion ID
-  - event.state — declined, expired, changed, started, ready, arrived, released or interrupted
-- scenario.started: Reports once after the chosen story's arrivals settle. If the owner is absent when they settle it is told when it returns.
-  - event.name — Name
-  - event.people — ScenarioArrival[] in definition order
-- scene.finished: Queued after the ending is readable and before the callback. A disabled add-on's scene ends quietly.
-  - event.beat — whole number from 0 to 32, last beat played
-  - event.handle — string, owner-scoped handle
-  - event.outcome — SceneOutcome other than pending
-  - event.reason — optional interruption reason
-- spawn.finished: Queued once after an accepted request reaches its terminal result.
-  - event.how — appear or walk_in
-  - event.id — exact person ID on success
-  - event.key — optional local Name
-  - event.outcome — spawned or failed
-  - event.reason — stable reason on failure
-  - event.recruited — boolean
-  - event.request — durable request handle
-  - event.source — creating add-on ID
-- standoff.finished: Reports the scene's outcome when decided.
-  - event.handle — string, owner-scoped handle
-  - event.items — ItemCount[] of paid goods
-  - event.outcome — StandoffOutcome other than pending
-  - event.people — string[] of robber IDs
-  - event.reason — optional string
-- timer.finished: Register the listener at file load. A due timer waits for the owner and listener, then fires once after game.ready. Its name is free when the callback starts, even if the callback later fails.
-  - event.hoursLate — number of game hours since the deadline, zero when on time
-  - event.name — Name
-- trip.departed: An add-on Search reports kind search and includes its category. Stock trips omit category.
-  - event.category — optional exact namespaced add-on Search category
-  - event.kind — expedition kind
-  - event.members — array of companion IDs
-  - event.trip — trip ID
-- trip.returned: An add-on Search keeps the departed kind and category when it returns, including after removal of the add-on. Stock trips omit category.
-  - event.category — optional exact namespaced add-on Search category
-  - event.kind — expedition kind
-  - event.members — array of companion IDs
-  - event.outcome — return outcome
-  - event.trip — trip ID
+activity.finished: companion, kind:ActivityId or exact namespaced add-on activity ID, outcome:WorkOutcome
+activity.started: companion, kind:ActivityId or exact namespaced add-on activity ID
+clear.finished: handle, left:number left, outcome:ClearOutcome other than pending, reason?:string, removed:number removed
+companion.died: at:real-time milliseconds, companion, cause?:zombified cause
+companion.left: at:real-time milliseconds, companion, reason:departure reason, source:origin add-on ID or builtin
+companion.recruited: at:real-time milliseconds, companion, key?:local Name, source:origin add-on ID or builtin
+dialogue.closed: id, name:Name, reason:DialogueCloseReason
+escort.finished: handle, id, outcome:EscortOutcome other than pending, reason?:string, talk?:StopTalk, talkReason?:present only when skipped
+folk.met: folk:builtin for stock Strange Folk or the exact namespaced add-on Folk ID, person?:exact add-on Folk member ID
+folk.recruited: companion:committed companion ID, folk:builtin for stock Strange Folk or the exact namespaced add-on Folk ID
+game.ready: firstLoad:boolean, first recorded load of this add-on in the world, worldAgeHours?:number, engine world age in game hours
+inventory.transferred: id, receipt:Name, toPerson:string[] of exact types, toPlayer:list of exact types or NoteReference entries
+job.finished: companion, job:stable camp job ID, kind:JobKind or exact namespaced add-on job ID, outcome:WorkOutcome
+job.started: companion, job:stable camp job ID, kind:JobKind or exact namespaced add-on job ID
+move.finished: handle, id, outcome:MoveOutcome other than pending, reason?:string
+move.reached: handle, id, point:whole point index, 1 to 16, round:whole loop round, starting at 1, talk?:StopTalk, talkReason?:present only when skipped
+note.read: gameHour:number, world age in hours, name:Name
+order.changed: companion, order:new order, previous:previous order or nil, serial:order change sequence number
+person.died: at:real-time milliseconds, id, key?:local Name, source:creating add-on ID
+person.left: at:real-time milliseconds, id, key?:local Name, reason:stay_ended, addon_missing, addon_leave, captured or departed, source:creating add-on ID
+place.entered: handle, id:stable person ID, omitted for the player, who:player, companion or person, x, y, z
+place.found: gameHour:number, world age in hours, name:Name, x, y, z
+place.left: handle, id:stable person ID, omitted for the player, who:player, companion or person, x, y, z
+quest.dropped: name:Name
+relationship.changed: bond:number, id, tier:string, trust:number
+rescue.changed: action:carry, assist, walkWith or setDown, id:recruited companion ID, state:declined, expired, changed, started, ready, arrived
+scenario.started: name:Name, people:ScenarioArrival[] in definition order
+scene.finished: beat:number from 0 to 32, last beat played, handle, outcome:SceneOutcome other than pending, reason?:interruption reason
+spawn.finished: how:appear or walk_in, id:exact person ID on success, key?:local Name, outcome:spawned or failed, reason:stable reason on failure, recruited:boolean, request:durable request handle, source:creating add-on ID
+standoff.finished: handle, items:ItemCount[] of paid goods, outcome:StandoffOutcome other than pending, people:string[] of robber IDs, reason?:string
+timer.finished: hoursLate:number of game hours since the deadline, zero when on time, name:Name
+trip.departed: category?:exact namespaced add-on Search category, kind:expedition kind, members:array of companion IDs, trip:trip ID
+trip.returned: category?:exact namespaced add-on Search category, kind:expedition kind, members:array of companion IDs, outcome:return outcome, trip:trip ID
 
 ## What you read back
 
-- ActivityId: one of idle, following, guarding, moving, working, scavenging, resting, personal_care, social, combat, vehicle, away, unavailable, other
-- CampSnapshot:
-  - active — boolean
-  - areas — CampArea[]
-  - center — CampPoint
-  - id — stable camp ID
-  - outdoorWorkAllowed — boolean, from the active camp policy at the current game hour
-  - residents — CampResident[] sorted by companion ID
-- CompanionSnapshot: inVehicle is omitted while the companion is unavailable or their actor details are private.
-  - activity — ActivityId
-  - alive — boolean or nil when unavailable
-  - health — HealthBand or nil when unavailable
-  - id — stable companion ID
-  - inVehicle — boolean
-  - key — optional local Name
-  - mood — observed mood
-  - name — string
-  - needs — observed need bands
-  - nickname — string or nil
-  - onTrip — boolean
-  - order — OrderId
-  - personality — Personality
-  - relationship — optional RelationshipSnapshot for a recruited companion
-  - role — optional camp role
-  - skills — positive observed perk levels
-  - source — origin add-on ID or builtin
-  - x — number or nil
-  - y — number or nil
-  - z — number or nil
-- HealthBand: one of fine (90% or more), hurt (60% to under 90%), badly_hurt (30% to under 60%), critical (under 30%)
-- OrderId: one of base_duty, check_room, dismissed, expedition, faction_duty, follow, going_home, guard, interact, move_to, regroup, retreat, stay, unavailable, wander, work, other
+ActivityId: one of idle, following, guarding, moving, working, scavenging, resting, personal_care, social, combat, vehicle, away, unavailable, other
+CampSnapshot:
+ active: boolean
+ areas: CampArea[]
+ center: CampPoint
+ id: stable camp ID
+ outdoorWorkAllowed: boolean, from the active camp policy at the current game hour
+ residents: CampResident[] sorted by companion ID
+CompanionSnapshot: inVehicle is omitted while the companion is unavailable or their actor details are private.
+ activity: ActivityId
+ alive: boolean or nil when unavailable
+ health: HealthBand or nil when unavailable
+ id
+ inVehicle: boolean
+ key?: local Name
+ mood: observed mood
+ name: string
+ needs: observed need bands
+ nickname: string or nil
+ onTrip: boolean
+ order: OrderId
+ personality: Personality
+ relationship?: RelationshipSnapshot for a recruited companion
+ role?: camp role
+ skills: positive observed perk levels
+ source: origin add-on ID or builtin
+ x: number or nil
+ y: number or nil
+ z: number or nil
+HealthBand: one of fine (90% or more), hurt (60% to under 90%), badly_hurt (30% to under 60%), critical (under 30%)
+OrderId: one of base_duty, check_room, dismissed, expedition, faction_duty, follow, going_home, guard, interact, move_to, regroup, retreat, stay, unavailable, wander, work, other
 
-## Living Fellows voice topics you can add lines to with lf.voice.extend
-
-ambient.dusk, ambient.dusk.camp, ambient.fog, ambient.morning, ambient.rain, banter.crowd.yield, banter.follow, banter.routine, burial.dig.done, burial.dig.start, burial.fallen, combat.kill, gestures.sneeze, gestures.stretch, guidance.first_meeting, guidance.recruit_hint, power_night.comment, radio_work.found_female, radio_work.found_male, radio_work.quiet, radio_work.start, respects.act, respects.memento, study.open, tales.open, voice.expedition.drive_home, voice.expedition.drive_out, voice.expedition.park_site, voice.expedition.turn_home.danger, voice.expedition.turn_home.done, voice.expedition.turn_home.full, voice.expedition.turn_home.radio, voice.job.done.dressings, voice.job.done.store, voice.job.start.dressings, voice.job.start.store, voice.wood.chop, voice.wood.load, voice.wood.timber
+END OF THE AI GUIDE
