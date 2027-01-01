@@ -3825,6 +3825,11 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBroadcastMemory.lua'),
     (Join-Path $Gameplay 'broadcast_memory_harness.lua')) }
+@{ Name = 'broadcast-watch'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCBroadcastMemory.lua'),
+    (Join-Path $Client 'SCBroadcast.lua'),
+    (Join-Path $Gameplay 'broadcast_watch_harness.lua')) }
 @{ Name = 'nickname-diary'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'diary_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

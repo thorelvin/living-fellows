@@ -293,6 +293,7 @@ require "SCWorkVoice"
 require "SCGestures"
 require "SCIdle"
 require "SCBroadcastMemory"
+require "SCBroadcast"
 require "SCRescue"
 require "SCPatientCare"
 require "SCRescueOffers"
@@ -806,6 +807,7 @@ local function onInitGlobalModData(isNewGame)
     -- Old-world teardown can still report failures after leaving play.
     if SC.Diagnostics and SC.Diagnostics.clearReportLines then SC.Diagnostics.clearReportLines() end
     if SC.PowerNight then SC.PowerNight.reset() end
+    if SC.Broadcast then SC.Broadcast.reset() end
     if SC.TerminalLockPhone then SC.TerminalLockPhone.reset() end
     if SC.TerminalLockRadio then SC.TerminalLockRadio.reset() end
     if SC.TerminalLocks then SC.TerminalLocks.reset() end
@@ -829,6 +831,7 @@ end
 
 local function onMainMenuEnter()
     if SC.PowerNight then SC.PowerNight.reset() end
+    if SC.Broadcast then SC.Broadcast.reset() end
     if SC.HandoverUI then SC.HandoverUI.installResume() end
     if SC.HandoverRescue then
         local okay,reason=SC.HandoverRescue.prepareReset()
