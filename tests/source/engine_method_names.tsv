@@ -263,6 +263,7 @@ getClimbLadder	jar
 getClimbLadderDown	jar
 getCloseSound	jar
 getClothingItem	jar
+getClothingItemAsset	jar
 getClothingItemExtra	jar
 getClothingItem_Back	jar
 getCloudIntensity	jar
