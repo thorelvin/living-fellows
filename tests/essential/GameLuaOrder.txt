@@ -373,6 +373,7 @@ livingfellows/42/media/lua/client/scworkvoicelines.lua
 livingfellows/42/media/lua/client/scworkvoice.lua
 livingfellows/42/media/lua/client/scgestures.lua
 livingfellows/42/media/lua/client/scidle.lua
+livingfellows/42/media/lua/client/scbroadcastmemory.lua
 livingfellows/42/media/lua/client/screscue.lua
 livingfellows/42/media/lua/client/scpatientcare.lua
 livingfellows/42/media/lua/client/screscueoffers.lua
