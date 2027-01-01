@@ -1196,6 +1196,7 @@ setHasACold	jar
 setHasBattery	jar
 setHaveBullet	jar
 setHaveGlass	jar
+setHeadphoneType	jar
 setHealth	jar
 setHitFromBehind	jar
 setHole	jar

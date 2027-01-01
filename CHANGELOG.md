@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.528 - A quieter station
+
+Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
+
+- The Last Broadcast: the radio station is empty of zombies when the story starts. Before, only the way out was cleared, and more than a hundred could stand on Marla's own floor. All upper floors within about 60 metres are now cleared once, with the ground floor below the station and the street outside. Zombies further away can still come.
+- The Last Broadcast: Marla's walkie-talkie comes with earphones, so zombies don't hear it. Without them it draws zombies from 8 metres away indoors and 19 metres outdoors. Applies when she gives it to you.
+- The story button on the starting location screen says "Choose a story" and has its own colour, so it's easier to find.
+
 ## 0.27.527 - The Last Broadcast
 
 Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.

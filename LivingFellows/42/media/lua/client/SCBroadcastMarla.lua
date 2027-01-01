@@ -290,6 +290,9 @@ function M.give(actor, record)
     call(data, "setPower", 1)
     call(data, "setChannel", M.CHANNEL)
     call(data, "setIsTurnedOn", true)
+    -- Earphones. Without them the game lets zombies hear every line and every
+    -- hiss, two floors away, and this radio is meant to stay on.
+    call(data, "setHeadphoneType", 1)
     local square = record and U().squareOf(record.actor)
     local number = tonumber((call(call(call(square, "getBuilding"), "getDef"), "getKeyId")))
     if number and number >= 0 then
@@ -344,6 +347,7 @@ local function definitions()
                 want = { text = { "Nothing. That's what I like about them." },
                     choices = { { label = "Can I listen too?", next = "give", gives = true } } },
                 give = { text = { "Take this. Hold it, leave it on, and don't touch the dial.",
+                    "Keep the earphones in. They come to the noise.",
                     "And the keys. Three doors down to the street. Lock them behind you.",
                     "If I've written something wrong, tell me. Nobody ever does." },
                     choices = { { label = "I will.", close = true } } },

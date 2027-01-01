@@ -9,6 +9,8 @@ SC.ScenarioSetup = Setup
 
 local installed, draft, armed, incoming
 local GAP = 12
+-- Lighter than the screen's own buttons, which look like part of the frame.
+local GOLD = { r = 0.93, g = 0.78, b = 0.42, a = 1 }
 
 local function supported(mode)
     return mode == GameMode.APOCALYPSE:toString() or mode == GameMode.OUTBREAK:toString()
@@ -67,12 +69,12 @@ local function arrange(link)
             break
         end
     end
-    local caption = text("UI_SC_SetupButton", "Story") .. "   " .. label
+    local caption = text("UI_SC_SetupButton", "Choose a story") .. ":   " .. label
     local pad = JoypadState.getMainMenuJoypad()
     local hint = not pad and "   [S]" or ""
     local width = metrics:MeasureStringX(UIFont.Small, caption .. hint) + 60
     if width > room then
-        caption = text("UI_SC_SetupButton", "Story")
+        caption = text("UI_SC_SetupShort", "Story")
         width = metrics:MeasureStringX(UIFont.Small, caption .. hint) + 60
         button.tooltip = label
     else
@@ -134,6 +136,8 @@ local function offer(link)
         local button = ISButton:new(0, 0, 1, 1, "", link, function() protect(show, link) end)
         button:initialise()
         button:instantiate()
+        button.borderColor = { r = GOLD.r, g = GOLD.g, b = GOLD.b, a = GOLD.a }
+        button.textColor = { r = GOLD.r, g = GOLD.g, b = GOLD.b, a = GOLD.a }
         map:addChild(button)
         map.lfStoryButton = button
     end

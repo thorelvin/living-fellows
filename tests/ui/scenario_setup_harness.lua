@@ -29,6 +29,7 @@ for _, mode in ipairs({ "APOCALYPSE", "OUTBREAK", "RISING", "EXTINCTION", "SANDB
     local button = show()
     check(F.play == "play" and F.visible == "visible" and button and button.visible
         and button.title:find("Normal play", 1, true), mode .. " offers Normal without changing stock returns")
+    check(button.title:find("Choose a story", 1, true) and button.textColor.r > button.textColor.b, "and the button says what it is for")
     button.click()
     check(F.window.rows == F.rows and F.window.id == nil, mode .. " opens a fresh preview")
     choose()

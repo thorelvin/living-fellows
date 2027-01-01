@@ -100,16 +100,21 @@ function Studio.check()
     return true, key
 end
 
--- Circles that together cover the way, for one clear before the player
--- appears. The doors keep the rest of the building's dead where they are.
+-- Circles for one clear before the player appears. The building is a whole
+-- block, 18 by 158 metres, and about 500 dead stood in it, 135 on Marla's own
+-- floor. The three upper floors are emptied as far as the world is loaded
+-- around the station. On the ground only the part below it and the street
+-- outside are, so the rest of the block still has its dead.
+local BLOCK, REACH = { x = 884, 13045, 13005, 13085 }, 30
+
 function Studio.clearing()
-    return {
-        { x = 880, y = 13044, z = 3, radius = 8 },
-        { x = 878, y = 13042, z = 2, radius = 8 },
-        { x = 887, y = 13044, z = 2, radius = 6 },
-        { x = 890, y = 13043, z = 1, radius = 8 },
-        { x = 896, y = 13043, z = 0, radius = 20 },
-    }
+    local circles = {}
+    for z = 3, 1, -1 do
+        for _, y in ipairs(BLOCK) do circles[#circles + 1] = { x = BLOCK.x, y = y, z = z, radius = REACH } end
+    end
+    circles[#circles + 1] = { x = BLOCK.x, y = BLOCK[1], z = 0, radius = REACH }
+    circles[#circles + 1] = { x = Studio.street.x, y = Studio.street.y, z = 0, radius = REACH }
+    return circles
 end
 
 function Studio.loaded()
@@ -118,16 +123,19 @@ function Studio.loaded()
 end
 
 -- The game puts a room's zombies in it once, when somebody first sees it.
--- Let it do that now for the rooms on the way, so the one clear finds them.
--- Otherwise they turn up around the player just after the screen opens.
+-- Let it do that now for every room in the block, so the one clear finds
+-- them. Filling only the rooms on the way left 137 to turn up on Marla's
+-- floor the moment the player arrived.
 function Studio.prepare()
-    local seen, count = {}, 0
-    for _, step in ipairs(way) do
-        local square = SC.GameplayUtil.gridSquare(step[1], step[2], step[3])
-        local room = square and SC.GameplayUtil.call(square, "getRoom")
-        if room and not seen[room] then
-            seen[room], count = true, count + 1
-            SC.GameplayUtil.call(getCell(), "roomSpotted", room)
+    call = SC.GameplayUtil.call
+    local building = call(SC.GameplayUtil.gridSquare(Studio.player.x, Studio.player.y, Studio.player.z), "getBuilding")
+    local rooms = call(call(building, "getDef"), "getRooms")
+    local cell, count = getCell(), 0
+    for index = 0, math.min(tonumber((call(rooms, "size"))) or 0, 400) - 1 do
+        local room = call(call(rooms, "get", index), "getIsoRoom")
+        if room then
+            count = count + 1
+            SC.GameplayUtil.call(cell, "roomSpotted", room)
         end
     end
     return count
@@ -152,12 +160,23 @@ function Studio.step(job)
     local circle = job.circles[job.index]
     if circle then
         if not job.clear then
+            -- The far ends may be out of the loaded world. Nobody there can
+            -- reach the station yet; the way itself was read just before.
             local square = SC.GameplayUtil.gridSquare(circle.x, circle.y, circle.z)
+            if not square and circle.y ~= BLOCK[1] and circle.y ~= Studio.street.y then
+                job.index = job.index + 1
+                return nil
+            end
             job.clear = square and SC.SpawnSafety.begin(square, job.player, circle.radius,
                 { skip = true, anyFloor = true, middle = true, covered = true })
             if not job.clear then return false, "home_unloaded" end
         end
-        local state = SC.SpawnSafety.step(job.clear)
+        -- A few small steps a frame: the circles are wide.
+        local state
+        for _ = 1, 4 do
+            state = SC.SpawnSafety.step(job.clear)
+            if state ~= "pending" then break end
+        end
         if state == "pending" then return nil end
         if state ~= "ready" then return false, "site_unsafe" end
         job.removed = job.removed + (job.clear.removed or 0)

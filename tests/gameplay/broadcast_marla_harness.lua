@@ -16,7 +16,7 @@ local function device() local d = { channel = 90000 }
     function d:getChannel() return self.channel end function d:setChannel(v) self.channel = v end
     function d:getIsTurnedOn() return self.on == true end function d:setIsTurnedOn(v) self.on = v end
     function d:getPower() return self.power or 0 end function d:setPower(v) self.power = v end
-    function d:setHasBattery(v) self.battery = v end return d end
+    function d:setHasBattery(v) self.battery = v end function d:setHeadphoneType(v) self.headphones = v end return d end
 local function item(kind) local i = { kind = kind, data = kind:find("WalkieTalkie") and device() or nil }
     function i:getDeviceData() return self.data end function i:setKeyId(v) self.keyId = v end function i:setName(v) self.name = v end return i end
 local me = { x = 10, y = 10, z = 3, chasing = 0 }
@@ -73,7 +73,7 @@ run(8000) same(SC.AddonDialogue.isOpenWith("living-fellows", "m1", "marla_first"
 SC.AddonDialogue.close() run(30000) same(SC.AddonDialogue.isOpen(), false, "not at once") run(70000) same(SC.AddonDialogue.isOpen(), true, "again later")
 tod = 21 run(20000) same(#sent, 0, "no message before they have met") tod = 15
 click("What are you listening to?") click("What do they want?") click("Can I listen too?") same(SC.AddonDialogue.current().node, "give", "she hands it over")
-same(#bag, 2, "a radio and the keys") same(bag[1].data.channel, M.CHANNEL, "on her channel") same(bag[1].data.on and bag[1].data.battery and bag[1].data.power, 1, "on, with a full battery") same(bag[2].keyId, 4711, "the station's own lock")
+same(#bag, 2, "a radio and the keys") same(bag[1].data.channel, M.CHANNEL, "on her channel") same(bag[1].data.on and bag[1].data.battery and bag[1].data.power, 1, "on, with a full battery") same(bag[1].data.headphones, 1, "with earphones, so the dead don't hear it") same(bag[2].keyId, 4711, "the station's own lock")
 click("I will.") same(topics(), "", "nothing to ask yet") same(M.give(me, record), false, "given once")
 
 -- By day nothing. In the evening she hushes, the voice speaks, she writes.

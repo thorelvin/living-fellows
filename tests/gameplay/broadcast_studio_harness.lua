@@ -61,6 +61,11 @@ local function covered(step)
     end
 end
 for index, step in ipairs(way) do check(covered(step), "step " .. index .. " is never cleared") end
+-- Not just the way: about 500 dead stood in the rest of the block.
+for z = 1, 3 do for y = 12985, 13105, 5 do for _, x in ipairs({ 875, 884, 893 }) do
+    check(covered({ x = x, y = y, z = z }), "nobody is left upstairs at " .. key(x, y, z))
+end end end
+for y = 13020, 13070, 5 do check(covered({ x = 884, y = y, z = 0 }), "nor right below the station at " .. y) end
 
 build()
 local ok, number = Studio.check()
@@ -97,7 +102,13 @@ for index, step in ipairs(way) do
     local room = step.z == 3 and studio or step.z == 2 and index < 28 and hall or nil
     at(index).getRoom = function() return room end
 end
-check(Studio.prepare() == 2 and spotted[1] == studio and spotted[2] == hall, "each room on the way is filled once")
+local far = { "far office" }
+local function room(iso) return { getIsoRoom = function() return iso end } end
+local list = { room(studio), room(hall), room(nil), room(far) }
+at(1).getBuilding = function() return { getDef = function() return { getKeyId = function() return 85401392 end,
+    getRooms = function() return { size = function() return #list end, get = function(_, index) return list[index + 1] end } end } end } end
+check(Studio.prepare() == 3 and spotted[1] == studio and spotted[2] == hall and spotted[3] == far,
+    "every loaded room in the block is filled once, not just those on the way")
 local begun, outcome = {}, "ready"
 SC.SpawnSafety = { begin = function(square, player, radius, options)
         check(options.covered and options.skip and options.anyFloor and options.middle, "a covered clear on every floor")
@@ -111,9 +122,16 @@ local function run()
     error("the start never ends")
 end
 local ready, plan, job = run()
-check(ready and job.removed == 15 and #begun == 5 and job.room == studio, "all five circles, then the plan")
+check(ready and job.removed == 33 and #begun == 11 and job.room == studio, "all eleven circles, then the plan")
 check(plan.player.x == Studio.player.x and #plan.people == 1 and plan.people[1].x == Studio.marla.x
     and plan.people[1] ~= Studio.marla, "the player and Marla have their places")
+squares[key(884, 13085, 3)], squares[key(884, 13005, 1)] = nil, nil
+ready, plan, job = run()
+check(ready and #begun == 9 and job.removed == 27, "far ends that aren't loaded don't stop the story")
+local middle = squares[key(884, 13045, 2)]
+squares[key(884, 13045, 2)] = nil
+check(run() == false, "the station's own floor must be there")
+squares[key(884, 13045, 2)], squares[key(884, 13085, 3)], squares[key(884, 13005, 1)] = middle, {}, {}
 outcome = "failed"
 ready, plan = run()
 check(ready == false and plan == "site_unsafe", "a clear that fails refuses the start")
