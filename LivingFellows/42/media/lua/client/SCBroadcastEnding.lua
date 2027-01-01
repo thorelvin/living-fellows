@@ -224,6 +224,8 @@ end
 
 -- Once a second from SCBroadcastMarla while the story runs.
 function E.pulse(state, actor, record, night)
+    if state.coming and record and not SC.AddonDialogue.isOpen()
+        and SC.CompanionControl.order(record.id, "follow") == true then state.coming = nil end
     if not state.gone then return end
     leaveWord(state)
     if state.found or state.home then return end
@@ -275,13 +277,9 @@ end
 
 local function ask() local state = story() if state then state.asked = true end return state ~= nil end
 local function promise() local state = story() if state then state.promised = true end return state ~= nil end
-local function follow()
-    local id = SC.People.find(OWNER, "marla")
-    if id then SC.CompanionControl.order(id, "follow") end
-    return true
-end
-local function come() follow() return promise() end
-local function fetched() local state = story() if state then state.found = true end return follow() end
+-- She comes along once the talk is over: setting off would cut it short.
+local function come() story().coming = true return promise() end
+local function fetched() local state = story() state.found, state.coming = true, true return true end
 local function full() return not gentle() end
 
 local function questions(list)

@@ -28,6 +28,7 @@ function me:getEquipedRadio() return me.radio end
 function getSpecificPlayer() return me end
 local her = { x = 13, y = 10, z = 3, name = "Marla Vance" }
 function her:getVehicle() return nil end
+SC.Idle = { isFree = method(true) }
 local record = { id = "m1", actor = her, recruited = true }
 
 local said, mouth, orders, sent, reports, notes = {}, 0, {}, {}, {}, nil
@@ -144,7 +145,8 @@ same(E.speak(me), true, "said") same(E.speak(me), false, "once") same(s.signs, 0
 local moved, small = {}, "full"
 SC.GameplayUtil.move = function(who, _, intent) moved[#moved + 1] = { who, intent.ext } return true end
 SC.UserOptions = { get = function() return small end }
-night() same(#moved, 1, "once") same(moved[1][1], her, "she does") same(moved[1][2], "PainHead1", "a hand to her ear") small = "off" night() night() same(#moved, 1, "not when it is off") small = "full" same(s.signs, 3, "three signs on three evenings") same(E.care(s), 3, "three evenings of company") same(E.safe(s), true, "she is safe") night() same(last, "I was going to walk out to the mall one of these nights. I'm not now. I wanted you to know that.", "and says so") night() same(saying("I've got: "), false, "no voice any more")
+local busy = true SC.Idle = { isFree = function(who) return who == her and not busy end }
+night() same(#moved, 0, "not while she is busy") busy = false s = new(false) E.speak(me) night() same(#moved, 1, "once") same(moved[1][1], her, "she does") same(moved[1][2], "PainHead1", "a hand to her ear") small = "off" night() night() same(#moved, 1, "not when it is off") small = "full" same(s.signs, 3, "three signs on three evenings") same(E.care(s), 3, "three evenings of company") same(E.safe(s), true, "she is safe") night() same(last, "I was going to walk out to the mall one of these nights. I'm not now. I wanted you to know that.", "and says so") night() same(saying("I've got: "), false, "no voice any more")
 for _ = 1, 5 do me.x = 900 night(22) end same(s.gone, nil, "safe stays safe")
 
 -- Away with the radio: the signs arrive that way, and then she goes.
@@ -156,6 +158,8 @@ sent = {} night() same(#sent, 1, "only static") same(sent[1].text:find("^<%a+>$"
 s = new(false) E.speak(me) me.x = 900 night() me.x = 10 same(talk2("marla_really"), true, "how are you") click("Are you thinking about killing yourself?") same(E.safe(s), false, "asking alone isn't enough") click("I'm staying tonight.") click("I will.") same(E.safe(s), true, "asked and stayed") me.x = 900 night() night() night(22) same(s.gone, nil, "she stays")
 
 s = new(false) E.speak(me) me.x = 900 night() me.x = 10 talk2("marla_really") click("That's not what I asked.") click("I'm staying tonight.") click("I will.") same(E.safe(s), false, "one promise alone isn't either") same(talk2("marla_really"), true, "and she can be asked again") SC.AddonDialogue.close()
+-- Taking her along: she answers first, and only then sets off.
+s = new(false) E.speak(me) me.x = 900 night() me.x = 10 talk2("marla_really") click("Are you thinking about killing yourself?") orders = {} click("Come with me. Don't sit here alone.") run(1000) same(#orders, 0, "not in the middle of the talk") same(SC.AddonDialogue.isOpen(), true, "she still has something to say") click("Take your time.") run(1000) same(orders[1], "follow", "then she comes") run(3000) same(#orders, 2, "asked again until it took, then no more") same(E.safe(s), true, "and is safe")
 -- The switch, with her beside the player.
 s = new(false) same(E.sawIt(nil), false, "nobody saw") same(E.sawIt(record), true, "she saw it") same(E.safe(s), true, "she isn't alone with it") same(E.canSpeak(s), false, "the voice is gone")
 
@@ -163,7 +167,7 @@ s = new(false) same(E.sawIt(nil), false, "nobody saw") same(E.sawIt(record), tru
 s = new(true) E.speak(me) me.x = 900 night() me.x = 10 talk2("marla_really") for _, c in ipairs(SC.AddonDialogue.current().choices) do same(c.label:find("killing", 1, true), nil, "never mentioned") end SC.AddonDialogue.close()
 me.x = 900 night() night() night(22) same(s.gone, true, "she walks to the mall") same(heard("I'm at the mall. There's nobody here."), false, "not the same evening") night() same(heard("I'm at the mall. There's nobody here."), 13932, "she calls from there") same(s.called, true, "heard") sent = {} night() same(heard("<fzzt> It's Marla. Still at the mall."), 13932, "still there")
 local cleared = 0 SC.PlaceClearing = { begin = function(area) cleared = cleared + 1 return area end }
-live, her.x, her.z = true, 13894, 3 me.x = 13860 run(3000) same(cleared, 1, "the room is cleared once") me.x = 13890 run(6000) same(SC.AddonDialogue.isOpenWith("living-fellows", "m1", "marla_mall"), true, "she speaks first") click("Who was it?") click("Let's go home.") same(s.found, true, "found") same(orders[#orders], "follow", "she comes along") run(200000) same(SC.AddonDialogue.isOpen(), false, "said once") same(s.home, nil, "and doesn't walk home alone") her.x = 13
+live, her.x, her.z = true, 13894, 3 me.x = 13860 run(3000) same(cleared, 1, "the room is cleared once") me.x = 13890 run(6000) same(SC.AddonDialogue.isOpenWith("living-fellows", "m1", "marla_mall"), true, "she speaks first") click("Who was it?") click("Let's go home.") same(s.found, true, "found") run(1000) same(orders[#orders], "follow", "she comes along") run(200000) same(SC.AddonDialogue.isOpen(), false, "said once") same(s.home, nil, "and doesn't walk home alone") her.x = 13
 -- Nobody comes: after some days she is home.
 s = new(true) E.speak(me) me.x = 900 night() night() night() night(22) steps() for _ = 1, 4 do night() end same(s.home, nil, "not yet") sent = {} night() same(s.home, true, "home by herself") same(steps(), "move 883", "to her desk") live = true same(heard("I went to see who it was. It was a chair."), 883, "and says so once") sent = {} night() same(heard("I went to see who it was. It was a chair."), false, "once")
 

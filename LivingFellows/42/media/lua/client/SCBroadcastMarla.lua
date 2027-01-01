@@ -167,12 +167,14 @@ local function begin(state, actor, record, age, tod, current)
 end
 
 -- She presses a headphone closer, sitting or standing. Only a movement: if
--- she is busy or the player turned small movements off, it is left out.
-local function lean()
+-- she is busy it waits for the next line; if the player turned small
+-- movements off it is left out.
+local function lean(e)
+    if not e.together or e.leaned then return end
     local record = marla()
     local off = SC.UserOptions and SC.UserOptions.get and SC.UserOptions.get("naturalBehaviour") == "off"
-    if off or not record or not record.actor then return end
-    U().move(record.actor, "walk", { action = "ext_gesture", ext = "PainHead1", humanAnimationOnly = true })
+    if off or not record or not record.actor or not SC.Idle.isFree(record.actor, player()) then return end
+    e.leaned = U().move(record.actor, "walk", { action = "ext_gesture", ext = "PainHead1", humanAnimationOnly = true }) == true
 end
 
 -- Each step waits for its time. A line she can't say yet is tried again.
@@ -181,11 +183,12 @@ local function play(state, current)
     if current < e.nextAt then return end
     if e.phase == "hush" then
         if e.together and not e.quiet and not say(pick(HUSH, state.night)) and current - e.since < GIVE_UP_MS then return end
-        if e.together then lean() end
+        lean(e)
         e.phase, e.nextAt = "voice", current + (e.together and not e.quiet and HUSH_MS or 0)
     elseif e.phase == "voice" then
         e.line = e.line + 1
         if e.lines[e.line] then
+            lean(e)
             send(e.lines[e.line], e.place)
             e.nextAt = current + LINE_MS
         else
