@@ -21,7 +21,7 @@ id=YourNameCompanionLog
 require=\LivingFellows
 ```
 
-The `id` is the game's mod ID. Replace `YourName` with a prefix you control, including in the Lua filename. Keep the dependency line as shown. The `shared` folder is where this add-on registers with Living Fellows.
+The `id` is the game's mod ID, and you make it up yourself. Steam's Workshop ID is a different number that [you get when you publish](16-publishing.md#three-ids-three-jobs). Replace `YourName` with a prefix you control, including in the Lua filename. Keep the dependency line as shown. The `shared` folder is where this add-on registers with Living Fellows.
 
 ## Register the log and save the count
 

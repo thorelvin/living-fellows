@@ -86,7 +86,7 @@ figure.code button:hover { background: #5a6a3a; }
 
 /* Tables and the API reference */
 .scroll { overflow-x: auto; margin-block: 1rem 1.6rem; }
-table { border-collapse: collapse; width: 100%; font-size: .96rem; }
+table { border-collapse: collapse; width: 100%; font-size: .96rem; overflow-wrap: break-word; }
 th, td { padding: .6em .75em; text-align: left; vertical-align: top; }
 th { background: var(--bar); color: var(--bar-ink); }
 td { border-bottom: 1px solid var(--rule); }

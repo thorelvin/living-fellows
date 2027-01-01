@@ -12,7 +12,7 @@ SOURCE = "https://github.com/thorelvin/living-fellows"
 HEADING = re.compile(r"^(#{1,3}) (.+)$")
 INLINE = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)|\x60([^\x60\n]+)\x60|\*\*([^*\n]+)\*\*")
 FENCE = chr(96) * 3
-LANGUAGES = {"lua": "Lua", "ini": "mod.info", "json": "JSON", "powershell": "PowerShell", "text": "Files"}
+LANGUAGES = {"lua": "Lua", "ini": "mod.info", "json": "JSON", "powershell": "PowerShell", "text": "Text"}
 LUA = re.compile(r"""(?P<c>--[^\n]*)|(?P<s>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
                  r"""|\b(?P<k>and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b"""
                  r"""|(?P<f>\b(?:lf|API)(?:\.\w+)+)|(?P<n>\b\d+(?:\.\d+)?\b)""")
