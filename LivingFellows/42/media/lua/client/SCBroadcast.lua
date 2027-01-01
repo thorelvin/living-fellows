@@ -79,7 +79,7 @@ end
 function B.look(actor)
     local age, tod = clock()
     local x, y = U().position(actor)
-    if not age or not x or not y then return false end
+    if not doc or not age or not x or not y then return false end
     Memory.observe(doc, { age = age, tod = tod, x = x, y = y, place = place(actor),
         chasers = tonumber(call(call(actor, "getStats"), "getNumChasingZombies")) or 0,
         wounds = wounds(actor), asleep = call(actor, "isAsleep") == true })
