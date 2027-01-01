@@ -30,7 +30,7 @@ local her = { x = 13, y = 10, z = 3, name = "Marla Vance" }
 function her:getVehicle() return nil end
 local record = { id = "m1", actor = her, recruited = true }
 
-local said, mouth, orders, sent, reports = {}, 0, {}, {}, {}
+local said, mouth, orders, sent, reports, notes = {}, 0, {}, {}, {}, nil
 SC.GameplayUtil = {
     call = function(target, name, ...) local f = target and target[name] if f then return f(target, ...), true end return nil, false end,
     isDead = function(a) return a.dead == true end, position = function(a) return a.x, a.y, a.z end, nowMs = function() return clock end,
@@ -93,7 +93,7 @@ SC.AddonDialogue.openTopic("living-fellows", "m1", "marla_notes") same(#SC.Addon
 M.reset() B.reset() age, tod = age + 20, 20.6 me.x = 900 before = #said
 me.radio = nil run(30000) same(B.story().night == M.nightOf(age, tod), false, "no radio, no evening yet")
 me.radio = bag[1] bag[1].data.on = false run(30000) same(B.story().night == M.nightOf(age, tod), false, "a radio that is off") bag[1].data.on = true
-local count = #sent run(30000) same(#sent, count + 1, "an empty evening is one breath of static") same(sent[#sent].text, "...", "static") same(#said, before, "she is too far to be heard") same(#B.story().log, 1, "nothing to write")
+local count = #sent run(30000) same(#sent, count + 1, "an empty evening is one breath of static") same(sent[#sent].text:find("^<%a+>$") ~= nil, true, "static, as the game writes it") same(#said, before, "she is too far to be heard") same(#B.story().log, 1, "nothing to write")
 
 -- Beside her without a radio: she writes, and the player can't correct it.
 age, tod, me.x, me.radio = age + 24, 20.6, 10, nil
@@ -119,4 +119,65 @@ SC.Registry.byId, live, me.x = byId, true, 10
 -- She dies, or the player does: quiet, no error.
 her.dead = true age = age + 24 run(30000) same(#said, before + 2, "the dead say nothing") me.dead = true same(M.pulse(me, clock), false, "nobody listens")
 same(#reports, 0, "nothing went wrong " .. tostring(reports[1]))
+
+-- The endings. A new story each time, and evenings one by one.
+local E, last = SC.BroadcastEnding, nil
+local function new(soft) world[B.KEY] = nil M.reset() B.reset() E.reset() B.begin(soft) live, her.dead, me.dead, me.x, me.radio = true, false, false, 10, bag[1]
+    SC.Registry.byId = function(id) return live and byId(id) or nil end
+    local s = B.story() s.met, s.given, s.seated, s.heard = true, true, true, 3 said, sent, orders, log2 = {}, {}, {}, {} return s end
+local function night(hour) age = age + 24 tod = hour or 20.6 run(60000) last = said[#said] return last end
+local function saying(text) for _, line in ipairs(said) do if line == text then return true end end return false end
+local function heard(text) for _, row in ipairs(sent) do if row.text == text then return row.x end end return false end
+local function talk2(name) return SC.AddonDialogue.openTopic("living-fellows", "m1", name) end
+SC.Persistence.movePending = function(id, at) log2[#log2 + 1] = "move " .. at.x return not live end
+SC.BroadcastMall.isStuck = function(thing) return thing == "radio" end
+local options = {} local context = { addOption = function(_, label, actor, run2) options[#options + 1] = { label, actor, run2 } end }
+local measured = SC.GameplayUtil.distance
+SC.GameplayUtil.distance = function(a, b) if a == "radio" or b == "radio" then return 1 end return measured(a, b) end
+me.setHaloNote = function(_, text) notes = text end
+
+-- The microphone: not before they know each other, nor before the voice has been heard.
+local s = new(false) s.heard = 1 E.menu(0, context, { "radio" }) same(#options, 0, "nothing to say yet") s.heard = 3 E.menu(0, context, { "chair" }) same(#options, 0, "not to a chair") E.menu(0, context, { "radio" }) same(#options, 1, "say something")
+same(E.speak(me), true, "said") same(E.speak(me), false, "once") same(s.signs, 0, "no sign yet")
+-- Beside her every evening: three signs, and she never goes.
+night() night() night() same(s.signs, 3, "three signs on three evenings") same(E.care(s), 3, "three evenings of company") same(E.safe(s), true, "she is safe") night() same(last, "I was going to walk out to the mall one of these nights. I'm not now. I wanted you to know that.", "and says so") night() same(saying("I've got: "), false, "no voice any more")
+for _ = 1, 5 do me.x = 900 night(22) end same(s.gone, nil, "safe stays safe")
+
+-- Away with the radio: the signs arrive that way, and then she goes.
+s = new(false) E.speak(me) me.x = 900 night() same(heard("It's Marla. I've put my headphones out for you."), 883, "she calls from the station") same(s.signs, 1, "one")
+me.radio = nil night() night() same(s.signs, 1, "what nobody heard doesn't count") me.radio = bag[1] night() night() same(s.signs, 3, "three") same(s.gone, nil, "never on the evening of a sign")
+night(20.6) same(s.gone, nil, "not early in the evening") local atDesk = steps() age, tod = age + 0.1, 21.7 s.night = nil run(3000) same(s.gone, true, "gone") same(steps(), "keep,remove,move 13894", "to the mall") same(live, false, "not at her desk")
+sent = {} night() same(#sent, 1, "only static") same(sent[1].text:find("^<%a+>$") ~= nil, true, "nobody calls")
+-- Asking straight out and staying is enough in one talk. Either alone isn't.
+s = new(false) E.speak(me) me.x = 900 night() me.x = 10 same(talk2("marla_really"), true, "how are you") click("Are you thinking about killing yourself?") same(E.safe(s), false, "asking alone isn't enough") click("I'm staying tonight.") click("I will.") same(E.safe(s), true, "asked and stayed") me.x = 900 night() night() night(22) same(s.gone, nil, "she stays")
+
+s = new(false) E.speak(me) me.x = 900 night() me.x = 10 talk2("marla_really") click("That's not what I asked.") click("I'm staying tonight.") click("I will.") same(E.safe(s), false, "one promise alone isn't either") same(talk2("marla_really"), true, "and she can be asked again") SC.AddonDialogue.close()
+-- The switch, with her beside the player.
+s = new(false) same(E.sawIt(nil), false, "nobody saw") same(E.sawIt(record), true, "she saw it") same(E.safe(s), true, "she isn't alone with it") same(E.canSpeak(s), false, "the voice is gone")
+
+-- Without suicide: the question isn't there, she calls, and can be fetched.
+s = new(true) E.speak(me) me.x = 900 night() me.x = 10 talk2("marla_really") for _, c in ipairs(SC.AddonDialogue.current().choices) do same(c.label:find("killing", 1, true), nil, "never mentioned") end SC.AddonDialogue.close()
+me.x = 900 night() night() night(22) same(s.gone, true, "she walks to the mall") same(heard("I'm at the mall. There's nobody here."), false, "not the same evening") night() same(heard("I'm at the mall. There's nobody here."), 13932, "she calls from there") same(s.called, true, "heard") sent = {} night() same(heard("<fzzt> It's Marla. Still at the mall."), 13932, "still there")
+local cleared = 0 SC.PlaceClearing = { begin = function(area) cleared = cleared + 1 return area end }
+live, her.x, her.z = true, 13894, 3 me.x = 13860 run(3000) same(cleared, 1, "the room is cleared once") me.x = 13890 run(6000) same(SC.AddonDialogue.isOpenWith("living-fellows", "m1", "marla_mall"), true, "she speaks first") click("Who was it?") click("Let's go home.") same(s.found, true, "found") same(orders[#orders], "follow", "she comes along") run(200000) same(SC.AddonDialogue.isOpen(), false, "said once") same(s.home, nil, "and doesn't walk home alone") her.x = 13
+-- Nobody comes: after some days she is home.
+s = new(true) E.speak(me) me.x = 900 night() night() night() night(22) steps() for _ = 1, 4 do night() end same(s.home, nil, "not yet") sent = {} night() same(s.home, true, "home by herself") same(steps(), "move 883", "to her desk") live = true same(heard("I went to see who it was. It was a chair."), 883, "and says so once") sent = {} night() same(heard("I went to see who it was. It was a chair."), false, "once")
+
+-- Dead Air: her things are kept, her tape is there, and it is said plainly.
+s = new(false) s.log = { { voice = "They got away.", written = "They got away.", right = true } } s.last, s.evenings = { tod = 20.5, rain = true }, 4 E.speak(me) me.x = 900 night() night() night() night(22) same(s.gone, true, "gone") s.last, s.evenings = { tod = 20.5, rain = true }, 4
+local world2, box, mine, fate = {}, {}, { "gun", "jumper" }, nil
+function getCell() return { getGridSquare = function(_, x, y) return { AddWorldInventoryItem = function(_, thing) world2[#world2 + 1] = { x = x, y = y, thing = thing } return thing end,
+    getObjects = function() return { size = method(1), get = function() return { getContainer = method(box) } end } end } end } end
+her.getInventory = function() return { getItems = function() return { size = function() return #mine end, get = function(_, i) return mine[i + 1] end } end, Remove = function() end } end
+her.isEquippedClothing = function(_, thing) return thing == "jumper" end
+SC.GameplayUtil.instanceOf = function(thing, class) return class == "Clothing" and thing == "jumper" end
+SC.GameplayUtil.transferItemVerified = function(_, to, thing) to[#to + 1] = thing return true end
+SC.People.markFate = function(_, value) fate = value return true end
+SC.Registry.records = function() return {} end
+SC.Notes = { compose = function(paper) return paper end }
+live, her.x, me.x, me.y = true, 13894, 13800, 5884 notes = nil run(3000) same(s.laid, true, "before anyone is there") same(live, false, "she isn't shown") same(fate, "died", "she has died") same(#box, 1, "what she carried") same(box[1], "gun", "is in the cabinet") same(notes, nil, "nothing is said from afar")
+local tape for _, row in ipairs(world2) do if row.thing.title:find("^Tape") then tape = row.thing.text end end
+same(tape ~= nil and tape:find("You were up here at half past eight. It was raining.", 1, true) ~= nil, true, "an evening with the player") same(tape:find("That makes 4 evenings", 1, true) ~= nil and tape:find("word for word: They got away.", 1, true) ~= nil, true, "every detail right")
+for _, word in ipairs({ "sorry", "fault", "peace", "free", "goodbye", "kill", "pill", "gun", "rope" }) do same(tape:lower():find(word, 1, true), nil, "the tape doesn't say " .. word) end
+me.x, me.z = 13892, 0 run(2000) same(notes, "Marla died here. She isn't coming back.", "said plainly") same(s.found, true, "once") notes = nil run(5000) same(notes, nil, "once only") same(#world2, 2, "one tape and one note") M.reset() B.reset() run(5000) same(#world2, 2, "after a load too")
 print("BROADCAST_MARLA_PASS checks=" .. checks)

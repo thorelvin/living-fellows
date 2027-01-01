@@ -25,12 +25,18 @@ local function call(object, method, ...)
     return (select(1, U().call(object, method, ...)))
 end
 local function now() return U().nowMs() end
-local function player() return type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil end
+function M.player() return type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil end
+
+-- An evening without words. The game writes sounds on the radio like this,
+-- and speech as plain text.
+function M.static(night) return { ({ "<bzzt>", "<fzzt>", "<wzzt>" })[1 + math.abs(night) % 3] } end
 
 -- What is saved about her: met, given, seated, night (the last evening
 -- used), heard (messages the player heard), exact (times the player set her
 -- right), log = { { voice, written, heard, right } }.
 local function story() return SC.Broadcast.story() end
+
+local player = M.player
 
 local function marla()
     local id = SC.People and SC.People.find(OWNER, PERSON)
@@ -58,6 +64,12 @@ local function near(record, actor)
     return record and U().sameFloor(record.actor, actor) and (U().distance(record.actor, actor) or math.huge) <= NEAR_M
 end
 
+-- Her record when she stands near the player.
+function M.beside(actor)
+    local record = marla()
+    return near(record, actor) and record or nil
+end
+
 -- A radio in the hands or on the body, switched on and on her channel.
 local function listening(actor)
     local data = call(call(actor, "getEquipedRadio"), "getDeviceData")
@@ -65,14 +77,15 @@ local function listening(actor)
         and (tonumber(call(data, "getPower")) or 0) > 0
 end
 
-local function send(text)
+local function send(text, place)
+    place = place or M.PLACE
     local api = type(getZomboidRadio) == "function" and getZomboidRadio() or nil
     if not api then return false end
     serial = serial + 1
     local guid = "LF_LB_" .. tostring(math.floor(now())) .. "_" .. serial
     expected[guid] = { text = text, expires = now() + 15000 }
     local okay = pcall(function()
-        api:SendTransmission(M.PLACE.x, M.PLACE.y, M.CHANNEL, text, guid, CODE, 0.72, 0.78, 0.7, M.PLACE.range, false)
+        api:SendTransmission(place.x, place.y, M.CHANNEL, text, guid, CODE, 0.72, 0.78, 0.7, place.range, false)
     end)
     if not okay then expected[guid] = nil end
     return okay
@@ -122,13 +135,35 @@ local function remember(state, row)
     while #state.log > LOG do table.remove(state.log, 1) end
 end
 
+-- Once, when an evening finds the player in the mall itself: the walk they
+-- are on. She gets every word of this one.
+local function walking(state, actor)
+    local x, y = U().position(actor)
+    if state.walk or not x or x < 13868 or x > 14001 or y < 5745 or y > 5919 then return nil end
+    state.walk = true
+    local lines = { "Somebody walked into the Crossroads Mall tonight.", "They haven't said anything yet.", "They're listening to this." }
+    local voice = table.concat(lines, " ")
+    return { kind = "walk", voice = voice, written = voice, lines = lines }
+end
+
 local function begin(state, actor, record, age, tod, current)
     local together = near(record, actor) and not U().isSleeping(record.actor)
     if not together and not listening(actor) then return end
-    state.night = M.nightOf(age, tod)
-    local message = SC.Broadcast.message(M.clarity(state))
-    evening = { together = together, message = message, lines = message and message.lines or { "..." }, line = 0,
-        phase = "hush", nextAt = current, since = current }
+    local night = M.nightOf(age, tod)
+    -- The evening she walks out is a silent one. It's a long way.
+    if SC.BroadcastEnding.leave(state, night, tod) then state.night = night return end
+    state.night = night
+    if together then
+        state.evenings = (tonumber(state.evenings) or 0) + 1
+        local climate = type(getClimateManager) == "function" and getClimateManager() or nil
+        state.last = { tod = tod, rain = call(climate, "isRaining") == true }
+    end
+    local special = SC.BroadcastEnding.evening(state, night, together, record)
+    local message = not special and (walking(state, actor) or SC.Broadcast.message(M.clarity(state))) or nil
+    evening = { together = together and not (special and SC.BroadcastEnding.waiting(state)), message = message,
+        lines = special and special.lines or message and message.lines or M.static(night), line = 0,
+        place = special and special.place, closing = special and special.closing, done = special and special.done,
+        quiet = special ~= nil, phase = "hush", nextAt = current, since = current }
 end
 
 -- Each step waits for its time. A line she can't say yet is tried again.
@@ -136,24 +171,28 @@ local function play(state, current)
     local e = evening
     if current < e.nextAt then return end
     if e.phase == "hush" then
-        if e.together and not say(pick(HUSH, state.night)) and current - e.since < GIVE_UP_MS then return end
-        e.phase, e.nextAt = "voice", current + (e.together and HUSH_MS or 0)
+        if e.together and not e.quiet and not say(pick(HUSH, state.night)) and current - e.since < GIVE_UP_MS then return end
+        e.phase, e.nextAt = "voice", current + (e.together and not e.quiet and HUSH_MS or 0)
     elseif e.phase == "voice" then
         e.line = e.line + 1
         if e.lines[e.line] then
-            send(e.lines[e.line])
+            send(e.lines[e.line], e.place)
             e.nextAt = current + LINE_MS
         else
             e.phase, e.since = "write", current
         end
     else
         local message = e.message
-        local line = message and message.written or pick(STATIC, state.night)
+        local line = message and message.written or e.closing or pick(STATIC, state.night)
         if e.together and not say(message and "I've got: " .. fit(line, 175) or line) and current - e.since < GIVE_UP_MS then return end
         if message then
             if e.received then state.heard = (state.heard or 0) + 1 end
             remember(state, { voice = message.voice, written = message.written, heard = e.received == true or nil })
         end
+        -- A line of hers that danger cut off didn't reach anyone.
+        local received = e.received == true
+        if e.closing and e.together then received = current - e.since < GIVE_UP_MS end
+        if e.done then e.done(received) end
         evening = nil
     end
 end
@@ -173,6 +212,8 @@ function M.pulse(actor, current)
     for guid, row in pairs(expected) do if current > row.expires then expected[guid] = nil end end
     local record, id = marla()
     if record then seat(state, id, current) end
+    local age, tod = clock()
+    SC.BroadcastEnding.pulse(state, actor, record, age and M.nightOf(age, tod))
     if evening then play(state, current) return true end
     if call(actor, "isAsleep") == true or SC.AddonDialogue.isOpen() then return true end
     if not state.met then
@@ -187,7 +228,12 @@ function M.pulse(actor, current)
         end
         return true
     end
-    local age, tod = clock()
+    if record and SC.BroadcastEnding.waiting(state) and near(record, actor) then
+        if current >= (talkAt or 0) then
+            talkAt = current + (SC.AddonDialogue.open(OWNER, id, "marla_mall") and AGAIN_MS or 3000)
+        end
+        return true
+    end
     if not age or not isEvening(tod) or state.night == M.nightOf(age, tod) then return true end
     if (tonumber(call(call(actor, "getStats"), "getNumChasingZombies")) or 0) > 0 then return true end
     begin(state, actor, record, age, tod, current)
@@ -209,7 +255,7 @@ function M.move(at)
         if (U().distance(record.actor, actor) or 0) < M.AWAY_M or call(record.actor, "getVehicle") ~= nil then
             return false, "too_near"
         end
-        if SC.AddonDialogue.isOpenWith(OWNER, id, "marla_notes") then return false, "busy" end
+        if SC.AddonDialogue.isOpen() then return false, "busy" end
         local kept, why = SC.Persistence.retainForHandover(record)
         if not kept then return false, why end
         -- Still in the world after all: the save entry clears itself.
@@ -261,6 +307,12 @@ local function setRight()
     return true
 end
 
+local function recognised()
+    local state = story()
+    return state ~= nil and not state.knows and not state.silent and (tonumber(state.heard) or 0) >= 3
+end
+local function known() story().knows = true return true end
+
 local function definitions()
     return {
         { name = "marla_first", start = "hello", label = "Ask what she's listening to", under = "check_in",
@@ -288,9 +340,11 @@ local function definitions()
             values = function() local row = last() return { written = row and fit(row.written, 185) or "-", voice = row and fit(row.voice, 185) or "-" } end,
             nodes = {
                 page = { text = { "Here. Last one on the page.", "{written}" },
-                    choices = { { label = "That's not what they said.", next = "tell", when = wrong }, { label = "Goodnight, Marla.", close = true } } },
+                    choices = { { label = "That's not what they said.", next = "tell", when = wrong },
+                        { label = "That was me. In the message.", next = "me", when = recognised, act = known }, { label = "Goodnight, Marla.", close = true } } },
                 tell = { text = { "No? Slowly, then. Left side of me. No, my left." },
                     choices = { { label = "{voice}", next = "right", rights = true } } },
+                me = { text = { "Was it.", "Then who's been telling them?" }, choices = { { label = "I don't know.", close = true } } },
                 right = { text = { "Huh.", "That's a different night altogether.", "I'll write it again. Thank you." },
                     choices = { { label = "Goodnight, Marla.", close = true } } },
             } },
@@ -300,7 +354,9 @@ end
 -- Bound once a session, like an add-on's own conversations.
 function M.bind()
     local Dialogue = SC.AddonDialogue
-    for _, source in ipairs(definitions()) do
+    local all = definitions()
+    for _, talk in ipairs(SC.BroadcastEnding.talks()) do all[#all + 1] = talk end
+    for _, source in ipairs(all) do
         if not Dialogue.has(OWNER, source.name) then
             for _, node in pairs(source.nodes) do
                 for _, choice in ipairs(node.choices) do
@@ -311,7 +367,8 @@ function M.bind()
                             state.met = true
                             return true
                         end
-                    elseif choice.rights then choice.run = setRight end
+                    elseif choice.rights then choice.run = setRight
+                    elseif choice.act then choice.run = choice.act end
                     choice.available = choice.when
                 end
             end

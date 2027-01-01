@@ -226,6 +226,21 @@ local function picture(entry)
         .. block(title, MARGIN, titleScale) .. block(body, bodyY, bodyScale)
 end
 
+-- One paper with its own words, for LF's own stories: nothing is registered
+-- and no reading is kept. Text that the reader can't show gives nil.
+function Notes.compose(paper)
+    if not readable(paper.title) or not readable(paper.text, true) or not looks[paper.look] then return nil end
+    local item = makeItem(paper.item)
+    local okay, info = pcall(picture, paper)
+    local _, data = SC.Call.method(item, "getModData")
+    if not item or not okay or type(data) ~= "table" then return nil end
+    data.printMedia = { id = encodeId("living-fellows:" .. paper.title), title = formatText(paper.title),
+        text = formatText(paper.text), info = formatText(info) }
+    data.literatureTitle = nil
+    if not SC.Call.method(item, "setName", paper.title) or not SC.Call.method(item, "setCustomName", true) then return nil end
+    return item
+end
+
 function Notes.createKey(key)
     local entry = definitions[key]
     if not ready or not entry then return nil, "note_not_ready" end

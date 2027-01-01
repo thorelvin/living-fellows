@@ -109,7 +109,11 @@ local function note(player, key, fallback)
     local state = SC.Broadcast.story()
     if state then state.tried = math.min(99, (tonumber(state.tried) or 0) + 1) end
 end
-local function click(player) note(player, "UI_SC_Broadcast_Stuck", "It clicks. The light stays on.") end
+local function click(player)
+    note(player, "UI_SC_Broadcast_Stuck", "It clicks. The light stays on.")
+    -- Marla beside them sees it too.
+    SC.BroadcastEnding.sawIt(SC.BroadcastMarla.beside(player))
+end
 local function dial(player) note(player, "UI_SC_Broadcast_Dial", "It turns. Nothing changes.") end
 
 -- The game's own functions run for everything else. Ours only answers for

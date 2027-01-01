@@ -10,7 +10,9 @@ SC.GameplayUtil = {
     call = function(target, name, ...) local f = target and target[name] if f then return f(target, ...), true end return nil, false end,
     text = function(_, fallback) return fallback end,
 }
-SC.BroadcastMarla = { CHANNEL = 146500 }
+local saw, near = 0, nil
+SC.BroadcastMarla = { CHANNEL = 146500, beside = function() return near end }
+SC.BroadcastEnding = { sawIt = function(record) if record then saw = saw + 1 end end }
 
 local function sprite(surface) return { getProperties = function() return { get = function(_, name) return name == "Surface" and surface or nil end } end } end
 local function device(parent) local d = { most = 500000, channel = 90000, power = 0, volume = 0, on = false, battery = false }
@@ -54,6 +56,7 @@ local d = one.data same(d.on and d.battery and d.power, 1, "on, and full") same(
 local me = { setHaloNote = function(_, text) notes[#notes + 1] = text end }
 local function act(mode, thing) ISRadioAction["perform" .. mode]({ device = thing, character = me }) end
 act("ToggleOnOff", one) same(stock.toggle, nil, "the switch does nothing") same(notes[1], "It clicks. The light stays on.", "and says so")
+same(saw, 0, "nobody else saw it") near = {} act("ToggleOnOff", one) same(saw, 1, "she saw it") near, notes[2] = nil, nil B.story().tried = 1
 act("SetChannel", one) act("MuteVolume", one) act("SetVolume", one) act("MuteMicrophone", one) same(stock.mic, nil, "nor the microphone") same((stock.channel or 0) + (stock.mute or 0) + (stock.volume or 0), 0, "nor the dials") same(notes[2], "It turns. Nothing changes.", "the dial says so")
 ISDeviceBatteryAction.invoke({ deviceData = d, character = me }) same(stock.battery, nil, "the battery stays in") same(B.story().tried, 6, "the tries are remembered")
 same(ISMoveableSpriteProps.canPickUpMoveable({}, me, spot, one), false, "not picked up") same(ISMoveableSpriteProps.canRotateMoveable({}, spot, one), false, "not turned")

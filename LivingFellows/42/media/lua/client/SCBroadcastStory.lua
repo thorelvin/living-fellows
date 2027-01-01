@@ -57,6 +57,7 @@ function Story.bind()
         SC.BroadcastMarla.install()
     end
     if SC.BroadcastMall then SC.BroadcastMall.install() end
+    if SC.BroadcastEnding then SC.BroadcastEnding.install() end
     local Studio = SC.BroadcastStudio
     for _, choice in ipairs(choices()) do
         local accepted, reason, path = SC.Scenarios.define({
