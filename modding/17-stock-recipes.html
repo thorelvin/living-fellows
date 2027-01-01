@@ -131,7 +131,7 @@
     <span class="k">end</span>
     <span class="k">return</span> found
 <span class="k">end</span></code></pre></figure>
-<p>Call this when something happens, such as the player reaching a place. Don&#x27;t call it on every tick. Some mods use zombie bodies for their people, so check for <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> before you treat the result as enemies.</p>
+<p>Call this when something happens, such as the player reaching a place. Don&#x27;t call it on every tick. Some mods use zombie bodies for their people, so check for <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.526-pz42.23.0/docs/api/other-npcs.md">NPCs from other mods</a> before you treat the result as enemies.</p>
 <h2 id="notice-when-a-zombie-dies">Notice when a zombie dies</h2>
 <p>Pass a zombie you just found or created and a function to call once when it dies. Keep the function you get back and call it to stop waiting.</p>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> <span class="k">function</span> watchForDeath(zombie, onDeath)

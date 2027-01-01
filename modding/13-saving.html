@@ -80,7 +80,7 @@
 <p>The log counts only the companions loaded when a listener runs. An early count of zero cannot lower the peak because <code>math.max</code> keeps the larger value. A brief change between observations can go unseen. <a href="02-first-addon.html#check-the-log">Check the log in two saves</a> to see how each world keeps its own peak.</p>
 <h2 id="keep-ids-and-saved-fields-stable">Keep IDs and saved fields stable</h2>
 <p>Use <code>lf.save.data</code> for a small table the API saves for you, or <code>lf.save.section</code> for explicit capture and restore functions. Each add-on gets one section, shared by these two methods. With <code>save.data</code>, saved keys override defaults at the top level. If you add a field inside an existing nested table, fill it in when loading an older save.</p>
-<p>Removing an add-on leaves its saved data under the add-on ID. Keep that ID when you re-enable or update it. <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/compatibility.md">Compatibility and saves</a> explains what happens to unfinished work and people after removal.</p>
+<p>Removing an add-on leaves its saved data under the add-on ID. Keep that ID when you re-enable or update it. <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.526-pz42.23.0/docs/api/compatibility.md">Compatibility and saves</a> explains what happens to unfinished work and people after removal.</p>
 <nav class="neighbors" aria-label="Adjacent chapters"><p><span>Previous</span> <a href="12-zombies.html">Zombies, marks and other NPC mods</a></p><p><span>Next</span> <a href="14-recovery.html">Refusals, interruptions and missed events</a></p></nav>
 </main>
 </div>

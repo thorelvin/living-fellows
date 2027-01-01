@@ -1,4 +1,4 @@
-# Living Fellows add-on API 1.0: everything an AI needs to write an add-on
+# Living Fellows add-on API 1.1: everything an AI needs to write an add-on
 
 This one file is the whole API. Living Fellows is a companion mod for Project Zomboid Build 42 (singleplayer). An add-on is a separate small Lua mod that uses it.
 
@@ -8,7 +8,7 @@ This one file is the whole API. Living Fellows is a companion mod for Project Zo
 1. **Use only the calls listed under "Every call" below.** If a name isn't there, it doesn't exist. Don't guess a name, an argument or an event from what would be logical.
 2. Check every call you write against its line: the arguments, their order and the record they take. Most calls take one table or one or two plain values.
 3. Say plainly when an idea needs something the API doesn't have, and suggest the nearest thing it can do. Don't fill the gap with an invented call.
-4. Start from the working add-on below and change it. Keep its first lines exactly as they are.
+4. Start from the working add-on below and change it. Keep its first lines as they are. Only if you use something marked "since API 1.1", or `lf.people.setLimp`, write `api = "1.1"`.
 5. Write the whole add-on. No placeholder coordinates, no definition left half filled, no "see note".
 6. Before you answer, check your code:
    - every `lf.` call is in this file, and every field is in its record
@@ -316,6 +316,8 @@ lf.people.setCanRecruit(key:Name, callback:function(PersonRecruitContext):boolea
   Sets the check for an exact guarded stranger or pending request. Talk matches the check to the restored identity.
 lf.people.setDown(id:string) -> offered:boolean, why
   Asks the player to set down a carried companion or stop supporting a walk. Stop on clear, level ground first.
+lf.people.setLimp(id:string, side:BodySide or none) -> accepted:true|nil, why
+  Gives the calling add-on's own person a limp, moves it to the other leg or takes it off.
 lf.people.spawn(request:PersonSpawnRequest) -> handle:number|nil, why
   Two people can't arrive on the same square at the same time: the second gets square_unsafe.
 lf.people.spawnStatus(handle:number) -> status:SpawnStatus, idOrReason?:string
@@ -431,6 +433,7 @@ BehaviorOffer:
  action: qualified timed action ID owned by this add-on
  data?: bounded plain data
 BodyPartName: Use the exact game IDs Hand_L, Hand_R, ForeArm_L, ForeArm_R, UpperArm_L, UpperArm_R, Torso_Upper, Torso_Lower, Head, Neck, Groin, UpperLeg_L, UpperLeg_R, LowerLeg_L, LowerLeg_R, Foot_L or Foot_R.
+BodySide: one of left, right
 BuiltinCompanionOrder: one of follow, stay, guard, regroup
 CampArea:
  x1: number
@@ -773,6 +776,11 @@ PersonIdentity: Folk require both names. A spawn can omit either name to use the
  gender: female or male
  personality?: Personality, defaults to practical for Folk
  surname: Label
+PersonLegWound: On the lower leg. Cut bleeds, needs a bandage and lets the person walk.
+ kind: cut (can walk) or broken (needs a splint, and recruited = true, how = appear and a key)
+ leg: BodySide
+PersonModData: Up to 16 keys.
+ <key>: text up to 256 bytes, a finite number, true or false
 PersonRecruitContext:
  person
  stage: only for add-on Folk, current story stage
@@ -795,6 +803,9 @@ PersonSpawnRequest: Appear uses a loaded safe square within 30 m.
  identity: PersonIdentity
  key?: local Name scoped to the calling add-on
  kit?: dense list of up to 20 exact item types or NoteReference entries
+ legWound?: since API 1.1, optional PersonLegWound
+ limp?: since API 1.1, optional BodySide
+ modData?: since API 1.1, optional PersonModData
  needs?: hunger, thirst, fatigue and stress values from 0 to 1
  recruited: boolean
  refusal?: stranger only, optional own dialogue topic

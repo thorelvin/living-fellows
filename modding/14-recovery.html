@@ -80,7 +80,7 @@
 <p>Before you stop an action, update your stage. A stop call can run your callback before it returns. If an old callback arrives after a new attempt starts, compare its handle with the one you are waiting for.</p>
 <h2 id="recover-the-fact-you-need">Recover the fact you need</h2>
 <p>Event listeners run later and the queue can drop an old event. Ask what your story needs to know. Is the courier alive? Has the trade committed? Read <code>people.find</code> or the receipt status. Do the same check when the player next talks to the person or when the world loads.</p>
-<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.523-pz42.23.0/docs/api/timing.md#actions-that-take-time">table of actions that take time</a> to see what survives reload and which call reads it. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.</p>
+<p>Use the <a href="https://github.com/thorelvin/living-fellows/blob/v0.27.526-pz42.23.0/docs/api/timing.md#actions-that-take-time">table of actions that take time</a> to see what survives reload and which call reads it. If there is no read for an event, record the important decision at its source, such as in the conversation choice handler.</p>
 <h2 id="rebuild-a-note-from-a-saved-arrival">Rebuild a note from a saved arrival</h2>
 <figure class="code"><figcaption>Lua</figcaption><pre tabindex="0"><code><span class="k">local</span> API = require <span class="s">&quot;LivingFellowsAPI&quot;</span>
 <span class="k">if</span> <span class="k">not</span> API <span class="k">then</span> <span class="k">return</span> <span class="k">end</span>
