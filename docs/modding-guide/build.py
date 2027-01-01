@@ -177,8 +177,33 @@ def bullets(text):
     return [line[2:].replace("\x60", "") for line in text.splitlines() if line.startswith("- ")]
 
 
-def one_line(text):
-    return " ".join(text.split())
+def one_line(text, limit=None):
+    """The text on one line. With a limit: whole sentences up to about that length, at least one."""
+    sentences = re.split(r"(?<=[.!?]) (?=[A-Z])", " ".join(text.split()))
+    kept = sentences[0]
+    for sentence in sentences[1:]:
+        if limit and len(kept) + len(sentence) > limit:
+            break
+        kept += " " + sentence
+    return kept
+
+
+def fields(text):
+    """Each field on its own short line: the type and, when there is room, what it means."""
+    output = []
+    for line in bullets(text):
+        name, _, meaning = line.partition(" — ")
+        mark = "?" if re.search(r"(^|, )optional ", meaning) else ""
+        meaning = one_line(meaning.removeprefix("optional "), 60)
+        # Only the last parts of a long meaning go, never a part inside brackets.
+        while len(meaning) > 75 and ", " in meaning and ")" not in meaning.rpartition(", ")[2]:
+            meaning = meaning.rpartition(", ")[0]
+        meaning = re.sub(r"\bUTF-(?:8 bytes|16 code units)", "bytes", meaning).replace("whole number", "number")
+        # A field named after what it holds needs no more.
+        if re.fullmatch(r"(string, )?(owner-scoped handle|(stable |exact )?(person|companion) ID)|(whole|finite) map (x|y) coordinate|(finite )?whole map level", meaning):
+            meaning = ""
+        output.append(f" {name}{mark}: {meaning}" if meaning else f" {name}{mark}")
+    return output
 
 
 def ai_guide():
@@ -194,39 +219,43 @@ def ai_guide():
 
     output.append("\n## Every call\n")
     for name, parts in entries(reference, "Functions"):
-        arguments = ", ".join(item.replace(":", ": ", 1) for item in bullets(parts.get("Arguments", "")))
-        returns = ", ".join(item.replace(":", ": ", 1) for item in bullets(parts.get("Returns", ""))) or "nothing"
+        arguments = ", ".join(bullets(parts.get("Arguments", "")))
+        returns = ", ".join(bullets(parts.get("Returns", ""))) or "nothing"
+        returns = returns.replace(", reason?:string, fieldPath?:string", ", why").replace(", reason?:string", ", why")
         notes = ["FILE LOAD ONLY." if "api_sealed" in parts.get("Reasons", "") else "",
-                 one_line(parts.get("Detail", "")), one_line(parts.get("When it answers", ""))]
-        output.append(f"- {name}({arguments}) -> {returns}\n  " + " ".join(note for note in notes if note))
+                 one_line(parts.get("Detail", ""), 120)]
+        output.append(f"{name}({arguments}) -> {returns}\n  " .rstrip(" ") + "  " + " ".join(note for note in notes if note))
 
     output.append("\n## Records\n")
     for name, parts in entries(reference, "Records"):
-        # A handle only repeats the calls above.
-        if name.endswith("Handle") and not parts.get("Detail"):
+        # A handle only repeats the calls above, and limits come back as a reason.
+        if name.endswith(("Handle", "Limits", "WaitReason", "SiteReason")):
             continue
         if values := bullets(parts.get("Values", "")):
-            output.append(f"- {name}: one of " + ", ".join(values))
+            output.append(f"{name}: one of " + ", ".join(values))
             continue
-        output.append(f"- {name}: " + one_line(" ".join(
-            text for label, text in parts.items() if label != "Fields" and not text.startswith("- "))))
-        output.extend(f"  - {field}" for field in bullets(parts.get("Fields", "")))
+        rows = fields(parts.get("Fields", ""))
+        note = one_line(" ".join(
+            text for label, text in parts.items() if label != "Fields" and not text.startswith("- ")), 90)
+        # The fields say most of it. Without fields, the note is all there is.
+        output.append(f"{name}: {note if len(note) <= 95 or not rows else ''}")
+        output.extend(rows)
 
     output.append("\n## Events, for lf.events.on(name, function(event) ... end)\n")
     for name, parts in entries(reference, "Events"):
-        output.append(f"- {name}: " + one_line(parts.get("Detail", "")))
-        output.extend(f"  - event.{field}" for field in bullets(parts.get("Fields", "")) + bullets(parts.get("Additions", "")))
+        output.append(f"{name}: " + ", ".join(
+            field.strip().replace(": ", ":", 1).replace("string, ", "")
+            for field in fields(parts.get("Fields", "") + "\n" + parts.get("Additions", ""))))
 
     output.append("\n## What you read back\n")
     for name, parts in entries(reference, "Snapshot"):
         if values := bullets(parts.get("Values", "")):
-            output.append(f"- {name}: one of " + ", ".join(values))
+            output.append(f"{name}: one of " + ", ".join(values))
             continue
-        output.append(f"- {name}: " + one_line(parts.get("Detail", "")))
-        output.extend(f"  - {field}" for field in bullets(parts.get("Fields", "")))
+        output.append(f"{name}: " + one_line(parts.get("Detail", ""), 130))
+        output.extend(fields(parts.get("Fields", "")))
 
-    output.append("\n## Living Fellows voice topics you can add lines to with lf.voice.extend\n")
-    output.append(", ".join(name for name, _ in entries(reference, "Topics")))
+    output.append("\nEND OF THE AI GUIDE")
     return "\n".join(line.rstrip() for line in "\n".join(output).splitlines()) + "\n"
 
 

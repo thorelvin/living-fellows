@@ -686,13 +686,14 @@ def check_ai_guide(declarations, project=PROJECT):
         text = (Path(folder) / "ai-guide.txt").read_text(encoding="utf-8")
         pages = {path.name: path.read_text(encoding="utf-8") for path in Path(folder).glob("*.html")}
     for name in functions:
-        if f"\n- {name}(" not in text:
+        if f"\n{name}(" not in text:
             raise ValueError(f"The AI guide misses {name}")
     for section, name in declarations:
-        if section == "events" and f"\n- {name}:" not in text:
+        if section == "events" and f"\n{name}:" not in text:
             raise ValueError(f"The AI guide misses the event {name}")
-    if len(text.encode("utf-8")) > 130000:
-        raise ValueError("The AI guide must stay small enough to paste")
+    # DeepSeek read 66 of the first version's 98 KB, and wrote without the events.
+    if len(text.encode("utf-8")) > 62000 or not text.endswith("\nEND OF THE AI GUIDE\n"):
+        raise ValueError(f"The AI guide must stay below 62 KB and end with its last line: {len(text.encode('utf-8'))}")
     for line in text.split("## Every call")[0].splitlines():
         if line.startswith("| "):
             line = line.split(" | ", 1)[1]
