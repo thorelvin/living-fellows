@@ -11,7 +11,7 @@ SC.BroadcastMemory = M
 local LIMIT, TOLD_LIMIT = 40, 60
 local DAY = 24
 -- Hours of game time.
-local INSIDE, DOORWAY, SAFE, ASLEEP, AWAY = 0.05, 0.15, 0.1, 1, 0.05
+local INSIDE, DOORWAY, SAFE, ASLEEP, AWAY = 0.05, 0.15, 0.05, 1, 0.05
 local CHASED = 3
 -- The strongest memories come first. Plain visits only fill an otherwise empty evening.
 local WEIGHT = { left = 9, died = 8, returned = 7, waited = 6, slept = 5, hurt = 5, met = 4, ran = 3, entered = 1 }
@@ -118,6 +118,8 @@ function M.observe(doc, seen)
     local live = doc.live
     local place = seen.place
     local id = place and place.id or nil
+    local moved = live.seen ~= nil and live.id ~= id
+    live.seen = true
     if live.id ~= id then
         if live.id and live.inside then live.exits = live.exits or {} live.exits[live.id] = seen.age end
         live.id, live.since, live.inside, live.waited = id, seen.age, nil, nil
@@ -157,9 +159,14 @@ function M.observe(doc, seen)
     end
     if finite(seen.wounds) then
         if live.wounds and seen.wounds > live.wounds then
-            local last = doc.moments[#doc.moments]
-            if not (last and last.kind == "hurt" and seen.age - last.age < 1) then
-                M.note(doc, "hurt", { age = seen.age, tod = seen.tod, place = place })
+            -- One fight is one memory, whatever else happened in between.
+            local last
+            for _, row in ipairs(doc.moments) do if row.kind == "hurt" then last = row.age end end
+            if not last or seen.age - last >= 2 then
+                -- Looks are seconds apart. Someone who changed place since the last one was hurt
+                -- in either, so the place isn't told.
+                M.note(doc, "hurt", { age = seen.age, tod = seen.tod, place = not moved and place or nil,
+                    after = not moved and not place and "outside" or nil })
             end
         end
         live.wounds = seen.wounds
@@ -187,7 +194,8 @@ local LINES = {
     ran = function(row) return { "They ran from " .. where(row) .. ".", capital(M.time(row.tod)) .. ".", "They got away." } end,
     returned = function(row) return { "Somebody had to run from " .. where(row) .. ".", "Then they went back.", capital(M.time(row.tod)) .. "." } end,
     slept = function(row) return { "Somebody slept in " .. where(row) .. ".", "It wasn't their bed.", "They lay down " .. M.time(row.tod) .. "." } end,
-    hurt = function(row) return { "Somebody got hurt " .. M.time(row.tod) .. ".", row.noun and "It was in " .. where(row) .. "." or "They were out in the open." } end,
+    hurt = function(row) return { "Somebody got hurt " .. M.time(row.tod) .. ".", row.noun and "It was in " .. where(row) .. "."
+        or row.after == "outside" and "They were out in the open." or nil } end,
     met = function(row) return { capital(M.time(row.tod)) .. ".", "Two people told each other their names.", row.name and "One of them was " .. row.name .. "." or nil } end,
     died = function(row) return { row.name .. ".", capital(M.time(row.tod)) .. (row.noun and ", in " .. where(row) or "") .. ".", "Has anyone said the name today?" } end,
     left = function(row) return { "They walked on.", row.name .. " waited" .. (row.noun and " in " .. where(row) or "") .. ".", "That was " .. M.time(row.tod) .. "." } end,

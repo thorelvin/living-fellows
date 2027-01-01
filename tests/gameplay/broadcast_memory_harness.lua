@@ -54,7 +54,16 @@ local never = M.neverHappened(doc) same(never.voice, "Somebody never left a hous
 same(never.happened, false, "marked as untrue") same(M.neverHappened(M.new()), nil, "no home, no lie")
 
 -- Wounds: one memory, not one for each scratch. Old wounds at load are not news.
-doc = M.new() look(0.1, nil, 0, { wounds = 2 }) same(kinds(), "", "old wounds") look(0.02, nil, 0, { wounds = 3 }) look(0.05, nil, 0, { wounds = 5 }) same(kinds(), "hurt", "hurt once")
+doc = M.new() look(0.1, nil, 0, { wounds = 2 }) same(kinds(), "", "old wounds") look(0.02, nil, 0, { wounds = 3 }) look(0.05, nil, 0, { wounds = 5 }) same(kinds(), "hurt", "hurt once") look(0.1, HOUSE, 9, { wounds = 5 }) look(0.02, HOUSE, 9, { wounds = 6 }) same(kinds(), "hurt entered", "one fight, one memory")
+
+-- Hurt indoors, outdoors, or on the way: only what is certain is said.
+local function wounded(before, after)
+    doc, clock = M.new(), 80 look(0.02, before, 0) look(0.01, after, 0, { wounds = 1 })
+    for _, row in ipairs(doc.moments) do if row.kind == "hurt" then return M.compose({ moments = { row }, told = {} }, clock, 3).voice end end
+end
+same(wounded(HOUSE, HOUSE), "Somebody got hurt around eight. It was in a house near Fourth Street.", "hurt indoors")
+same(wounded(nil, nil), "Somebody got hurt around eight. They were out in the open.", "hurt outdoors")
+same(wounded(HOUSE, PHARMACY), "Somebody got hurt around eight.", "hurt on the way")
 
 -- One memory is one message, also when another place was told in between.
 doc = M.new() M.note(doc, "ran", { age = 10, tod = 10, place = PHARMACY }) M.note(doc, "waited", { age = 11, tod = 11, place = HOUSE })
