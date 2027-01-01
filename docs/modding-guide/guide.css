@@ -114,6 +114,9 @@ h3 > code { background: none; padding: 0; font-weight: bold; }
 .actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-block: 1.4rem 0; }
 .button { background: var(--accent); color: #1b1d17; font-weight: bold; text-decoration: none; padding: .65rem 1.1rem; border-radius: 6px; }
 .button.quiet { background: #3c4829; color: #f2ecd6; }
+.ai { background: var(--panel); border-radius: 10px; padding: 1rem 1.2rem; margin-block-end: 1.6rem; }
+.ai h2 { margin-block: 0 .4rem; border: 0; padding: 0; }
+.ai .button { font: bold 1rem/1.5 system-ui, sans-serif; border: 0; cursor: pointer; }
 .topics { columns: 22rem; column-gap: 1.1rem; }
 .topic { break-inside: avoid; margin-block-end: 1.1rem; background: var(--panel); border-radius: 10px; padding: 1rem 1.2rem; }
 .topic h3 { margin-block: 0 .5rem; }

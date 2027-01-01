@@ -141,11 +141,18 @@ def home_page(content):
 <p class="actions"><a class="button" href="02-first-addon.html">Write your first add-on</a>
 <a class="button quiet" href="01-introduction.html#play-example-1">Play Example 1</a></p></div>
 <figure><img src="example-1.jpg" width="660" height="500" alt="Kate sits on the bedroom floor beside Bob">
-<figcaption>Example 1 in the game</figcaption></figure></section>"""
+<figcaption>Example 1 in the game</figcaption></figure></section>
+<section class="ai"><h2 id="using-an-ai">Using an AI to help you write it?</h2>
+<p>Give it <a href="ai-guide.txt">ai-guide.txt</a>: every call in the API and a whole add-on that works, in one file.
+This front page is only an index. An AI that reads nothing else makes up calls that don't exist.</p>
+<p class="actions"><button class="button" type="button" data-copy-file="ai-guide.txt" hidden>Copy it all</button>
+<a class="button quiet" href="ai-guide.txt" download>Download the file</a></p></section>"""
 
     def topic(match):
         rows = re.findall(r"<tr><td>(.+?)</td><td>(.+?)</td><td>(.+?)</td></tr>", match[3])
-        items = "".join(f'<li><span>{want}</span>{call}<small>{chapter}</small></li>' for want, call, chapter in rows)
+        # Keep the spaces and the word Chapter: read as plain text, a call and its chapter
+        # used to run together into a name that doesn't exist, such as lf.people.spawnPeople.
+        items = "\n".join(f'<li><span>{want}:</span> {call} <small>Chapter: {chapter}</small></li>' for want, call, chapter in rows)
         return f'<section class="topic"><h3 id="{match[1]}">{match[2]}</h3><ul>{items}</ul></section>'
 
     rest, count = re.subn(r'<h3 id="([^"]+)">([^<]+)</h3>\n<div class="scroll"><table>(.+?)</table></div>',
@@ -157,6 +164,72 @@ def home_page(content):
     return f'{hero}\n{rest[:start]}<div class="topics">{rest[start:end]}</div>{rest[end:]}'
 
 
+def entries(reference, section):
+    """Each ### entry of one reference section: its name and its labelled parts."""
+    body = re.search(rf"^## {section}\n(.*?)(?=^## |\Z)", reference, re.M | re.S)[1]
+    for block in re.split(r"^### ", body, flags=re.M)[1:]:
+        name, _, rest = block.partition("\n")
+        parts = re.split(r"^\*\*([^*\n]+)\*\*$", rest, flags=re.M)
+        yield name.strip("\x60 "), {label: text.strip() for label, text in zip(parts[1::2], parts[2::2])}
+
+
+def bullets(text):
+    return [line[2:].replace("\x60", "") for line in text.splitlines() if line.startswith("- ")]
+
+
+def one_line(text):
+    return " ".join(text.split())
+
+
+def ai_guide():
+    """One plain text file with every call, record and event, for an AI that helps to write an add-on."""
+    reference = (ROOT / "docs/api/reference.md").read_text(encoding="utf-8")
+    starter = ROOT / "addons/templates/lua-starter/42/mod.info"
+    stories = (HERE / "11-stories.md").read_text(encoding="utf-8")
+    story = re.search(r"^## A whole small story\n.*?(" + FENCE + r"lua\n.*?\n" + FENCE + ")", stories, re.M | re.S)[1]
+    version = dict(entries(reference, "Properties"))["API.version"]["Value"].strip("\x60")
+    output = [(HERE / "ai.md").read_text(encoding="utf-8").strip()
+              .replace("{api}", version).replace("{story}", story)
+              .replace("{mod.info}", starter.read_text(encoding="utf-8").strip())]
+
+    output.append("\n## Every call\n")
+    for name, parts in entries(reference, "Functions"):
+        arguments = ", ".join(item.replace(":", ": ", 1) for item in bullets(parts.get("Arguments", "")))
+        returns = ", ".join(item.replace(":", ": ", 1) for item in bullets(parts.get("Returns", ""))) or "nothing"
+        notes = ["FILE LOAD ONLY." if "api_sealed" in parts.get("Reasons", "") else "",
+                 one_line(parts.get("Detail", "")), one_line(parts.get("When it answers", ""))]
+        output.append(f"- {name}({arguments}) -> {returns}\n  " + " ".join(note for note in notes if note))
+
+    output.append("\n## Records\n")
+    for name, parts in entries(reference, "Records"):
+        # A handle only repeats the calls above.
+        if name.endswith("Handle") and not parts.get("Detail"):
+            continue
+        if values := bullets(parts.get("Values", "")):
+            output.append(f"- {name}: one of " + ", ".join(values))
+            continue
+        output.append(f"- {name}: " + one_line(" ".join(
+            text for label, text in parts.items() if label != "Fields" and not text.startswith("- "))))
+        output.extend(f"  - {field}" for field in bullets(parts.get("Fields", "")))
+
+    output.append("\n## Events, for lf.events.on(name, function(event) ... end)\n")
+    for name, parts in entries(reference, "Events"):
+        output.append(f"- {name}: " + one_line(parts.get("Detail", "")))
+        output.extend(f"  - event.{field}" for field in bullets(parts.get("Fields", "")) + bullets(parts.get("Additions", "")))
+
+    output.append("\n## What you read back\n")
+    for name, parts in entries(reference, "Snapshot"):
+        if values := bullets(parts.get("Values", "")):
+            output.append(f"- {name}: one of " + ", ".join(values))
+            continue
+        output.append(f"- {name}: " + one_line(parts.get("Detail", "")))
+        output.extend(f"  - {field}" for field in bullets(parts.get("Fields", "")))
+
+    output.append("\n## Living Fellows voice topics you can add lines to with lf.voice.extend\n")
+    output.append(", ".join(name for name, _ in entries(reference, "Topics")))
+    return "\n".join(line.rstrip() for line in "\n".join(output).splitlines()) + "\n"
+
+
 def page(title, content, chapters, navigation=""):
     return f"""<!doctype html>
 <html lang="en">
@@ -165,6 +238,7 @@ def page(title, content, chapters, navigation=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} | Living Fellows Modding Guide</title>
 <link rel="stylesheet" href="guide.css">
+<link rel="alternate" type="text/plain" href="ai-guide.txt" title="The whole API in one file, for an AI">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -230,7 +304,7 @@ def build(output, source_ref):
             if number in names:
                 output.append(("</ol>" if output else "") + f'<h2>{names[number]}</h2><ol start="{number}">')
             output.append(f"<li>{chapter_link(path, current)}</li>")
-        return "".join(output) + "</ol>"
+        return "\n".join(output) + "</ol>"
 
     def resolve(path, href):
         parts = urlsplit(href)
@@ -299,6 +373,7 @@ def build(output, source_ref):
     for name in ("guide.css", "guide.js"):
         rendered[name] = (HERE / name).read_text(encoding="utf-8")
     (output / "example-1.jpg").write_bytes((HERE / "example-1.jpg").read_bytes())
+    rendered["ai-guide.txt"] = ai_guide()
     for filename, contents in rendered.items():
         (output / filename).write_text(contents, encoding="utf-8", newline="\n")
 
