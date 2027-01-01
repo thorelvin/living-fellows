@@ -162,14 +162,16 @@ Write-Output 'API_GATE_PASS stage=1.0 examples=5 search=2'
 foreach ($name in @('hired-hand', 'zombie-pen', 'field-serum', 'hold-the-doorway')) {
     $example = Join-Path $ProjectRoot "addons/examples/$name"
     $frozen = Join-Path $ProjectRoot "tests/api/fixtures/1.0/$name"
-    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) {
-        throw "The $name example differs from its frozen API 1.0 fixture."
-    }
-    $output = @(& $kit -AddonRoot $frozen -GameRoot $GameRoot)
-    $result = $LASTEXITCODE
-    $output | Write-Output
-    if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
-        throw "API 1.0 example or removal round trip failed: $name"
+    # The frozen copy always runs. An example that has improved since then runs as well.
+    $roots = @($frozen)
+    if (((Get-AddonFiles $frozen) -join "`n") -cne ((Get-AddonFiles $example) -join "`n")) { $roots += $example }
+    foreach ($root in $roots) {
+        $output = @(& $kit -AddonRoot $root -GameRoot $GameRoot)
+        $result = $LASTEXITCODE
+        $output | Write-Output
+        if ($result -ne 0 -or 'ADDON_KIT_REMOVAL_PASS' -cnotin $output -or 'ADDON_KIT_RESTORE_PASS' -cnotin $output) {
+            throw "API 1.0 example or removal round trip failed: $root"
+        }
     }
 }
 # The installer and reinstaller must see the same three actions. The kit
