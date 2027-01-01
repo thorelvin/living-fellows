@@ -575,6 +575,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCLocomotion.lua'),
     (Join-Path $Client 'SCAddonBody.lua'),
     (Join-Path $Core 'addon_body_harness.lua')) }
 @{ Name = 'people-strangers'; Files = @(

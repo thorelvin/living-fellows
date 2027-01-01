@@ -204,12 +204,4 @@ function Body.setLimp(owner, id, value)
     return true
 end
 
-function Body.limping(actor)
-    local registry = SC.Registry
-    local id = registry and registry.idOf and registry.idOf(actor)
-    local record = id and registry.byId(id)
-    local body = record and record.addonBody
-    return body ~= nil and body.limp ~= nil
-end
-
 return Body

@@ -4882,7 +4882,7 @@ Folk require both names. A spawn can omit either name to use the native name gen
 
 **Fields**
 
-- `kind` — cut or broken
+- `kind` — cut (can walk) or broken (needs a splint, and recruited = true, how = appear and a key)
 - `leg` — BodySide
 
 **Detail**

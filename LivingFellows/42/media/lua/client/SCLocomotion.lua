@@ -189,7 +189,9 @@ function Locomotion.resolveMovementMode(mode, intent, actor)
         return "walk", "injury_limp_cap", injuryScale
     end
     -- An add-on's limp on a healthy leg. The bridge shortens the step itself.
-    if SC.AddonBody and SC.AddonBody.limping(actor) then
+    local registry = SC.Registry
+    local record = actor and registry and registry.byId and registry.byId(registry.idOf(actor))
+    if record and record.addonBody and record.addonBody.limp then
         local fast = mode == "run" or mode == "jog" or mode == "sprint"
         if fast or escapeAction(intent.action, intent) then return "walk", "injury_limp_cap" end
     end

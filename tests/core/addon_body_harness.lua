@@ -8,7 +8,10 @@ local function check(value, message)
 end
 
 BodyPartType = { LowerLeg_L = "LowerLeg_L", LowerLeg_R = "LowerLeg_R" }
-SC.GameplayUtil = { isDead = function(actor) return actor.dead == true end }
+SC.GameplayUtil = { call = function(_, name)
+    if name == "hasFootInjury" then return false, true end
+    return nil, false
+end, isDead = function(actor) return actor.dead == true end }
 local records = {}
 SC.Registry = {
     byId = function(id) return records[id] end,
@@ -106,11 +109,15 @@ check(not Body.restore(lame, {}, { keys = {}, values = {}, limp = "left" }), "a 
 
 -- Changing the limp later.
 records.nurse = again
-check(Body.limping(loaded), "a limp is known")
+local function pace(mode, action) return SC.Locomotion.resolveMovementMode(mode, { action = action }, loaded) end
+check(pace("run") == "walk" and pace("sprint") == "walk" and pace("sneak") == "sneak" and pace("walk") == "walk",
+    "someone with a limp never runs")
+check(pace("run", "retreat") == "walk", "not even from danger")
 check(Body.setLimp("still.human", "nurse", "right") and loaded.limp < 0
     and Body.savedData(again).limp == "right", "the limp moves to the other leg")
-check(Body.setLimp("still.human", "nurse", "none") and loaded.limp == 0 and not Body.limping(loaded)
+check(Body.setLimp("still.human", "nurse", "none") and loaded.limp == 0
     and Body.savedData(again).limp == nil and Body.savedData(again).values.ZD_LegL == true, "the limp goes, the values stay")
+check(pace("run") == "run" and pace("walk", "retreat") == "run", "without the limp they run again")
 local function refused(expected, owner, id, side)
     local accepted, reason = Body.setLimp(owner, id, side)
     check(accepted == nil and reason == expected, "expected " .. expected .. ", got " .. tostring(reason))

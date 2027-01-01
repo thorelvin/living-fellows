@@ -1990,7 +1990,7 @@ local Descriptor = {
             detail = "Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.",
         },
         PersonLegWound = {
-            added = "1.1", fields = { leg = "BodySide", kind = "cut or broken" },
+            added = "1.1", fields = { leg = "BodySide", kind = "cut (can walk) or broken (needs a splint, and recruited = true, how = appear and a key)" },
             detail = "On the lower leg. Cut bleeds, needs a bandage and lets the person walk. Broken keeps the person on the ground until someone splints the leg or carries them. It needs recruited = true, how = appear and a key. Both heal by the game's rules.",
         },
         PersonModData = {
