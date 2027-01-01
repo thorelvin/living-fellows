@@ -115,10 +115,8 @@ local function selectCrew(SC, size)
             else others[#others + 1] = member end
         end
     end
-    table.sort(others, function(a, b) return a.id < b.id end)
-    -- A save without Scarlet: its first healthy saved companion leads.
-    leader = leader or table.remove(others, 1)
     if not leader then return {} end
+    table.sort(others, function(a, b) return a.id < b.id end)
     local crew = { leader }
     for index = 1, math.min(size - 1, #others) do crew[#crew + 1] = others[index] end
     return crew
@@ -853,7 +851,7 @@ local function setup(H, current, check, result, setPhase)
         end
     end
     if not check("wood_probe_saved_scarlet", fixture.crew[1] ~= nil,
-        "requires a saved healthy companion; no companion placement, stat changes or respawn") then setPhase("finish", current) return end
+        "requires the saved healthy Scarlet; no companion placement, stat changes or respawn") then setPhase("finish", current) return end
     if not check("wood_probe_saved_crew", #fixture.crew == crewSize,
         "requested=" .. crewSize .. ";healthy recruited saved crew=" .. #fixture.crew
             .. ";three-person crew requires existing camp residents; no movement or AI overrides") then setPhase("finish", current) return end
