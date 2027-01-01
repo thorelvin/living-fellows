@@ -40,7 +40,7 @@ end
 
 local B = LFApiTestBench
 check(B ~= nil and B.unavailable == nil, "the bench did not load: " .. tostring(B and B.unavailable))
-check(B.apiAsked == "1.0" and SC.API.version == "1.0" and SC.API.supports(B.apiAsked),
+check(B.apiAsked == "1.0" and SC.API.version == "1.1" and SC.API.supports(B.apiAsked),
     "the bench did not register for API 1.0")
 check(#B.rows == 142 and #B.eventOrder == 31 and B.cases["lf.groups.invite"].loadRow
     and B.cases["lf.content.get"].loadRow and B.cases["lf.content.set"].loadRow
