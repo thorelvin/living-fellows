@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 0.27.527 - The Last Broadcast
+
+Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
+
+- New story: **The Last Broadcast.** Marla, a half-deaf disc jockey in Irvington, hears a voice every night from the Crossroads Mall. It talks about somebody out there, and what they did that day. Start a new Sandbox game with Living Fellows and choose it on the story screen. Other saves are untouched.
+- The story is about you. The voice remembers real things from your game, and no two players hear the same messages. Marla writes them down and gets them slightly wrong. You can set her right.
+- Content warning: one version of the story can end with Marla's suicide. It is never shown or described, and what you do can prevent it. A second version leaves the subject out completely. You choose before the game starts.
+- In this story no other Living Fellows people turn up, and a radio search finds nobody.
+- Fix: a companion who followed you down a staircase could stop on the steps and stay there as long as you kept walking. They now look ahead before the first step only.
+- Fix: a companion whose place behind you was a step of a staircase could stay on it for good and ignore that you had left.
+- Fix: a new companion who was told to stay no longer says they'll stick close.
+- For modders: `lf.people.spawn` says which item in `appearance.bodyVisuals` can't be drawn and why, such as a wrong name, a missing clothing file or a `ClothingItem` shared with another item. Two of these used to fail later with `spawn_interrupted`.
+- For modders: a saved body visual that can't be drawn any more is left out after a load. The person still comes back.
+- For modders: the guide explains body visuals, and that several can share a body location.
+
 ## 0.27.526 - A body that stays as it was made
 
 Bridge protocol 42.22-isocompanion-46. Add-on API 1.1. Add-ons made for 1.0 keep working.
