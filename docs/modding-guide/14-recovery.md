@@ -26,6 +26,8 @@ if not lf then return print("[Mabel] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ stage = "waiting" }))
 
+-- Looks at what is true now and sets the stage from that. It can be called at
+-- any time and as often as you like.
 local function recover()
     local id, fate = lf.people.find("mabel")
     if not id and not fate and not saved.request then
@@ -40,6 +42,7 @@ local function recover()
         saved.request = request
     end
 
+    -- Two failures mean "don't know" and don't count as an answer.
     local status, detail
     if saved.request then status, detail = lf.people.spawnStatus(saved.request) end
     if fate then
@@ -50,6 +53,7 @@ local function recover()
         saved.stage = "gone"
     end
 
+    -- Write the notebook last, from the stage.
     local entry = lf.quests.get("mabel")
     if entry and entry.state ~= "open" then return end
     local text = {
@@ -62,6 +66,7 @@ local function recover()
     if not ok then print("[Mabel] " .. why) end
 end
 
+-- The events don't change anything themselves. They only say: look again.
 local function onMabel(event)
     if event.key == "mabel" then recover() end
 end

@@ -39,14 +39,18 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Creek] " .. tostring(reason)) end
 
+-- Saved, so the rest of your story can ask for it later.
 local saved = assert(lf.save.data({ asked = false }))
 local ok, why = lf.dialogue.define {
     name = "creek", start = "road",
+    -- Puts the question in the ordinary talk menu.
     topic = { label = "Ask about the creek", under = "get_to_know" },
     nodes = {
+        -- One node is one line from them and your answers to it.
         road = {
             text = "The creek washed out the road.",
             choices = {
+                -- run happens on the click. Return true to go on to "next".
                 { label = "Is there another way?", next = "bridge", run = function()
                     saved.asked = true
                     return true
@@ -83,11 +87,13 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Gate] " .. tostring(reason)) end
 
+-- nextBeat remembers which line comes next, in case the scene is cut short.
 local saved = assert(lf.save.data({ nextBeat = 1, done = false }))
 local beats = {
     { who = "first", say = "The back gate is open." },
     { who = "second", say = "I'll shut it before dark." },
 }
+-- A scene doesn't survive a load, so this isn't saved.
 local running
 assert(lf.events.on("game.ready", function() running = nil end))
 
@@ -95,6 +101,7 @@ local ok, why = lf.interactions.define {
     name = "gate", label = "Ask about the gate",
     available = function() return not saved.done and not running end,
     run = function(id)
+        -- Find a second person for the talk.
         local other
         for _, candidate in ipairs(lf.companions.list()) do
             if candidate ~= id then
@@ -106,9 +113,11 @@ local ok, why = lf.interactions.define {
             print("[Gate] Bring two companions.")
             return
         end
+        -- The names in "people" are the ones the lines use as "who".
         local handle, refusal = lf.people.playScene({
             people = { first = id, second = other }, beats = beats, from = saved.nextBeat,
         }, function(result)
+            -- Called once at the end, whether they finished or not.
             running = nil
             saved.nextBeat = result.beat + 1
             saved.done = saved.nextBeat > #beats

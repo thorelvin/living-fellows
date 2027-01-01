@@ -78,6 +78,7 @@ A zombie that hears the noise may walk towards it. The game chooses who reacts a
 Pass a point and a distance in tiles. The answer is a list of living zombies on every floor. It only covers the area the game has loaded around the player, so an empty list doesn't prove a distant place is safe.
 
 ```lua
+-- Goes through every loaded zombie. Call it now and then, not every tick.
 local function zombiesNear(x, y, radius)
     local found = {}
     local cell = getCell()
@@ -141,6 +142,7 @@ Events.OnPreDistributionMerge.Add(function()
     if not items then return end
 
     local item = "YourName.FieldDressing"
+    -- The list goes item, chance, item, chance. Stop if it is there already.
     for index = 1, #items, 2 do
         if items[index] == item then return end
     end

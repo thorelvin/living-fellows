@@ -45,15 +45,18 @@ local lf, reason = API.addon {
 if not lf then return print("[Pump] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ visited = false }))
+-- Change this to a place on your own map.
 local area = { x = 10620, y = 9800, z = 0, radius = 5 }
 
 local function watch()
     local handle, why
+    -- Called when the player comes inside the area.
     handle, why = lf.places.watch(area, function()
         if saved.visited then return end
         saved.visited = true
         local shown, refusal = lf.player.think("There's the pump.")
         if not shown then print("[Pump] " .. refusal) end
+        -- Said once, so the watch isn't needed any more.
         lf.places.unwatch(handle)
     end)
     if not handle then print("[Pump] " .. why) end
@@ -61,6 +64,7 @@ end
 
 assert(lf.events.on("game.ready", function()
     if saved.visited then return end
+    -- Ask for fewer zombies there first. It may fail, and the story goes on.
     local handle, why = lf.places.clear(area, function(result)
         if result.outcome ~= "cleared" then print("[Pump] " .. result.outcome) end
         watch()
@@ -94,6 +98,7 @@ local function recordDiscovery()
     saved.found = true
 end
 
+-- Two ways to learn that it was found: this event, or the look after a load.
 assert(lf.events.on("place.found", function(event)
     if event.name == "kitchen_letter" then recordDiscovery() end
 end))
@@ -101,8 +106,10 @@ end))
 assert(lf.events.on("game.ready", function()
     local status = lf.places.prepareStatus("kitchen_letter")
     if status == "found" then recordDiscovery() end
+    -- Already prepared, or on its way. Only a failure is tried again.
     if status and status ~= "failed" then return end
 
+    -- Any house with a kitchen, not too close and not too far.
     local house, reason = lf.places.find {
         kind = "house", rooms = { "kitchen" }, minDistance = 30, maxDistance = 150,
     }

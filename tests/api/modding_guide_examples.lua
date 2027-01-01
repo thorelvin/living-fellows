@@ -12,11 +12,13 @@ if not lf then return print("[Visitor] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({}))
 assert(lf.events.on("game.ready", function()
+    -- fate says how it ended if he is gone for good. Don't ask for a second Wade.
     local id, fate = lf.people.find("wade")
     if fate or (id and lf.people.get(id)) then
         print("[Visitor] " .. (fate or id))
         return
     end
+    -- Already asked for. Look how it went instead of asking again.
     if saved.request then
         local status, detail = lf.people.spawnStatus(saved.request)
         print("[Visitor] " .. status .. (detail and " " .. detail or ""))
@@ -25,12 +27,14 @@ assert(lf.events.on("game.ready", function()
     local player = getSpecificPlayer(0)
     if not player then return end
 
+    -- "wade" is your own name for him. recruited = false makes him a visitor.
     local request, why = lf.people.spawn {
         key = "wade", how = "walk_in", recruited = false, stayGameHours = 48,
         at = { x = math.floor(player:getX()), y = math.floor(player:getY()), z = player:getZ() },
         identity = { gender = "male", forename = "Wade", surname = "Ellis" },
     }
     if not request then return print("[Visitor] " .. why) end
+    -- Without this, a load at the wrong moment brings two of him.
     saved.request = request
 end))
 assert(lf.events.on("spawn.finished", function(event)
@@ -50,6 +54,7 @@ if not lf then return print("[Ellen] " .. tostring(reason)) end
 local story = assert(lf.save.data({ stage = "new" }))
 local ready = false
 
+-- One page for each stage. The notebook always follows the saved stage.
 local pages = {
     met = "Ellen is on her way to me. I should hear what she wants.",
     going = "I told Ellen to go and find her sister.",
@@ -68,9 +73,11 @@ local function writeNotebook()
     if endings[story.stage] then lf.quests.finish("ellen", endings[story.stage]) end
 end
 
+-- She says yes only when she has decided to stay.
 local function mayJoin() return story.stage == "staying" end
 assert(lf.people.setCanRecruit("ellen", mayJoin))
 
+-- Asks for her. update() sees when she is here.
 local function askHerIn()
     local player = getSpecificPlayer(0)
     if not player then return end
@@ -101,6 +108,8 @@ local function update()
     end
     writeNotebook()
 end
+-- Every half minute, and also when something happens. A missed event is no
+-- trouble, because the next round finds it.
 assert(lf.tasks.every { name = "story", intervalMs = 30000, lane = "background", run = update })
 for _, name in ipairs({ "dialogue.closed", "person.left", "person.died" }) do
     assert(lf.events.on(name, update))
@@ -113,6 +122,7 @@ assert(lf.events.on("game.ready", function()
     update()
 end))
 
+-- Makes the function for a choice: remember it and write it down.
 local function decide(stage)
     return function()
         story.stage = stage
@@ -156,14 +166,18 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Creek] " .. tostring(reason)) end
 
+-- Saved, so the rest of your story can ask for it later.
 local saved = assert(lf.save.data({ asked = false }))
 local ok, why = lf.dialogue.define {
     name = "creek", start = "road",
+    -- Puts the question in the ordinary talk menu.
     topic = { label = "Ask about the creek", under = "get_to_know" },
     nodes = {
+        -- One node is one line from them and your answers to it.
         road = {
             text = "The creek washed out the road.",
             choices = {
+                -- run happens on the click. Return true to go on to "next".
                 { label = "Is there another way?", next = "bridge", run = function()
                     saved.asked = true
                     return true
@@ -188,11 +202,13 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Gate] " .. tostring(reason)) end
 
+-- nextBeat remembers which line comes next, in case the scene is cut short.
 local saved = assert(lf.save.data({ nextBeat = 1, done = false }))
 local beats = {
     { who = "first", say = "The back gate is open." },
     { who = "second", say = "I'll shut it before dark." },
 }
+-- A scene doesn't survive a load, so this isn't saved.
 local running
 assert(lf.events.on("game.ready", function() running = nil end))
 
@@ -200,6 +216,7 @@ local ok, why = lf.interactions.define {
     name = "gate", label = "Ask about the gate",
     available = function() return not saved.done and not running end,
     run = function(id)
+        -- Find a second person for the talk.
         local other
         for _, candidate in ipairs(lf.companions.list()) do
             if candidate ~= id then
@@ -211,9 +228,11 @@ local ok, why = lf.interactions.define {
             print("[Gate] Bring two companions.")
             return
         end
+        -- The names in "people" are the ones the lines use as "who".
         local handle, refusal = lf.people.playScene({
             people = { first = id, second = other }, beats = beats, from = saved.nextBeat,
         }, function(result)
+            -- Called once at the end, whether they finished or not.
             running = nil
             saved.nextBeat = result.beat + 1
             saved.done = saved.nextBeat > #beats
@@ -238,8 +257,10 @@ local lf, reason = API.addon {
 if not lf then return print("[Escort] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ requested = false }))
+-- Change this to a place on your own map.
 local home = { x = 10620, y = 9800, z = 0 }
 assert(lf.events.on("game.ready", function()
+    -- The walk may have ended while the game was closed. Ask how it went.
     if saved.escort and not saved.ending then
         local outcome = lf.people.escortStatus(saved.escort)
         if outcome and outcome ~= "pending" then saved.ending = outcome end
@@ -253,14 +274,17 @@ assert(lf.events.on("game.ready", function()
         identity = { gender = "female", forename = "Nora", surname = "Finch" },
     }
     if not request then return print("[Escort] " .. why) end
+    -- Ask for her only once in this world.
     saved.requested = true
 end))
 
 local ok, why = lf.interactions.define {
     name = "walk_home", label = "Walk Nora home",
+    -- Only on Nora, and only before the walk.
     available = function(id) return not saved.escort and id == lf.people.find("nora") end,
     run = function(id)
         if saved.escort then return end
+        -- She follows you. Lead her there. radius is how close to home counts.
         local handle, refusal = lf.people.escort(id, { at = home, radius = 4, hours = 4 })
         if not handle then
             print("[Escort] " .. refusal)
@@ -272,6 +296,7 @@ local ok, why = lf.interactions.define {
 if not ok then print("[Escort] " .. why) end
 
 assert(lf.events.on("escort.finished", function(event)
+    -- Every walk sends this event. Act on your own, and only once.
     if event.handle ~= saved.escort or saved.ending then return end
     saved.ending = event.outcome
     local line = event.outcome == "arrived"
@@ -290,15 +315,18 @@ local lf, reason = API.addon {
 if not lf then return print("[Pump] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ visited = false }))
+-- Change this to a place on your own map.
 local area = { x = 10620, y = 9800, z = 0, radius = 5 }
 
 local function watch()
     local handle, why
+    -- Called when the player comes inside the area.
     handle, why = lf.places.watch(area, function()
         if saved.visited then return end
         saved.visited = true
         local shown, refusal = lf.player.think("There's the pump.")
         if not shown then print("[Pump] " .. refusal) end
+        -- Said once, so the watch isn't needed any more.
         lf.places.unwatch(handle)
     end)
     if not handle then print("[Pump] " .. why) end
@@ -306,6 +334,7 @@ end
 
 assert(lf.events.on("game.ready", function()
     if saved.visited then return end
+    -- Ask for fewer zombies there first. It may fail, and the story goes on.
     local handle, why = lf.places.clear(area, function(result)
         if result.outcome ~= "cleared" then print("[Pump] " .. result.outcome) end
         watch()
@@ -325,11 +354,14 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Trade] " .. tostring(reason)) end
 
+-- The receipt names this one trade. Save the whole request and use the same one
+-- every time. Then a second try can't move the items twice.
 local saved = assert(lf.save.data({
     count = 0,
     request = { receipt = "bandage_for_pen", toPerson = { "Base.Bandage" }, toPlayer = { "Base.Pen" } },
 }))
 
+-- The only place that counts. It asks for the receipt, not for the click.
 local function countTrade()
     if saved.count > 0 or lf.inventory.status(saved.request.receipt) ~= "committed" then return end
     saved.count = saved.count + 1
@@ -348,6 +380,7 @@ local ok, why = lf.interactions.define {
         countTrade()
         if saved.count > 0 then return end
         local receipt, refusal = lf.inventory.exchange(id, saved.request)
+        -- This trade now belongs to this person.
         if receipt or refusal == "pending" then saved.partner = id end
         if not receipt then
             print("[Trade] " .. refusal)
@@ -366,9 +399,11 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Corner] " .. tostring(reason)) end
 
+-- affinity says who likes the job. The two times are in milliseconds.
 local ok, why = lf.jobs.define {
     name = "corner", label = "Check the corner", affinity = { generalist = 5 },
     outdoor = true, limit = 1, intervalMs = 120000, retryMs = 120000,
+    -- Return the steps, or nothing when there is nothing to do right now.
     plan = function(camp)
         if not camp.active or not camp.outdoorWorkAllowed then return end
         for _, area in ipairs(camp.areas) do
@@ -394,6 +429,7 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Whittling] " .. tostring(reason)) end
 
+-- A pastime: eight seconds, in a seat, at most every fifteen minutes.
 local ok, why = lf.downtime.define {
     name = "whittle",
     label = "Whittling",
@@ -402,6 +438,7 @@ local ok, why = lf.downtime.define {
     pose = "work_hands",
     durationMs = 8000,
     cooldownMs = 900000,
+    -- Return true when it fits. Nothing means not now.
     candidate = function(_, camp)
         if camp.active then return true end
     end,
@@ -426,19 +463,23 @@ local draft = {
     name = "price_house",
     label = "Price household",
     kind = "household",
+    -- Where they live. Change it to a place on your own map.
     where = { at = { x = 10620, y = 9800, z = 0 }, radius = 20 },
     members = {
         { identity = { forename = "June", surname = "Price", gender = "female" } },
         { identity = { forename = "Cal", surname = "Price", gender = "male" } },
     },
+    -- The days between which they may first turn up.
     firstDay = 1, lastDay = 12,
 }
+-- Checks the draft and names the field that is wrong. Handy while you write.
 local ok, why, path = lf.definitions.validate("groups", draft)
 if not ok then return print("[House] " .. why .. " at " .. tostring(path)) end
 local queued, problem = lf.groups.define(draft)
 if not queued then return print("[House] " .. problem) end
 
 assert(lf.events.on("game.ready", function()
+    -- Look after the load: was the group accepted, and where does it stand?
     local row = lf.definitions.get("groups", draft.name)
     if not row or row.state ~= "ready" then
         print("[House] " .. tostring(row and (row.reason or row.state)))
@@ -465,6 +506,7 @@ local lf, reason = API.addon {
 if not lf then return print("[Shed] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ stage = 1 }))
+-- The places, in order. Change them to your own map. Each has one hint.
 local stops = {
     { x = 10620, y = 9800, z = 0, radius = 3 },
     { x = 10630, y = 9800, z = 0, radius = 3 },
@@ -473,6 +515,7 @@ local hints = { "Look for the fence.", "Follow the fence to the shed." }
 
 local function update()
     local entry = lf.quests.get("shed")
+    -- Done, or dropped by the player. Leave it closed.
     if entry and entry.state ~= "open" then return end
     local ok, why
     if saved.stage == 3 then
@@ -492,6 +535,7 @@ local function update()
     if not stop then return end
 
     local handle
+    -- Watch only the next stop. Arriving there moves the quest on.
     handle, why = lf.places.watch(stop, function()
         local current = lf.quests.get("shed")
         lf.places.unwatch(handle)
@@ -512,7 +556,9 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Pen] " .. tostring(reason)) end
 
+-- Your own name for the mark, so no other mod uses the same.
 local key = "YourName_PenWatch"
+-- "ignore": companions leave zombies with this mark alone.
 local ok, why = lf.targets.define { name = "pen", modDataKey = key, rule = "ignore" }
 if not ok then
     print("[Pen] " .. why)
@@ -521,6 +567,7 @@ end
 
 local at = { x = 10620, y = 9800, z = 0 }
 assert(lf.events.on("game.ready", function()
+    -- Was the rule accepted? If not, the reason is printed.
     local definition = lf.definitions.get("targets", "pen")
     if not definition or definition.state ~= "ready" then
         print("[Pen] " .. tostring(definition and definition.reason))
@@ -537,6 +584,7 @@ assert(lf.events.on("game.ready", function()
     for index = 0, math.min(objects:size(), 16) - 1 do
         local body = objects:get(index)
         if instanceof(body, "IsoZombie") and not body:isDead() then
+            -- This puts the mark on. Set it to nil to take it off.
             body:getModData()[key] = true
             return
         end
@@ -555,6 +603,8 @@ if not lf then return print("[Mabel] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ stage = "waiting" }))
 
+-- Looks at what is true now and sets the stage from that. It can be called at
+-- any time and as often as you like.
 local function recover()
     local id, fate = lf.people.find("mabel")
     if not id and not fate and not saved.request then
@@ -569,6 +619,7 @@ local function recover()
         saved.request = request
     end
 
+    -- Two failures mean "don't know" and don't count as an answer.
     local status, detail
     if saved.request then status, detail = lf.people.spawnStatus(saved.request) end
     if fate then
@@ -579,6 +630,7 @@ local function recover()
         saved.stage = "gone"
     end
 
+    -- Write the notebook last, from the stage.
     local entry = lf.quests.get("mabel")
     if entry and entry.state ~= "open" then return end
     local text = {
@@ -591,6 +643,7 @@ local function recover()
     if not ok then print("[Mabel] " .. why) end
 end
 
+-- The events don't change anything themselves. They only say: look again.
 local function onMabel(event)
     if event.key == "mabel" then recover() end
 end
@@ -609,6 +662,7 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Porch Letter] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ delivered = false }))
+-- The text belongs to the add-on. The letter in the game only points to it.
 local ok, why = lf.notes.define {
     name = "porch_letter",
     title = "Under the porch",
@@ -617,6 +671,7 @@ local ok, why = lf.notes.define {
 }
 if not ok then return print("[Porch Letter] " .. tostring(why)) end
 
+-- After a load the event is over, but readAt still knows.
 local function rememberReading()
     local hour = lf.notes.readAt("porch_letter")
     if hour then saved.readHour = hour end
@@ -628,6 +683,7 @@ assert(lf.events.on("game.ready", function()
     if saved.delivered then return end
     local player = getSpecificPlayer(0)
     local note = player and lf.notes.create("porch_letter")
+    -- Mark it as delivered only when the letter really is in the bag.
     if note and player:getInventory():AddItem(note) then saved.delivered = true end
 end))
 end
@@ -650,6 +706,7 @@ local function recordDiscovery()
     saved.found = true
 end
 
+-- Two ways to learn that it was found: this event, or the look after a load.
 assert(lf.events.on("place.found", function(event)
     if event.name == "kitchen_letter" then recordDiscovery() end
 end))
@@ -657,8 +714,10 @@ end))
 assert(lf.events.on("game.ready", function()
     local status = lf.places.prepareStatus("kitchen_letter")
     if status == "found" then recordDiscovery() end
+    -- Already prepared, or on its way. Only a failure is tried again.
     if status and status ~= "failed" then return end
 
+    -- Any house with a kitchen, not too close and not too far.
     local house, reason = lf.places.find {
         kind = "house", rooms = { "kitchen" }, minDistance = 30, maxDistance = 150,
     }
@@ -678,13 +737,16 @@ local lf = assert(API.addon {
 })
 
 assert(lf.groups.define {
+    -- "manual" means they wait until you give them a home.
     name = "family", kind = "household", spawn = "manual",
     members = { { identity = { forename = "June", surname = "Price", gender = "female" } } },
 })
 
 assert(lf.events.on("game.ready", function()
     local group = lf.groups.get("family")
+    -- They have a home already, or had one. Leave it.
     if not group or group.state ~= "waiting" or group.home then return end
+    -- Pick the house in this world, so that no fixed address is needed.
     local house, reason = lf.places.find {
         kind = "house", rooms = { "bedroom" }, minDistance = 30, maxDistance = 150,
     }

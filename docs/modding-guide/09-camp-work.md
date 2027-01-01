@@ -26,9 +26,11 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Corner] " .. tostring(reason)) end
 
+-- affinity says who likes the job. The two times are in milliseconds.
 local ok, why = lf.jobs.define {
     name = "corner", label = "Check the corner", affinity = { generalist = 5 },
     outdoor = true, limit = 1, intervalMs = 120000, retryMs = 120000,
+    -- Return the steps, or nothing when there is nothing to do right now.
     plan = function(camp)
         if not camp.active or not camp.outdoorWorkAllowed then return end
         for _, area in ipairs(camp.areas) do
@@ -58,6 +60,7 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Whittling] " .. tostring(reason)) end
 
+-- A pastime: eight seconds, in a seat, at most every fifteen minutes.
 local ok, why = lf.downtime.define {
     name = "whittle",
     label = "Whittling",
@@ -66,6 +69,7 @@ local ok, why = lf.downtime.define {
     pose = "work_hands",
     durationMs = 8000,
     cooldownMs = 900000,
+    -- Return true when it fits. Nothing means not now.
     candidate = function(_, camp)
         if camp.active then return true end
     end,

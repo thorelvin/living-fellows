@@ -18,6 +18,7 @@ if not lf then return print("[Ellen] " .. tostring(reason)) end
 local story = assert(lf.save.data({ stage = "new" }))
 local ready = false
 
+-- One page for each stage. The notebook always follows the saved stage.
 local pages = {
     met = "Ellen is on her way to me. I should hear what she wants.",
     going = "I told Ellen to go and find her sister.",
@@ -36,9 +37,11 @@ local function writeNotebook()
     if endings[story.stage] then lf.quests.finish("ellen", endings[story.stage]) end
 end
 
+-- She says yes only when she has decided to stay.
 local function mayJoin() return story.stage == "staying" end
 assert(lf.people.setCanRecruit("ellen", mayJoin))
 
+-- Asks for her. update() sees when she is here.
 local function askHerIn()
     local player = getSpecificPlayer(0)
     if not player then return end
@@ -69,6 +72,8 @@ local function update()
     end
     writeNotebook()
 end
+-- Every half minute, and also when something happens. A missed event is no
+-- trouble, because the next round finds it.
 assert(lf.tasks.every { name = "story", intervalMs = 30000, lane = "background", run = update })
 for _, name in ipairs({ "dialogue.closed", "person.left", "person.died" }) do
     assert(lf.events.on(name, update))
@@ -81,6 +86,7 @@ assert(lf.events.on("game.ready", function()
     update()
 end))
 
+-- Makes the function for a choice: remember it and write it down.
 local function decide(stage)
     return function()
         story.stage = stage
@@ -199,6 +205,7 @@ local lf, reason = API.addon {
 if not lf then return print("[Shed] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ stage = 1 }))
+-- The places, in order. Change them to your own map. Each has one hint.
 local stops = {
     { x = 10620, y = 9800, z = 0, radius = 3 },
     { x = 10630, y = 9800, z = 0, radius = 3 },
@@ -207,6 +214,7 @@ local hints = { "Look for the fence.", "Follow the fence to the shed." }
 
 local function update()
     local entry = lf.quests.get("shed")
+    -- Done, or dropped by the player. Leave it closed.
     if entry and entry.state ~= "open" then return end
     local ok, why
     if saved.stage == 3 then
@@ -226,6 +234,7 @@ local function update()
     if not stop then return end
 
     local handle
+    -- Watch only the next stop. Arriving there moves the quest on.
     handle, why = lf.places.watch(stop, function()
         local current = lf.quests.get("shed")
         lf.places.unwatch(handle)

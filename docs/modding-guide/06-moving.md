@@ -31,8 +31,10 @@ local lf, reason = API.addon {
 if not lf then return print("[Escort] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({ requested = false }))
+-- Change this to a place on your own map.
 local home = { x = 10620, y = 9800, z = 0 }
 assert(lf.events.on("game.ready", function()
+    -- The walk may have ended while the game was closed. Ask how it went.
     if saved.escort and not saved.ending then
         local outcome = lf.people.escortStatus(saved.escort)
         if outcome and outcome ~= "pending" then saved.ending = outcome end
@@ -46,14 +48,17 @@ assert(lf.events.on("game.ready", function()
         identity = { gender = "female", forename = "Nora", surname = "Finch" },
     }
     if not request then return print("[Escort] " .. why) end
+    -- Ask for her only once in this world.
     saved.requested = true
 end))
 
 local ok, why = lf.interactions.define {
     name = "walk_home", label = "Walk Nora home",
+    -- Only on Nora, and only before the walk.
     available = function(id) return not saved.escort and id == lf.people.find("nora") end,
     run = function(id)
         if saved.escort then return end
+        -- She follows you. Lead her there. radius is how close to home counts.
         local handle, refusal = lf.people.escort(id, { at = home, radius = 4, hours = 4 })
         if not handle then
             print("[Escort] " .. refusal)
@@ -65,6 +70,7 @@ local ok, why = lf.interactions.define {
 if not ok then print("[Escort] " .. why) end
 
 assert(lf.events.on("escort.finished", function(event)
+    -- Every walk sends this event. Act on your own, and only once.
     if event.handle ~= saved.escort or saved.ending then return end
     saved.ending = event.outcome
     local line = event.outcome == "arrived"

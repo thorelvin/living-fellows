@@ -22,7 +22,9 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Pen] " .. tostring(reason)) end
 
+-- Your own name for the mark, so no other mod uses the same.
 local key = "YourName_PenWatch"
+-- "ignore": companions leave zombies with this mark alone.
 local ok, why = lf.targets.define { name = "pen", modDataKey = key, rule = "ignore" }
 if not ok then
     print("[Pen] " .. why)
@@ -31,6 +33,7 @@ end
 
 local at = { x = 10620, y = 9800, z = 0 }
 assert(lf.events.on("game.ready", function()
+    -- Was the rule accepted? If not, the reason is printed.
     local definition = lf.definitions.get("targets", "pen")
     if not definition or definition.state ~= "ready" then
         print("[Pen] " .. tostring(definition and definition.reason))
@@ -47,6 +50,7 @@ assert(lf.events.on("game.ready", function()
     for index = 0, math.min(objects:size(), 16) - 1 do
         local body = objects:get(index)
         if instanceof(body, "IsoZombie") and not body:isDead() then
+            -- This puts the mark on. Set it to nil to take it off.
             body:getModData()[key] = true
             return
         end

@@ -31,8 +31,10 @@ Declare `api = "1.0"` for the initial release. Future minor releases will remain
 
 ```lua
 local API = require "LivingFellowsAPI"
+-- No Living Fellows, or one without the API: stop quietly.
 if not API then return end
 
+-- Use your own ID and never change it later. Your saves belong to it.
 local lf, reason = API.addon {
     id = "yourname.companion-log",
     name = "Companion Log",
@@ -44,8 +46,10 @@ if not lf then
     return
 end
 
+-- Saved with the world. The values here are for the first time only.
 local saved = assert(lf.save.data({ peak = 0 }))
 
+-- Counts again each time instead of adding one, so it is safe to call twice.
 local function recordParty()
     local size = #lf.companions.list()
     saved.peak = math.max(saved.peak, size)
@@ -54,6 +58,7 @@ end
 
 assert(lf.events.on("game.ready", recordParty))
 assert(lf.events.on("companion.recruited", function(event)
+    -- The person may already be gone when the event arrives.
     local person = lf.companions.get(event.companion)
     if not person then return end
     print("[Companion Log] recruited " .. person.name)

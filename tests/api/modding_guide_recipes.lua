@@ -39,6 +39,7 @@ local function makeNoise(player, x, y)
     addSound(player, x, y, 0, 40, 40)
 end
 
+-- Goes through every loaded zombie. Call it now and then, not every tick.
 local function zombiesNear(x, y, radius)
     local found = {}
     local cell = getCell()
@@ -78,6 +79,7 @@ Events.OnPreDistributionMerge.Add(function()
     if not items then return end
 
     local item = "YourName.FieldDressing"
+    -- The list goes item, chance, item, chance. Stop if it is there already.
     for index = 1, #items, 2 do
         if items[index] == item then return end
     end

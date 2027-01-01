@@ -24,11 +24,14 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Trade] " .. tostring(reason)) end
 
+-- The receipt names this one trade. Save the whole request and use the same one
+-- every time. Then a second try can't move the items twice.
 local saved = assert(lf.save.data({
     count = 0,
     request = { receipt = "bandage_for_pen", toPerson = { "Base.Bandage" }, toPlayer = { "Base.Pen" } },
 }))
 
+-- The only place that counts. It asks for the receipt, not for the click.
 local function countTrade()
     if saved.count > 0 or lf.inventory.status(saved.request.receipt) ~= "committed" then return end
     saved.count = saved.count + 1
@@ -47,6 +50,7 @@ local ok, why = lf.interactions.define {
         countTrade()
         if saved.count > 0 then return end
         local receipt, refusal = lf.inventory.exchange(id, saved.request)
+        -- This trade now belongs to this person.
         if receipt or refusal == "pending" then saved.partner = id end
         if not receipt then
             print("[Trade] " .. refusal)
@@ -73,6 +77,7 @@ local lf, reason = API.addon {
 }
 if not lf then return print("[Porch Letter] " .. tostring(reason)) end
 local saved = assert(lf.save.data({ delivered = false }))
+-- The text belongs to the add-on. The letter in the game only points to it.
 local ok, why = lf.notes.define {
     name = "porch_letter",
     title = "Under the porch",
@@ -81,6 +86,7 @@ local ok, why = lf.notes.define {
 }
 if not ok then return print("[Porch Letter] " .. tostring(why)) end
 
+-- After a load the event is over, but readAt still knows.
 local function rememberReading()
     local hour = lf.notes.readAt("porch_letter")
     if hour then saved.readHour = hour end
@@ -92,6 +98,7 @@ assert(lf.events.on("game.ready", function()
     if saved.delivered then return end
     local player = getSpecificPlayer(0)
     local note = player and lf.notes.create("porch_letter")
+    -- Mark it as delivered only when the letter really is in the bag.
     if note and player:getInventory():AddItem(note) then saved.delivered = true end
 end))
 ```

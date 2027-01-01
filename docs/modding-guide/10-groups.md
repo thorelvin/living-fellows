@@ -34,19 +34,23 @@ local draft = {
     name = "price_house",
     label = "Price household",
     kind = "household",
+    -- Where they live. Change it to a place on your own map.
     where = { at = { x = 10620, y = 9800, z = 0 }, radius = 20 },
     members = {
         { identity = { forename = "June", surname = "Price", gender = "female" } },
         { identity = { forename = "Cal", surname = "Price", gender = "male" } },
     },
+    -- The days between which they may first turn up.
     firstDay = 1, lastDay = 12,
 }
+-- Checks the draft and names the field that is wrong. Handy while you write.
 local ok, why, path = lf.definitions.validate("groups", draft)
 if not ok then return print("[House] " .. why .. " at " .. tostring(path)) end
 local queued, problem = lf.groups.define(draft)
 if not queued then return print("[House] " .. problem) end
 
 assert(lf.events.on("game.ready", function()
+    -- Look after the load: was the group accepted, and where does it stand?
     local row = lf.definitions.get("groups", draft.name)
     if not row or row.state ~= "ready" then
         print("[House] " .. tostring(row and (row.reason or row.state)))
@@ -96,13 +100,16 @@ local lf = assert(API.addon {
 })
 
 assert(lf.groups.define {
+    -- "manual" means they wait until you give them a home.
     name = "family", kind = "household", spawn = "manual",
     members = { { identity = { forename = "June", surname = "Price", gender = "female" } } },
 })
 
 assert(lf.events.on("game.ready", function()
     local group = lf.groups.get("family")
+    -- They have a home already, or had one. Leave it.
     if not group or group.state ~= "waiting" or group.home then return end
+    -- Pick the house in this world, so that no fixed address is needed.
     local house, reason = lf.places.find {
         kind = "house", rooms = { "bedroom" }, minDistance = 30, maxDistance = 150,
     }

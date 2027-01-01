@@ -43,11 +43,13 @@ if not lf then return print("[Visitor] " .. tostring(reason)) end
 
 local saved = assert(lf.save.data({}))
 assert(lf.events.on("game.ready", function()
+    -- fate says how it ended if he is gone for good. Don't ask for a second Wade.
     local id, fate = lf.people.find("wade")
     if fate or (id and lf.people.get(id)) then
         print("[Visitor] " .. (fate or id))
         return
     end
+    -- Already asked for. Look how it went instead of asking again.
     if saved.request then
         local status, detail = lf.people.spawnStatus(saved.request)
         print("[Visitor] " .. status .. (detail and " " .. detail or ""))
@@ -56,12 +58,14 @@ assert(lf.events.on("game.ready", function()
     local player = getSpecificPlayer(0)
     if not player then return end
 
+    -- "wade" is your own name for him. recruited = false makes him a visitor.
     local request, why = lf.people.spawn {
         key = "wade", how = "walk_in", recruited = false, stayGameHours = 48,
         at = { x = math.floor(player:getX()), y = math.floor(player:getY()), z = player:getZ() },
         identity = { gender = "male", forename = "Wade", surname = "Ellis" },
     }
     if not request then return print("[Visitor] " .. why) end
+    -- Without this, a load at the wrong moment brings two of him.
     saved.request = request
 end))
 assert(lf.events.on("spawn.finished", function(event)
