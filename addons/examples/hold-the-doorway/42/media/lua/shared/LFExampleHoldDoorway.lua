@@ -64,10 +64,14 @@ local function onTile(at, x, y, z)
     return math.floor(at.x) == x and math.floor(at.y) == y and math.floor(at.z) == z
 end
 
-local function onPostSide(post, at)
+local function nearPost(post, at)
     local dx, dy = at.x - post.x - 0.5, at.y - post.y - 0.5
     return math.floor(at.z) == post.z and dx * dx + dy * dy <= postRange * postRange
-        and dx * post.dx + dy * post.dy < 0.5
+end
+
+local function onPostSide(post, at)
+    local dx, dy = at.x - post.x - 0.5, at.y - post.y - 0.5
+    return nearPost(post, at) and dx * post.dx + dy * post.dy < 0.5
 end
 
 local function currentSight(id, post)
@@ -108,11 +112,13 @@ assert(lf.behaviors.define {
     intervalMs = 1000,
     propose = function(id, context)
         local post, at = context.data, context.at
-        if context.order ~= orderId or post == nil or at == nil or not onPostSide(post, at) then return nil end
+        if context.order ~= orderId or post == nil or at == nil or not nearPost(post, at) then return nil end
         local floor = doorway(post)
         if not floor or (context.threats or 0) > 0 then return nil end
         local sight = currentSight(id, post)
         local retreat = context.recentThreats == true
+        -- The order starts on the post's side. A fight can carry the guard through the door.
+        local comeBack = not onPostSide(post, at)
         if retreat then
             -- Stock combat has already yielded. Take one open square back
             -- from the guard post, without crossing the watched doorway.
@@ -122,7 +128,7 @@ assert(lf.behaviors.define {
             sight.backed = nil
             if onTile(at, post.x, post.y, post.z) and (sight.facingUntil or 0) > getTimestampMs() then return nil end
         end
-        return { action = actionId, data = { companion = id, post = post, retreat = retreat } }
+        return { action = actionId, data = { companion = id, post = post, retreat = retreat, comeBack = comeBack } }
     end,
 })
 
@@ -147,10 +153,9 @@ assert(lf.timedActions.define {
         local xOk, x = kit.invoke(actor, "getX")
         local yOk, y = kit.invoke(actor, "getY")
         local zOk, z = kit.invoke(actor, "getZ")
-        if not floor or not xOk or not yOk or not zOk or not onPostSide(post, { x = x, y = y, z = z }) then
-            return false
-        end
+        if not floor or not xOk or not yOk or not zOk then return false end
         local at = { x = x, y = y, z = z }
+        if not nearPost(post, at) or not data.comeBack and not onPostSide(post, at) then return false end
         local standingAtPost = onTile(at, post.x, post.y, post.z)
         local sight = currentSight(data.companion, post)
         local tx, ty = post.x, post.y

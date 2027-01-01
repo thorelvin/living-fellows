@@ -2,7 +2,7 @@
 
 [Play Example 1, Til Death Us Do Part](01-introduction.md#play-example-1). You play Bob Smith. Your wife Kate has broken her leg. Before you go out for supplies, agree on how she'll know it's you at the door.
 
-New to Lua? [Write Companion Log](02-first-addon.md). Then build [a whole small story](11-stories.md#a-whole-small-story): someone arrives, the player chooses and the ending lasts. For a bigger one, [follow Example 1 through its code](02-first-addon.md#inside-til-death-us-do-part). For help playing Living Fellows, see the [Field Manual](https://thorelvin.github.io/living-fellows/). For modding Project Zomboid itself, see [Read more](21-read-more.md).
+New to Lua? [Write Companion Log](02-first-addon.md). Then build [a whole small story](11-stories.md#a-whole-small-story): someone arrives, the player chooses and the ending lasts. For a bigger one, [follow Example 1 through its code](02-first-addon.md#inside-til-death-us-do-part). For help playing Living Fellows, see the [Field Guide](https://thorelvin.github.io/living-fellows/). For modding Project Zomboid itself, see [Read more](21-read-more.md).
 
 ## How do I...
 

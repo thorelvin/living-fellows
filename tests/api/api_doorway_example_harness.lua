@@ -116,6 +116,19 @@ check(action.start(actor, kit, fresh.data) == false and admitted == 3, "LOST_DOO
 floor.doors[across] = door
 actor.y = 11.5
 check(action.start(actor, kit, fresh.data) == false and admitted == 3, "WRONG_SIDE_REFUSED_AT_START")
+context.threats, context.recentThreats = 1, true
+check(behavior.propose(owner, context) == nil, "FIGHT_BEYOND_DOOR_HAS_PRIORITY")
+context.threats = 0
+check(behavior.propose(owner, context) == nil, "NO_RETURN_THROUGH_DOOR_UNTIL_CALM")
+context.recentThreats = false
+check(not order.available(owner, { menu = "ground", at = { x = 12, y = 20, z = 0 } }), "NO_ORDER_WITHOUT_A_DOOR")
+local comeBack = assert(behavior.propose(owner, context))
+check(comeBack.data.comeBack and not comeBack.data.retreat
+    and action.start(actor, kit, comeBack.data) and admitted == 4, "GUARD_COMES_BACK_THROUGH_DOOR")
+walk(12.5, 12.5, 0)
+actor.y = 2.5
+check(behavior.propose(owner, context) == nil and action.start(actor, kit, comeBack.data) == false
+    and admitted == 4, "NO_RETURN_FROM_FAR_AWAY")
 actor.y, context.order = 12.5, "follow"
 check(behavior.propose(owner, context) == nil, "CALLING_COMPANION_AWAY_ENDS_ORDER")
 

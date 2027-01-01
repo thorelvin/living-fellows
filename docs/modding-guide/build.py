@@ -12,6 +12,11 @@ SOURCE = "https://github.com/thorelvin/living-fellows"
 HEADING = re.compile(r"^(#{1,3}) (.+)$")
 INLINE = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)|\x60([^\x60\n]+)\x60|\*\*([^*\n]+)\*\*")
 FENCE = chr(96) * 3
+LANGUAGES = {"lua": "Lua", "ini": "mod.info", "json": "JSON", "powershell": "PowerShell", "text": "Files"}
+LUA = re.compile(r"""(?P<c>--[^\n]*)|(?P<s>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
+                 r"""|\b(?P<k>and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b"""
+                 r"""|(?P<f>\b(?:lf|API)(?:\.\w+)+)|(?P<n>\b\d+(?:\.\d+)?\b)""")
+PARTS = ((1, "Start here"), (4, "Build"), (13, "Finish and share"), (17, "Look it up"))
 
 
 def slug(title):
@@ -38,6 +43,17 @@ def headings(markdown):
         yield index, len(marks), title, anchor
     if in_code:
         raise ValueError("unclosed code fence")
+
+
+def highlight(code):
+    """Colour Lua without changing its text."""
+    pieces = []
+    offset = 0
+    for match in LUA.finditer(code):
+        pieces.append(escape(code[offset:match.start()]))
+        pieces.append(f'<span class="{match.lastgroup}">{escape(match[0])}</span>')
+        offset = match.end()
+    return "".join(pieces) + escape(code[offset:])
 
 
 def render(markdown, outline, link):
@@ -67,7 +83,7 @@ def render(markdown, outline, link):
     for index, line in lines:
         row = line.startswith("| ") and line.endswith(" |")
         if table and not row:
-            output.append("</tbody></table>")
+            output.append("</tbody></table></div>")
             table = False
         list_item = re.fullmatch(r"(-|\d+\.) (.+)", line)
         kind = ("ul" if list_item[1] == "-" else "ol") if list_item else None
@@ -91,15 +107,19 @@ def render(markdown, outline, link):
                 _, separator = next(lines)
                 if separator != "| " + " | ".join(["---"] * columns) + " |":
                     raise ValueError("table must have a header separator")
-                output.append(f"<table><thead>{html_row}</thead><tbody>")
+                output.append(f"<div class=\"scroll\"><table><thead>{html_row}</thead><tbody>")
                 table = True
         elif line.startswith(FENCE):
             code_lines = []
+            language = line[len(FENCE):]
             for _, code_line in lines:
                 if code_line == FENCE:
                     break
                 code_lines.append(code_line)
-            output.append(f"<pre><code>{escape(chr(10).join(code_lines))}</code></pre>")
+            code = chr(10).join(code_lines)
+            label = f"<figcaption>{LANGUAGES[language]}</figcaption>" if language else ""
+            code = highlight(code) if language == "lua" else escape(code)
+            output.append(f'<figure class="code">{label}<pre tabindex="0"><code>{code}</code></pre></figure>')
         elif index in heading_rows:
             level, title, anchor = heading_rows[index]
             output.append(f'<h{level} id="{anchor}">{inline(title)}</h{level}>')
@@ -111,6 +131,30 @@ def render(markdown, outline, link):
         elif line:
             paragraph.append(line)
     return "\n".join(output)
+
+
+def home_page(content):
+    """Set the front page: a picture from Example 1, then a card for each topic."""
+    title, first, rest = content.split("\n", 2)
+    hero = f"""<section class="hero"><div>{title}
+{first}
+<p class="actions"><a class="button" href="02-first-addon.html">Write your first add-on</a>
+<a class="button quiet" href="01-introduction.html#play-example-1">Play Example 1</a></p></div>
+<figure><img src="example-1.jpg" width="660" height="500" alt="Kate sits on the bedroom floor beside Bob">
+<figcaption>Example 1 in the game</figcaption></figure></section>"""
+
+    def topic(match):
+        rows = re.findall(r"<tr><td>(.+?)</td><td>(.+?)</td><td>(.+?)</td></tr>", match[3])
+        items = "".join(f'<li><span>{want}</span>{call}<small>{chapter}</small></li>' for want, call, chapter in rows)
+        return f'<section class="topic"><h3 id="{match[1]}">{match[2]}</h3><ul>{items}</ul></section>'
+
+    rest, count = re.subn(r'<h3 id="([^"]+)">([^<]+)</h3>\n<div class="scroll"><table>(.+?)</table></div>',
+                          topic, rest, flags=re.S)
+    if not count:
+        raise ValueError("index.md: expected a table for each topic")
+    start = rest.index('<section class="topic">')
+    end = rest.rindex("</section>") + len("</section>")
+    return f'{hero}\n{rest[:start]}<div class="topics">{rest[start:end]}</div>{rest[end:]}'
 
 
 def page(title, content, chapters, navigation=""):
@@ -125,14 +169,14 @@ def page(title, content, chapters, navigation=""):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header><nav aria-label="Guide">
-<a href="index.html">Contents</a>
-<a href="headings.html">Heading index</a>
+<a class="brand" href="index.html">Living Fellows <span>Modding Guide</span></a>
+<a href="headings.html">Find a heading</a>
 <a href="18-reference.html">API reference</a>
-<a href="https://thorelvin.github.io/living-fellows/">Field Manual</a>
+<a href="https://thorelvin.github.io/living-fellows/">Field Guide</a>
 </nav></header>
 <div class="layout">
 <aside class="chapter-sidebar">
-<nav aria-label="Chapters"><h2>Chapters</h2>{chapters}</nav>
+<nav aria-label="Chapters">{chapters}</nav>
 </aside>
 <details class="chapter-menu">
 <summary>Chapters</summary>
@@ -143,6 +187,7 @@ def page(title, content, chapters, navigation=""):
 {navigation}
 </main>
 </div>
+<script src="guide.js"></script>
 </body>
 </html>
 """
@@ -179,7 +224,13 @@ def build(output, source_ref):
         return f'<a href="{html_name(path)}"{marker}>{escape(title(path))}</a>'
 
     def chapter_list(current=None):
-        return "<ol>" + "".join(f"<li>{chapter_link(path, current)}</li>" for path in chapters) + "</ol>"
+        names = dict(PARTS)
+        output = []
+        for number, path in enumerate(chapters, 1):
+            if number in names:
+                output.append(("</ol>" if output else "") + f'<h2>{names[number]}</h2><ol start="{number}">')
+            output.append(f"<li>{chapter_link(path, current)}</li>")
+        return "".join(output) + "</ol>"
 
     def resolve(path, href):
         parts = urlsplit(href)
@@ -210,9 +261,9 @@ def build(output, source_ref):
         markdown, outline = pages[path]
         neighbors = []
         if index:
-            neighbors.append(f"Previous · {chapter_link(chapters[index - 1])}")
+            neighbors.append(f"<span>Previous</span> {chapter_link(chapters[index - 1])}")
         if index + 1 < len(chapters):
-            neighbors.append(f"Next · {chapter_link(chapters[index + 1])}")
+            neighbors.append(f"<span>Next</span> {chapter_link(chapters[index + 1])}")
         section_links = [
             (level, f'<li><a href="{html_name(path)}#{anchor}">{escape(heading.strip(chr(96)))}</a></li>')
             for _, level, heading, anchor in outline if level > 1
@@ -220,29 +271,34 @@ def build(output, source_ref):
         here = "".join(item.replace(f'{html_name(path)}#', '#', 1) for level, item in section_links if level == 2)
         navigation = ""
         if here:
-            navigation = f'<nav aria-label="On this page"><details><summary>On this page</summary><ul>{here}</ul></details></nav>'
+            navigation = f'<nav class="contents" aria-label="On this page"><details open><summary>On this page</summary><ul>{here}</ul></details></nav>'
         rendered_chapter = render(markdown, outline, lambda href: resolve(path, href))
         # A label and its one short answer share a line, as in "Type: string".
         rendered_chapter = re.sub(r"<p><strong>([^<]+)</strong></p>\n<p>", r"<p><strong>\1:</strong> ", rendered_chapter)
+        rendered_chapter = re.sub(r"<p><strong>([^<]+)</strong></p>", r'<p class="label">\1</p>', rendered_chapter)
+        # A list of nothing but short names reads better side by side.
+        rendered_chapter = re.sub(r"<ul>(?=\n(?:<li><code>\w+</code></li>\n)+</ul>)", '<ul class="names">', rendered_chapter)
         first_line, _, rest = rendered_chapter.partition("\n")
         content = "\n".join((first_line, navigation, rest))
         footer = '<nav class="neighbors" aria-label="Adjacent chapters">' + "".join(
             f"<p>{neighbor}</p>" for neighbor in neighbors) + "</nav>"
         rendered[html_name(path)] = page(title(path), content, chapter_list(path), footer)
-        index_sections.append(f"<h2>{chapter_link(path)}</h2><ul>"
-                              + "".join(item for _, item in section_links) + "</ul>")
+        index_sections.append(f'<section class="headings"><h2>{chapter_link(path)}</h2><ul>'
+                              + "".join(item for _, item in section_links) + "</ul></section>")
 
     home = HERE / "index.md"
     markdown = home.read_text(encoding="utf-8")
     content = render(markdown, list(headings(markdown)), lambda href: resolve(home, href))
-    rendered["index.html"] = page("Contents", content, chapter_list())
+    rendered["index.html"] = page("Contents", home_page(content), chapter_list())
     rendered["headings.html"] = page(
-        "Heading index", "<h1>Heading index</h1><p>Use your browser's Find command to search chapter and API headings.</p>"
+        "Heading index", "<h1>Find a heading</h1><p>Every chapter and API heading. Type below or use your browser's Find command.</p>"
         + "\n".join(index_sections), chapter_list()
     )
 
     output.mkdir(parents=True, exist_ok=True)
-    rendered["guide.css"] = (HERE / "guide.css").read_text(encoding="utf-8")
+    for name in ("guide.css", "guide.js"):
+        rendered[name] = (HERE / name).read_text(encoding="utf-8")
+    (output / "example-1.jpg").write_bytes((HERE / "example-1.jpg").read_bytes())
     for filename, contents in rendered.items():
         (output / filename).write_text(contents, encoding="utf-8", newline="\n")
 
