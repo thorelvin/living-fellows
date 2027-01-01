@@ -6380,6 +6380,35 @@ function persistence.releasePendingHold(field, owner, handle)
     end
 end
 
+-- A story moves someone who isn't in the world right now: only where they are
+-- saved, and the spot they were told to keep. Everything they own and remember
+-- stays as it was. They come back there when that square loads. Refused while
+-- they are being restored, in a car, carried, or held by another owner.
+function persistence.movePending(id, at)
+    local entry = type(id) == "string" and pending[id] or nil
+    local record = entry and entry.record
+    if not record or record.recruited ~= true or type(record.position) ~= "table" then return false, "not_waiting" end
+    if type(at) ~= "table" or not SC.StableValue.isFinite(at.x) or not SC.StableValue.isFinite(at.y)
+        or not SC.StableValue.isFinite(at.z) then return false, "place_invalid" end
+    if SC.Registry.byId(id) ~= nil or entry.spawnTicket ~= nil or entry.remoteToken ~= nil
+        or entry.status == "quarantined" or entry.vehicle == true or record.vehicle ~= nil
+        or record.rescueLeg ~= nil then return false, "busy" end
+    local function replace(source)
+        local copy = SC.GameplayUtil.copyShallow(source)
+        copy.position = { x = math.floor(at.x) + 0.5, y = math.floor(at.y) + 0.5, z = math.floor(at.z) }
+        if type(copy.order) == "table" and copy.order.anchor ~= nil then
+            copy.order = SC.GameplayUtil.copyShallow(copy.order)
+            copy.order.anchor = { x = math.floor(at.x), y = math.floor(at.y), z = math.floor(at.z) }
+        end
+        return copy
+    end
+    persistence.cancelPendingSave("story moved a waiting companion")
+    entry.record = replace(record)
+    if entry.raw then entry.raw = replace(entry.raw) end
+    entry.nextAt, entry.status = 0, "pending"
+    return true
+end
+
 local function ownedFactionRecord(record, id, groupId)
     return type(record) == "table" and record.id == id and record.factionId == groupId
         and (record.recruited == nil or record.recruited == false)

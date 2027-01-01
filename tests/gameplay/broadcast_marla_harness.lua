@@ -102,6 +102,20 @@ local log = B.story().log same(#log, 2, "written") same(log[2].heard, nil, "not 
 
 -- Long pages are cut at a sentence, not in a word.
 log[2].written = string.rep("Somebody stood there for a while. ", 9) .. "End." SC.AddonDialogue.openTopic("living-fellows", "m1", "marla_notes") local page = SC.AddonDialogue.current().text[2] same(#page <= 189 and page:sub(-1), ".", "a whole sentence") SC.AddonDialogue.close()
+-- Moved only out of sight, and only when she is really packed away.
+local mall, log2, live, keeps, goes = { x = 5000, y = 10, z = 0 }, {}, true, true, true
+local byId, waiting = SC.Registry.byId, false
+SC.Registry.byId = function(id) return live and byId(id) or nil end
+SC.Persistence = { retainForHandover = function() log2[#log2 + 1] = "keep" return keeps, "no_snapshot" end,
+    movePending = function(id, at) log2[#log2 + 1] = "move " .. id .. " " .. at.x return not live, "not_waiting" end }
+SC.Actor = { remove = function() log2[#log2 + 1] = "remove" if goes then live = false end return goes, "stuck" end }
+local function steps() local all = table.concat(log2, ",") log2 = {} return all end
+same(M.move(mall), false, "not beside her") same(steps(), "", "and nothing is touched")
+me.x = 4950 same(M.move(mall), false, "not where the player would see her come") same(steps(), "", "nothing touched")
+me.x = 900 keeps = false same(M.move(mall), false, "not without a saved copy") same(steps(), "keep", "she stays in the world")
+keeps, goes = true, false same(M.move(mall), false, "not while she is still there") same(steps(), "keep,remove", "no second Marla")
+goes = true same(M.move(mall), true, "moved") same(steps(), "keep,remove,move m1 5000", "packed away, removed, moved") same(M.move(mall), true, "already away: only moved") same(steps(), "move m1 5000", "only moved")
+SC.Registry.byId, live, me.x = byId, true, 10
 -- She dies, or the player does: quiet, no error.
 her.dead = true age = age + 24 run(30000) same(#said, before + 2, "the dead say nothing") me.dead = true same(M.pulse(me, clock), false, "nobody listens")
 same(#reports, 0, "nothing went wrong " .. tostring(reports[1]))

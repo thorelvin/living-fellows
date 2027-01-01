@@ -194,6 +194,31 @@ function M.pulse(actor, current)
     return true
 end
 
+-- Puts her somewhere else while nobody can see it: she is packed away as the
+-- save keeps her, with all she owns and remembers, and comes back when the
+-- new place loads. True once it is done; false means try again later.
+M.AWAY_M = 120
+function M.move(at)
+    local actor, id = player(), SC.People and SC.People.find(OWNER, PERSON)
+    if not actor or not id then return false, "not_here" end
+    local px, py = U().position(actor)
+    if not px or (px - at.x) ^ 2 + (py - at.y) ^ 2 < M.AWAY_M ^ 2 then return false, "too_near" end
+    local record = SC.Registry.byId(id)
+    if record then
+        if not record.actor or U().isDead(record.actor) then return false, "not_here" end
+        if (U().distance(record.actor, actor) or 0) < M.AWAY_M or call(record.actor, "getVehicle") ~= nil then
+            return false, "too_near"
+        end
+        if SC.AddonDialogue.isOpenWith(OWNER, id, "marla_notes") then return false, "busy" end
+        local kept, why = SC.Persistence.retainForHandover(record)
+        if not kept then return false, why end
+        -- Still in the world after all: the save entry clears itself.
+        local removed, reason = SC.Actor.remove(record.actor)
+        if not removed then return false, reason end
+    end
+    return SC.Persistence.movePending(id, at)
+end
+
 -- The walkie-talkie, already on her channel, and the keys to the three doors.
 function M.give(actor, record)
     local state = story()

@@ -2607,6 +2607,37 @@ do
     stopWhileLoading(false)
     SC.AddonEndings.reset()
     SC.Persistence.reset()
+    -- A story moves someone who is waiting for an unloaded place.
+    local function moveWhileAway()
+        local P, who = SC.Persistence, "sc-story-marla"
+        local raw = assert(SC.StableValue.copyStrict(saved, { maxDepth = 16, maxEntries = 4096 }))
+        raw.id, raw.key, raw.extra, raw.standoff, raw.vehicle = who, "marla", "keep", nil, nil
+        raw.recruited = true
+        raw.order = { name = "stay", anchor = { x = 883, y = 13044, z = 3 } }
+        raw.position = { x = 883.5, y = 13044.5, z = 3 }
+        local mall = { x = 13893, y = 5884, z = 0 }
+        local moved, why = P.movePending(who, mall)
+        check(moved == false and why == "not_waiting", "someone who isn't waiting can't be moved")
+        assert(P.retainForRecovery({ id = who, runtime = { lastStableSnapshot = raw } }))
+        moved, why = P.movePending(who, { x = 1, y = 0 / 0, z = 0 })
+        check(moved == false and why == "place_invalid", "a place that is no place")
+        local requested, _, job = P.requestScheduledSave(savePlayer)
+        check(requested and P.movePending(who, mall) == true and not P.isScheduledSavePending(job),
+            "moving drops a save of where they were")
+        local ok, document = P.save(savePlayer)
+        local now = ok and document.companions[who]
+        check(now and now.position.x == 13893.5 and now.position.y == 5884.5 and now.position.z == 0, "saved in the new place")
+        check(now.order.anchor.x == 13893 and now.order.anchor.y == 5884 and now.order.anchor.z == 0,
+            "they stay there instead of walking back")
+        check(now.extra == "keep" and now.key == "marla" and now.recruited == true and raw.position.x == 883.5,
+            "nothing else changes, nor the old copy")
+        local other = assert(SC.StableValue.copyStrict(saved, { maxDepth = 16, maxEntries = 4096 }))
+        other.id, other.key = partner, partner .. "-key"
+        assert(P.retainForRecovery({ id = other.id, runtime = { lastStableSnapshot = other } }))
+        check(P.movePending(other.id, mall) == false, "only a companion")
+        P.reset()
+    end
+    moveWhileAway()
     getGameTime, SC.PeopleStrangers, getCell = previousTime, previousStrangers, previousCell
 end
 
