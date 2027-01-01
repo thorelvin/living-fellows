@@ -5963,6 +5963,23 @@ function Navigation._retainStairCrossingForRequest(actor, state, goalSquare,
         and type(intent) == "table" and intent.formationMode == "stair_rejoin"
     local crossingGoal = rejoinGoal and goalSquare
         or lease and lease.ultimateGoal or goalSquare
+    -- A place behind the leader can be a step of the stairs itself. Its height
+    -- lies between two floors, so the route there never counts as arrived.
+    -- Once on that step the route is done: wait there, or go where the leader
+    -- has gone since.
+    local onStep = crossingGoal and sameSquare(actor, crossingGoal) and squareHasStairs(crossingGoal)
+    if onStep then
+        if lease and SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
+            SC.Call.checked("navigation", "stop-finished-stair-crossing",
+                SC.NativeActions.stopDirect, actor, { preservePosture = true })
+        end
+        state.nativeLease, lease = nil, nil
+        state.path, state.pathSearch, state.pathGoalSquare = nil, nil, nil
+        state.pathIndex, state.nextRepathAt = 1, 0
+        state.lastProgressAt = now
+        if not goalSquare or sameSquare(actor, goalSquare) then return true, "waiting_on_stairs" end
+        crossingGoal = goalSquare
+    end
     if lease then
         local phase, reason = maintainNativeLease(actor, state, crossingGoal, now)
         if phase == "active" then return true, reason or "native_stair_crossing" end

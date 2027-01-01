@@ -2364,6 +2364,32 @@ do
         "a grounded stale stair lease is retired without deleting navigation history")
 end
 do
+    -- The place behind the leader can be a step of the stairs. Its height is
+    -- between two floors, so the route there can never count as arrived.
+    local follower, oldMove = actor(), U.move
+    local step, away = square(20, 0), square(30, 0)
+    step.HasStairs = function() return true end
+    follower.x, follower.y, follower.z, follower.square = 20.5, 0.5, 0.88, step
+    local sent
+    U.move = function(_, _, intent) sent = intent.targetSquare return true end
+    local state = N._stateForTests(follower)
+    state.nativeLease = { affordance = "stair_recovery", ultimateGoal = step, targets = { step } }
+    local held, why = N._retainStairCrossingForRequest(follower, state, step, "walk", {}, current)
+    check(held == true and why == "waiting_on_stairs" and sent == nil and state.nativeLease == nil,
+        "someone whose place is this step waits on it: " .. tostring(why))
+    state.nativeLease = { affordance = "stair_recovery", ultimateGoal = step, targets = { step } }
+    held, why = N._retainStairCrossingForRequest(follower, state, away, "walk", {}, current)
+    check(held == true and why == "native_stair_recovery" and sent == away
+            and state.nativeLease.ultimateGoal == away,
+        "and goes on when the leader has left: " .. tostring(why))
+    sent = nil
+    state.nativeLease = nil
+    held, why = N._retainStairCrossingForRequest(follower, state, step, "walk", {}, current)
+    check(held == true and why == "waiting_on_stairs" and sent == nil,
+        "without an old route too: " .. tostring(why))
+    U.move = oldMove
+end
+do
     local previousActions, previousGameTime, previousPaused = SC.NativeActions, getGameTime, isGamePaused
     local frameMs = 0
     local gameTime = { getRealworldSecondsSinceLastUpdate = function() return frameMs / 1000 end }
