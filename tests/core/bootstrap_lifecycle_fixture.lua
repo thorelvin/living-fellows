@@ -102,7 +102,7 @@ local required = {
     "FarmWork", "Fishing", "TrapperWork", "TrapLineWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork", "People", "LifeEvents", "Community", "NicknameLife",
     "DiaryText", "DiaryCatalog", "DiaryItem", "Diary", "Quirks", "Autonomy", "Commands",
     "FactionRecruitment", "Decision", "Support", "ViewControl", "Steering", "UIContext",
-    "Net", "Banter", "CombatTrace", "Gestures", "Tales", "WorkRoutes", "ZombieAttack",
+    "Net", "Banter", "CombatTrace", "Gestures", "Idle", "Tales", "WorkRoutes", "ZombieAttack",
 }
 for _, name in ipairs(required) do SC[name] = SC[name] or {} end
 -- SCBootstrap captures this function as its own OnPlayerGetDamage lifecycle

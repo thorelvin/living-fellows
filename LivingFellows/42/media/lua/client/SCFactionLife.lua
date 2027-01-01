@@ -847,17 +847,17 @@ end
 
 Life._entryPositionForTests = entryPosition
 
-local function approach(actor, target, action, mode, group)
+local function approach(actor, target, action, mode, group, near)
     if target == nil then return false, "life_target_unavailable" end
-    if U().distance(actor, target) <= 1.15 then return true, "life_target_reached" end
+    if U().distance(actor, target) <= (near or 1.15) then return true, "life_target_reached" end
     local x, y, z = U().position(target)
     if x == nil then return false, "life_target_unavailable" end
-    local square = U().gridSquare(x, y, z or 0)
+    local square = U().gridSquare(math.floor(x), math.floor(y), z or 0)
     if not square or not U().isSquareFree(square) or not SC.Navigation then
         return false, "life_target_blocked"
     end
     local intent = {
-        action = action, targetSquare = square,
+        action = action, targetSquare = square, arrivalDistance = near and 0.35 or nil,
     }
     if SC.FactionBehavior and type(SC.FactionBehavior.navigationIntent) == "function" then
         intent = SC.FactionBehavior.navigationIntent(group, intent)
@@ -1074,7 +1074,9 @@ local SPOTS = {
     read = { stay = 100000, seat = true, rooms = { livingroom = true, bedroom = true } },
     mourning = { stay = 120000, seat = true, rooms = { bedroom = true, livingroom = true } },
     socialize = { stay = 60000, seat = true, together = true },
-    inventory_check = { stay = 40000, rooms = { kitchen = true, storage = true, closet = true } },
+    maintenance = { stay = 45000, working = true },
+    organize = { stay = 45000, working = true },
+    inventory_check = { stay = 40000, working = true, rooms = { kitchen = true, storage = true, closet = true } },
 }
 local DEFAULT_SPOT = { stay = 45000 }
 
@@ -1177,13 +1179,19 @@ function Life.canReach(actor, group, square)
     return square ~= nil and state.reach.seen[square] == true
 end
 
--- A free tile in their part of the house, for a guard's round.
+-- The best of a few free tiles in their part of the house for a guard's round,
+-- a window if there is one, and where to look from it.
 function Life.patrolSquare(actor, group)
     local tiles = homeReach(actor, group, actorState(actor))
+    local best, bestScore, bestFace
     for _ = 1, tiles and #tiles > 0 and 6 or 0 do
         local square = tiles[roll(#tiles) + 1]
-        if U().isSquareFree(square) then return square end
+        if U().isSquareFree(square) then
+            local score, face = SC.Idle.place(square)
+            if best == nil or score > bestScore then best, bestScore, bestFace = square, score, face end
+        end
     end
+    return best, bestFace
 end
 
 -- Where everyone else in the house is, or is going.
@@ -1237,15 +1245,18 @@ local function chooseSpot(actor, group, member, routine, state, tiles)
             end
             local room = select(1, U().call(square, "getRoom"))
             local name = room and select(1, U().call(room, "getName"))
-            local score = nearest
-            if rule.together and #others > 0 then score = -math.abs(nearest - 2) end
+            local quality, face = SC.Idle.place(square, rule.working)
+            local score = quality + nearest
+            if rule.together and #others > 0 then score = quality - math.abs(nearest - 2) end
             -- Nobody eats, reads or sleeps in the bathroom if there is another room.
             if name and string.find(string.lower(tostring(name)), "bath", 1, true) then score = score - 20 end
             if rule.rooms and name and rule.rooms[string.lower(tostring(name))] then score = score + 5 end
             if prior and prior.room ~= room then score = score + 3 end
             if nearest >= 1.4 and (bestScore == nil or score > bestScore) then
                 local x, y, z = U().position(square)
-                best = { position = { x = math.floor(x), y = math.floor(y), z = z or 0 }, room = room }
+                -- The tile itself, not the one beside it: a step further is a doorway.
+                best = { position = { x = math.floor(x) + 0.5, y = math.floor(y) + 0.5, z = z or 0 },
+                    near = 0.45, room = room, face = face }
                 bestScore = score
             end
         end
@@ -1301,13 +1312,13 @@ local function updateRoutine(actor, group, member, routine, state)
     end
     if not spot.seatTaken then
         local reached, reason = approach(actor, spot.position,
-            "faction_routine_" .. routine.phase, "walk", group)
+            "faction_routine_" .. routine.phase, "walk", group, spot.near)
         if not reached then
             -- No way there: try another place soon, not every tick.
             spot.untilMs = math.min(spot.untilMs, U().nowMs() + 4000)
             return reached, reason
         end
-        if reason ~= "life_target_reached" then
+        if reason ~= "life_target_reached" and reason ~= "arrived" then
             if U().nowMs() - spot.sinceMs > WALK_LIMIT_MS then state.spot, state.reach = nil, nil end
             return reached, reason
         end
@@ -1322,6 +1333,14 @@ local function updateRoutine(actor, group, member, routine, state)
             return visual(actor, "read", state, 20000, true)
         end
         return true, "life_resting_seated"
+    end
+    -- Turn once on arrival: to the room, the view or the work.
+    if spot.face then
+        local face = spot.face
+        spot.face = nil
+        if U().move(actor, "walk", { action = "face_alert", stableFacing = true, targetPosition = face }) then
+            return true, "life_facing"
+        end
     end
     if routine.phase == "sleep" then return visual(actor, "sit_ground", state, 22000)
     elseif routine.phase == "meal" then return visual(actor, "ambient_eat", state, 16000)

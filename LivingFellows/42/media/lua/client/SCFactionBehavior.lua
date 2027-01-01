@@ -1481,14 +1481,20 @@ local function guard(actor, group, state, role)
     if U().nowMs() < (state.nextPatrolAt or 0) then
         -- Finish the walk to the last post before standing there.
         local goal = state.patrolGoal
-        if goal and U().distance(actor, goal) > 1 and U().isSquareFree(goal) and SC.Navigation then
+        local x, y, z = U().position(goal)
+        if x and U().distance(actor, { x = math.floor(x) + 0.5, y = math.floor(y) + 0.5, z = z or 0 }) > 0.45
+            and U().isSquareFree(goal) and SC.Navigation then
             local walking, why = SC.Navigation.request(actor, goal, "walk", factionNavigationIntent(group, {
-                action = "faction_guard_patrol", targetSquare = goal,
+                action = "faction_guard_patrol", targetSquare = goal, arrivalDistance = 0.35,
             }))
-            if walking then return walking, why end
+            if walking and why ~= "arrived" then return walking, why end
         end
         state.patrolGoal = nil
         U().stop(actor)
+        if goal and state.patrolFace then
+            U().move(actor, "walk", { action = "face_alert", stableFacing = true, targetPosition = state.patrolFace })
+        end
+        state.patrolFace = nil
         return true, "guarding_household"
     end
     local interior = group.house and group.house.interior or {}
@@ -1496,7 +1502,8 @@ local function guard(actor, group, state, role)
     state.patrolIndex = ((state.patrolIndex or 0) % math.max(1, #interior)) + 1
     -- A household walks through all of its house: the next tile in the list is
     -- only one step away, and it can lie behind a locked door.
-    local round = household and SC.FactionLife.patrolSquare(actor, group)
+    local round, face
+    if household then round, face = SC.FactionLife.patrolSquare(actor, group) end
     local patrol = interior[state.patrolIndex] or anchor
     if free and not round then
         state.nextPatrolAt = 0
@@ -1509,9 +1516,9 @@ local function guard(actor, group, state, role)
     if not free and roleGuardsEntry(group, role) and U().distance(patrol, anchor) > 4 then patrol = anchor end
     local square = U().gridSquare(patrol.x, patrol.y, patrol.z or 0)
     if square and U().isSquareFree(square) and SC.Navigation then
-        state.patrolGoal = household and square or nil
+        state.patrolGoal, state.patrolFace = household and square or nil, face
         return SC.Navigation.request(actor, square, "walk", factionNavigationIntent(group, {
-            action = "faction_guard_patrol", targetSquare = square,
+            action = "faction_guard_patrol", targetSquare = square, arrivalDistance = household and 0.35 or nil,
         }))
     end
     return false, "guard_patrol_square_blocked"

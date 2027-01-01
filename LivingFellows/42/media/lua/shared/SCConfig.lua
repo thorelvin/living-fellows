@@ -1095,6 +1095,8 @@ local valueData = {
     placesSeenLimit = 48,
     -- Body language (SCGestures): short Ext animations and visual-only workouts.
     gesturesEnabled = true,
+    idleMovementMinMs = 15000,
+    idleMovementMaxMs = 60000,
     gesturesPulseIntervalMs = 1000,
     gestureActorCooldownMs = 90000,
     gesturePartyGapMs = 15000,

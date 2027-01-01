@@ -1042,6 +1042,7 @@ local function directPath(actor, target, mode, intent)
     -- Engine paths may turn at doors, vegetation and stairs. Do not hold a
     -- stale strafe vector while PathFindBehavior2 owns those turns.
     setTacticalMovement(actor, false, 0, 0)
+    SC.NativeVisualActions.endExtGesture(actor)
     local ready, readyReason = setWeaponReady(actor, false)
     if not ready then return false, readyReason end
     invoke(actor, "setRunning", mode == "run")
@@ -1189,6 +1190,7 @@ local function directMove(actor, mode, dx, dy, intent)
     if x == nil then
         return false, "actor position is unavailable"
     end
+    SC.NativeVisualActions.endExtGesture(actor)
     local endpointX, endpointY, endpointZ, arrivalTolerance, targetTtlMs
     if intent.doorwayAlignment == true or intent.fenceAlignment == true
         or intent.movementTarget == true then

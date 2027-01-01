@@ -89,6 +89,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Registry|GameplayUtil)\.lua$') {
             'LivingFellows/42/media/lua/shared/SCSpeechColors.lua'
         }
+        if ($production.Name -contains 'SCFactionLife.lua') {
+            'LivingFellows/42/media/lua/client/SCIdle.lua'
+        }
         if ($production.Name -contains 'SCSenses.lua') {
             'LivingFellows/42/media/lua/client/SCStairCombat.lua'
         }

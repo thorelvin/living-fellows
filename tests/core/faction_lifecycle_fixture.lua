@@ -213,7 +213,7 @@ for _, name in ipairs({
     "DiaryText", "DiaryCatalog", "DiaryItem", "Diary",
     "Quirks", "Autonomy", "Commands", "FactionRecruitment", "Decision", "Support", "ViewControl", "Steering",
     "UIContext",
-    "Net", "Banter", "CombatTrace", "Gestures", "Tales", "WorkRoutes", "ZombieAttack",
+    "Net", "Banter", "CombatTrace", "Gestures", "Idle", "Tales", "WorkRoutes", "ZombieAttack",
 }) do
     SC[name] = SC[name] or resettable()
 end

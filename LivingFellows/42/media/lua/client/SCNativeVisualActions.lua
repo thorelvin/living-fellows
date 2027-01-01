@@ -241,10 +241,16 @@ end
 -- yawn, stretch, sneeze or cough. The graph picks the seated variant itself,
 -- so a gesture never stands a sitting companion up.
 Visual.EXT_GESTURES = { Yawn = true, TiredStretch = true, Sneeze1 = true, Sneeze2 = true,
-    Cough = true }
+    Cough = true,
+    -- Small idle movements (SCIdle). "PullAtColar" is the game's own spelling.
+    ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true, ShiftWeight = true,
+    BridgeNose = true, PullAtColar = true, ChewNails = true, WipeBrow = true,
+    WipeHead = true, WipeArmL = true, WipeTorso1 = true }
 -- The stock voice for a sneeze or cough (VoiceMale/VoiceFemale + name); the
 -- Ext animations themselves carry no sound. Heard only; no world noise.
 Visual.EXT_VOICES = { Sneeze1 = "SneezeLight", Sneeze2 = "SneezeHeavy", Cough = "Cough" }
+
+local extSince = setmetatable({}, { __mode = "k" })
 
 function Visual.extGesture(actor, intent, provider)
     local name = intent.ext
@@ -258,7 +264,18 @@ function Visual.extGesture(actor, intent, provider)
     if not reported then return false, reportFailure end
     local voice = Visual.EXT_VOICES[name]
     if voice ~= nil then invoke(actor, "playerVoiceSound", voice) end
+    extSince[actor] = context.nowMs()
     return true, "ext_gesture_started"
+end
+
+-- Someone who has to go must not finish a stretch first. The graph holds the
+-- body back for as long as the gesture plays.
+function Visual.endExtGesture(actor)
+    local since = extSince[actor]
+    if since == nil then return false end
+    extSince[actor] = nil
+    if context.nowMs() - since > 15000 then return false end
+    return (invoke(actor, "reportEvent", "ExtFinishing"))
 end
 
 function Visual.roomSweep(actor, intent, provider)

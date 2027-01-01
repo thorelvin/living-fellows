@@ -692,7 +692,7 @@ do
             instanceof = function(value, class) return class == "IsoBarricade" and value == boards
                 or class == "IsoWindow" and value == pane end
             loaded[key(202, 203, 0)].getObjects = function() return { boards, pane } end
-            U.move = function(_, _, intent) target = intent.object return false, "companion needs a hammer" end
+            U.move = function(_, _, intent) target = intent.object or target return false, "companion needs a hammer" end
             near.status, locked.status = "open", "open"
             SC.FactionBehavior.reset(home[1])
             home[1].x, home[1].y = 202.5, 203.5

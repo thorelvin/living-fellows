@@ -110,6 +110,10 @@ assert(user.get("speechColors") == "speaker", "malformed colour option uses defa
 
 MainOptions:addModOptionsPanel()
 assert(MainOptions.pages == 1, "the game's page is built once")
+assert(user.get("naturalBehaviour") == "full", "idle movements are on by default")
+group:getOption("naturalBehaviour"):setValue(3)
+group:apply()
+assert(user.get("naturalBehaviour") == "off", "idle movements switch off live")
 local dropdowns = 0
 for _, option in ipairs(group.data) do
     if option.type == "combobox" then
@@ -120,7 +124,7 @@ for _, option in ipairs(group.data) do
         assert(option.element.tooltip == option.tooltip, option.id .. " keeps the game's tooltip")
     end
 end
-assert(dropdowns == 5, "chatter, coughs, bandit camps, speech colours and the lamp")
+assert(dropdowns == 6, "chatter, coughs, bandit camps, speech colours, the lamp and idle movements")
 
 local config = LivingFellows.Config
 local sandbox = { LivingFellows = { BanditCampsEnabled = true, BanditCampDailyChance = 1, MaxBanditCamps = 2 } }

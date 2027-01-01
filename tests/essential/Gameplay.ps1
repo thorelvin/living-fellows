@@ -127,6 +127,7 @@ function Get-ScGameplayFiles {
         'SCFolkVoice.lua',
         'SCWorkVoiceLines.lua',
         'SCGestures.lua',
+        'SCIdle.lua',
         'SCObjectives.lua',
         'SCJournal.lua',
         'SCFarmStorage.lua',

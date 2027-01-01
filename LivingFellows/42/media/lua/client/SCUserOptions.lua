@@ -18,12 +18,14 @@ local scopedStorage = type(getModStorage) == "function"
 local legacyOptionsReady = false
 local CHATTER = { "normal", "less", "rare" }
 local COUGH_SNEEZES = { "normal", "rare", "off" }
+local NATURAL = { "full", "calm", "off" }
 local SPEECH_COLORS = { "speaker", "white" }
 local LAMP = { "flash", "steady", "off" }
 local BANDIT_CAMPS = { "world", "none", "fewer", "more" }
 local values = {
     showTips = true,
     chatter = "normal",
+    naturalBehaviour = "full",
     coughSneezes = "normal",
     ordinaryColds = true,
     protectRecruitedCompanions = false,
@@ -86,6 +88,10 @@ local lampOption=combo("terminalLamp","UI_SC_ModOptions_TerminalLamp","UI_SC_Mod
     "UI_SC_ModOptions_LampFlash","UI_SC_ModOptions_LampSteady","UI_SC_ModOptions_LampOff"})
 local tipsOption=tickBox("showTips","UI_SC_ModOptions_ShowTips",true,"UI_SC_ModOptions_ShowTips_Tooltip")
 local emmaLogOption=tickBox("emmaMissedLog","UI_SC_ModOptions_EmmaMissedLog",true,"UI_SC_ModOptions_EmmaMissedLog_Tooltip")
+local naturalOption = combo("naturalBehaviour", "UI_SC_ModOptions_Natural",
+    "UI_SC_ModOptions_Natural_Tooltip", NATURAL, {
+        "UI_SC_ModOptions_NaturalFull", "UI_SC_ModOptions_NaturalCalm", "UI_SC_ModOptions_Off",
+    })
 local resetTipsOption
 if type(options.addButton)=="function" then
     if not options:getOption("resetTips") then
@@ -209,6 +215,7 @@ function UserOptions.apply()
     local priorCoughSneezes = values.coughSneezes
     local priorOrdinaryColds = values.ordinaryColds
     values.chatter = selectedChoice(chatterOption, CHATTER)
+    values.naturalBehaviour = selectedChoice(naturalOption, NATURAL)
     values.coughSneezes = selectedChoice(coughOption, COUGH_SNEEZES)
     values.ordinaryColds = coldOption:getValue() == true
     values.protectRecruitedCompanions = protectionOption:getValue() == true

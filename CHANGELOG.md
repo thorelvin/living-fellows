@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.525 - No more standing like posts
+
+Bridge protocol 42.22-isocompanion-45.
+
+- People no longer stand like posts. Companions, families and strangers shift about, rub their eyes, brush off their clothes or bite their nails while they stand or sit. What they do fits the moment: heat, tiredness and recent danger show. Work, orders, danger and talks always come first.
+- Families at home stand with a wall at their back or at a window, and face the room, the view or their work. They stay out of doorways and the middle of the room when there is a better place.
+- The person on watch at home picks windows and walls too, and looks out from there.
+- Fix: a companion who was yawning or stretching when you walked off could stay behind for several seconds. They now stop at once and follow.
+- New setting "Small idle movements": Full, Calm or Off.
+
 ## 0.27.524 - After you
 
 Bridge protocol 42.22-isocompanion-45.

@@ -291,6 +291,7 @@ require "SCFolkVoice"
 require "SCWorkVoiceLines"
 require "SCWorkVoice"
 require "SCGestures"
+require "SCIdle"
 require "SCRescue"
 require "SCPatientCare"
 require "SCRescueOffers"
@@ -457,7 +458,7 @@ local requiredModules = {
     -- elsewhere (SCActor's runtimeReleaseHooks reaches ZombieAttack, decision
     -- and work reach the rest). Without an entry here a partial load fails late,
     -- at the first call, instead of failing bootstrap closed.
-    "Net", "Banter", "CombatTrace", "Gestures", "Tales", "WorkRoutes",
+    "Net", "Banter", "CombatTrace", "Gestures", "Idle", "Tales", "WorkRoutes",
     "ZombieAttack", "DiaryUI",
 }
 
