@@ -21,6 +21,14 @@ Start with one person and decide how the player can leave the meeting. Then deci
 - **Leaving.** After `lf.people.leave`, they walk away from the player. They are gone once nobody has seen them for a moment, and then `lf.people.find` returns `"left"`. In open ground they can stop at a distance and stay in view. They are gone as soon as the player looks away or walks off.
 - **Staying too long.** When `stayGameHours` runs out they leave the same way, even if they could have joined. An escort or a walk you started finishes first.
 
+## Draw a scar or a stump on someone
+
+`appearance.bodyVisuals` in `lf.people.spawn` draws items on the body without putting them on. Use it for body paint, scars or another mod's stumps. Write the exact item types, with the module, as in `appearance = { bodyVisuals = { "Base.Apron_Black", "Base.Apron_White" } }`.
+
+List up to eight different items. Several can share a body location: both aprons use TorsoExtra, and both are drawn and come back after a load. In `clothes`, two items with the same body location make the arrival fail.
+
+Each item needs its own `ClothingItem` in its script. If one can't be drawn, the spawn returns `spawn_invalid` and its place in the list, such as `appearance.bodyVisuals[1]` for the first. The line in `console.txt` names the item and the cause. [What each line means](../api/people.md#draw-something-on-the-body).
+
 ## Bring in a visitor
 
 Write the person's name and any lines they say using the [writing rules](../api/style.md).

@@ -76,6 +76,34 @@ end
 
 A style the item doesn't support returns `nil, "spawn_invalid"` and the field, such as `appearance.clothes[3].tint`. In Living Fellows 0.27.523 and older, the spawn was accepted and then failed with `spawn_interrupted`.
 
+## Draw something on the body
+
+`appearance.bodyVisuals` draws items on the person without putting them on: a scar, body paint or a stump from another mod. The person doesn't own the item, and it can't be taken off or looted.
+
+```lua
+appearance = {
+    clothes = { "Base.Tshirt_White", "Base.Trousers_Denim" },
+    bodyVisuals = { "Base.Apron_Black", "Base.Apron_White" },
+}
+```
+
+- **Several can share a place.** Both aprons above use the body location TorsoExtra, and both are drawn. `clothes` is different: two items there that use the same body location fail with `spawn_interrupted`.
+- List up to eight different items, all in the same spawn.
+- Living Fellows saves them with the person and draws them again after a load. If the mod they come from is gone, they are left out and the person still arrives.
+- Each item needs its own `ClothingItem`. The game knows only one item for each, so two items that share one can't both be used.
+
+An item that can't be drawn returns `nil, "spawn_invalid"` and its place in the list, such as `appearance.bodyVisuals[1]`. Lists count from 1, so that is the first item. The line in `console.txt` names the item and says what is wrong:
+
+| The line says | What to do |
+| --- | --- |
+| `is not an item the game knows` | Write the module too, as in `MyMod.Stump_Left`, with the same capitals as in the item script. Check that the other mod is on. |
+| `has no ClothingItem` | Add a `ClothingItem` to the item script, or choose another item. |
+| `its clothing file didn't load` | Check the clothing XML and its entry in `fileGuidTable.xml`. |
+| `shares the ClothingItem` | Give each item its own clothing XML and `ClothingItem`. |
+| `is in the list twice` | Remove one of them. |
+
+In Living Fellows 0.27.526 and older the line doesn't name the item, and the last three are accepted and then fail with `spawn_interrupted`.
+
 ## Keep a body as you made it
 
 API 1.1 adds three optional fields to `lf.people.spawn`, for a stranger or a companion. Register with `api = "1.1"` to use them.

@@ -458,6 +458,7 @@ getItemCount	jar
 getItemKey	jar
 getItemRecipe	jar
 getItemType	jar
+getItemTypeForClothingItem	jar
 getItems	jar
 getItemsCanBeUse	jar
 getJobDelta	jar

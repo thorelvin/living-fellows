@@ -55,6 +55,7 @@ Put two files in `Zomboid/mods/YourMod`:
 | `lf.companions.get` for a stranger | It reads recruited companions only. `lf.people.get` reads your strangers too |
 | Comparing a status with a word you guessed | Look up what the call returns. `lf.people.rescueStatus` gives a table with `state`, `canCarry` and more, not a word |
 | `"bandage"`, `"food"` as an item | The exact type, such as `"Base.Bandage"` or `"Base.TinnedBeans"` |
+| A stump, scar or body paint in `clothes` | `appearance.bodyVisuals`, at spawn. Several can share a body location there. In `clothes` two that do make the arrival fail |
 | A note the player never gets | `lf.notes.create` makes a loose item. Put it somewhere: `getPlayer():getInventory():AddItem(item)` |
 | Trading with a stranger you spawned | `lf.inventory.exchange` is for companions and your own household members. For a stranger, let a dialogue choice take it: `local item = getPlayer():getInventory():getFirstTypeRecurse("Base.Bandage")`, then `if item then item:getContainer():Remove(item) end` |
 | A story that runs through every stage in one go | Move one stage for each thing the player does. Use `elseif`, not a row of `if` |

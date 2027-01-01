@@ -56,11 +56,35 @@ end
 
 Setup.itemType = itemType
 
-local function visualType(value, path)
-    local kind = SC.FolkDefinition.copyItemType(value, path)
-    local script = kind and scriptItem(kind)
-    local visual = script and select(2, SC.Call.method(script, "getClothingItem"))
-    if type(visual) == "string" and visual ~= "" then return kind end
+-- Why an item can't be drawn on a body, or nil when it can. The game adds a
+-- body visual through its ClothingItem and knows one item for each. Body
+-- locations don't count here.
+local function visualProblem(value)
+    local kind = SC.FolkDefinition.copyItemType(value, "bodyVisuals")
+    if not kind then return "must be an exact item type, such as Base.Apron_White" end
+    local script = scriptItem(kind)
+    if not script then return "(" .. kind .. ") is not an item the game knows. Check the module, spelling and capitals" end
+    local visual = select(2, SC.Call.method(script, "getClothingItem"))
+    if type(visual) ~= "string" or visual == "" then return "(" .. kind .. ") has no ClothingItem, so there is nothing to draw" end
+    local found, asset = SC.Call.method(script, "getClothingItemAsset")
+    if found and not asset then return "(" .. kind .. ") has the ClothingItem " .. visual .. ", but its clothing file didn't load" end
+    local read, owner = SC.Call.method(getScriptManager(), "getItemTypeForClothingItem", visual)
+    if read and owner ~= kind then
+        return "(" .. kind .. ") shares the ClothingItem " .. visual .. " with " .. tostring(owner) .. ". Give each item its own"
+    end
+end
+
+local function visualType(value)
+    if visualProblem(value) == nil then return value end
+end
+
+-- The sentence an author reads for one refused entry of the list.
+function Setup.visualRule(list, index)
+    local kind = type(list) == "table" and rawget(list, index)
+    for earlier = 1, index - 1 do
+        if kind ~= nil and rawget(list, earlier) == kind then return "(" .. tostring(kind) .. ") is in the list twice" end
+    end
+    return visualProblem(kind)
 end
 
 -- The game keeps a tint for clothes that can't be tinted too, so a style read from
@@ -140,6 +164,11 @@ local function appearanceOf(value)
     end
     local visuals, visualReason, visualPath = kindList(value.bodyVisuals, "appearance.bodyVisuals", 8, visualType)
     if visualReason then return nil, visualReason, visualPath end
+    local drawn = {}
+    for index, kind in ipairs(visuals or {}) do
+        if drawn[kind] then return reject("appearance.bodyVisuals[" .. index .. "]") end
+        drawn[kind] = true
+    end
     return { outfit = value.outfit, skin = value.skin, hair = value.hair, beard = value.beard,
         hairColor = tint, clothes = clothes, bodyVisuals = visuals }
 end
@@ -247,7 +276,7 @@ function Setup.restoreBodyVisuals(actor, expected, allowMissing)
     if not overlays or not SC.Call.method(overlays, "clear") then return false, "bodyVisuals" end
     local count = 0
     for index, kind in ipairs(expected) do
-        if not allowMissing or visualType(kind, "bodyVisuals") then
+        if not allowMissing or visualType(kind) then
             local applied, overlay = SC.Call.method(visual, "addBodyVisualFromItemType", kind)
             if not applied or not overlay or select(2, SC.Call.method(overlay, "getItemType")) ~= kind then
                 return false, "bodyVisuals[" .. index .. "]"

@@ -18,6 +18,7 @@ local spawnRules = {
     ["identity.background"] = "must be a Living Fellows background ID",
     ["identity.personality"] = "must be brave, caring, cautious or practical",
     appearance = "must contain supported native appearance values",
+    ["appearance.bodyVisuals"] = "must list up to eight different item types, each with its own ClothingItem",
     health = "must be between 25 and 100",
     needs = "must contain hunger, thirst, fatigue or stress between 0 and 1",
     skills = "must contain exact native perk IDs with whole levels from 0 to 5",
@@ -59,11 +60,13 @@ end
 -- SCAddonGroups).
 function People.spawnRule(path)
     local root = path and path:match("^[^%.%[]+")
-    return path and (spawnRules[path] or root and spawnRules[root]) or nil
+    return path and (spawnRules[path] or spawnRules[(path:gsub("%[%d+%]$", ""))] or root and spawnRules[root]) or nil
 end
 
-local function spawnFailure(record, reason, path)
+local function spawnFailure(record, reason, path, value)
     local rule = People.spawnRule(path)
+    local visual = path and tonumber(path:match("^appearance%.bodyVisuals%[(%d+)%]$"))
+    if visual and SC.PeopleSetup then rule = SC.PeopleSetup.visualRule(value.appearance.bodyVisuals, visual) or rule end
     if path == "at.x" or path == "at.y" then rule = "must be a finite map coordinate"
     elseif path == "at.z" then rule = "must be a finite, whole map level" end
     return fieldFailure(record, nil, reason, path, rule or "is not a supported spawn field")
@@ -88,7 +91,7 @@ function People.spawn(record, value)
     end
     local handle, reason, path = SC.People.spawn(request, nil, true, record.id)
     if handle then return handle end
-    return spawnFailure(record, reason, path)
+    return spawnFailure(record, reason, path, value)
 end
 
 function People.setLimp(record, id, side)

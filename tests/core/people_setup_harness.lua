@@ -21,7 +21,11 @@ local kinds = {
     ["Base.Tshirt_DefaultTEXTURE"] = { clothes = true },
     ["Base.JacketLong_Doctor"] = { clothes = true, asset = { tint = false, choices = 1, base = 0 } },
     ["Base.Tshirt_TINT"] = { clothes = true, asset = { tint = true, choices = 0, base = 3 } },
-    ["Base.MakeUp_CamoFullFace1"] = { visual = true },
+    ["Base.MakeUp_CamoFullFace1"] = { visual = "Camo", asset = { tint = false, choices = 0, base = 0 } },
+    ["My.Stump_L"] = { visual = "Stump_L", asset = { tint = false, choices = 0, base = 0 } },
+    ["My.Stump_R"] = { visual = "Stump_R", asset = { tint = false, choices = 0, base = 0 } },
+    ["My.NoFile"] = { visual = "Lost" },
+    ["My.Copy"] = { visual = "Stump_L", asset = { tint = false, choices = 0, base = 0 } },
 }
 local function findItem(_, name)
     local kind = kinds[name]
@@ -29,7 +33,7 @@ local function findItem(_, name)
     return {
         getFullName = function() return name end,
         getBodyLocation = function() return kind.clothes and "Torso" or nil end,
-        getClothingItem = function() return kind.visual and "Camo" or nil end,
+        getClothingItem = function() return kind.visual end,
         getClothingItemAsset = function()
             local function list(count) return { size = function() return count end } end
             return kind.asset and { getAllowRandomTint = function() return kind.asset.tint end,
@@ -40,7 +44,9 @@ local function findItem(_, name)
         isRanged = function() return kind.ranged == true end,
     }
 end
-function getScriptManager() return { FindItem = findItem } end
+local clothingOwner = { Camo = "Base.MakeUp_CamoFullFace1", Stump_L = "My.Stump_L", Stump_R = "My.Stump_R", Lost = "My.NoFile" }
+function getScriptManager() return { FindItem = findItem,
+    getItemTypeForClothingItem = function(_, name) return clothingOwner[name] end } end
 
 SC.Background = { normalizeProfession = function(value) return value == "nurse" and value or nil end }
 SC.Spawn = { generateIdentity = function(options)
@@ -189,6 +195,27 @@ for _, fits in ipairs({ styled("Base.JacketLong_Doctor", "texture", 0), styled("
     check(SC.PeopleSetup.validate(fits) ~= nil, "a style the item has is accepted")
 end
 invalid({ identity = identity, weapon = { type = "Base.Crowbar", loaded = true } }, "weapon.loaded")
+
+-- Body visuals: two are fine, and each fault is refused at its own entry, in words.
+local function drawn(list) return { identity = identity, appearance = { bodyVisuals = list } } end
+local pair = assert(setup.validate(drawn({ "My.Stump_L", "My.Stump_R" })), "two stumps are accepted")
+check(#pair.appearance.bodyVisuals == 2, "both are kept")
+for _, case in ipairs({
+    { { "My.Stump_L", "My.Nope" }, 2, "(My.Nope) is not an item the game knows" },
+    { { "Base.Bandage" }, 1, "(Base.Bandage) has no ClothingItem" },
+    { { "My.Stump_R", "My.NoFile" }, 2, "(My.NoFile) has the ClothingItem Lost, but its clothing file didn't load" },
+    { { "My.Copy", "My.Stump_R" }, 1, "(My.Copy) shares the ClothingItem Stump_L with My.Stump_L" },
+    { { "My.Stump_L", "My.Stump_L" }, 2, "(My.Stump_L) is in the list twice" },
+    { { 7 }, 1, "must be an exact item type" },
+}) do
+    invalid(drawn(case[1]), "appearance.bodyVisuals[" .. case[2] .. "]")
+    local rule = tostring(setup.visualRule(case[1], case[2]))
+    check(string.find(rule, case[3], 1, true) == 1, "the author reads: " .. rule)
+end
+check(setup.visualRule({ "My.Stump_L", "My.Stump_R" }, 2) == nil, "nothing to say about a good one")
+-- A load leaves out what can't be drawn any more and keeps the rest.
+check(setup.restoreBodyVisuals(owner, { "My.Gone", "My.Copy", "My.Stump_R" }, true)
+    and overlayList:size() == 1 and overlayList[1].getItemType() == "My.Stump_R", "only the good one is drawn after a load")
 
 -- Add-on API starting relationship: whole numbers 0-50 seeded into the saved
 -- personality the command state reads first.
