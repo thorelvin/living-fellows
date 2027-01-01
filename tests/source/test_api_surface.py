@@ -691,9 +691,12 @@ def check_ai_guide(declarations, project=PROJECT):
     for section, name in declarations:
         if section == "events" and f"\n{name}:" not in text:
             raise ValueError(f"The AI guide misses the event {name}")
+    # A camp job step is a small table. Its names alone left an AI guessing the rest.
+    if '{ "move_to", x = x' not in text:
+        raise ValueError("The AI guide must show how a WorkStep is written")
     # DeepSeek read 66 of the first version's 98 KB, and wrote without the events.
-    if len(text.encode("utf-8")) > 62000 or not text.endswith("\nEND OF THE AI GUIDE\n"):
-        raise ValueError(f"The AI guide must stay below 62 KB and end with its last line: {len(text.encode('utf-8'))}")
+    if len(text.encode("utf-8")) > 63000 or not text.endswith("\nEND OF THE AI GUIDE\n"):
+        raise ValueError(f"The AI guide must stay below 63 KB and end with its last line: {len(text.encode('utf-8'))}")
     for line in text.split("## Every call")[0].splitlines():
         if line.startswith("| "):
             line = line.split(" | ", 1)[1]

@@ -233,6 +233,9 @@ def ai_guide():
             continue
         if values := bullets(parts.get("Values", "")):
             output.append(f"{name}: one of " + ", ".join(values))
+            # Steps are written as small tables, and only the detail shows how.
+            if "{ \"" in parts.get("Detail", ""):
+                output.append(" " + one_line(parts["Detail"]))
             continue
         rows = fields(parts.get("Fields", ""))
         note = one_line(" ".join(

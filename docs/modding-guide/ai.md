@@ -37,7 +37,7 @@ Put two files in `Zomboid/mods/YourMod`:
 - **Anything that takes time answers twice.** The call only says it was accepted. The end comes later as an event: `spawn.finished`, `move.finished`, `escort.finished`, `scene.finished`. A person you spawned isn't there yet on the next line.
 - Definitions are made once. Never define a conversation, a menu choice or a story inside a callback.
 - A refused call returns `nil` or `false`, then a reason, then sometimes the field that was wrong. Check it, and print the reason.
-- Only what you keep in `lf.save.data` survives a reload, and only text, numbers, true/false and tables of them. Callbacks are never saved. Read the world again at `game.ready`.
+- `lf.save.data` gives you a table while the file loads. Change it whenever you like: it is saved with the world by itself. Only what you keep in it survives a reload, and only text, numbers, true/false and tables of them. Callbacks are never saved. Read the world again at `game.ready`.
 - Text has limits. A spoken line is at most 189 bytes. People refuse to talk over each other, so a loop that says many lines at once loses most of them. Spread them out with `lf.tasks.every` or timers.
 
 ## Mistakes an AI often makes here
@@ -54,6 +54,10 @@ Put two files in `Zomboid/mods/YourMod`:
 | Made-up map coordinates | Use the player's own position, as the add-on below does, or `lf.places.find` for a building |
 | `lf.companions.get` for a stranger | It reads recruited companions only. `lf.people.get` reads your strangers too |
 | Comparing a status with a word you guessed | Look up what the call returns. `lf.people.rescueStatus` gives a table with `state`, `canCarry` and more, not a word |
+| `"bandage"`, `"food"` as an item | The exact type, such as `"Base.Bandage"` or `"Base.TinnedBeans"` |
+| A note the player never gets | `lf.notes.create` makes a loose item. Put it somewhere: `getPlayer():getInventory():AddItem(item)` |
+| Trading with a stranger you spawned | `lf.inventory.exchange` is for companions and your own household members. For a stranger, let a dialogue choice check and take the item from the player with Project Zomboid's own inventory calls |
+| A story that runs through every stage in one go | Move one stage for each thing the player does. Use `elseif`, not a row of `if` |
 | Quest goals that complete themselves | You set the text and call `lf.quests.finish` yourself |
 | An ending returned from a story start | `lf.scenarios.define` only offers a start. Keep the story's stage in `lf.save.data` |
 | `lf.places.describe` to name a place | It **reads** street and building words for a map square |
