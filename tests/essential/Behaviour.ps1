@@ -3829,6 +3829,10 @@ foreach ($folkOrphan in @('ledger', 'groups', 'recruited')) {
     (Join-Path $Client 'SCNativeVisualActions.lua'),
     (Join-Path $Client 'SCIdle.lua'),
     (Join-Path $Gameplay 'idle_movements_harness.lua')) }
+@{ Name = 'broadcast-studio'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCBroadcastStudio.lua'),
+    (Join-Path $Gameplay 'broadcast_studio_harness.lua')) }
 @{ Name = 'broadcast-memory'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBroadcastMemory.lua'),

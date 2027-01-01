@@ -1,0 +1,90 @@
+-- SPDX-License-Identifier: MIT
+local SC = LivingFellows
+local Studio = assert(SC.BroadcastStudio)
+local passed = 0
+local function check(value, message) assert(value, message) passed = passed + 1 end
+
+local squares, doors
+local function key(x, y, z) return x .. ":" .. y .. ":" .. z end
+local function build()
+    squares, doors = {}, {}
+    local building = { getDef = function() return { getKeyId = function() return 85401392 end } end }
+    local previous
+    for _, step in ipairs(Studio.way()) do
+        local square = { x = step.x, y = step.y, z = step.z, stairs = step.stairs, here = true, blocked = {} }
+        function square:getCell() return self.here and {} or nil end
+        function square:getChunk() return self.here and {} or nil end
+        function square:TreatAsSolidFloor() return not self.hole end
+        function square:isSolid() return self.solid == true end
+        function square:isSolidTrans() return false end
+        function square:haveFire() return self.fire == true end
+        function square:HasStairsNorth() return self.stairs == "north" end
+        function square:HasStairsWest() return self.stairs == "west" end
+        function square:getBuilding() return building end
+        function square:isBlockedTo(other) return self.blocked[other] == true end
+        squares[key(step.x, step.y, step.z)] = square
+        if step.door then
+            doors[#doors + 1] = { from = previous, to = square, isBarricaded = function(self) return self.boarded == true end,
+                isLockedByPadlock = function(self) return self.padlock == true end, isPermaLocked = function() return false end,
+                getLockedByCode = function(self) return self.code or 0 end }
+        end
+        previous = square
+    end
+end
+SC.GameplayUtil = {
+    gridSquare = function(x, y, z) return squares[key(x, y, z)] end,
+    roomName = function(square) return square.room or "broadcasting" end,
+    call = function(object, name, ...) local method = object and object[name] if not method then return nil, false end return method(object, ...), true end,
+}
+SC.Topology = {
+    squareHazards = function(square) return { fire = square.fire, brokenGlass = square.glass } end,
+    squareHasStairs = function(square) return square.stairs ~= nil end,
+    barrierBetween = function(from, to)
+        for _, door in ipairs(doors) do if door.from == from and door.to == to then return door, "door" end end
+        if from.wall == to then return {}, "wall" end
+        return nil, "open"
+    end,
+}
+
+-- The list itself: one step at a time, and down one floor only over stairs.
+local way = Studio.way()
+for index = 2, #way do
+    local a, b = way[index - 1], way[index]
+    check(math.abs(a.x - b.x) + math.abs(a.y - b.y) == 1, "step " .. index .. " jumps")
+    check(a.z == b.z or a.z - b.z == 1 and b.stairs ~= nil, "step " .. index .. " changes floor without stairs")
+end
+check(way[1].x == Studio.player.x and way[1].y == Studio.player.y and way[1].z == 3
+    and way[#way].x == Studio.street.x and way[#way].z == 0, "the way runs from the player to the street")
+local function covered(step)
+    for _, circle in ipairs(Studio.clearing()) do
+        if circle.z == step.z and (circle.x - step.x) ^ 2 + (circle.y - step.y) ^ 2 <= circle.radius ^ 2 then return true end
+    end
+end
+for index, step in ipairs(way) do check(covered(step), "step " .. index .. " is never cleared") end
+
+build()
+local ok, number = Studio.check()
+check(ok == true and number == 85401392, "an untouched studio passes with its key: " .. tostring(number))
+
+local function refused(expected, change)
+    build()
+    change()
+    local accepted, reason = Studio.check()
+    check(accepted == false and reason == expected, "expected " .. expected .. ", got " .. tostring(reason))
+end
+local function at(index) local step = way[index] return squares[key(step.x, step.y, step.z)] end
+refused("studio_unloaded", function() at(#way).here = false end)
+refused("studio_unloaded", function() squares[key(way[20].x, way[20].y, way[20].z)] = nil end)
+refused("studio_dangerous", function() at(13).fire = true end)
+refused("studio_dangerous", function() at(25).glass = true end)
+refused("studio_changed", function() at(14).stairs = nil end)
+refused("studio_changed", function() at(5).hole = true end)
+refused("studio_changed", function() at(30).solid = true end)
+refused("studio_changed", function() at(6).wall = at(7) end)
+refused("studio_changed", function() at(6).blocked[at(7)] = true end)
+refused("studio_changed", function() doors[1].boarded = true end)
+refused("studio_changed", function() doors[2].padlock = true end)
+refused("studio_changed", function() doors[3].code = 123 end)
+refused("studio_changed", function() doors[#doors + 1] = { from = at(2), to = at(3), isBarricaded = function() return false end } end)
+refused("studio_changed", function() at(1).room = "kitchen" end)
+print("BROADCAST_STUDIO_PASS checks=" .. passed)
