@@ -47,7 +47,7 @@ check(Body.arrive(person("plain"), plain, false) and plain.addonBody == nil, "a 
 
 -- Everything at once, as Still Human asks for it.
 local wanted = { ZD_L = false, ZD_LegL = true, ZD_Stage = 2, ZD_Parts = { arm = "left", list = { 1, 2 } } }
-local plan = assert(Body.validate({ modData = wanted, legWound = "left", limp = "left" }))
+local plan = assert(Body.validate({ modData = wanted, legWound = { leg = "left", kind = "cut" }, limp = "left" }))
 wanted.ZD_Parts.arm = "changed after the call"
 local actor, input = person("nurse"), { source = "still.human" }
 check(Body.arrive(actor, input, plan), "the arrival takes the body")
@@ -134,7 +134,19 @@ local function invalid(field, request)
     local result, at = Body.validate(request)
     check(result == nil and at == field, "expected " .. field .. ", got " .. tostring(at))
 end
-invalid("legWound", { legWound = "both" })
+invalid("legWound", { legWound = "left" })
+invalid("legWound.leg", { legWound = { leg = "both", kind = "cut" } })
+invalid("legWound.kind", { legWound = { leg = "left" } })
+invalid("legWound.side", { legWound = { leg = "left", kind = "cut", side = "left" } })
+local function broken(recruited, how, key)
+    return { recruited = recruited, how = how, key = key, legWound = { leg = "right", kind = "broken" } }
+end
+invalid("legWound.kind", broken(false, "appear", "nurse"))
+invalid("how", broken(true, "walk_in", "nurse"))
+invalid("key", broken(true, "appear", nil))
+local fallen = assert(Body.validate(broken(true, "appear", "nurse")))
+local down = person("down")
+check(Body.arrive(down, {}, fallen) and down.parts.LowerLeg_R.cut == 0, "a broken leg is not also cut")
 invalid("limp", { limp = true })
 invalid("modData", { modData = "ZD_L" })
 invalid("modData", { modData = { [1] = true } })

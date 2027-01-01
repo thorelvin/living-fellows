@@ -629,8 +629,8 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
             return nil, "spawn_limit_reached"
         end
     end
-    -- Only SCScenarios supplies this internal argument. Public requests
-    -- never accept a fracture, including requests for recruited companions.
+    -- Only SCScenarios supplies this internal argument. A public request asks
+    -- for a broken leg with legWound instead, checked by SCAddonBody below.
     if fracture ~= nil and (public or noteOwner ~= request.owner or not key or not request.recruited
         or request.how ~= "appear" or (fracture ~= "left" and fracture ~= "right")) then
         return nil, "spawn_invalid", "fracture"
@@ -645,6 +645,7 @@ function People.spawn(request, onFinish, public, noteOwner, fracture, storyStart
     if SC.AddonBody then
         body, path = SC.AddonBody.validate(request)
         if body == nil then return nil, "spawn_invalid", path end
+        if body and body.legWound and body.legWound.kind == "broken" then fracture = body.legWound.leg end
     end
     local clear = request.clear
     if clear ~= nil and not (SC.PlaceClearing and SC.PlaceClearing.validRadius(clear)) then

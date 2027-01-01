@@ -7,7 +7,7 @@
 Bridge protocol 42.22-isocompanion-46. Add-on API 1.1. Add-ons made for 1.0 keep working.
 
 - For modders: `lf.people.spawn` takes `modData`, starting values that other mods read from the person, such as `ZD_LegL`. Living Fellows saves those keys, with later changes to them, and puts them back before the person counts as ready.
-- For modders: `legWound` gives a person a cut on the lower leg that heals by the game's own rules.
+- For modders: `legWound` gives a person a wound on the lower leg that heals by the game's own rules. Choose `cut`, which lets them walk, or `broken`, which needs a splint first.
 - For modders: `limp` gives a person a limp that stays when the wound has healed. `lf.people.setLimp` changes it or takes it off later. Someone with a limp walks slower and never runs.
 
 ## 0.27.525 - No more standing like posts

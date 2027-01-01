@@ -4878,6 +4878,17 @@ The outfit and clothes field limits above are for Folk. A spawn takes an outfit 
 
 Folk require both names. A spawn can omit either name to use the native name generator. A Folk definition may also supply background. Its value must name a Living Fellows background.
 
+### `PersonLegWound`
+
+**Fields**
+
+- `kind` — cut or broken
+- `leg` — BodySide
+
+**Detail**
+
+On the lower leg. Cut bleeds, needs a bandage and lets the person walk. Broken keeps the person on the ground until someone splints the leg or carries them. It needs recruited = true, how = appear and a key. Both heal by the game's rules.
+
 ### `PersonModData`
 
 **Fields**
@@ -4886,7 +4897,7 @@ Folk require both names. A spawn can omit either name to use the native name gen
 
 **Detail**
 
-Up to 16 keys. A key starts with a letter or underscore, takes up to 64 letters, digits, dots, dashes or underscores, and can't start with LF_ or SC_. Only these keys are saved, with any later changes to them, also by other mods. They are on the person before spawn.finished, and again before game.ready after a load.
+Up to 16 keys. A key starts with a letter or underscore, takes up to 64 letters, digits, dots, dashes or underscores, and can't start with LF_ or SC_. Only these keys are saved, with any later changes to them, also by other mods. They are on the person before spawn.finished, and after a load from the moment the person is back in the world. That is later than game.ready: lf.people.get(id).x is set once they are there.
 
 ### `PersonRecruitContext`
 
@@ -4929,7 +4940,7 @@ The CompanionSnapshot fields with recruited added. Neutral people have no order,
 - `identity` — PersonIdentity
 - `key` — optional local Name scoped to the calling add-on
 - `kit` — optional dense list of up to 20 exact item types or NoteReference entries
-- `legWound` — since API 1.1, optional BodySide, a bleeding cut on the lower leg that heals by the game's rules
+- `legWound` — since API 1.1, optional PersonLegWound
 - `limp` — since API 1.1, optional BodySide, a limp that stays until lf.people.setLimp changes it
 - `modData` — since API 1.1, optional PersonModData, starting values on the person's mod data
 - `needs` — optional hunger, thirst, fatigue and stress values from 0 to 1

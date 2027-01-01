@@ -1984,10 +1984,14 @@ local Descriptor = {
                 relationship = "optional StartingRelationship",
                 clear = "optional radius in metres from 1 to 30, best-effort clear before arrival",
                 modData = "since API 1.1, optional PersonModData, starting values on the person's mod data",
-                legWound = "since API 1.1, optional BodySide, a bleeding cut on the lower leg that heals by the game's rules",
+                legWound = "since API 1.1, optional PersonLegWound",
                 limp = "since API 1.1, optional BodySide, a limp that stays until lf.people.setLimp changes it",
             },
             detail = "Appear uses a loaded safe square within 30 m. Walk_in finds an unseen safe approach to the requested location. A guarded stranger is recruitable through ordinary Talk when its callback returns true.",
+        },
+        PersonLegWound = {
+            added = "1.1", fields = { leg = "BodySide", kind = "cut or broken" },
+            detail = "On the lower leg. Cut bleeds, needs a bandage and lets the person walk. Broken keeps the person on the ground until someone splints the leg or carries them. It needs recruited = true, how = appear and a key. Both heal by the game's rules.",
         },
         PersonModData = {
             added = "1.1", fields = { ["<key>"] = "text up to 256 bytes, a finite number, true or false, or a small table of them" },

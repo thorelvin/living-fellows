@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- What an add-on decides about a spawned person's body, beyond clothes: named
 -- mod data, a lower leg wound that heals, and a limp that doesn't (API 1.1).
+-- A broken leg goes through SCPeople, which already handles a story's fracture.
 -- All of it is on the person before the arrival or the load is reported.
 --
 -- record.addonBody = { keys = sorted key names, values = last values that can
@@ -59,18 +60,42 @@ local function copyData(values)
     return keys, result
 end
 
+-- { leg = "left" | "right", kind = "cut" | "broken" }, both required.
+local function copyWound(request)
+    local wound = request.legWound
+    if type(wound) ~= "table" or getmetatable(wound) ~= nil then return nil, "legWound" end
+    for field in pairs(wound) do
+        if field ~= "leg" and field ~= "kind" then
+            return nil, type(field) == "string" and "legWound." .. field or "legWound"
+        end
+    end
+    if not side(wound.leg) then return nil, "legWound.leg" end
+    if wound.kind ~= "cut" and wound.kind ~= "broken" then return nil, "legWound.kind" end
+    -- Nobody can care for a stranger's broken leg, and it can't walk in.
+    if wound.kind == "broken" then
+        if request.recruited ~= true then return nil, "legWound.kind" end
+        if request.how ~= "appear" then return nil, "how" end
+        if request.key == nil then return nil, "key" end
+    end
+    return { leg = wound.leg, kind = wound.kind }
+end
+
 -- From a spawn request: a plan, false when the add-on asked for nothing, or
 -- nil and the field that was wrong.
 function Body.validate(request)
     if request.modData == nil and request.legWound == nil and request.limp == nil then return false end
-    if request.legWound ~= nil and not side(request.legWound) then return nil, "legWound" end
+    local wound, wrong
+    if request.legWound ~= nil then
+        wound, wrong = copyWound(request)
+        if not wound then return nil, wrong end
+    end
     if request.limp ~= nil and not side(request.limp) then return nil, "limp" end
     local keys, values = {}, {}
     if request.modData ~= nil then
         keys, values = copyData(request.modData)
         if not keys then return nil, values end
     end
-    return { keys = keys, values = values, limp = request.limp, legWound = request.legWound }
+    return { keys = keys, values = values, limp = request.limp, legWound = wound }
 end
 
 local function modData(actor)
@@ -112,7 +137,8 @@ function Body.arrive(actor, input, plan)
     if not plan then return true end
     local body = { keys = plan.keys, values = plan.values, limp = plan.limp }
     if not applyKept(actor, body) then return false end
-    if plan.legWound and not applyWound(actor, plan.legWound) then return false end
+    local wound = plan.legWound
+    if wound and wound.kind == "cut" and not applyWound(actor, wound.leg) then return false end
     if kept(body) then input.addonBody = body end
     return true
 end

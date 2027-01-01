@@ -86,13 +86,15 @@ local request, why, where = lf.people.spawn {
     at = { x = 10620, y = 9860, z = 0 },
     identity = { gender = "female", forename = "Nora", surname = "Pike" },
     modData = { ZD_LegL = true },
-    legWound = "left",
+    legWound = { leg = "left", kind = "cut" },
     limp = "left",
 }
 ```
 
 - `modData` holds starting values for the person's mod data, where other mods can read them. Name every key you want to keep: a key you leave out is not saved. A later change to a named key is saved too, whoever makes it. Use text, numbers, true or false, or small tables of them.
-- `legWound` is a bleeding cut on the lower leg. It needs a bandage and heals by the game's own rules.
+- `legWound` is on the lower leg and heals by the game's own rules. You choose how bad it is:
+  - `kind = "cut"` bleeds and needs a bandage. The person can walk.
+  - `kind = "broken"` keeps the person on the ground until somebody splints the leg or carries them. It needs `recruited = true`, `how = "appear"` and a `key`. Read how the leg is doing with [`lf.people.get`](#read-a-starting-injury).
 - `limp` has nothing to do with the wound. It stays when the wound has healed.
 
 All three are on the person before `spawn.finished`. After a load they are on the person from the moment the person is back in the world. That is a little later than `game.ready`, or much later for someone far away. `lf.people.get(id)` has an `x` once they are there.

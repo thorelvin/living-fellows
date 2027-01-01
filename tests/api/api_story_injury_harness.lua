@@ -409,6 +409,19 @@ do
         "the owner reads the left lower leg on arrival")
 end
 
+-- API 1.1: an ordinary spawn can ask for the same broken leg.
+start(nil, false)
+local fallen = person(nil, "appear")
+fallen.key, fallen.at, fallen.recruited = "fallen", { x = 22, y = 14, z = 0 }, true
+fallen.legWound = { leg = "right", kind = "broken" }
+local handle, refusal, refusedAt = owner.people.spawn(fallen)
+check(handle, "a broken leg at spawn: " .. tostring(refusal) .. " " .. tostring(refusedAt))
+pulse(5)
+local fallenId = owner.people.find("fallen")
+local fallenInfo = fallenId and owner.people.get(fallenId).injury
+check(fallenInfo and fallenInfo.part == "LowerLeg_R" and fallenInfo.mobility == "down",
+    "the spawned person is down with a broken right leg")
+
 start()
 local function waiting() return data.LF_AddonsV1.scenario.people[1] end
 check(waiting().fracture == "right", "pending answer keeps the selected side")
