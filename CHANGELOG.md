@@ -8,7 +8,7 @@ Bridge protocol 42.22-isocompanion-46. Add-on API 1.1.
 
 - People show how they are. After a run or a fight they breathe hard, and calm down over about a minute. They shiver when they are cold, and put a hand on what really hurts.
 - People notice you. Come back after a few minutes and they turn to you, then go back to what they were doing. After hours apart, or in the morning, companions wave or nod. In the evening they may say goodnight on the way to bed.
-- It depends on who they are. Cautious people look up quickly and often. Brave ones take their time, look longer, and hide cold and pain. Caring ones wave even up close and greet you sooner. Practical ones give you a short look and a nod. Close friends greet you sooner, and nobody waves with a heavy heart.
+- It depends on who they are. Cautious people look up quickly and often. Brave ones take their time, look longer, and hide cold and pain. Caring ones wave even up close and greet you sooner. Practical ones give you a short look and a nod. Close friends greet you sooner. Strangers keep an eye on you without greeting, and someone with a heavy heart barely looks up.
 - Work, orders and danger always come first. The setting "Small idle movements" is now called "Natural behavior" and covers all of this: Full, Calm or Off.
 - A person from an add-on nods when you end a conversation with them.
 - New: a warning before you open a save when part of Living Fellows isn't running. It says what to do, and you can still open the save.

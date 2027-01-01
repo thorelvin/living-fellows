@@ -12,6 +12,17 @@ local Warning = SC.LoadWarning
 
 local WIDTH, HEIGHT = 620, 300
 local accepted = nil
+-- What is certain in the main menu. "Not ready" is normal there: the Java
+-- part only becomes ready with a world and a player.
+local BROKEN = { bridge_missing = true, protocol_mismatch = true, bridge_error = true }
+
+-- A newer game than this release knows. The Java part then refuses to run.
+local function wrongGame()
+    local ok, reason = SC.Call.static(SCBridge, "checkReady")
+    reason = ok and tostring(reason or "") or ""
+    if string.sub(reason, 1, 24) ~= "requires Project Zomboid" then return nil end
+    return "This release of Living Fellows " .. reason .. ". Look for an update of Living Fellows."
+end
 
 local function usesLivingFellows(info)
     local mods = info and info.activeMods or ActiveMods.getById("default")
@@ -28,7 +39,8 @@ function Warning.reason(fromResetLua)
     if not fromResetLua and ActiveMods.requiresResetLua(mods) then return nil end
     local status = SC.Actor.bridgeStatus(true)
     if status.ready then return nil end
-    return SC.Support.bridgeHelp(status)
+    if BROKEN[status.code] then return SC.Support.bridgeHelp(status) end
+    return status.code == "bridge_not_ready" and wrongGame() or nil
 end
 
 local function ask(help, go)

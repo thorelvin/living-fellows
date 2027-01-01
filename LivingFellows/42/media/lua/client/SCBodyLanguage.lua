@@ -134,10 +134,23 @@ local function signal(actor, emote)
         and SC.Relationship.playEmote(actor, emote) == true
 end
 
-local function friendly(commands)
-    if type(commands) ~= "table" or commands.recruited ~= true then return false end
+local function heavyHearted(commands)
     local mood = SC.Relationship and type(SC.Relationship.mood) == "function" and SC.Relationship.mood(commands)
-    return mood ~= "shaken" and mood ~= "low" and (tonumber(commands.trust) or 50) >= 20
+    return mood == "shaken" or mood == "low"
+end
+
+local function friendly(commands)
+    return type(commands) == "table" and commands.recruited == true and not heavyHearted(commands)
+end
+
+-- After a short absence: how long is worth a look, how many, how long each.
+-- A heavy heart barely looks up. A stranger keeps an eye on you. Low trust
+-- alone says nothing: it starts near zero for everyone who joins.
+local function attention(nature, commands)
+    if type(commands) ~= "table" then return nature.away, nature.looks, nature.look end
+    if heavyHearted(commands) then return nature.away * 2, 1, 1200 end
+    if commands.recruited ~= true then return nature.away / 2, nature.looks + 3, nature.look + 1500 end
+    return nature.away, nature.looks, nature.look
 end
 
 -- Whether the player just came in, and how much that means.
@@ -158,16 +171,16 @@ local function notice(actor, state, player, current, calmMode)
     state.greetAge = state.greetAge or age
     local morning = hour >= 5 and hour < 11 and age - state.greetAge >= 9
     local close = type(commands) == "table" and (tonumber(commands.bond) or 0) >= 70
-    local look = nature.look
+    local worth, looks, look = attention(nature, commands)
     -- Caring people see that you are hurt.
-    if name == "caring" and (tonumber((U().call(player, "getHealth"))) or 1) < 0.75 then look = look + 2500 end
+    if name == "caring" and friendly(commands) and (tonumber((U().call(player, "getHealth"))) or 1) < 0.75 then look = look + 2500 end
     if apart >= nature.hours - (close and 2 or 0) or morning then
         state.react = { greet = friendly(commands), nature = nature, look = look,
             at = current + nature.wait + random(700), till = current + 8000 }
         state.greetAge = age
-    elseif away >= nature.away then
+    elseif away >= worth then
         if current - state.looksFrom > LOOKS_MS then state.looks, state.looksFrom = 0, current end
-        if state.looks < (calmMode and 1 or nature.looks) then
+        if state.looks < (calmMode and 1 or looks) then
             state.looks = state.looks + 1
             state.react = { nature = nature, look = look, at = current + nature.wait + random(700), till = current + 5000 }
         end
@@ -228,6 +241,8 @@ function Body.update(player, list, current)
                     if x == state.back.x and y == state.back.y and free(actor, player) then face(actor, state.back.to) end
                     state.back = nil
                 end
+            else
+                state.awayFrom = state.awayFrom or current
             end
             if state.endAt and current >= state.endAt then
                 state.endAt = nil

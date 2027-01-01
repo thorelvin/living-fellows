@@ -16,6 +16,10 @@ check(W.opened == 1 and W.from == true and W.version == false, "Yes opens it the
 check(open() == nil and W.opened == 1, "the same save isn't asked about twice")
 W.world = "two" check(open() ~= nil, "another save is")
 W.ready = true check(open() == nil and W.opened == 1, "nothing when all is well") W.ready = false
+W.code = "bridge_not_ready" check(open() == nil and W.opened == 1, "a healthy install isn't ready in the menu yet")
+W.notReady = "requires Project Zomboid 42.23.0; detected 42.24.0" modal = open()
+check(modal and modal.text:find("detected 42.24.0", 1, true), "a newer game than this release knows is told")
+W.code = "protocol_mismatch" check(open() ~= nil, "a Java part of another release is told") W.code = "bridge_missing"
 W.uses = false check(open() == nil and W.opened == 1, "nothing for a save without Living Fellows") W.uses = true
 W.old = true check(open() ~= nil, "an old save follows the ordinary mod list") W.old = false
 W.resets = true check(open() == nil and W.opened == 1, "the game loads the save's own mods first")

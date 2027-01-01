@@ -100,6 +100,14 @@ caring.seated = true with(caring) run(3) check(#visit(200, 8) == 0, "nobody is m
 with(caring, practical, brave) player.x = 2 run(3) visit(200, 8)
 for i = 2, #done do if done[i].what == "face_alert" and done[i - 1].what == "face_alert" then check(done[i].at > done[i - 1].at, "two never turn in the same moment") end end
 
+-- Mood and trust.
+practical.commands.trust = 0 check(sign(practical) == "yes", "a new companion greets from the first day")
+practical.commands.recruited = false check(count(practical) == 4, "a stranger keeps an eye on you")
+check(sign(practical) ~= "yes", "and doesn't greet") practical.commands.recruited = true
+cautious.commands.mood = "low" check(count(cautious) == 0, "a heavy heart barely looks up") cautious.commands.mood = nil
+with(cautious) player.x = 2 run(3) player.x = 500 run(100) player.x = 2 done = {} run(12)
+check(#done > 0, "a fast drive away counts as away too")
+
 -- After a talk, and at night.
 with(caring) run(1) done = {} SC.BodyLanguage.talkEnded(caring) run(2) check(#done == 1 and done[1].what == "yes", "a nod ends a talk")
 age = 12 + 24 * 9 check(not SC.BodyLanguage.bedtime(caring), "a nap is no goodnight")

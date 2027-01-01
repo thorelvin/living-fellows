@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-W = { uses = true, resets = false, ready = false, world = "one", opened = 0, closed = 0 }
+W = { uses = true, resets = false, ready = false, code = "bridge_missing", notReady = "no player yet", world = "one", opened = 0, closed = 0 }
 function require() end
 local mods = { isModActive = function(_, id) return W.uses and id == LivingFellows.Identity.modId end }
 ActiveMods = { getById = function() return mods end, requiresResetLua = function() return W.resets end }
@@ -18,5 +18,7 @@ end
 MainScreen = { instance = {}, continueLatestSaveAux = function(from, version) W.opened, W.from, W.version = W.opened + 1, from, version end,
     resetLuaIfNeeded = function() W.closed = W.closed + 1 end }
 LivingFellows.GameplayUtil = { text = function(_, fallback) return fallback end }
-LivingFellows.Actor = { bridgeStatus = function() return { ready = W.ready, code = "bridge_missing" } end }
+LivingFellows.Actor = { bridgeStatus = function() return { ready = W.ready, code = W.code } end }
+SCBridge = {}
+LivingFellows.Call = { static = function(_, name) if name == "checkReady" then return true, W.notReady end return false end }
 LivingFellows.Support = { bridgeHelp = function(status) return "Help for " .. status.code end }
